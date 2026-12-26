@@ -94,7 +94,7 @@ def stage(host, work, proof_fixture, funding_cache):
     require(file_pin(proof_fixture / "bundle/manifest.json") == spec["material"]["manifestSha256"])
     proof_pins = K9["fixture_pins"](proof_fixture, spec["material"])
     K9["verify_fixture"](proof_fixture, proof_pins)
-    funding_pins = {"bls_midnight_2p13": FUNDING["SRS"][13], **FUNDING["DUST"]}
+    funding_pins = {"bls_midnight_2p12": FUNDING["SRS"][12], **FUNDING["DUST"]}
     for name, expected in funding_pins.items():
         require(file_pin(funding_cache / name) == expected)
 
@@ -125,7 +125,7 @@ def stage(host, work, proof_fixture, funding_cache):
                       capabilities=dict(chain="localnet", funding="development", signing="approval", journal="store"))
         settings = dict(client, endpoint=K7["ENDPOINT"], timeoutMillis=30000, maxResponseBytes=67108864,
                         maxReplayBlocks="100000", publicDevelopmentGenesis=True,
-                        parameterSource=K7["ENDPOINT"], dustSrsSha256=funding_pins["bls_midnight_2p13"])
+                        parameterSource=K7["ENDPOINT"], dustSrsSha256=funding_pins["bls_midnight_2p12"])
         if host == "swift":
             settings["parameterCache"] = str(params)
         # Both SDK selectors supply their own journal path. Android also supplies its device cache path.

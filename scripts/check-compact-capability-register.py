@@ -4,33 +4,59 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import functools
+import hashlib
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import runpy
 import sys
 from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
-TARGET_PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+TARGETS = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))
+TARGET = TARGETS["CURRENT"]
+TARGET_PROFILE = ROOT / TARGET.profile_path
+RELEASES = {release["name"]: release
+            for release in json.loads(TARGETS["RELEASES_PATH"].read_bytes())["releases"]}
+COMPACT = RELEASES["compactc"]
 
 CASE_ID = re.compile(r"C-[A-Z0-9]+(?:-[A-Z0-9]+)*\Z")
 CONFORMANCE_CASE_ID = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*\Z")
 COMPACT_BASELINE = {
-    "featureToolchain": "0.36.1",
-    "language": "0.28.0",
-    "compactRuntimeReferenceOnly": "0.21.0",
-    "sourceRepository": "LFDT-Minokawa/compact",
-    "sourceCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
-    "sourceTag": "compactc-v0.36.1",
-    "ledger": "9.1.0.1",
-    "ledgerCommit": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
-    "bundledZkir": "3.2.1",
-    "bundledZkirCommit": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "featureToolchain": COMPACT["version"],
+    "language": "0.30.0",
+    "compactRuntimeReferenceOnly": "0.23.0",
+    "compilerFlag": "--feature-ledger-10",
+    "sourceRepository": COMPACT["repository"].removeprefix("https://github.com/"),
+    "sourceCommit": COMPACT["commit"],
+    "sourceTag": COMPACT["tag"],
+    "ledger": TARGET.ledger,
+    "ledgerCommit": RELEASES["ledger"]["commit"],
+    "bundledZkir": TARGET.zkir,
+    "bundledZkirCommit": TARGET.zkir_commit,
 }
-TARGET_NAME = "midnight-ledger-9-zkir-3.2.1"
 LEGACY_CONFORMANCE_FEATURES = {"C-LANG-UINT"}
+COMPACT_LEVELS = ("none", "compiler", "generated-javascript")
+NOCTIUM_LEVELS = ("none", "source", "checker", "proof", "ledger")
+LEDGER_CALLS = ("program-only", "feature")
+COMPACT_RUNS = ("same", "partly", "changed", "removed", "not-run", "none")
+RUNS_WITH_NOTE = {"partly", "changed", "removed", "not-run"}
+OPEN_STATUSES = {"missing", "later", "not-offered"}
+TARGET_IN_RECORD = re.compile(r"midnight-ledger-[0-9.]+-zkir-[0-9.]+(?:-rc\.[0-9]+)?")
+BLOCK_HASHES = ("blockHash", "finalizedHash")
+BLOCK_HEIGHTS = ("height", "blockHeight", "finalizedHeight")
+WITHDRAWN = "needs evidence"
+COMPARED_LINE = re.compile(r'"compared": \{.*\}')
+COMPACT_PROGRAM = {".mjs", ".py", ".sh"}
+NOT_PASSED = re.compile(r"Not passed: (.+?)\.(?= |$)")
+PROOF_CALL = re.compile(r"\bprove\w*(?:::<[^>]*>)?\(")
+RUST_CALL = re.compile(r"\b(\w+)(?:::<[^>]*>)?\(")
+RUST_FUNCTION = re.compile(
+    r"((?:^[ \t]*#\[[^\n]*\]\n)*)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)",
+    re.MULTILINE)
 
 
 def require(condition: bool, message: str) -> None:
@@ -56,16 +82,7 @@ def validate_baseline(matrix: dict[str, Any]) -> None:
     profile = read_json_object(TARGET_PROFILE, "target profile")
     require(type(profile.get("schemaVersion")) is int and profile["schemaVersion"] == 1,
             "target profile schema mismatch")
-    native_source = profile.get("nativeSource")
-    require(isinstance(native_source, dict), "target profile native source missing")
-    require(profile.get("name") == TARGET_NAME
-            and profile.get("ledger") == COMPACT_BASELINE["ledger"]
-            and profile.get("zkir") == COMPACT_BASELINE["bundledZkir"],
-            "target profile identity mismatch")
-    require(native_source.get("revision") == COMPACT_BASELINE["bundledZkirCommit"],
-            "target profile ZKIR revision mismatch")
-    require(baseline.get("bundledZkirCommit") == native_source["revision"],
-            "baseline pin mismatch: bundledZkirCommit")
+    require(TARGET.names_profile(profile), "target profile identity mismatch")
 
 
 def evidence_file_path(reference: str, case_id: str) -> Path:
@@ -97,6 +114,259 @@ def evidence_file_path(reference: str, case_id: str) -> Path:
 
 def nonempty_string(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def shows_block(value: Any) -> bool:
+    """Say whether a value gives the hash and the height of a finalized block."""
+    if not isinstance(value, dict):
+        return False
+    return (bool(re.fullmatch(r"(?:0x)?[0-9a-f]{64}", str(value.get("transactionId"))))
+            and any(re.fullmatch(r"(?:0x)?[0-9a-f]{64}", str(value.get(key))) for key in BLOCK_HASHES)
+            and any(re.fullmatch(r"[1-9][0-9]*", str(value.get(key))) for key in BLOCK_HEIGHTS))
+
+
+def is_withdrawn(value: Any) -> bool:
+    """Say whether a record, or anything in it, waits for a new run."""
+    if isinstance(value, dict):
+        return (value.get("status") in (WITHDRAWN, "failed")
+                or value.get("exactPredictedStateAccepted", True) is not True
+                or value.get("state") == "mismatch" or any(map(is_withdrawn, value.values())))
+    return isinstance(value, list) and any(map(is_withdrawn, value))
+
+
+def shows_feature(record: dict[str, Any], case_id: str) -> bool:
+    """Say whether each operation that a record names for the row has an applied call."""
+    named = record["rows"].get(case_id, [])
+    operations = {named} if isinstance(named, str) else set(named)
+    applied = {step.get("operation") for call in record.get("calls", [])
+               if call.get("result") == "applied" and call.get("state") == "as expected"
+               and shows_block(call.get("finality"))
+               and call["finality"].get("outcome", "TxApplied") == "TxApplied"
+               for step in (call, *call.get("claims", []))
+               if step.get("result", "applied") == "applied"}
+    return bool(operations) and operations <= applied
+
+
+def shows_program(record: dict[str, Any], files: set[Path]) -> bool:
+    """Say whether a program that the row cites had an applied call.
+
+    The row must cite each program of the record, because a transaction does not say which one it
+    ran. The transactions have the form that scripts/replay-live-receipts.py writes.
+    """
+    source = record.get("source")
+    programs = {ROOT / name for name in source} if isinstance(source, list) else set()
+    if not programs or not programs <= files:
+        return False
+    return any(step.get("event") == "ContractCall" and step.get("outcome") == "TxApplied"
+               and shows_block(step) for step in record.get("transactions", []))
+
+
+def ledger_call(record: dict[str, Any], case_id: str, files: set[Path]) -> str | None:
+    """Say what the finalized calls of a record on the current target show for this row."""
+    if record.get("target") != TARGET.name or is_withdrawn(record):
+        return None
+    if isinstance(record.get("rows"), dict):
+        return "feature" if shows_feature(record, case_id) else None
+    return "program-only" if shows_program(record, files) else None
+
+
+def current_ledger_call(files: set[Path], case_id: str) -> str | None:
+    """Return the most that a record of the current target, and of no other, shows for the row."""
+    shown = set()
+    for path in files:
+        if path.suffix == ".json":
+            text = path.read_text(encoding="utf-8")
+            record = json.loads(text)
+            if isinstance(record, dict) and set(TARGET_IN_RECORD.findall(text)) == {TARGET.name}:
+                shown.add(ledger_call(record, case_id, files))
+    return max(shown - {None}, key=LEDGER_CALLS.index, default=None)
+
+
+@functools.cache
+def proof_tests(path: Path) -> frozenset[str]:
+    """Return the tests of a Rust file that call a prover, directly or through its functions."""
+    text = path.read_text(encoding="utf-8")
+    found = list(RUST_FUNCTION.finditer(text))
+    ends = [item.start() for item in found[1:]] + [len(text)]
+    bodies: dict[str, str] = {}
+    for item, end in zip(found, ends, strict=True):
+        bodies[item[2]] = bodies.get(item[2], "") + text[item.end():end]
+    proving = {name for name, body in bodies.items() if PROOF_CALL.search(body)}
+    calls = {name: set(RUST_CALL.findall(body)) for name, body in bodies.items()}
+    while grown := {name for name in bodies if name not in proving and calls[name] & proving}:
+        proving |= grown
+    return frozenset(item[2] for item in found if "test]" in item[1] and item[2] in proving)
+
+
+def evidence_files(feature: dict[str, Any], evidence_tokens: set[str]) -> set[Path]:
+    case_id = feature["id"]
+    references = [item for item in feature["observedEvidence"] if item not in evidence_tokens]
+    for case in feature.get("conformanceCases", []):
+        references.extend(case.get("evidence", []))
+        for listed in case.get("evidenceByKind", {}).values():
+            references.extend(listed)
+    return {evidence_file_path(reference, case_id) for reference in references}
+
+
+def digest(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+@functools.cache
+def recorded_runs() -> dict[str, Any]:
+    """Return the runs that scripts/run-compact-comparisons.py --record wrote."""
+    record = ROOT / "docs/compatibility/compact-runs.json"
+    require(record.is_file(), f"missing {record.relative_to(ROOT)}, so no Compact program counts "
+            "as passed. Write it with scripts/run-compact-comparisons.py --record")
+    return read_json_object(record, "record of Compact runs")["programs"]
+
+
+def run_problem(program: Path) -> str | None:
+    """Say why the recorded run of a Compact program does not count, or return None."""
+    folder = ROOT / "tests/compact"
+    run = recorded_runs().get(str(program.relative_to(folder)))
+    if run is None:
+        return "no recorded run"
+    if not run["compactc"].startswith(f"{COMPACT['version']} ({COMPACT['commit'][:9]} "):
+        return f"ran with {run['compactc']}"
+    files = {program: run["sha256"]} | {ROOT / name: sha for name, sha in run["inputs"].items()}
+    if changed := sorted(path.name for path, sha in files.items() if digest(path) != sha):
+        return f"{', '.join(changed)} changed after the run"
+    return None if run["result"] == "passed" else run["result"]
+
+
+def unpassed(files: set[Path]) -> dict[str, str]:
+    """Return the Compact programs without a recorded pass, with the reason."""
+    programs = sorted(path for path in files if path.is_relative_to(ROOT / "tests/compact")
+                      and path.suffix in COMPACT_PROGRAM)
+    return {path.name: problem for path in programs if (problem := run_problem(path))}
+
+
+def listed(problems: dict[str, str]) -> str:
+    text = ", ".join(f"{name} ({problem})" for name, problem in problems.items())
+    return f": {text}" if text else ""
+
+
+def strongest_compact_level(files: set[Path]) -> str:
+    programs = {path for path in files if path.is_relative_to(ROOT / "tests/compact")}
+    if any(path.suffix == ".mjs" and run_problem(path) is None for path in programs):
+        return "generated-javascript"
+    return "compiler" if programs else "none"
+
+
+def strongest_noctium_level(files: set[Path], call: str | None, proof_test: bool) -> str:
+    if call:
+        return "ledger"
+    if proof_test:
+        return "proof"
+    if any(path.suffix == ".rs" for path in files):
+        return "checker"
+    noctium = any(not path.is_relative_to(ROOT / "tests/compact") for path in files)
+    return "source" if noctium else "none"
+
+
+def names_proof_test(compared: dict[str, Any], files: set[Path], case_id: str) -> bool:
+    """Say whether the row names a test that makes proofs. Refuse a name that does not hold."""
+    if "proofTest" not in compared:
+        return False
+    named = compared["proofTest"]
+    require(isinstance(named, str) and named.count("::") == 1,
+            f"proof test invalid for {case_id}: {named}")
+    reference, name = named.split("::")
+    path = evidence_file_path(reference, case_id)
+    require(path in files, f"proof test outside the evidence of {case_id}: {reference}")
+    require(path.suffix == ".rs" and name in proof_tests(path),
+            f"proof test of {case_id} is missing or makes no proof: {named}")
+    return True
+
+
+def needs_ledger_evidence(feature: dict[str, Any]) -> bool:
+    """Say whether a row that Noctium supports still lacks its call on the current target."""
+    return ("LEDGER" in feature["requiredEvidence"] and not feature["compared"]["ledgerTargets"]
+            and feature["noctiumStatus"] not in OPEN_STATUSES)
+
+
+def validate_comparison(feature: dict[str, Any], evidence_tokens: set[str]) -> None:
+    """Refuse a level or a word that says more than the evidence of the row."""
+    case_id = feature["id"]
+    compared = feature.get("compared")
+    require(isinstance(compared, dict)
+            and set(compared) - {"proofTest", "ledgerCall"}
+            == {"compact", "noctium", "ledgerTargets"},
+            f"comparison missing or invalid for {case_id}")
+    compact, noctium = compared["compact"], compared["noctium"]
+    require(compact in COMPACT_LEVELS, f"invalid Compact level for {case_id}: {compact}")
+    require(noctium in NOCTIUM_LEVELS, f"invalid Noctium level for {case_id}: {noctium}")
+
+    files = evidence_files(feature, evidence_tokens)
+    call = current_ledger_call(files, case_id)
+    recorded = {TARGET.name} if call else set()
+    allowed = strongest_compact_level(files)
+    require(COMPACT_LEVELS.index(compact) <= COMPACT_LEVELS.index(allowed),
+            f"Compact level stronger than the evidence for {case_id}: "
+            f"{compact}, evidence shows {allowed}{listed(unpassed(files))}")
+    proof_test = names_proof_test(compared, files, case_id)
+    allowed = strongest_noctium_level(files, call, proof_test)
+    require(NOCTIUM_LEVELS.index(noctium) <= NOCTIUM_LEVELS.index(allowed),
+            f"Noctium level stronger than the evidence for {case_id}: "
+            f"{noctium}, evidence shows {allowed}")
+
+    targets = compared["ledgerTargets"]
+    require(isinstance(targets, list) and all(isinstance(item, str) for item in targets)
+            and len(set(targets)) == len(targets) and bool(targets) == (noctium == "ledger"),
+            f"ledger targets invalid for {case_id}")
+    require(set(targets) <= recorded,
+            f"ledger target without a finalized record for {case_id}: "
+            f"{', '.join(sorted(set(targets) - recorded))}")
+    written, shown = compared.get("ledgerCall"), call if noctium == "ledger" else None
+    require(written == shown, f"ledger call of {case_id} is {written} and must be {shown}. "
+            "Write it with --update")
+    require("LEDGER" not in feature["observedEvidence"] or bool(recorded),
+            f"LEDGER evidence without a finalized record on {TARGET.name} for {case_id}")
+    if feature["noctiumStatus"] == "equivalent" or feature["equivalence"] == "verified":
+        require(compact != "none" and TARGET.name in targets
+                and proof_test,
+                f"word stronger than the evidence for {case_id}: equivalent and verified need "
+                f"a proof test and a finalized record on {TARGET.name}")
+
+
+def validate_compact_run(feature: dict[str, Any], evidence_tokens: set[str]) -> None:
+    """Refuse a row that does not say how its Compact side stands with the pinned compiler."""
+    case_id = feature["id"]
+    run = feature.get("compactRun")
+    require(isinstance(run, dict) and set(run) <= {"result", "note"}
+            and run.get("result") in COMPACT_RUNS,
+            f"Compact run missing or invalid for {case_id}")
+    result = run["result"]
+    require(nonempty_string(run["note"]) if "note" in run else result not in RUNS_WITH_NOTE,
+            f"Compact run without a note for {case_id}: {result}")
+    files = evidence_files(feature, evidence_tokens)
+    has_program = strongest_compact_level(files) != "none"
+    require(has_program == (result != "none"),
+            f"Compact run contradicts the evidence for {case_id}: {result}")
+    cited = {path for path in files
+             if path.is_relative_to(ROOT / "tests/compact") and path.suffix in COMPACT_PROGRAM}
+    idle = unpassed(files)
+    require(result != "same" or not idle,
+            f"Compact run of {case_id} says same, but these did not pass{listed(idle)}")
+    require(result not in {"same", "partly", "changed", "removed"} or len(cited) > len(idle),
+            f"no Compact program of {case_id} passed: {result}")
+    require(result != "not-run" or len(cited) == len(idle),
+            f"Compact run of {case_id} says not-run, but a program passed")
+    require(result != "partly" or bool(idle),
+            f"Compact run of {case_id} says partly, but every cited program passed")
+    lists = NOT_PASSED.findall(run.get("note", ""))
+    named = {name for text in lists for name in text.split(", ")}
+    unnamed = [name for name in idle if name not in named]
+    require(not unnamed, f"Compact program of {case_id} did not pass and the note does not name "
+            f"it: {', '.join(unnamed)}")
+    outdated = sorted(named - set(idle))
+    require(not outdated, f"outdated note of {case_id}: it lists programs as not passed that the "
+            f"record does not show as failed: {', '.join(outdated)}")
+    noctium_side = [item for item in feature["observedEvidence"]
+                    if not item.startswith("tests/compact/")]
+    require(feature["noctiumStatus"] not in OPEN_STATUSES or not noctium_side,
+            f"open row with evidence for {case_id}: {feature['noctiumStatus']}")
 
 
 def validate_conformance_cases(feature: dict[str, Any], feature_id: str,
@@ -221,7 +491,7 @@ def validate_features(matrix: dict[str, Any]) -> list[dict[str, Any]]:
 
     status_meaning = matrix.get("statusMeaning")
     require(isinstance(status_meaning, dict), "statusMeaning missing or invalid")
-    valid_statuses = set(status_meaning) | {"equivalent"}
+    valid_statuses = set(status_meaning)
 
     features = matrix.get("features")
     require(isinstance(features, list) and bool(features), "features missing or empty")
@@ -269,6 +539,8 @@ def validate_features(matrix: dict[str, Any]) -> list[dict[str, Any]]:
                 f"layer missing or invalid for {case_id}")
         validate_conformance_cases(feature, case_id, evidence_tokens, seen_ids,
                                    feature["equivalence"])
+        validate_comparison(feature, evidence_tokens)
+        validate_compact_run(feature, evidence_tokens)
     return features
 
 
@@ -290,6 +562,21 @@ def summarize(features: list[dict[str, Any]]) -> None:
     print(f"Compact cases: {len(compact_cases)} "
           f"({compact_verification['verified']} verified, "
           f"{compact_verification['unverified']} unverified)")
+    levels = Counter((feature["compared"]["compact"], feature["compared"]["noctium"])
+                     for feature in features)
+    for compact, noctium in sorted(levels):
+        print(f"compared, Compact {compact}, Noctium {noctium}: {levels[(compact, noctium)]}")
+    calls = Counter(feature["compared"].get("ledgerCall") for feature in features)
+    print(f"Rows with a finalized call for the feature on {TARGET.name}: {calls['feature']}")
+    print("Rows where only a program that the row cites had a finalized call, which does not show "
+          f"that the call used the feature: {calls['program-only']}")
+    print("A proof row names a test that makes proofs. It does not say that the test passed on "
+          f"{TARGET.name}.")
+    waiting = sum(needs_ledger_evidence(feature) for feature in features)
+    print(f"Needs evidence of a finalized call on {TARGET.name}: {waiting}")
+    runs = Counter(feature["compactRun"]["result"] for feature in features)
+    for result in COMPACT_RUNS:
+        print(f"Compact {COMPACT['version']} run, {result}: {runs[result]}")
     if extensions:
         extension_summary = ", ".join(
             f"{feature['id']} ({feature['noctiumStatus']}, {feature['equivalence']})"
@@ -300,13 +587,36 @@ def summarize(features: list[dict[str, Any]]) -> None:
         print("Noctium extensions: 0")
 
 
+def write_ledger_calls(path: Path) -> None:
+    """Write into each ledger row what its records show, and change nothing else."""
+    matrix = read_json_object(path, "Compact capability register")
+    for feature in matrix["features"]:
+        compared = feature["compared"]
+        compared.pop("ledgerCall", None)
+        files = evidence_files(feature, set(matrix["evidenceKinds"]))
+        if compared["noctium"] == "ledger" and (call := current_ledger_call(files, feature["id"])):
+            compared["ledgerCall"] = call
+    parts = COMPARED_LINE.split(path.read_text(encoding="utf-8"))
+    require(len(parts) == len(matrix["features"]) + 1,
+            f"each row of {path} needs its comparison on a line of its own")
+    text = parts[0]
+    for feature, part in zip(matrix["features"], parts[1:], strict=True):
+        text += f'"compared": {json.dumps(feature["compared"])}{part}'
+    require(json.loads(text) == matrix, f"unexpected form of {path}")
+    path.write_text(text, encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--matrix", type=Path, default=DEFAULT_MATRIX,
                         help="register JSON path (default: repository Compact register)")
+    parser.add_argument("--update", action="store_true",
+                        help="write what the records show into the ledger rows, then check")
     args = parser.parse_args()
     matrix_path = args.matrix if args.matrix.is_absolute() else Path.cwd() / args.matrix
     try:
+        if args.update:
+            write_ledger_calls(matrix_path)
         matrix = read_json_object(matrix_path, "Compact capability register")
         require(type(matrix.get("schemaVersion")) is int
                 and matrix["schemaVersion"] == 1,

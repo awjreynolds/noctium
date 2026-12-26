@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit sha111(payload: Bytes<111>): Bytes<64> {

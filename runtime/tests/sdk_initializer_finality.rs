@@ -1,5 +1,5 @@
-//! Fund the SDK initializer replay actions on a disposable Ledger 9 node.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+//! Fund the SDK initializer replay actions on a disposable node.
+#![cfg(feature = "localnet")]
 
 #[path = "sdk_initializer_finality/call.rs"]
 mod call;
@@ -7,6 +7,8 @@ mod call;
 mod channel;
 #[path = "sdk_initializer_finality/driver.rs"]
 mod driver;
+#[path = "sdk_initializer_finality/key_test.rs"]
+mod key_test;
 #[path = "sdk_initializer_finality/read.rs"]
 mod read;
 #[path = "sdk_initializer_finality/refusal.rs"]
@@ -15,7 +17,7 @@ mod refusal;
 mod verify;
 
 use anyhow::{Context, Result, ensure};
-use base_crypto::time::Timestamp;
+use base_crypto::{fab::AlignedValue, time::Timestamp};
 use futures::executor::block_on;
 use ledger::structure::{ContractAction, ContractDeploy, Transaction};
 use noctium_runtime::{
@@ -27,11 +29,10 @@ use noctium_runtime::{
         PublicTransactionReference, Submission,
     },
     deployment_audit::{decode, encode},
-    field_value,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache, Rpc},
 };
-use onchain_runtime::state::{ContractState, EntryPointBuf, StateValue};
+use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf, StateValue};
 use parity_scale_codec::{Compact, Decode};
 use rand::{SeedableRng, rngs::StdRng};
 use refusal::InspectRefusal;
@@ -44,25 +45,27 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
-use transient_crypto::curve::Fr;
 
 const SEEDS: [u64; 3] = [0, 19, 65535];
 const ADDRESS_CORPUS: &str = "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc";
-const VERIFIER: &str = "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b";
-const CODE: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
-const METADATA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
 
-fn check_state(state: &ContractState<Db>, seed: u64, spent: bool) -> Result<()> {
+fn check_state(
+    state: &ContractState<Db>,
+    seed: u64,
+    spent: bool,
+    inspect: &ContractOperation,
+) -> Result<()> {
     let StateValue::Array(cells) = state.data.get_ref() else {
         anyhow::bail!("constructor state is not an array");
     };
     ensure!(cells.len() == 2, "wrong constructor cell count");
-    for (index, value) in [seed, u64::from(spent)].into_iter().enumerate() {
+    let expected: [AlignedValue; 2] = [u16::try_from(seed)?.into(), u8::from(spent).into()];
+    for (index, value) in expected.into_iter().enumerate() {
         let Some(StateValue::Cell(cell)) = cells.get(index) else {
             anyhow::bail!("missing constructor cell {index}");
         };
         ensure!(
-            **cell == field_value(Fr::from(value)),
+            **cell == value,
             "wrong constructor cell {index} for seed {seed}"
         );
     }
@@ -72,25 +75,21 @@ fn check_state(state: &ContractState<Db>, seed: u64, spent: bool) -> Result<()> 
         .operations
         .get(&EntryPointBuf(b"inspect".to_vec()))
         .context("missing inspect slot")?;
-    ensure!(
-        operation.v2_vk().is_none()
-            && operation.ir.is_none()
-            && digest(&encode(
-                operation.v3_vk().context("missing inspect verifier")?
-            )?) == VERIFIER,
-        "wrong inspect operation"
-    );
+    ensure!(*operation == *inspect, "wrong inspect operation");
     Ok(())
 }
 
-fn load_actions(dir: &Path) -> Result<Vec<(Vec<u8>, ContractDeploy<Db>)>> {
+fn load_actions(
+    dir: &Path,
+    inspect: &ContractOperation,
+) -> Result<Vec<(Vec<u8>, ContractDeploy<Db>)>> {
     let mut corpus = Sha256::new();
     let mut actions = Vec::new();
     for seed in SEEDS {
         let tagged = fs::read(dir.join(format!("{seed}.deploy.bin")))?;
         let deploy: ContractDeploy<Db> = decode(&tagged)?;
         ensure!(encode(&deploy)? == tagged, "noncanonical tagged deploy");
-        check_state(&deploy.initial_state, seed, false)?;
+        check_state(&deploy.initial_state, seed, false, inspect)?;
         ensure!(
             hex::encode(deploy.address().0.0) == digest(&tagged),
             "deploy address"
@@ -193,51 +192,55 @@ fn observe(
 }
 
 #[test]
-#[ignore = "requires tagged initializer replay actions"]
+#[ignore = "requires tagged initializer replay actions, the pinned inspect files and K7 SRS"]
 fn sdk_initializer_action_preflight() -> Result<()> {
-    load_actions(Path::new(&env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?))?;
+    let material = block_on(call::InspectMaterial::load())?;
+    let actions = env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?;
+    load_actions(Path::new(&actions), &material.operation)?;
     Ok(())
 }
 
 #[test]
-#[ignore = "requires tagged initializer replay actions and a funded disposable Ledger 9 node"]
+#[ignore = "requires tagged initializer replay actions and a funded disposable node"]
 fn sdk_initializer_funded_finality() -> Result<()> {
     funded(false, None)
 }
 
 #[test]
-#[ignore = "requires the pinned inspect files and K7 SRS"]
+#[ignore = "requires the pinned inspect files and K9 SRS"]
 fn sdk_inspection_preflight() -> Result<()> {
     block_on(call::InspectMaterial::load())?;
     Ok(())
 }
 
 #[test]
-#[ignore = "requires a funded disposable Ledger 9 node and the inspect fixture"]
+#[ignore = "requires a funded disposable node and the inspect fixture"]
 fn sdk_inspection_funded_finality() -> Result<()> {
     funded(true, None)
 }
 
 #[test]
-#[ignore = "requires generated inspection client and funded disposable Ledger 9 node"]
+#[ignore = "requires generated inspection client and funded disposable node"]
 fn sdk_generated_inspection_funded_finality() -> Result<()> {
     funded(true, Some(channel::Host::Node))
 }
 
 #[test]
-#[ignore = "requires the installed SDK bundle and funded disposable Ledger 9 node"]
+#[ignore = "requires the installed SDK bundle and funded disposable node"]
 fn sdk_node_bundle_inspection_funded_finality() -> Result<()> {
     funded(true, Some(channel::Host::NodeBundle))
 }
 
 #[test]
-#[ignore = "requires the staged Chrome driver and funded disposable Ledger 9 node"]
+#[ignore = "requires the staged Chrome driver and funded disposable node"]
 fn sdk_browser_inspection_funded_finality() -> Result<()> {
     funded(true, Some(channel::Host::Chrome))
 }
 
 fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
-    let actions = load_actions(Path::new(&env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?))?;
+    let material = &block_on(call::InspectMaterial::load())?;
+    let actions = env::var("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?;
+    let actions = load_actions(Path::new(&actions), &material.operation)?;
     let output = env::var("NOCTIUM_CONSTRUCTOR_FINALITY")?;
     ensure!(
         !Path::new(&output).try_exists()?,
@@ -245,11 +248,6 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
     );
 
     block_on(async {
-        let material = if inspect {
-            Some(call::InspectMaterial::load().await?)
-        } else {
-            None
-        };
         let endpoint = env::var("NOCTIUM_CONSTRUCTOR_NODE")?;
         let url = reqwest::Url::parse(&endpoint)?;
         ensure!(
@@ -266,18 +264,14 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
             genesis: DEVELOPMENT_GENESIS.into(),
-            spec_version: 2_001_100,
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: noctium_runtime::profile::NAME.into(),
             max_dust: 10u128.pow(22),
         };
         let timeout = Duration::from_secs(30);
         let node = Node::connect(&endpoint, policy.clone(), timeout, 64 << 20, 100_000)?;
-        let (code, metadata) = node.runtime_fingerprint();
-        ensure!(
-            code == CODE && metadata == METADATA,
-            "unexpected development runtime"
-        );
+        node.check_development_runtime()?;
         let rpc = Rpc::new(&endpoint, timeout, 64 << 20)?;
 
         // The public disposable development fixture funds this seed at genesis.
@@ -325,7 +319,7 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
                     host,
                     seed,
                     &address,
-                    material.as_ref().context("missing inspect material")?,
+                    material,
                     &deploy.initial_state,
                 )?)
             } else {
@@ -335,7 +329,7 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
             let (_, proved) = intent
                 .prove(
                     CONTRACT_SEGMENT,
-                    builtin_zkir::LocalProvingProvider {
+                    zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                         rng: StdRng::from_entropy(),
                         resolver: &dust,
                         params: &parameters,
@@ -355,9 +349,10 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
             );
             check_deploy_action(bound.bytes(), &tagged)?;
             let receipt = settle(&node, &rpc, &bound, &expected, seed).await?;
-            check_state(&decode(&receipt.contract_state)?, seed, false)?;
+            let finalized = decode(&receipt.contract_state)?;
+            check_state(&finalized, seed, false, &material.operation)?;
             let mut row = json!({"seedValue":seed.to_string(),"receipt":project(&receipt)});
-            if let Some(material) = &material {
+            if inspect {
                 if let Some(peer) = &mut client {
                     peer.commit(&receipt, &material.impact, None)?;
                 }
@@ -401,14 +396,15 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
                 );
                 verify::inspect(
                     call.bytes(),
-                    &decode(&receipt.contract_state)?,
+                    &material.operation,
                     &address,
                     seed,
                     opening,
                     &material.verifier_params,
                 )?;
                 let accepted = settle(&node, &rpc, &call, &predicted, seed).await?;
-                check_state(&decode(&accepted.contract_state)?, seed, true)?;
+                let finalized = decode(&accepted.contract_state)?;
+                check_state(&finalized, seed, true, &material.operation)?;
                 if let Some(peer) = &mut client {
                     peer.commit(&accepted, &material.impact, Some(result))?;
                 }

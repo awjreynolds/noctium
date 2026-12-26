@@ -6,16 +6,23 @@ import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
+import org.noctium.sdk.ApprovalRequest
+import org.noctium.sdk.ApprovalSubject
 import org.noctium.sdk.DevelopmentLocalnet
 import org.noctium.sdk.DevelopmentTransaction
 import org.noctium.sdk.DevelopmentTransaction.Command
+import org.noctium.sdk.DevelopmentTransaction.Refusal
 import org.noctium.sdk.NativeProof
 import org.noctium.sdk.startDevelopmentCall
 import org.noctium.sdk.startDevelopmentDeployment
 
+private const val FEE_PRICE = 651
+private const val BRIDGE_MINIMUM = 774
+
 class DevelopmentSmoke : WitnessSmoke() {
     private enum class Submit { FORBID, ACKNOWLEDGE, DROP }
     private var dropSubmit = false
+    private lateinit var policy: JSONObject
     private var callSubmitDispatches = 0
     private var submitReplyDiscarded = false
 
@@ -30,6 +37,7 @@ class DevelopmentSmoke : WitnessSmoke() {
     override fun testProof(directory: File): String {
         val fixture = File(directory, "localnet")
         val descriptor = File(fixture, "client.json").readBytes()
+        policy = descriptor.json().getJSONObject("policy")
         val settings = JSONObject(File(fixture, "localnet.json").readText())
             .put("journalDirectory", File(fixture, "journal").canonicalPath)
             .put("parameterCache", File(fixture, "params").canonicalPath)
@@ -49,8 +57,13 @@ class DevelopmentSmoke : WitnessSmoke() {
         val expectedPhase = if (dropSubmit) "Uncertain" else "Submitted"
         val (deploymentReceipt, sealed, transactionId) = development.use { localnet ->
             val ttl = localnet.context().json().getString("blockTime").toLong() + 1800
+            val current = currentChainParameters(localnet)
+            for ((field, expected) in listOf(BRIDGE_MINIMUM to Refusal.ChainParametersChanged,
+                FEE_PRICE to Refusal.StaleState)) {
+                check(refusalOfUndeployedCall(directory, descriptor, localnet, changed(current, field), ttl) == expected)
+            }
             val begin = beginEnvelope(attempt, namespace, "r0").bytes()
-            prepareProof(directory, begin, attempt, ttl).use { proof ->
+            prepareProof(directory, begin, attempt, current, ttl).use { proof ->
                 prove(proof)
                 val deployment = proof.startDevelopmentDeployment(descriptor, emptySetup("$namespace-deployment"))
                 val receipt = deployment.use {
@@ -100,7 +113,7 @@ class DevelopmentSmoke : WitnessSmoke() {
         val callReceipt = DevelopmentLocalnet(settings.bytes()).use { localnet ->
             val recovery = recoveryFile.readBytes()
             val resumed = try {
-                DevelopmentTransaction.recover(descriptor, recovery)
+                DevelopmentTransaction.recover(descriptor, recovery, transactionId)
             } finally {
                 recovery.fill(0)
             }
@@ -116,7 +129,7 @@ class DevelopmentSmoke : WitnessSmoke() {
                 check(receipt.getString("contractAddress") == deploymentReceipt.getString("contractAddress"))
                 val digest = MessageDigest.getInstance("SHA-256").digest(it.finalizedState())
                     .joinToString("") { byte -> "%02x".format(byte) }
-                check(digest == "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600")
+                check(digest == "b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca")
                 check(receipt.getString("contractStateSha256") == digest)
                 check(localnet.privateValue(namespace, "cache/last").contentEquals("null".toByteArray()))
                 val committed = drive(it, localnet, it.send(Command.COMMIT))
@@ -142,6 +155,29 @@ class DevelopmentSmoke : WitnessSmoke() {
         return "Noctium Android localnet transaction and private recovery passed\n$report\n"
     }
 
+    private fun currentChainParameters(localnet: DevelopmentLocalnet) =
+        localnet.context().json().getString("chainParameters").hexBytes()
+
+    private fun changed(parameters: ByteArray, field: Int): ByteArray {
+        check(parameters.size == 791)
+        return parameters.copyOf().apply { this[field]++ }
+    }
+
+    private fun refusalOfUndeployedCall(
+        directory: File, client: ByteArray, localnet: DevelopmentLocalnet, chainParameters: ByteArray, ttl: Long,
+    ): Refusal? {
+        val attempt = attemptId()
+        val begin = beginEnvelope(attempt, "android-refused-${attempt.take(16)}", "r0").bytes()
+        return prepareProof(directory, begin, attempt, chainParameters, ttl).use { proof ->
+            prove(proof)
+            proof.startDevelopmentCall(client).use { call ->
+                val snapshot = call.send(Command.PREPARE)
+                check(snapshot.json().getString("operation") == "chain.snapshot.v1")
+                Refusal.read(call.resolve(snapshot, localnet))
+            }
+        }
+    }
+
     private data class LostClaim(val attempt: String, val transactionId: String, val sealed: ByteArray)
 
     private fun testClaim(
@@ -156,13 +192,14 @@ class DevelopmentSmoke : WitnessSmoke() {
                 .put("bundleDirectory", File(directory, "bundle").canonicalPath)
                 .put("proofServiceCapability", "host.prover").put("maxResponseBytes", 1_048_576).bytes()
             val srs = File(directory, "srs").readBytes()
+            val chain = currentChainParameters(localnet)
             val config = fixture.readBytes()
             val altered = config.json()
             check(altered.getJSONObject("inputs").getString("secret") != "0")
             altered.getJSONObject("inputs").put("secret", "0")
-            expectStatus(1) { NativeProof.open(descriptor, altered.bytes(), srs).close() }
+            expectStatus(1) { NativeProof.open(descriptor, altered.bytes(), chain, srs).close() }
             val namespace = "android-claim-${attemptId().take(16)}"
-            NativeProof.open(descriptor, config, srs).use { proof ->
+            NativeProof.open(descriptor, config, chain, srs).use { proof ->
                 prove(proof)
                 val deployed = proof.startDevelopmentDeployment(client, emptySetup("$namespace-deploy")).use {
                     finalize(it, localnet).also { receipt -> check(receipt.getString("event") == "Deploy") }
@@ -179,7 +216,7 @@ class DevelopmentSmoke : WitnessSmoke() {
             return DevelopmentLocalnet(settings.bytes()).use { localnet ->
                 val context = recoveryFile.readBytes()
                 val resumed = try {
-                    DevelopmentTransaction.recover(client, context)
+                    DevelopmentTransaction.recover(client, context, lost.transactionId)
                 } finally {
                     context.fill(0)
                 }
@@ -292,11 +329,11 @@ class DevelopmentSmoke : WitnessSmoke() {
                 return step
             }
             val operation = step.getString("operation")
-            val sign = operation == "approval.sign.v1"
-            if (seedless) check(!sign && operation != "funding.native.v1")
-            if (sign) {
-                val crossed = JSONObject(step.toString()).put("requestId", "1")
-                expectStatus(4) { transaction.resolve(crossed.bytes(), adapter, approveSigning = true) }
+            val approval = approve(transaction, pending, step)
+            if (approval != null) {
+                check(!seedless)
+                val crossed = JSONObject(step.toString()).put("requestId", approval.requestId + "0")
+                expectStatus(1) { transaction.resolve(crossed.bytes(), adapter, approval) }
             }
             val drop = operation == "chain.submit.v1" && permitted == Submit.DROP
             if (operation == "chain.submit.v1") {
@@ -308,13 +345,23 @@ class DevelopmentSmoke : WitnessSmoke() {
                 callSubmitDispatches++
             }
             // resolve compares the pending bytes with advance() before dispatch.
-            pending = transaction.resolve(pending, adapter, approveSigning = sign)
+            pending = transaction.resolve(pending, adapter, approval)
             if (drop) {
                 submitReplyDiscarded = submitLoss(false)
                 check(submitReplyDiscarded)
             }
         }
         error("Development transaction exceeded its host request limit")
+    }
+
+    /** Approves the action this test started, within the policy of its client descriptor. */
+    private fun approve(transaction: DevelopmentTransaction, pending: ByteArray, step: JSONObject): ApprovalRequest? {
+        if (step.getString("operation") !in listOf("funding.native.v1", "approval.sign.v1")) return null
+        val event = step.getString("event")
+        val subject = ApprovalSubject(policy.getString("profile"), step.getString("attemptId"),
+            step.getString("contractAddress"), event, if (event == "Call") "claim" else null,
+            policy.getString("networkId"), policy.getString("maxDust"))
+        return checkNotNull(transaction.approvalRequest(pending, subject))
     }
 
     private fun observe(

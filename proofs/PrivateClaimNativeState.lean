@@ -55,20 +55,20 @@ def callProgram : Program := {
     .impact (imm 1) [imm 16, imm 1, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_suppliedNullifier"],
     .impact (imm 1) [imm 12, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_suppliedNullifier"],
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, imm 0],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 0],
     .impact (imm 1) [imm 12, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_storedRoot"],
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, imm 1],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 1],
     .impact (imm 1) [imm 12, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_storedCampaign"],
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, imm 2],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 2],
     .impact (imm 1) [imm 16, imm 1, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_suppliedNullifier"],
     .impact (imm 1) [imm 24],
     .impact (imm 1) [imm 12, imm 1, imm 1, imm 0],
-    .impact (imm 1) [imm 112, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, imm 2],
+    .impact (imm 1) [imm 112, imm 1, imm 1, imm 2],
     .impact (imm 1) [imm 16, imm 1, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%input_suppliedNullifier"],
     .select (imm 1) (imm 1) (imm 0) "%v13",
-    .impact (imm 1) [imm 17, imm 1, imm 1, imm 52435875175126190479447740508185965837690552500527637822603658699938581184511, ref "%v13"],
+    .impact (imm 1) [imm 17, imm 1, imm 1, imm 1, ref "%v13"],
     .impact (imm 1) [imm 146],
     .output []]
 }
@@ -82,12 +82,12 @@ def operations (w : Assignment) : List Op := [
   .dup, .index 2 Bool.false, .push (field (w "%input_suppliedNullifier")) Bool.false,
   .member, .popeq (boolean Bool.false), .index 2 Bool.true,
   .push (field (w "%input_suppliedNullifier")) Bool.false,
-  .push (field (w "%v13")) Bool.true, .insert 2]
+  .push (sized 1 (w "%v13")) Bool.true, .insert 2]
 
 def sourceValues (entries : List (Scalar × _root_.Bool)) : List (Nat × _root_.Bool) :=
   entries.map fun p => (p.1.val, p.2)
-def encodedEntries (entries : List (Scalar × _root_.Bool)) : List (Scalar × Scalar) :=
-  entries.map fun p => (p.1, bit p.2)
+def encodedEntries (entries : List (Scalar × _root_.Bool)) : List (Cell × Cell) :=
+  entries.map fun p => (field p.1, boolean p.2)
 def mark (key : Scalar) (entries : List (Scalar × _root_.Bool)) : List (Scalar × _root_.Bool) :=
   (key, Bool.true) :: entries.filter (fun p => p.1 != key)
 
@@ -146,27 +146,29 @@ def plan (root campaign nullifier storedRoot storedCampaign writeValue : Scalar)
   .dup, .index 1 Bool.false, .popeq (field storedCampaign),
   .dup, .index 2 Bool.false, .push (field nullifier) Bool.false, .member,
   .popeq (boolean Bool.false), .index 2 Bool.true, .push (field nullifier) Bool.false,
-  .push (field writeValue) Bool.true, .insert 2]
+  .push (sized 1 writeValue) Bool.true, .insert 2]
 
 def planResult (root campaign nullifier actualRoot actualCampaign writeValue : Scalar)
-    (entries : List (Scalar × Scalar)) : Machine :=
+    (entries : List (Cell × Cell)) : Machine :=
   {stack := [.array [field actualRoot, field actualCampaign]
-      ((nullifier, writeValue) :: entries.filter (fun p => p.1 != nullifier))]
+      ((field nullifier, sized 1 writeValue) ::
+        entries.filter (fun p => p.1 != field nullifier))]
    reads := [field root, field campaign, field nullifier, field actualRoot, field actualCampaign, boolean Bool.false]}
 
-def result (root campaign nullifier writeValue : Scalar) (entries : List (Scalar × Scalar)) : Machine :=
+def result (root campaign nullifier writeValue : Scalar) (entries : List (Cell × Cell)) : Machine :=
   planResult root campaign nullifier root campaign writeValue entries
 
 theorem execute_plan (root campaign nullifier storedRoot storedCampaign writeValue actualRoot actualCampaign : Scalar)
-    (entries : List (Scalar × Scalar)) :
+    (entries : List (Cell × Cell)) :
     run (plan root campaign nullifier storedRoot storedCampaign writeValue) (initial actualRoot actualCampaign entries) =
-      if actualRoot = storedRoot ∧ actualCampaign = storedCampaign ∧ entries.any (fun p => p.1 == nullifier) = Bool.false
+      if actualRoot = storedRoot ∧ actualCampaign = storedCampaign ∧ 
+          entries.any (fun p => p.1 == field nullifier) = Bool.false
       then some (planResult root campaign nullifier actualRoot actualCampaign writeValue entries) else none := by
   by_cases hr : actualRoot = storedRoot
   · subst storedRoot
     by_cases hc : actualCampaign = storedCampaign
     · subst storedCampaign
-      cases hm : entries.any (fun p => p.1 == nullifier) <;>
+      cases hm : entries.any (fun p => p.1 == field nullifier) <;>
         simp only [plan, initial, run_push, run_popeq, run_dup, run_index_zero, run_index_one,
           run_index_two, run_member, run_insert_two, field_inj, hm, boolean_ne, run_nil,
           ite_true, ite_false, Bool.false_eq_true, Bool.true_eq_false, and_self, and_true, true_and,
@@ -175,7 +177,7 @@ theorem execute_plan (root campaign nullifier storedRoot storedCampaign writeVal
   · simp [plan, initial, run_push, run_popeq, run_dup, run_index_zero, hr]
 
 theorem absence_encoding (key : Scalar) (entries : List (Scalar × _root_.Bool)) :
-    (encodedEntries entries).any (fun p => p.1 == key) = Bool.false ↔
+    (encodedEntries entries).any (fun p => p.1 == field key) = Bool.false ↔
     (typedEntries (sourceValues entries)).lookup (.native key.val) = none := by
   induction entries with
   | nil => simp [encodedEntries, sourceValues, typedEntries]
@@ -185,11 +187,12 @@ theorem absence_encoding (key : Scalar) (entries : List (Scalar × _root_.Bool))
     · subst k
       simp [encodedEntries, sourceValues, typedEntries, List.lookup]
     · have neq : k.val ≠ key.val := fun h => eq (Fin.ext h)
-      change ((_ == key) || (encodedEntries rest).any (fun p => p.1 == key)) = Bool.false ↔
+      change ((_ == field key) || 
+          (encodedEntries rest).any (fun p => p.1 == field key)) = Bool.false ↔
         (match key.val == k.val with
         | Bool.true => some (.bool b)
         | Bool.false => (typedEntries (sourceValues rest)).lookup (.native key.val)) = none
-      have hk : (k == key) = Bool.false := by simp [eq]
+      have hk : (field k == field key) = Bool.false := by simp [eq]
       have hn : (key.val == k.val) = Bool.false := by exact beq_eq_false_iff_ne.mpr (Ne.symm neq)
       simpa only [hk, Bool.false_or, hn] using ih
 
@@ -207,14 +210,16 @@ theorem mark_encoding (key : Scalar) (entries : List (Scalar × _root_.Bool)) :
 
 theorem encoded_mark (key : Scalar) (entries : List (Scalar × _root_.Bool)) :
     encodedEntries (mark key entries) =
-      (key, one) :: (encodedEntries entries).filter (fun p => p.1 != key) := by
+      (field key, boolean Bool.true) ::
+        (encodedEntries entries).filter (fun p => p.1 != field key) := by
   induction entries with
   | nil => rfl
   | cons p rest ih =>
     rcases p with ⟨k,b⟩
     by_cases eq : k = key
     · subst k; simpa [encodedEntries, mark] using ih
-    · simpa [encodedEntries, mark, eq, bit] using congrArg (fun xs => (key, one) :: (k, bit b) :: xs.tail) ih
+    · simpa [encodedEntries, mark, eq] using
+        congrArg (fun xs => (field key, boolean Bool.true) :: (field k, boolean b) :: xs.tail) ih
 
 theorem call_guards (hash : Hash) (input : Inputs) (sr sc presence : Scalar)
     (w : Assignment) (publicGroups : List (List Scalar))
@@ -251,9 +256,9 @@ theorem native_execution_sound (hash : Hash) (input : Inputs) (sr sc presence : 
   have executed := (trace_iff_run _ _ _).mp execution.trace
   rw [ops, execute_plan] at executed
   have checks : root = w "%input_storedRoot" ∧ campaign = w "%input_storedCampaign" ∧
-      (encodedEntries entries).any (fun p => p.1 == input.nullifier) = Bool.false := by
+      (encodedEntries entries).any (fun p => p.1 == field input.nullifier) = Bool.false := by
     by_cases allowed : root = w "%input_storedRoot" ∧ campaign = w "%input_storedCampaign" ∧
-        (encodedEntries entries).any (fun p => p.1 == input.nullifier) = Bool.false
+        (encodedEntries entries).any (fun p => p.1 == field input.nullifier) = Bool.false
     · exact allowed
     · rw [if_neg allowed] at executed
       contradiction
@@ -296,9 +301,10 @@ theorem native_replay_rejected (root campaign key writeValue : Scalar)
   rw [execute_plan]
   simp [encodedEntries, mark]
 
-theorem native_frame (root campaign key writeValue : Scalar) (entries : List (Scalar × Scalar)) :
+theorem native_frame (root campaign key writeValue : Scalar) (entries : List (Cell × Cell)) :
     (result root campaign key writeValue entries).stack.head? =
-      some (.array [field root, field campaign] ((key,writeValue) :: entries.filter (fun p => p.1 != key))) := by rfl
+      some (.array [field root, field campaign] ((field key, sized 1 writeValue) ::
+        entries.filter (fun p => p.1 != field key))) := by rfl
 
 theorem invariant_preserved (ctx : EvalContext) (input : Inputs)
     (entries : List (Scalar × _root_.Bool))
@@ -313,15 +319,16 @@ theorem invariant_preserved (ctx : EvalContext) (input : Inputs)
 open Verification.NativeStateJson
 
 def symbolicPlan : List SymbolicOp := [
-  .push (ref "%input_root") Bool.false, .popeq (ref "%input_root") .field,
-  .push (ref "%input_campaign") Bool.false, .popeq (ref "%input_campaign") .field,
-  .push (ref "%input_suppliedNullifier") Bool.false, .popeq (ref "%input_suppliedNullifier") .field,
+  .push (ref "%input_root") .field Bool.false, .popeq (ref "%input_root") .field,
+  .push (ref "%input_campaign") .field Bool.false, .popeq (ref "%input_campaign") .field,
+  .push (ref "%input_suppliedNullifier") .field Bool.false,
+  .popeq (ref "%input_suppliedNullifier") .field,
   .dup, .index 0 Bool.false, .popeq (ref "%input_storedRoot") .field,
   .dup, .index 1 Bool.false, .popeq (ref "%input_storedCampaign") .field,
-  .dup, .index 2 Bool.false, .push (ref "%input_suppliedNullifier") Bool.false,
-  .member, .popeq (imm 0) .bit, .index 2 Bool.true,
-  .push (ref "%input_suppliedNullifier") Bool.false,
-  .push (imm 1) Bool.true, .insert 2]
+  .dup, .index 2 Bool.false, .push (ref "%input_suppliedNullifier") .field Bool.false,
+  .member, .popeq (imm 0) (.bytes 1), .index 2 Bool.true,
+  .push (ref "%input_suppliedNullifier") .field Bool.false,
+  .push (imm 1) (.bytes 1) Bool.true, .insert 2]
 
 theorem symbolic_instantiation (w : Assignment) (writeOne : w "%v13" = one) :
     symbolicPlan.map (SymbolicOp.instantiate w) = operations w := by
@@ -380,7 +387,8 @@ theorem eligible_native_complete (ctx : EvalContext) (hash : Hash) (agreement : 
   have sat := call_assignment_complete hash input (bit_is_boolean sourceInput.direction0)
     (bit_is_boolean sourceInput.direction1) root nullifier
   refine ⟨w, result input.root input.campaign input.nullifier one (encodedEntries entries), sat, ?_⟩
-  have unspentProof : (encodedEntries entries).any (fun p => p.1 == input.nullifier) = Bool.false :=
+  have unspentProof :
+      (encodedEntries entries).any (fun p => p.1 == field input.nullifier) = Bool.false :=
     (absence_encoding _ _).mpr unused
   have opEq : operations w = plan input.root input.campaign input.nullifier input.root input.campaign one := by rfl
   constructor
@@ -430,7 +438,8 @@ theorem public_transcript_preserved (commit : EmptyCommunicationCommitment) (ran
   rw [accepted.reads, sound.2.2.2]
   rfl
 
-theorem entries_frame (key other value : Scalar) (entries : List (Scalar × Scalar)) (different : other ≠ key) :
+theorem entries_frame (key other value : Cell) (entries : List (Cell × Cell))
+    (different : other ≠ key) :
     ((key,value) :: entries.filter (fun p => p.1 != key)).lookup other = entries.lookup other := by
   have neq : (other == key) = Bool.false := beq_eq_false_iff_ne.mpr different
   simp only [List.lookup_cons, neq]

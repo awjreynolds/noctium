@@ -7,14 +7,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compiler, runtimeArgument] = process.argv.slice(2);
 assert.ok(compiler && runtimeArgument,
-  'usage: node tests/compact/unshielded-send-zero.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/unshielded-send-zero.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = JSON.parse(readFileSync(join(root, 'tests/unshielded-send-zero-compact.json'), 'utf8'));
 const runtimeDirectory = resolve(runtimeArgument);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
 const version = execFileSync(compiler, ['--version'], { encoding: 'utf8' }).trim();
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 assert.equal(runtimePackage.version, fixture.compact.runtimeVersion);
 assert.equal(sha256(readFileSync(join(root, fixture.compact.source))), fixture.compact.sourceSha256);
 
@@ -23,8 +23,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'unshielded-send-zero-'));
 try {
   const compiled = join(scratch, 'compiled');
-  execFileSync(compiler, ['--skip-zk', join(root, fixture.compact.source), compiled]);
-  const runtimeLink = join(compiled, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compiler, ['--feature-ledger-10', '--skip-zk', join(root, fixture.compact.source), compiled]);
+  const runtimeLink = join(compiled, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 

@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Instruction, MODULUS, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -150,15 +151,15 @@ fn native_nested_maps_preserve_owner_spender_counters_and_guarded_creation() {
         })
         .expect("source reads a nested path");
     path[0].alignment = "field".into();
-    assert!(
+    refused(
         prepare(
             &malformed,
             &inputs(&zero, &zero),
             &other_owner.after.state,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "map path key alignment mismatch",
     );
 
     *other_spender
@@ -166,5 +167,8 @@ fn native_nested_maps_preserve_owner_spender_counters_and_guarded_creation() {
         .public_transcript_inputs
         .last_mut()
         .unwrap() = Fr::from(9999u64);
-    assert!(check(&other_spender, &circuit).is_err());
+    refused(
+        other_spender.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }

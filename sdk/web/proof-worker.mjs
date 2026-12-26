@@ -1,5 +1,7 @@
 import init, { AuthenticatedWitness } from "./noctium_witness.js"
 
+const INVALID_CHAIN_PARAMETERS = 8
+
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 function check(ok) { if (!ok) throw Error("invalid proof worker input") }
@@ -13,14 +15,17 @@ async function start(config) {
   stage = "loading"
   await init()
   failure = "artifact_mismatch"
-  const {binding, manifest, payloads, srs, trustedManifestSha256, proofParametersSha256,
+  const {binding, manifest, payloads, chainParameters, srs, trustedManifestSha256, proofParametersSha256,
     k, ttl, state, hostContext, inputs} = config
   const descriptor = encode({abiVersion: 1, profile: binding.profile, trustedManifestSha256,
     proofParametersSha256, k, ttl})
   const begin = encode({abiVersion: 1, inputs, hostContext})
   const initial = encode({state})
   try {
-    witness = new AuthenticatedWitness(descriptor, manifest, payloads, srs, initial, begin)
+    witness = new AuthenticatedWitness(descriptor, manifest, payloads, chainParameters, srs, initial, begin)
+  } catch (status) {
+    if (status === INVALID_CHAIN_PARAMETERS) failure = "invalid_value"
+    throw status
   } finally {
     initial.fill(0)
     begin.fill(0)

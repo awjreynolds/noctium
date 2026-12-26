@@ -17,10 +17,6 @@ open GuardedStatementConsumption (Inputs)
 open ScalarCellWitnessReadSeed (seedReadValues)
 open ScalarNormalization
 
-private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
-  {({ctx with pagedBindings := entry.pagedBindings}) with
-    pagedBindingsV2 := entry.pagedBindingsV2}
-
 /-- An assignment to the exact guarded scalar rows accepted by the artifact
 checker. The ordinary constraints and both transcript streams are checked
 independently of assignment construction. -/
@@ -171,7 +167,7 @@ theorem build_of_scope (hash : Hash) (seed target : Assignment) (bytes : Artifac
 
 /-- Scalar source input types and admitted effects determine the nonforeign
 descriptor schema and the named lanes required by source execution. -/
-theorem lowered_scalar_descriptor_scope (state : List StateDecl)
+theorem lowered_scalar_descriptor_scope (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (plan : Impact.Plan) (shape : Native.Expected)
     (lowered : Impact.lower state ep = .ok plan)
     (accepted : Native.expectedEntrypoint state ep = .ok shape)
@@ -205,7 +201,7 @@ theorem lowered_scalar_descriptor_scope (state : List StateDecl)
 /-- Producer validation gives the exact eager input scope and the ordered
 definitions of the decoded guarded relation. -/
 private theorem lowered_scalar_scope
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (shape : Native.Expected) (json : Json) (view : GuardedZkirArtifact.View) (rawRows : Array Json)
     (lowered : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
     (expected : Native.expectedEntrypoint state (Passes.pruneEntrypoint sourceEntry) = .ok shape)
@@ -219,7 +215,7 @@ private theorem lowered_scalar_scope
     names.Nodup ∧
     ∃ finalNames, GuardedScalarWitnessAssembly.Scope names rawRows.toList view.rows finalNames := by
   obtain ⟨_, actualShape, _, shapeAccepted, validated, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
       json lowered
   have sameShape := Except.ok.inj (shapeAccepted.symm.trans expected)
   subst actualShape
@@ -265,7 +261,7 @@ private theorem lowered_scalar_scope
 /-- The actual assembler supplies a satisfying witness for the lowered
 scalar relation once its explicitly emitted constraints hold. -/
 theorem assemble_of_lowered_scalar_constraints (hash : Hash) (seed : Assignment)
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (shape : Native.Expected) (json : Json) (view : GuardedZkirArtifact.View) (rawRows : Array Json)
     (lowered : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
     (expected : Native.expectedEntrypoint state (Passes.pruneEntrypoint sourceEntry) = .ok shape)
@@ -303,7 +299,7 @@ theorem assemble_of_lowered_scalar_constraints (hash : Hash) (seed : Assignment)
 ordered scope, input lanes and comparison widths. An independent satisfying
 assignment and its transcript describe the computation to replay. -/
 theorem build_of_lowered_scalar_artifact (hash : Hash) (seed target : Assignment)
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (shape : Native.Expected) (json : Json) (bytes : ArtifactBytes.Bytes)
     (transcript : Inputs) (view : GuardedZkirArtifact.View) (rawRows : Array Json)
     (lowered : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
@@ -534,7 +530,7 @@ def buildSourceCall (ctx : EvalContext) (hash : Hash) (state : List StateDecl)
   pure ⟨expected, seed, transcript, checked⟩
 
 /-- The accepted artifact preserves the source seed on the named inputs and reads. -/
-theorem Checked.source_input_frame (state : List StateDecl)
+theorem Checked.source_input_frame (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
     (inputs : Assignment) (records : List (Impact.Read × Scalar))
     (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
@@ -549,7 +545,8 @@ theorem Checked.source_input_frame (state : List StateDecl)
   let pruned := Passes.pruneEntrypoint ep
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
   obtain ⟨_, shape, _, shapeAccepted, _, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state ep rewrites expected emitted
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites state ep rewrites expected
+      emitted
   obtain ⟨scalarSchema, sourceLanes⟩ := lowered_scalar_descriptor_scope
     state pruned plan shape lowered shapeAccepted effects inputTypes
   obtain ⟨rawRows, raw, _⟩ := GuardedZkirArtifact.decodeView_rows built.pinned
@@ -559,7 +556,7 @@ theorem Checked.source_input_frame (state : List StateDecl)
   exact built.inputFrame _ (by rw [lanes]; exact sourceLanes name present)
 
 /-- The built assignment decodes the same ordered ledger values as the source seed. -/
-theorem Checked.seed_decodeReads_eq (state : List StateDecl)
+theorem Checked.seed_decodeReads_eq (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
     (inputs : Assignment) (records : List (Impact.Read × Scalar))
     (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
@@ -578,20 +575,16 @@ theorem Checked.seed_decodeReads_eq (state : List StateDecl)
         (List.mem_append_right _ (List.mem_map_of_mem present)))
 
 /-- The accepted source and artifact schedules preserve the named circuit
-inputs and the exact ordered post-public ledger reads. The recorder carries
-the entry's paged bindings so an unguarded write to a bound page contributes
-the marker read emitted by the production plan. -/
-theorem Checked.source_read_values (state : List StateDecl)
+inputs and the exact ordered post-public ledger reads. -/
+theorem Checked.source_read_values (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (inputs : Assignment)
     (initial final : SourceEffects.Frame) (records : List (Impact.Read × Scalar))
     (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
     (inputTypes : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty))
-    (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-       (entryEffectContext ctx (Passes.pruneEntrypoint ep))
+    (recorded : ScalarSourceReadTape.sourceReadInputs ctx
        (Passes.pruneEntrypoint ep).effectGuards
-       (Passes.pruneEntrypoint ep).pagedBindings
        (Passes.pruneEntrypoint ep).effects.zipIdx
        (Impact.publicInputReadCount ep.circuit.inputs) initial = .ok (records, final))
     {hash : Hash} {bytes : ArtifactBytes.Bytes} {expected : Json} {transcript : Inputs}
@@ -609,8 +602,7 @@ theorem Checked.source_read_values (state : List StateDecl)
     inputTypes emitted
   obtain ⟨_, _, preserved, readValues, decoded, order, _⟩ :=
     ScalarSourceReadWitness.lower_source_read_witness state pruned plan ctx inputs
-      initial final records lowered effects
-      recorded
+      initial final records lowered effects recorded
   refine ⟨fun input present => (frame input.name
     (List.mem_append_left _ (List.mem_map_of_mem present))).trans (preserved input present),
     readValues, ?_, order⟩

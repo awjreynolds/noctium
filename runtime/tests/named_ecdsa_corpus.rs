@@ -1,16 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Expr, Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::Path, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -140,11 +140,13 @@ fn load(root: &Path, stem: &str) -> Result<(Json, Plan, IrSource)> {
 fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
     let root = PathBuf::from(std::env::var_os("NOCTIUM_NAMED_ECDSA_CORPUS_DIR").unwrap());
     let oracle: Json = serde_json::from_reader(fs::File::open(root.join("compact.json"))?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     let cases = oracle["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 2);
     assert_eq!(cases[0]["id"], "k1");
@@ -213,16 +215,20 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
-        assert!(
-            check(&execution, &echo_circuit).is_err(),
-            "altered echo commitment accepted"
+        refused_in(
+            "altered echo commitment accepted",
+            check(&execution, &echo_circuit),
+            "call arguments or returns differ from the committed communication",
         );
     }
 
     for (index, case) in cases.iter().enumerate() {
         let stem = case["stem"].as_str().unwrap();
         let (control, plan, circuit) = load(&root.join("readable"), stem)?;
-        assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+        assert_eq!(
+            plan.target.as_deref(),
+            Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+        );
         let initial = create_state(&plan, &BTreeMap::new())?;
         let key = json!({"kind":"foreign", "type":format!("{}Point", if index == 0 { "Secp256k1" } else { "Secp256r1" }),
             "bytes":hex::decode(case["key"].as_str().unwrap())?});
@@ -234,7 +240,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                    sig: Json,
                    supplied_key: Json,
                    counter: u8,
-                   expected: Option<bool>,
+                   expected: bool,
                    reject_wrong: bool|
          -> Result<()> {
             let attempt = format!("{:x}", counter).repeat(64);
@@ -253,29 +259,26 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                     "Noctium.Crypto.{}",
                     other["record"].as_str().unwrap()
                 ));
-                assert!(session
-                    .resume_typed(response(&pending["request"], &attempt, wrong_nominal))
-                    .is_err());
+                assert!(
+                    session
+                        .resume_typed(response(&pending["request"], &attempt, wrong_nominal))
+                        .is_err()
+                );
                 assert_eq!(session.advance()?, pending);
                 let mut wrong_curve = sig.clone();
                 wrong_curve["fields"][0]["value"] = foreign(
                     other["scalar"].as_str().unwrap(),
                     other["r"].as_str().unwrap(),
                 );
-                assert!(session
-                    .resume_typed(response(&pending["request"], &attempt, wrong_curve))
-                    .is_err());
+                assert!(
+                    session
+                        .resume_typed(response(&pending["request"], &attempt, wrong_curve))
+                        .is_err()
+                );
                 assert_eq!(session.advance()?, pending);
             }
             session.resume_typed(response(&pending["request"], &attempt, sig))?;
             let terminal = session.advance()?;
-            if expected.is_none() {
-                assert_eq!(terminal["status"], "failed", "{} zero S", case["id"]);
-                assert!(session
-                    .private_completion(&binding["nativeRelation"])
-                    .is_err());
-                return Ok(());
-            }
             assert_eq!(terminal["status"], "completed", "{}", case["id"]);
             let completion = session.private_completion(&binding["nativeRelation"])?;
             let native_inputs: BTreeMap<String, Json> =
@@ -288,34 +291,31 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                 coin_structure::contract::ContractAddress::default(),
             )?;
             assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
-            assert_eq!(
-                execution.returns_json()["signatureValid"],
-                expected.unwrap()
-            );
-            if expected == Some(true) {
+            assert_eq!(execution.returns_json()["signatureValid"], expected);
+            if expected {
                 let mut changed = plan.clone();
                 changed.returns[0].expression = Expr::Bool { value: false };
-                assert!(
-                    check(
-                        &prepare(
-                            &changed,
-                            &native_inputs,
-                            &initial,
-                            &ledger::structure::INITIAL_PARAMETERS,
-                            coin_structure::contract::ContractAddress::default(),
-                        )?,
-                        &circuit,
-                    )
-                    .is_err(),
-                    "altered accepted Bool passed the original relation"
+                refused_in(
+                    "altered accepted Bool passed the original relation",
+                    prepare(
+                        &changed,
+                        &native_inputs,
+                        &initial,
+                        &ledger::structure::INITIAL_PARAMETERS,
+                        coin_structure::contract::ContractAddress::default(),
+                    )?
+                    .preimage
+                    .check(&circuit),
+                    "Communications commitment mismatch",
                 );
             }
             let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
             execution.preimage.communications_commitment =
                 Some((commitment + Fr::from(1u64), randomness));
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "committed Bool was unbound"
+            refused_in(
+                "committed Bool was unbound",
+                check(&execution, &circuit),
+                "call arguments or returns differ from the committed communication",
             );
             Ok(())
         };
@@ -329,7 +329,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                 signature(case, s, false),
                 key.clone(),
                 counter,
-                Some(true),
+                true,
                 counter == 1,
             )?;
             counter += 1;
@@ -338,7 +338,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                 signature(case, s, false),
                 key.clone(),
                 counter,
-                Some(false),
+                false,
                 false,
             )?;
             counter += 1;
@@ -348,16 +348,17 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
             signature(case, case["s"].as_str().unwrap(), true),
             key.clone(),
             counter,
-            Some(false),
+            false,
             false,
         )?;
         counter += 1;
+        // Compact 0.38.0 aborts here. Its main branch returns false since commit 684e9b0.
         run(
             digest("digest"),
             signature(case, &"0".repeat(64), false),
             key.clone(),
             counter,
-            None,
+            false,
             false,
         )?;
         counter += 1;
@@ -384,7 +385,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                 reduction_signature.clone(),
                 reduction_key.clone(),
                 counter,
-                Some(expected),
+                expected,
                 false,
             )?;
             counter += 1;

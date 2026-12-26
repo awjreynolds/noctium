@@ -2,7 +2,7 @@
 
 Noctium implements the Secp256k1 and Secp256r1 Base, Scalar and Point types with typed transport, field and group operations, byte conversions, affine literals and scalar storage. Curve25519 uses the same interface with its own Edwards validation. Remaining storage shapes and wider qualification are tracked by the full native capability goal. [Secp implementation](https://github.com/awjreynolds/noctium/issues/75) · [Full native capability goal](../compatibility/GOAL.md)
 
-The codec foundation includes [Lean metadata and field constant encoding](../../Noctium/Foreign.lean), a [checked Rust native codec](../../runtime/src/foreign.rs), and [shared differential vectors](../../runtime/tests/fixtures/foreign-codec/321/encoding.json). [Typed transport](../development/foreign-transport.md) connects all six types to Source Ty/IR, public/private inputs, canonical literals, equality/select and typed results. [Field/group operations and byte conversions](../development/foreign-operations.md) have focused source, native and witness checks, including active failures and safe inactive guards. The Rust path is available with `zkir-321`. [Curve25519 integration](../development/curve25519.md) adds matching source and native vectors, a witness Session and a native contract case. [Scalar cells and map values](../development/foreign-storage.md), [nested leaves and typed keys](../development/foreign-trees.md) use canonical multi-field encodings. Record leaves, proof generation, deployment and broader assurance remain pending for these storage shapes.
+The codec foundation includes [Lean metadata and field constant encoding](../../Noctium/Foreign.lean), a [checked Rust native codec](../../runtime/src/foreign.rs), and [shared differential vectors](../../runtime/tests/fixtures/foreign-codec/321/encoding.json). [Typed transport](../development/foreign-transport.md) connects all six types to Source Ty/IR, public/private inputs, canonical literals, equality/select and typed results. [Field/group operations and byte conversions](../development/foreign-operations.md) have focused source, native and witness checks, including active failures and safe inactive guards. [Curve25519 integration](../development/curve25519.md) adds matching source and native vectors, a witness Session and a native contract case. [Scalar cells and map values](../development/foreign-storage.md), [nested leaves and typed keys](../development/foreign-trees.md) use canonical multi-field encodings. Record leaves, proof generation, deployment and broader assurance remain pending for these storage shapes.
 
 ## Scope and interface
 
@@ -14,7 +14,7 @@ Reuse the pinned native `IrValue` and public instruction helpers behind a checke
 
 ## Canonical representation
 
-The selected source is ZKIR 3.2.1 revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, with circuits 7.3.0 from the matching ledger pin.
+The design was checked against ZKIR 3.2.1 revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, with circuits 7.3.0 from the matching ledger pin.
 
 Secp field Encode is not ordinary integer serialization. For field value x and modulus p, the encoded integer is `(x - 1) mod p`. Encode packs its low 192 bits and high 64 bits into two Native fields. Both limb bounds and the combined canonical range matter.
 

@@ -84,7 +84,7 @@ pub(super) fn check_settled_mint_release(
     let push_key = [f(16), f(1), f(1), f(32), key_hi, key_lo];
     let membership = |slot: u64, present: bool| {
         [
-            [f(48), f(80), f(1), tag, f(slot)].as_slice(),
+            [f(48), f(80), f(1), f(1), f(slot)].as_slice(),
             push_key.as_slice(),
             [f(24), f(12), f(1), f(1), f(present as u64)].as_slice(),
         ]
@@ -94,7 +94,7 @@ pub(super) fn check_settled_mint_release(
     if has_memos {
         expected.extend([f(0); 19]);
     } else {
-        expected.extend([f(112), f(1), tag, f(3)]);
+        expected.extend([f(112), f(1), f(1), f(3)]);
         expected.extend(push_key);
         expected.extend([17, 51, 0, 0, 1, 1, 8, 0, 146].map(f));
     }
@@ -102,7 +102,7 @@ pub(super) fn check_settled_mint_release(
     if has_epoch {
         expected.extend([f(0); 16]);
     } else {
-        expected.extend([f(112), f(1), tag, f(4)]);
+        expected.extend([f(112), f(1), f(1), f(4)]);
         expected.extend(push_key);
         expected.extend([17, 1, 1, 8, 0, 146].map(f));
     }

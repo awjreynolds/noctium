@@ -41,7 +41,7 @@ private theorem mapM_groups_to_map_some {α β : Type} (f : α → Option β)
 
 /-- The meaning of the exact production ledger body transfers to every
 instruction in its strictly decoded relation. -/
-theorem lowered_body_instructions_hold (state : List StateDecl)
+theorem lowered_body_instructions_hold (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (json : Lean.Json) (relation : Program)
     (plan : Impact.Plan) (hash : Hash) (witness : NativeRelation.Assignment)
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
@@ -52,7 +52,7 @@ theorem lowered_body_instructions_hold (state : List StateDecl)
     ∀ instruction ∈ relation.instructions,
       instruction.Holds hash witness := by
   obtain ⟨samePlan, sameAccepted, instructions⟩ :=
-    Zkir.lowerEntrypoint_instructions state entry json lowered
+    FlatRoot.lowerEntrypoint_instructions state entry json lowered
   have same : samePlan = plan := by
     rw [accepted] at sameAccepted
     exact (Except.ok.inj sameAccepted).symm
@@ -64,7 +64,7 @@ theorem lowered_body_instructions_hold (state : List StateDecl)
 
 /-- Input streams and Impact groups are observations of the constructed
 assignment. The nontrivial obligation is every decoded instruction. -/
-theorem lowered_body_circuit_satisfies (state : List StateDecl)
+theorem lowered_body_circuit_satisfies (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (json : Lean.Json) (relation : Program)
     (plan : Impact.Plan) (hash : Hash) (witness : NativeRelation.Assignment)
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
@@ -82,7 +82,7 @@ theorem lowered_body_circuit_satisfies (state : List StateDecl)
 /-- For the exact emitted ledger relation, strict producer validation binds
 Impact observations to the independently derived expected statement when
 the partial source meanings match the supplied native-operation groups. -/
-theorem lowered_body_authenticated_groups (state : List StateDecl)
+theorem lowered_body_authenticated_groups (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (json : Lean.Json) (relation : Program)
     (plan : Impact.Plan) (expected : Backend.Native.Expected)
     (hash : Hash) (inputs witness : NativeRelation.Assignment)
@@ -104,7 +104,7 @@ theorem lowered_body_authenticated_groups (state : List StateDecl)
         hash inputs expected = some (relation.groups witness) := by
   obtain ⟨compiledPlan, compiledExpected, compiledPlanAccepted,
     compiledExpectedAccepted, validated, _instructions⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state entry json lowered
+    FlatRoot.lowerEntrypoint_validation_and_instructions state entry json lowered
   have samePlan : compiledPlan = plan :=
     Except.ok.inj (compiledPlanAccepted.symm.trans accepted)
   have sameExpected : compiledExpected = expected :=

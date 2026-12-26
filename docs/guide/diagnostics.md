@@ -314,7 +314,7 @@ arguments.
 import Noctium.Frontend
 open scoped Noctium
 
-noctium_require_target "midnight-ledger-9-zkir-3.2.1"
+noctium_require_target "midnight-ledger-9"
 
 noctium_circuit pinned where
   public value : Native
@@ -323,10 +323,10 @@ end
 ```
 
 ```text
-Example.lean:11:0: error: Noctium module 'Example' requires target 'midnight-ledger-9-zkir-3.2.1', selected 'midnight-ledger-9'
+Example.lean:4:23: error: unknown Noctium source target requirement 'midnight-ledger-9', expected 'midnight-ledger-10-zkir-4.0.0-rc.2'
 ```
 
-Pass the [matching manifest](README.md#choose-a-profile) with `--target`.
+Name [the one target profile](README.md#the-target-profile).
 
 ```lean reject
 import Noctium.Frontend
@@ -338,7 +338,8 @@ Example.lean:3:0: error: source contains no Noctium circuit declarations
 
 ## Command-line errors
 
-These come from the `noctium` command. Run them from the repository root.
+Run these from the repository root, with `lake exe noctium` in place of
+`noctium`.
 
 ```console
 $ noctium check
@@ -347,8 +348,9 @@ $ noctium check nope.lean
 noctium: error: cannot read source 'nope.lean'
 $ noctium check examples/BoundedScalars.lean --target nope.json
 noctium: error: cannot read target manifest 'nope.json'
-$ noctium check examples/BoundedScalars.lean --target profiles/midnight-ledger-9-zkir-3.2.1.json
-noctium: error: target qualification must be selected-native-subset-qualified for ZKIR 3.2.1
+$ sed s/midnight-ledger-10-zkir-4.0.0-rc.2/other/ profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json > other.json
+$ noctium check examples/BoundedScalars.lean --target other.json
+noctium: error: unsupported target profile name 'other', expected 'midnight-ledger-10-zkir-4.0.0-rc.2'
 $ noctium check examples/BoundedScalars.lean --output build/x
 noctium: error: --output is only supported by compile
 $ noctium compile examples/BoundedScalars.lean --output examples
@@ -361,7 +363,7 @@ noctium: error: --emit witness requires --emit ledger or --emit standalone
 
 | Problem | What to do |
 | --- | --- |
-| Wrong 3.2.1 manifest | Use the file ending in `-target.json` |
+| Another target manifest | Omit `--target` |
 | Output directory in use | Choose a new directory for each compile |
 | `requires --emit witness` | Add `--emit ledger --emit witness` |
 | `generated artifact filenames collide` | Rename a circuit or an entrypoint |

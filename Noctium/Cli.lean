@@ -3,6 +3,8 @@ import Noctium.ArtifactRole
 
 namespace Noctium.Cli
 
+private def manifest : String := TargetProfile.currentManifest
+
 def version : String := "0.1.0"
 
 def usage : String := "Noctium " ++ version ++ "\n\
@@ -13,20 +15,22 @@ Usage: noctium --version\n\
                        [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
 Artifact roles: ledger, standalone, witness, control, specialization, observations.\n\
 Omit --emit to generate all applicable roles.\n\
-Default target: profiles/midnight-ledger-9.json\n\
-Ordinary builds with the pinned ZKIR 3.2.1 profile deduplicate range checks and repeated assertions.\n\
+Default target: " ++ manifest ++ "\n\
+Ordinary builds deduplicate range checks and repeated assertions.\n\
 Use --dedup-range-checks to also reuse identical comparisons.\n\
-The selectable ZKIR 3.2.1 profile qualifies a selected native subset only."
+The target is a release candidate and unqualified."
 
 def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
 Options:\n\
-  --target <manifest>  Target profile (default: profiles/midnight-ledger-9.json)\n\
+  --target <manifest>  Target profile\n\
+                       (default: " ++ manifest ++ ")\n\
   -h, --help           Show check help"
 
 def compileUsage : String := "Usage: noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
                        [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
 Options:\n\
-  --target <manifest>             Target profile (default: profiles/midnight-ledger-9.json)\n\
+  --target <manifest>             Target profile\n\
+                                  (default: " ++ manifest ++ ")\n\
   --emit <role>                   Emit ledger, standalone, witness, control, specialization, or observations\n\
   --bindings typescript           Generate TypeScript bindings\n\
   --bindings rust                 Generate Rust bindings\n\
@@ -37,7 +41,7 @@ Options:\n\
 
 structure Options where
   input : String
-  target : String := "profiles/midnight-ledger-9.json"
+  target : String := manifest
   output : String := "build/noctium"
   emit : List ArtifactRole := []
   bindings : String := ""
@@ -160,6 +164,9 @@ private def process (opts : Options) (compiling : Bool) : IO UInt32 := do
   catch e => return ← error e.toString
   (← IO.getStdout).putStr result.stdout
   (← IO.getStderr).putStr result.stderr
+  if result.exitCode > 1 then
+    return ← error (s!"Lean stopped with exit code {result.exitCode} in '{opts.input}'. " ++
+      "Check the macros and commands that this source defines")
   return result.exitCode
 
 def run (args : List String) : IO UInt32 := do
@@ -171,8 +178,7 @@ def run (args : List String) : IO UInt32 := do
     IO.println s!"Noctium {version} (Lean {Lean.versionString})"
     return 0
   | ["profiles"] =>
-    IO.println "midnight-ledger-9 profiles/midnight-ledger-9.json source-baseline-unqualified"
-    IO.println "midnight-ledger-9-zkir-3.2.1 profiles/midnight-ledger-9-zkir-3.2.1-target.json selected-native-subset-qualified"
+    IO.println s!"{TargetProfile.current.name} {manifest} {TargetProfile.current.qualification}"
     return 0
   | ["check", "-h"] =>
     IO.println checkUsage

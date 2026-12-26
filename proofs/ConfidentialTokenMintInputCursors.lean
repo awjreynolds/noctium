@@ -1,7 +1,7 @@
 import proofs.ConfidentialTokenMintPartialImpact
 
-/-! Model the public and private input cursors of midnight-zkir 7a51b33
-(zkir/src/ir_vm.rs, lines 423–461 and 857–865). Decoded mint input rows
+/-! Model the public and private input cursors of midnight-zkir 57039d9
+(zkir/src/ir_vm.rs, lines 449–487 and 947–955). Decoded mint input rows
 are unguarded, single native fields. Compare the decoded value with the
 final SSA binding instead of simulating a second mutable map. An unavailable
 slice cannot give a successful replay. No claim about Rust panic handling. -/

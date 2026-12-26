@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::StateValue;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -38,10 +39,10 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
             .as_slice(),
     )?;
     let compact: Json = serde_json::from_str(include_str!(
-        "fixtures/root-fixed-byte-record-valued-map/compact-0.36.1.json"
+        "fixtures/root-fixed-byte-record-valued-map/compact.json"
     ))?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let state = create_state(
         &plan,
         &BTreeMap::from([
@@ -111,16 +112,34 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
         ("tag".into(), bytes_value(&tag)),
         ("firstId".into(), bytes_value(&first_id)),
         ("lateId".into(), bytes_value(&late_id)),
-        ("firstReceiptLabel".into(), bytes_value(&first_receipt_label)),
-        ("firstReceiptDigest".into(), bytes_value(&first_receipt_digest)),
+        (
+            "firstReceiptLabel".into(),
+            bytes_value(&first_receipt_label),
+        ),
+        (
+            "firstReceiptDigest".into(),
+            bytes_value(&first_receipt_digest),
+        ),
         ("lateReceiptLabel".into(), bytes_value(&late_receipt_label)),
-        ("lateReceiptDigest".into(), bytes_value(&late_receipt_digest)),
+        (
+            "lateReceiptDigest".into(),
+            bytes_value(&late_receipt_digest),
+        ),
         ("firstAccount".into(), bytes_value(&first_account)),
         ("lateAccount".into(), bytes_value(&late_account)),
-        ("firstProfileLabel".into(), bytes_value(&first_profile_label)),
-        ("firstProfileDigest".into(), bytes_value(&first_profile_digest)),
+        (
+            "firstProfileLabel".into(),
+            bytes_value(&first_profile_label),
+        ),
+        (
+            "firstProfileDigest".into(),
+            bytes_value(&first_profile_digest),
+        ),
         ("lateProfileLabel".into(), bytes_value(&late_profile_label)),
-        ("lateProfileDigest".into(), bytes_value(&late_profile_digest)),
+        (
+            "lateProfileDigest".into(),
+            bytes_value(&late_profile_digest),
+        ),
     ]);
 
     let result = prepare(
@@ -140,8 +159,15 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
     let Some(StateValue::Map(receipts)) = slots.get(0) else {
         anyhow::bail!("expected the root record-key Map state");
     };
-    assert_eq!(receipts.size(), compact["remainingEntries"]["receipts"].as_u64().unwrap() as usize);
-    assert!(receipts.get(&fixed_bytes_record_key(&tag, &first_id)).is_none());
+    assert_eq!(
+        receipts.size(),
+        compact["remainingEntries"]["receipts"].as_u64().unwrap() as usize
+    );
+    assert!(
+        receipts
+            .get(&fixed_bytes_record_key(&tag, &first_id))
+            .is_none()
+    );
     let stored_receipt = receipts
         .get(&fixed_bytes_record_key(&tag, &late_id))
         .expect("late record key remains after removing its sibling");
@@ -156,7 +182,10 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
     let Some(StateValue::Map(profiles)) = slots.get(1) else {
         anyhow::bail!("expected the root scalar-key Map state");
     };
-    assert_eq!(profiles.size(), compact["remainingEntries"]["profiles"].as_u64().unwrap() as usize);
+    assert_eq!(
+        profiles.size(),
+        compact["remainingEntries"]["profiles"].as_u64().unwrap() as usize
+    );
     assert!(profiles.get(&aligned_bytes(&first_account)).is_none());
     let stored_profile = profiles
         .get(&aligned_bytes(&late_account))
@@ -170,34 +199,49 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
     );
 
     inputs.insert("lateId".into(), bytes_value(&late_id[..32]));
-    assert!(prepare(
-        &plan,
-        &inputs,
-        &state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &plan,
+            &inputs,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'lateId': byte input length mismatch",
+    );
     inputs.insert("lateId".into(), bytes_value(&late_id));
-    inputs.insert("lateReceiptDigest".into(), bytes_value(&late_receipt_digest[..32]));
-    assert!(prepare(
-        &plan,
-        &inputs,
-        &state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
-    inputs.insert("lateReceiptDigest".into(), bytes_value(&late_receipt_digest));
-    inputs.insert("lateProfileDigest".into(), bytes_value(&late_profile_digest[..32]));
-    assert!(prepare(
-        &plan,
-        &inputs,
-        &state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    inputs.insert(
+        "lateReceiptDigest".into(),
+        bytes_value(&late_receipt_digest[..32]),
+    );
+    refused(
+        prepare(
+            &plan,
+            &inputs,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'lateReceiptDigest': byte input length mismatch",
+    );
+    inputs.insert(
+        "lateReceiptDigest".into(),
+        bytes_value(&late_receipt_digest),
+    );
+    inputs.insert(
+        "lateProfileDigest".into(),
+        bytes_value(&late_profile_digest[..32]),
+    );
+    refused(
+        prepare(
+            &plan,
+            &inputs,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'lateProfileDigest': byte input length mismatch",
+    );
     Ok(())
 }
 
@@ -209,15 +253,14 @@ fn nominal_field_record_map_aliases_match_compact_and_reject_wrong_aliases() -> 
             .expect("NOCTIUM_NOMINAL_FIELD_RECORD_MAP_DIR must point at fresh compiler outputs"),
     );
     let stem = "NominalFieldRecordMap.RecordMap.roundTrip";
-    let plan: Plan = serde_json::from_reader(File::open(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan: Plan =
+        serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Json = serde_json::from_str(include_str!(
-        "fixtures/nominal-field-record-map/compact-0.36.1.json"
+        "fixtures/nominal-field-record-map/compact.json"
     ))?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let state = create_state(&plan, &BTreeMap::from([("records".into(), json!([]))]))?;
     let inputs = BTreeMap::from([
@@ -252,7 +295,10 @@ fn nominal_field_record_map_aliases_match_compact_and_reject_wrong_aliases() -> 
     let StateValue::Cell(stored) = &*stored else {
         anyhow::bail!("expected the flat Memo value in one native cell");
     };
-    assert_eq!(**stored, field_value(transient_crypto::curve::Fr::from(42u64)));
+    assert_eq!(
+        **stored,
+        field_value(transient_crypto::curve::Fr::from(42u64))
+    );
     assert_eq!(compact["wrongKeyAliasRejected"], true);
     assert_eq!(compact["wrongRecordValueAliasRejected"], true);
     Ok(())

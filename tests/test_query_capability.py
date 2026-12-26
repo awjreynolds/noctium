@@ -1,5 +1,6 @@
 """Exercise the offline capability query through its CLI."""
 
+from collections import Counter
 import json
 from pathlib import Path
 import shutil
@@ -40,13 +41,18 @@ class CapabilityQueryTests(unittest.TestCase):
         summary = self.result("compact", case_id)
         self.assertEqual(summary["sourcePath"], str(COMPACT))
         brief = summary["row"]
-        for key in ("id", "noctiumStatus", "equivalence", "requiredEvidence"):
+        for key in ("id", "noctiumStatus", "equivalence", "compared", "requiredEvidence"):
             self.assertEqual(brief[key], row[key])
         self.assertEqual(brief["observedEvidenceCount"], len(row["observedEvidence"]))
         self.assertLess(len(brief["observedEvidence"]), brief["observedEvidenceCount"])
         self.assertEqual(brief["conformanceCaseIds"], [case["id"] for case in row["conformanceCases"]])
         self.assertEqual(brief["conformanceCaseCount"], len(row["conformanceCases"]))
         self.assertEqual(self.result("compact", case_id, "--full", brief=False)["row"], row)
+
+    def test_a_row_without_a_call_on_the_current_target_needs_evidence(self):
+        self.assertEqual(self.result("compact", "C-ADT-KERNEL-SELF")["row"]["ledger"],
+                         "needs evidence")
+        self.assertNotIn("ledger", self.result("compact", "C-LANG-BOOL")["row"])
 
     def test_canonical_summaries_are_small_and_deterministic(self):
         for register, case_id in (("compact", "C-ADT-COUNTER-INCREMENT"), ("zkir", "ZKIR-OP-ADD")):
@@ -67,11 +73,10 @@ class CapabilityQueryTests(unittest.TestCase):
         self.assertEqual(full["row"], row)
         for result in (summary, full):
             self.assertEqual(result["sourcePath"], str(ZKIR))
-            self.assertEqual(result["historicalRowCheckedOn"], matrix["checkedOn"])
+            self.assertEqual(result["rowCheckedOn"], matrix["checkedOn"])
             self.assertEqual(result["row"]["safeLeanSourceSupport"]["status"],
                              "not-exposed-by-current-lean-lowerer")
             snapshot = result["currentSourceSnapshot"]
-            self.assertGreater(snapshot["checkedOn"], result["historicalRowCheckedOn"])
             self.assertEqual(snapshot["checkedOn"], matrix["currentSourceSnapshot"]["checkedOn"])
             self.assertEqual(snapshot["sourceCommit"], matrix["currentSourceSnapshot"]["sourceCommit"])
             self.assertTrue(snapshot["registeredOpcode"])
@@ -81,10 +86,28 @@ class CapabilityQueryTests(unittest.TestCase):
         self.assertEqual(summary["row"]["caseIds"], [case["id"] for case in row["expectedCases"]])
         self.assertFalse(summary["row"]["evidence"]["completeOverloadQualification"])
 
+    def test_zkir_summary_counts_each_overload_status(self):
+        overloads = self.result("zkir", "ZKIR-OP-MUL", "--full", brief=False)["row"]["overloads"]
+        counts = self.result("zkir", "ZKIR-OP-MUL")["row"]["overloads"]
+        self.assertEqual(counts, Counter(row["status"] for row in overloads))
+        self.assertEqual(sum(counts.values()), len(overloads))
+
+    def test_zkir_rows_that_check_other_proofs_are_not_offered(self):
+        for entity in ("OP-PREPARE-VERIFICATION", "OP-INNER-PROOF", "OP-ACCUMULATE",
+                       "OP-VERIFY-ACCUMULATOR", "TYPE-ACCUMULATOR"):
+            with self.subTest(entity=entity):
+                result = self.result("zkir", f"ZKIR-{entity}", brief=False)
+                self.assertEqual(result["row"]["overloads"], {"later": 1})
+                self.assertEqual(result["row"]["safeLeanSourceSupport"]["status"], "later")
+                self.assertFalse(result["currentSourceSnapshot"].get("registeredOpcode", False))
+
     def test_zkir_workload_membership_preserves_qualification(self):
         row = self.result("zkir", "ZKIR-OP-COPY")["row"]
+        stored = self.result("zkir", "ZKIR-OP-COPY", "--full", brief=False)["row"]["evidence"]
+        observed = [stage for stage in ("keygen", "checker", "proof", "ledger")
+                    if stored[f"{stage}WorkloadObserved"]]
         self.assertEqual(row["evidence"]["ids"], ["E-NOCTIUM321-COPY"])
-        self.assertEqual(row["evidence"]["workloadsObserved"], ["checker"])
+        self.assertEqual(row["evidence"]["workloadsObserved"], observed)
         self.assertFalse(row["evidence"]["completeOverloadQualification"])
         self.assertFalse(row["safeLeanSourceSupport"]["fullyVerified"])
 
@@ -111,6 +134,9 @@ class CapabilityQueryTests(unittest.TestCase):
         self.assertIn("reverse proved, forward proved", summary["row"]["admitted"])
         self.assertIn("reverse unproved, forward unproved", summary["row"]["admitted"])
         self.assertGreater(summary["row"]["refused"], 0)
+        self.assertEqual([family["issue"] for family in summary["openProofs"]], [97])
+        self.assertIn("The open rows have a key or value", summary["openProofs"][0]["reason"])
+        self.assertEqual(self.result("composition", "state.declaration")["openProofs"], [])
         full = self.result("composition", "effect.writeCell", "--full", brief=False)
         self.assertEqual(full["row"], row)
         self.assertEqual(

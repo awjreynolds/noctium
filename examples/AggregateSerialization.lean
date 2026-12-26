@@ -131,13 +131,13 @@ noctium_contract PaymentCaller where
 end
 
 noctium_witness_circuit hosted where
-  private frame : Bytes 34
-  output encoded : Bytes 34 := disclose(serialize(deserialize(Native, frame), 34))
+  private frame : Bytes 36
+  output encoded : Bytes 36 := disclose(serialize(deserialize(Native, frame), 36))
 end
 
 noctium_contract HostedCodec where
   entry decode uses hosted where
-    return encoding : Bytes 34 := encoded
+    return encoding : Bytes 36 := encoded
   end
 end
 

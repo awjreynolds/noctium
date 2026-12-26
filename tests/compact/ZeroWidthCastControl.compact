@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit roundTrip(value: Bytes<1>): Bytes<1> {

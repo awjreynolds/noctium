@@ -1,20 +1,19 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn start(control: &Json, attempt: &str) -> Result<(Session, Json, Json)> {
     let binding_text = control["binding"].as_str().unwrap();
@@ -88,11 +87,13 @@ fn response(request: &Json, attempt: &str, value: Json) -> TypedResponse {
 fn leading_zero_coordinate_keeps_full_width_on_both_routes() -> Result<()> {
     let root = PathBuf::from(std::env::var_os("NOCTIUM_ETHEREUM_ZERO_PREFIX_DIR").unwrap());
     let oracle: Json = serde_json::from_reader(fs::File::open(root.join("compact.json"))?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["identityRejected"], true);
     assert_eq!(oracle["cases"].as_array().unwrap().len(), 3);
     let case = &oracle["leadingZeroCase"];
@@ -185,10 +186,10 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     )?)?;
     assert_eq!(
         ordinary_plan.target.as_deref(),
-        Some("midnight-ledger-9-zkir-3.2.1")
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
     );
     let ordinary_initial = create_state(&ordinary_plan, &BTreeMap::new())?;
-    let mut ordinary_execution = prepare(
+    let ordinary_execution = prepare(
         &ordinary_plan,
         &BTreeMap::from([("point".into(), case["point"].clone())]),
         &ordinary_initial,
@@ -203,21 +204,41 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
         ordinary_execution.returns_json()["address"],
         case["expected"]
     );
-    let original = ordinary_execution.preimage.public_transcript_outputs[0];
-    ordinary_execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-    assert!(check(&ordinary_execution, &ordinary_circuit).is_err());
+    // The honest call of another key has another address than the committed one.
+    let generator =
+        hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")?;
+    assert_ne!(encoded, generator);
+    let mut other = prepare(
+        &ordinary_plan,
+        &BTreeMap::from([(
+            "point".into(),
+            json!({"kind":"foreign", "type":"Secp256k1Point", "bytes":generator}),
+        )]),
+        &ordinary_initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    check(&other, &ordinary_circuit)?;
+    other.preimage.communications_commitment =
+        ordinary_execution.preimage.communications_commitment;
+    refused(
+        other.preimage.check(&ordinary_circuit),
+        "Communications commitment mismatch",
+    );
     // A compressed SEC1 x coordinate equal to the field modulus is not canonical.
     let noncanonical = json!({"kind":"foreign", "type":"Secp256k1Point", "bytes":
         hex::decode("02fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f")?
     });
-    assert!(prepare(
-        &ordinary_plan,
-        &BTreeMap::from([("point".into(), noncanonical.clone())]),
-        &ordinary_initial,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &ordinary_plan,
+            &BTreeMap::from([("point".into(), noncanonical.clone())]),
+            &ordinary_initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'point': Invalid Secp256k1Point encoding",
+    );
 
     let readable = root.join("readable");
     let readable_stem = "ReadableEthereumAddress.derive";
@@ -232,7 +253,7 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     )?)?;
     assert_eq!(
         readable_plan.target.as_deref(),
-        Some("midnight-ledger-9-zkir-3.2.1")
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
     );
     let attempt = "e".repeat(64);
     let (mut session, pending, binding) = start(&control, &attempt)?;
@@ -241,13 +262,17 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
 
     let mut malformed = case["point"].clone();
     malformed["bytes"][0] = json!(4);
-    assert!(session
-        .resume_typed(response(&pending["request"], &attempt, malformed))
-        .is_err());
+    assert!(
+        session
+            .resume_typed(response(&pending["request"], &attempt, malformed))
+            .is_err()
+    );
     assert_eq!(session.advance()?, pending);
-    assert!(session
-        .resume_typed(response(&pending["request"], &attempt, noncanonical))
-        .is_err());
+    assert!(
+        session
+            .resume_typed(response(&pending["request"], &attempt, noncanonical))
+            .is_err()
+    );
     assert_eq!(session.advance()?, pending);
     session.resume_typed(response(
         &pending["request"],
@@ -273,9 +298,12 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
         readable_execution.returns_json()["derivedAddress"],
         case["expected"]
     );
-    let original = readable_execution.preimage.private_transcript[0];
-    readable_execution.preimage.private_transcript[0] = original + Fr::from(1u64);
-    assert!(check(&readable_execution, &readable_circuit).is_err());
+    readable_execution.preimage.private_transcript =
+        ForeignValue::from_bytes(point.foreign_type(), &generator)?.encode()?;
+    refused(
+        readable_execution.preimage.check(&readable_circuit),
+        "Communications commitment mismatch",
+    );
 
     let identity_attempt = "f".repeat(64);
     let (mut identity_session, identity_pending, identity_binding) =
@@ -286,8 +314,9 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
         json!({"kind":"foreign","type":"Secp256k1Point","bytes":vec![0;33]}),
     ))?;
     assert_eq!(identity_session.advance()?["status"], "failed");
-    assert!(identity_session
-        .private_completion(&identity_binding["nativeRelation"])
-        .is_err());
+    refused(
+        identity_session.private_completion(&identity_binding["nativeRelation"]),
+        "native witness inputs require a completed bound execution",
+    );
     Ok(())
 }

@@ -20,7 +20,7 @@ require = COUNTER["require"]
 digest = COUNTER["FUNDS"]["digest"]
 SDK = ROOT / "sdk/typescript"
 PROOF = SDK / "test/proof"
-MAP_SRS = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
+MAP_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 
 
 MAP_FIXTURE = {
@@ -28,7 +28,7 @@ MAP_FIXTURE = {
     "sourceSha256": "dafbf8fbee7d6d1b1c10bd8f5232c5687d018783d3e0258185a2f00b33288361",
     "verifierSha256": "19ba8f8d76310f632c55746f60bfbef45b3a4a15f2ed90173fd3d8a01dfd9362",
     "parametersSha256": MAP_SRS,
-    "k": 8,
+    "k": 9,
     "releaseCredit": False,
 }
 MAP_STATES = (
@@ -69,7 +69,7 @@ def validate(report, browser=False, *, mapped=False):
 
 def validate_pair(report, *, mapped=False):
     pins = {"manifestSha256", "sdkSha256", "clientSha256", "configSha256",
-            "nodeDriverSha256", "browserDriverSha256"}
+            "nodeDriverSha256", "nodeRunnerSha256", "browserDriverSha256"}
     fields = pins | {"node", "browser"}
     if mapped:
         fields.add("mapFixture")
@@ -121,7 +121,7 @@ def stage(work, build, *, mapped=False):
     compiled = work / "counter-compiled"
     source = "tests/MapCounter.lean" if mapped else "examples/PrivateStateCounter.lean"
     run([".lake/build/bin/noctium", "compile", source,
-         "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
+         "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
          "--emit", "witness", "--emit", "control", "--bindings", "typescript", "--output", compiled])
     binding = COUNTER["PINS"]["entrypoint"] + ".ts"
     relative = "bindings/typescript/" + binding
@@ -145,7 +145,7 @@ def stage(work, build, *, mapped=False):
         shutil.copyfile(work / "web" / name, web / name)
     if mapped:
         validate_map_inputs(build, compiled)
-        shutil.copyfile(Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]) / "bls_midnight_2p8", web / "srs")
+        shutil.copyfile(Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]) / "bls_midnight_2p9", web / "srs")
     require(digest(web / "srs") == (MAP_SRS if mapped else AUDIT["SRS"]), "SRS")
     shutil.copyfile(compiled / relative, work / binding)
     shutil.copyfile(PROOF / "counter.ts", work / "counter.ts")
@@ -213,6 +213,7 @@ def main():
                   "clientSha256": digest(web / "counter.js"),
                   "configSha256": digest(web / "counter-config.mjs"),
                   "nodeDriverSha256": digest(work / "counter.mjs"),
+                  "nodeRunnerSha256": digest(work / "replay-worker.mjs"),
                   "browserDriverSha256": digest(web / "witness-smoke.js"),
                   "node": replay(work, pin, False, mapped=args.map),
                   "browser": replay(work, pin, True, mapped=args.map)}

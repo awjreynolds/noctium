@@ -61,7 +61,7 @@ theorem checked_execution {r : Frame} {keys balances : Accounts}
       Reads.Ready r keys balances account v.keyFields v.balance ∧
       final = Settlement.start r (Settlement.replace balances account (ReadCircuit.successor w.native))
         (w.native "%v252") (Reads.trace reads account v.keyFields v.balance ++
-          [.scalar (NativeState.field (w.native "%input_oldSupply"))]) := by
+          [.scalar (NativeState.sized 16 (w.native "%input_oldSupply"))]) := by
   obtain ⟨_, _, caller, _, full, _⟩ := matched checked decoded
   obtain ⟨_, ⟨size, bounded⟩, _⟩ := NativeCaller.binds_identity caller sat
   have valid : byteKey (w.digest "%v69") = Bool.true := by

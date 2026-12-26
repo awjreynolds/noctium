@@ -1,7 +1,10 @@
 # Upgrading a contract after a call
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 The [retained development run](sdk-staged-upgrade.json) records five
-finalized transactions at one address. The K6 deployment uses the
+finalized transactions at one address on a local Ledger 9 node. The deployment uses the
 [prior and replacement sources](../../tests/verifier-maintenance).
 Only the verifier for `updateValue` changes. The verifier for `readValue`
 and the empty balance stay fixed.
@@ -39,11 +42,11 @@ node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade.j
 
 ## Reproduce on a fresh development ledger
 
-Use a checkout with the historical ABI revision in Git, built Lean
-`noctium` and debug `noctium-bundle` executables, cached ZKIR 3.2.1
-under `build/experiments/1608-zkir`, the K6 parameters and the
+Use a checkout with built Lean `noctium` and debug `noctium-bundle` executables,
+the ZKIR 4.0.0-rc.2 build under `build/zkir`, the K9 parameters
+`build/verified-params/bls_midnight_2p9` and the
 [development funding cache](typescript-sdk-replay.md#run-the-check).
-The builder verifies the historical ABI, source, toolchain, verifier
+The builder verifies the ABI, source, toolchain, verifier
 and manifest digests against the [maintenance record](../compatibility/native-observations.json).
 Choose a new bundle destination. Docker and loopback port 39944 are required.
 
@@ -62,15 +65,16 @@ running the following command.
 
 ```sh
 cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321,localnet --lib \
+  --features localnet --lib \
   ir_maintenance::tests::sequence -- --include-ignored
 ```
 
-The explicit staged call accepts the pinned prior or successor bundle
+The ordinary call path requires a locked contract. The in-memory checks
+also call the contract before the lock, once with each bundle. Only
+these tests can make such a call. They accept the prior or successor bundle
 only at its corresponding authority and operation revision. Both use
 the same proof parameters. Changed roots must be valid mutable scalar
-cells. Sealed data and other storage stay fixed. The ordinary call path
-requires a locked contract. A final lock after rotation checks the current
+cells. Sealed data and other storage stay fixed. A final lock after rotation checks the current
 signer and the complete successor operation set. This development example
 keeps one state layout and does not cover a crash during maintenance. The
 [layout migration](layout-migration.md) covers a changed layout, including a
@@ -83,6 +87,8 @@ describes an unsigned verifier replacement or lock drafted from the held state.
 The owner signs the returned bytes in another process. Rust derives the update
 again from that state and accepts only the current authority's signature.
 `nativeMaintenanceAttempt` then funds, approves, checkpoints, submits and commits.
+A Node host can today complete a client attempt only on the local development net,
+with a library built with the `localnet` feature.
 
 The signature covers only the contract address, the updates and the counter.
 The displayed state digests, prior verifier and TTL are for information. An
@@ -104,13 +110,16 @@ observed the original transaction and made one private commit per change.
 | A signature from a foreign key, or the owner's signature over altered bytes | Native start, before the state token is consumed |
 | Funding or signing approval denied | Node driver, with the journal unchanged |
 | The lock's signature against the earlier replacement and counter (`crossedUpdate`) | Native start, during the lock |
-| The spent replacement with its own signature (`spentUpdate`) | Ledger validation of the sealed transaction, during the lock |
+| The spent replacement with its own signature (`spentUpdate`) | Ledger validation, during the lock |
 | Another submission of the broadcast attempt | Native recovery handle and the reopened prepared attempt |
 
 The crossed probe changes the action and the counter together. It does not show
 that a signature is tied to contract data, because it is not. The spent
-replacement stops in the SDK's local ledger validation. No run sent an invalid
-update to the node. Localnet funding uses the public
+replacement stops in the SDK's local ledger validation. The client applies the
+funded transaction to the current state first, so a spent update is refused before
+the wallet owner is asked to sign. The live checks of both retained runs expected
+only the funding request. The reports do not record this order. No run sent an
+invalid update to the node. Localnet funding uses the public
 development genesis seed, which has no authority over the contract.
 
 Each report keeps the signing bytes and the finalized extrinsic. The Python check
@@ -162,21 +171,17 @@ reads the exported journal record, compares the finalized transaction with its
 own derivation and checks both recoveries against the chain.
 
 The Linux SDK qualification runs this check after its other ledger replays and
-fails if any part of it fails. Chrome completed it in
-[run 51274771308](https://github.com/awjreynolds/noctium/actions/runs/51274771308)
-at `fd984afe`. The replacement finalized at height 12 and the lock at height 19.
-The [retained report](sdk-staged-upgrade-browser.json) is the JSON that the job
-printed. This is one run on a development ledger. To run the same stage, use the work directory from that workflow with `CHROME` set.
+fails if any part of it fails. This check needs new evidence on Ledger 10.
+To run the same stage, use the work directory from that workflow with `CHROME` set.
 
 ```sh
 bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
 ```
 
-The script builds the K6 bundles, checks which staged descriptors WASM accepts and
-prints the report. Check the retained report, or a new one, without a ledger.
+The script builds the bundles, checks which staged descriptors WASM accepts and
+prints the report. Save it as `REPORT` and check it without a ledger.
 
 ```sh
-python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report \
-  docs/development/sdk-staged-upgrade-browser.json
-node scripts/zkir/check-staged-upgrade.mjs docs/development/sdk-staged-upgrade-browser.json
+python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report "$REPORT"
+node scripts/zkir/check-staged-upgrade.mjs "$REPORT"
 ```

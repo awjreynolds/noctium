@@ -41,13 +41,12 @@ retained tests still cover this version.
 ## Comparison reuse in the current compiler
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh` with the
-pinned 3.2.1 tool build available locally. An optional argument selects
-the build directory containing `build-manifest.json` and `bin/zkir`.
+[published `zkir-v4` program](sdk-rewrite-measurements.md) available locally.
+An optional argument selects another path to that program.
 
 For `GuardedWitness.claim`, the default and `--dedup-range-checks` builds
 both emitted 47 instructions, eight assertions and zero `less_than`
-instructions. Both relations measured 4,200 bytes and 92 rows at K7 with
-`zkir mock-compile`. The option saved no rows on this operation.
+instructions. The option saved no rows on this operation.
 
 The [Lean checker](../../scripts/proofs/GuardedWitnessComparison.lean)
 reconstructs both emissions from the selected source and compares the
@@ -254,9 +253,10 @@ or physical storage recovery occurs here.
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`
-with the official K7 parameters in
-`build/verified-params/ledger-9-zkir-321/bls_midnight_2p7` in the main checkout.
-The optional ZKIR build directory follows the flag. The replay checks both
+with the official K9 parameters in
+`build/verified-params/bls_midnight_2p9` in the main checkout.
+The optional path to the published program follows the flag. `--bundle-dir`
+also needs `NOCTIUM_ZKIR_BUILD_DIR`, because a bundle records how its zkir was built. The replay checks both
 emissions for byte equality before using one key pair for both branches.
 The pinned CLI regenerates the verifier from the text relation in a fresh
 directory. The script removes temporary keys and compiler outputs on exit.
@@ -278,7 +278,7 @@ The CLI and Rust verifier keys matched byte for byte by SHA-256.
 
 | Input or product | SHA-256 |
 | --- | --- |
-| K7 parameters | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+| K7 parameters, ZKIR 3.2.1 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
 | Tagged verifier key | `bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535` |
 
 This local check uses zero binding and zero commitment opening. The prover
@@ -289,7 +289,7 @@ for this example leave the provider callback order observable.
 
 Run from the repository root with Docker running and port 39944 free.
 The replay uses the cached [node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py),
-the K7 parameters above and the [funding parameters](../../scripts/proofs/replay-eligibility-escrow-funded.py).
+the K9 parameters and the [funding parameters](../../scripts/proofs/replay-eligibility-escrow-funded.py).
 The development chain uses synthetic funds.
 
 ```sh

@@ -50,18 +50,6 @@ private def typedRecordMapEntry (name : String) : Entrypoint :=
 private def typedRecordMapFields : List (String × Ty) :=
   [("active", .bool), ("amount", .uint 65535)]
 
-private def qualifiedCoinMapRecordEnvironment : Types.CompositeEnv := {
-  structures := [{
-    id := "QualifiedCoinMapRecord"
-    fields := [
-      {name := "nonce", type := .bytes 32},
-      {name := "color", type := .bytes 32},
-      {name := "value", type := .scalar (.uint (2 ^ 128 - 1))},
-      {name := "mtIndex", type := .scalar (.uint (2 ^ 64 - 1))}
-    ]
-  }]
-}
-
 #guard match TypedRecordMap.state with
   | [{kind := .tree (.map .native (.composite environment type)), ..}] =>
       match LedgerValueType.cellRecordFields environment type with
@@ -74,11 +62,6 @@ private def qualifiedCoinMapRecordEnvironment : Types.CompositeEnv := {
 #guard ((typedRecordMapEntry "inspectMemo").validate Capabilities.source TypedRecordMap.state).isOk
 #guard ((typedRecordMapEntry "hasMemo").validate Capabilities.source TypedRecordMap.state).isOk
 #guard ((typedRecordMapEntry "removeMemo").validate Capabilities.source TypedRecordMap.state).isOk
-
-#guard match LedgerValueType.ledgerRecordWriteFields qualifiedCoinMapRecordEnvironment
-    (.structure "QualifiedCoinMapRecord") with
-  | .error _ => _root_.Bool.true
-  | .ok _ => _root_.Bool.false
 
 #guard match TypedRecordMap.state with
   | [{kind := .tree (.map _ (.composite environment type)), ..}] =>

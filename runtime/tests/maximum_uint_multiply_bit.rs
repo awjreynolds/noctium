@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
@@ -10,6 +10,7 @@ use noctium_runtime::{
     proof::TrustedParameters, zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -19,9 +20,9 @@ use transient_crypto::{
 };
 
 const ENTRY: &str = "MaximumUintMultiplyBit.multiply";
-const K: u8 = 8;
+const K: u8 = 9;
 const OFFICIAL_SRS_SHA256: &str =
-    "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 #[test]
 #[ignore = "requires fresh MaximumUintMultiplyBit artifacts and official proving parameters"]
@@ -89,7 +90,7 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
         }
     }
 
-    assert_eq!(model.k(), K);
+    assert_eq!(relation.k(), K);
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_MAXIMUM_UINT_MULTIPLY_BIT_SRS")
             .context("NOCTIUM_MAXIMUM_UINT_MULTIPLY_BIT_SRS")?,
@@ -126,7 +127,7 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
             [canonical_field(&maximum_text)?, canonical_field(bit)?]
         );
         invalid_bit.private_transcript[1] = Fr::from(2u64);
-        assert!(invalid_bit.check(&relation).is_err());
+        refused(invalid_bit.check(&relation), "Bit bound failed");
 
         let (proof, statement, activity) =
             block_on(relation.prove(OsRng, &parameters, prover_key.clone(), &execution.preimage))?;
@@ -152,10 +153,9 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
         assert_ne!(changed_commitment, commitment);
         let mut changed_statement = statement;
         changed_statement[1] = changed_commitment;
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, changed_statement.into_iter())
-                .is_err()
+        refused(
+            verifier_key.verify(&verifier_parameters, &proof, changed_statement.into_iter()),
+            "Invalid outer proof",
         );
     }
 
@@ -165,7 +165,7 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
         hex::encode(Sha256::digest(&plan_bytes)),
         hex::encode(Sha256::digest(&relation_bytes)),
         parameters.sha256(),
-        model.k(),
+        K,
         model.rows(),
     );
     Ok(())

@@ -37,8 +37,8 @@ The script builds the Lean library, compiles the actual example into a new tempo
 ## Comparison optimization replay
 
 Run `bash scripts/proofs/replay-private-claim-comparison.sh` locally with
-the pinned 3.2.1 ZKIR build directory as the optional argument. The
-default uses `build/experiments/1608-zkir` in the shared checkout.
+the pinned ZKIR 4.0.0-rc.2 build directory as the optional argument. The
+default uses `build/zkir` in the shared checkout.
 The command audits the source, checks both emissions against the reviewed
 Foundation hashes and compares the two-call native traces. A synthetic
 first claim succeeds. The duplicate fails and the spent flag stays set.
@@ -50,6 +50,7 @@ five assertions and zero `less_than` operations. The pinned tool measured
 297 rows at K9 in each mode. This is an unchanged-output check with a
 fixed hash fixture and mock compilation. No proof timing, memory saving,
 general preservation theorem or ledger result follows from this replay.
+These results are from ZKIR 3.2.1. The replay is not repeated yet on ZKIR 4.0.0-rc.2.
 
 ## Specification
 
@@ -138,14 +139,14 @@ Use report mode for one deterministic JSON result without a wallet, node, provin
 python3 scripts/proofs/check-private-claim-audit.py --report
 ```
 
-The report records the source proof checks. Native preservation, artifact identity and deployment sit outside its scope.
+The report records the source proof checks. Native preservation, artifact identity and deployment sit outside its scope. This is the form of the report, not the record of a run.
 
 ```json
 {
   "schemaVersion": 1,
   "operation": "PrivateClaim.claim",
   "status": "source-functional-and-scoped-privacy-checked",
-  "targetProfile": { "name": "midnight-ledger-9-zkir-3.2.1" },
+  "targetProfile": { "name": "midnight-ledger-10-zkir-4.0.0-rc.2" },
   "sourceFunctionalChecked": true,
   "sourcePrivacyChecked": true,
   "compiledContractVerified": false
@@ -180,7 +181,9 @@ python3 -B scripts/proofs/check-foundation-elaboration.py PrivateClaim.claim
 ```
 
 The [four-root record](private-claim-elaboration.json) lists each statement
-and its transitive axioms. The Foundation profile keeps elaboration open.
+and its transitive axioms. It names the commit of its run, so the checker
+refuses uncommitted changes outside `docs`. The Foundation replay allows only
+another commit. The Foundation profile keeps elaboration open.
 
 ## Replay after intervening claims
 
@@ -208,25 +211,18 @@ using the native fixture. Changing the map value from Bool to Native fails
 at slot three. A missing checker API or a process killed by a signal counts
 as an infrastructure failure.
 
-Use the unpacked official checker release from the
-[3.2.1 profile](../../profiles/midnight-ledger-9-zkir-3.2.1.json) and the
-Ledger 9 package from the [lockfile](../../scripts/zkir/package-lock.json).
-Point each package variable at the directory containing package.json.
-The replay checks the archive and all extracted members.
+Install the locked checker and ledger packages, and get the published ZKIR 4.0.0-rc.2 program. The checker
+compares the digests of the program and of every file in both packages, and refuses any other file.
 
 ```sh
+npm ci --ignore-scripts --prefix scripts/zkir
+python3 -B scripts/zkir/published_tool.py build/experiments/zkir
 python3 -B scripts/proofs/check-private-claim-sequence.py \
   --lake-cache-root "$PWD" --noctium "$PWD/.lake/build/bin/noctium" \
-  --native-zkir "$native_zkir" \
-  --checker-package "$checker_package" --checker-tarball "$checker_tarball" \
-  --ledger-package "$ledger_package" --ledger-tarball "$ledger_tarball"
+  --native-zkir build/experiments/zkir/zkir-v4
 ```
 
-The default requires the historical CLI digest. For the separately pinned
-macOS build used in the funded mint replay, supply its executable and add
-`--native-build-manifest "$native_build_manifest"`. This mode checks both
-build-manifest and executable digests. The 18 December development replay
-used this second build. The CLI accepted mock compilation and the official
-checker accepted the assignment and rejected an incorrect expected read.
+The command must accept a mock compilation. The official checker must accept the
+assignment and reject an incorrect expected read.
 The native call has no output fields. The comparison uses the supplied
 nullifier as an echo and provides no finality evidence.

@@ -1,13 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    check, create_state, field_decimal, merkle::merkle_tree_at, prepare, zkir::IrSource, Db,
-    Execution, Plan,
+    Db, Execution, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare,
+    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -151,7 +152,10 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
         assert_eq!(read.returns_json()["knownRoot"], expected);
         assert_eq!(state_digest(&read.after.state), before);
         read.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
-        assert!(check(&read, &root.1).is_err());
+        refused(
+            read.preimage.check(&root.1),
+            "Public transcript input mismatch",
+        );
     }
 
     let known_args = BTreeMap::from([("expectedRoot".into(), json!(FIRST_ROOT))]);
@@ -163,7 +167,10 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
         .position(|value| field_decimal(*value) == FIRST_ROOT)
         .unwrap();
     altered_root.preimage.public_transcript_inputs[root_position] = Fr::from(1u64);
-    assert!(check(&altered_root, &root.1).is_err());
+    refused(
+        altered_root.preimage.check(&root.1),
+        "Public transcript input mismatch",
+    );
 
     let mut altered_history = run(&root, known_args, &state);
     // The last public operation field records the bound historic Map membership result.
@@ -174,18 +181,23 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
         .unwrap();
     assert_eq!(*member_result, Fr::from(1u64));
     *member_result = Fr::from(0u64);
-    assert!(check(&altered_history, &root.1).is_err());
+    refused(
+        altered_history.preimage.check(&root.1),
+        "Public transcript input mismatch",
+    );
 
     let full_digest = state_digest(&state);
     assert_eq!(full_digest, FULL_STATE_SHA256);
-    assert!(prepare(
-        &write.0,
-        &write_args(CAPACITY, 7),
-        &state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default()
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &write.0,
+            &write_args(CAPACITY, 7),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default()
+        )
+        .is_err()
+    );
     assert_eq!(state_digest(&state), full_digest);
     println!("initial state SHA-256: {initial_digest}; full state SHA-256: {full_digest}");
 }

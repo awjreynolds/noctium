@@ -1,5 +1,6 @@
 use super::ledger_tests::{advance_native, complete_native_inputs, source_execution};
 use super::*;
+use crate::refusal::refused;
 use crate::{Plan, control::TypedResponse, create_state, zkir::IrSource};
 use coin_structure::contract::ContractAddress;
 use serde_json::{Value as Json, json};
@@ -185,7 +186,7 @@ fn nested_witness_range_orders_selected_pairs_and_checks_result() {
                 Fr::from(1u64)
             );
             native.preimage.private_transcript[visit_slot] = Fr::from(99u64);
-            assert!(crate::check(&native, &relation).is_err());
+            refused(native.preimage.check(&relation), "Failed direct assertion");
 
             let bad_attempt = "d".repeat(64);
             let (mut bad, _, _) = source_execution(

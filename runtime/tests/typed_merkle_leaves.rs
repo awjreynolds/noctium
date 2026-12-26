@@ -1,23 +1,21 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
+    Db, Plan, Value,
     aggregates::Schema,
     artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
     create_state, field_decimal,
     merkle::merkle_tree_at,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Plan, Value,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},

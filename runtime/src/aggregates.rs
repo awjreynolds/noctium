@@ -460,7 +460,6 @@ impl FabHashField {
             Self::Bytes(length) => length.div_ceil(31),
             Self::Curve(crate::ScalarType::JubjubScalar) => 1,
             Self::Curve(crate::ScalarType::JubjubPoint) => 2,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Curve(crate::ScalarType::Foreign(ty)) => ty.native_type().encoded_len(),
             Self::Curve(_) => 0,
             _ => 1,
@@ -520,7 +519,6 @@ fn curve_width(ty: &crate::ScalarType) -> Result<usize> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => 1,
         crate::ScalarType::JubjubPoint => 2,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -529,7 +527,6 @@ fn curve_source_name(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "JubjubScalar".to_owned(),
         crate::ScalarType::JubjubPoint => "JubjubPoint".to_owned(),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => ty.source_name().to_owned(),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -538,7 +535,6 @@ fn curve_type_encoding(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "sJS".to_owned(),
         crate::ScalarType::JubjubPoint => "sJP".to_owned(),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => {
             format!("sF{}:{}", ty.source_name().len(), ty.source_name())
         }
@@ -549,7 +545,6 @@ fn curve_type_key(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "jubjubScalar".to_owned(),
         crate::ScalarType::JubjubPoint => "jubjubPoint".to_owned(),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => format!("foreign:{}", ty.source_name()),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -576,7 +571,6 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
                 "y":tree.text(raw, "y")?
             })
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(foreign_ty) => {
             tree.exact(raw, &["kind", "type", "bytes"])?;
             ensure!(
@@ -608,22 +602,13 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
         .map(|field| BigUint::from_bytes_le(&field.as_le_bytes()))
         .collect())
 }
+/// A Field takes 32 bytes in a leaf preimage.
 fn curve_merkle_widths(ty: &crate::ScalarType) -> Result<Vec<usize>> {
-    Ok(match ty {
-        crate::ScalarType::JubjubScalar => vec![32],
-        crate::ScalarType::JubjubPoint => vec![32, 32],
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-        crate::ScalarType::Foreign(ty) => {
-            use crate::foreign::{ForeignFamily, ForeignRole};
-            match (ty.family(), ty.role()) {
-                (ForeignFamily::Curve25519, ForeignRole::Scalar) => vec![26, 7],
-                (ForeignFamily::Curve25519, ForeignRole::Point) => vec![24, 8, 24, 8],
-                (_, ForeignRole::Point) => vec![24, 8, 24, 8, 32],
-                _ => vec![24, 8],
-            }
-        }
-        _ => bail!("unsupported aggregate curve type"),
-    })
+    let widths = crate::curve_field_widths(ty)?;
+    Ok(widths
+        .into_iter()
+        .map(|width| width.unwrap_or(32))
+        .collect())
 }
 fn mul(a: usize, b: usize) -> Result<usize> {
     a.checked_mul(b)
@@ -1239,7 +1224,9 @@ impl Schema {
     /// Commitments also admit a single checked FAB leaf at the root.
     pub(crate) fn fab_commit_fields(&self, operand_limit: usize) -> Result<Vec<FabHashField>> {
         match &self.nodes[self.root] {
-            LayoutNode::Scalar(_) | LayoutNode::Bytes { .. } | LayoutNode::Curve(_)
+            LayoutNode::Scalar(_)
+            | LayoutNode::Bytes { .. }
+            | LayoutNode::Curve(_)
             | LayoutNode::Enum { .. } => self.collect_fab_hash_fields(operand_limit),
             _ => self.fab_hash_nested_fields(operand_limit),
         }
@@ -1682,7 +1669,10 @@ impl Schema {
             visits = visits
                 .checked_add(1)
                 .ok_or_else(|| anyhow!("aggregate byte path count overflow"))?;
-            ensure!(visits <= MAX_NODES * 4, "aggregate byte path traversal limit exceeded");
+            ensure!(
+                visits <= MAX_NODES * 4,
+                "aggregate byte path traversal limit exceeded"
+            );
             match &self.nodes[index] {
                 LayoutNode::Bytes { length } => {
                     if *length != 0 {
@@ -1693,10 +1683,7 @@ impl Schema {
                     let mut child_offsets = Vec::with_capacity(items.len());
                     let mut current = offset;
                     for item in items {
-                        child_offsets.push((
-                            *item,
-                            current,
-                        ));
+                        child_offsets.push((*item, current));
                         current = current
                             .checked_add(self.measures[*item].leaves)
                             .ok_or_else(|| anyhow!("aggregate byte offset overflow"))?;
@@ -1715,7 +1702,10 @@ impl Schema {
                     pending.extend(child_offsets.into_iter().rev());
                 }
                 LayoutNode::Vector { length, element } => {
-                    ensure!(*length <= MAX_LEAVES, "aggregate byte vector path limit exceeded");
+                    ensure!(
+                        *length <= MAX_LEAVES,
+                        "aggregate byte vector path limit exceeded"
+                    );
                     let width = self.measures[*element].leaves;
                     for item in (0..*length).rev() {
                         let relative = item
@@ -1974,23 +1964,31 @@ impl Schema {
         let mut leaves = Vec::with_capacity(types.len());
         for (value, ty) in native_leaves.iter().zip(types) {
             let Some(text) = value.as_str() else {
-                leaves.iter_mut().for_each(wipe_leaf_json);
+                leaves
+                    .iter_mut()
+                    .for_each(crate::host::private_json::wipe_json);
                 bail!("expected canonical Native return decimal");
             };
             let number = match decimal(text) {
                 Ok(number) if number < modulus => number,
                 Ok(_) => {
-                    leaves.iter_mut().for_each(wipe_leaf_json);
+                    leaves
+                        .iter_mut()
+                        .for_each(crate::host::private_json::wipe_json);
                     bail!("Native return outside the field");
                 }
                 Err(error) => {
-                    leaves.iter_mut().for_each(wipe_leaf_json);
+                    leaves
+                        .iter_mut()
+                        .for_each(crate::host::private_json::wipe_json);
                     return Err(error);
                 }
             };
             if ty == "Bool" {
                 if number > BigUint::from(1u8) {
-                    leaves.iter_mut().for_each(wipe_leaf_json);
+                    leaves
+                        .iter_mut()
+                        .for_each(crate::host::private_json::wipe_json);
                     bail!("noncanonical aggregate Boolean return");
                 }
                 leaves.push(serde_json::Value::Bool(number == BigUint::from(1u8)));
@@ -1999,7 +1997,9 @@ impl Schema {
             }
         }
         let rendered = self.from_leaf_json(&leaves);
-        leaves.iter_mut().for_each(wipe_leaf_json);
+        leaves
+            .iter_mut()
+            .for_each(crate::host::private_json::wipe_json);
         rendered
     }
 
@@ -2084,8 +2084,12 @@ impl Schema {
                     LayoutNode::Scalar(Leaf::UInt(maximum)) => {
                         output.push_str(&format!("sU{};", maximum.to_str_radix(10)));
                     }
-                    LayoutNode::Opaque(crate::ScalarType::OpaqueBytes) => output.push_str("opaqueBytes"),
-                    LayoutNode::Opaque(crate::ScalarType::OpaqueString) => output.push_str("opaqueString"),
+                    LayoutNode::Opaque(crate::ScalarType::OpaqueBytes) => {
+                        output.push_str("opaqueBytes")
+                    }
+                    LayoutNode::Opaque(crate::ScalarType::OpaqueString) => {
+                        output.push_str("opaqueString")
+                    }
                     LayoutNode::Opaque(_) => bail!("unsupported opaque aggregate leaf"),
                     LayoutNode::Curve(ty) => output.push_str(&curve_type_key(ty)?),
                     LayoutNode::Tuple(items) => {
@@ -2690,13 +2694,6 @@ impl Schema {
     }
 }
 
-fn wipe_leaf_json(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::String(value) => value.zeroize(),
-        serde_json::Value::Bool(value) => *value = false,
-        _ => {}
-    }
-}
 fn value_fields(tree: &JsonTree, raw: usize, fields: &[Field]) -> Result<Vec<usize>> {
     let values = tree.items(raw, "fields")?;
     ensure!(

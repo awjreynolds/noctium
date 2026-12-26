@@ -40,7 +40,7 @@ private def checkedCounterRead (candidate : Nat) : Option (List NativeState.Cell
   let result ← NativeState.run operations ⟨[.vector slots], []⟩
   return result.reads
 
-#guard checkedCounterRead 23 == some [NativeState.field (scalar 23)]
+#guard checkedCounterRead 23 == some [NativeState.sized 1 (scalar 23)]
 #guard (checkedCounterRead 24).isNone
 
 -- A zero-width public input has no wire read. The next descriptor belongs

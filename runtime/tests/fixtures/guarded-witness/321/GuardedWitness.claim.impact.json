@@ -50,112 +50,86 @@
     "type": "Native",
     "name": "result",
     "expression":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "$helper1"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper2"},
+     {"yes":
+      {"value": {"tag": "reference", "name": "$helper4"},
        "tag": "let",
-       "name": "$helper3",
+       "name": "$helper5",
        "body":
-       {"yes":
-        {"value": {"tag": "reference", "name": "$helper4"},
+       {"tag": "assertThen",
+        "condition":
+        {"yes":
+         {"tag": "eq",
+          "right": {"tag": "reference", "name": "$helper0"},
+          "left": {"tag": "reference", "name": "$helper5"}},
+         "tag": "select",
+         "no": {"value": true, "tag": "bool"},
+         "condition": {"tag": "reference", "name": "$helper3"}},
+        "body":
+        {"value": {"tag": "reference", "name": "$helper9"},
          "tag": "let",
-         "name": "$helper5",
+         "name": "$helper10",
          "body":
          {"tag": "assertThen",
           "condition":
           {"yes":
            {"tag": "eq",
             "right": {"tag": "reference", "name": "$helper0"},
-            "left": {"tag": "reference", "name": "$helper5"}},
+            "left": {"tag": "reference", "name": "$helper10"}},
            "tag": "select",
            "no": {"value": true, "tag": "bool"},
            "condition": {"tag": "reference", "name": "$helper3"}},
-          "body":
-          {"value": {"value": true, "tag": "bool"},
-           "tag": "let",
-           "name": "$helper10",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper5"},
-            "tag": "let",
-            "name": "$helper6",
-            "body":
-            {"value":
-             {"value": {"tag": "reference", "name": "$helper0"},
-              "tag": "let",
-              "name": "$helper7",
-              "body": {"tag": "reference", "name": "$helper8"}},
-             "tag": "let",
-             "name": "$helper9",
-             "body":
-             {"tag": "assertThen",
-              "condition":
-              {"yes":
-               {"tag": "eq",
-                "right": {"tag": "reference", "name": "$helper0"},
-                "left": {"tag": "reference", "name": "$helper9"}},
-               "tag": "select",
-               "no": {"value": true, "tag": "bool"},
-               "condition": {"tag": "reference", "name": "$helper3"}},
-              "body": {"tag": "reference", "name": "$helper0"}}}}}}},
-        "tag": "select",
-        "no":
-        {"value": {"tag": "reference", "name": "$helper11"},
+          "body": {"tag": "reference", "name": "$helper0"}}}}},
+      "tag": "select",
+      "no":
+      {"value": {"tag": "reference", "name": "$helper12"},
+       "tag": "let",
+       "name": "$helper13",
+       "body":
+       {"tag": "assertThen",
+        "condition":
+        {"yes":
+         {"tag": "eq",
+          "right": {"tag": "reference", "name": "$helper0"},
+          "left": {"tag": "reference", "name": "$helper13"}},
+         "tag": "select",
+         "no": {"value": true, "tag": "bool"},
+         "condition":
+         {"tag": "eq",
+          "right": {"value": false, "tag": "bool"},
+          "left": {"tag": "reference", "name": "$helper3"}}},
+        "body":
+        {"value": {"tag": "reference", "name": "$helper16"},
          "tag": "let",
-         "name": "$helper12",
+         "name": "$helper17",
          "body":
          {"tag": "assertThen",
           "condition":
           {"yes":
            {"tag": "eq",
             "right": {"tag": "reference", "name": "$helper0"},
-            "left": {"tag": "reference", "name": "$helper12"}},
+            "left": {"tag": "reference", "name": "$helper17"}},
            "tag": "select",
            "no": {"value": true, "tag": "bool"},
            "condition":
            {"tag": "eq",
             "right": {"value": false, "tag": "bool"},
             "left": {"tag": "reference", "name": "$helper3"}}},
-          "body":
-          {"value": {"tag": "reference", "name": "$helper12"},
-           "tag": "let",
-           "name": "$helper13",
-           "body":
-           {"value":
-            {"value": {"tag": "reference", "name": "$helper0"},
-             "tag": "let",
-             "name": "$helper14",
-             "body": {"tag": "reference", "name": "$helper15"}},
-            "tag": "let",
-            "name": "$helper16",
-            "body":
-            {"tag": "assertThen",
-             "condition":
-             {"yes":
-              {"tag": "eq",
-               "right": {"tag": "reference", "name": "$helper0"},
-               "left": {"tag": "reference", "name": "$helper16"}},
-              "tag": "select",
-              "no": {"value": true, "tag": "bool"},
-              "condition":
-              {"tag": "eq",
-               "right": {"value": false, "tag": "bool"},
-               "left": {"tag": "reference", "name": "$helper3"}}},
-             "body": {"tag": "reference", "name": "$helper0"}}}}}},
-        "condition": {"tag": "reference", "name": "$helper3"}}}}}}],
+          "body": {"tag": "reference", "name": "$helper0"}}}}},
+      "condition": {"tag": "reference", "name": "$helper3"}},
+     "bindings":
+     [["$helper0", {"tag": "reference", "name": "expected"}],
+      ["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper2"}]]}}],
   "name": "guardedWitnessValues",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "expected"},
    {"visibility": "private", "type": "Bool", "name": "$helper1"},
    {"visibility": "private", "type": "Native", "name": "$helper4"},
-   {"visibility": "private", "type": "Native", "name": "$helper8"},
-   {"visibility": "private", "type": "Native", "name": "$helper11"},
-   {"visibility": "private", "type": "Native", "name": "$helper15"}],
+   {"visibility": "private", "type": "Native", "name": "$helper9"},
+   {"visibility": "private", "type": "Native", "name": "$helper12"},
+   {"visibility": "private", "type": "Native", "name": "$helper16"}],
   "file": "guardedWitnessValues.zkir",
   "constraints":
   [{"yes": {"value": true, "tag": "bool"},
@@ -165,106 +139,62 @@
      "right": {"value": "0", "tag": "constant"},
      "left": {"tag": "reference", "name": "$helper4"}},
     "condition":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "$helper1"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "let",
-       "name": "$helper3",
-       "body":
-       {"tag": "boolAnd",
-        "right": {"tag": "reference", "name": "$helper3"},
-        "left": {"value": true, "tag": "bool"}}}}}},
+     {"tag": "boolAnd",
+      "right": {"tag": "reference", "name": "$helper3"},
+      "left": {"value": true, "tag": "bool"}},
+     "bindings":
+     [["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper2"}]]}},
    {"yes": {"value": true, "tag": "bool"},
     "tag": "select",
     "no":
     {"tag": "eq",
      "right": {"value": "0", "tag": "constant"},
-     "left": {"tag": "reference", "name": "$helper8"}},
+     "left": {"tag": "reference", "name": "$helper9"}},
     "condition":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "$helper1"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "let",
-       "name": "$helper3",
-       "body":
-       {"value": {"tag": "reference", "name": "$helper4"},
-        "tag": "let",
-        "name": "$helper5",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper0"},
-         "tag": "let",
-         "name": "$helper7",
-         "body":
-         {"tag": "boolAnd",
-          "right": {"tag": "reference", "name": "$helper3"},
-          "left": {"value": true, "tag": "bool"}}}}}}}},
+     {"tag": "boolAnd",
+      "right": {"tag": "reference", "name": "$helper3"},
+      "left": {"value": true, "tag": "bool"}},
+     "bindings":
+     [["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper2"}]]}},
    {"yes": {"value": true, "tag": "bool"},
     "tag": "select",
     "no":
     {"tag": "eq",
      "right": {"value": "0", "tag": "constant"},
-     "left": {"tag": "reference", "name": "$helper11"}},
+     "left": {"tag": "reference", "name": "$helper12"}},
     "condition":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "$helper1"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "let",
-       "name": "$helper3",
-       "body":
-       {"tag": "boolAnd",
-        "right":
-        {"tag": "eq",
-         "right": {"value": false, "tag": "bool"},
-         "left": {"tag": "reference", "name": "$helper3"}},
-        "left": {"value": true, "tag": "bool"}}}}}},
+     {"tag": "boolAnd",
+      "right":
+      {"tag": "eq",
+       "right": {"value": false, "tag": "bool"},
+       "left": {"tag": "reference", "name": "$helper3"}},
+      "left": {"value": true, "tag": "bool"}},
+     "bindings":
+     [["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper2"}]]}},
    {"yes": {"value": true, "tag": "bool"},
     "tag": "select",
     "no":
     {"tag": "eq",
      "right": {"value": "0", "tag": "constant"},
-     "left": {"tag": "reference", "name": "$helper15"}},
+     "left": {"tag": "reference", "name": "$helper16"}},
     "condition":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "$helper1"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "let",
-       "name": "$helper3",
-       "body":
-       {"value": {"tag": "reference", "name": "$helper11"},
-        "tag": "let",
-        "name": "$helper12",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper0"},
-         "tag": "let",
-         "name": "$helper14",
-         "body":
-         {"tag": "boolAnd",
-          "right":
-          {"tag": "eq",
-           "right": {"value": false, "tag": "bool"},
-           "left": {"tag": "reference", "name": "$helper3"}},
-          "left": {"value": true, "tag": "bool"}}}}}}}}]}}
+     {"tag": "boolAnd",
+      "right":
+      {"tag": "eq",
+       "right": {"value": false, "tag": "bool"},
+       "left": {"tag": "reference", "name": "$helper3"}},
+      "left": {"value": true, "tag": "bool"}},
+     "bindings":
+     [["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper2"}]]}}]}}

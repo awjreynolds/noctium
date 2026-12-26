@@ -7,14 +7,16 @@ Comparison reuse removed 12 rows at K7 from a separate control,
 
 ## Reproduce the size comparison
 
-Run from the repository root with the existing local ZKIR build.
+Run from the repository root. The second command downloads the `zkir-v4`
+program that Midnight publishes with compactc and checks it.
 
 ```bash
 source scripts/noctium-dev-env.sh
-bash scripts/proofs/replay-sdk-rewrites.sh "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"
+python3 scripts/zkir/published_tool.py "$NOCTIUM_CHECKOUT/build/published"
+bash scripts/proofs/replay-sdk-rewrites.sh "$NOCTIUM_CHECKOUT/build/published/zkir-v4"
 ```
 
-Omit the tool directory for the compiler and Lean checks alone. The
+Omit the program for the compiler and Lean checks alone. The
 [replay](../../scripts/proofs/replay-sdk-rewrites.sh) compiles with
 `rangeAndAssertions` by default and `includingComparisons` under
 `--dedup-range-checks`. The two SDK inventories each contain 27 pinned files.
@@ -22,16 +24,14 @@ The [Lean check](../../scripts/proofs/SDKRewrites.lean) reconstructs each
 entrypoint's Impact and ZKIR bytes in both modes. The embedded constructor
 has no standalone circuit to size.
 
-The [native sizer](../../scripts/proofs/check-sdk-rewrite-cost.py) runs
+The [sizing script](../../scripts/proofs/check-sdk-rewrite-cost.py) runs
 `zkir mock-compile` separately on each text file in a clean directory.
 Rows come from the tool's model. Byte counts include the emitted text
-and its newly generated binary sidecar. The default pin identifies one
-macOS ARM64 binary, SHA-256
-`79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc`.
-For another build, pass `--sizer-sha256` followed by an independently
-reviewed digest. The [3.2.1 profile](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json)
-selects revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, whose CLI
-reports `midnight-zkir 3.2.0`.
+and its newly generated binary sidecar. The script accepts only the published
+program. `midnight-releases.json` holds its SHA-256 for each platform.
+
+K is the size of the circuit, as `mock-compile` prints it. The keys can be
+larger: ZKIR 4.0.0-rc.2 makes K9 keys for every smaller circuit.
 
 | SDK entrypoint, both modes | K | Rows | .zkir bytes | .bzkir bytes |
 | --- | ---: | ---: | ---: | ---: |
@@ -78,7 +78,7 @@ addresses the satisfying relation for the changed control.
 ## BoundedScalars timing
 
 Both local runs used macOS 26.7.3 ARM64, Rust 1.100.0, the locked
-`zkir-321` test profile and the official K7 parameters. The
+`zkir-321` test profile and the official K7 parameters of ZKIR 3.2.1. The
 [measurement harness](../../runtime/tests/bounded_scalars_cost.rs)
 used `left = right = 255`, `expected = 510` and initial `total = 0`.
 Each run generated one key pair per circuit, ran a warmup proof for each
@@ -110,7 +110,7 @@ sidecar, an altered Impact file and malformed timing records.
 ## Repeat the timed control
 
 Run this block in Bash from the repository root with the pinned Lean
-toolchain, cached Cargo dependencies and local K7 parameters. The command
+toolchain, cached Cargo dependencies and local K9 parameters. The command
 prints the summary and deletes the temporary log and generated keys.
 
 ```bash
@@ -122,15 +122,15 @@ lake build noctium
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/bs-timing.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 compiler=(.lake/build/bin/noctium compile examples/BoundedScalars.lean --target "$target" --emit ledger)
 "${compiler[@]}" --output "$work/bs-baseline"
 "${compiler[@]}" --dedup-range-checks --output "$work/bs-optimized"
 
 export NOCTIUM_BOUNDED_SCALARS_COST_DIR="$work"
-export NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+export NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$NOCTIUM_CHECKOUT/build/verified-params/bls_midnight_2p9"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test bounded_scalars_cost \
+  --test bounded_scalars_cost \
   --no-run --message-format=json-render-diagnostics > "$work/build.jsonl"
 test_bin=$(python3 -c '
 import json, sys
@@ -140,6 +140,6 @@ print(path)
 ' < "$work/build.jsonl")
 (cd "$work" && "$test_bin" measure_cost --ignored --exact --nocapture --test-threads=1) > "$work/cost.log"
 python3 -B scripts/proofs/check-sdk-rewrite-modes.py "$work" \
-  "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir" --timings "$work/cost.log"
+  "$NOCTIUM_CHECKOUT/build/published/zkir-v4" --timings "$work/cost.log"
 )
 ```

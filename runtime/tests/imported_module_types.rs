@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
@@ -19,9 +17,8 @@ fn check_entrypoint(
     inputs: BTreeMap<String, Json>,
 ) -> Result<Vec<(String, Value)>> {
     let stem = format!("ImportedModuleTypes.{entrypoint}");
-    let plan: Plan = serde_json::from_slice(&fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     assert_eq!(plan.entrypoint, entrypoint);
 
@@ -59,7 +56,10 @@ fn imported_record_enum_and_nominal_uint_types_pass_the_native_checker() -> Resu
     )?;
     assert_eq!(
         flag_returns,
-        [("flagTag".into(), Value::Native(transient_crypto::curve::Fr::from(1u64)))]
+        [(
+            "flagTag".into(),
+            Value::Native(transient_crypto::curve::Fr::from(1u64))
+        )]
     );
 
     let count_returns = check_entrypoint(

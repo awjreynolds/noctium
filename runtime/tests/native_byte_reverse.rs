@@ -1,12 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Plan, Value, check, create_state, field_value,
+    Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
+use refusal::refused;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -74,7 +76,7 @@ fn reverse_octets_across_raw_hash_serialized_and_selected_bytes() {
             let StateValue::Cell(cell) = state.get(index).unwrap() else {
                 panic!("expected byte cell");
             };
-            assert_eq!(**cell, field_value(Fr::from(byte as u64)));
+            assert_eq!(**cell, AlignedValue::from(byte));
         }
         let last = execution
             .preimage
@@ -82,12 +84,15 @@ fn reverse_octets_across_raw_hash_serialized_and_selected_bytes() {
             .last_mut()
             .unwrap();
         *last = *last + Fr::from(1u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
     }
 }
 
 #[test]
-#[ignore = "requires fresh NativeForeignByteReverse 3.2.1 CLI artifacts via NOCTIUM_FOREIGN_BYTE_REVERSE_ARTIFACTS"]
+#[ignore = "requires fresh NativeForeignByteReverse artifacts via NOCTIUM_FOREIGN_BYTE_REVERSE_ARTIFACTS"]
 fn reverse_bytes32_of_a_canonical_foreign_coordinate() {
     let root = std::path::PathBuf::from(
         std::env::var_os("NOCTIUM_FOREIGN_BYTE_REVERSE_ARTIFACTS")

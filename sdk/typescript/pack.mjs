@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import {packageFiles, refuseFaultSwitch} from "./pack-files.mjs"
 import pkg from "./package.json" with {type: "json"}
 
 const repo = fileURLToPath(new URL("../../", import.meta.url))
@@ -23,15 +24,7 @@ try {
   run("npm", "test", "--prefix", "sdk/typescript")
   run("bash", "sdk/node/build.sh", join(stage, "node/noctium_node.node"))
   run("bash", "sdk/web/package.sh", join(stage, "web"))
-  copy("LICENSE", "LICENSE")
-  copy("sdk/typescript/README.md", "README.md")
-  for (const module of ["index", "binding", "transaction", "transaction-host"])
-    for (const extension of [".js", ".d.ts"])
-      copy("sdk/typescript/dist/" + module + extension, "typescript/dist/" + module + extension)
-  copy("sdk/node/index.mjs", "node/index.mjs")
-  for (const host of ["node", "web"])
-    for (const file of ["proof.mjs", "proof.d.mts", "proof-worker.mjs", "transaction.mjs"])
-      copy("sdk/" + host + "/" + file, host + "/" + file)
+  for (const [source, target] of packageFiles) copy(source, target)
   const adapter = host => ({types: "./" + host + "/proof.d.mts", default: "./" + host + "/proof.mjs"})
   const manifest = {
     name: pkg.name, version: pkg.version, private: true, type: "module", license: "MIT",
@@ -58,6 +51,7 @@ try {
     chmodSync(file, file === join(stage, "node/noctium_node.node") ? 0o755 : 0o644)
     const bytes = readFileSync(file)
     if (roots.some(path => bytes.includes(path))) throw Error("local path in SDK file " + entry.name)
+    refuseFaultSwitch(entry.name, bytes)
   }
   run("npm", "pack", stage, "--ignore-scripts", "--cache", join(work, "cache"), "--pack-destination", destination)
 } finally {

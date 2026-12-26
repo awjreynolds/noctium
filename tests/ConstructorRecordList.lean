@@ -37,7 +37,7 @@ private def headEntry : Entrypoint :=
 
 private def constructorPlan (ctor : Noctium.Constructor) : Except String Json := do
   let plan ← (Backend.Impact.lower ConstructorRecordList.state headEntry).mapError (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `ConstructorRecordList ConstructorRecordList.state (some ctor) headEntry plan
   artifact.getObjVal? "constructor"
 
@@ -75,7 +75,7 @@ private def constructorActions (metadata : Json) : Array Json :=
       | .error _ => _root_.Bool.false
   | none => _root_.Bool.false
 
-/- error: ledger record field count does not match its checked layout -/
+/-- error: ledger record field count does not match its checked layout -/
 #guard_msgs (substring := true) in
 noctium_contract ConstructorRecordListWrongWidth where
   list history : struct Position {

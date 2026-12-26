@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 SOURCE_AGREEMENT = runpy.run_path(str(HERE / "check-sdk-source-agreement.py"))
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 PAIR_SOURCE = SOURCE_AGREEMENT["PROFILES"]["pair-source"]
 PROVIDER = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 VERIFY = SOURCE_AGREEMENT["VERIFY"]
@@ -23,7 +24,7 @@ DRIVER = "scripts/proofs/SDKPairRegistration.lean"
 RETAINED = "docs/development/sdk-pair-registration.json"
 REPORT = "6c71628ae4023a9508c9c02fc5afb33c22740128f39d0c664006bc4b66bf5e4a"
 MODEL = VERIFY["MODEL"]
-PROOFS = "4154da8cc0a95f2651eb9c53894fd184c4e9d8be323b3f2147024c6a1ab46698"
+PROOFS = "eae3e31eb06f18cc658ef3835fe5b6969808a4b5134f0af5e19eca446166a5c4"
 REPLAY_RECEIPT = "docs/development/sdk-pair-registration-replay.json"
 REPLAY_RECEIPT_SHA256 = "df8ffe644abff8da6cc65db94175e0d767261ce9208c0069b484663b034dc036"
 REPLAY_FILENAME = "replay.json"
@@ -68,19 +69,17 @@ def artifact_snapshot(directory):
     }
 
 
-def receipt_bytes(artifact_sha256_by_operation, source_report_sha256, diagnostic_sha256, proof_report_sha256):
-    receipt = {
-        "schemaVersion": 1,
+def receipt_bytes(artifact_sha256_by_operation, reports, run):
+    return NAMED["render"]({
+        "schemaVersion": 2,
+        **run,
+        **reports,
         "registrySha256": SDK["registry_pin"],
         "operations": {
             operation: {"entrypointIndex": 0, "artifactSha256": artifacts}
             for operation, artifacts in artifact_sha256_by_operation.items()
         },
-        "sourceReportSha256": source_report_sha256,
-        "diagnosticSha256": diagnostic_sha256,
-        "proofReportSha256": proof_report_sha256,
-    }
-    return (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    })
 
 
 def check_replay_receipt(root, artifact_sha256_by_operation):
@@ -91,18 +90,23 @@ def check_replay_receipt(root, artifact_sha256_by_operation):
     raw = path.read_bytes()
     if digest(raw) != REPLAY_RECEIPT_SHA256:
         raise ValueError("unexpected pair registration replay receipt")
-    expected = receipt_bytes(artifact_sha256_by_operation, PAIR_SOURCE["REPORT"], digest(DIAGNOSTIC), REPORT)
+    receipt = json.loads(raw)
+    expected = receipt_bytes(artifact_sha256_by_operation, {
+        "sourceReportSha256": PAIR_SOURCE["REPORT"],
+        "diagnosticSha256": digest(DIAGNOSTIC),
+        "proofReportSha256": REPORT,
+    }, NAMED["run_identity"](path, receipt, ROOT))
     if raw != expected:
         raise ValueError("pair registration replay receipt does not match the selected artifacts")
-    return json.loads(raw)
+    return receipt
 
 
 def replay(directory, artifacts, exporter):
     directory = directory.resolve()
     artifacts = artifacts.absolute()
+    run = NAMED["committed_identity"](ROOT)
     check_inputs(ROOT)
     snapshot = artifact_snapshot(artifacts)
-    check_replay_receipt(ROOT, snapshot)
 
     lean = ["lean", "-DElab.async=false", "-DwarningAsError=true"]
     target = directory.parent / "imports" / Path(SOURCE).with_suffix(".olean")
@@ -121,11 +125,21 @@ def replay(directory, artifacts, exporter):
 
     check_inputs(ROOT)
     verified_report = digest((directory / "report.json").read_bytes())
-    receipt = receipt_bytes(artifact_snapshot(artifacts), syntax_pin, digest(diagnostic), verified_report)
-    if digest(receipt) != REPLAY_RECEIPT_SHA256:
-        raise ValueError("unexpected pair registration replay receipt")
-    with (directory / REPLAY_FILENAME).open("xb") as stream:
-        stream.write(receipt)
+    if verified_report != REPORT:
+        raise ValueError("the pair registration proof report changed after its audit")
+    if artifact_snapshot(artifacts) != snapshot:
+        raise ValueError("the artifacts changed during the pair registration replay")
+    if NAMED["committed_identity"](ROOT) != run:
+        raise ValueError("the checkout changed during the pair registration replay")
+    receipt = directory / REPLAY_FILENAME
+    with receipt.open("xb") as stream:
+        stream.write(receipt_bytes(snapshot, {
+            "sourceReportSha256": syntax_pin,
+            "diagnosticSha256": digest(diagnostic),
+            "proofReportSha256": verified_report,
+        }, run))
+    check_replay_receipt(ROOT, snapshot)
+    NAMED["repeated"](receipt, ROOT / REPLAY_RECEIPT, ROOT)
 
 
 if __name__ == "__main__":

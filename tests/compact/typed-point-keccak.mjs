@@ -11,13 +11,13 @@ if (!runtimePath) {
 }
 const version = spawnSync(compactc, ['--version'], {encoding: 'utf8'});
 assert.equal(version.status, 0, version.stderr);
-assert.match(version.stdout, /^0\.36\.1\b/);
+assert.match(version.stdout, /^0\.38\.0\b/);
 
 const runtimeEntry = resolve(runtimePath);
 const runtime = await import(pathToFileURL(
   runtimeEntry.endsWith('.js') ? runtimeEntry : join(runtimeEntry, 'dist/index.js'),
 ).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const fixture = new URL('./TypedPointKeccak.compact', import.meta.url);
 const experiments = resolve(new URL('../../build/experiments', import.meta.url).pathname);
@@ -25,7 +25,7 @@ await mkdir(experiments, {recursive: true});
 const scratch = await mkdtemp(join(experiments, 'typed-point-keccak-'));
 try {
   const output = join(scratch, 'compact-output');
-  const compiled = spawnSync(compactc, ['--skip-zk', fixture.pathname, output], {encoding: 'utf8'});
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', fixture.pathname, output], {encoding: 'utf8'});
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
 
   const collect = async (directory) => {
@@ -89,7 +89,7 @@ try {
   await rm(scratch, {recursive: true, force: true});
   try {
     await rmdir(experiments);
-  } catch {
-    // Keep the shared experiments directory when another task uses it.
+  } catch (error) {
+    if (!['ENOTEMPTY', 'ENOENT'].includes(error.code)) throw error;
   }
 }

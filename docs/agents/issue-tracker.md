@@ -93,10 +93,11 @@ the ticket with the linked evidence before more edits.
 
 Use the [shared Lean cache](../../CONTRIBUTING.md#reuse-lean-builds-across-worktrees)
 and one local environment for pinned toolchain paths. Compile runtime tests in
-the shared Cargo target. For a long proof or localnet run, build with
-`cargo test --no-run --message-format=json` and launch the reported test
-executable for that manifest and profile. Use a temporary target for a concrete
-artifact mismatch and remove it after verification.
+this checkout's own `runtime/target`. Cargo can reuse a program built from
+another checkout's sources, so never point two checkouts at one target. Build an
+unpacked commit in a new, empty target and remove it after use. For a long proof
+or localnet run, build with `cargo test --no-run --message-format=json` and
+launch the reported test executable for that manifest and profile.
 
 Run compilation and affected positive and rejection cases for a POC change.
 Add proof, funded acceptance or an assurance audit when the ticket changes

@@ -1,11 +1,11 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
-contract Accumulator {
+contract RunningTotal {
   circuit advance(delta: Field): Field;
 }
 
-export circuit run(target: Accumulator, firstDelta: Field, secondDelta: Field): [Field, Field] {
+export circuit run(target: RunningTotal, firstDelta: Field, secondDelta: Field): [Field, Field] {
   const first = disclose(target).advance(disclose(firstDelta));
   const second = disclose(target).advance(disclose(secondDelta));
   return [first, second];

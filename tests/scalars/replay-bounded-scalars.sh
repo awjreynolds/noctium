@@ -35,7 +35,7 @@ if [[ $# -ne 0 ]]; then
   generated="$2/artifacts"
   mkdir "$generated"
 fi
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
   --target "$target" --emit ledger --output "$generated"
 
@@ -98,13 +98,14 @@ NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" NOCTIUM_BOUNDED_SCALARS_ABI="$sc
   NOCTIUM_BOUNDED_SCALARS_RAW_ABI="$scratch/raw-abi.json" \
   NOCTIUM_BOUNDED_SCALARS_HISTORY="$scratch/history.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test bounded_scalars_replay --test bounded_scalars_abi \
+    --test bounded_scalars_replay --test bounded_scalars_abi \
     -- --include-ignored --show-output --color never --format pretty | tee "$scratch/native.log"
 
 for name in \
   bounded_scalars_private_config_rejects_duplicate_fields \
   bounded_scalars_raw_abi_matches_lean_projection \
   bounded_scalars_abi_matches_lean_projection \
+  bounded_scalars_history_matches_the_lean_model \
   bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
   zero_sum_replay_then_positive_write_and_state_rejection_match_native_321
 do

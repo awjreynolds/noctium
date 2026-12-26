@@ -27,7 +27,10 @@ private def compiledCurveAggregate : Except String CompiledType :=
 private def accepted (value : Except String α) : Bool :=
   match value with | .ok _ => true | .error _ => false
 
-private def rejected (value : Except String α) : Bool := !accepted value
+private def rejected (value : Except String α) (text : String) : Bool :=
+  match value with
+  | .error message => message == text
+  | .ok _ => false
 
 private def checkedExpressionWidth : Except String Nat := do
   let type ← compiledCurveAggregate
@@ -76,11 +79,13 @@ private def checkedExpressionWidth : Except String Nat := do
 #guard rejected (do
   let type ← (compileType curveAggregateEnvironment (.scalar .jubjubPoint)).mapError (·.message)
   discard (checkValue type (.jubjubPoint 0 0)))
+    "aggregate Jubjub point is not canonical or on curve"
 
 #guard rejected (do
   let type ← (compileType curveAggregateEnvironment (.scalar (.foreign (.point .secp256k1)))).mapError (·.message)
   discard (checkValue type (.foreignPoint .secp256k1 (.affine 0 0))))
+    "foreign point is not canonical or on curve"
 
 #guard rejected (do
   let type ← (compileType curveAggregateEnvironment (.scalar .jubjubPoint)).mapError (·.message)
-  discard (unflatten type [0]))
+  discard (unflatten type [0])) "aggregate leaf count mismatch"

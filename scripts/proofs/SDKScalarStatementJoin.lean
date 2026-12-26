@@ -76,7 +76,7 @@ def main (args : List String) : IO Unit := do
   let call ← load (path "zkir") "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
   let control ← IO.ofExcept (Json.parse (← IO.FS.readFile (path "witness.control.json")))
   unless SDKScalarReplay.checked && SDKScalarControl.checked control && SDKScalarRelation.checked call &&
-      ImpactScheduleComparison.«matches» 4 plan SDKScalarImpact.referencePlan do
+      SDKScalarImpact.matchesPlan plan do
     throw (IO.userError "changed admission, control, circuit or schedule")
   let cases : List (Fin 256 × Fin 256 × Fin 256) := [(0, 255, 255), (255, 0, 0), (14, 7, 19)]
   for ((x, seed, old), i) in cases.zipIdx do
@@ -86,6 +86,6 @@ def main (args : List String) : IO Unit := do
       IO.ofExcept do
         compareCase (← (← data.getObjVal? "cases").getArrVal? i) x seed old t
         if i == 2 && (← data.getObjVal? "proofStatement") != toJson (decimals t.statement) then
-          throw "different K7 proof statement"
-  if fixture.isSome then IO.println "K7 comparison matched three replay-derived tapes and the 22-field statement."
+          throw "different proof statement"
+  if fixture.isSome then IO.println "Rust fixture matched three replay-derived tapes and the 22-field statement."
   IO.println "All 256 seed choices passed the transcript check. Only the recorded seed passed the private comparison."

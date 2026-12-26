@@ -1,7 +1,6 @@
 """Audit inspection theorem roots and compare native result and Cell records."""
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import runpy
@@ -20,6 +19,7 @@ RETAINED = "docs/development/sdk-inspect-conformance.json"
 RUNTIME = "docs/development/sdk-inspect-readback.json"
 OPERATION = "ConstructorPreflight.inspect"
 CASE = "generated_inspect_abi_readback"
+COUNT = 65536
 MODULE = "proofs.SDKInspectConformance"
 SOURCE_SHA256 = "86b9ef9ada7de99f9f166274eb18ffd65d5b4e1d9fdbbd0b1539841b38a12c07"
 REPORT = "4311933c84c758051aa4546dd0dab609d9eb67659774078d23e5f8f9c1554a37"
@@ -39,15 +39,16 @@ SUPPORT = {
 def check_results(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for seed in range(65536):
+        for seed in range(COUNT):
             row = b'[{"amountResult":"%d"},{"initialAmount":"%d","spent":true}]\n' % (seed, seed)
             actual = stream.read(len(row))
             if actual != row:
-                raise ValueError(f"wrong inspection result or successor for seed {seed}")
+                raise NAMED["row_error"](
+                    actual, row, f"wrong inspection result or successor for seed {seed}")
             digest.update(actual)
         if stream.read(1):
             raise ValueError("extra inspection records")
-    return {"count": 65536, "resultsSha256": digest.hexdigest()}
+    return {"count": COUNT, "resultsSha256": digest.hexdigest()}
 
 
 def check_inputs(scratch, runtime):
@@ -58,8 +59,7 @@ def check_inputs(scratch, runtime):
     VERIFY["check"](scratch / "inspect-abi/lean.jsonl", INSPECTION_FRAMES)
     if runtime:
         VERIFY["check"](scratch / "inspect-abi/sdk.jsonl", INSPECTION_FRAMES)
-        initial = json.loads((ROOT / CTOR["RUNTIME"]).read_bytes())
-        VERIFY["check"](scratch / "inspect-abi/constructor.ndjson", initial["framesSha256"])
+        VERIFY["check"](scratch / "inspect-abi/constructor.ndjson", CTOR["FRAMES"])
 
 
 def run_runtime(scratch, directory):
@@ -69,13 +69,12 @@ def run_runtime(scratch, directory):
     env = dict(os.environ, NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(scratch / "ctor"),
                NOCTIUM_CONSTRUCTOR_SDK_FRAMES=str(inputs / "constructor.ndjson"),
                NOCTIUM_INSPECTION_SDK_FRAMES=str(frames), NOCTIUM_INSPECT_ABI_RESULTS=str(results))
-    run = subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                          "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-                          "--test", "sdk_inspect_readback", "--", "--ignored", "--exact",
-                          "--color", "never", "--format", "pretty", CASE],
-                         env=env, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, timeout=1200)
-    if run.stdout.splitlines().count(f"test {CASE} ... ok") != 1:
-        raise ValueError("wrong inspection readback test selection")
+    with (directory / "native.log").open("x") as log:
+        subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                        "runtime/Cargo.toml",
+                        "--test", "sdk_inspect_readback", "--", "--ignored", "--exact",
+                        "--color", "never", "--format", "pretty", CASE],
+                       env=env, cwd=ROOT, check=True, stdout=log, timeout=1200)
     counts = check_results(results)
     binding = inputs / "client/dist/ConstructorPreflight.inspect.js"
     subprocess.run(["node", HERE / "sdk-inspect-readback.mjs", binding, frames, results],
@@ -83,14 +82,22 @@ def run_runtime(scratch, directory):
     subprocess.run([sys.executable, "-B", ROOT / "tests/check-sdk-inspect-readback-eof.py",
                     binding, frames, results], check=True, cwd=ROOT, timeout=240)
     VERIFY["check"](results, counts["resultsSha256"])
-    report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": NAMED["client"](CTOR["CLIENT"]),
-              "artifactSha256": CTOR["INSPECT"]["ARTIFACTS"], "framesSha256": INSPECTION_FRAMES,
-              "constructorReadbackSha256": NAMED["digest"](scratch / "constructor-conformance/readback.json"), **counts}
-    path = directory / "readback.json"
-    with path.open("x") as stream:
-        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    NAMED["check"](path, ROOT / RUNTIME, READBACK)
+    for name, body in measure(scratch).items():
+        NAMED["record"](scratch / "readbacks" / name, scratch / "ctor/noctium.json", ROOT, body)
+
+
+def measure(scratch):
+    """Read the kept rows, client and artifacts of a finished native run again."""
+    directory = scratch / "inspect-conformance"
+    check_inputs(scratch, runtime=True)
+    NAMED["passed"](directory / "native.log", (CASE,))
+    constructor = scratch / "readbacks" / Path(CTOR["RUNTIME"]).name
+    body = {"operation": OPERATION, "releaseCredit": False,
+            "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": CTOR["CLIENT"],
+            "artifactSha256": CTOR["INSPECT"]["ARTIFACTS"], "framesSha256": INSPECTION_FRAMES,
+            "constructorReadbackSha256": NAMED["digest"](constructor),
+            **check_results(directory / "results.ndjson")}
+    return {Path(RUNTIME).name: body}
 
 
 def replay(scratch, exporter, runtime):

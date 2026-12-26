@@ -54,88 +54,54 @@
     "type": "UIntRange<256>",
     "name": "result",
     "expression":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "seed"},
-      "tag": "let",
-      "name": "$helper1",
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "eq",
+       "right": {"value": "1", "tag": "uint", "maximum": "255"},
+       "left": {"tag": "reference", "name": "$helper4"}},
       "body":
-      {"value": {"value": "1", "tag": "uint", "maximum": "255"},
-       "tag": "let",
-       "name": "$helper2",
+      {"tag": "lets",
        "body":
-       {"value": {"tag": "reference", "name": "$helper3"},
-        "tag": "let",
-        "name": "$helper4",
+       {"tag": "assertThen",
+        "condition":
+        {"tag": "eq",
+         "right": {"tag": "reference", "name": "$helper0"},
+         "left": {"tag": "reference", "name": "$helper10"}},
         "body":
         {"tag": "assertThen",
          "condition":
          {"tag": "eq",
-          "right": {"value": "1", "tag": "uint", "maximum": "255"},
-          "left": {"tag": "reference", "name": "$helper4"}},
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper1"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper6"},
-            "tag": "let",
-            "name": "$helper7",
-            "body":
-            {"tag": "assertThen",
-             "condition":
-             {"tag": "eq",
-              "right": {"value": "1", "tag": "uint", "maximum": "255"},
-              "left": {"tag": "reference", "name": "$helper7"}},
-             "body":
-             {"value": {"tag": "reference", "name": "$helper5"},
-              "tag": "let",
-              "name": "$helper8",
-              "body": {"tag": "reference", "name": "$helper9"}}}}},
+          "right": {"tag": "reference", "name": "$helper0"},
+          "left": {"tag": "reference", "name": "$helper16"}},
+         "body": {"tag": "reference", "name": "$helper0"}}},
+       "bindings":
+       [["$helper10",
+         {"value": {"tag": "reference", "name": "$helper6"},
           "tag": "let",
-          "name": "$helper10",
+          "name": "$helper7",
           "body":
-          {"value":
-           {"value": {"tag": "reference", "name": "$helper1"},
-            "tag": "let",
-            "name": "$helper11",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper12"},
-             "tag": "let",
-             "name": "$helper13",
-             "body":
-             {"tag": "assertThen",
-              "condition":
-              {"tag": "eq",
-               "right": {"value": "1", "tag": "uint", "maximum": "255"},
-               "left": {"tag": "reference", "name": "$helper13"}},
-              "body":
-              {"value": {"tag": "reference", "name": "$helper11"},
-               "tag": "let",
-               "name": "$helper14",
-               "body": {"tag": "reference", "name": "$helper15"}}}}},
-           "tag": "let",
-           "name": "$helper16",
-           "body":
-           {"tag": "assertThen",
-            "condition":
-            {"tag": "eq",
-             "right": {"tag": "reference", "name": "$helper0"},
-             "left": {"tag": "reference", "name": "$helper10"}},
-            "body":
-            {"tag": "assertThen",
-             "condition":
-             {"tag": "eq",
-              "right": {"tag": "reference", "name": "$helper0"},
-              "left": {"tag": "reference", "name": "$helper16"}},
-             "body":
-             {"value": {"tag": "reference", "name": "$helper16"},
-              "tag": "let",
-              "name": "$helper17",
-              "body": {"tag": "reference", "name": "$helper0"}}}}}}}}}}}}],
+          {"tag": "assertThen",
+           "condition":
+           {"tag": "eq",
+            "right": {"value": "1", "tag": "uint", "maximum": "255"},
+            "left": {"tag": "reference", "name": "$helper7"}},
+           "body": {"tag": "reference", "name": "$helper9"}}}],
+        ["$helper16",
+         {"value": {"tag": "reference", "name": "$helper12"},
+          "tag": "let",
+          "name": "$helper13",
+          "body":
+          {"tag": "assertThen",
+           "condition":
+           {"tag": "eq",
+            "right": {"value": "1", "tag": "uint", "maximum": "255"},
+            "left": {"tag": "reference", "name": "$helper13"}},
+           "body": {"tag": "reference", "name": "$helper15"}}}]]}},
+     "bindings":
+     [["$helper0", {"tag": "reference", "name": "expected"}],
+      ["$helper4", {"tag": "reference", "name": "$helper3"}]]}}],
   "name": "TypedWitness.scalarRelation",
   "inputs":
   [{"visibility": "public", "type": "UIntRange<256>", "name": "expected"},

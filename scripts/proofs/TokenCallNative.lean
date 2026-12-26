@@ -4,10 +4,16 @@ import proofs.ConfidentialTokenTransferNative
 import proofs.ConfidentialTokenRegisterNative
 import proofs.ConfidentialTokenSweepNative
 import proofs.ConfidentialTokenTransferFromNative
+import proofs.ConfidentialTokenMoveNative
+import proofs.ConfidentialTokenClearMemosNative
+import proofs.ConfidentialTokenBurnNative
+import proofs.ConfidentialTokenBurnFromNative
+import proofs.ConfidentialTokenReadsNative
 
 /- Runtime controls for the token calls that have an equivalence of source and native
 execution. Each native case must satisfy every premise of the theorem and reach the native
-ledger. Each changed plan leaf, dropped row and changed wire must be refused. -/
+ledger and the returned values. Each changed plan leaf, dropped row and changed wire must
+be refused. -/
 namespace TokenCallNative
 
 open Lean (Json fromJson? toJson)
@@ -15,7 +21,6 @@ open Noctium Noctium.Verification OpenZeppelinPort ConfidentialTokenNative
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (evaluate)
 open ConfidentialTokenMintNativeMeaning (Witness)
-open ConfidentialTokenMintCreditCompleteness (high low)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 abbrev Check := Except String
@@ -111,21 +116,22 @@ def sameLedger (ledger : Ledger) (native : Json) : _root_.Bool :=
 
 structure Subject where
   call : Entrypoint
-  caller : String
   steps : List Step
   plan : Plan
   compiled : Compiled
 
-def argument (arguments : Json) (input : Input) : Check (String × Value) := do
-  let raw ← arguments.getObjVal? input.name
-  let value ← match input.ty with
+/-- The native values by name, read at the declared type. -/
+def typed (values : Json) (name : String) (ty : Ty) : Check (String × Value) := do
+  let raw ← values.getObjVal? name
+  let value ← match ty with
     | .bytes 32 => .bytes 32 <$> (octets =<< raw.getObjVal? "values")
     | .native => .native <$> field raw
+    | .bool => .bool <$> raw.getBool?
     | .uint maximum => .uint maximum <$> field raw
     | .jubjubPoint => Value.jubjubPoint <$> (field =<< raw.getObjVal? "x") <*>
         (field =<< raw.getObjVal? "y")
-    | _ => throw s!"unexpected input type for {input.name}"
-  return (input.name, value)
+    | _ => throw s!"unexpected type for {name}"
+  return (name, value)
 
 /-- The values of the active groups, and the width of each inactive one. -/
 def observed (groups : List Group) : List (List Nat) × List (Option Nat) :=
@@ -164,6 +170,13 @@ def refutable (s : Subject) (ctx : EvalContext) (w : Witness) (t : Test) : _root
     | _ => (wiresOf s t.refs).any fun (n, isPoint) =>
       !t.passes ctx (hostView (changed w n isPoint) s.call s.compiled)
 
+/-- The private inputs that the plan may read. Only the burns disclose one. -/
+def disclosedInputs (call : Entrypoint) : List String :=
+  if ["burn", "burnFrom"].contains call.name then ["value"] else []
+
+def privateNames (call : Entrypoint) : List String :=
+  (call.circuit.inputs.filter fun i => i.visibility = .«private»).map (·.name)
+
 def sameMachine (a b : Machine) : _root_.Bool :=
   a.reads == b.reads && a.stack.map (·.strong) == b.stack.map (·.strong) &&
     a.stack.map (·.node) == b.stack.map (·.node)
@@ -172,7 +185,8 @@ def sameMachine (a b : Machine) : _root_.Bool :=
 def runCase (s : Subject) (generator : Nat × Nat) (raw : Json) : Check (List String) := do
   let ctx := TokenCallOracle.context generator
   let inputs := s.call.circuit.inputs
-  let env ← inputs.mapM (argument (← raw.getObjVal? "arguments"))
+  let arguments ← raw.getObjVal? "arguments"
+  let env ← inputs.mapM fun input => typed arguments input.name input.ty
   let state ← sourceState (← raw.getObjVal? "before")
   let some ledger := encodeState state | throw "the entering ledger does not encode"
   demand (sameLedger ledger (← raw.getObjVal? "before")) "entering ledger mismatch"
@@ -181,11 +195,13 @@ def runCase (s : Subject) (generator : Nat × Nat) (raw : Json) : Check (List St
     | _ => Bool.true) "a point argument does not decode"
   let made ← s.call.circuit.run ctx env
   let (outputs, next) ← s.call.run ctx env state
-  let (_, _, log) ← observe (bare ctx) (guarded s.call) (made ++ env) (entering state)
+  let (_, _, log) ← observe ctx (guarded s.call) (made ++ env) (entering state)
   let some successor := encodeState next | throw "the successor does not encode"
   demand (sameLedger successor (← raw.getObjVal? "after")) "successor ledger mismatch"
-  let some ("caller", .bytes 32 address) := outputs.getLast? | throw "missing caller"
-  demand (address == (← octets (← raw.getObjVal? "caller"))) "caller mismatch"
+  let returns ← raw.getObjVal? "returns"
+  let native ← s.call.returns.mapM fun out => typed returns out.name out.ty
+  demand (outputs == made ++ native && (← returns.getObj?).size == native.length)
+    "returned value mismatch"
   let publicTape := argumentTape .«public» inputs env ++ log.flatMap Event.tape
   let privateTape := argumentTape .«private» inputs env
   demand (publicTape.map Fin.val == (← fields (← raw.getObjVal? "publicTape")))
@@ -195,9 +211,10 @@ def runCase (s : Subject) (generator : Nat × Nat) (raw : Json) : Check (List St
   let w := assign ctx s.steps inputs env log
   demand (consumed w.native (inputNames .«public» s.steps) == publicTape &&
     consumed w.native (inputNames .«private» s.steps) == privateTape) "witness tape mismatch"
-  demand ((callerWires s.caller).map w.native ==
-    [NativeRelation.scalar (high address), NativeRelation.scalar (low address)])
+  demand ((returnRow s.steps).map (·.read w.native) == returnTape native)
     "return wires mismatch"
+  demand (((hostView w s.call s.compiled).map Prod.fst).filter (privateNames s.call).contains ==
+    disclosedInputs s.call) "the plan reads another private input"
   let last := start successor (argumentCells inputs env ++ log.flatMap Event.cells)
   let reaches (w : Witness) := match s.plan.run ctx (hostView w s.call s.compiled)
       (start ledger []) with
@@ -234,14 +251,15 @@ and the circuit. `sourceState` compares the slot names. -/
 def unread : List String := ["state", "constructor", "circuit"]
 
 def refusePlans (s : Subject) (raw : Json) : Check Nat := do
-  demand (agrees s.call s.compiled (← decodePlan s.call.name s.caller raw))
+  demand (agrees s.call s.compiled (← decodePlan s.call raw))
     "refused the emitted plan"
-  let mut count := 0
+  NativeRelationJson.refuseLayouts (fun changed => (decodePlan s.call changed).isOk) raw
+  let mut count := 4
   for (name, part) in (← raw.getObj?).toList do
     if unread.contains name then continue
     for (path, value) in variants name part do
       count := count + 1
-      match decodePlan s.call.name s.caller (raw.setObjVal! name value) with
+      match decodePlan s.call (raw.setObjVal! name value) with
       | .error _ => pure ()
       | .ok plan => demand (!agrees s.call s.compiled plan) s!"accepted a changed plan: {path}"
   return count
@@ -268,6 +286,17 @@ def withoutRow (s : Subject) : List (String × List Step) :=
   s.steps.dropLast.zipIdx.filterMap fun (step, i) =>
     if implied s.steps step then none else some (s!"no row {i}", s.steps.eraseIdx i)
 
+/-- Each returned operand, replaced by another returned or input wire or left out, and the
+return row with one more operand. -/
+def changedReturns (s : Subject) : List (String × List Step) :=
+  let returned := returnRow s.steps
+  let inputs := inputNames .«public» s.steps ++ inputNames .«private» s.steps
+  let pool := (returned ++ inputs.map (NativeRelation.Operand.reference ·.2)).eraseDups
+  let changed := returned.zipIdx.flatMap fun (a, k) =>
+    returned.eraseIdx k :: (pool.filter (· != a)).map (returned.set k)
+  (pool.head?.toList.map (returned ++ [·]) ++ changed).map fun args =>
+    (s!"returns {repr args}", s.steps.dropLast ++ [instr (.output args)])
+
 /-- Each activity wire and operand of an Impact row, replaced by another published one. -/
 def changedImpacts (s : Subject) : List (String × List Step) :=
   let pool := ((s.steps.filterMap impactRow).flatMap fun r => r.1 :: r.2).eraseDups
@@ -280,6 +309,21 @@ def changedImpacts (s : Subject) : List (String × List Step) :=
       changed.map fun (g, inputs) =>
         (s!"another Impact row {i}", s.steps.set i (instr (.impact g inputs)))
 
+/-- One more row before the return row, which the pinned VM can refuse although the row's own
+constraint holds. The operand is a wire that the circuit holds to more than one bit. -/
+def strayRows (s : Subject) : Check (List (String × List Step)) := do
+  let widths := s.steps.filterMap fun
+    | .base (.shared (.scalar (.bits (.reference n) width))) => some (n, width)
+    | _ => none
+  let some (wide, _) := widths.find? (1 < ·.2) | throw "no wide wire"
+  let literal (n : Nat) := NativeRelation.Operand.immediate (NativeRelation.scalar n)
+  let (one, two) := (literal 1, literal 2)
+  let rows := [instr (.lessThan (.reference wide) one 1 "%stray"),
+    instr (.lessThan one (.reference wide) 1 "%stray"), instr (.lessThan one two 1 "%stray"),
+    instr (.assert (.reference wide)), instr (.assert two), .guardedInput wide "%stray"]
+  return rows.map fun stray =>
+    (s!"an added row {repr stray}", s.steps.dropLast ++ stray :: s.steps.getLast?.toList)
+
 def refuseCircuits (s : Subject) (circuits : List (String × List Step)) : Check Nat := do
   demand (admits s s.steps) "refused the emitted circuit"
   let results := circuits.map fun (label, steps) =>
@@ -287,20 +331,25 @@ def refuseCircuits (s : Subject) (circuits : List (String × List Step)) : Check
   for (label, accepted) in results do demand (!accepted.get) s!"accepted a circuit with {label}"
   return circuits.length
 
-def refuseNoReturn (s : Subject) (raw : Json) : Check Unit := do
+/-- The decoder requires a return row with the number of fields that the header declares. -/
+def refuseHeader (raw : Json) : Check Unit := do
+  let refused (changed : Json) (expected : String) : Check Unit :=
+    match decode changed with
+    | .error reason => demand (reason == expected) reason
+    | .ok _ => throw s!"decoded a changed circuit, expected: {expected}"
   let rows ← (← raw.getObjVal? "instructions").getArr?
-  match decode (callerWires s.caller) (raw.setObjVal! "instructions" (.arr rows.pop)) with
-  | .error reason => demand (reason == "missing return row") reason
-  | .ok _ => throw "decoded a circuit without its return row"
+  refused (raw.setObjVal! "instructions" (.arr rows.pop)) "missing return row"
+  let declared ← (← raw.getObjVal? "outputs").getArr?
+  refused (raw.setObjVal! "outputs" (.arr (declared.push "Scalar<BLS12-381>")))
+    "wrong token call header"
 
-def subject (call : Entrypoint) (caller : String) (zkir impact : ArtifactBytes.Bytes) :
-    Check Subject := do
-  demand (check call caller zkir impact) s!"{call.name}: the artifacts do not check"
-  let steps ← decodeBytes (callerWires caller) zkir
+def subject (call : Entrypoint) (zkir impact : ArtifactBytes.Bytes) : Check Subject := do
+  demand (check call zkir impact) s!"{call.name}: the artifacts do not check"
+  let steps ← decodeBytes zkir
   let some compiled := compileEntry steps call | throw "the circuit does not compile"
-  return ⟨call, caller, steps, ← planBytes call.name caller impact, compiled⟩
+  return ⟨call, steps, ← planBytes call impact, compiled⟩
 
-def load (dir : String) (call : Entrypoint) (caller : String) : IO (Subject × Json × Json) := do
+def load (dir : String) (call : Entrypoint) : IO (Subject × Json × Json) := do
   let stem := s!"{dir}/OpenZeppelinPort.ConfidentialToken.{call.name}"
   let document (path : String) : IO (ArtifactBytes.Bytes × Json) := do
     let bytes ← IO.FS.readBinFile path
@@ -308,42 +357,96 @@ def load (dir : String) (call : Entrypoint) (caller : String) : IO (Subject × J
     return (bytes.data.toList, ← IO.ofExcept (Json.parse text))
   let (zkir, circuit) ← document (stem ++ ".zkir")
   let (impact, plan) ← document (stem ++ ".impact.json")
-  return (← IO.ofExcept (subject call caller zkir impact), circuit, plan)
+  return (← IO.ofExcept (subject call zkir impact), circuit, plan)
 
 /-- The published statement, with both sides written out. A theorem that gains a premise or
 loses a conclusion no longer has this type. -/
-def Statement (call : Entrypoint) (caller : String) : Prop :=
+def Statement (call : Entrypoint) : Prop :=
   ∀ {ctx : EvalContext} {state : LedgerState} {xs : Ledger}
     {circuit impact : ArtifactBytes.Bytes} {streams : NativeRelation.InputStreams}
     {prior : List Cell} {returned : List NativeRelation.Scalar} {last : Machine},
-    check call caller circuit impact = Bool.true →
+    check call circuit impact = Bool.true →
     ctx.modulus = Field.modulus →
     (∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)) →
     ∀ hash : NativeRelation.Hash, encodeState state = some xs →
     ((∃ steps c plan w,
-      decodeBytes (callerWires caller) circuit = .ok steps ∧
+      decodeBytes circuit = .ok steps ∧
       compileEntry steps call = some c ∧
-      planBytes call.name caller impact = .ok plan ∧
+      planBytes call impact = .ok plan ∧
       Satisfies ctx hash steps w streams ∧
       plan.run ctx (hostView w call c) (start xs prior) = some last ∧
       itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) ∧
-      returned = (callerWires caller).map w.native) ↔
-    Called call ctx state streams prior returned last)
+      returned = (returnRow steps).map (·.read w.native)) ↔
+    (∃ (env outputs made values final : EvalEnv) (next : LedgerState) (log : List Event)
+      (successor : Ledger),
+      Presented ctx env call.circuit.inputs ∧
+      call.run ctx env state = .ok (outputs, next) ∧
+      call.circuit.run ctx env = .ok made ∧
+      observe ctx (guarded call) (made ++ env) (entering state) =
+        .ok (final, next, log) ∧
+      streams = ⟨argumentTape .«public» call.circuit.inputs env ++ log.flatMap Event.tape,
+        argumentTape .«private» call.circuit.inputs env⟩ ∧
+      encodeState next = some successor ∧
+      last = start successor (prior ++ argumentCells call.circuit.inputs env ++
+        log.flatMap Event.cells) ∧
+      outputs = made ++ values ∧ returned = returnTape values))
 
-example : Statement ConfidentialTokenApprove.approveEntry "accountId" :=
+example : Statement ConfidentialTokenApprove.approveEntry :=
   ConfidentialTokenApprove.Native.iff_source
 
-example : Statement ConfidentialTokenTransferConservation.transferEntry "accountId" :=
+example : Statement ConfidentialTokenTransferConservation.transferEntry :=
   ConfidentialTokenTransfer.Native.iff_source
 
-example : Statement ConfidentialTokenRegister.Native.registerEntry "accountId" :=
+example : Statement ConfidentialTokenRegister.Native.registerEntry :=
   ConfidentialTokenRegister.Native.iff_source
 
-example : Statement ConfidentialTokenSweep.Native.sweepEntry "accountId" :=
+example : Statement ConfidentialTokenSweep.Native.sweepEntry :=
   ConfidentialTokenSweep.Native.iff_source
 
-example : Statement ConfidentialTokenTransferFrom.Native.transferFromEntry "spenderId" :=
+example : Statement ConfidentialTokenTransferFrom.Native.transferFromEntry :=
   ConfidentialTokenTransferFrom.Native.iff_source
+
+example : Statement ConfidentialTokenMove.Native.moveEntry :=
+  ConfidentialTokenMove.Native.iff_source
+
+example : Statement ConfidentialTokenClearMemos.Native.clearMemosEntry :=
+  ConfidentialTokenClearMemos.Native.iff_source
+
+example : Statement ConfidentialTokenBurn.burnEntry :=
+  ConfidentialTokenBurn.Native.iff_source
+
+example : Statement ConfidentialTokenBurnFrom.burnFromEntry :=
+  ConfidentialTokenBurnFrom.Native.iff_source
+
+example : Statement ConfidentialTokenReads.Native.totalSupplyEntry :=
+  ConfidentialTokenReads.Native.totalSupply
+
+example : Statement ConfidentialTokenReads.Native.isRegisteredEntry :=
+  ConfidentialTokenReads.Native.isRegistered
+
+example : Statement ConfidentialTokenReads.Native.balanceOfEntry :=
+  ConfidentialTokenReads.Native.balanceOf
+
+example : Statement ConfidentialTokenReads.Native.pendingOfEntry :=
+  ConfidentialTokenReads.Native.pendingOf
+
+example : Statement ConfidentialTokenReads.Native.computeAccountIdEntry :=
+  ConfidentialTokenReads.Native.computeAccountId
+
+example : Statement ConfidentialTokenReads.Native.allowanceEntry :=
+  ConfidentialTokenReads.Native.allowance
+
+/-- The entrypoints whose equivalence is an instance of the general theorem. -/
+def proved : List Entrypoint := [
+  ConfidentialTokenApprove.approveEntry, ConfidentialTokenTransferConservation.transferEntry,
+  ConfidentialTokenRegister.Native.registerEntry, ConfidentialTokenSweep.Native.sweepEntry,
+  ConfidentialTokenTransferFrom.Native.transferFromEntry, ConfidentialTokenMove.Native.moveEntry,
+  ConfidentialTokenClearMemos.Native.clearMemosEntry, ConfidentialTokenBurn.burnEntry,
+  ConfidentialTokenBurnFrom.burnFromEntry, ConfidentialTokenReads.Native.totalSupplyEntry,
+  ConfidentialTokenReads.Native.isRegisteredEntry, ConfidentialTokenReads.Native.balanceOfEntry,
+  ConfidentialTokenReads.Native.pendingOfEntry,
+  ConfidentialTokenReads.Native.computeAccountIdEntry,
+  ConfidentialTokenReads.Native.allowanceEntry]
 
 end TokenCallNative
 
@@ -352,22 +455,17 @@ open TokenCallNative OpenZeppelinPort
 def main (args : List String) : IO Unit := do
   let [name, fixture, dir] := args
     | throw <| IO.userError "expected an entrypoint, a native fixture and an artifact directory"
-  let (call, caller) ← match name with
-    | "approve" => pure (ConfidentialTokenApprove.approveEntry, "accountId")
-    | "transfer" => pure (ConfidentialTokenTransferConservation.transferEntry, "accountId")
-    | "registerWithKey" => pure (ConfidentialTokenRegister.Native.registerEntry, "accountId")
-    | "sweep" => pure (ConfidentialTokenSweep.Native.sweepEntry, "accountId")
-    | "transferFrom" =>
-      pure (ConfidentialTokenTransferFrom.Native.transferFromEntry, "spenderId")
-    | _ => throw <| IO.userError s!"no equivalence for {name}"
-  unless call.name == name do
-    throw <| IO.userError s!"the theorem for {name} is about {call.name}"
-  let (s, circuit, plan) ← load dir call caller
+  let some call := proved.find? (·.name == name)
+    | throw <| IO.userError s!"no equivalence for {name}"
+  let (s, circuit, plan) ← load dir call
   let raw ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile fixture))
   let generator ← IO.ofExcept do
     let [x, y] ← fields (← raw.getObjVal? "generator") | throw "invalid generator"
     return (x, y)
-  let cases ← IO.ofExcept do (← raw.getObjVal? "cases").getArr?
+  let cases ← IO.ofExcept do
+    (← (← raw.getObjVal? "cases").getArr?).filterM fun case =>
+      return (← case.getObjValAs? String "entry") == name
+  if cases.isEmpty then throw <| IO.userError s!"no native case for {name}"
   let mut unnoticed := (planWires s).map Prod.fst
   for case in cases do
     let label ← IO.ofExcept (case.getObjValAs? String "label")
@@ -380,8 +478,12 @@ def main (args : List String) : IO Unit := do
     throw <| IO.userError s!"{name}: no case notices a change to {unnoticed}"
   IO.println s!"{name}: every one of the {(planWires s).length} plan wires is observed"
   IO.println s!"{name}: {← IO.ofExcept (refusePlans s plan)} changed plans refused"
-  IO.ofExcept (refuseNoReturn s circuit)
+  IO.ofExcept (refuseHeader circuit)
   let dropped ← IO.ofExcept (refuseCircuits s (withoutRow s))
   IO.println s!"{name}: {dropped + 1} circuits without a row refused"
   let changed ← IO.ofExcept (refuseCircuits s (changedImpacts s))
   IO.println s!"{name}: {changed} changed Impact rows refused"
+  let returned ← IO.ofExcept (refuseCircuits s (changedReturns s))
+  IO.println s!"{name}: {returned} changed return rows refused"
+  let added ← IO.ofExcept (strayRows s >>= refuseCircuits s)
+  IO.println s!"{name}: {added} added rows refused"

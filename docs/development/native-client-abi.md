@@ -1,20 +1,65 @@
 # Native client C ABI
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
+**A C or C++ host can today complete a client attempt only on the local development net, with a library built with the `localnet` feature.** The ABI has no function that takes a host's own snapshot, funding, signature, submission, observation or journal reply, so a C host cannot keep the private journal in its own store. Without the feature, the only reply is a service failure, so a new attempt and a recovery both end at their first request. Proofs and source witnesses work without it. The [Rust client](native-client.md) takes its services from the application.
+
 The native C ABI lets a C or C++ host drive Noctium's Rust proof and transaction client. The ABI uses explicit request and reply calls. Rust owns asynchronous work and its typed request mailboxes, then delegates to the same `BoundTransaction` and `SubmissionAttempt` state machine used by the Rust SDK. No foreign callback, borrowed buffer, or foreign stack frame survives a call.
 
 Phase A proves and verifies a retained statement, then keeps the typed `ProvedIntent` inside a proof session. Phase B takes that exact deployment or call intent through funding, signing approval, submission, finalized receipt validation, and durable private journal recovery. Phase A's numeric `requestId` stays unchanged. Phase B's `u64` request identities and `u128` budgets use canonical decimal JSON strings. The ABI rejects stale, crossed, duplicate, malformed, and wrong-token replies before state changes.
 
-The generic client ABI chooses no endpoint, wallet, entropy source, filesystem, or signing policy. Hosts provide chain, funding, signing, and journal capabilities. Phase B accepts checked typed replies from its Rust host adapter. It does not accept caller-asserted receipt JSON. Recovery loads the current full record and storage revision through the journal capability, then reobserves finalized chain state before any private compare-and-swap. An unknown broadcast remains uncertain and keeps the exact sealed transaction for reconciliation. Cancellation after submission rejects. Detach waits for durable acknowledgement. Retrying a failed cancellation or deadline persistence only retries persistence.
+The generic client ABI chooses no endpoint, wallet, entropy source, filesystem, or signing policy. Every request names the chain, funding, signing or journal capability that it needs. Phase B accepts checked typed replies from the local net adapter only. It does not accept caller-asserted receipt JSON. Recovery loads the current full record and storage revision through the journal capability, then reobserves finalized chain state before any private compare-and-swap. An unknown broadcast remains uncertain and keeps the exact sealed transaction for reconciliation. Cancellation after submission rejects. Detach waits for durable acknowledgement. Retrying a failed cancellation or deadline persistence only retries persistence.
+
+These step results need a specific host response:
+
+| Error | Meaning | Response |
+| --- | --- | --- |
+| `noctium_client_StaleState` | The contract state changed after the call was proved, or the chain does not hold the contract. The wallet was not asked. | Load the state again and prove a new call. `noctium_client_start` and `noctium_client_start_from_witness` always prove against the initial state of their session, so they cannot succeed after any change. Use `noctium_client_contract_call_start` or `noctium_client_contract_witness_start` with a current state token. |
+| `noctium_client_ChainParametersChanged` | The chain's ledger parameters differ from the ones that the call was proved with. A difference in the fee prices alone is accepted. The wallet was not asked. | Read the parameters from the chain again and prove a new call. |
+| `noctium_client_NoRecord` | The journal was read and holds no such attempt. | Do not wait for this attempt. |
+| `noctium_client_IncludedElsewhere` | Another finalized transaction carried this intent, so this attempt can never land again. The call may have failed there. No private write was committed. | Read the contract state before deciding what to do. Do not repeat the call blindly. |
+| `noctium_client_StateSuperseded` | This transaction is finalized and applied in full, but the contract state at the end of its block is not the predicted one. Another transaction changed the contract after the snapshot that the call was prepared on, in any block up to the end of this one. No private write was committed. | Read the contract state. Do not repeat the call. Keep the journal record, because it holds the staged private values. Reconcile them in the application. |
+| `noctium_client_FailedInPart` | This transaction is finalized, but its fallible part failed. The fee and everything before the checkpoint already took effect, including token movements. No private write was committed. | Do not repeat the call blindly, because its first part would take effect twice. Read `guaranteedPartApplied`, the contract state and the balances. Then prove a call for only what is still missing. |
+| `noctium_client_ReportedExpired` | A browser relay reports that this attempt expired. The transaction may still land. Nothing was recorded. | Observe again, preferably through a second node. Do not send a replacement call on this report alone, because both can take effect. |
+
+A step that ends with `noctium_client_FailedInPart` has the field `guaranteedPartApplied`. `true` means that the signed transaction has a guaranteed part besides its fee, and that this part took effect. It is a call before its checkpoint, or a token movement. `false` means that only the fee was taken.
+
+A step that ends with `status: "step_done"` and `phase: "PartiallyAccepted"` has the same risk, although it is no error. The fee and everything before the checkpoint took effect, and the rest did not. Do not repeat the call blindly, because its first part would take effect twice. This step has no `guaranteedPartApplied` field. Read the contract state and the balances, and prove a call for only what is still missing.
+
+A step that ends with `status: "step_done"` and `phase: "Rejected"` ends the attempt for good, and the journal records it. There are two sources. The client's own chain adapter read every finalized block until the transaction was too late to land. Or the adapter returned `Submission::Rejected` for the first broadcast. The second is safe only for an adapter with definitive evidence. An answer such as "already known" or "stale" is no such evidence, because a journal that was restored from a backup can describe a transaction that was already sent. The loopback adapter and the browser client never end an attempt that way.
+
+`IncludedElsewhere`, `StateSuperseded` and `FailedInPart` come from `observe`. The phase stays `Submitted` or `Uncertain`, because the journal records no receipt for them. The client refuses a later `submit` with `noctium_client_State`, also after `reload`. A client that recovers the attempt later learns the outcome from its own `observe`.
+
+Save the transaction ID outside the journal before submission. `noctium_client_recover_checked` is the only recovery without a contract target, and it needs that ID. A record with any other transaction ends the first step with `noctium_client_Identity`. A record for another network policy ends it with `noctium_client_Network`, and one half of a composed pair with `noctium_client_Persistence`. No other host request is made, and no command except `reload` is accepted.
+
+One process can hold at most eight open objects of these kinds together: sessions, clients, targets, composition owners, contract targets, contract states and witnesses. It can hold at most two localnet adapters. Opening one more returns `NOCTIUM_NATIVE_LIMIT` (5), which also reports size limits. Detach every client when you are done with it, including a client that only recovered an attempt. A client whose journal record is unconfirmed refuses to detach and keeps its place. Reload the record and detach it again.
+
+Funding and signing requests include `entrypoint`, `networkId` and `maxDust` for the approval display. `entrypoint` is null for a deployment and for maintenance. Each command has its own budget of 1,024 host requests. `noctium_client_command`, `noctium_client_advance` and `noctium_client_resume` reserve their work and result slots first, so `NOCTIUM_NATIVE_LIMIT` changes no client state. `noctium_control_private_completion` sets its output token to zero on every failure.
+
+A step can end with `status: "step_done"` and still not be a success. Read `phase`, and rely on it only when `durableAcknowledged` is true:
+
+| Phase | Meaning | Response |
+| --- | --- | --- |
+| `Prepared`, `Cancelled` | This journal never sent the attempt. | Submit or cancel a prepared attempt. A cancelled one is over. |
+| `Submitted`, `Uncertain` | The chain may hold the attempt, now or later. | Observe again. Do not send a replacement. |
+| `AwaitingCas` | The attempt is accepted. The private writes are still staged. | Send `commit`. A recovered attempt needs a new `observe` first. |
+| `Committed` | The attempt is accepted and its private writes are applied. | None. |
+| `Conflicted` | The attempt is accepted and took effect, but the private store held another revision, so none of its private writes was applied. | Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile the private state. |
+| `PartiallyAccepted` | The part before the checkpoint took effect and the rest did not. | Do not repeat the call blindly. Read the contract state and the balances. |
+| `Rejected` | The attempt can never land. | Prove a new call if it is still needed. |
+| `Failed` | The client could not read its own attempt. | Treat the attempt as uncertain. Reload it. |
+
+`commit` returns `Conflicted` without an error. A host that checks only for `step_error` reads it as a success.
 
 The optional `localnet` feature supplies one explicit development adapter. It restricts calls to the qualified loopback endpoint and isolated development genesis. It uses existing Rust node, funding, sealing, and directory-journal code. This adapter does not select a production wallet or endpoint. No Node or Compact process runs in the C++ application's proof or transaction path. Node was used only by a separate development observer to inspect finalized receipts and full state.
 
 ## Build and use
 
-Build the shared library with Rust 1.100.0 and the selected proof profile. Profile 3.2.0 is the default. For 3.2.1, select `zkir-321` explicitly.
+Build the shared library with Rust 1.100.0. It has one profile, `midnight-ledger-10-zkir-4.0.0-rc.2`.
 
 ```sh
 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --lib --features localnet
-cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --lib --no-default-features --features zkir-321,localnet
 ```
 
 Include [`noctium_native.h`](../../runtime/include/noctium_native.h), link `libnoctium_runtime`, and call the `noctium_client_*` functions for phase B. The header documents descriptor fields, request correlation, token ownership, limits, and localnet helper configuration. [`native_client_cpp_smoke.cpp`](../../runtime/tests/native_client_cpp_smoke.cpp) is the linked qualification host. Its `run` mode writes a private recovery reference for a second process; keep that file private. Its `recover` mode needs the public descriptor, localnet configuration, and that private reference. The complete two-process run also needs the retained public bundle, private proof configuration, trusted SRS, and funded isolated localnet. The evidence file records the qualified inputs by digest without publishing private configuration or journal contents.
@@ -42,56 +87,72 @@ The published implementation is commit `7346401d8521ed32e36727ed42c6659d55dd2923
 
 Both 3.2.0 and 3.2.1 passed the worker's ordinary Rust suite and six retained-material proof/ABI tests. The linked C++ client deployed the retained contract, made the claim, lost a submission acknowledgement, restarted in a separate process without witness, seed, funding, or signing inputs, and recovered by resubmitting identical sealed bytes. An independent C++ rebuild repeated both profile runs. A stale private writer was rejected before broadcast. The accepted claim committed private state once. A separate development observer matched all eight finalized receipts and full contract-state byte strings against the loopback node. The published source also passed [CI](https://github.com/awjreynolds/noctium/actions/runs/43998040599).
 
-Counts, source hashes, native binary identities, public receipt IDs, full-state digests, and independent qualification records are in [native client ABI evidence](../../tests/native-client-abi-evidence.json). This is an isolated development-network qualification. It does not prove consensus finality, universal compiler correctness, source-effect execution, business-spec correctness, or public-network behavior. The node, proof parameters and keys, entropy, external service policy, signing approval, and durable journal store remain host trust assumptions. Cancellation does not hard-stop in-flight CPU or transport work. The ABI makes no blanket native-memory erasure claim. TypeScript/WASM, Kotlin, and Swift bindings remain future goals.
+A run on an isolated Ledger 10 network needs evidence. Such a run does not prove consensus finality, universal compiler correctness, source-effect execution, business-spec correctness, or public-network behavior. The node, proof parameters and keys, entropy, external service policy, signing approval, and durable journal store remain host trust assumptions. Cancellation does not hard-stop in-flight CPU or transport work. The ABI makes no blanket native-memory erasure claim. TypeScript/WASM, Kotlin, and Swift bindings remain future goals.
 
 ## Call multiple entrypoints on one deployment
 
 Use `noctium_native_contract_target_begin` with authenticated operation bundles
 from one contract and its initial state. The target keeps one verifier map and
-deployment address. Start the deployment with
+deployment address. Call `noctium_native_contract_target_check_keys` once with
+the SRS of the largest circuit. It makes every operation's keys again from its
+circuit and compares them. Then start the deployment with
 `noctium_client_contract_deployment_start` and drive it through the native
 client. `noctium_native_contract_state_take` issues each next state token once,
 after finalized receipt validation, durable acknowledgement and private commit.
 
 Select an operation in `noctium_client_contract_call_start` with its pinned
-SRS, canonical scalar inputs and fresh entropy. The ABI proves locally and
+SRS, canonical scalar inputs, the chain's current ledger parameters and fresh
+entropy. Empty, malformed or oversized parameters return status 8,
+`NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS`. The ABI proves locally and
 starts a bound client. A successful start consumes the current token. A
 rejected call leaves the token available for a corrected input.
 Use this path for entrypoints without a witness-control sidecar.
 
 For development recovery, use the same explicitly authorized journal with
 `noctium_native_contract_target_restore` and
-`noctium_native_contract_call_recover`. Pass the deployment attempt ID to
-restore the original target, and the selected call attempt ID with its matching
-host context to recover the client. Reobserve the finalized receipt and
+`noctium_native_contract_call_recover_checked`. Pass the deployment attempt ID to
+restore the original target. Pass the selected call attempt ID, the transaction
+ID that you saved outside the journal and the matching host context to recover
+the client. `noctium_native_contract_call_recover` takes no transaction ID, so it
+cannot notice that the journal record of this attempt holds a different call to
+the same contract from the one you submitted. Reobserve the finalized receipt and
 complete the private commit before requesting the next state token.
 
 Use the linked C++ test with the four authenticated
-[ModuleLedger bundles](modules.md) and the pinned K6 SRS. The target and
+[ModuleLedger bundles](modules.md). `noctium-bundle` prints the `k` of each
+circuit when it assembles or verifies a bundle. Pass that number as `K`, with
+the public parameters `bls_midnight_2p<K>` and their SHA-256. The runtime
+refuses a call whose `k` differs from its circuit. The target and
 localnet descriptors share one private journal directory. Keep the handoff
 file in that directory with private permissions.
 
 ```sh
 "$CPP_HOST" modules-run "$CLIENT" "$LOCALNET" "$TARGET" "$INITIAL_STATE" \
-  "$K6_SRS" "$K6_SHA256" "$HANDOFF"
+  "$SRS" "$SRS_SHA256" "$K" "$HANDOFF"
 "$CPP_HOST" modules-recover "$CLIENT" "$LOCALNET" "$TARGET" "$INITIAL_STATE" \
-  "$K6_SRS" "$K6_SHA256" "$HANDOFF"
+  "$SRS" "$SRS_SHA256" "$K" "$HANDOFF"
 ```
 
-On Ledger 9, the first process deployed all four operations and lost the
-acknowledgement for `firstUpdate`. A new process recovered the original signed
-transaction, confirmed finality and committed private state once. It then
-called `againRead`, `againUpdate` and `differentUpdate`. Every finalized state
-digest matched the Rust module run. A mismatched recovery context and a stale
-read both rejected.
-[C++ receipts and artifact pins](module-ledger-cpp-localnet-receipts.json)
+One command compiles this contract and the typed one below, assembles their
+bundles, writes the descriptors and runs all four modes on a disposable local
+node. It needs Docker and a folder with the public proof parameters.
+
+```sh
+source scripts/noctium-dev-env.sh
+lake build noctium
+python3 -B scripts/proofs/replay-cpp-modules.py --parameters "$PARAMETERS"
+```
+
+A new process recovers the original signed transaction after a lost
+acknowledgement and commits private state once. A mismatched recovery context
+and a stale read reject. Finalized calls need evidence on Ledger 10.
 
 ## Run typed witnesses against the current state
 
 For an operation with witness sidecars, call
 `noctium_native_contract_witness_begin` with its authenticated contract target,
-current-state token, selected operation, source inputs, typed host context
-and SRS. The runtime selects the control plan from the retained bundle and
+current-state token, selected operation, source inputs, typed host context,
+the chain's current ledger parameters and SRS. The runtime selects the control plan from the retained bundle and
 binds ledger reads to the state token before requesting callbacks.
 
 Advance the witness handle to get request metadata. Read callback arguments
@@ -106,28 +167,25 @@ For the linked C++ test, compile [TypedMultiEntryWitness](../../tests/TypedMulti
 with `--emit ledger --emit witness` and assemble both authenticated operation
 bundles. Initialize the public count at 6. The test uses 6 as the application
 default for its private cell and reads the journal after the first commit.
-Use the same localnet and client settings as the scalar test, with the
-pinned K7 SRS. Keep the exported recovery context and handoff file private.
+Use the same localnet and client settings as the scalar test, and take `K`
+from these bundles. Keep the exported recovery context and handoff file private.
 
 ```sh
 "$CPP_HOST" typed-modules-run "$CLIENT" "$LOCALNET" "$TARGET" "$INITIAL_STATE" \
-  "$K7_SRS" "$K7_SHA256" "$HANDOFF"
+  "$SRS" "$SRS_SHA256" "$K" "$HANDOFF"
 "$CPP_HOST" typed-modules-recover "$CLIENT" "$LOCALNET" "$TARGET" "$INITIAL_STATE" \
-  "$K7_SRS" "$K7_SHA256" "$HANDOFF"
+  "$SRS" "$SRS_SHA256" "$K" "$HANDOFF"
 ```
 
-Ledger 9 finalized the deployment and both typed calls at blocks 145, 148
-and 151. The host lost the first call's submission acknowledgement and
-recovered its original signed transaction in a new process. The next
-callback read the committed wallet value of 7, then advanced the public
-count and private fixture value to 9. The test rejected a crossed callback
-reply and retried the same valid response after releasing a full result
-queue. [Finalized typed witness receipts and artifact pins](typed-multi-entry-cpp-receipts.json)
+The test rejects a crossed callback reply and retries the same valid response
+after releasing a full result queue. Finalized calls need evidence on Ledger 10.
 
 ## Propose maintenance for an outside signer
 
 `noctium_native_contract_maintenance_propose` takes a contract target, its
-current-state token and a request. The caller keeps the token.
+current-state token and a request. The caller keeps the token. A request that
+inserts a verifier key needs `noctium_native_contract_target_check_keys` on the
+target first.
 
 ```json
 {"abiVersion": 1, "ttl": 1797984540, "action": {"kind": "replaceVerifier", "operation": "updateValue"}}
@@ -196,8 +254,8 @@ selected key directly from the supplied immutable snapshot.
 Call `noctium_ledger_set_member` with the same request fields as
 `noctium_ledger_map_lookup`. Pass the member as `key`, separate from
 any enclosing Map keys. The Set declaration supplies the member type.
-Scalar keys use native input JSON. Ordinary record and qualified coin
-keys use an object containing the declared fields.
+Scalar keys use native input JSON. Record keys use an
+object containing the declared fields.
 
 The result handle contains `kind: "setMember"` and a Boolean `member`.
 A valid key absent from the Set returns `false`. Missing parents, invalid
@@ -254,8 +312,8 @@ The native replay builds checked in-process snapshots with persistent
 Map updates and verifies the stored false value after overwrite.
 The size reader returns `NOCTIUM_NATIVE_INVALID_ARGUMENT` for an
 eight-byte truncated snapshot even when its digest matches those bytes.
-This replay uses Compact 0.36.1 (`7fa3a117c`), Runtime
-0.21.0 and Noctium Ledger 9.1.0.1 / ZKIR 3.2.1.
+This replay uses Compact 0.38.0 (`d542da7d7`), Runtime
+0.23.0 and Noctium Ledger 9.1.0.1 / ZKIR 3.2.1.
 [Compact fixture](../../tests/compact/MapIsEmptyParity.compact) ·
 [Compact runner](../../tests/compact/map-is-empty-parity.mjs) ·
 [Native replay](../../runtime/tests/collection_reads.rs)
@@ -266,10 +324,10 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/map-is-empty.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 node tests/compact/map-is-empty-parity.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 NOCTIUM_MAP_ISEMPTY_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test collection_reads \
+  --test collection_reads \
   host_map_is_empty_matches_compact_after_updates -- --ignored --exact
 ```
 
@@ -298,23 +356,23 @@ snapshot. [Swift List](https://github.com/awjreynolds/noctium/issues/1375) ·
 [Android Map](https://github.com/awjreynolds/noctium/issues/1379) ·
 [Android Set](https://github.com/awjreynolds/noctium/issues/1380)
 
-The fixture uses the selected Ledger 9.1.0.1 and ZKIR 3.2.1 profile.
-The oracle uses Compact 0.36.1 at `7fa3a117c` and Compact Runtime 0.21.0.
-[Target profile](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json) ·
+The fixture uses the earlier Ledger 9.1.0.1 and ZKIR 3.2.1 profile.
+The oracle uses Compact 0.38.0 at `d542da7d7` and Compact Runtime 0.23.0.
+Target profile ·
 [Pinned ledger source](../../runtime/Cargo.toml) ·
-[Compact release](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.36.1) ·
-[Compact Runtime package](https://www.npmjs.com/package/@midnight-ntwrk/compact-runtime/v/0.21.0)
+[Compact release](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.38.0) ·
+[Compact Runtime package](https://www.npmjs.com/package/@midnightntwrk/compact-runtime-v2/v/0.23.0)
 
 Replay the retained bytes on the C ABI with Rust 1.100.0:
 
 ```sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 --test collection_reads \
+  --test collection_reads \
   retained_collection_snapshot_pages_match_c_abi -- --exact
 ```
 
 Export to a scratch directory and compare with the retained fixture. Set
-`COMPACTC_0361` and `COMPACT_RUNTIME_0210` to absolute paths to the pinned
+`COMPACTC` and `COMPACT_RUNTIME` to absolute paths to the pinned
 compiler and Runtime package directory.
 
 ```sh
@@ -322,12 +380,12 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 NOCTIUM_COLLECTION_FIXTURE_EXPORT="$scratch/fixture" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test collection_reads \
+    --test collection_reads \
     retained_collection_snapshot_pages_match_c_abi -- --exact
 diff -r tests/fixtures/native-collection-pages "$scratch/fixture"
-"$COMPACTC_0361" --version | grep -E '^0\.36\.1 \(7fa3a117c'
-"$COMPACTC_0361" --skip-zk tests/compact/NativeCollectionPages.compact "$scratch/compact"
-NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME_0210" \
+"$COMPACTC" --version | grep -E '^0\.38\.0 \(d542da7d7'
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/NativeCollectionPages.compact "$scratch/compact"
+NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME" \
   node tests/compact/native-collection-pages.mjs "$scratch/compact"
 ```
 
@@ -360,12 +418,12 @@ ledger transaction.
   scratch="$(mktemp -d "$PWD/build/experiments/android-collections.XXXXXX")"
   trap 'rm -rf -- "$scratch"' EXIT
   lake exe noctium compile sdk/android/tests/CollectionPages.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --output "$scratch/plan"
   unset NOCTIUM_ANDROID_COLLECTION_EXPORT
   NOCTIUM_ANDROID_COLLECTION_PLAN="$scratch/plan/AndroidCollectionPages.inspect.impact.json" \
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test collection_reads \
+      --test collection_reads \
       android_collection_snapshot_transitions -- --exact --ignored
 )
 ```
@@ -392,7 +450,7 @@ Offset 3 returns an empty page with `nextOffset: null`. Each result
 retains the exact key width and the overwritten value. A wrong snapshot
 hash or malformed lookup key rejects.
 
-The replay uses Compact 0.36.1 (`7fa3a117c`) and Runtime 0.21.0, and
+The replay uses Compact 0.38.0 (`d542da7d7`) and Runtime 0.23.0, and
 Noctium Ledger 9.1.0.1 / ZKIR 3.2.1. It checks the existing native ABI
 on fresh source-generated artifacts and in-process state.
 [Lean fixture](../../tests/FixedByteCollectionKeys.lean) ·
@@ -406,14 +464,14 @@ scratch=$(mktemp -d "$PWD/build/experiments/bytes33-map-pages.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/fixed-byte-collection-keys.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 lake env lean --run NoctiumMain.lean compile tests/FixedByteCollectionKeys.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_FIXED_BYTE_KEYS_DIR="$scratch/native" \
 NOCTIUM_BYTES33_PAGE_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test collection_reads \
+  --test collection_reads \
   bytes33_map_pages_match_compact_after_overwrite -- --ignored --exact
 ```
 
@@ -434,7 +492,7 @@ separately tagged snapshot with a 32-byte FAB field in place of
 the 33-byte ID rejects with `NOCTIUM_NATIVE_INVALID_ARGUMENT`
 even when supplied with its correct test digest.
 
-The replay uses Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0 and
+The replay uses Compact 0.38.0 (`d542da7d7`), Runtime 0.23.0 and
 Noctium Ledger 9.1.0.1 / ZKIR 3.2.1.
 [Lean fixture](../../tests/RootFixedByteRecordMap.lean) ·
 [Compact reference](../../tests/compact/root-fixed-byte-record-map.mjs) ·
@@ -447,30 +505,16 @@ scratch=$(mktemp -d "$PWD/build/experiments/record-map-pages.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/root-fixed-byte-record-map.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 lake env lean --run NoctiumMain.lean compile tests/RootFixedByteRecordMap.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_FIXED_RECORD_MAP_PAGE_DIR="$scratch/native" \
 NOCTIUM_FIXED_RECORD_MAP_PAGE_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test collection_reads \
+  --test collection_reads \
   record_key_map_pages_with_fixed_bytes_match_compact -- --ignored --exact
 ```
-
-## Read qualified coin Set pages
-
-Pass the emitted plan and tagged contract snapshot to
-`noctium_ledger_collection_page` with the two trusted SHA-256 digests.
-Use the Set name, `keys: []`, and the requested `offset` and `limit`.
-The page returns `kind: "set"` and `nextOffset`. Each entry contains
-`nonce` and `color` as 32-byte values, and `value` and `mtIndex` as
-decimal strings.
-
-Pages sort the records by nonce bytes, color bytes, numeric value, then
-numeric Merkle tree index. Use the same snapshot and plan for every page.
-The reader checks each member's canonical FAB record and null Set marker
-before returning any entries. [C header](../../runtime/include/noctium_native.h) · [Native checks](../../runtime/tests/collection_reads.rs)
 
 ## Read record Set pages
 
@@ -504,7 +548,7 @@ require a stored match. An unsuccessful search has null candidate root and
 steps. Sparse branches and indices beyond capacity reject.
 
 Field, structured, typed curve, prehashed and raw FAB leaves all use the
-pinned ledger leaf hash. Foreign curve inputs require ZKIR 3.2.1. The FAB
+pinned ledger leaf hash. The FAB
 form accepts checked nonopaque atoms and bounds the expanded representation
 to 1 MiB. See the request and result fields in the
 [C header](../../runtime/include/noctium_native.h).
@@ -515,17 +559,11 @@ compares Rust and C++ reads to Compact. Emitting Merkle operations from Lean
 and submitting a transaction are separate compiler and runtime work.
 
 ```sh
-profile=zkir-321
-cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features "$profile" --lib
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/merkle-reads.XXXXXX")
 trap 'rm -r -- "$scratch"' EXIT
-libdir="$(cd runtime/target/debug && pwd)"
-c++ -std=c++17 -Wall -Wextra -Werror -I runtime/include \
-  runtime/tests/collection_cpp_smoke.cpp -L "$libdir" -lnoctium_runtime \
-  -Wl,-rpath,"$libdir" -o "$scratch/merkle-cpp"
-NOCTIUM_COLLECTION_CPP="$scratch/merkle-cpp" \
+bash tests/collection-cpp.sh "$scratch/client"
+NOCTIUM_COLLECTION_CPP="$scratch/client/host" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features "$profile" --test merkle_reads
+    --test merkle_reads -- --include-ignored
 ```

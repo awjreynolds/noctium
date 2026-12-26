@@ -66,8 +66,6 @@ theorem write_result (env out : EvalEnv) (before after : LedgerState)
   change runEffectWithEnv ctx (.writeMap "spent" .native .bool key (.bool Bool.true)) env before = _ at ran
   have literal : (Expr.bool Bool.true).eval ctx env = .ok Bool.true := by rw [Expr.eval]
   simp only [runEffectWithEnv, evaluated, literal, found, Bind.bind, Except.bind] at ran
-  rw [show ctx.pagedBindings = [] from rfl] at ran
-  simp only [List.any_nil, Bool.false_eq_true, ↓reduceIte] at ran
   split at ran <;> cases ran
   rfl
 

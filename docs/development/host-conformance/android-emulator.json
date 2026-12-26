@@ -1,0 +1,123 @@
+{
+  "format": "noctium-sdk-host-conformance",
+  "schemaVersion": 1,
+  "host": "android-emulator",
+  "evidence": "emulator",
+  "platform": "AOSP Android 35 emulator arm64",
+  "source": {
+    "files": 555,
+    "sha256": "57c9646afdb6a7bb0d62217edf54f30447921973c29746c8471ffa406fa6b55d"
+  },
+  "artifacts": {
+    "androidLossAar": "79e0794a3de72b56819905570b7d17968ce61260f5ddc185824d60fe01038da3",
+    "androidLossApk": "e75307fffcf99ea0cb2cb3c87772a1d28cca9e4c709066cd617baa73035914a7",
+    "runtime": "6c8ad479d8156928fb7d79572ed9d130266067be40c155ea6b5f54e632ffddd8",
+    "witnessApk": "207b5dcf29b06bab8013ca666761dc497752d64fbb3749c15bfa020157682ccc",
+    "verifier": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
+    "auditor": "27e94bf2ac38a959052edbcdb6ba473bfafb207052cd8e3d1644af3148722052"
+  },
+  "operation": {
+    "entrypoint": "TypedWitness.ScalarWitness.claim",
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "k": 7,
+    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0"
+  },
+  "statement": {
+    "proofVerified": true,
+    "callbacks": [
+      "cache",
+      "cache",
+      "lookup",
+      "cache",
+      "lookup"
+    ],
+    "alteredFieldsRejected": 22,
+    "fieldCount": 22,
+    "sharedFields": [
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "0c00000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "1100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "9100000000000000000000000000000000000000000000000000000000000000"
+    ]
+  },
+  "encoding": {
+    "canonical": true,
+    "bytes": 4122,
+    "publicIntentSha256": "c2c61f6faf805c01e4d5eeddbfb303674e8ee4b0ff0d532258b5b1a399fb30ee"
+  },
+  "callData": {
+    "entrypoint": "claim",
+    "fallibleTranscript": false,
+    "guaranteedTranscriptSha256": "e543e4d2f914656283b235358fa61c7cf76cd5e63b7faef972ce441dc3aa4683"
+  },
+  "finalizedState": {
+    "stateBytes": 1482,
+    "receiptAudit": "rust",
+    "deployment": {
+      "extrinsicIndex": 4,
+      "event": "Deploy",
+      "transactionId": "79ceda1624a7e2c5344ea22d3ffc712b26789aa106d8aa501e3d7a84df38aa66",
+      "extrinsicHash": "35db26f728c131bbd97c7620d881cf6ab12b78a5862b69c54f971c5ccb66e685",
+      "finalizedHash": "b2a54bc759edc0efc5d3bb705dd1b32850926a3869bccabb1e71373f0b86ea04",
+      "height": "9",
+      "contractAddress": "3e8ec6ea7f0e7ef9d7b326c5151f41681573e7bdca150c04c17b8229f5b9ea9b",
+      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+      "blockHash": "b2a54bc759edc0efc5d3bb705dd1b32850926a3869bccabb1e71373f0b86ea04",
+      "finalizedHeight": "9"
+    },
+    "call": {
+      "extrinsicIndex": 4,
+      "event": "Call",
+      "transactionId": "97ef6154265cd0d35323a941fcb57dad0b128f7bc6f41a11358b10dc3464cd0f",
+      "extrinsicHash": "dccc83b59137463e7af99795b57b79e538376e261d03a3ee10701dee779ba352",
+      "finalizedHash": "35374c272fa78562708130cf43b4d0469474466a77dbc2e8f3fb50c888751749",
+      "height": "12",
+      "contractAddress": "3e8ec6ea7f0e7ef9d7b326c5151f41681573e7bdca150c04c17b8229f5b9ea9b",
+      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+      "blockHash": "35374c272fa78562708130cf43b4d0469474466a77dbc2e8f3fb50c888751749",
+      "finalizedHeight": "12"
+    }
+  },
+  "refusals": {
+    "wrongArtifact": {
+      "refused": true,
+      "check": "WitnessSmoke"
+    },
+    "staleRequest": {
+      "refused": true,
+      "check": "WitnessSmoke"
+    },
+    "crossedRequest": {
+      "refused": true,
+      "check": "WitnessSmoke"
+    },
+    "cancellation": {
+      "refused": true,
+      "check": "WitnessSmoke"
+    }
+  },
+  "submission": {
+    "outcome": "uncertain",
+    "broadcasts": 1,
+    "recoveredTransactionId": "97ef6154265cd0d35323a941fcb57dad0b128f7bc6f41a11358b10dc3464cd0f",
+    "check": "DevelopmentSmoke noctiumLostSubmit"
+  }
+}

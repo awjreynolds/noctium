@@ -1,6 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
 //! Offline proof of the selected synthetic escrow release. No wallet or node.
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -8,6 +8,7 @@ use noctium_runtime::{
     Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -22,9 +23,6 @@ const IMPACT_SHA: &str = "370e4c4810e1f6886080434df3a0cad960031b4efb1889c0320c40
 
 fn srs_pin(k: u8) -> &'static str {
     match k {
-        6 => "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
-        7 => "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-        8 => "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
         9 => "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         10 => "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
         _ => panic!("unreviewed escrow parameter power {k}"),
@@ -102,10 +100,9 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
     let mut changed_credit = statement.clone();
     changed_credit[2 + credit_position] = Fr::from(41u64);
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, changed_credit.into_iter())
-            .is_err()
+    refused(
+        verifier_key.verify(&verifier_parameters, &proof, changed_credit.into_iter()),
+        "Invalid outer proof",
     );
 
     // A different circuit with the same public statement and SRS gets a
@@ -122,10 +119,9 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     let altered = IrSource::load(serde_json::to_vec(&changed_ir)?.as_slice())?;
     assert_eq!(altered.k(), k);
     let (_, wrong_verifier) = block_on(altered.keygen(&parameters))?;
-    assert!(
-        wrong_verifier
-            .verify(&verifier_parameters, &proof, statement.into_iter())
-            .is_err()
+    refused(
+        wrong_verifier.verify(&verifier_parameters, &proof, statement.into_iter()),
+        "Invalid outer proof",
     );
 
     println!(

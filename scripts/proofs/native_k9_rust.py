@@ -36,7 +36,7 @@ def build(cargo):
     env.pop("CARGO_BUILD_BUILD_DIR", None)
     built = subprocess.run([
         "cargo", "+1.100.0", "build", "--locked", "--offline", "--target", TARGET,
-        "--no-default-features", "--features", "zkir-321", "--manifest-path", MANIFEST,
+        "--manifest-path", MANIFEST,
         "--example", EXAMPLE, "--message-format=json"],
         cwd=ROOT, env=env, check=True, capture_output=True, timeout=1200)
     rows = (json.loads(line) for line in built.stdout.splitlines())
@@ -46,10 +46,10 @@ def build(cargo):
             continue
         target = row["target"]
         if target["name"] == EXAMPLE and target["kind"] == ["example"]:
-            require(row["features"] == ["zkir-321"] and row["executable"])
+            require(not row["features"] and row["executable"])
             artifacts["rustTests"].append(Path(row["executable"]))
         if target["name"] == "noctium_runtime" and target["kind"] == ["rlib"]:
-            require(row["features"] == ["zkir-321"])
+            require(not row["features"])
             artifacts["rustRuntime"].extend(Path(path) for path in row["filenames"] if path.endswith(".rlib"))
     files = {}
     for name, paths in artifacts.items():

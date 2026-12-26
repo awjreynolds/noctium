@@ -1,9 +1,6 @@
 """Check the closed public shape of named result host evidence."""
 from pathlib import Path
 import runpy
-import json
-from hashlib import sha256
-from itertools import combinations
 import sys
 import unittest
 
@@ -74,26 +71,6 @@ class NamedResults(unittest.TestCase):
                         launch(str(path), run_name="__main__")
                     output.assert_not_called()
 
-    def test_retained_named_call(self):
-        raw = (CHECK["ROOT"] / "docs/development/sdk-pair-results.json").read_bytes()
-        self.assertEqual(sha256(raw).hexdigest(), "9062bc71a2f76bbfc909b805e2dd8c88884b7a28f8611efe668de3b81fae429d")
-        record = json.loads(raw)
-        self.assertIs(record["releaseCredit"], False)
-        self.assertEqual(record["archiveSha256"], "13dec02e4a8d2db594d51184e1d692c0aed828787a98f86d476852daa0f0c20f")
-        self.assertEqual(record["clientSha256"], "dca88ac833df87de73f2b266b46e8adc8dc44b34749791ada2a882cfc0978931")
-        self.assertEqual(record["manifestSha256"], CHECK["MANIFEST"])
-        self.assertEqual(record["bindingSha256"], CHECK["BINDING_SHA"])
-        self.assertEqual(record["drivers"], {name: sha256(path.read_bytes()).hexdigest()
-                                             for name, path in CHECK["DRIVERS"].items()})
-        rows = []
-        for name in ("node", "browser"):
-            row = record[name]
-            pair = CHECK["validate"](row["report"], name == "browser", row["start"])
-            rows.extend(pair.values())
-        self.assertNotEqual(rows[0]["contractAddress"], rows[2]["contractAddress"])
-        for left, right in combinations(rows, 2):
-            CHECK["AUDIT"]["distinct_receipts"](left, right)
-
     def test_recovery_requires_host_specific_restart_and_counts(self):
         for browser in (False, True):
             report = sample(browser)
@@ -110,31 +87,6 @@ class NamedResults(unittest.TestCase):
                 with self.subTest(browser=browser, changes=changes), self.assertRaises(ValueError):
                     CHECK["validate"](dict(report, **changes), browser, START, recovery=True)
 
-    def test_retained_recovery_and_control(self):
-        raw = (CHECK["ROOT"] / "docs/development/sdk-pair-result-recovery.json").read_bytes()
-        self.assertEqual(sha256(raw).hexdigest(), "d46c3f3fca04fe5b37edcf22292720b9bde5b4f11a3e4acaec043676d1a3a748")
-        records = json.loads(raw)
-        self.assertEqual(set(records), {"uninterrupted", "recovery"})
-        addresses, rows = set(), []
-        for mode, record in records.items():
-            recovery = mode == "recovery"
-            if recovery:
-                self.assertEqual(record["scenario"], "lost-submit-acknowledgement")
-            else:
-                self.assertNotIn("scenario", record)
-            self.assertIs(record["releaseCredit"], False)
-            self.assertEqual(record["archiveSha256"], "473f3e630e5d819748a069c552403c58a97f9801cb1ee1e77ecbb8ebd3427edb")
-            self.assertEqual(record["manifestSha256"], CHECK["MANIFEST"])
-            self.assertEqual(record["bindingSha256"], CHECK["BINDING_SHA"])
-            sources = CHECK["RECOVERY_DRIVERS" if recovery else "DRIVERS"]
-            self.assertEqual(record["drivers"], {name: sha256(path.read_bytes()).hexdigest()
-                                                 for name, path in sources.items()})
-            for host in ("node", "browser"):
-                row = record[host]
-                self.assertEqual(set(row), {"start", "report"})
-                pair = CHECK["validate"](row["report"], host == "browser", row["start"], recovery=recovery)
-                addresses.add(pair["deployment"]["contractAddress"])
-                rows.extend(pair.values())
-        self.assertEqual(len(addresses), 4)
-        for left, right in combinations(rows, 2):
-            CHECK["AUDIT"]["distinct_receipts"](left, right)
+
+if __name__ == "__main__":
+    unittest.main()

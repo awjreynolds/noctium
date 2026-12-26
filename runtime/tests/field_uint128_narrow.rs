@@ -1,74 +1,39 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Context, Result};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{artifacts, check, create_state, prepare, zkir::IrSource, Plan, Value};
+use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf, str::FromStr};
 
 #[test]
 #[ignore = "requires fresh FieldUInt128Narrow artifacts in NOCTIUM_FIELD_UINT128_NARROW_DIR"]
 fn field_narrows_to_exact_uint128_boundary() -> Result<()> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let directory = PathBuf::from(std::env::var("NOCTIUM_FIELD_UINT128_NARROW_DIR")?);
-    let receipt: Json = serde_json::from_slice(&fs::read(
-        root.join("tests/field-uint128-narrow-evidence.json"),
-    )?)?;
     let oracle: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["outputType"], "Uint<128>");
     assert_eq!(oracle["rejected"]["category"], "CompactError");
-    assert_eq!(oracle["rejected"]["message"],
-        "FieldUInt128Narrow.compact line 5 char 10: cast from Field or Uint value to smaller Uint value failed: 340282366920938463463374607431768211456 is greater than 340282366920938463463374607431768211455");
+    assert_eq!(
+        oracle["rejected"]["message"],
+        "FieldUInt128Narrow.compact line 5 char 10: cast from Field or Uint value to smaller Uint value failed: 340282366920938463463374607431768211456 is greater than 340282366920938463463374607431768211455"
+    );
 
-    let source_hashes = &receipt["sourceSha256"];
-    for (name, relative) in [
-        ("FieldUInt128Narrow.lean", "tests/FieldUInt128Narrow.lean"),
-        (
-            "FieldUInt128Narrow.compact",
-            "tests/compact/FieldUInt128Narrow.compact",
-        ),
-        (
-            "field-uint128-narrow.mjs",
-            "tests/compact/field-uint128-narrow.mjs",
-        ),
-        (
-            "field_uint128_narrow.rs",
-            "runtime/tests/field_uint128_narrow.rs",
-        ),
-    ] {
-        let bytes = fs::read(root.join(relative))?;
-        assert_eq!(artifacts::digest(&bytes), source_hashes[name]);
-    }
     assert_eq!(
         oracle["sourceSha256"],
-        source_hashes["FieldUInt128Narrow.compact"]
+        artifacts::digest(include_bytes!(
+            "../../tests/compact/FieldUInt128Narrow.compact"
+        ))
     );
     let plan_bytes = fs::read(directory.join("FieldUInt128Narrow.narrow.impact.json"))?;
     let relation_bytes = fs::read(directory.join("FieldUInt128Narrow.narrow.zkir"))?;
-    assert_eq!(
-        artifacts::digest(&plan_bytes),
-        receipt["artifactSha256"]["FieldUInt128Narrow.narrow.impact.json"]
-    );
-    assert_eq!(
-        artifacts::digest(&relation_bytes),
-        receipt["artifactSha256"]["FieldUInt128Narrow.narrow.zkir"]
-    );
-    for name in ["noctium.json", "compact.json"] {
-        assert_eq!(
-            artifacts::digest(&fs::read(directory.join(name))?),
-            receipt["artifactSha256"][name]
-        );
-    }
     let plan_json: Json = serde_json::from_slice(&plan_bytes)?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let relation_json: Json = serde_json::from_slice(&relation_bytes)?;
     let relation = IrSource::load(relation_bytes.as_slice())?;
-    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
-    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
-    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].ty, "Native");
     assert_eq!(

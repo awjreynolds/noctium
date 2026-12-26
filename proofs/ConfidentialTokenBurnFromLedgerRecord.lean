@@ -29,7 +29,7 @@ def readEscrow (ownerKey spenderKey : Pair) : Option Node → Option Record
 def resolve (xs : Ledger) (owner spender : List Nat) : Option Read := do
   let keys ← readMap xs[0]?
   let some (Node.cell (.scalar flag)) := xs[5]? | none
-  guard (flag = NativeState.field one)
+  guard (flag = NativeState.boolean Bool.true)
   let sk ← readKey (keys.lookup spender)
   let ok ← readKey (keys.lookup owner)
   let accounts ← readMap xs[7]?
@@ -42,7 +42,7 @@ def escrow (r : Record) : Node := .cell (.record .escrow r.values)
 
 structure Matches (xs : Ledger) (owner spender : List Nat) (out : Read) : Prop where
   root : xs[0]? = some (.map out.keys)
-  initialized : xs[5]? = some (.cell (fieldCell 1))
+  initialized : xs[5]? = some (.cell (bitCell Bool.true))
   spenderAt : out.keys.lookup spender = some (key out.data.spenderKey)
   ownerAt : out.keys.lookup owner = some (key out.data.ownerKey)
   accountsAt : xs[7]? = some (.map out.accounts)
@@ -100,7 +100,7 @@ theorem resolve_iff : resolve xs owner spender = some out ↔ Matches xs owner s
   · rintro ⟨root, init, sp, ow, a, b, c⟩
     unfold resolve
     rw [root]
-    simp only [readMap, bind, Option.bind, init, fieldCell, guard, NativeState.field,
+    simp only [readMap, bind, Option.bind, init, bitCell, guard,
       show scalar 1 = one from rfl, ↓reduceIte, pure, sp, ow, a, b, c, readKey,
       key, readEscrow, escrow, RecordInputs.Record.values]
 
@@ -110,7 +110,7 @@ open ConfidentialTokenMintNativeMeaning (Witness)
 eleven escrow fields obtained from the modeled pre-call ledger. -/
 theorem wires {w : Witness} (resolved : resolve xs owner spender = some out)
     (bound : RecordInputs.Bound out.data w) :
-    xs[0]? = some (.map out.keys) ∧ xs[5]? = some (.cell (fieldCell 1)) ∧
+    xs[0]? = some (.map out.keys) ∧ xs[5]? = some (.cell (bitCell Bool.true)) ∧
     out.keys.lookup owner = some (.cell (.record .jubjubKey
       [w.native Registration.ox, w.native Registration.oy])) ∧
     out.keys.lookup spender = some (.cell (.record .jubjubKey
@@ -132,12 +132,14 @@ theorem wires {w : Witness} (resolved : resolve xs owner spender = some out)
   let leaf := Node.cell (.record .escrow fields)
   let accounts := fun n => Node.map [(owner, .map [(spender,n)])]
   let mk := fun ks flag es => [Node.map ks,.null,.null,.null,.null,flag,.null,es]
-  let flag := Node.cell (fieldCell 1)
+  let flag := Node.cell (bitCell Bool.true)
   let good := mk keys flag (accounts leaf)
   let some result := resolve good owner spender | throw <| IO.userError "record read failed"
   unless result.data.values == fields && result.data.ownerKey == (one, scalar 2) &&
       result.data.spenderKey == (scalar 3,scalar 4) do throw <| IO.userError "wrong record order"
-  for bad in [good.set 0 .null, good.set 5 (.cell (fieldCell 0)), good.set 7 .null,
+  for bad in [good.set 0 .null, good.set 5 (.cell (bitCell Bool.false)),
+      good.set 5 (.cell (fieldCell 1)),
+      good.set 7 .null,
       good.set 0 (.map [(spender,sk)]), good.set 0 (.map [(owner,ok)]),
       good.set 0 (.map [(owner,ok),(spender,.cell (.record .jubjubKey [one]))]),
       good.set 0 (.map [(owner,ok),(spender,.cell (.record .escrow [one,one]))]),

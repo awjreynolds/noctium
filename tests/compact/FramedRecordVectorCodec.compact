@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export struct Reading {
@@ -6,10 +6,10 @@ export struct Reading {
   count: Uint<16>;
 }
 
-export pure circuit encodeReadings(readings: Vector<2, Reading>): Bytes<7> {
-  return serialize<Vector<2, Reading>, 7>(readings);
+export pure circuit encodeReadings(readings: Vector<2, Reading>): Bytes<9> {
+  return serialize<Vector<2, Reading>, 9>(readings);
 }
 
-export pure circuit decodeReadings(frame: Bytes<7>): Vector<2, Reading> {
-  return deserialize<Vector<2, Reading>, 7>(frame);
+export pure circuit decodeReadings(frame: Bytes<9>): Vector<2, Reading> {
+  return deserialize<Vector<2, Reading>, 9>(frame);
 }

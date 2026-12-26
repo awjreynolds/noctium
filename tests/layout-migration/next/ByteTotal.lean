@@ -9,8 +9,6 @@ end
 noctium_circuit totalInputs where
 end
 
-/- Version 2 keeps the total in one cell. The sealed layout number is outside the version 1
-range of the same slot, so no state fits both versions. -/
 noctium_contract ByteTotal where
   cell sum : UInt 16
   sealed cell layout : UInt 16

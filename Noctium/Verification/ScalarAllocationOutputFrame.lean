@@ -422,7 +422,7 @@ body, using its production plan under default lowering. -/
 theorem lowerEntrypoint_instruction_and_output_bounds (state : List StateDecl)
     (entry : Entrypoint) (program : Lean.Json)
     (accepted : Zkir.lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       let body := ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2
       body.instructions.size ≤ Native.maxInstructions ∧
         body.outputDefinitions ≤ body.instructions.size * Native.maxVectorLength := by
@@ -437,7 +437,7 @@ theorem lowerEntrypoint_instruction_and_output_bounds (state : List StateDecl)
 theorem lowerEntrypoint_outputDefinitions_budget (state : List StateDecl)
     (entry : Entrypoint) (program : Lean.Json)
     (accepted : Zkir.lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.outputDefinitions ≤
         Native.maxInstructions * Native.maxVectorLength := by
   obtain ⟨plan, planAccepted, rows, outputs⟩ :=
@@ -449,9 +449,9 @@ identifier limit. The producer validates the emitted output-slot budget. -/
 theorem lowerEntrypoint_name_budget_of_frame (state : List StateDecl)
     (entry : Entrypoint) (program : Lean.Json)
     (accepted : Zkir.lowerEntrypoint state entry = .ok program)
-    (frame : ∀ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan →
+    (frame : ∀ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan →
       Zkir.OutputCapacityFrame {} ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       let next := ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.next
       next ≤ Native.maxInstructions * Native.maxVectorLength ∧
         ∀ index, index < next → NativeRelationJson.validIdentifier s!"%v{index}" = true := by
@@ -614,7 +614,7 @@ theorem scalarEntrypointStageFrames
 theorem lowerEntrypoint_names_fit_outputCapacity (state : List StateDecl)
     (entry : Entrypoint) (program : Lean.Json)
     (accepted : Zkir.lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       let next := ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.next
       next ≤ Native.maxInstructions * Native.maxVectorLength ∧
         ∀ index, index < next → NativeRelationJson.validIdentifier s!"%v{index}" = true :=

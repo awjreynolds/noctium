@@ -33,11 +33,7 @@ theorem checked_active_writeCell_step (ctx : EvalContext) (state : List StateDec
     (checked : NativeState.run segment ⟨[.vector slots], reads⟩ = some after)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
-    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (modulus : ctx.modulus = Field.modulus) :
     ∃ nextEnv nextState nextSlots nextReads,
       runEffectsWithGuardsAndEnv ctx [.writeCell name ty expression] [some guard]
@@ -57,7 +53,7 @@ theorem checked_active_writeCell_step (ctx : EvalContext) (state : List StateDec
         ctx sourceEnv complete state guard active guardAgreement current slots
         name ty expression admission valueAgreement before plan segment reads after
         compiled sourceDeclaration sourceFound sourceNamed sourceKind distinct encoded
-        stateBound unboundTarget v2Unbound modulus evaluated checked
+        stateBound modulus evaluated checked
     exact ⟨sourceEnv, nextState, nextSlots, reads, sourceStep, nextEncoded,
       nativeState, agrees, rfl, rfl⟩
 
@@ -84,12 +80,7 @@ theorem checked_active_writeMap_step (ctx : EvalContext) (state : List StateDecl
     (checked : NativeState.run segment ⟨[.vector slots], reads⟩ = some after)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
-    (contextBindings : before.pagedBindings = ctx.pagedBindings)
-    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (modulus : ctx.modulus = Field.modulus) :
     ∃ nextEnv nextState nextSlots nextReads,
       runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value] [some guard]
@@ -111,7 +102,7 @@ theorem checked_active_writeMap_step (ctx : EvalContext) (state : List StateDecl
         ctx sourceEnv complete state guard active guardAgreement current slots
         name keyTy valueTy key value keyAdmission valueAdmission keyAgreement valueAgreement
         before plan segment reads after compiled sourceDeclaration sourceFound sourceNamed
-        sourceKind distinct encoded stateBound contextBindings unboundTarget v2Unbound
+        sourceKind distinct encoded stateBound
         modulus evaluated checked
     exact ⟨sourceEnv, nextState, nextSlots, reads, sourceStep, nextEncoded,
       nativeState, agrees, rfl, rfl⟩

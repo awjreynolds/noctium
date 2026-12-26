@@ -49,7 +49,7 @@ class PairCasInterruptionTests(unittest.TestCase):
         )
         self.assertIsNone(self.interrupt(self.binary, "case", self.env(), timeout=2))
         pid = int(self.pid_file.read_text(encoding="utf-8"))
-        with self.assertRaises(ProcessLookupError):
+        with self.assertRaisesRegex(ProcessLookupError, r"\[Errno 3\] No such process"):
             os.kill(pid, 0)
 
     def assert_rejected_quietly(self, body: str, expected: str, timeout: float = 2) -> None:
@@ -61,7 +61,7 @@ class PairCasInterruptionTests(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "")
         self.assertEqual(stderr.getvalue(), "")
         if self.pid_file.exists():
-            with self.assertRaises(ProcessLookupError):
+            with self.assertRaisesRegex(ProcessLookupError, r"\[Errno 3\] No such process"):
                 os.kill(int(self.pid_file.read_text(encoding="utf-8")), 0)
 
     def test_rejects_marker_with_another_pid(self) -> None:
@@ -114,7 +114,12 @@ class PairCasInterruptionTests(unittest.TestCase):
     def test_invalid_timeout_fails_before_launch(self) -> None:
         self.child("raise SystemExit('child should not start')\n")
         for timeout in (0, -1, math.inf, math.nan):
-            with self.subTest(timeout=timeout), self.assertRaises(ValueError):
+            with (
+                self.subTest(timeout=timeout),
+                self.assertRaisesRegex(
+                    ValueError, "pair CAS interruption timeout must be finite and positive"
+                ),
+            ):
                 self.interrupt(self.binary, "case", self.env(), timeout=timeout)
         self.assertFalse(self.pid_file.exists())
 

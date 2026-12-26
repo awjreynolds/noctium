@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Expr, Plan};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
 #[derive(Deserialize)]
@@ -27,8 +28,8 @@ fn selected_boolean_and_uint8_helpers_bind_native_results() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_TYPED_HELPER_OVERLOADS_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(oracle.cases[0].result, ["41", "87"]);
     assert_eq!(oracle.cases[1].result, ["42", "87"]);
 
@@ -78,7 +79,10 @@ fn selected_boolean_and_uint8_helpers_bind_native_results() -> Result<()> {
         changed.returns[0].expression = Expr::Constant {
             value: if case.flag { "40" } else { "41" }.into(),
         };
-        assert!(check(&execute(&changed)?, &relation).is_err());
+        refused(
+            execute(&changed)?.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

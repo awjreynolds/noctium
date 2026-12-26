@@ -16,6 +16,10 @@ def label : ArtifactRole → String
   | .typescriptBinding => "typescriptBinding"
   | .rustBinding => "rustBinding"
 
+/-- The roles that `--emit` accepts. The two binding roles have their own option. -/
+def selectable : List ArtifactRole :=
+  [.ledger, .standalone, .witness, .control, .specialization, .observations]
+
 def parse : String → Except String ArtifactRole
   | "ledger" => .ok .ledger
   | "standalone" => .ok .standalone

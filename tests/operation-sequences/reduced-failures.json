@@ -1,0 +1,290 @@
+{
+  "claim": {
+    "operation": "PrivateClaim.claim",
+    "edit": "allow-second-claim",
+    "source": "examples/PrivateClaim.lean",
+    "sourceSha256": {
+      "reviewed": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+      "edited": "a47f9e6f2bcc19b18a2a2283a9cd40c119bb1f32ce7475586cd4cdab7ef71e15"
+    },
+    "editedArtifactSha256": {
+      "noctium.json": "83df14e5300da81783a645788354d688852a6fbacfcab6e48833323a083dc650",
+      "PrivateClaim.claim.impact.json": "6847c3396ce4912a797f92bcf49d979db693ede9b1a2b2aad4c11a01c8c1b9ab",
+      "PrivateClaim.claim.zkir": "61a7aa4d8c2f7d951267059bbcb33818f455d29f00c4598a318b99042d90d4fa"
+    },
+    "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
+    "initial": {
+      "acceptedRoot": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+      "campaignId": "9"
+    },
+    "fullSequence": {
+      "steps": 5,
+      "firstDivergence": {
+        "step": 5,
+        "field": "accepted",
+        "policy": false,
+        "source": true,
+        "native": true
+      }
+    },
+    "reducedSequence": [
+      {
+        "fixtureStep": 2,
+        "inputs": {
+          "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+          "campaign": "9",
+          "suppliedNullifier": "16533581147424469099777953019315187868248076859940057971562926865714239641352",
+          "secret": "<private>",
+          "sibling0": "<private>",
+          "sibling1": "<private>",
+          "direction0": "<private>",
+          "direction1": "<private>"
+        },
+        "policy": {
+          "accepted": true,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        },
+        "source": {
+          "accepted": true,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        },
+        "native": {
+          "accepted": true,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        }
+      },
+      {
+        "fixtureStep": 5,
+        "inputs": {
+          "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+          "campaign": "9",
+          "suppliedNullifier": "16533581147424469099777953019315187868248076859940057971562926865714239641352",
+          "secret": "<private>",
+          "sibling0": "<private>",
+          "sibling1": "<private>",
+          "direction0": "<private>",
+          "direction1": "<private>"
+        },
+        "policy": {
+          "accepted": false,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        },
+        "source": {
+          "accepted": true,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        },
+        "native": {
+          "accepted": true,
+          "nullifierSpent": true,
+          "spentCount": "1"
+        }
+      }
+    ],
+    "firstDivergence": {
+      "step": 2,
+      "field": "accepted",
+      "policy": false,
+      "source": true,
+      "native": true
+    }
+  },
+  "mint": {
+    "operation": "OpenZeppelinPort.ConfidentialToken.mint",
+    "edit": "forget-old-supply",
+    "source": "examples/openzeppelin/ConfidentialToken.lean",
+    "sourceSha256": {
+      "reviewed": "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+      "edited": "191ffa3267cf5081e9a32997ed4ab34cfb9c0c3936ddac1672eb221aece66a51"
+    },
+    "editedArtifactSha256": {
+      "noctium.json": "8e9e9b382e55a52fbf6e84d92da5846bcea83c1f9f21f70b456d53f6085f3cfd",
+      "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "935b42670ca39208522a249b26269a73d4d116f97421affa8a119ac42036d159",
+      "OpenZeppelinPort.ConfidentialToken.mint.zkir": "c9e9f1f135d07496f19713abeae55366a5bdeb9f1c532a9efcf6fc6ff0d173b3"
+    },
+    "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
+    "initial": {
+      "supply": "0",
+      "account": "registered by registerWithKey, with no credit"
+    },
+    "fullSequence": {
+      "steps": 5,
+      "firstDivergence": {
+        "step": 3,
+        "field": "supply",
+        "policy": "17",
+        "source": "7",
+        "native": "7"
+      }
+    },
+    "reducedSequence": [
+      {
+        "fixtureStep": 2,
+        "inputs": {
+          "value": "<private>",
+          "epoch": "1"
+        },
+        "policy": {
+          "accepted": true,
+          "supply": "7",
+          "creditEpoch": "1",
+          "memos": "1"
+        },
+        "source": {
+          "accepted": true,
+          "creditEpoch": "1",
+          "memos": "1",
+          "supply": "7"
+        },
+        "native": {
+          "accepted": true,
+          "creditEpoch": "1",
+          "memos": "1",
+          "supply": "7"
+        }
+      },
+      {
+        "fixtureStep": 3,
+        "inputs": {
+          "value": "<private>",
+          "epoch": "2"
+        },
+        "policy": {
+          "accepted": true,
+          "supply": "14",
+          "creditEpoch": "2",
+          "memos": "2"
+        },
+        "source": {
+          "accepted": true,
+          "creditEpoch": "2",
+          "memos": "2",
+          "supply": "7"
+        },
+        "native": {
+          "accepted": true,
+          "creditEpoch": "2",
+          "memos": "2",
+          "supply": "7"
+        }
+      }
+    ],
+    "firstDivergence": {
+      "step": 2,
+      "field": "supply",
+      "policy": "14",
+      "source": "7",
+      "native": "7"
+    }
+  },
+  "escrow": {
+    "operation": "EscrowVault.release",
+    "edit": "drop-single-use-checks",
+    "source": "examples/EligibilityEscrowComposition.lean",
+    "sourceSha256": {
+      "reviewed": "7fac194c3d31b3a98c42f83faa78ad2f6e8e179432e0cf1df9cd0a80bf391391",
+      "edited": "d65bea87dda61bc1fed6aede5c7c2299c004e16e7aa8c08988520930e2b65e07"
+    },
+    "editedArtifactSha256": {
+      "noctium.json": "0c1a871d1a8c4e7ee9fba30953ddd8da1e9ea636ccb3f7d0fcc8089a86cfb47d",
+      "EligibilityRegistry.authorize.impact.json": "872851da83d183b2747592de73cfeae121aa34eb141a3628d69352a7dd0f5b9d",
+      "EligibilityRegistry.authorize.zkir": "63ab31a1779c171f13159470d65375cad3066493802cca549a07da9bc76b4004",
+      "EscrowVault.release.impact.json": "656956a1a478ac5f1e5421e90b61189bfd1ed27b4b78bcc49943593f16263f19",
+      "EscrowVault.release.zkir": "58e003a6bc70e61849fcba01f69b2d1fe4c144cbdb35d994b6749d0d7a2a16f5"
+    },
+    "sequencesSha256": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
+    "initial": {
+      "eligibleBeneficiary": "7",
+      "eligibilityTag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+      "used": false,
+      "locked": "42",
+      "credited": "0",
+      "payee": "0"
+    },
+    "fullSequence": {
+      "steps": 5,
+      "firstDivergence": {
+        "step": 5,
+        "field": "accepted",
+        "policy": false,
+        "source": true,
+        "native": true
+      }
+    },
+    "reducedSequence": [
+      {
+        "fixtureStep": 4,
+        "inputs": {
+          "opening": "<private>",
+          "beneficiary": "7",
+          "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+          "credential": "<private>",
+          "childOpening": "<private>"
+        },
+        "policy": {
+          "accepted": true,
+          "used": true,
+          "locked": "0",
+          "credited": "42",
+          "payee": "7"
+        },
+        "source": {
+          "accepted": true,
+          "credited": "42",
+          "locked": "0",
+          "payee": "7",
+          "used": true
+        },
+        "native": {
+          "accepted": true,
+          "credited": "42",
+          "locked": "0",
+          "payee": "7",
+          "used": true
+        }
+      },
+      {
+        "fixtureStep": 5,
+        "inputs": {
+          "opening": "<private>",
+          "beneficiary": "7",
+          "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+          "credential": "<private>",
+          "childOpening": "<private>"
+        },
+        "policy": {
+          "accepted": false,
+          "used": true,
+          "locked": "0",
+          "credited": "42",
+          "payee": "7"
+        },
+        "source": {
+          "accepted": true,
+          "credited": "0",
+          "locked": "0",
+          "payee": "7",
+          "used": true
+        },
+        "native": {
+          "accepted": true,
+          "credited": "0",
+          "locked": "0",
+          "payee": "7",
+          "used": true
+        }
+      }
+    ],
+    "firstDivergence": {
+      "step": 2,
+      "field": "accepted",
+      "policy": false,
+      "source": true,
+      "native": true
+    }
+  }
+}

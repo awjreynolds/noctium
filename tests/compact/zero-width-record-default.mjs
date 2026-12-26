@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/zero-width-record-default.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/zero-width-record-default.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.equal(compiler, '0.36.1 (7fa3a117c 2026-11-11)');
+assert.equal(compiler, '0.38.0 (d542da7d7 2026-12-18)');
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtime.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtime.version, '0.21.0');
+assert.equal(runtime.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtime.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -20,10 +20,10 @@ const scratch = mkdtempSync(join(experiments, '2091-zero-width-record-default-')
 try {
   const generated = join(scratch, 'compact');
   execFileSync(compactc, [
-    '--skip-zk', join(root, 'tests/compact/ZeroWidthRecordDefault.compact'), generated,
+    '--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/ZeroWidthRecordDefault.compact'), generated,
   ]);
   const info = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
-  assert.equal(info['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(info['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   assert.equal(info['runtime-version'], runtime.version);
   const circuit = info.circuits.find(({ name }) => name === 'compare');
   const uint8 = { 'type-name': 'Uint', maxval: 255 };
@@ -47,7 +47,7 @@ try {
   assert.deepEqual(circuit.arguments, [{ name: 'packet', type: packetType }]);
   assert.deepEqual(circuit['result-type'], { 'type-name': 'Tuple', types: [packetType, bool] });
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(resolve(runtimeDirectory), runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);

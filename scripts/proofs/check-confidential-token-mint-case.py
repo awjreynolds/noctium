@@ -22,6 +22,8 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[2]
+compiler_digest = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["compiler_digest"]
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
 REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
 CASE_ID = "noctium.confidential-token.mint.proof-linked.v1"
 OPERATION = "OpenZeppelinPort.ConfidentialToken.mint"
@@ -29,7 +31,7 @@ CIRCUIT = "OpenZeppelinPort.creditPending"
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 BASIS_FILE_SHA256 = {
     "examples/openzeppelin/ConfidentialToken.lean": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "proofs/ConfidentialTokenMintOperation.lean": "26d559aa4cb0e36beef396e9a125cbd280c2012078484541819ef3f9c7b557e0",
     "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "proofs/ConfidentialTokenMintProcessorSound.lean": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a",
@@ -51,7 +53,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/dust_projection.rs":
         "2e6ace32372f5526f1eccb00b2ffa58cd2075e656674d636c31af743e99645e3",
     "scripts/proofs/native/settled_release.rs":
-        "7550d57513c07316c3199496e3c9ebb7bf384156e91bda263d7bd51edc4e11e9",
+        "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
     "scripts/proofs/native/receipts.rs":
         "01c498914dd4ba01d7b7d9ed24220ab23bfca79175ff4e7d52c21ca98f52bc47",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
@@ -61,13 +63,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenClaimBinding.lean":
         "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
     "scripts/proofs/native/funded_fields.rs":
-        "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
+        "594d96eca6367e10f37484abf5ccf71ca4ec41ee01d0163fe7e9fff24fbe3c72",
     "scripts/proofs/native/linked.rs":
         "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
     "scripts/proofs/native/harness.patch":
-        "563ee85d78e12b5aae081dd389a777d6f57c726e40f89799563ce6b0cbea33f1",
+        "c769190443c84dcee1a157a0f393c5eef06bea764d92c5f7573c860267e80105",
     "runtime/src/assembly.rs":
-        "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+        "ebb455ec8b27abd8580c5d2ae796f684b641cf6a82b00490d56bddd3de8eafc2",
     "runtime/src/assembly/mint_parent_replay.rs":
         "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
     "runtime/src/composition_wire.rs":
@@ -115,7 +117,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/replay-confidential-token-mint.sh":
         "0ab256151af26cffc80e951e85dc296ac1539c07e23e934414de0ef24848ab4d",
     "scripts/proofs/run-native-assurance.py":
-        "42aa1f9e74022b16b7a3eebafef9f1edb89c0fcdd1a7ce426eb07fda434c313d",
+        "a2435382b511e3d168705e24a9dda002c18e37929d11f6b8b752bfe8719da857",
     "runtime/tests/confidential_token.rs":
         "21bd1c93d5f62bdb25b33b24cb9c823c828b8b8386ac0e718c5adc3089c2a49d",
     "proofs/ConfidentialTokenMintOperation.lean":
@@ -195,7 +197,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "019d87fbd0b935c1d3f15667ba899cbe3d3ed430ee155748511e099b6c2ad171",
+        "bfc90ca2047b87b96292386d7572ed63c8e6e58a70aef7fe58bfe60534b1b69d",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }
@@ -212,13 +214,13 @@ ARTIFACT_SHA256 = {
 MINT_CHECKER_PINS = {
     "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[
         "examples/openzeppelin/ConfidentialToken.lean"],
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": BASIS_FILE_SHA256[
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": BASIS_FILE_SHA256[
+        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
     **ARTIFACT_SHA256,
 }
 ARTIFACT_EXPECTED_REJECTIONS = [
     "examples/openzeppelin/ConfidentialToken.lean",
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
     "noctium.json",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -370,7 +372,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     artifacts = case["artifacts"]
     expected_artifacts = {
         "targetProfileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
         "compilerManifestSha256": ARTIFACT_SHA256["noctium.json"],
         "impactSha256": ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
@@ -383,7 +385,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         "checkerResultScope": "source and emitted artifact byte identity only",
         "rejectedSubstitutions": [
             "examples/openzeppelin/ConfidentialToken.lean",
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
             "noctium.json",
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
             "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -464,7 +466,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(history == expected_history, "processor_history_result_mismatch")
     history_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
         "scripts/proofs/check-confidential-token-mint.py",
         "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
         "scripts/proofs/replay-mint-processor-histories.sh",
@@ -492,7 +494,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(observer == expected_observer, "funded_receipt_or_state_mismatch")
     observer_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
         "proofs/ConfidentialTokenMintChainObserver.lean",
         "scripts/proofs/run-native-assurance.py",
         "runtime/tests/confidential_token.rs",
@@ -506,18 +508,8 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(isinstance(same_head, dict)
             and set(same_head) == {
                 "status", "requiredRuns", "revision", "processorOutputSha256",
-                "historyOutputSha256", "fundedOutputSha256",
-                "currentNativeAssuranceRunnerSha256", "currentNativeTestDriverSha256",
-                "currentFundedObserverAdapterSha256", "claimBlocker",
+                "historyOutputSha256", "fundedOutputSha256", "claimBlocker",
             }, "same_head_replay_shape_mismatch")
-    for field, relative in (
-        ("currentNativeAssuranceRunnerSha256", "scripts/proofs/run-native-assurance.py"),
-        ("currentNativeTestDriverSha256", "runtime/tests/confidential_token.rs"),
-        ("currentFundedObserverAdapterSha256",
-         "scripts/proofs/replay-confidential-token-funded-public.py"),
-    ):
-        require(same_head[field] == CURRENT_FILE_SHA256[relative],
-                f"current_file_pin_mismatch:{relative}")
     require(same_head["requiredRuns"] == [
         "processor-proof", "processor-history", "current-artifacts", "funded-observer",
     ], "same_head_required_run_set_mismatch")
@@ -643,7 +635,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     return reviewed
 
 
-def validate_funded_public_report(report: dict[str, Any], revision: str,
+def validate_funded_public_report(report: dict[str, Any], revision: str, compiler: str,
                                   fresh_artifacts: dict[str, str],
                                   markers: dict[str, Any]) -> dict[str, Any]:
     """Recheck the retained allowlisted funded report and its canonical digest."""
@@ -660,8 +652,8 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
             "funded_public_report_schema_version_mismatch")
     require(report["compilerRevision"] == revision,
             "funded_public_report_revision_mismatch")
-    require(report["genesis"] == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-            and report["profile"] == "midnight-ledger-9-zkir-3.2.1",
+    require(report["genesis"] == CHAIN["GENESIS"]
+            and report["profile"] == "midnight-ledger-10-zkir-4.0.0-rc.2",
             "funded_public_report_chain_profile_mismatch")
 
     def checked_hash(value: Any, field: str) -> str:
@@ -688,7 +680,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
             "funded_public_marker_digest_mismatch")
 
     operation_fields = {
-        "entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+        "entrypoint", "compilerDigest", "manifestSha256", "circuitSha256",
         "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256",
     }
     operation_names = ("claimMint", "registerWithKey", "mint")
@@ -700,12 +692,12 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
         require(isinstance(operation, dict) and set(operation) == operation_fields,
                 f"funded_public_report_operation_fields_mismatch:{index}")
         require(operation["entrypoint"] == operation_names[index]
-                and operation["compilerRevision"] == revision
+                and operation["compilerDigest"] == compiler
                 and isinstance(operation["k"], int)
                 and not isinstance(operation["k"], bool)
                 and operation["k"] == degrees[index]
                 and operation["profileSha256"] == BASIS_FILE_SHA256[
-                    "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+                    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
                 f"funded_public_report_operation_identity_mismatch:{index}")
         for field in ("manifestSha256", "circuitSha256", "impactSha256",
                       "profileSha256", "verifierSha256", "srsSha256"):
@@ -731,7 +723,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
         "networkId": "undeployed",
         "genesis": report["genesis"],
         "profile": report["profile"],
-        "specVersion": 2_001_100,
+        "specVersion": CHAIN["SPEC_VERSION"],
         "transactionVersion": 4,
     }
     receipts = report["receipts"]
@@ -877,6 +869,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
     require(isinstance(markers, dict), "funded_observer_markers_missing")
     retained_public_report = evidence["fundedPublicReport"]
     validate_funded_public_report(retained_public_report, evidence["revision"],
+                                  compiler_digest(root, evidence["revision"]),
                                   evidence["freshArtifactSha256"], markers)
     require(set(markers) == {
         "canonicalReportSha256", "receiptCount", "events", "inclusionHeights",
@@ -908,7 +901,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
         "impactSha256": ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
         "profileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
         "k": 15,
         "srsSha256": "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
     }

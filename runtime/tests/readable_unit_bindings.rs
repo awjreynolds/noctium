@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
+    Value,
     control::{InvocationTarget, Session, TypedResponse},
     host::{self, Capability, Context, Limits, Operation, Provider},
-    Value,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -124,7 +125,10 @@ fn readable_unit_bindings_keep_expression_lets_and_order_host_calls() -> anyhow:
         &attempt,
         json!({"kind":"native","value":"7"}),
     );
-    assert!(execution.resume_typed(wrong_unit_frame).is_err());
+    refused(
+        execution.resume_typed(wrong_unit_frame),
+        "invalid Unit value",
+    );
     assert_eq!(
         execution.advance()?,
         pending,
@@ -211,7 +215,10 @@ fn readable_unit_bindings_keep_expression_lets_and_order_host_calls() -> anyhow:
         .find(|output| output.name == *tag)
         .expect("present Maybe tag")
         .expression = noctium_runtime::Expr::Constant { value: "0".into() };
-    assert!(noctium_runtime::check(&prepare(&plan)?, &circuit).is_err());
+    refused(
+        prepare(&plan)?.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 

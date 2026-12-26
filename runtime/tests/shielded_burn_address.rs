@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Plan, check, create_state, field_value, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -101,10 +102,9 @@ fn burn_returns_both_typed_address_arms_without_ledger_effects() -> anyhow::Resu
     let mut changed = statement;
     for forged in [burn_commitment(false), return_commitment + Fr::from(1u64)] {
         changed[1] = forged;
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, changed.iter().copied())
-                .is_err()
+        refused(
+            verifier_key.verify(&verifier_parameters, &proof, changed.iter().copied()),
+            "Invalid outer proof",
         );
     }
     Ok(())

@@ -12,10 +12,11 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+CHAIN_PARAMETERS = ROOT / "runtime/tests/fixtures/ledger-parameters/development.params"
 MANIFEST = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523"
 SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 SYNTHETIC = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 INVALID = b"NOCTIUM_CPP_K9_INVALID_ARGUMENT\n"
 
 
@@ -112,7 +113,7 @@ def replay(work, fixture, *, library=None, library_sha256=None):
                                               proofServiceCapability="host.prover", maxResponseBytes=1048576)))
         require(pins == {name: digest(f) for name, f in files.items()})
         result = subprocess.run([files["cppTests"], "reject" if reject else "prove",
-                                 descriptor, inputs, fixture / "srs"],
+                                 descriptor, inputs, CHAIN_PARAMETERS, fixture / "srs"],
                                 cwd=work, env=env, capture_output=True, timeout=240)
         return decode(result, reject=reject)
 

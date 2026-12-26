@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Plan, artifacts as artifact_tools, check,
@@ -13,6 +13,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
@@ -261,7 +262,10 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
             .expect("opaque Compress input is present in the public operation transcript");
         let original_input = stored.preimage.public_transcript_inputs[input_index];
         stored.preimage.public_transcript_inputs[input_index] = original_input + Fr::from(1u64);
-        assert!(check(&stored, &write_circuit).is_err());
+        refused(
+            stored.preimage.check(&write_circuit),
+            "Public transcript input mismatch",
+        );
         stored.preimage.public_transcript_inputs[input_index] = original_input;
     }
     let next_state = stored.after.state.clone();
@@ -317,7 +321,10 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     for invalid_state in [without_marker, invalid_marker] {
         let snapshot = Snapshot::new(bytes_plan_bytes.clone(), invalid_state.clone());
         assert_eq!(snapshot.cell_get("bytes"), Err(INVALID_ARGUMENT));
-        assert!(prepare(&bytes_plan, &no_inputs, &invalid_state, parameters, address).is_err());
+        refused(
+            prepare(&bytes_plan, &no_inputs, &invalid_state, parameters, address),
+            "codec marker",
+        );
     }
     let wrong_state = ChargedState::new(StateValue::Array(
         vec![
@@ -355,7 +362,10 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         .last_mut()
         .expect("string Compress proof output");
     *last_text = *last_text + Fr::from(1u64);
-    assert!(check(&altered_text, &text_circuit).is_err());
+    refused(
+        altered_text.preimage.check(&text_circuit),
+        "Public transcript input mismatch",
+    );
 
     let bytes_read = prepare(&bytes_plan, &no_inputs, &next_state, parameters, address)
         .expect("stored OpaqueBytes Cell reads");
@@ -382,18 +392,21 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         .last_mut()
         .expect("bytes Compress proof output");
     *last_bytes = *last_bytes + Fr::from(1u64);
-    assert!(check(&altered_bytes, &bytes_circuit).is_err());
+    refused(
+        altered_bytes.preimage.check(&bytes_circuit),
+        "Public transcript input mismatch",
+    );
 
     let unchanged = next_state.clone();
-    assert!(
+    refused(
         prepare(
             &write_plan,
             &write_inputs("é\0", &bytes),
             &next_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'nextText': opaque string has trailing zero bytes",
     );
     let trailing = prepare(
         &write_plan,

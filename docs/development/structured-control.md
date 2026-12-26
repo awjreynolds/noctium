@@ -1,5 +1,8 @@
 # Structured host control
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Issue 42 adds lazy expressions, conditional statements and short-circuit
 operators to the typed helper source model. Portable host execution uses the
 Rust continuation machine and a separate C ABI. Node is unnecessary for source
@@ -29,7 +32,7 @@ Only the selected provider runs. The compiler keeps each arm's local bindings
 and assertions under its guard. It tracks disclosure on each selected component
 and carries private control dependencies into the result. The focused source and
 Rust tests check both arms, inactive callback suppression, and rejection of a
-failed selected assertion on the host and in the native ZKIR 3.2.1 checker.
+failed selected assertion on the host and in the native ZKIR 4 checker.
 Guard-aware recording and replay proofs remain outside this checked slice.
 
 ### Short-circuit Boolean expressions
@@ -74,7 +77,7 @@ when disclose(enabled) insert allowances[account] := amount
 
 The compiler binds each write's Impact groups to the source guard. A private
 guard must be disclosed because the active update changes the public ledger
-transcript. The selected ZKIR 3.2.1 native checker accepts both active and
+transcript. The earlier ZKIR 3.2.1 native checker accepts both active and
 inactive cases and checks the full activity vector. The Rust materializer skips
 inactive payload evaluation and state changes.
 
@@ -90,66 +93,42 @@ The materializer gathers membership from the native `Member` opcode after the
 ordered write prefix. An inactive guarded read binds its canonical zero or
 false value without evaluating its map key or touching a missing path. ZKIR
 uses the source guard on the read input and asserts that an inactive read equals
-its default. The selected-321 checks live in
+its default. The native checks live in
 `tests/Issue43ConditionalWrites.lean` and
 `runtime/tests/conditional_writes.rs`, and in
 `tests/Issue43MapMembership.lean` and `runtime/tests/map_membership.rs`, plus
 `tests/Issue43GuardedReads.lean` and `runtime/tests/guarded_reads.rs`.
 
-The [native proof smoke](../../.github/workflows/zkir321-proof-smoke.yml)
+The [native proof smoke](../../.github/workflows/native-proofs.yml)
 compiles the guarded-read example and generates matching keys in memory.
-The SDK verifies and attaches a Midnight V3 proof for the mixed active and
+The SDK verifies and attaches a Midnight V4 proof for the mixed active and
 inactive reads. The verifier rejects the same proof after separate changes
 to the binding input, the communication commitment, and the active marker
 field. Lean checks both emitted artifacts against the source, then matches all
-107 public fields and checks the final state and read order in its VM model.
+public fields and checks the final state and read order in its VM model.
 
 The same fixture has an opt-in path for the funded development genesis. Use the
-freshly compiled 3.2.1 artifacts, the official k=8 SRS and the verified Dust
+freshly compiled ZKIR 4 artifacts, the official k=9 SRS and the verified Dust
 parameter cache. The SDK proves, funds and submits from Rust and checks the
 deployment and call receipts against the predicted native state bytes.
-The statement fixture records Noop costs from the node snapshot used to
-prepare the proof. Ledger 9 localnet finalized the deployment at block 220
-and the call at block 223. The finalized state kept marker 23 and
-stored 99 for account 7. Lean matched all 107 public fields from the same call.
-The receipt includes the inclusion and finality identifiers, the runtime code
-hash and version 16 metadata digest, and digests of the artifacts, verifier
-key, V3 proof and checked SRS. `publicFieldsSha256` hashes the compact UTF-8
-JSON array of the ordered decimal field strings from the attached call.
-[Localnet receipt](native-guarded-read-localnet-receipt.json)
+Finalized calls need evidence on Ledger 10.
 
 ```sh
 NOCTIUM_GUARDED_READS_DIR=/path/to/fresh/ledger/artifacts \
-NOCTIUM_GUARDED_READS_SRS=/path/to/verified/bls_midnight_2p8 \
-NOCTIUM_GUARDED_READS_SRS_SHA256=909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933 \
-NOCTIUM_GUARDED_READS_NODE=http://127.0.0.1:19944 \
+NOCTIUM_GUARDED_READS_SRS=/path/to/verified/bls_midnight_2p9 \
+NOCTIUM_GUARDED_READS_SRS_SHA256=b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd \
+NOCTIUM_GUARDED_READS_NODE=http://127.0.0.1:29944 \
 NOCTIUM_GUARDED_READS_PARAMETER_CACHE=/path/to/verified/parameter-cache \
 NOCTIUM_GUARDED_READS_STATEMENT_FILE=/path/to/guarded-read-statement.json \
 NOCTIUM_GUARDED_READS_LOCALNET_RECEIPT=/path/to/guarded-read-receipt.json \
 cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet \
-  --lib proof::guarded_reads::guarded_reads_generate_and_bind_a_native_v3_proof \
+  --features localnet \
+  --lib proof::guarded_reads::guarded_reads_generate_and_bind_a_native_proof \
   -- --ignored --nocapture
 lake env lean --run tests/Issue43GuardedReads.lean \
   /path/to/fresh/ledger/artifacts/Issue43GuardedReads.update.impact.json \
   /path/to/fresh/ledger/artifacts/Issue43GuardedReads.update.zkir \
   /path/to/guarded-read-statement.json
-```
-
-The read-only receipt audit uses the retained development chain's finalized
-history. It decodes the exact deployment and call, checks their receipt
-identities and state bytes, and regenerates the verifier from the rebuilt ZKIR
-and checked SRS. The regenerated key must match the installed key at both
-blocks. The installed verifier checks the archived proof over all 107 ordered
-public fields extracted from the sealed call, then rejects a changed field.
-
-```sh
-NOCTIUM_GUARDED_READS_DIR=/path/to/fresh/ledger/artifacts \
-NOCTIUM_GUARDED_READS_SRS=/path/to/verified/bls_midnight_2p8 \
-NOCTIUM_GUARDED_READS_NODE=http://127.0.0.1:19944 \
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --lib proof::guarded_reads::archive \
-  -- --ignored --nocapture
 ```
 
 Guarded writes and `require` also support partial scalar expressions. Inactive
@@ -177,12 +156,12 @@ keeps eager evaluation inside an active expression. Guarded assertions retain
 the existing successful-value disclosure scope, without a failure-channel
 privacy claim.
 
-The selected-3.2.1 inactive conditional-write fixture also passes real native
-proof construction and verified attachment. The SDK freezes a preview of native
+On the earlier ZKIR 3.2.1 target, the inactive conditional-write fixture passed
+native proof construction and verified attachment. The SDK freezes a preview of native
 Noop insertion/merging and gas, then checks actual attachment against that exact
-statement. One changed skipped statement field rejects the proof. See the
+statement. In that run, one changed skipped statement field rejected the proof. See the
 [native proof API](native-proof-api.md#native-phase-and-statement).
-The private-only, all-inactive source case also proves and attaches with zero
+The private-only, all-inactive source case also proved and attached there with zero
 original VM operations. Its skipped fields use an empty native transcript
 container, without a dummy source input.
 The native source surface now accepts nested effect blocks:
@@ -199,8 +178,8 @@ if disclose(enabled) then {
 Both arms are checked. Read locals stay inside their branch, and both arms may
 reuse the same source name. Nested conditions are totalized under their parent
 guard, so an inactive narrowing cast or assertion does not execute. `absent`
-queries inside blocks remain unsupported. This package has one selected-3.2.1
-native checker fixture at `tests/Issue43EffectBlocks.lean` and
+queries inside blocks remain unsupported. This package has one ZKIR 4
+native checker test in `tests/Issue43EffectBlocks.lean` and
 `runtime/tests/effect_blocks.rs`. General `Helpers.Statement.branch` and witness
 integration still need their own native path. These checks do not add ledger
 deployment evidence.
@@ -225,7 +204,7 @@ native circuits:
 
 ```sh
 lake exe noctium compile tests/ControlSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --output /private/tmp/noctium-control-source
 ```
 
@@ -351,7 +330,7 @@ with the same fixed error and empty trace, and exercise cancellation.
 
 ```sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 --test control
+  --test control
 ```
 
 Build the matching native library before compiling the C++ smoke program.

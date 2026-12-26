@@ -1,5 +1,9 @@
 # Jubjub scalar conversion boundary
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Compact 0.36.1 and runtime 0.21.0 reduce an explicit `Field as JubjubScalar`
 conversion modulo the Jubjub subgroup order before generator multiplication.
 The focused comparator checks raw values `7` and `q + 7`, where
@@ -9,8 +13,11 @@ Both produce `7G` at the following coordinates.
 - x: `47805549206756120863994733988949966563868680443409072344285414365387721651928`
 - y: `10883866336127360287053583923937114185802477515052223349661086820822299756070`
 
-Noctium already expresses this boundary with
-`jubjubScalarFromNative(raw)`. Its Lean evaluator and native runtime reduce the
+Noctium writes this conversion as `reduceToJubjubScalar(raw)`. Compact's library
+calls it `jubjubScalarFromNative`. Noctium departs from that name on purpose,
+because the silent reduction gave one Schnorr signature eight accepted forms.
+Write `fromBytes(JubjubScalar, toBytes32(raw))` for a conversion that refuses a
+value at or above `q`. The Lean evaluator and native runtime reduce the
 `Native` value modulo `q`, and the 3.2.1 relation checks the resulting scalar
 and point coordinates. Typed `JubjubScalar` inputs still require a canonical
 subgroup scalar. The input check in `runtime/tests/jubjub.rs` rejects `q + 7`.
@@ -34,7 +41,7 @@ policy changes. Keep constructor equivalence unverified until the outcomes
 agree.
 
 CI compares fresh native artifacts with the four pinned Compact boundary
-cases in [the reference fixture](../../runtime/tests/fixtures/jubjub-group-parity/compact-0.36.1.json).
+cases in [the reference fixture](../../runtime/tests/fixtures/jubjub-group-parity/compact.json).
 Generate the fixture JSON with the pinned compiler and runtime.
 
 ```sh

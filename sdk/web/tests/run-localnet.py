@@ -95,7 +95,8 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )
                     try:
-                        result = results.get(timeout=160)
+                        # The follow-up worker proves one more call, for the stale-state check.
+                        result = results.get(timeout=300)
                     finally:
                         stop(browser)
             finally:

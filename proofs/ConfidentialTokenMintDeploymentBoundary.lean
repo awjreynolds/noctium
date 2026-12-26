@@ -33,7 +33,7 @@ def selectedCallerLowering :=
     .rangeAndAssertions
 
 def selectedCallerPlan (plan : Backend.Impact.Plan) : Lean.Json :=
-  Compiler.nativePlanJson TargetProfile.selected321 `OpenZeppelinPort.TokenMinter
+  Compiler.nativePlanJson TargetProfile.current `OpenZeppelinPort.TokenMinter
     TokenMinter.state none (Passes.pruneEntrypoint callerEntry) plan Bool.false
 
 private def fileBytes (text : String) : ArtifactBytes.Bytes := (text ++ "\n").toUTF8.data.toList

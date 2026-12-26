@@ -8,7 +8,7 @@ case "${1:-}" in
   "") [[ $# == 0 ]] || exit 2 ;;
   --require-native)
     [[ $# == 1 ]] || exit 2
-    : "${NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR:?Required for K6 proof qualification}" ;;
+    : "${NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR:?Set the folder that holds bls_midnight_2p9}" ;;
   --export-model) [[ $# == 2 ]] || exit 2 ;;
   *) echo "usage: $0 [--require-native | --export-model NEW_FILE]" >&2; exit 2 ;;
 esac
@@ -71,7 +71,7 @@ run_cmd do
 EOF
 lean "$scratch/Axioms.lean"
 compile=(lean --run NoctiumMain.lean compile tests/OpaqueByteWitnessCell.lean
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json)
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json)
 "${compile[@]}" --output "$scratch/full"
 "${compile[@]}" --emit ledger --emit witness --emit observations --output "$scratch/selected"
 lean --run scripts/proofs/OpaqueByteWitnessReplay.lean "$scratch/full"
@@ -80,9 +80,9 @@ if [[ -n "${NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR:-}" ]]; then
   test_name=opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies
   NOCTIUM_OPAQUE_BYTE_WITNESS_DIR="$scratch/full" \
     cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test opaque_byte_witness_cell "$test_name" \
+    --test opaque_byte_witness_cell "$test_name" \
       -- --ignored --exact --color never | tee "$scratch/native.log"
   grep -Fxq "test $test_name ... ok" "$scratch/native.log"
 else
-  echo "Native proof replay skipped. Set NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR to the K6 parameter directory."
+  echo "Native proof replay skipped. Set NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR to the folder that holds bls_midnight_2p9."
 fi

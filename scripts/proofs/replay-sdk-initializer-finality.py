@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fund and audit the three pinned ConstructorPreflight deployments on one new Ledger 9 node."""
+"""Fund and audit the three pinned ConstructorPreflight deployments on one new Ledger 10 node."""
 import argparse
 import hashlib
 from itertools import combinations
@@ -15,14 +15,16 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 COUNTER = runpy.run_path(str(HERE / "replay-private-counter-finality.py"))
 AUDIT = COUNTER["AUDIT"]
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 BUILDER = runpy.run_path(str(HERE / "check-sdk-initializer-deployment.py"))
 DEPLOYMENTS = ROOT / "docs/development/sdk-initializer-deployment.json"
 DEPLOYMENT_PIN = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline",
-         "--manifest-path", "runtime/Cargo.toml", "--no-default-features",
-         "--features", "localnet,zkir-321", "--test", "sdk_initializer_finality"]
+         "--manifest-path", "runtime/Cargo.toml",
+         "--features", "localnet", "--test", "sdk_initializer_finality"]
 CASE = "sdk_initializer_funded_finality"
 GENERATED_CASE = "sdk_generated_inspection_funded_finality"
 GENERATED_DRIVER = "dist/inspect-live.mjs"
@@ -77,6 +79,13 @@ def transcript_digest(entry):
 
 
 def validate(report, *, inspect=False, generated=False):
+    require(type(report) is dict, "identity")
+    IDENTITY["check_compiler"](report)
+    return validate_finality({key: value for key, value in report.items() if key != "compilerDigest"},
+                             inspect=inspect, generated=generated)
+
+
+def validate_finality(report, *, inspect=False, generated=False):
     inspect = inspect or generated
     fields = {"operation", "deploymentEvidenceSha256", "genesis", "releaseCredit", "start", "deployments"}
     if generated:
@@ -143,21 +152,23 @@ def prepare_generated(client, env):
 def prepare(work, env, *, inspect=False, generated=False):
     inspect = inspect or generated
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
-    env.setdefault("CARGO_TARGET_DIR", str(cache / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT, env)
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
-    srs = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+    srs = cache / "build/verified-params/bls_midnight_2p9"
     assets = work / "assets"
     subprocess.run(["bash", HERE / "build-sdk-initializer-finality.sh", assets, srs],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
+    compiler = IDENTITY["committed_compiler"](ROOT).digest
     actions = assets / "initializer-deployment/deploy-actions"
-    env["NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS"] = str(actions)
+    env.update(NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS=str(actions),
+               NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),
+               NOCTIUM_CONSTRUCTOR_PROOF_SRS=str(srs))
     run_test("sdk_initializer_action_preflight", env)
     if inspect:
-        env.update(NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),
-                   NOCTIUM_CONSTRUCTOR_PROOF_SRS=str(srs))
         run_test("sdk_inspection_preflight", env)
     if generated:
         prepare_generated(assets / "inspect-abi/client", env)
+    return compiler
 
 
 def run_test(name, env):
@@ -167,7 +178,7 @@ def run_test(name, env):
     require(result.stdout.splitlines().count(f"test {name} ... ok") == 1, "Rust test selection")
 
 
-def settle(work, env, *, inspect=False, generated=False):
+def settle(work, env, compiler, *, inspect=False, generated=False):
     inspect = inspect or generated
     case = "sdk_inspection_funded_finality" if inspect else CASE
     metadata = {}
@@ -186,8 +197,8 @@ def settle(work, env, *, inspect=False, generated=False):
         start = AUDIT["capture_start"](url)
         env["NOCTIUM_CONSTRUCTOR_NODE"] = url
         run_test(case, env)
-        report = {"operation": operation(inspect), "deploymentEvidenceSha256": DEPLOYMENT_PIN,
-                  "genesis": AUDIT["GENESIS"], "releaseCredit": False, "start": start,
+        report = {"operation": operation(inspect), "compilerDigest": compiler,
+                  "deploymentEvidenceSha256": DEPLOYMENT_PIN, "genesis": AUDIT["GENESIS"], "releaseCredit": False, "start": start,
                   "deployments": json.loads(evidence.read_bytes(), object_pairs_hook=AUDIT["unique"]),
                   **metadata}
         rows = validate(report, inspect=inspect, generated=generated)
@@ -206,10 +217,10 @@ def main():
     env = dict(os.environ, CARGO_NET_OFFLINE="true")
     with tempfile.TemporaryDirectory(dir=base, prefix="initializer-finality.") as directory:
         work = Path(directory)
-        prepare(work, env, inspect=args.inspect, generated=args.generated)
+        compiler = prepare(work, env, inspect=args.inspect, generated=args.generated)
         if args.preflight:
             return
-        report = settle(work, env, inspect=args.inspect, generated=args.generated)
+        report = settle(work, env, compiler, inspect=args.inspect, generated=args.generated)
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
 
 

@@ -9,7 +9,7 @@ run_cmd do
   let env ← getEnv
   for root in [``SDKPairArgumentsRelation.sound, ``SDKPairArgumentsRelation.complete,
       ``SDKPairArgumentsRelation.decode_checked, ``SDKPairArgumentsImpact.evaluate_return,
-      ``SDKPairArgumentsImpact.accepted_iff,
+      ``SDKPairArgumentsImpact.accepted_iff, ``SDKPairArgumentsImpact.wide_operand_refused,
       ``header_iff, ``return_iff, ``native_iff, ``soundness, ``completeness] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing PairCallArguments theorem {root}"
@@ -28,7 +28,7 @@ include matched checked in
 example : HeaderMatches (request 255 Bool.true) [embed 0, zero] ∧
     Accepted plan call hash (embed 255) (embed 17) (embed 255) (embed 255)
       [embed 0, zero] [embed 255, one] [embed 255] (successor (embed 255)) :=
-  (native_iff plan call matched checked hash (request 255 Bool.true) 17 255 255 _ _ _).mpr
+  (native_iff plan call matched checked hash (request 255 Bool.true) 17 _ _ _ _ _).mpr
     ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
 
 -- A different, well-formed request still satisfies the circuit. The caller
@@ -38,18 +38,18 @@ example : Accepted plan call hash (embed 255) (embed 17) (embed 255) (embed 255)
       [embed 7, one] [embed 255, one] [embed 255] (successor (embed 255)) ∧
     ¬ HeaderMatches (request 255 Bool.true) [embed 7, one] := by
   let other : Request := ⟨255, ⟨7, Bool.true⟩, ⟨255, Bool.true⟩⟩
-  refine ⟨((native_iff plan call matched checked hash other 17 255 255 _ _ _).mpr
+  refine ⟨((native_iff plan call matched checked hash other 17 _ _ _ _ _).mpr
     ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl⟩).2, ?_⟩
   rw [header_iff]
   decide
 
 include matched checked in
-example (after : NativeState.Machine) (answer supplied proposed : Fin 256) (flag : _root_.Bool)
-    (header returns : List Scalar)
+example (after : NativeState.Machine) (answer : Fin 256) (supplied proposed : Scalar)
+    (flag : _root_.Bool) (header returns : List Scalar)
     (wrong : header ≠ [embed 0, zero] ∨ answer ≠ 255 ∨ flag = Bool.false ∨
-      returns ≠ [embed 255] ∨ supplied ≠ 255 ∨ proposed ≠ 255) :
+      returns ≠ [embed 255] ∨ supplied ≠ embed 255 ∨ proposed ≠ embed 255) :
     ¬ (HeaderMatches (request answer flag) header ∧
-      Accepted plan call hash (embed 255) (embed 17) (embed supplied) (embed proposed)
+      Accepted plan call hash (embed 255) (embed 17) supplied proposed
         header [embed answer, bit flag] returns after) := by
   intro sat
   obtain ⟨args, ⟨a, b⟩, ret, c, d, _⟩ :=
@@ -73,7 +73,7 @@ example {plan call : Json} (matched : Matches plan) (checked : SDKPairArgumentsR
     ¬ Accepted plan call hash (scalar 14) zero (scalar 14) (scalar 14) args inputs returns after := by
   intro accepted
   obtain ⟨_, ⟨_, _, _, _, order⟩, replies, returned, _⟩ :=
-    (accepted_iff plan call matched checked hash _ _ _ _ _ _ _ _ (by decide) (by decide)).mp accepted
+    (accepted_iff plan call matched checked hash _ _ _ _ _ _ _ _).mp accepted
   exact bad.elim (fun h => h (by rw [order]; rfl)) (fun h => h.elim (· replies) (· returned))
 
 private def production : Except String (ByteArray × ByteArray) := do
@@ -81,8 +81,8 @@ private def production : Except String (ByteArray × ByteArray) := do
   let ep := Passes.pruneEntrypoint subject.entry
   let (plan, call) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
     (·.message)
-  let raw ← Compiler.nativePlanJsonChecked TargetProfile.selected321 ``TypedWitness.PairCallArguments
-    contract.state contract.constructor ep plan Bool.false [] (some call)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current ``TypedWitness.PairCallArguments
+    contract.state contract.constructor ep plan Bool.false
   pure ((raw.compress ++ "\n").toUTF8, (call.pretty ++ "\n").toUTF8)
 
 private def controls (plan call : Json) : Except String Nat := do
@@ -127,7 +127,8 @@ private def controls (plan call : Json) : Except String Nat := do
       plan.setObjVal! "operations" (.arr (ops.set! 3 badWrite))]
   for changed in plans do
     if matchesPlan changed then throw "accepted changed PairCallArguments identity, ABI, order or write"
-  pure (omitted.length + mutations.length + calls.length + plans.length)
+  NativeRelationJson.refuseLayouts matchesPlan plan
+  pure (omitted.length + mutations.length + calls.length + plans.length + 4)
 
 def replay (root : System.FilePath) : IO Unit := do
   let plan ← IO.FS.readBinFile (root / "TypedWitness.PairCallArguments.claim.impact.json")

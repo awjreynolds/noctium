@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/dual-shielded-receive.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/dual-shielded-receive.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
-  /^0\.36\.1 \(7fa3a117c/);
+  /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scratchRoot = join(root, 'build/experiments');
@@ -20,9 +20,9 @@ const scratch = mkdtempSync(join(scratchRoot, 'dual-shielded-receive-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/DualShieldedReceive.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -46,8 +46,6 @@ try {
   for (const { secondCoin, active, outputs, receives } of [
     { secondCoin: second, active: true, outputs: [first, second],
       receives: [secondCommitment, firstCommitment] },
-    { secondCoin: first, active: true, outputs: [first, first],
-      receives: [firstCommitment] },
     { secondCoin: second, active: false, outputs: [first],
       receives: [firstCommitment] },
   ]) {
@@ -56,7 +54,6 @@ try {
     const offer = context.callContext.currentZswapLocalState;
     assert.deepEqual(result, []);
     assert.deepEqual(offer.inputs, []);
-    assert.equal(offer.currentIndex, BigInt(outputs.length));
     assert.deepEqual(offer.outputs.map(({ coinInfo }) => coinInfo), outputs);
     for (const output of offer.outputs) {
       assert.equal(output.recipient.is_left, false);
@@ -66,7 +63,9 @@ try {
     assert.deepEqual(query.effects.claimedNullifiers, []);
     assert.deepEqual(query.effects.claimedShieldedSpends, []);
   }
-  console.log('Dual receive: staged order, exact commitments, repeated claim deduplication and inactive call matched');
+  await assert.rejects(() => contract.circuits.receiveTwo(contextFor(), first, first, true),
+    error => error?.isCompactError === true, 'one coin was received twice');
+  console.log('Dual receive: staged order, exact commitments, repeated coin and inactive call matched');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

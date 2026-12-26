@@ -1,5 +1,9 @@
 # Wrapped Field sum narrowed to Uint<0..11>
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue [#2018](https://github.com/awjreynolds/noctium/issues/2018) adds a focused `C-LANG-CAST` parity case. Pinned Compact 0.36.1 (`7fa3a117c`, 2026-11-11) and Runtime 0.21.0 evaluate `(left + right) as Uint<0..11>` with Field modulus `52435875175126190479447740508185965837690552500527637822603658699938581184513`. The accepted pairs `(p−1,1)` and `(p−1,11)` return typed `0` and `10`. Pairs `(p−1,12)` and `(8,3)` each reject with `CompactError` and `11 is greater than 10`. The output bound is exclusive, so `10` is the maximum.
 
 The paired Lean fixture compiles and evaluates the same four paths. Its selected Ledger 9.1.0.1 / ZKIR 3.2.1 relation contains Field addition, a four-bit check, and `less_than` against `0x0b`. The Rust test checks typed outputs, host rejection for both out-of-range sums, and the original relation's rejection of an in-range return changed from `10` to `9`. This is synthetic selected-profile evidence. No proof, funded call, or deployment was run.

@@ -132,11 +132,12 @@ theorem checked {bytes : ArtifactBytes.Bytes} (checked : CounterSetup.check byte
       throw <| IO.userError "wrong burnFrom counter resolution"
 
 def readSupply (xs : Ledger) : Option DebitWitness.Amount := do
-  let some (Node.cell (.scalar ⟨.field, v⟩)) := xs[6]? | none
+  let some (Node.cell (.scalar ⟨.bytes 16, v⟩)) := xs[6]? | none
   if h : v.val < 2^128 then return ⟨v.val,h⟩ else none
 
 theorem supply_iff {s : DebitWitness.Amount} :
-    readSupply xs = some s ↔ xs[6]? = some (.cell (.scalar (NativeState.field (scalar s.val)))) := by
+    readSupply xs = some s ↔
+      xs[6]? = some (.cell (.scalar (NativeState.sized 16 (scalar s.val)))) := by
   constructor
   · unfold readSupply
     split
@@ -145,15 +146,16 @@ theorem supply_iff {s : DebitWitness.Amount} :
       · intro eq
         cases Option.some.inj eq
         have canon : scalar v.val = v := Fin.ext (Nat.mod_eq_of_lt v.isLt)
-        simpa only [NativeState.field, canon] using h
+        simpa only [NativeState.sized, canon] using h
       · intro h; contradiction
     next => intro h; contradiction
   · intro slot
     have small : s.val < Field.modulus := Nat.lt_trans s.isLt (by decide)
     have fits : (scalar s.val).val < 2^128 := by rw [scalar_no_wrap _ small]; exact s.isLt
-    unfold readSupply NativeState.field at *
+    unfold readSupply NativeState.sized at *
     rw [slot]
-    dsimp only
+    change (if h : (scalar s.val).val < 2^128 then
+      (some ⟨(scalar s.val).val, h⟩ : Option DebitWitness.Amount) else none) = some s
     rw [dite_eq_left fits]
     exact congrArg some (Fin.ext (scalar_no_wrap _ small))
 
@@ -162,7 +164,7 @@ theorem ledger_inputs {i : Inputs} {d : Digests} {s : DebitWitness.Amount}
     (req : Epoch) (base : Witness) :
     let p := CounterSetup.presence snapshot.previous d.caller
     let w := CounterSetup.build i s d req snapshot.next p owner base
-    xs[6]? = some (.cell (.scalar (NativeState.field (w.native NativeSupply.current)))) ∧
+    xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w.native NativeSupply.current)))) ∧
     xs[8]? = some (.map snapshot.owners) ∧
     snapshot.owners.lookup owner = snapshot.previous.map Node.map ∧
     (snapshot.previous.getD []).lookup d.caller = snapshot.prior.map EpochInit.epochCell := by
@@ -178,9 +180,9 @@ theorem ledger_inputs {i : Inputs} {d : Digests} {s : DebitWitness.Amount}
 
 #eval show IO Unit from do
   let ledger := fun item => List.replicate 6 Node.null ++ [item]
-  let field := fun n => ledger (.cell (.scalar (NativeState.field (scalar n))))
-  for (xs, expected) in [(field 0, some 0), (field (2^128-1), some (2^128-1)),
-      (field (2^128), none), (ledger (.cell (.scalar (NativeState.boolean Bool.true))), none),
+  let stored := fun n => ledger (.cell (.scalar (NativeState.sized 16 (scalar n))))
+  for (xs, expected) in [(stored 0, some 0), (stored (2^128-1), some (2^128-1)),
+      (stored (2^128), none), (ledger (.cell (.scalar (NativeState.boolean Bool.true))), none),
       (ledger (.cell (.u64 1)), none), ([], none)] do
     unless (readSupply xs).map Fin.val == expected do throw <| IO.userError "wrong burnFrom supply read"
 

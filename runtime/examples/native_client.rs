@@ -1,21 +1,29 @@
 //! Explicit development-host example. No wallet seed or endpoint belongs to the SDK core.
 use anyhow::{Result, anyhow, ensure};
+use coin_structure::coin::TokenType;
 use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
-    artifacts,
+    Db, Plan,
+    artifacts::{self, Role},
     client::{NetworkPolicy, ObservedReceipt, SubmissionAttempt},
     funding::FeePolicy,
     host,
     lifecycle::Phase,
-    localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
+    localnet::{
+        DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
+        journal::DirectoryJournal,
+    },
     proof::{LocalProver, PreparedProof},
+    zkir::IrSource,
 };
+use onchain_runtime::state::ContractState;
 use rand::{
     RngCore, SeedableRng,
     rngs::{OsRng, StdRng},
 };
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
+use serialize::tagged_deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -23,6 +31,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+use transient_crypto::proofs::Zkir;
 use zeroize::Zeroizing;
 
 #[derive(Deserialize)]
@@ -47,6 +56,20 @@ enum Seed {
     PublicDevelopmentGenesis,
     File { path: PathBuf },
 }
+/// Name each token balance of a finalized contract by its kind and color.
+fn balances(mut state: &[u8]) -> Result<BTreeMap<String, String>> {
+    let state: ContractState<Db> = tagged_deserialize(&mut state)?;
+    let mut named = BTreeMap::new();
+    for entry in state.balance.iter() {
+        let token = match *entry.0 {
+            TokenType::Unshielded(color) => format!("unshielded:{}", hex::encode(color.0.0)),
+            TokenType::Shielded(color) => format!("shielded:{}", hex::encode(color.0.0)),
+            TokenType::Dust => "dust".into(),
+        };
+        named.insert(token, entry.1.to_string());
+    }
+    Ok(named)
+}
 fn read(path: &Path, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     let mut bytes = Zeroizing::new(Vec::new());
     std::fs::File::open(path)?
@@ -58,6 +81,7 @@ fn read(path: &Path, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
 fn fresh_runtime(
     attempt: &str,
     address: &str,
+    entrypoint: &str,
     namespace: &str,
     base: &str,
 ) -> Result<host::Runtime> {
@@ -65,7 +89,7 @@ fn fresh_runtime(
         json!({"protocolVersion":1,"namespace":namespace,"baseRevision":base,"attemptId":attempt,"capabilities":[{"id":"store","namespace":namespace,"keyPrefix":"claims/","operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"}),
     )?;
     let mut runtime =
-        host::Runtime::new(context, &BTreeMap::new(), address.into(), "claim".into())?;
+        host::Runtime::new(context, &BTreeMap::new(), address.into(), entrypoint.into())?;
     runtime.stage(host::Stage {
         abi_version: 1,
         operation: host::STAGE.into(),
@@ -82,6 +106,9 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
     let runtime = fresh_runtime(
         &attempt.record().identity().attempt_id,
         attempt.transaction().contract_address(),
+        journal["entrypoint"]
+            .as_str()
+            .ok_or_else(|| anyhow!("invalid trusted journal"))?,
         journal["namespace"]
             .as_str()
             .ok_or_else(|| anyhow!("invalid trusted journal"))?,
@@ -143,7 +170,19 @@ async fn finish(
     let cas = attempt.commit_private(&mut runtime, store, 1).await?;
     println!(
         "{}",
-        json!({"attemptId":attempt.record().identity().attempt_id,"transactionId":receipt.transaction_id,"contractAddress":receipt.contract_address,"event":format!("{:?}",receipt.event),"blockHash":receipt.block_hash,"height":receipt.height,"stateBytes":receipt.contract_state.len(),"stateSha256":hex::encode(Sha256::digest(&receipt.contract_state)),"privateCommitted":cas.committed,"privateRevision":cas.revision})
+        json!({
+            "attemptId": attempt.record().identity().attempt_id,
+            "transactionId": receipt.transaction_id,
+            "contractAddress": receipt.contract_address,
+            "event": format!("{:?}", receipt.event),
+            "blockHash": receipt.block_hash,
+            "height": receipt.height,
+            "stateBytes": receipt.contract_state.len(),
+            "stateSha256": hex::encode(Sha256::digest(&receipt.contract_state)),
+            "balances": balances(&receipt.contract_state)?,
+            "privateCommitted": cas.committed,
+            "privateRevision": cas.revision,
+        })
     );
     Ok(())
 }
@@ -179,8 +218,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     let seed = match configuration.seed {
         Seed::PublicDevelopmentGenesis => {
             ensure!(
-                configuration.policy.genesis
-                    == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+                configuration.policy.genesis == DEVELOPMENT_GENESIS,
                 "public fixture requires the qualified isolated development genesis"
             );
             let mut value = Zeroizing::new(vec![0; 32]);
@@ -206,15 +244,19 @@ async fn run(configuration: Configuration) -> Result<()> {
     let material = cache.dust().await?;
     let dust_srs = cache.parameters(material.k()).await?;
     let bundle = artifacts::verify(&configuration.bundle, Some(&configuration.manifest_sha256))?;
+    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+    let call_srs = cache.parameters(k).await?;
+    bundle.check_keys(&call_srs)?;
     let private = read(&configuration.private_config, 1_048_576)?;
     let prepared = PreparedProof::from_config_in_block(
         &bundle,
         &private,
+        &snapshot.state.parameters,
         snapshot.block.tblock.to_secs() + 1800,
         &snapshot.block,
         &mut OsRng,
     )?;
-    let call_srs = cache.parameters(prepared.k()).await?;
     let call = prepared
         .prove(
             &LocalProver::new(StdRng::from_entropy()),
@@ -223,7 +265,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             pending(),
         )
         .await?;
-    let provider = builtin_zkir::LocalProvingProvider {
+    let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
         resolver: &material,
         params: &dust_srs,
@@ -270,7 +312,13 @@ async fn run(configuration: Configuration) -> Result<()> {
         let mut entropy = [0; 32];
         OsRng.fill_bytes(&mut entropy);
         let id = hex::encode(entropy);
-        let mut runtime = fresh_runtime(&id, bound.contract_address(), &namespace, &base)?;
+        let mut runtime = fresh_runtime(
+            &id,
+            bound.contract_address(),
+            &plan.entrypoint,
+            &namespace,
+            &base,
+        )?;
         let attempt = SubmissionAttempt::new(bound, &id, &mut runtime)?;
         finish(
             attempt,

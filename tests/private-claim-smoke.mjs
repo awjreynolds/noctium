@@ -15,7 +15,7 @@ const readJson = (name) => {
 };
 const metadata = readJson('noctium.json');
 const defaultProfile = JSON.parse(readFileSync(
-  new URL('../profiles/midnight-ledger-9.json', import.meta.url), 'utf8'));
+  new URL('../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json', import.meta.url), 'utf8'));
 equal(metadata.target, defaultProfile.name, 'wrong target profile');
 deepStrictEqual(metadata.targetProfile, defaultProfile, 'wrong target profile');
 
@@ -43,7 +43,7 @@ ok(plan.operations.some(({op}) => op === 'member'), 'claim replay check is missi
 ok(plan.operations.some(({op}) => op === 'insert'), 'claim spent-state update is missing');
 deepStrictEqual(plan.guards.length, 3, 'claim state guards changed');
 
-deepStrictEqual(circuit.version, {minor: 2, major: 3});
+deepStrictEqual(circuit.version, {major: 4, minor: 0});
 const count = (op) => circuit.instructions.filter((instruction) => instruction.op === op).length;
 equal(count('public_input'), 6, 'unexpected public transcript shape');
 equal(count('private_input'), 5, 'unexpected private transcript shape');

@@ -8,22 +8,25 @@ import { cp, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:
 import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planSha256, receiptIdentity } from './k7.mjs';
+import { causeLine, describeCause, requirePublic } from './replay-worker.mjs';
+import { changedParameters, planSha256, receiptIdentity, scalarFixture } from './scalar-fixture.mjs';
 import { driveNativeWitness, nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-const PROFILE = 'midnight-ledger-9-zkir-3.2.1';
-const GENESIS = '823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d';
-const BUNDLE_SHA256 = '700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc';
-const SRS_SHA256 = 'e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d';
-const DUST_SRS_SHA256 = 'd3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803';
-const STATE_SHA256 = 'f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600';
-const EXPECTED_STATE_BYTES = 1482;
+const PROFILE = 'midnight-ledger-10-zkir-4.0.0-rc.2';
+const GENESIS = '1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf';
+const { trustedManifestSha256: BUNDLE_SHA256, proofParametersSha256: SRS_SHA256 } = scalarFixture;
+const DUST_SRS_SHA256 = 'ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8';
+const STATE_SHA256 = 'b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca';
+const EXPECTED_STATE_BYTES = 1486;
+const keyCheck = Buffer.from(JSON.stringify({abiVersion: 1, k: 9, proofParametersSha256: SRS_SHA256}));
 const LOOKUP = 'noctium.lookup.v1';
 const READ = 'private_state.read.v1';
 const STAGE = 'private_state.stage.v1';
 const CAS = 'private_state.compare_exchange.v1';
 const KEY = 'cache/last';
+const NETWORK_ID = 'undeployed';
+const MAX_DUST = '10000000000000000000000';
 const SCRIPT = fileURLToPath(import.meta.url);
 // Only these stage codes cross the worker and recovery-process boundaries.
 // Assertion failures can contain private values, even when the message is fixed.
@@ -31,8 +34,15 @@ const failures = new Set([
   'node_setup_failed', 'node_deployment_failed', 'node_witness_failed', 'node_provider_refusal_failed',
   'node_signing_failed', 'node_submission_failed', 'node_finality_failed',
   'node_recovery_failed', 'node_conflict_failed', 'node_retry_failed',
+  'node_crossed_id_failed', 'node_no_record_failed', 'node_stale_state_failed',
+  'node_changed_parameters_failed',
 ]);
 let failure = 'node_setup_failed';
+let recoveryCause;
+
+function chainParameters(localnet) {
+  return Buffer.from(readJson(localnet.context()).chainParameters, 'hex');
+}
 
 function requiredAbsolute(name) {
   const value = process.env[name];
@@ -236,6 +246,7 @@ function stagedCancellationProbe({signal, localnet, namespace, statePath, target
 function developmentAttempt(client, localnet, attemptId, contractAddress, event, scratch, options = {}) {
   return nativeAttempt({
     client, localnet, profile: PROFILE, attemptId, contractAddress, event,
+    entrypoint: event === 'Call' ? 'claim' : null, networkId: NETWORK_ID, maxDust: MAX_DUST,
     approve: async request => {
       assert.equal(request.attemptId, attemptId);
       return request.operation === 'funding.native.v1' || request.operation === 'approval.sign.v1';
@@ -250,7 +261,7 @@ function developmentAttempt(client, localnet, attemptId, contractAddress, event,
 
 // Let the shared host classify failures in post-submit checks and detachment.
 function qualifiedSubmission(handle, attemptId, transaction, inspect) {
-  let receipt;
+  let receipt, inspected = false;
   return {
     attemptId,
     transaction: {
@@ -260,6 +271,9 @@ function qualifiedSubmission(handle, attemptId, transaction, inspect) {
       },
     },
     async close() {
+      // The host retries a failed close. Inspect once, then only release the handle.
+      if (inspected) return handle.close();
+      inspected = true;
       try { return await inspect(readJson(handle.advance()), receipt); }
       finally { handle.close(); }
     },
@@ -360,7 +374,7 @@ function heldProgress(phase, attemptId, status) {
 // The C ABI permits one deployment per target. Give the cancelled deployment
 // its own target and private store, leaving the main deployment untouched.
 async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfiguration,
-  clientDescriptorBytes, localnetConfig, seed, scratch}) {
+  clientDescriptorBytes, localnetConfig, seed, srs, scratch}) {
   const journalDirectory = join(scratch, 'cancelled-client');
   const targetDirectory = join(scratch, 'cancelled-target');
   await mkdir(journalDirectory, {mode: 0o700});
@@ -378,6 +392,7 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
       stateConfiguration, entropy);
     const {contractAddress} = readJson(target.metadata);
     const setup = {hostContext: hostContext(namespace, id, false), stages: []};
+    target.checkKeys(keyCheck, srs);
     client = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(setup));
     const identity = {attemptId: id, contractAddress, event: 'Deploy'};
     const commands = [], approvals = [], resolved = [], refused = new Set();
@@ -516,8 +531,14 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
       resolve(pending, localnet, options) {
         const request = readJson(pending);
         if (request.operation === 'chain.submit.v1') {
-          ++broadcasts;
-          throw Error('unexpected second broadcast');
+          assert.ok(++broadcasts === 1 && persists === 3, 'unexpected second broadcast');
+          inspect('Submitted', 2);
+          // Retain the real predecessor on a private copy for a delayed recovery.
+          const copy = join(scratch, 'delayed-journal');
+          mkdirSync(copy, {mode: 0o700});
+          copyFileSync(path, join(copy, 'state.json'), constants.COPYFILE_EXCL);
+          discardReply(addon, client, pending, localnet);
+          return client.reportServiceFailure(pending);
         }
         if (request.operation !== 'journal.persist.v1') return client.resolve(pending, localnet, options);
         if (++persists === 1) {
@@ -542,15 +563,6 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
           return next;
         }
         return client.resolve(pending, localnet, options);
-      },
-      resolveWithDroppedSubmitAcknowledgement(pending, localnet) {
-        assert.ok(++broadcasts === 1 && persists === 3);
-        inspect('Submitted', 2);
-        // Retain the real predecessor on a private copy for a delayed recovery.
-        const copy = join(scratch, 'delayed-journal');
-        mkdirSync(copy, {mode: 0o700});
-        copyFileSync(path, join(copy, 'state.json'), constants.COPYFILE_EXCL);
-        return client.resolveWithDroppedSubmitAcknowledgement(pending, localnet);
       },
     },
     verify() {
@@ -871,7 +883,9 @@ async function recoveryProcess(scratch, mode) {
     return {...JSON.parse(stdout.trim()), followupRecoveryProcessKilled: true};
   }
   if (exitCode !== 0) {
-    if (failures.has(stderr.trim())) failure = stderr.trim();
+    const lines = stderr.split('\n');
+    failure = lines.find(line => failures.has(line)) ?? failure;
+    recoveryCause = lines.find(line => causeLine.test(line));
     throw new Error('recovery process failed');
   }
   return JSON.parse(stdout.trim());
@@ -924,7 +938,7 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
   }
   const probeContext = hostContext(namespace, probeId, true, 'r2');
   const context = hostContext(namespace, id, true, 'r2');
-  const descriptor = {abiVersion: 1, operation: 'claim', k: 7, ttl, proofParametersSha256: SRS_SHA256};
+  const descriptor = {abiVersion: 1, operation: 'claim', k: 9, ttl, proofParametersSha256: SRS_SHA256};
   const expected = '18';
   const seed = '9';
   let state, followup, followupReceipt;
@@ -964,7 +978,7 @@ async function runRecoveredContinuation({Witness, SdkError, target, client, loca
     const entropy = randomBytes(32);
     try {
       const witness = Witness.begin(target, state, jsonBytes(descriptor), jsonBytes(inputs),
-        jsonBytes(context), srs, entropy);
+        jsonBytes(context), chainParameters(localnet), srs, entropy);
       state = undefined;
       return witness;
     } finally { zero(entropy); }
@@ -1147,6 +1161,105 @@ async function recoverFinalizedFollowup({restoreTarget, localnet, publicInfo, de
   }
 }
 
+const refusals = ['crossedIdRefused', 'noRecordRefused', 'staleStateRefused', 'changedParametersRefused'];
+
+// Recovery must refuse another transaction ID and an unknown attempt without touching the
+// journal. A call proved against an older state must stop before it asks for funding.
+async function checkRefusedAttempts({Client, Localnet, Witness, SdkError, runContinuation, restoreTarget,
+  localnet, localnetConfig, seed, publicInfo, descriptorBytes, scratch, journalPath, identity, ttl, srs}) {
+  const {namespace, contractAddress, metadata, deploymentReceipt} = publicInfo;
+  const before = readJournal(journalPath);
+  const context = await readFile(join(scratch, 'Call-recovery.bin'));
+  async function refuse(host, transactionId, code, nativeError) {
+    const client = Client.recover(descriptorBytes, Buffer.from(context), transactionId);
+    try {
+      const attempt = developmentAttempt(client, host, identity.attemptId, contractAddress, 'Call', scratch,
+        {approve: () => assert.fail('refused recovery requested approval')});
+      await assert.rejects(attempt.recover(transactionId), {code, attemptId: identity.attemptId});
+      const status = readJson(client.advance());
+      assert.ok(status.status === 'step_error' && status.error === nativeError && !status.receipt);
+    } finally { client.close(); }
+  }
+  try {
+    failure = 'node_crossed_id_failed';
+    for (const crossed of [deploymentReceipt.transactionId, attemptId()]) {
+      await refuse(localnet, crossed, 'uncertain', 'noctium_client_Identity');
+    }
+    assert.deepEqual(readJournal(journalPath), before, 'crossed recovery changed the journal');
+
+    failure = 'node_no_record_failed';
+    const journalDirectory = join(scratch, 'empty-journal');
+    await mkdir(journalDirectory, {mode: 0o700});
+    const empty = Localnet.open(jsonBytes({...localnetConfig, journalDirectory}), Buffer.from(seed));
+    try {
+      await refuse(empty, identity.transactionId, 'no_record', 'noctium_client_NoRecord');
+      await assert.rejects(readFile(join(journalDirectory, 'state.json')), {code: 'ENOENT'});
+    } finally { empty.close(); }
+    assert.deepEqual(readJournal(journalPath), before, 'unknown recovery changed the journal');
+
+    async function refuseCall(stage, parameters, code) {
+      failure = 'node_recovery_failed';
+      const target = restoreTarget();
+      let first, state, late;
+      try {
+        first = target.recoverCall(Buffer.from(identity.attemptId), Buffer.from(identity.transactionId),
+          descriptorBytes, Buffer.from(context));
+        await developmentAttempt(first, localnet, identity.attemptId, contractAddress, 'Call', scratch,
+          {approve: () => assert.fail('repeat recovery requested approval')}).recover(identity.transactionId);
+        state = first.takeState();
+        const id = attemptId();
+        const operations = [];
+        failure = stage;
+        await assert.rejects(runContinuation({
+          metadata,
+          async openCall(input, {signal} = {}) {
+            const [witnessEntropy, provingEntropy] = [randomBytes(32), randomBytes(32)];
+            const host = hostContext(namespace, id, true, 'r3');
+            try {
+              const witness = Witness.begin(target, state, jsonBytes({abiVersion: 1, operation: 'claim', k: 9, ttl,
+                proofParametersSha256: SRS_SHA256}), jsonBytes({...input.public, ...input.private}),
+              jsonBytes(host), parameters, srs, witnessEntropy);
+              state = undefined;
+              ({client: late} = await prepareClaimClient(witness, host, input, {
+                signal, SdkError, seed: input.private.seed, restoreState: value => { state = value; },
+                start: () => witness.startClient(descriptorBytes, provingEntropy),
+              }));
+            } finally { zero(witnessEntropy); zero(provingEntropy); }
+            const recording = {
+              command: name => late.command(name),
+              advance: () => late.advance(),
+              reportServiceFailure: pending => late.reportServiceFailure(pending),
+              recoveryContext: () => late.recoveryContext(),
+              resolve(pending, service, options) {
+                operations.push(readJson(pending).operation);
+                return late.resolve(pending, service, options);
+              },
+            };
+            const attempt = developmentAttempt(recording, localnet, id, contractAddress, 'Call', scratch, {
+              approve: () => assert.fail('refused call requested approval'),
+              checkpoint: () => assert.fail('refused call reached a checkpoint'),
+            });
+            return {attemptId: id, result: null, transaction: attempt, close: () => late.close()};
+          },
+          close() {},
+        }, id), {code});
+        assert.deepEqual(operations, ['chain.snapshot.v1']);
+        assert.deepEqual(readJournal(journalPath), before, 'refused call changed the journal');
+      } finally {
+        state?.close();
+        first?.close();
+        target.close();
+      }
+    }
+    const current = chainParameters(localnet);
+    const changed = field => Buffer.from(changedParameters(current, field));
+    await refuseCall('node_stale_state_failed', current, 'stale_state');
+    await refuseCall('node_changed_parameters_failed', changed('bridgeMinimum'), 'chain_parameters_changed');
+    await refuseCall('node_changed_parameters_failed', changed('feePrice'), 'stale_state');
+    return {crossedIdRefused: true, noRecordRefused: true, staleStateRefused: true, changedParametersRefused: true};
+  } finally { zero(context); }
+}
+
 function deploymentCheckpoint(Target, localnetConfig, descriptorBytes, publicInfo, fixture, ttl) {
   const checkpoint = {
     target: {
@@ -1194,7 +1307,7 @@ function restartJournal(record, journal, attemptId, interrupted) {
 
 async function runFollowupRecovery(scratch) {
   failure = 'node_recovery_failed';
-  const {Target, Localnet} = await openRuntime();
+  const {Target, Client, Witness, Localnet} = await openRuntime();
   const configBytes = await readFile(join(scratch, 'localnet-config.json'));
   const localnetConfig = readJson(configBytes);
   const descriptorBytes = await readFile(join(scratch, 'client-descriptor.json'));
@@ -1223,7 +1336,16 @@ async function runFollowupRecovery(scratch) {
       restoreTarget: () => restoreDeployment({}), localnet, publicInfo, descriptorBytes, plan, scratch,
       journalPath, firstIdentity, followupReceipt: finalityReceipt(record.receipt), journalBeforeInterruptedCall,
     });
-    return {followupReceipt, followupCommitted: true};
+    const srs = await readFile(join(fixture, 'web/srs'));
+    assert.equal(digest(srs), SRS_SHA256);
+    const {runContinuation} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
+    const {SdkError} = await import('@noctium/sdk');
+    const refused = await checkRefusedAttempts({
+      Client, Localnet, Witness, SdkError, runContinuation, restoreTarget: () => restoreDeployment({}),
+      localnet, localnetConfig, seed, publicInfo, descriptorBytes, scratch, journalPath,
+      identity: firstIdentity, ttl: record.ttl, srs,
+    });
+    return {followupReceipt, followupCommitted: true, ...refused};
   } finally {
     zero(seed);
     localnet?.close();
@@ -1233,10 +1355,11 @@ async function runFollowupRecovery(scratch) {
 async function spawnRecovery(scratch, launch = recoveryProcess) {
   const first = await launch(scratch, '--recover');
   const next = await launch(scratch, '--recover-followup');
-  assert.equal(next.followupCommitted, true);
+  const claims = [...refusals, 'followupCommitted'];
+  for (const claim of claims) assert.equal(next[claim], true, claim);
   const inclusion = ({finalizedHeight, finalizedHash, ...receipt}) => receipt;
   assert.deepEqual(inclusion(next.followupReceipt), inclusion(first.followupReceipt));
-  return {...first, followupReceipt: next.followupReceipt, followupCommitted: true};
+  return {...first, followupReceipt: next.followupReceipt, ...Object.fromEntries(claims.map(claim => [claim, true]))};
 }
 
 async function runRecovery(scratch) {
@@ -1270,7 +1393,7 @@ async function runRecovery(scratch) {
       delayed = Localnet.open(jsonBytes({...localnetConfig, journalDirectory: delayedDirectory}), Buffer.from(seed));
       let earlier;
       try {
-        earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
+        earlier = Client.recover(descriptorBytes, Buffer.from(recoveryContext), identity.transactionId);
         await delayedPersist(earlier, delayed, scratch, current, identity, publicInfo.contractAddress);
         staleJournalRevisionRejected = true;
       } finally { earlier?.close(); }
@@ -1286,7 +1409,7 @@ async function runRecovery(scratch) {
         const other = Localnet.open(jsonBytes({ ...localnetConfig, journalDirectory }), Buffer.from(seed));
         let stale;
         try {
-          stale = Client.recover(descriptorBytes, Buffer.from(recoveryContext));
+          stale = Client.recover(descriptorBytes, Buffer.from(recoveryContext), identity.transactionId);
           const attempt = developmentAttempt(stale, other, identity.attemptId, publicInfo.contractAddress,
             'Call', scratch, { approve: async () => false });
           await assert.rejects(attempt.recover(identity.transactionId),
@@ -1316,7 +1439,7 @@ async function runRecovery(scratch) {
       const firstHost = Localnet.open(configBytes, Buffer.from(seed));
       let firstClient;
       try {
-        firstClient = Client.recover(descriptorBytes, recoveryContext);
+        firstClient = Client.recover(descriptorBytes, recoveryContext, identity.transactionId);
         const attempt = developmentAttempt(commitLoss.wrap(firstClient, true), firstHost,
           identity.attemptId, publicInfo.contractAddress, 'Call', scratch, {approve: async () => false});
         const progress = [];
@@ -1333,7 +1456,7 @@ async function runRecovery(scratch) {
     chain = readJson(localnet.context());
     assert.equal(chain.profile, PROFILE);
     assert.equal(chain.genesis, GENESIS);
-    if (commitLoss) client = Client.recover(descriptorBytes, recoveryContext);
+    if (commitLoss) client = Client.recover(descriptorBytes, recoveryContext, identity.transactionId);
   } catch (error) {
     try { localnet?.close(); } catch {}
     try { delayed?.close(); } catch {}
@@ -1387,7 +1510,7 @@ async function runRecovery(scratch) {
             client = target.recoverCall(attemptId, transactionId, descriptorBytes, context);
             assert.throws(() => client.takeState(), (error) => error.status === 3);
           } else {
-            client = Client.recover(descriptorBytes, context);
+            client = Client.recover(descriptorBytes, context, identity.transactionId);
           }
         } finally {
           zero(context);
@@ -1418,8 +1541,8 @@ async function runRecovery(scratch) {
     const revisionAfterCommit = journalAfterCommit.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterCommit, 2, 'recovered commit did not advance the namespace to r2');
     const finalizedState = client.finalizedState();
-    assert.equal(finalizedState.length, EXPECTED_STATE_BYTES);
-    assert.equal(digest(finalizedState), STATE_SHA256);
+    requirePublic('finalized_state_bytes', finalizedState.length, EXPECTED_STATE_BYTES);
+    requirePublic('finalized_state_sha256', digest(finalizedState), STATE_SHA256);
     assert.equal(committed.receipt.contractStateSha256, digest(finalizedState));
     assert.equal(committed.receipt.contractStateBytes, finalizedState.length);
     const privateBytes = localnet.privateValue(publicInfo.namespace, KEY);
@@ -1562,9 +1685,9 @@ async function runQualification() {
   const manifestBytes = await readFile(join(bundlePath, 'manifest.json'));
   assert.equal(digest(manifestBytes), BUNDLE_SHA256, 'fixture manifest pin changed');
   const srs = await readFile(join(fixture, 'web/srs'));
-  assert.equal(digest(srs), SRS_SHA256, 'fixture K7 SRS pin changed');
-  const dustSrs = await readFile(join(parameters, 'bls_midnight_2p13'));
-  assert.equal(digest(dustSrs), DUST_SRS_SHA256, 'local development funding K13 pin changed');
+  assert.equal(digest(srs), SRS_SHA256, 'fixture SRS pin changed');
+  const dustSrs = await readFile(join(parameters, 'bls_midnight_2p12'));
+  assert.equal(digest(dustSrs), DUST_SRS_SHA256, 'local development funding parameter pin changed');
   const clientDescriptor = readJson(await readFile(join(fixture, 'web/client.json')));
   assert.equal(clientDescriptor.policy.profile, PROFILE);
   assert.equal(clientDescriptor.policy.genesis, GENESIS);
@@ -1577,12 +1700,12 @@ async function runQualification() {
   const nonce = attemptId();
   const namespace = `node-sdk-${nonce.slice(0, 24)}`;
   const policy = {
-    networkId: 'undeployed',
+    networkId: NETWORK_ID,
     genesis: GENESIS,
-    specVersion: 2_001_100,
+    specVersion: 3_000_000,
     transactionVersion: 4,
     profile: PROFILE,
-    maxDust: '10000000000000000000000',
+    maxDust: MAX_DUST,
   };
   const localnetConfig = {
     abiVersion: 1,
@@ -1662,7 +1785,7 @@ async function runQualification() {
     failure = 'node_deployment_failed';
     const dropAck = process.env.NOCTIUM_ACK_MODE === 'lost';
     const preSubmit = dropAck ? {} : await checkPreSubmit({Target, Localnet, targetDescriptor,
-      stateConfiguration, clientDescriptorBytes, localnetConfig, seed, scratch});
+      stateConfiguration, clientDescriptorBytes, localnetConfig, seed, srs, scratch});
     const deployId = attemptId();
     const deploySetup = {
       hostContext: hostContext(namespace, deployId, false),
@@ -1679,11 +1802,12 @@ async function runQualification() {
     const statePath = join(localnetConfig.journalDirectory, 'state.json');
     const targetStatePath = join(targetJournalDirectory, 'state.json');
     let deployed, callBaseRevision, loss, acknowledgedHead;
-    let stagedWitnessCancelled = false, stagedWitnessRefused = false, callQualified = false;
+    let stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false, callQualified = false;
     transactionHost = openTransactionHost({
       metadata,
       async openDeployment(args) {
         assert.deepEqual(args, {});
+        target.checkKeys(keyCheck, srs);
         deployment = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(deploySetup));
         const transaction = developmentAttempt(deployment, localnet, deployId, targetMetadata.contractAddress,
           'Deploy', scratch);
@@ -1712,7 +1836,7 @@ async function runQualification() {
           const callDescriptor = {
             abiVersion: 1,
             operation: 'claim',
-            k: 7,
+            k: 9,
             ttl,
             proofParametersSha256: SRS_SHA256,
           };
@@ -1735,6 +1859,7 @@ async function runQualification() {
               jsonBytes(callDescriptor),
               jsonBytes(inputs),
               jsonBytes(context),
+              chainParameters(localnet),
               srs,
               witnessEntropy,
             );
@@ -1768,13 +1893,14 @@ async function runQualification() {
           failure = 'node_signing_failed';
           await checkSigningRefusal(callClient, localnet, callAttempt, targetMetadata.contractAddress, scratch,
             statePath, signal);
+          signingRefused = true;
           providerCalls.push(...prepared.calls);
           assert.equal(privateValue(localnet, namespace, KEY), null);
           failure = 'node_submission_failed';
           if (dropAck) loss = lostAcknowledgements(callClient, addonPath, localnetConfig.journalDirectory,
             namespace, callAttempt, scratch);
           const call = developmentAttempt(loss?.client ?? callClient, localnet, callAttempt, targetMetadata.contractAddress,
-            'Call', scratch, {dropSubmitAcknowledgement: dropAck});
+            'Call', scratch);
           const attempt = qualifiedSubmission(callClient, callAttempt, call, async (status, receipt) => {
             if (!receipt && (!dropAck || status.phase !== 'Uncertain')) return false;
             failure = 'node_finality_failed';
@@ -1827,6 +1953,7 @@ async function runQualification() {
       {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt});
     assert.equal(stagedWitnessCancelled, true);
     assert.equal(stagedWitnessRefused, true);
+    assert.equal(signingRefused, true);
     assert.equal(callQualified, true);
     const lostInitialPersistAcknowledgementRecovered = dropAck && callQualified;
     assert.deepEqual(scenario.calls, providerCalls);
@@ -1854,6 +1981,7 @@ async function runQualification() {
     assert.equal(recovered.retryCommit.phase, 'Committed');
     assert.equal(recovered.retryCommit.privateCommitted, true);
     assert.equal(recovered.retryCommit.privateRevision, 'r2');
+    for (const refusal of refusals) assert.equal(recovered[refusal], true);
     assert.equal(recovered.followupCommitted, true);
     assert.equal(recovered.followupPrivateCommitInterrupted, dropAck);
     return {
@@ -1872,6 +2000,8 @@ async function runQualification() {
       providerCalls,
       stagedWitnessCancelled,
       stagedWitnessRefused,
+      signingRefused,
+      ...Object.fromEntries(refusals.map(refusal => [refusal, recovered[refusal]])),
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
@@ -1933,18 +2063,19 @@ if (isMainThread) {
         if (message.kill) process.kill(process.pid, 'SIGKILL');
       });
     } else {
-      process.stderr.write((failures.has(message.error) ? message.error : 'node_worker_failed') + '\n');
+      const stage = failures.has(message.error) ? message.error : 'node_worker_failed';
+      process.stderr.write(`${stage}\n${message.cause}\n`);
       process.exitCode = 1;
     }
   });
-  worker.once('error', () => {
-    process.stderr.write('node_worker_failed\n');
+  worker.once('error', (error) => {
+    process.stderr.write(`node_worker_failed\n${describeCause(error)}\n`);
     process.exitCode = 1;
   });
 } else {
   try {
     parentPort.postMessage({ ok: true, result: await runWorker() });
-  } catch {
-    parentPort.postMessage({ ok: false, error: failure });
+  } catch (error) {
+    parentPort.postMessage({ ok: false, error: failure, cause: recoveryCause ?? describeCause(error) });
   }
 }

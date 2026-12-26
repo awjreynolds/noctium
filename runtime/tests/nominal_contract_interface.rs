@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -25,9 +23,8 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
             .expect("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR"),
     );
     let load = |stem: &str| -> Result<(Plan, IrSource)> {
-        let plan = serde_json::from_reader(File::open(
-            directory.join(format!("{stem}.impact.json")),
-        )?)?;
+        let plan =
+            serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
         let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };

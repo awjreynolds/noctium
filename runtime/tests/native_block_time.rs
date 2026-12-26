@@ -1,5 +1,7 @@
 //! Native block-time operations need current compiler artifacts and the ledger context.
-#[cfg(feature = "zkir-321")]
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
 #[test]
 #[ignore = "requires fresh NativeBlockTime artifacts in NOCTIUM_BLOCK_TIME_DIR"]
 fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
@@ -79,59 +81,47 @@ fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
             )
             .is_ok()
     );
-    assert!(
-        context(10)
-            .query(
-                &execution.program,
-                None,
-                &params.cost_model.runtime_cost_model,
-            )
-            .is_err()
+    refused(
+        context(10).query(
+            &execution.program,
+            None,
+            &params.cost_model.runtime_cost_model,
+        ),
+        "mismatch between expected",
     );
 
     let late = prepare_with_context(&plan, &inputs(10, true), context(11), params).unwrap();
-    assert!(context(10)
-        .query(&late.program, None, &params.cost_model.runtime_cost_model)
-        .is_err());
+    refused(
+        context(10).query(&late.program, None, &params.cost_model.runtime_cost_model),
+        "mismatch between expected",
+    );
 
-    // Replay the earlier two-return deployment at its recorded clock, then
-    // replay its prepared comparisons against the finalized call's clock.
+    // Prepare each funded call at its recorded clock, then replay the
+    // comparisons against the finalized call's clock.
     let receipt: Json = serde_json::from_str(include_str!(
         "../../docs/development/native-block-time-localnet-receipt.json"
-    )).unwrap();
+    ))
+    .unwrap();
     let records = receipt["records"].as_array().unwrap();
     assert_eq!(records.len(), 3);
-    let historical = std::env::var_os("NOCTIUM_RETAINED_BLOCK_TIME_DIR").map(|dir| {
-        use sha2::{Digest, Sha256};
-        let path = PathBuf::from(dir);
-        let ir = fs::read(path.join("NativeBlockTime.checkTime.zkir")).unwrap();
-        assert_eq!(receipt["circuitSha256"], hex::encode(Sha256::digest(&ir)));
-        let plan: Plan = serde_json::from_slice(
-            &fs::read(path.join("NativeBlockTime.checkTime.impact.json")).unwrap(),
-        ).unwrap();
-        (plan, IrSource::load(ir.as_slice()).unwrap())
-    });
     for record in records {
         let oracle = &record["sourceOracle"];
         let seconds = |value: &Json| value.as_str().unwrap().parse::<u64>().unwrap();
         let source = context(seconds(&oracle["finalizedContextTimestamp"]));
         let enabled = record["enabled"].as_bool().unwrap();
         let args = inputs(seconds(&record["cutoff"]), enabled);
-        let prepared = prepare_with_context(&plan, &args, source.clone(), params).unwrap();
+        let prepared = prepare_with_context(&plan, &args, source, params).unwrap();
         check(&prepared, &circuit).unwrap();
         for name in ["beforeDeadline", "afterDeadline"] {
             assert_eq!(prepared.returns_json()[name], oracle[name]);
         }
-        if let Some((old_plan, old_ir)) = &historical {
-            let old = prepare_with_context(old_plan, &args, source, params).unwrap();
-            check(&old, old_ir).unwrap();
-            assert_eq!(old.after.state, prepared.after.state);
-            for (name, actual) in old.returns_json() {
-                assert_eq!(actual, prepared.returns_json()[&name]);
-            }
-        }
         let replay = context(seconds(&record["call"]["timestamp"]))
-            .query(&prepared.program, None, &params.cost_model.runtime_cost_model).unwrap();
+            .query(
+                &prepared.program,
+                None,
+                &params.cost_model.runtime_cost_model,
+            )
+            .unwrap();
         assert_eq!(replay.context.state, state);
         assert_eq!(record["nativeStateUnchanged"], true);
     }
@@ -143,7 +133,10 @@ fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
         .last_mut()
         .expect("block-time kernel output");
     *block_time_output = *block_time_output + Fr::from(1u64);
-    assert!(corrupted.preimage.check(&circuit).is_err());
+    refused(
+        corrupted.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 
     let error = prepare(&plan, &inputs(10, true), &state, params, address)
         .err()

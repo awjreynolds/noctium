@@ -15,14 +15,6 @@ variable {G : Type}
 def transferEntry : Entrypoint :=
   OpenZeppelinPort.ConfidentialToken.entrypoints[3]'(by decide)
 
-private theorem transfer_entry_no_paged_bindings : transferEntry.pagedBindings = [] := by
-  unfold transferEntry
-  with_unfolding_all rfl
-
-private theorem transfer_entry_no_paged_bindings_v2 : transferEntry.pagedBindingsV2 = [] := by
-  unfold transferEntry
-  with_unfolding_all rfl
-
 def transferInitial (state : LedgerState) : LedgerState :=
   mintInitial state
 
@@ -128,7 +120,6 @@ private theorem effects_preserve_cells (ctx : EvalContext) (env env' : EvalEnv)
     with_unfolding_all rfl
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at run
   simp only [ite_true] at run
-  mint_peel_success run
   change ((forIn (m := Except String) transferEntry.effects.zipIdx (env, state)
     (_ : Effect × Nat → Frame → Except String (ForInStep Frame))) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at run
@@ -168,32 +159,29 @@ theorem transfer_preserves_supply (ctx : EvalContext) (env outputs : EvalEnv)
     | error message => rw [circuit] at run; contradiction
     | ok values =>
       rw [circuit] at run
-      rw [transfer_entry_no_paged_bindings, transfer_entry_no_paged_bindings_v2] at run
       dsimp only at run
-      cases effects : runEffectsWithGuardsAndEnv (mintEffectContext ctx) transferEntry.effects
+      cases effects : runEffectsWithGuardsAndEnv ctx transferEntry.effects
           transferEntry.effectGuards (values ++ env) (transferInitial state) with
       | error message =>
-        simp only [transferInitial, mintInitial, mintEffectContext] at effects
+        simp only [transferInitial, mintInitial] at effects
         rw [effects] at run
         contradiction
       | ok frame =>
         obtain ⟨finalEnv, finalState⟩ := frame
-        simp only [transferInitial, mintInitial, mintEffectContext] at effects
+        simp only [transferInitial, mintInitial] at effects
         rw [effects] at run
         dsimp only at run
-        cases returns : Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv with
+        cases returns : Entrypoint.evalReturns ctx transferEntry finalEnv with
         | error message =>
-          unfold mintEffectContext at returns
           rw [returns] at run
           contradiction
         | ok returned =>
-          unfold mintEffectContext at returns
           rw [returns] at run
-          have same := effects_preserve_cells (mintEffectContext ctx) (values ++ env) finalEnv
+          have same := effects_preserve_cells ctx (values ++ env) finalEnv
             (transferInitial state) finalState (by
-              simpa only [transferInitial, mintInitial, mintEffectContext] using effects)
+              simpa only [transferInitial, mintInitial] using effects)
           cases run
-          simpa only [transferInitial, mintInitial, mintEffectContext] using
+          simpa only [transferInitial, mintInitial] using
             congrArg (fun cells => cells.lookup "totalSupply") same
 
 private theorem zero_add (g : MintGroup G) (x : G) : g.add g.zero x = x := by
@@ -393,15 +381,12 @@ theorem transfer_run_steps (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs finalEnv returned,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
-      runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+      runEffectsWithGuardsAndEnv ctx
         transferEntry.effects transferEntry.effectGuards
         (circuitOutputs ++ env) (transferInitial state) = .ok (finalEnv, next) ∧
-      Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv = .ok returned ∧
+      Entrypoint.evalReturns ctx transferEntry finalEnv = .ok returned ∧
       outputs = circuitOutputs ++ returned := by
   unfold Entrypoint.run at run
-  have legacy : transferEntry.pagedBindings = [] := by with_unfolding_all rfl
-  have v2 : transferEntry.pagedBindingsV2 = [] := by with_unfolding_all rfl
-  rw [legacy, v2] at run
   cases disclosure : Disclosure.entrypoint transferEntry with
   | error diagnostic => rw [disclosure] at run; contradiction
   | ok value =>
@@ -413,28 +398,26 @@ theorem transfer_run_steps (ctx : EvalContext) (env outputs : EvalEnv)
     | ok circuitOutputs =>
       rw [circuit] at run
       dsimp only at run
-      cases effects : runEffectsWithGuardsAndEnv (mintEffectContext ctx) transferEntry.effects
+      cases effects : runEffectsWithGuardsAndEnv ctx transferEntry.effects
           transferEntry.effectGuards (circuitOutputs ++ env) (transferInitial state) with
       | error message =>
-        simp only [transferInitial, mintInitial, mintEffectContext] at effects
+        simp only [transferInitial, mintInitial] at effects
         rw [effects] at run
         contradiction
       | ok frame =>
         obtain ⟨finalEnv, finalState⟩ := frame
-        simp only [transferInitial, mintInitial, mintEffectContext] at effects
+        simp only [transferInitial, mintInitial] at effects
         rw [effects] at run
         dsimp only at run
-        cases returns : Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv with
+        cases returns : Entrypoint.evalReturns ctx transferEntry finalEnv with
         | error message =>
-          unfold mintEffectContext at returns
           rw [returns] at run
           contradiction
         | ok returned =>
-          unfold mintEffectContext at returns
           rw [returns] at run
           cases run
           exact ⟨circuitOutputs, finalEnv, returned, rfl, by
-            simpa only [transferInitial, mintInitial, mintEffectContext] using effects, returns, rfl⟩
+            simpa only [transferInitial, mintInitial] using effects, returns, rfl⟩
 
 namespace TransferTrace
 

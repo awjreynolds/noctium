@@ -1,4 +1,7 @@
+#[path = "refusal.rs"]
+mod refusal;
 use noctium_runtime::{Db, Execution, Plan, check, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -34,9 +37,10 @@ pub fn reject_substitution(
     assert_ne!(expected[target], value, "{target}");
     expected.insert(target.into(), value);
     assert_eq!(altered.returns_json(), expected);
-    assert!(
-        check(&altered, relation).is_err(),
-        "{target} substituted in relation"
+    refused_in(
+        format_args!("{target} substituted in relation"),
+        altered.preimage.check(relation),
+        "Communications commitment mismatch",
     );
     altered.preimage.communications_commitment = original.preimage.communications_commitment;
     let error = check(&altered, relation).unwrap_err();

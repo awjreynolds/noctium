@@ -8,8 +8,6 @@ noctium_circuit storeInputs where
   public split : Bool
 end
 
-/- Version 1 with an optional checkpoint. A layout migration refuses it, even though everything
-else about it is valid. -/
 noctium_contract ByteTotal where
   cell low : UInt 8
   cell high : UInt 8

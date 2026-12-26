@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 // The runner hashes the same input as NativeOpaqueReturns and supplies the

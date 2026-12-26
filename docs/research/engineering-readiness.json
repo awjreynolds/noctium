@@ -173,11 +173,6 @@
       "independentAuditSeconds": 549.623,
       "exportBytes": 90414390,
       "source": "docs/research/generic-state-preservation.md#independent-qualification"
-    },
-    "privateClaim": {
-      "reportGenerationSeconds": 77.656,
-      "dataOnlyReplaySeconds": 30.314,
-      "source": "docs/development/private-claim-source-replay-measurement.md"
     }
   },
   "backlog": {

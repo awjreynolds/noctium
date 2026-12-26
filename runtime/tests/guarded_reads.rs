@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Expr, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -113,7 +114,10 @@ fn guarded_reads_default_inactive_values_and_bind_current_native_reads() {
         .find(|read| read.name == "missingValue")
         .expect("guarded map read schema exists");
     missing_read.guard = Some(Expr::Bool { value: false });
-    assert!(execute(&altered_guard, true, &initial).is_err());
+    refused(
+        execute(&altered_guard, true, &initial),
+        "inactive read guard differs from the source read schema",
+    );
 
     let mut altered_read = plan.clone();
     altered_read
@@ -122,5 +126,8 @@ fn guarded_reads_default_inactive_values_and_bind_current_native_reads() {
         .find(|read| read.name == "skippedCell")
         .expect("guarded cell read schema exists")
         .name = "forgedCell".to_owned();
-    assert!(execute(&altered_read, true, &initial).is_err());
+    refused(
+        execute(&altered_read, true, &initial),
+        "inactive read result differs from the source read schema",
+    );
 }

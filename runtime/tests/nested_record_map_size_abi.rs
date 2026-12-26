@@ -1,21 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts, check,
+    Plan, artifacts, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_map_lookup},
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Plan,
 };
 use onchain_runtime::state::ContractState;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
@@ -123,10 +120,12 @@ fn nested_record_key_map_size_and_emptiness_match_compact_snapshot() -> Result<(
     let oracle: Value = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_NESTED_RECORD_MAP_SIZE_COMPACT",
     )?)?)?;
-    assert!(oracle["compactVersion"]
-        .as_str()
-        .is_some_and(|version| version.starts_with("0.36.1 (7fa3a117c")));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compactVersion"]
+            .as_str()
+            .is_some_and(|version| version.starts_with("0.38.0 (d542da7d7"))
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["observations"]["emptyEnabled"],
         json!({"empty":true,"count":"0"})

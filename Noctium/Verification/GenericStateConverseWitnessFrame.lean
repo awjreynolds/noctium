@@ -32,7 +32,7 @@ theorem checkedPlan_input_frame (ctx : EvalContext)
 
 /-- Actual accepted requirements retain their input names after witness
 extension, including reads that carry activity metadata. -/
-theorem expected_input_agreement (state : List StateDecl)
+theorem expected_input_agreement (state : List StateDecl) [FlatRoot state]
     (sourceEntry : Entrypoint) (plan : Impact.Plan) (expected : Backend.Native.Expected)
     (before after : Assignment)
     (planAccepted : Impact.lower state sourceEntry = .ok plan)

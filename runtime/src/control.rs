@@ -1,6 +1,9 @@
 //! Version 1 plans use host policy. Version 2 plans bind typed source execution to retained artifacts.
 //! This interpreter enforces source disclosure and control checks. Native proof verification remains in the proof module.
-use crate::{ScalarType, Value, canonical_field, host, input_value, max_uint, scalars, witness};
+use crate::{
+    ScalarType, Value, canonical_field, host, host::private_json::wipe_json, input_value, max_uint,
+    scalars, witness,
+};
 use anyhow::{Result, anyhow, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -67,7 +70,6 @@ fn supported_ledger_read_type(ty: &ScalarType) -> bool {
         ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_) | ScalarType::JubjubScalar => {
             true
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     }
@@ -94,9 +96,9 @@ fn parse_type(text: &str, registry: &witness::Registry) -> Result<Type> {
 fn validate_private_type(ty: &Type) -> Result<()> {
     if let Type::Scalar(scalar) = ty {
         ensure!(
-            scalar.bytes_length().is_none_or(|length| {
-                length <= scalars::MAX_PACKED_INPUT_LENGTH
-            }),
+            scalar
+                .bytes_length()
+                .is_none_or(|length| { length <= scalars::MAX_PACKED_INPUT_LENGTH }),
             "private fixed byte value exceeds the native input limit"
         );
     }
@@ -191,24 +193,6 @@ fn curve_operation(operation: &str) -> Result<(Vec<ScalarType>, ScalarType, crat
             name: index.to_string(),
         })
     };
-    #[cfg(feature = "zkir-330")]
-    if let Some(encoded_lane) = operation.strip_prefix("poseidonPermutationV1Lane:") {
-        let lane = match encoded_lane {
-            "0" => 0,
-            "1" => 1,
-            "2" => 2,
-            _ => bail!("invalid Poseidon permutation lane"),
-        };
-        return Ok((
-            vec![Native; 3],
-            Native,
-            crate::Expr::PoseidonPermutationV1Lane {
-                lane,
-                inputs: (0..3).map(|index| *argument(index)).collect(),
-            },
-        ));
-    }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if operation.starts_with("foreignUnary:") || operation.starts_with("foreignBinary:") {
         let count = if operation.starts_with("foreignUnary:") {
             1
@@ -298,7 +282,6 @@ fn curve_operation(operation: &str) -> Result<(Vec<ScalarType>, ScalarType, crat
     })
 }
 
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn foreign_curve_operation(
     operation: &str,
     count: usize,
@@ -449,7 +432,6 @@ fn fab_curve_source_name(ty: &ScalarType) -> Result<String> {
     match ty {
         ScalarType::JubjubScalar => Ok("JubjubScalar".to_owned()),
         ScalarType::JubjubPoint => Ok("JubjubPoint".to_owned()),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Ok(ty.source_name().to_owned()),
         _ => bail!("unsupported FAB curve field type"),
     }
@@ -561,8 +543,19 @@ fn sequence_byte_length(text: &str) -> Result<usize> {
     Ok(length)
 }
 
+/// The version in front of every serialized value: format 0.0 of Compact 0.38.0.
+const SERIALIZED_VERSION: [u8; 2] = [0, 0];
+
+#[derive(Clone, Copy)]
+enum WireOperation {
+    Encode,
+    Decode,
+    Serialize,
+    Deserialize,
+}
+
 fn scalar_wire_operation(
-    encode: bool,
+    operation: WireOperation,
     encoded: &str,
     count: usize,
 ) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
@@ -580,72 +573,145 @@ fn scalar_wire_operation(
         UInt(maximum) => maximum.bits().div_ceil(8) as usize,
         Bytes32 => 32,
         Bytes(length) => *length,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
         _ => bail!("wire codec requires a scalar or fixed bytes"),
     };
-    ensure!(width <= length, "wire codec frame is too short");
-    let reference = |name: &str| Box::new(Expr::Reference { name: name.into() });
-    let arg = reference("0");
-    let slice = |value, length, end| {
-        Box::new(Expr::SliceBytes {
-            value,
-            length,
-            start: 0,
-            end,
-        })
+    let version = SERIALIZED_VERSION.len();
+    let offset = match operation {
+        WireOperation::Encode | WireOperation::Decode => 0,
+        WireOperation::Serialize | WireOperation::Deserialize => version,
     };
+    ensure!(offset + width <= length, "wire codec frame is too short");
+    let argument = Box::new(Expr::Reference { name: "0".into() });
+    let version_bytes = Box::new(Expr::BytesLiteral {
+        length: version,
+        values: SERIALIZED_VERSION.to_vec(),
+    });
+    Ok(match operation {
+        WireOperation::Encode => (
+            vec![ty.clone()],
+            byte_scalar_type(length),
+            raw_encoding(&ty, width, length, argument)?,
+        ),
+        WireOperation::Decode => (
+            vec![byte_scalar_type(length)],
+            ty.clone(),
+            raw_decoding(&ty, token, width, length, argument)?,
+        ),
+        WireOperation::Serialize => (
+            vec![ty.clone()],
+            byte_scalar_type(length),
+            Expr::ConcatBytes {
+                left_length: version,
+                right_length: length - version,
+                left: version_bytes,
+                right: Box::new(raw_encoding(&ty, width, length - version, argument)?),
+            },
+        ),
+        WireOperation::Deserialize => {
+            let part = |start, end| {
+                Box::new(Expr::SliceBytes {
+                    value: argument.clone(),
+                    length,
+                    start,
+                    end,
+                })
+            };
+            let value = raw_decoding(&ty, token, width, width, part(version, version + width))?;
+            let number = |value| {
+                Box::new(Expr::FromBytes {
+                    ty: "Native".into(),
+                    length: version,
+                    value,
+                })
+            };
+            let checked = Expr::AssertThen {
+                condition: Box::new(Expr::Eq {
+                    left: number(part(0, version)),
+                    right: number(version_bytes),
+                }),
+                body: Box::new(value),
+            };
+            (vec![byte_scalar_type(length)], ty.clone(), checked)
+        }
+    })
+}
+
+fn leading_bytes(value: Box<crate::Expr>, length: usize, end: usize) -> Box<crate::Expr> {
+    if length == end {
+        return value;
+    }
+    Box::new(crate::Expr::SliceBytes {
+        value,
+        length,
+        start: 0,
+        end,
+    })
+}
+
+/// The raw encoding of a value, followed by zero bytes up to `length`.
+fn raw_encoding(
+    ty: &ScalarType,
+    width: usize,
+    length: usize,
+    value: Box<crate::Expr>,
+) -> Result<crate::Expr> {
+    use crate::Expr;
+    use ScalarType::*;
     let literal = |length, values| Box::new(Expr::BytesLiteral { length, values });
+    let bytes = match ty {
+        Native | JubjubScalar => Box::new(Expr::ToBytes32 { value }),
+        Bool => Box::new(Expr::Select {
+            condition: value,
+            yes: literal(1, vec![1]),
+            no: literal(1, vec![0]),
+        }),
+        UInt(_) => {
+            let native = Box::new(Expr::Cast {
+                ty: "Native".into(),
+                value,
+            });
+            leading_bytes(Box::new(Expr::ToBytes32 { value: native }), 32, width)
+        }
+        Bytes32 | Bytes(_) => value,
+        Foreign(_) => Box::new(Expr::ForeignToBytes { value }),
+        _ => bail!("unsupported wire encoding kind"),
+    };
+    if width == length {
+        return Ok(*bytes);
+    }
+    Ok(Expr::ConcatBytes {
+        left_length: width,
+        right_length: length - width,
+        left: bytes,
+        right: literal(length - width, vec![0; length - width]),
+    })
+}
+
+/// Decode the leading bytes of a raw encoding. The bytes after the value are not read.
+fn raw_decoding(
+    ty: &ScalarType,
+    token: &str,
+    width: usize,
+    length: usize,
+    value: Box<crate::Expr>,
+) -> Result<crate::Expr> {
+    use crate::Expr;
+    use ScalarType::*;
     let cast = |ty: &str, value| {
         Box::new(Expr::Cast {
             ty: ty.into(),
             value,
         })
     };
-    if encode {
-        let bytes = match ty {
-            Native | JubjubScalar => Box::new(Expr::ToBytes32 { value: arg }),
-            Bool => Box::new(Expr::Select {
-                condition: arg,
-                yes: literal(1, vec![1]),
-                no: literal(1, vec![0]),
-            }),
-            UInt(_) => slice(
-                Box::new(Expr::ToBytes32 {
-                    value: cast("Native", arg),
-                }),
-                32,
-                width,
-            ),
-            Bytes32 | Bytes(_) => arg,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-            Foreign(_) => Box::new(Expr::ForeignToBytes { value: arg }),
-            _ => bail!("unsupported wire encoding kind"),
-        };
-        let result = if width == length {
-            *bytes
-        } else {
-            Expr::ConcatBytes {
-                left_length: width,
-                right_length: length - width,
-                left: bytes,
-                right: literal(length - width, vec![0; length - width]),
-            }
-        };
-        return Ok((vec![ty], byte_scalar_type(length), result));
-    }
-    let frame = if length == width {
-        arg.clone()
-    } else {
-        slice(arg.clone(), length, width)
-    };
-    let result = match ty {
-        Bytes32 | Bytes(_) => *frame,
-        Bool => Expr::Eq {
+    let frame = leading_bytes(value, length, width);
+    match ty {
+        Bytes32 | Bytes(_) => Ok(*frame),
+        Bool => Ok(Expr::Eq {
             left: cast(
                 "UIntRange<2>",
                 Box::new(Expr::ByteAt {
-                    value: arg,
+                    value: frame,
                     index: 0,
                 }),
             ),
@@ -653,47 +719,140 @@ fn scalar_wire_operation(
                 maximum: "1".into(),
                 value: "1".into(),
             }),
-        },
-        UInt(_) => *cast(
+        }),
+        UInt(_) => Ok(*cast(
             token,
             Box::new(Expr::FromBytes {
                 ty: "Native".into(),
                 length: width,
                 value: frame,
             }),
-        ),
-        Native => Expr::Lets {
-            bindings: vec![
-                ("frame".into(), *frame),
-                (
-                    "decoded".into(),
-                    Expr::FromBytes32 {
-                        ty: token.into(),
-                        value: reference("frame"),
-                    },
-                ),
-            ],
-            body: Box::new(Expr::AssertThen {
-                condition: Box::new(Expr::Eq {
-                    left: Box::new(Expr::ToBytes32 {
-                        value: reference("decoded"),
-                    }),
-                    right: reference("frame"),
-                }),
-                body: reference("decoded"),
+        )),
+        Native => canonical_decoding(ty, token, width, frame),
+        _ => reducing_decoding(ty, token, width, frame),
+    }
+}
+
+/// Decode a prime field value modulo the field order. Several inputs give one value.
+fn reducing_decoding(
+    ty: &ScalarType,
+    token: &str,
+    length: usize,
+    value: Box<crate::Expr>,
+) -> Result<crate::Expr> {
+    match ty {
+        ScalarType::Native | ScalarType::JubjubScalar => Ok(crate::Expr::FromBytes {
+            ty: token.into(),
+            length,
+            value,
+        }),
+        ScalarType::Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => {
+            Ok(crate::Expr::ForeignFromBytes {
+                ty: token.into(),
+                length,
+                value,
+            })
+        }
+        _ => bail!("reduceBytes requires a prime field type"),
+    }
+}
+
+/// Decode a value and refuse every input but its one encoding.
+fn canonical_decoding(
+    ty: &ScalarType,
+    token: &str,
+    length: usize,
+    value: Box<crate::Expr>,
+) -> Result<crate::Expr> {
+    use crate::Expr;
+    const FIELD_BYTES: usize = 32;
+    ensure!(length > 0, "fromBytes requires at least one byte");
+    match ty {
+        ScalarType::UInt(_) => {
+            let native = canonical_decoding(&ScalarType::Native, "Native", length, value)?;
+            return Ok(Expr::Cast {
+                ty: token.into(),
+                value: Box::new(native),
+            });
+        }
+        // The point decoders refuse an encoding that is not canonical.
+        ScalarType::JubjubPoint => {
+            ensure!(length == 32, "fromBytes requires 32 bytes for JubjubPoint");
+            return Ok(Expr::FromBytes32 {
+                ty: token.into(),
+                value,
+            });
+        }
+        ScalarType::Foreign(kind) if kind.role() == crate::foreign::ForeignRole::Point => {
+            ensure!(
+                length == kind.byte_len(),
+                "fromBytes requires {} bytes for {token}",
+                kind.byte_len()
+            );
+            return Ok(Expr::ForeignFromBytes {
+                ty: token.into(),
+                length,
+                value,
+            });
+        }
+        _ => {}
+    }
+    if length < FIELD_BYTES {
+        return reducing_decoding(ty, token, length, value);
+    }
+    let reference = |name: &str| Box::new(Expr::Reference { name: name.into() });
+    let encoded = match ty {
+        ScalarType::Native | ScalarType::JubjubScalar => Expr::ToBytes32 {
+            value: reference("decoded"),
+        },
+        ScalarType::Foreign(_) => Expr::ForeignToBytes {
+            value: reference("decoded"),
+        },
+        _ => bail!("fromBytes requires a numeric or curve type"),
+    };
+    let padding = length - FIELD_BYTES;
+    let encoded = if padding == 0 {
+        encoded
+    } else {
+        Expr::ConcatBytes {
+            left_length: FIELD_BYTES,
+            right_length: padding,
+            left: Box::new(encoded),
+            right: Box::new(Expr::BytesLiteral {
+                length: padding,
+                values: vec![0; padding],
             }),
-        },
-        JubjubScalar => Expr::FromBytes32 {
-            ty: token.into(),
-            value: frame,
-        },
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-        Foreign(_) => Expr::ForeignFromBytes {
-            ty: token.into(),
-            length: width,
-            value: frame,
-        },
-        _ => bail!("unsupported wire decoding kind"),
+        }
+    };
+    let decoded = reducing_decoding(ty, token, length, reference("frame"))?;
+    Ok(Expr::Lets {
+        bindings: vec![("frame".into(), *value), ("decoded".into(), decoded)],
+        body: Box::new(Expr::AssertThen {
+            condition: Box::new(Expr::Eq {
+                left: Box::new(encoded),
+                right: reference("frame"),
+            }),
+            body: reference("decoded"),
+        }),
+    })
+}
+
+fn byte_decoding_operation(
+    canonical: bool,
+    encoded: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let (token, length) = encoded
+        .split_once(':')
+        .ok_or_else(|| anyhow!("byte decoding requires a type and byte length"))?;
+    ensure!(count == 1, "byte decoding requires one argument");
+    let ty = ScalarType::parse(token)?;
+    let length = canonical_byte_length(length)?;
+    let argument = Box::new(crate::Expr::Reference { name: "0".into() });
+    let result = if canonical {
+        canonical_decoding(&ty, token, length, argument)?
+    } else {
+        reducing_decoding(&ty, token, length, argument)?
     };
     Ok((vec![byte_scalar_type(length)], ty, result))
 }
@@ -702,45 +861,28 @@ fn bytes_operation(
     operation: &str,
     count: usize,
 ) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
-    if let Some(encoded) = operation.strip_prefix("serialize:") {
-        return scalar_wire_operation(true, encoded, count);
+    for (prefix, wire) in [
+        ("encode:", WireOperation::Encode),
+        ("decode:", WireOperation::Decode),
+        ("serialize:", WireOperation::Serialize),
+        ("deserialize:", WireOperation::Deserialize),
+    ] {
+        if let Some(encoded) = operation.strip_prefix(prefix) {
+            return scalar_wire_operation(wire, encoded, count);
+        }
     }
-    if let Some(encoded) = operation.strip_prefix("deserialize:") {
-        return scalar_wire_operation(false, encoded, count);
-    }
-    use ScalarType::{Bytes32, JubjubPoint, JubjubScalar, Native};
+    use ScalarType::{Bytes32, JubjubPoint, Native};
     let argument = |index: usize| {
         Box::new(crate::Expr::Reference {
             name: index.to_string(),
         })
     };
     if let Some(encoded) = operation.strip_prefix("fromBytes:") {
-        let fields = encoded.split(':').collect::<Vec<_>>();
-        ensure!(
-            fields.len() == 2 && count == 1,
-            "fromBytes operation encoding"
-        );
-        let (ty, type_name) = match fields[0] {
-            "Native" => (Native, "Native"),
-            "JubjubScalar" => (JubjubScalar, "JubjubScalar"),
-            _ => bail!("fromBytes requires Native or JubjubScalar"),
-        };
-        let length = canonical_byte_length(fields[1])?;
-        ensure!(
-            operation == format!("fromBytes:{type_name}:{length}"),
-            "noncanonical fromBytes operation"
-        );
-        return Ok((
-            vec![byte_scalar_type(length)],
-            ty,
-            crate::Expr::FromBytes {
-                ty: type_name.to_owned(),
-                length,
-                value: argument(0),
-            },
-        ));
+        return byte_decoding_operation(true, encoded, count);
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    if let Some(encoded) = operation.strip_prefix("reduceBytes:") {
+        return byte_decoding_operation(false, encoded, count);
+    }
     if let Some(encoded_type) = operation.strip_prefix("foreignToBytes:") {
         use crate::foreign::ForeignType;
         ensure!(count == 1, "foreignToBytes argument count");
@@ -753,37 +895,6 @@ fn bytes_operation(
             vec![ScalarType::Foreign(ty)],
             byte_scalar_type(ty.byte_len()),
             crate::Expr::ForeignToBytes { value: argument(0) },
-        ));
-    }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    if let Some(encoded) = operation.strip_prefix("foreignFromBytes:") {
-        use crate::foreign::ForeignType;
-        let fields = encoded.split(':').collect::<Vec<_>>();
-        ensure!(
-            fields.len() == 2 && count == 1,
-            "foreignFromBytes operation encoding"
-        );
-        let ty = ForeignType::parse_source_name(fields[0])?;
-        let length = canonical_byte_length(fields[1])?;
-        ensure!(
-            operation == format!("foreignFromBytes:{}:{length}", ty.source_name()),
-            "noncanonical foreignFromBytes operation"
-        );
-        if ty.role() == crate::foreign::ForeignRole::Point {
-            ensure!(
-                length == ty.byte_len(),
-                "foreign point decoding requires exactly {} bytes",
-                ty.byte_len()
-            );
-        }
-        return Ok((
-            vec![byte_scalar_type(length)],
-            ScalarType::Foreign(ty),
-            crate::Expr::ForeignFromBytes {
-                ty: ty.source_name().to_owned(),
-                length,
-                value: argument(0),
-            },
         ));
     }
     if let Some(encoded) = operation.strip_prefix("__byteAt:") {
@@ -841,7 +952,6 @@ fn bytes_operation(
             },
         ));
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if operation == "keccak256:Secp256k1Point" {
         ensure!(count == 1, "typed Keccak point argument count");
         let point = crate::foreign::ForeignType::parse_source_name("Secp256k1Point")?;
@@ -1080,7 +1190,9 @@ fn assertion_shape(v: &Json) -> Result<Option<String>> {
         .as_object()
         .ok_or_else(|| anyhow!("invalid control descriptor"))?;
     ensure!(
-        ["tag", "condition"].iter().all(|key| object.contains_key(*key))
+        ["tag", "condition"]
+            .iter()
+            .all(|key| object.contains_key(*key))
             && object
                 .keys()
                 .all(|key| ["tag", "condition", "message", "span"].contains(&key.as_str())),
@@ -1155,7 +1267,6 @@ enum ExprKind {
     Or(Arc<Expr>, Arc<Expr>),
     Hash(String, Arc<Expr>, Arc<Expr>),
     Curve(String, Vec<Arc<Expr>>),
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ForeignEncodedField(Arc<Expr>, usize),
     Bytes(String, Vec<Arc<Expr>>),
     FabOperation {
@@ -1225,7 +1336,10 @@ fn literal_native_argument(expression: &Expr) -> bool {
         ExprKind::Cast(value) => {
             matches!(&value.kind, ExprKind::Literal(Value::Native(_)))
                 && value.ty == Type::Scalar(ScalarType::Native)
-                && matches!(&expression.ty, Type::Scalar(ScalarType::Native | ScalarType::UInt(_)))
+                && matches!(
+                    &expression.ty,
+                    Type::Scalar(ScalarType::Native | ScalarType::UInt(_))
+                )
         }
         _ => false,
     }
@@ -1238,8 +1352,10 @@ fn native_literal_or_fixed_cast(expression: &Expr) -> bool {
     match &expression.kind {
         ExprKind::Literal(Value::Native(_)) => true,
         ExprKind::Cast(value) => {
-            matches!(&value.ty, Type::Scalar(ScalarType::Native | ScalarType::UInt(_)))
-                && matches!(&value.kind, ExprKind::Literal(_))
+            matches!(
+                &value.ty,
+                Type::Scalar(ScalarType::Native | ScalarType::UInt(_))
+            ) && matches!(&value.kind, ExprKind::Literal(_))
         }
         _ => false,
     }
@@ -1293,11 +1409,7 @@ fn flat_loop_statement(statement: &Stmt) -> Option<FlatLoopStatement> {
             if left_is_call == right_is_call {
                 return None;
             }
-            let other = if left_is_call {
-                right
-            } else {
-                left
-            };
+            let other = if left_is_call { right } else { left };
             if !native_literal_or_fixed_cast(other) {
                 return None;
             }
@@ -1491,7 +1603,6 @@ impl Parser<'_> {
                 };
                 (Type::Scalar(value.scalar_type()), ExprKind::Literal(value))
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignConstant" => {
                 ensure!(self.schema_version == 2, "foreign values require v2 plan");
                 shape(v, &["tag", "type", "encoding"], true)?;
@@ -1528,7 +1639,6 @@ impl Parser<'_> {
                     ExprKind::Literal(value),
                 )
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignEncodedField" => {
                 ensure!(self.schema_version == 2, "foreign values require v2 plan");
                 shape(v, &["tag", "value", "index"], true)?;
@@ -1549,7 +1659,6 @@ impl Parser<'_> {
                     ExprKind::ForeignEncodedField(value, index),
                 )
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignUnary" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1580,7 +1689,6 @@ impl Parser<'_> {
                     ExprKind::Curve(canonical, vec![value]),
                 )
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignBinary" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1621,7 +1729,6 @@ impl Parser<'_> {
                     ExprKind::Curve(canonical, vec![left, right]),
                 )
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignToBytes" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1654,7 +1761,7 @@ impl Parser<'_> {
                     .and_then(|length| usize::try_from(length).ok())
                     .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("fromBytes byte length"))?;
-                let canonical = format!("fromBytes:{token}:{length}");
+                let canonical = format!("reduceBytes:{token}:{length}");
                 let (parameters, result, _) = bytes_operation(&canonical, 1)?;
                 let value = self.expr(field(v, "value")?, env, depth + 1)?;
                 ensure!(
@@ -1667,7 +1774,6 @@ impl Parser<'_> {
                     ExprKind::Bytes(canonical, vec![value]),
                 )
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignFromBytes" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1695,7 +1801,11 @@ impl Parser<'_> {
                     value.ty == Type::Scalar(byte_scalar_type(length)),
                     "foreignFromBytes operand length mismatch"
                 );
-                let canonical = format!("foreignFromBytes:{}:{length}", foreign_type.source_name());
+                let decoder = match foreign_type.role() {
+                    crate::foreign::ForeignRole::Point => "fromBytes",
+                    _ => "reduceBytes",
+                };
+                let canonical = format!("{decoder}:{}:{length}", foreign_type.source_name());
                 let (parameters, result, _) = bytes_operation(&canonical, 1)?;
                 ensure!(
                     parameters == [byte_scalar_type(length)]
@@ -1834,7 +1944,6 @@ impl Parser<'_> {
                             ) => {
                                 bail!("control byte arithmetic")
                             }
-                            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                             (ScalarType::Foreign(_), _) | (_, ScalarType::Foreign(_)) => {
                                 bail!("control foreign values do not support scalar arithmetic")
                             }
@@ -1916,23 +2025,6 @@ impl Parser<'_> {
                         arguments,
                     ),
                 )
-            }
-            #[cfg(feature = "zkir-330")]
-            "poseidonPermutationV1Lane" => {
-                shape(v, &["tag", "lane", "inputs"], true)?;
-                let lane = field(v, "lane")?.as_u64().ok_or_else(|| anyhow!("invalid Poseidon permutation lane"))?;
-                ensure!(lane < 3, "invalid Poseidon permutation lane");
-                let inputs = list(v, "inputs")?;
-                ensure!(inputs.len() == 3, "Poseidon permutation requires three inputs");
-                let arguments = inputs
-                    .iter()
-                    .map(|input| {
-                        let argument = self.expr(input, env, depth + 1)?;
-                        ensure!(argument.ty == Type::Scalar(ScalarType::Native), "Poseidon permutation requires Native inputs");
-                        Ok(argument)
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                (Type::Scalar(ScalarType::Native), ExprKind::Curve(format!("poseidonPermutationV1Lane:{lane}"), arguments))
             }
             "curve" => {
                 ensure!(self.schema_version == 2, "curve operations require v2 plan");
@@ -2652,74 +2744,32 @@ fn matching_native_input_type(declared: &str, semantic: &str) -> bool {
 }
 
 fn native_relation_input_type(semantic: &str) -> Result<Json> {
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if let ScalarType::Foreign(foreign) = ScalarType::parse(semantic)? {
         return Ok(serde_json::to_value(foreign.native_type())?);
     }
-    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
-    let _ = ScalarType::parse(semantic)?;
     Ok(json!("Scalar<BLS12-381>"))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PublicBytesAbi {
-    LegacyBytes,
-    PackedFields,
+fn bytewise_relation_fields(name: &str, length: usize) -> Vec<(String, u64)> {
+    (0..length)
+        .map(|index| (format!("{name}_byte_{index}"), 8))
+        .collect()
 }
 
-fn byte_relation_fields(name: &str, length: usize, abi: PublicBytesAbi) -> Vec<(String, u64)> {
-    match abi {
-        PublicBytesAbi::LegacyBytes => (0..length)
-            .map(|index| (format!("{name}_byte_{index}"), 8))
-            .collect(),
-        PublicBytesAbi::PackedFields if length == 32 => vec![
+fn packed_relation_fields(name: &str, length: usize) -> Vec<(String, u64)> {
+    if length == 32 {
+        return vec![
             (format!("_noctium_bytes32_{name}_high"), 8),
             (format!("_noctium_bytes32_{name}_low31"), 248),
-        ],
-        PublicBytesAbi::PackedFields => {
-            let chunks = length.div_ceil(31);
-            (0..chunks)
-                .map(|index| {
-                    let width = (length - (chunks - 1 - index) * 31).min(31);
-                    (format!("_noctium_bytes_{name}_{index}"), (width * 8) as u64)
-                })
-                .collect()
-        }
+        ];
     }
-}
-
-fn public_byte_relation_fields(
-    name: &str,
-    length: usize,
-    relation_names: &BTreeSet<String>,
-) -> Result<(PublicBytesAbi, Vec<(String, u64)>)> {
-    ensure!(
-        length <= scalars::MAX_PACKED_INPUT_LENGTH,
-        "byte relation exceeds the native input limit"
-    );
-    let packed = byte_relation_fields(name, length, PublicBytesAbi::PackedFields);
-    let present = |fields: &[(String, u64)]| {
-        fields
-            .iter()
-            .all(|(field, _)| relation_names.contains(field))
-    };
-    if length > scalars::MAX_LEGACY_BYTE_INPUT_LENGTH {
-        ensure!(
-            present(&packed),
-            "wide public byte input requires packed FAB fields"
-        );
-        return Ok((PublicBytesAbi::PackedFields, packed));
-    }
-    let legacy = byte_relation_fields(name, length, PublicBytesAbi::LegacyBytes);
-    ensure!(
-        present(&packed) ^ present(&legacy),
-        "native public byte input has an unsupported field shape"
-    );
-    if present(&packed) {
-        Ok((PublicBytesAbi::PackedFields, packed))
-    } else {
-        Ok((PublicBytesAbi::LegacyBytes, legacy))
-    }
+    let chunks = length.div_ceil(31);
+    (0..chunks)
+        .map(|index| {
+            let width = (length - (chunks - 1 - index) * 31).min(31);
+            (format!("_noctium_bytes_{name}_{index}"), (width * 8) as u64)
+        })
+        .collect()
 }
 
 fn native_relation_input_names(instructions: &[Json]) -> Result<BTreeSet<String>> {
@@ -2738,37 +2788,14 @@ fn native_relation_input_names(instructions: &[Json]) -> Result<BTreeSet<String>
     Ok(names)
 }
 
-fn public_byte_relation_abis(
-    binding: &Json,
-    relation: &Json,
-) -> Result<BTreeMap<String, PublicBytesAbi>> {
-    let relation_names = native_relation_input_names(list(relation, "instructions")?)?;
-    let mut abis = BTreeMap::new();
-    for input in list(binding, "circuitInputs")? {
-        if text(input, "visibility")? != "public" {
-            continue;
-        }
-        let scalar = ScalarType::parse(text(input, "type")?)?;
-        if let Some(length) = scalar.bytes_length().filter(|length| *length > 0) {
-            let name = text(input, "name")?;
-            let (abi, _) = public_byte_relation_fields(name, length, &relation_names)?;
-            abis.insert(name.to_owned(), abi);
-        }
-    }
-    Ok(abis)
-}
-
 fn validate_relation_inputs(
     relation: &Json,
     circuit_inputs: &BTreeMap<String, (String, String)>,
     input_order: &[(String, String)],
     call_inputs: &[String],
 ) -> Result<()> {
-    let version = field(relation, "version")?;
     ensure!(
-        field(version, "major")?.as_u64() == Some(3)
-            && field(version, "minor")?.as_u64()
-                == Some(if cfg!(feature = "zkir-330") { 3 } else { 2 }),
+        field(relation, "version")? == &crate::profile::zkir_version(),
         "invalid native relation version"
     );
     let instructions = list(relation, "instructions")?;
@@ -2803,7 +2830,9 @@ fn validate_relation_inputs(
             .ok_or_else(|| anyhow!("unknown native circuit input"))?;
         let scalar = ScalarType::parse(token)?;
         ensure!(
-            scalar.bytes_length().is_none_or(|length| length <= scalars::MAX_PACKED_INPUT_LENGTH),
+            scalar
+                .bytes_length()
+                .is_none_or(|length| length <= scalars::MAX_PACKED_INPUT_LENGTH),
             "native byte input exceeds the input limit"
         );
         if call_inputs.contains(name) {
@@ -2815,12 +2844,11 @@ fn validate_relation_inputs(
         let names = if scalar == ScalarType::JubjubPoint {
             vec![format!("{name}_x"), format!("{name}_y")]
         } else if let Some(length) = scalar.bytes_length() {
-            let fields = if length > scalars::MAX_LEGACY_BYTE_INPUT_LENGTH
-                || (visibility == "public" && length > 0)
-            {
-                public_byte_relation_fields(name, length, &relation_input_names)?.1
+            let packed = visibility == "public" || length > scalars::MAX_BYTEWISE_INPUT_LENGTH;
+            let fields = if packed {
+                packed_relation_fields(name, length)
             } else {
-                byte_relation_fields(name, length, PublicBytesAbi::LegacyBytes)
+                bytewise_relation_fields(name, length)
             };
             let names = fields.iter().map(|(field, _)| field.clone()).collect();
             byte_constraints.extend(fields);
@@ -2950,7 +2978,6 @@ fn validate_relation_inputs(
             | ScalarType::OpaqueBytes
             | ScalarType::OpaqueString => None,
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => None,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => None,
         };
         if let Some(bits) = required_bits {
@@ -3762,7 +3789,6 @@ fn typed_scalar_field_count(ty: &ScalarType) -> Option<usize> {
     match ty {
         ScalarType::JubjubScalar => Some(1),
         ScalarType::JubjubPoint => Some(2),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Some(ty.native_type().encoded_len()),
         _ => None,
     }
@@ -3862,47 +3888,10 @@ fn public_source_read_prologue_len(impact_plan: &Json) -> Result<usize> {
         if text(input, "visibility")? != "public" {
             continue;
         }
-        let input_name = text(input, "name")?;
-        let input_type = text(input, "type")?;
-        let scalar = ScalarType::parse(input_type)?;
-        let width = match scalar {
-            ScalarType::Bytes32 => {
-                let first = reads
-                    .get(count)
-                    .ok_or_else(|| anyhow!("Impact plan is missing its public input prologue"))?;
-                let packed = matches_public_input_prologue(
-                    std::slice::from_ref(first),
-                    &[(input_name.to_owned(), input_type.to_owned())],
-                );
-                let legacy = matches_public_input_prologue(
-                    std::slice::from_ref(first),
-                    &[(
-                        format!("_noctium_bytes_{input_name}_0"),
-                        "UIntRange<256>".to_owned(),
-                    )],
-                );
-                ensure!(
-                    packed ^ legacy,
-                    "Impact plan public input prologue mismatch"
-                );
-                if packed { 1 } else { 32 }
-            }
-            ScalarType::Bytes(length) => {
-                let packed = reads.get(count).is_some_and(|read| {
-                    matches_public_input_prologue(
-                        std::slice::from_ref(read),
-                        &[(input_name.to_owned(), input_type.to_owned())],
-                    )
-                });
-                ensure!(
-                    packed || length <= scalars::MAX_LEGACY_BYTE_INPUT_LENGTH,
-                    "wide public byte input requires a packed Impact input"
-                );
-                if packed { 1 } else { length }
-            }
+        let width = match ScalarType::parse(text(input, "type")?)? {
+            ScalarType::Bytes(0) => 0,
             ScalarType::JubjubScalar => 1,
             ScalarType::JubjubPoint => 2,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
             _ => 1,
         };
@@ -3994,7 +3983,6 @@ fn validate_native_ledger_boundaries(binding: &Json, impact_plan: &Json) -> Resu
                                     })
                             })
                     }
-                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     (ScalarType::Foreign(_), Some("popeqFields")) => {
                         field(operation, "schema")?.as_str() == Some(signature_result)
                             && typed_scalar_field_count(&result_scalar).is_some_and(|count| {
@@ -4010,7 +3998,6 @@ fn validate_native_ledger_boundaries(binding: &Json, impact_plan: &Json) -> Resu
                             })
                     }
                     (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeq")) => false,
-                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     (ScalarType::Foreign(_), Some("popeq")) => false,
                     (_, Some("popeq")) => operation
                         .get("expression")
@@ -4468,13 +4455,10 @@ fn matches_public_input_prologue(reads: &[Json], expected: &[(String, String)]) 
         })
 }
 
-fn expected_ledger_inputs(
-    impact_plan: &Json,
-) -> Result<(Vec<Json>, BTreeMap<String, PublicBytesAbi>)> {
+fn expected_ledger_inputs(impact_plan: &Json) -> Result<Vec<Json>> {
     let source_inputs = list(field(impact_plan, "circuit")?, "inputs")?;
     let reads = list(impact_plan, "reads")?;
     let mut public_source_inputs = Vec::new();
-    let mut public_byte_abis = BTreeMap::new();
     for input in source_inputs {
         shape(input, &["name", "type", "visibility"], false)?;
         match text(input, "visibility")? {
@@ -4483,35 +4467,6 @@ fn expected_ledger_inputs(
                 let input_type = text(input, "type")?;
                 match ScalarType::parse(input_type)? {
                     ScalarType::Bytes(0) => {}
-                    byte_type @ (ScalarType::Bytes32 | ScalarType::Bytes(_)) => {
-                        let length = byte_type.bytes_length().expect("matched a byte type");
-                        let first_read =
-                            reads.get(public_source_inputs.len()).ok_or_else(|| {
-                                anyhow!("Impact plan is missing its public input prologue")
-                            })?;
-                        let packed = matches_public_input_prologue(
-                            std::slice::from_ref(first_read),
-                            &[(input_name.to_owned(), input_type.to_owned())],
-                        );
-                        ensure!(
-                            packed || length <= scalars::MAX_LEGACY_BYTE_INPUT_LENGTH,
-                            "wide public byte input requires a packed Impact input"
-                        );
-                        let abi = if packed {
-                            public_source_inputs
-                                .push((input_name.to_owned(), input_type.to_owned()));
-                            PublicBytesAbi::PackedFields
-                        } else {
-                            for index in 0..length {
-                                public_source_inputs.push((
-                                    format!("_noctium_bytes_{input_name}_{index}"),
-                                    "UIntRange<256>".to_owned(),
-                                ));
-                            }
-                            PublicBytesAbi::LegacyBytes
-                        };
-                        public_byte_abis.insert(input_name.to_owned(), abi);
-                    }
                     ScalarType::JubjubScalar => {
                         public_source_inputs.push((
                             format!("_noctium_jubjub_scalar_{input_name}"),
@@ -4526,7 +4481,6 @@ fn expected_ledger_inputs(
                             ));
                         }
                     }
-                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     ScalarType::Foreign(foreign_type) => {
                         for index in 0..foreign_type.native_type().encoded_len() {
                             public_source_inputs.push((
@@ -4645,7 +4599,7 @@ fn expected_ledger_inputs(
             append_impact_ledger_input(read, true, source_inputs.len(), &mut names, &mut expected)?;
         }
     }
-    Ok((expected, public_byte_abis))
+    Ok(expected)
 }
 
 pub(crate) fn validate_witness_artifacts(
@@ -4704,16 +4658,12 @@ pub(crate) fn validate_witness_artifacts(
             .ok_or_else(|| anyhow!("invalid native ledger input list"))?,
         None => &[],
     };
-    let (expected_ledger_descriptors, public_byte_abis) = expected_ledger_inputs(impact_plan)?;
+    let expected_ledger_descriptors = expected_ledger_inputs(impact_plan)?;
     ensure!(
         actual_ledger_inputs == expected_ledger_descriptors.as_slice(),
         "selected Impact plan ledger input mismatch"
     );
     validate_native_ledger_boundaries(binding, impact_plan)?;
-    ensure!(
-        public_byte_relation_abis(binding, relation)? == public_byte_abis,
-        "selected Impact plan and native relation public byte input shapes differ"
-    );
     ensure!(
         field(binding, "nativeRelation")? == relation,
         "typed witness relation mismatch"
@@ -4879,7 +4829,6 @@ impl Abstractor<'_> {
             | ExprKind::Curve(_, _)
             | ExprKind::Bytes(_, _)
             | ExprKind::FabOperation { .. } => None,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ExprKind::ForeignEncodedField(value, _) => {
                 let _ = self.expression(value, env)?;
                 None
@@ -5381,7 +5330,6 @@ enum Task {
     Eq(Type),
     Hash(String),
     Curve(String, usize),
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ForeignEncodedField(usize),
     Bytes(String, usize),
     FabOperation(
@@ -5419,14 +5367,6 @@ enum Task {
     CompositeValue(String, Vec<Arc<Expr>>, usize, Vec<Tracked>, Env),
     Project(witness::Projection, String),
     Index(String),
-}
-pub(crate) fn wipe_json(value: &mut Json) {
-    match value {
-        Json::String(s) => s.zeroize(),
-        Json::Array(v) => v.iter_mut().for_each(wipe_json),
-        Json::Object(v) => v.values_mut().for_each(wipe_json),
-        _ => {}
-    }
 }
 
 #[derive(Clone, Deserialize)]
@@ -6919,7 +6859,6 @@ impl Session {
                         self.tasks.push(Task::Eval(argument.clone(), env.clone()));
                     }
                 }
-                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ExprKind::ForeignEncodedField(value, index) => {
                     self.tasks.push(Task::ForeignEncodedField(*index));
                     self.tasks.push(Task::Eval(value.clone(), env));
@@ -7140,7 +7079,6 @@ impl Session {
                     taint,
                 ));
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Task::ForeignEncodedField(index) => {
                 let value = self.pop()?;
                 let taint = value.is_tainted();
@@ -7923,7 +7861,7 @@ mod aggregate_budget_tests {
 
 #[cfg(test)]
 mod completed_invocation_tests {
-    #[cfg(feature = "zkir-321")]
+    use crate::refusal::refused;
     mod guarded_journal;
 
     #[test]
@@ -7939,7 +7877,7 @@ mod completed_invocation_tests {
                 ]
             }]
         });
-        let (inputs, _) = super::expected_ledger_inputs(&plan).unwrap();
+        let inputs = super::expected_ledger_inputs(&plan).unwrap();
         let names: Vec<_> = inputs
             .iter()
             .map(|input| input["name"].as_str().unwrap())
@@ -7956,7 +7894,6 @@ mod completed_invocation_tests {
         );
     }
 
-    #[cfg(feature = "zkir-321")]
     #[test]
     fn typed_public_prologue_uses_packed_bytes_and_curve_projection_reads() {
         let mut plan: serde_json::Value = serde_json::from_str(include_str!(
@@ -7967,50 +7904,16 @@ mod completed_invocation_tests {
         )).unwrap();
         let binding: serde_json::Value =
             serde_json::from_str(control["binding"].as_str().unwrap()).unwrap();
-        let (expected, bytes32_abi) = super::expected_ledger_inputs(&plan).unwrap();
-        assert_eq!(
-            bytes32_abi,
-            [("accountId".into(), super::PublicBytesAbi::PackedFields)].into()
-        );
+        let expected = super::expected_ledger_inputs(&plan).unwrap();
         assert_eq!(
             expected,
             binding["ledgerInputs"].as_array().unwrap().clone()
-        );
-        assert_eq!(
-            super::public_byte_relation_abis(&binding, &binding["nativeRelation"]).unwrap(),
-            bytes32_abi
         );
         plan["reads"][0]["name"] = serde_json::json!("changed_packed_input");
-        assert!(super::expected_ledger_inputs(&plan).is_err());
-    }
-
-    // Artifacts from 67d2e54c, before public bytes were packed into native chunks.
-    #[cfg(feature = "zkir-321")]
-    #[test]
-    fn legacy_public_prologue_uses_all_byte_and_curve_projection_reads() {
-        let mut plan: serde_json::Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/confidential-token-legacy-bytes/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.impact.json"
-        )).unwrap();
-        let control: serde_json::Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/confidential-token-legacy-bytes/321/OpenZeppelinPort.ConfidentialToken.registerWithKey.witness.control.json"
-        )).unwrap();
-        let binding: serde_json::Value =
-            serde_json::from_str(control["binding"].as_str().unwrap()).unwrap();
-        let (expected, bytes32_abi) = super::expected_ledger_inputs(&plan).unwrap();
-        assert_eq!(
-            bytes32_abi,
-            [("accountId".into(), super::PublicBytesAbi::LegacyBytes)].into()
+        refused(
+            super::expected_ledger_inputs(&plan),
+            "Impact plan public input prologue mismatch",
         );
-        assert_eq!(
-            expected,
-            binding["ledgerInputs"].as_array().unwrap().clone()
-        );
-        assert_eq!(
-            super::public_byte_relation_abis(&binding, &binding["nativeRelation"]).unwrap(),
-            bytes32_abi
-        );
-        plan["reads"][31]["name"] = serde_json::json!("changed_high_byte_projection");
-        assert!(super::expected_ledger_inputs(&plan).is_err());
     }
 
     #[test]
@@ -8029,22 +7932,25 @@ mod completed_invocation_tests {
                 {"name":"empty","type":"Bytes<0>","visibility":"public"},
                 {"name":"probe","type":source_type,"visibility":"public"}
             ]);
-            let plan = json!({
+            let mut plan = json!({
                 "circuit":{"inputs":circuit_inputs},
                 "reads":[{"name":"probe","type":source_type}]
             });
-            let (ledger_inputs, abi) = super::expected_ledger_inputs(&plan).unwrap();
-            assert!(ledger_inputs.is_empty());
-            assert_eq!(
-                abi,
-                [("probe".into(), super::PublicBytesAbi::PackedFields)].into()
+            assert!(super::expected_ledger_inputs(&plan).unwrap().is_empty());
+            plan["reads"] = (0..length)
+                .map(|index| {
+                    json!({"name":format!("_noctium_bytes_probe_{index}"),"type":"UIntRange<256>"})
+                })
+                .collect();
+            refused(
+                super::expected_ledger_inputs(&plan),
+                "Impact plan public input prologue mismatch",
             );
 
             let high = format!("%input_{high}");
             let low = format!("%input_{low}");
-            let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
             let mut relation = json!({
-                "version":{"major":3,"minor":minor},
+                "version":crate::profile::zkir_version(),
                 "instructions":[
                     {"op":"public_input","output":high,"type":"Scalar<BLS12-381>"},
                     {"op":"constrain_bits","val":high,"bits":high_bits},
@@ -8052,7 +7958,6 @@ mod completed_invocation_tests {
                     {"op":"constrain_bits","val":low,"bits":248}
                 ]
             });
-            let binding = json!({"circuitInputs":circuit_inputs});
             let inputs = std::collections::BTreeMap::from([
                 (
                     "empty".to_owned(),
@@ -8065,18 +7970,30 @@ mod completed_invocation_tests {
                 ("probe".to_owned(), "public".to_owned()),
             ];
             super::validate_relation_inputs(&relation, &inputs, &order, &[]).unwrap();
-            assert_eq!(
-                super::public_byte_relation_abis(&binding, &relation).unwrap(),
-                abi
-            );
 
             relation["instructions"][1]["bits"] = json!(high_bits + 1);
-            assert!(super::validate_relation_inputs(&relation, &inputs, &order, &[]).is_err());
+            refused(
+                super::validate_relation_inputs(&relation, &inputs, &order, &[]),
+                "native byte input lacks its exact chunk range constraint",
+            );
+
+            relation["instructions"] = (0..length)
+                .flat_map(|index| {
+                    let byte = format!("%input_probe_byte_{index}");
+                    [
+                        json!({"op":"public_input","output":byte,"type":"Scalar<BLS12-381>"}),
+                        json!({"op":"constrain_bits","val":byte,"bits":8}),
+                    ]
+                })
+                .collect();
+            refused(
+                super::validate_relation_inputs(&relation, &inputs, &order, &[]),
+                "unknown native relation input",
+            );
         }
     }
 
     // Recorded byte-storage inputs target the 3.2.1 profile.
-    #[cfg(feature = "zkir-321")]
     #[test]
     fn byte_storage_reads_bind_ordered_bounded_chunks_and_empty_defaults() {
         let impact: Json = serde_json::from_str(include_str!(
@@ -8084,11 +8001,7 @@ mod completed_invocation_tests {
         ))
         .unwrap();
         let reads = impact["reads"].as_array().unwrap();
-        let (expected, bytes32_abi) = super::expected_ledger_inputs(&impact).unwrap();
-        assert_eq!(
-            bytes32_abi,
-            [("domain".into(), super::PublicBytesAbi::PackedFields)].into()
-        );
+        let expected = super::expected_ledger_inputs(&impact).unwrap();
         let byte_reads: Vec<_> = reads
             .iter()
             .filter(|read| read.get("projections").is_some())
@@ -8154,7 +8067,7 @@ mod completed_invocation_tests {
             }
         }
         let relation = json!({
-            "version":{"major":3,"minor":2},
+            "version":crate::profile::zkir_version(),
             "instructions":instructions
         });
         super::validate_relation_inputs(&relation, &relation_inputs, &input_order, &[]).unwrap();
@@ -8178,9 +8091,9 @@ mod completed_invocation_tests {
                 break;
             }
         }
-        assert!(
-            super::validate_relation_inputs(&bad_relation, &relation_inputs, &input_order, &[])
-                .is_err()
+        refused(
+            super::validate_relation_inputs(&bad_relation, &relation_inputs, &input_order, &[]),
+            "native relation does not constrain the declared witness input width",
         );
 
         let read_index = reads
@@ -8197,7 +8110,10 @@ mod completed_invocation_tests {
             .as_array_mut()
             .unwrap()
             .swap(0, 1);
-        assert!(super::expected_ledger_inputs(&wrong_order).is_err());
+        refused(
+            super::expected_ledger_inputs(&wrong_order),
+            "Impact read projection order or type mismatch",
+        );
 
         let mut wrong_range = impact.clone();
         let first_type = wrong_range["reads"][read_index]["projections"][0]["type"]
@@ -8210,11 +8126,17 @@ mod completed_invocation_tests {
             } else {
                 "UIntRange<65536>"
             });
-        assert!(super::expected_ledger_inputs(&wrong_range).is_err());
+        refused(
+            super::expected_ledger_inputs(&wrong_range),
+            "Impact read projection order or type mismatch",
+        );
 
         let mut wrong_length = impact;
         wrong_length["reads"][read_index]["type"] = json!("Bytes<0>");
-        assert!(super::expected_ledger_inputs(&wrong_length).is_err());
+        refused(
+            super::expected_ledger_inputs(&wrong_length),
+            "Impact read projection count mismatch",
+        );
     }
 
     use super::{AuthenticatedNativeTarget, InvocationTarget, ScalarType, Session, TypedResponse};
@@ -8224,19 +8146,9 @@ mod completed_invocation_tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::sync::atomic::Ordering;
 
-    #[cfg(feature = "zkir-320")]
-    const SOURCE_PLAN: &str = include_str!(
-        "../tests/fixtures/witness/320/TypedWitness.ScalarWitness.claim.witness.control.json"
-    );
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     const SOURCE_PLAN: &str = include_str!(
         "../tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
     );
-    #[cfg(feature = "zkir-320")]
-    const PAIR_PLAN: &str = include_str!(
-        "../tests/fixtures/witness/320/TypedWitness.PairWitness.claim.witness.control.json"
-    );
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     const PAIR_PLAN: &str = include_str!(
         "../tests/fixtures/witness/321/TypedWitness.PairWitness.claim.witness.control.json"
     );
@@ -8394,33 +8306,6 @@ mod completed_invocation_tests {
         session.advance().unwrap()
     }
 
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn poseidon_permutation_lanes_execute_and_reject_bad_shapes() {
-        let native = |value: u64| json!({"tag":"constant","value":value.to_string()});
-        let inputs = vec![native(0), native(1), native(2)];
-        let expected = [
-            "0adce03a461e0b599b8fcb8e6b304f984a344dc79e9c625de7f57bd5b3e49ed6",
-            "630e9f46c1f70f1091e45f0318856e13f60f70adbf5ffa489f547f1f47a748e5",
-            "523b675602a83a5172c413259e4f2d6efd5d5f6b519baa7eac71340c47029939",
-        ];
-        for (lane, value) in expected.into_iter().enumerate() {
-            let result = run_host_plan(host_plan("Native", json!({"tag":"poseidonPermutationV1Lane","lane":lane,"inputs":inputs})));
-            let mut bytes = hex::decode(value).unwrap();
-            bytes.reverse();
-            let field = transient_crypto::curve::Fr::from_le_bytes(&bytes).unwrap();
-            assert_eq!(result["status"], "completed");
-            assert_eq!(result["result"], json!(crate::field_decimal(field)));
-        }
-        for invalid in [
-            json!({"tag":"poseidonPermutationV1Lane","lane":3,"inputs":inputs}),
-            json!({"tag":"poseidonPermutationV1Lane","lane":0,"inputs":[native(0),native(1)]}),
-            json!({"tag":"poseidonPermutationV1Lane","lane":0,"inputs":[native(0),native(1),json!({"tag":"bool","value":true})]}),
-        ] {
-            assert!(Plan::parse(&host_plan("Native", invalid), None).is_err());
-        }
-    }
-
     #[test]
     fn generic_fixed_bytes_execute_operations_and_reject_bad_bounds() {
         let source = json!({"tag":"bytesLiteral","length":4,"values":[1,2,3,4]});
@@ -8447,7 +8332,7 @@ mod completed_invocation_tests {
         let mut out_of_bounds = nonempty_plan;
         out_of_bounds["functions"][0]["body"][0]["value"]["arguments"][0]["operation"] =
             json!("sliceBytes:4:1:5");
-        assert!(Plan::parse(&out_of_bounds, None).is_err());
+        refused(Plan::parse(&out_of_bounds, None), "sliceBytes bounds");
 
         let empty = json!({
             "tag":"bytes",
@@ -8460,15 +8345,27 @@ mod completed_invocation_tests {
 
         let (parameters, _, projection) = super::bytes_operation("__byteAt:1025:1024", 1).unwrap();
         assert_eq!(parameters, vec![ScalarType::Bytes(1025)]);
-        assert!(matches!(projection, crate::Expr::ByteAt { index: 1024, .. }));
+        assert!(matches!(
+            projection,
+            crate::Expr::ByteAt { index: 1024, .. }
+        ));
         assert!(super::bytes_operation("__byteAt:1055:1024", 1).is_ok());
-        assert!(super::bytes_operation("__byteAt:4097:4097", 1).is_err());
+        refused(
+            super::bytes_operation("__byteAt:4097:4097", 1),
+            "control byte index",
+        );
         assert!(super::bytes_operation("__byteAt:16777216:16777215", 1).is_ok());
-        assert!(super::bytes_operation("__byteAt:16777217:0", 1).is_err());
+        refused(
+            super::bytes_operation("__byteAt:16777217:0", 1),
+            "control byte index",
+        );
         assert!(super::bytes_operation("sliceBytes:4097:4097:4097", 1).is_ok());
         assert!(super::bytes_operation("reverseBytes:4097", 1).is_ok());
         assert!(super::bytes_operation("concatBytes:1055:3042", 2).is_ok());
-        assert!(super::bytes_operation("sha256:1025", 1).is_err());
+        refused(
+            super::bytes_operation("sha256:1025", 1),
+            "control byte length exceeds the source limit",
+        );
     }
 
     #[test]
@@ -8504,7 +8401,7 @@ mod completed_invocation_tests {
 
         let helper_route = json!({
             "tag":"bytes",
-            "operation":"fromBytes:JubjubScalar:64",
+            "operation":"reduceBytes:JubjubScalar:64",
             "arguments":[literal(raw_bytes)]
         });
         let helper = run_host_plan(host_plan("JubjubScalar", helper_route));
@@ -8542,7 +8439,80 @@ mod completed_invocation_tests {
         ] {
             assert!(Plan::parse(&host_plan("Native", malformed), None).is_err());
         }
-        assert!(super::bytes_operation("fromBytes:Native:1025", 1).is_err());
+        assert!(super::bytes_operation("reduceBytes:Native:1025", 1).is_err());
+    }
+
+    #[test]
+    fn from_bytes_refuses_every_encoding_but_the_canonical_one() {
+        use num_bigint::BigUint;
+        let decimal = |value: &str| value.parse::<BigUint>().unwrap();
+        let hexadecimal = |value: &str| BigUint::parse_bytes(value.as_bytes(), 16).unwrap();
+        let two = BigUint::from(2u8);
+        let mut orders = vec![
+            ("Native", decimal(crate::MODULUS)),
+            (
+                "JubjubScalar",
+                decimal(
+                    "6554484396890773809930967563523245729705921265872317281365359162392183254199",
+                ),
+            ),
+        ];
+        orders.extend([
+            ("Curve25519Base", two.pow(255) - 19u8),
+            (
+                "Curve25519Scalar",
+                two.pow(252) + decimal("27742317777372353535851937790883648493"),
+            ),
+            (
+                "Secp256k1Scalar",
+                hexadecimal("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),
+            ),
+            (
+                "Secp256r1Base",
+                hexadecimal("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"),
+            ),
+        ]);
+        let run = |ty: &str, operation: String, length: usize, value: &BigUint| {
+            let mut bytes = value.to_bytes_le();
+            bytes.resize(length, 0);
+            run_host_plan(host_plan(
+                ty,
+                json!({"tag":"bytes", "operation":operation, "arguments":[
+                    {"tag":"bytesLiteral", "length":length, "values":bytes}]}),
+            ))
+        };
+        for (ty, order) in orders {
+            for operation in [format!("fromBytes:{ty}:32"), format!("fromBytes:{ty}:33")] {
+                let length = if operation.ends_with("33") { 33 } else { 32 };
+                let accepted = run(ty, operation.clone(), length, &(&order - 1u8));
+                assert_eq!(accepted["status"], "completed", "{operation}");
+                for refused in [order.clone(), &order + 7u8, two.pow(256) - 1u8] {
+                    let result = run(ty, operation.clone(), length, &refused);
+                    assert_eq!(result["status"], "failed", "{operation} {refused}");
+                }
+            }
+            let tail = run(ty, format!("fromBytes:{ty}:33"), 33, &two.pow(256));
+            assert_eq!(tail["status"], "failed", "{ty}");
+            let reduced = run(ty, format!("reduceBytes:{ty}:32"), 32, &(&order + 7u8));
+            let seven = run(ty, format!("fromBytes:{ty}:1"), 1, &BigUint::from(7u8));
+            assert_eq!(reduced["status"], "completed", "{ty}");
+            assert_eq!(reduced["result"], seven["result"], "{ty}");
+        }
+        let limit = |value: u32| {
+            let ty = "UIntRange<1000>";
+            run(ty, format!("fromBytes:{ty}:2"), 2, &value.into())["status"].clone()
+        };
+        assert_eq!(limit(999), "completed");
+        assert_eq!(limit(1000), "failed");
+        for refused in [
+            "fromBytes:Native:0",
+            "fromBytes:Bool:1",
+            "fromBytes:JubjubPoint:31",
+            "reduceBytes:JubjubPoint:32",
+            "reduceBytes:UIntRange<1000>:2",
+        ] {
+            assert!(super::bytes_operation(refused, 1).is_err(), "{refused}");
+        }
     }
 
     #[test]
@@ -8701,8 +8671,12 @@ mod completed_invocation_tests {
         assert!(challenge(1).is_err());
         assert!(challenge(2).is_ok());
         let bound = crate::MAX_SCHNORR_MESSAGE_FIELDS;
-        assert!(challenge(bound + 3).is_err());
-        let (_, _, crate::Expr::TransientHash { mut values }) = challenge(bound + 2).unwrap() else {
+        refused(
+            challenge(bound + 3),
+            "invalid Jubjub Schnorr challenge arity",
+        );
+        let (_, _, crate::Expr::TransientHash { mut values }) = challenge(bound + 2).unwrap()
+        else {
             panic!("expected a single transient hash");
         };
         assert_eq!(values.len(), bound + 4);
@@ -8798,17 +8772,17 @@ mod completed_invocation_tests {
                 "arguments":[native(1)]
             }),
         ] {
-            assert!(
+            refused(
                 Plan::parse(
                     &host_plan(
                         "Native",
-                        json!({"tag":"transientHash","values":[value.clone()]})
+                        json!({"tag":"transientHash","values":[value.clone()]}),
                     ),
-                    None
-                )
-                .is_err()
+                    None,
+                ),
+                "control transientHashNativeVector argument type",
             );
-            assert!(
+            refused(
                 Plan::parse(
                     &host_plan(
                         "Native",
@@ -8816,38 +8790,40 @@ mod completed_invocation_tests {
                             "tag":"curve",
                             "operation":"transientHashNativeVector:1",
                             "arguments":[value]
-                        })
+                        }),
                     ),
-                    None
-                )
-                .is_err()
+                    None,
+                ),
+                "control curve argument type",
             );
         }
 
         let oversized_values = (0..=crate::MAX_TRANSIENT_HASH_FIELDS)
             .map(native)
             .collect::<Vec<_>>();
-        assert!(
+        refused(
             Plan::parse(
                 &host_plan(
                     "Native",
-                    json!({"tag":"transientHash","values":oversized_values})
+                    json!({"tag":"transientHash","values":oversized_values}),
                 ),
-                None
-            )
-            .is_err()
+                None,
+            ),
+            "control transientHashNativeVector field limit",
         );
-        assert!(
+        refused(
             super::curve_operation(&format!(
                 "transientHashNativeVector:{}",
                 crate::MAX_TRANSIENT_HASH_FIELDS + 1
-            ))
-            .is_err()
+            )),
+            "control transientHashNativeVector field limit",
         );
-        assert!(super::curve_operation("transientHashNativeVector:01").is_err());
+        refused(
+            super::curve_operation("transientHashNativeVector:01"),
+            "noncanonical control transientHashNativeVector arity",
+        );
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn typed_foreign_values_preserve_type_through_inputs_equality_and_select() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -8931,7 +8907,6 @@ mod completed_invocation_tests {
         }
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn foreign_curve_and_byte_operations_execute_through_control_session() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -9097,7 +9072,6 @@ mod completed_invocation_tests {
         );
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn curve25519_field_point_and_byte_operations_execute_through_control_session() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -9179,7 +9153,7 @@ mod completed_invocation_tests {
 
         let identity_roundtrip = json!({
             "tag":"bytes",
-            "operation":format!("foreignFromBytes:{}:32", point_type.source_name()),
+            "operation":format!("fromBytes:{}:32", point_type.source_name()),
             "arguments":[{
                 "tag":"bytes",
                 "operation":format!("foreignToBytes:{}", point_type.source_name()),
@@ -9219,7 +9193,7 @@ mod completed_invocation_tests {
         };
         let invalid_subgroup = json!({
             "tag":"bytes",
-            "operation":format!("foreignFromBytes:{}:32", point_type.source_name()),
+            "operation":format!("fromBytes:{}:32", point_type.source_name()),
             "arguments":[{"tag":"bytesLiteral","length":32,"values":invalid_subgroup_bytes}]
         });
         assert_eq!(
@@ -9242,7 +9216,7 @@ mod completed_invocation_tests {
             point_type.source_name(),
             json!({
                 "tag":"bytes",
-                "operation":format!("foreignFromBytes:{}:31", point_type.source_name()),
+                "operation":format!("fromBytes:{}:31", point_type.source_name()),
                 "arguments":[{"tag":"bytesLiteral","length":31,"values":vec![0;31]}]
             }),
         );
@@ -9342,7 +9316,6 @@ mod completed_invocation_tests {
     }
 
     // SOURCE_PLAN carries a recorded 3.2 relation.
-    #[cfg(not(feature = "zkir-330"))]
     fn authenticated_scalar_session(
         context_id: u64,
         address: &str,
@@ -9378,7 +9351,6 @@ mod completed_invocation_tests {
         (session, binding_bytes, relation)
     }
 
-    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn scalar_provider_failure_discards_staged_writes_and_refuses_handoff() {
         let attempt = "d".repeat(64);
@@ -9436,8 +9408,11 @@ mod completed_invocation_tests {
         );
         assert!(session.invocation_write_reservations.is_empty());
         assert!(session.host.is_none(), "host runtime survived failure");
-        assert!(session.private_request().is_err());
-        assert!(session.private_completion(&relation).is_err());
+        refused(session.private_request(), "invalid control lifecycle state");
+        refused(
+            session.private_completion(&relation),
+            "native witness inputs require a completed bound execution",
+        );
         assert!(
             session
                 .resume_typed(scalar_response(request, &attempt, Some(json!("14"))))
@@ -9494,7 +9469,6 @@ mod completed_invocation_tests {
         );
     }
 
-    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn completed_handoff_rejects_changed_map_and_target_without_consuming_runtime() {
         let attempt = "b".repeat(64);
@@ -9566,57 +9540,53 @@ mod completed_invocation_tests {
 
         let mut changed = expected.try_clone_accounted().unwrap();
         *changed.values_mut().next().unwrap() = json!("13");
-        assert!(
-            session
-                .take_completed_invocation(
-                    context_id,
-                    &source_plan,
-                    &binding_bytes,
-                    &relation,
-                    &changed,
-                    &address,
-                    "claim",
-                )
-                .is_err()
+        refused(
+            session.take_completed_invocation(
+                context_id,
+                &source_plan,
+                &binding_bytes,
+                &relation,
+                &changed,
+                &address,
+                "claim",
+            ),
+            "native witness input map changed after proof preparation",
         );
-        assert!(
-            session
-                .take_completed_invocation(
-                    context_id + 1,
-                    &source_plan,
-                    &binding_bytes,
-                    &relation,
-                    &expected,
-                    &address,
-                    "claim",
-                )
-                .is_err()
+        refused(
+            session.take_completed_invocation(
+                context_id + 1,
+                &source_plan,
+                &binding_bytes,
+                &relation,
+                &expected,
+                &address,
+                "claim",
+            ),
+            "native target context mismatch",
         );
-        assert!(
-            session
-                .take_completed_invocation(
-                    context_id,
-                    &source_plan,
-                    &binding_bytes,
-                    &relation,
-                    &expected,
-                    &"c".repeat(64),
-                    "claim",
-                )
-                .is_err()
+        refused(
+            session.take_completed_invocation(
+                context_id,
+                &source_plan,
+                &binding_bytes,
+                &relation,
+                &expected,
+                &"c".repeat(64),
+                "claim",
+            ),
+            "native witness invocation target changed",
         );
-        assert!(
-            session
-                .take_completed_invocation(
-                    context_id,
-                    &source_plan,
-                    &binding_bytes,
-                    &relation,
-                    &expected,
-                    &address,
-                    "other",
-                )
-                .is_err()
+        refused(
+            session.take_completed_invocation(
+                context_id,
+                &source_plan,
+                &binding_bytes,
+                &relation,
+                &expected,
+                &address,
+                "other",
+            ),
+            "native witness invocation target changed",
         );
         let retried = session
             .peek_completed_invocation(
@@ -9642,23 +9612,21 @@ mod completed_invocation_tests {
             )
             .unwrap();
         assert!(completed.runtime.has_target(&address, "claim"));
-        assert!(
-            session
-                .take_completed_invocation(
-                    context_id,
-                    &source_plan,
-                    &binding_bytes,
-                    &relation,
-                    &expected,
-                    &address,
-                    "claim",
-                )
-                .is_err()
+        refused(
+            session.take_completed_invocation(
+                context_id,
+                &source_plan,
+                &binding_bytes,
+                &relation,
+                &expected,
+                &address,
+                "claim",
+            ),
+            "native witness inputs require a completed bound execution",
         );
     }
 
     // PAIR_PLAN carries a recorded 3.2 relation.
-    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn aggregate_advance_results_hold_their_reservation_until_drop() {
         let plan: Json = serde_json::from_str(PAIR_PLAN).unwrap();

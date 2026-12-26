@@ -41,17 +41,23 @@ class InitializerElaboration(unittest.TestCase):
                 target = base / name
                 original = target.read_bytes()
                 target.write_bytes(original + b" ")
-                with self.subTest(name=name), self.assertRaises(ValueError):
+                with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, f"Changed observer input {target.name} "
+                ):
                     CHECK["check_inputs"](base)
                 target.write_bytes(original)
             CHECK["check_inputs"](base)
 
     def test_missing_theorem_rejected_before_export(self):
+        CHECK["check_inputs"](ROOT)
         with tempfile.TemporaryDirectory() as directory:
             report = json.loads(RETAINED.read_bytes())
             report["evidence"].pop()
             (Path(directory) / "report.json").write_text(json.dumps(report))
-            with patch("subprocess.run") as export, self.assertRaises(ValueError):
+            with (
+                patch("subprocess.run") as export,
+                self.assertRaisesRegex(ValueError, "Changed observer input report.json"),
+            ):
                 CHECK["replay"](Path(directory), "leanexport")
             export.assert_not_called()
 

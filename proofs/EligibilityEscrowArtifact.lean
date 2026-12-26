@@ -3,6 +3,7 @@ import Noctium.Verification.ArtifactBytes
 import Noctium.Verification.NativeRelationJson
 import Noctium.Verification.NativeState
 import Noctium.Verification.ImpactScheduleComparison
+import proofs.StoredOperands
 
 namespace Noctium.EligibilityEscrowArtifact
 
@@ -12,17 +13,21 @@ private def ref := Operand.reference
 private def lit (n : Nat) := Operand.immediate (scalar n)
 private def impact (fields : List Operand) := Instruction.impact (.immediate one) fields
 
-private def pushRow (storage : _root_.Bool) (value : Operand) : Instruction :=
-  impact [lit (if storage then 17 else 16), lit 1, lit 1, lit (Field.modulus - 2), value]
+private def native := Field.modulus - 2
+private def uint64 := 8
+private def key := 1
 
-private def popRow (value : Operand) : Instruction :=
-  impact [lit 12, lit 1, lit (Field.modulus - 2), value]
+private def pushRow (storage : _root_.Bool) (alignment : Nat) (value : Operand) : Instruction :=
+  impact [lit (if storage then 17 else 16), lit 1, lit 1, lit alignment, value]
 
-private def readRows (slot : Nat) (name : String) : List Instruction :=
-  [impact [lit 48], impact [lit 80, lit 1, lit (Field.modulus - 2), lit slot], popRow (ref name)]
+private def popRow (alignment : Nat) (value : Operand) : Instruction :=
+  impact [lit 12, lit 1, lit alignment, value]
 
-private def writeRows (slot : Nat) (value : Operand) : List Instruction :=
-  [pushRow Bool.false (lit slot), pushRow Bool.true value, impact [lit 145]]
+private def readRows (slot alignment : Nat) (name : String) : List Instruction :=
+  [impact [lit 48], impact [lit 80, lit 1, lit key, lit slot], popRow alignment (ref name)]
+
+private def writeRows (slot alignment : Nat) (value : Operand) : List Instruction :=
+  [pushRow Bool.false key (lit slot), pushRow Bool.true alignment value, impact [lit 145]]
 
 def program : Program :=
   ⟨[.input .public "%input_beneficiary", .input .public "%input_tag",
@@ -36,24 +41,30 @@ def program : Program :=
     .testEq (ref "%input_funded") (.immediate zero) "%v3",
     .testEq (ref "%v3") (.immediate zero) "%v4", .assert (ref "%v4"),
     .testEq (ref "%input_previousCredit") (.immediate zero) "%v5", .assert (ref "%v5"),
-    pushRow Bool.false (ref "%input_beneficiary"), popRow (ref "%input_beneficiary"),
-    pushRow Bool.false (ref "%input_tag"), popRow (ref "%input_tag")] ++
-    readRows 0 "%input_registered" ++ readRows 1 "%input_funded" ++
-    readRows 2 "%input_previousCredit" ++ writeRows 1 (.immediate zero) ++
-    writeRows 2 (ref "%input_funded") ++ writeRows 3 (ref "%input_beneficiary") ++ [.output []],
+    pushRow Bool.false native (ref "%input_beneficiary"), popRow native (ref "%input_beneficiary"),
+    pushRow Bool.false native (ref "%input_tag"), popRow native (ref "%input_tag")] ++
+    readRows 0 native "%input_registered" ++ readRows 1 uint64 "%input_funded" ++
+    readRows 2 uint64 "%input_previousCredit" ++ writeRows 1 uint64 (.immediate zero) ++
+    writeRows 2 uint64 (ref "%input_funded") ++
+    writeRows 3 native (ref "%input_beneficiary") ++ [.output []],
     0, Bool.true⟩
 
-private def readCell (slot : Nat) (value : Scalar) : List Op :=
-  [.dup, .index slot Bool.false, .popeq (field value)]
+def amount (value : Scalar) : Cell := sized 8 value
 
-private def writeCell (slot : Nat) (value : Scalar) : List Op :=
-  [.push (field (scalar slot)) Bool.false, .push (field value) Bool.true, .insert 1]
+private theorem amount_inj (a b : Scalar) : amount a = amount b ↔ a = b := by
+  simp [amount, sized, Cell.mk.injEq]
+
+private def readCell (slot : Nat) (held : Cell) : List Op :=
+  [.dup, .index slot Bool.false, .popeq held]
+
+private def writeCell (slot : Nat) (held : Cell) : List Op :=
+  [.push (slotKey slot) Bool.false, .push held Bool.true, .insert 1]
 
 def operations (beneficiary tag registered locked prior : Scalar) : List Op :=
   [.push (field beneficiary) Bool.false, .popeq (field beneficiary),
    .push (field tag) Bool.false, .popeq (field tag)] ++
-  readCell 0 registered ++ readCell 1 locked ++ readCell 2 prior ++
-  writeCell 1 zero ++ writeCell 2 locked ++ writeCell 3 beneficiary
+  readCell 0 (field registered) ++ readCell 1 (amount locked) ++ readCell 2 (amount prior) ++
+  writeCell 1 (amount zero) ++ writeCell 2 (amount locked) ++ writeCell 3 (field beneficiary)
 
 def streams (beneficiary tag credential registered locked prior : Scalar) : InputStreams :=
   ⟨[beneficiary, tag, registered, locked, prior], [credential]⟩
@@ -125,11 +136,12 @@ def decodeCircuit (bytes : ArtifactBytes.Bytes) :=
 
 
 def entering (registered locked prior payee : Scalar) : Machine :=
-  ⟨[.vector [.cell (field registered), .cell (field locked), .cell (field prior), .cell (field payee)]], []⟩
+  ⟨[.vector [.cell (field registered), .cell (amount locked), .cell (amount prior),
+    .cell (field payee)]], []⟩
 
 def paid (beneficiary tag registered locked prior : Scalar) : Machine :=
   {entering registered zero locked beneficiary with
-    reads := [beneficiary, tag, registered, locked, prior].map field}
+    reads := [field beneficiary, field tag, field registered, amount locked, amount prior]}
 
 set_option maxHeartbeats 1000000 in
 /-- Transaction acceptance requires authenticating all three stored reads.
@@ -151,25 +163,25 @@ theorem impact_execution (beneficiary tag registered locked prior seenRegistered
   by_cases registryEq : seenRegistered = registered
   · subst seenRegistered
     rw [ite_eq_left rfl]
-    change run (.dup :: .index 1 Bool.false :: .popeq (field seenLocked) :: _) _ = _
-    rw [run_dup, run_index_vector _ _ _ (.cell (field locked)) _ _ _ rfl,
+    change run (.dup :: .index 1 Bool.false :: .popeq (amount seenLocked) :: _) _ = _
+    rw [run_dup, run_index_vector _ _ _ (.cell (amount locked)) _ _ _ rfl,
         ite_eq_right (by decide : Bool.false ≠ Bool.true)]
-    change run (.popeq (field seenLocked) :: _) ⟨.cell (field locked) :: _, _⟩ = _
+    change run (.popeq (amount seenLocked) :: _) ⟨.cell (amount locked) :: _, _⟩ = _
     rw [run_popeq]
     by_cases fundingEq : seenLocked = locked
     · subst seenLocked
       rw [ite_eq_left rfl]
-      change run (.dup :: .index 2 Bool.false :: .popeq (field seenPrior) :: _) _ = _
-      rw [run_dup, run_index_vector _ _ _ (.cell (field prior)) _ _ _ rfl,
+      change run (.dup :: .index 2 Bool.false :: .popeq (amount seenPrior) :: _) _ = _
+      rw [run_dup, run_index_vector _ _ _ (.cell (amount prior)) _ _ _ rfl,
         ite_eq_right (by decide : Bool.false ≠ Bool.true)]
-      change run (.popeq (field seenPrior) :: _) ⟨.cell (field prior) :: _, _⟩ = _
+      change run (.popeq (amount seenPrior) :: _) ⟨.cell (amount prior) :: _, _⟩ = _
       rw [run_popeq]
       by_cases creditEq : seenPrior = prior
       · subst seenPrior
         rw [ite_eq_left rfl, ite_eq_left ⟨rfl, rfl, rfl⟩]
         rfl
-      · simp [Ne.symm creditEq, creditEq]
-    · simp [Ne.symm fundingEq, fundingEq]
+      · simp [amount_inj, Ne.symm creditEq, creditEq]
+    · simp [amount_inj, Ne.symm fundingEq, fundingEq]
   · simp [Ne.symm registryEq, registryEq]
 
 set_option maxHeartbeats 1000000 in
@@ -250,32 +262,33 @@ private def constant (value : Nat) : Json :=
 private def index (slot : Nat) : Json :=
   Json.mkObj [("op", .str "index"), ("pushPath", .bool Bool.false), ("slot", toJson slot)]
 
-private def popeq (expr : Json) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr), ("op", .str "popeq")]
+private def popeq (alignment : String) (expr : Json) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr), ("op", .str "popeq")]
 
-private def push (expr : Json) (storage : _root_.Bool) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr),
+private def push (alignment : String) (expr : Json) (storage : _root_.Bool) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr),
     ("op", .str "push"), ("storage", .bool storage)]
 
 private def insertOne : Json :=
   Json.mkObj [("n", toJson (1 : Nat)), ("op", .str "insert")]
 
 
-private def readJson (slot : Nat) (expression : Json) : List Json :=
-  [Json.mkObj [("op", .str "dup")], index slot, popeq expression]
+private def readJson (slot : Nat) (alignment : String) (expression : Json) : List Json :=
+  [Json.mkObj [("op", .str "dup")], index slot, popeq alignment expression]
 
-private def writeJson (slot : Nat) (expression : Json) : List Json :=
-  [push (constant slot) Bool.false, push expression Bool.true, insertOne]
+private def writeJson (slot : Nat) (alignment : String) (expression : Json) : List Json :=
+  [push "bytes:1" (constant slot) Bool.false, push alignment expression Bool.true, insertOne]
 
 def referencePlan : Json :=
   Json.mkObj [("operations", toJson (
-    [push (reference "beneficiary") Bool.false, popeq (reference "beneficiary"),
-     push (reference "tag") Bool.false, popeq (reference "tag")] ++
-    readJson 0 (reference "registered") ++
-    readJson 1 (asNative (reference "funded")) ++
-    readJson 2 (asNative (reference "previousCredit")) ++
-    writeJson 1 (asNative uintZero) ++ writeJson 2 (asNative (reference "funded")) ++
-    writeJson 3 (reference "beneficiary")))]
+    [push "field" (reference "beneficiary") Bool.false, popeq "field" (reference "beneficiary"),
+     push "field" (reference "tag") Bool.false, popeq "field" (reference "tag")] ++
+    readJson 0 "field" (reference "registered") ++
+    readJson 1 "bytes:8" (asNative (reference "funded")) ++
+    readJson 2 "bytes:8" (asNative (reference "previousCredit")) ++
+    writeJson 1 "bytes:8" (asNative uintZero) ++
+    writeJson 2 "bytes:8" (asNative (reference "funded")) ++
+    writeJson 3 "field" (reference "beneficiary")))]
 
 private def schedule : List ScheduledOperation :=
   [⟨none, .push Bool.false "field" (reference "beneficiary")⟩,
@@ -284,14 +297,14 @@ private def schedule : List ScheduledOperation :=
    ⟨none, .dup⟩, ⟨none, .index 0 Bool.false none⟩,
    ⟨none, .popeq "field" (reference "registered")⟩,
    ⟨none, .dup⟩, ⟨none, .index 1 Bool.false none⟩,
-   ⟨none, .popeq "field" (asNative (reference "funded"))⟩,
+   ⟨none, .popeq "bytes:8" (asNative (reference "funded"))⟩,
    ⟨none, .dup⟩, ⟨none, .index 2 Bool.false none⟩,
-   ⟨none, .popeq "field" (asNative (reference "previousCredit"))⟩,
-   ⟨none, .push Bool.false "field" (constant 1)⟩,
-   ⟨none, .push Bool.true "field" (asNative uintZero)⟩, ⟨none, .insert 1⟩,
-   ⟨none, .push Bool.false "field" (constant 2)⟩,
-   ⟨none, .push Bool.true "field" (asNative (reference "funded"))⟩, ⟨none, .insert 1⟩,
-   ⟨none, .push Bool.false "field" (constant 3)⟩,
+   ⟨none, .popeq "bytes:8" (asNative (reference "previousCredit"))⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 1)⟩,
+   ⟨none, .push Bool.true "bytes:8" (asNative uintZero)⟩, ⟨none, .insert 1⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 2)⟩,
+   ⟨none, .push Bool.true "bytes:8" (asNative (reference "funded"))⟩, ⟨none, .insert 1⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 3)⟩,
    ⟨none, .push Bool.true "field" (reference "beneficiary")⟩, ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
@@ -316,46 +329,17 @@ private theorem nativeRead (name : String) (env : EvalEnv) (value : Scalar)
 private theorem amountRead (name : String) (env : EvalEnv) (value : Scalar)
     (lookup : env.lookup name = some (.uint (2 ^ 64 - 1) value.val))
     (width : value.val < 2 ^ 64) :
-    evaluateAligned 2 context env "field" (asNative (reference name)) = some (field value) := by
-  have decodedCast : ImpactExpressionNode.decode (asNative (reference name)) =
-      .ok (.cast "Native" (reference name)) := by with_unfolding_all rfl
-  have decodedName : ImpactExpressionNode.decode (reference name) =
-      .ok (.reference name) := by with_unfolding_all rfl
-  have limit : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by decide
-  have bounded : value.val ≤ 2 ^ 64 - 1 := by omega
-  have canonical : ImpactScalarPrimitives.canonical context.modulus
-      (.uint (2 ^ 64 - 1) value.val) = Bool.true := by
-    simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨limit, bounded⟩, value.isLt⟩
-  have found : ImpactExpressionEvaluation.evaluate 1 context env (reference name) =
-      some (.uint (2 ^ 64 - 1) value.val) := by
-    rw [evaluate_decoded 0 context env decodedName]
-    simp [evaluateNode, evaluateReference, lookup, canonical]
-  have cast : ImpactExpressionEvaluation.evaluate 2 context env (asNative (reference name)) =
-      some (.native value.val) := by
-    rw [evaluate_decoded 1 context env decodedCast]
-    simp only [evaluateNode, found]
-    change ImpactScalarPrimitives.cast context.modulus .native (.uint (2 ^ 64 - 1) value.val) = _
-    simp [ImpactScalarPrimitives.cast, canonical, ImpactScalarPrimitives.scalarNumber?,
-      ImpactScalarPrimitives.nativeLiteral, show value.val < context.modulus from value.isLt]
-    rfl
-  unfold evaluateAligned
-  rw [cast]
-  change some (field (scalar value.val)) = _
-  rw [show scalar value.val = value from Fin.ext (scalar_no_wrap _ value.isLt)]
+    evaluateAligned 2 context env "bytes:8" (asNative (reference name)) = some (amount value) := by
+  exact StoredOperands.sized_operand (value := value) 8
+    (StoredOperands.uint_cast rfl (by with_unfolding_all rfl) (by with_unfolding_all rfl) lookup
+      (by decide) (Nat.le_of_lt_succ width)) ⟨by decide, by decide, width⟩
 
-private theorem slotOperand (env : EvalEnv) (slot : Nat) (bound : slot < context.modulus) :
-    evaluateAligned 2 context env "field" (constant slot) = some (field (scalar slot)) := by
-  have decodedLiteral : ImpactExpressionNode.decode (constant slot) =
-      .ok (.native (toString slot)) := by with_unfolding_all rfl
-  unfold evaluateAligned
-  rw [evaluate_decoded 1 context env decodedLiteral]
-  simp only [evaluateNode, ImpactDecimal.parseCanonical_toString, Bind.bind, Option.bind_some,
-    ImpactScalarPrimitives.nativeLiteral, ite_eq_left bound]
-  rfl
+private theorem slotOperand (env : EvalEnv) (slot : Nat) (bound : slot < 256) :
+    evaluateAligned 2 context env "bytes:1" (constant slot) = some (slotKey slot) :=
+  StoredOperands.slot_operand slot bound rfl (by with_unfolding_all rfl)
 
 private theorem cleared (env : EvalEnv) :
-    evaluateAligned 2 context env "field" (asNative uintZero) = some (field zero) := by
+    evaluateAligned 2 context env "bytes:8" (asNative uintZero) = some (amount zero) := by
   have decodedCast : ImpactExpressionNode.decode (asNative uintZero) =
       .ok (.cast "Native" uintZero) := by with_unfolding_all rfl
   have decodedZero : ImpactExpressionNode.decode uintZero =
@@ -394,10 +378,11 @@ def decodePlan (bytes : ArtifactBytes.Bytes) := ArtifactBytes.parse bytes
 private def sameHeader (raw : Json) : _root_.Bool :=
   let amount := toJson "UIntRange<18446744073709551616>"
   let header := json% {
-    "schemaVersion":1, "target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+    "schemaVersion":1, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EligibilityEscrow","entrypoint":"release",
     "nativeCircuitFile":"EligibilityEscrow.release.zkir",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "circuit":{"name":"proveEligibility","inputs":[
       {"name":"beneficiary","type":"Native","visibility":"public"},
       {"name":"tag","type":"Native","visibility":"public"},
@@ -406,9 +391,9 @@ private def sameHeader (raw : Json) : _root_.Bool :=
         "left":$(reference "credential"),"right":$(reference "beneficiary")},
         "right":$(reference "tag")}]},
     "guards":[{"tag":"eq","left":$(reference "registered"),"right":$(reference "tag")},
-      {"tag":"eq","left":{"tag":"eq","left":$(asNative (reference "funded")),
-        "right":$(constant 0)},"right":{"tag":"bool","value":false}},
-      {"tag":"eq","left":$(asNative (reference "previousCredit")),"right":$(constant 0)}],
+      {"tag":"eq","left":{"tag":"eq","left":$(reference "funded"),
+        "right":$(uintZero)},"right":{"tag":"bool","value":false}},
+      {"tag":"eq","left":$(reference "previousCredit"),"right":$(uintZero)}],
     "state":[{"kind":{"cell":"Native"},"name":"eligibilityTag"},
       {"kind":{"cell":$(amount)},"name":"locked"},
       {"kind":{"cell":$(amount)},"name":"credited"},

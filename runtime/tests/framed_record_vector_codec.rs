@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -59,7 +60,7 @@ fn run(plan: &Plan, inputs: BTreeMap<String, Json>) -> Result<noctium_runtime::E
 #[ignore = "requires fresh FramedRecordVectorCodec Lean artifacts"]
 fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<()> {
     let root = artifact_root()?;
-    let canonical = [1, 2, 1, 0, 1, 2, 0];
+    let canonical = [0, 0, 1, 2, 1, 0, 1, 2, 0];
     let expected = readings();
 
     let (encode_plan, encode_circuit) = load(&root, "encodeReadings")?;
@@ -69,7 +70,10 @@ fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<
 
     let mut oversized = reading_inputs();
     oversized.insert("readings.0.count".into(), json!("65536"));
-    assert!(run(&encode_plan, oversized).is_err());
+    refused(
+        run(&encode_plan, oversized),
+        "unsigned value outside declared type",
+    );
 
     let (transcode_plan, transcode_circuit) = load(&root, "transcode")?;
     let transcode = |frame: &[u8]| {
@@ -81,28 +85,44 @@ fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<
     let result = transcode(&canonical)?;
     check(&result, &transcode_circuit)?;
     assert_eq!(result.returns_json()["encoding"], bytes(&canonical));
-    let padded = transcode(&[1, 2, 1, 0, 1, 2, 9])?;
+    let padded = transcode(&[0, 0, 1, 2, 1, 0, 1, 2, 9])?;
     check(&padded, &transcode_circuit)?;
     assert_eq!(padded.returns_json()["encoding"], bytes(&canonical));
-    assert!(transcode(&canonical[..6]).is_err());
-    assert!(transcode(&[1, 2, 1, 0, 1, 2, 0, 0]).is_err());
-    assert!(transcode(&[2, 2, 1, 0, 1, 2, 0]).is_err());
+    refused(
+        transcode(&canonical[..8]),
+        "invalid input 'frame': byte input length mismatch",
+    );
+    refused(
+        transcode(&[0, 0, 1, 2, 1, 0, 1, 2, 0, 0]),
+        "invalid input 'frame': byte input length mismatch",
+    );
+    refused(
+        transcode(&[0, 1, 1, 2, 1, 0, 1, 2, 0]),
+        "helper assertion failed",
+    );
+    refused(
+        transcode(&[0, 0, 2, 2, 1, 0, 1, 2, 0]),
+        "unsigned value outside declared type",
+    );
 
     let (decode_plan, decode_circuit) = load(&root, "decodeReadings")?;
     let inputs = BTreeMap::from([("frame".into(), bytes(&canonical))]);
     let mut decoded = run(&decode_plan, inputs.clone())?;
     check(&decoded, &decode_circuit)?;
     assert_eq!(decoded.returns_json()["readings"], expected);
-    let last = decoded
-        .preimage
-        .private_transcript
-        .last_mut()
-        .expect("decoded output");
-    *last = Fr::from(999u64);
-    assert!(check(&decoded, &decode_circuit).is_err());
+    // The fourth byte is the low byte of the first count. The last byte is only padding.
+    assert_eq!(decoded.preimage.private_transcript[3], Fr::from(2u64));
+    decoded.preimage.private_transcript[3] = Fr::from(3u64);
+    refused(
+        decoded.preimage.check(&decode_circuit),
+        "Communications commitment mismatch",
+    );
 
     let mut wrong_binding = decode_plan;
     wrong_binding.return_views[0].fields.swap(0, 1);
-    assert!(run(&wrong_binding, inputs).is_err());
+    refused(
+        run(&wrong_binding, inputs),
+        "composite return fields are out of order",
+    );
     Ok(())
 }

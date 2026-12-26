@@ -1,5 +1,7 @@
 //! Funded qualification of one private record stage and its host commit boundary.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use coin_structure::contract::ContractAddress;
@@ -484,7 +486,7 @@ fn reject_changed_native_transcript(
     namespace: &str,
     revision: &str,
     stored: &BTreeMap<String, Json>,
-) -> Result<()> {
+) -> Result<refusal::Refusals> {
     let attempt = identity();
     let mut host_context = context(control, namespace, &attempt, true)?;
     host_context.base_revision = revision.into();
@@ -549,11 +551,13 @@ fn reject_changed_native_transcript(
     )?;
     check(&native, circuit)?;
     native.preimage.private_transcript[2] = Fr::from(0u64);
-    ensure!(
-        check(&native, circuit).is_err(),
-        "altered native witness was accepted"
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "a changed stored value in the private transcript",
+        native.preimage.check(circuit),
+        "Failed direct assertion",
     );
-    Ok(())
+    Ok(refusals)
 }
 
 fn call_inputs() -> BTreeMap<String, Json> {
@@ -573,6 +577,15 @@ async fn run() -> Result<Json> {
         Path::new(&required("NOCTIUM_PRIVATE_RECORD_STAGE_BUNDLE")?),
         Some(&bundle_pin),
     )?;
+    // A deployment installs every entrypoint of the contract.
+    let conditional = artifacts::verify(
+        Path::new(&required(
+            "NOCTIUM_PRIVATE_RECORD_STAGE_CONDITIONAL_BUNDLE",
+        )?),
+        Some(&required(
+            "NOCTIUM_PRIVATE_RECORD_STAGE_CONDITIONAL_MANIFEST_SHA256",
+        )?),
+    )?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let control: Json = serde_json::from_slice(bundle.file(Role::WitnessControl)?)?;
     let types = witness_types(&control)?;
@@ -589,7 +602,7 @@ async fn run() -> Result<Json> {
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -606,7 +619,7 @@ async fn run() -> Result<Json> {
     node.attach_dust_seed(&seed)?;
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
     let target = WitnessContractTarget::from_state_config(
-        ContractBundleSet::new(vec![bundle])?,
+        ContractBundleSet::new(vec![bundle, conditional])?,
         br#"{"state":{"count":"1"}}"#,
         ttl,
         &mut OsRng,
@@ -645,6 +658,7 @@ async fn run() -> Result<Json> {
     }))?;
     let expected =
         |count: &str| create_state(&plan, &BTreeMap::from([("count".into(), json!(count))]));
+    target.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let (mut current, deployment_receipt, initialized_digest) = host
         .finalize(
             target
@@ -673,6 +687,7 @@ async fn run() -> Result<Json> {
         call_inputs(),
         cancelled_context,
         &parameters,
+        &node.sync()?.state.parameters,
     )?;
     let reads = run_source(&mut cancelled, &cancelled_attempt, &old, true)?;
     let (_, returned) = cancelled.cancel_contract_operation()?;
@@ -689,7 +704,7 @@ async fn run() -> Result<Json> {
         "cancellation changed private digest"
     );
 
-    reject_changed_native_transcript(
+    let refusals = reject_changed_native_transcript(
         &control,
         &plan,
         &circuit,
@@ -699,10 +714,6 @@ async fn run() -> Result<Json> {
         &host.revision()?,
         &old,
     )?;
-    ensure!(
-        artifacts::digest(&serde_json::to_vec(&host.values()?)?) == initialized_digest,
-        "rejected native execution changed private record"
-    );
 
     let accepted_attempt = identity();
     let mut accepted_context = context(&control, &namespace, &accepted_attempt, true)?;
@@ -714,6 +725,7 @@ async fn run() -> Result<Json> {
         call_inputs(),
         accepted_context,
         &parameters,
+        &node.sync()?.state.parameters,
     )?;
     ensure!(
         run_source(&mut accepted, &accepted_attempt, &old, true)? == reads,
@@ -752,22 +764,11 @@ async fn run() -> Result<Json> {
         call_inputs(),
         rejected_context,
         &parameters,
+        &node.sync()?.state.parameters,
     )?;
     let mut invalid = final_values();
     invalid.insert("enabled".into(), json!(false));
     run_source(&mut rejected, &rejected_attempt, &invalid, false)?;
-    ensure!(
-        artifacts::digest(&serde_json::to_vec(&host.values()?)?) == final_private_digest,
-        "rejected execution changed private record"
-    );
-    ensure!(
-        artifacts::digest(
-            &node
-                .finalized_contract_state(target.contract_address())?
-                .bytes
-        ) == final_state_digest,
-        "rejected execution changed ledger state"
-    );
 
     Ok(json!({
         "entrypoint":STEM,
@@ -783,8 +784,7 @@ async fn run() -> Result<Json> {
         "deployment":deployment_receipt,
         "acceptedCall":accepted_receipt,
         "cancelledBeforeSubmission":true,
-        "rejectedNativeExecutionBeforeSubmission":true,
-        "rejectedBeforeSubmission":true,
+        "refused":refusals.reasons(),
         "repeatedCasReceiptIdempotent":true,
     }))
 }

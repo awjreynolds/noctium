@@ -1,3 +1,4 @@
+import Noctium.Evaluation
 import Noctium.Semantics
 import Lean
 
@@ -313,14 +314,14 @@ private unsafe def selectProofTarget (roleSyntax policySyntax contractSyntax : I
   match Kernel.isDefEq environment {} policyInfo.type (mkConst ``AuditPolicy) with
   | .ok true => pure ()
   | _ => throwErrorAt policySyntax "wrong_policy_type"
-  let policyValue ← evalConstCheck AuditPolicy ``AuditPolicy policyName
+  let policyValue ← Evaluation.evalComplete AuditPolicy ``AuditPolicy policyName
   let policyContract := mkApp (mkConst ``Subject.contract)
     (mkApp (mkConst ``AuditPolicy.subject) (mkConst policyName))
   match Kernel.isDefEq environment {} policyContract (mkConst contractName) with
   | .ok true => pure ()
   | _ => throwErrorAt contractSyntax
     "proof_scaffold_contract_mismatch: selected contract is not kernel-equal to the policy contract"
-  let contractValue ← evalConstCheck Contract ``Contract contractName
+  let contractValue ← Evaluation.evalComplete Contract ``Contract contractName
   let policyEntry := policyValue.subject.entry
   let policyTarget : ProofTarget :=
     ⟨policyName, role, s!"{contractValue.name}.{policyEntry.name}",
@@ -435,7 +436,7 @@ syntax (name := noctiumSourceProofCoverageCommand)
   match stx with
   | `(#noctium_source_proof_coverage $contractName:ident) => do
     let contractDeclaration ← liftCoreM <| resolveGlobalConstNoOverload contractName
-    let contract ← evalConstCheck Contract ``Contract contractDeclaration
+    let contract ← Evaluation.evalComplete Contract ``Contract contractDeclaration
     let environment ← getEnv
     let mut coverageMatches : Array (Nat × Audit.Registration) := #[]
     let mut invalidRegistrations : Array Lean.Json := #[]
@@ -454,7 +455,7 @@ syntax (name := noctiumSourceProofCoverageCommand)
         let contractTerm := mkConst contractDeclaration
         match Kernel.isDefEq environment {} policyContract contractTerm with
         | .ok true =>
-          let policyValue ← evalConstCheck AuditPolicy ``AuditPolicy registration.policy
+          let policyValue ← Evaluation.evalComplete AuditPolicy ``AuditPolicy registration.policy
           let index := policyValue.subject.entrypoint.val
           if index < contract.entrypoints.length then
             coverageMatches := coverageMatches.push (index, registration)

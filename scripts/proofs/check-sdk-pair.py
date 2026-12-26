@@ -67,13 +67,13 @@ def profile(data, inventory, native_roles, proof_pin):
         ("source-privacy", "Successful source outputs and final ledger agree given equal public inputs, context and initial state.", None),
         ("fixture-identity", "The inventory pins PairWitness.claim separately from PairCallArguments.claim.", None),
         ("policy-review", "Development model pin only.", "Review the specification, admissible inputs and observer independently."),
-        ("decoded-operation", "Both directions for typed private pairs, UInt8 operands and a single prior cell in the matched call and Impact plan.", None),
+        ("decoded-operation", "Both directions for typed private pairs, any field value as plan operand and a single prior UInt8 cell in the matched call and Impact plan.", None),
         ("processor", "Decoded Lean semantics only.", "Check the processor, synthesis and encoding against the model."),
         ("host", "Excludes failures, provider requests and replies, journals and timing.", "Check host behavior and recovery for the pair provider."),
         ("deployment", "No settlement evidence.", "Authenticate the deployed operation and receipt."),
     ]
     return PROFILE["build"](
-        operation=OP, profile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": registry["targetSha256"]},
+        operation=OP, profile={"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": registry["targetSha256"]},
         role_records=records, expected_roles=expected,
         provenance=provenance, assumptions=assumptions,
         gates=[{"name": name, "status": "missing" if repair else "checked",

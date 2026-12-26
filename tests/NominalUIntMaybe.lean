@@ -45,7 +45,7 @@ private def payloadIdentity (name : String) : List NominalUIntType :=
   payloadIdentity "absentChoice" == [Amount.nominalType] &&
   payloadIdentity "otherAbsent" == [Other.nominalType]
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOther where
   public amount : Amount

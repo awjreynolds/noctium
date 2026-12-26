@@ -4,11 +4,11 @@ namespace Noctium.Midnight.ShieldedCoinInfo
 
 open Noctium
 
-/-- The canonical nominal identity for the unqualified Compact coin record. -/
+/-- The canonical nominal identity for the Compact coin record. -/
 def id : Types.DeclId := "Noctium.Midnight.ShieldedCoinInfo"
 
 /-- The wire record follows Compact's `nonce`, `color`, `value` declaration
-order. Qualification such as `mtIndex` belongs to the state container. -/
+order. -/
 def fields : List (String × Ty) := [
   ("nonce", .bytes 32),
   ("color", .bytes 32),

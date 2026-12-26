@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/check-lean.sh"
 ARTIFACT_FIXTURE = "tests/UInt128LedgerReadBoundArtifacts.lean"
 PROBE = "tests/UInt128BoundProbe.lean"
-TARGET = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 
 
 def executable(path, contents):
@@ -34,11 +34,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         (self.root / "Noctium").mkdir()
         (self.root / "Noctium/Example.lean").write_text("", encoding="utf-8")
         (self.root / "tests").mkdir()
-        for source in (
-            "Example.lean",
-            "UInt128BoundProbe.lean",
-            "UInt128LedgerReadBoundArtifacts.lean",
-        ):
+        for source in ("UInt128BoundProbe.lean", "UInt128LedgerReadBoundArtifacts.lean"):
             (self.root / "tests" / source).write_text("", encoding="utf-8")
         (self.root / "examples").mkdir()
         (self.root / "examples/PrivateClaim.lean").write_text("", encoding="utf-8")
@@ -46,6 +42,20 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         executable(
             self.root / "scripts/proofs/check-private-claim.sh",
             "#!/usr/bin/env bash\nexit 0\n",
+        )
+        (self.root / "scripts/check-unrun-lean.py").write_text(
+            textwrap.dedent(
+                """
+                import json
+                import os
+                import sys
+
+                with open(os.environ["RECORD_LOG"], "a", encoding="utf-8") as stream:
+                    stream.write(json.dumps({"kind": "sweep", "args": sys.argv[1:]}) + "\\n")
+                raise SystemExit(31 if os.environ.get("FAIL_SWEEP") else 0)
+                """
+            ),
+            encoding="utf-8",
         )
 
         executable(
@@ -93,6 +103,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         env["RECORD_LOG"] = str(self.log)
         env.pop("FAIL_LAKE_MATCH", None)
         env.pop("FAIL_NOCTIUM_MATCH", None)
+        env.pop("FAIL_SWEEP", None)
         env.update(overrides)
         result = subprocess.run(
             ["bash", str(self.root / "scripts/check-lean.sh")],
@@ -116,19 +127,8 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         result, records = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
 
-        checked_sources = [
-            record["args"][-1]
-            for record in records
-            if record["kind"] == "lake"
-            and record["args"][:2] == ["env", "lean"]
-            and "-o" not in record["args"]
-            and record["args"][-1].endswith(".lean")
-        ]
-        self.assertCountEqual(
-            checked_sources,
-            [f"tests/{source.name}" for source in sorted((self.root / "tests").glob("*.lean"))],
-        )
-        self.assertEqual(checked_sources.count(ARTIFACT_FIXTURE), 1)
+        sweep = [record["args"] for record in records if record["kind"] == "sweep"]
+        self.assertEqual(sweep, [["--all"]])
 
         olean = self.lake_calls(
             records,
@@ -176,6 +176,11 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         self.assertEqual(records[fixture[0]]["args"], ["env", "lean", ARTIFACT_FIXTURE])
         self.assertFalse((self.root / artifact_dir).exists())
 
+    def test_a_failed_sweep_stops_the_script(self):
+        result, records = self.run_script(FAIL_SWEEP="1")
+        self.assertEqual(result.returncode, 31)
+        self.assertEqual(records[-1]["kind"], "sweep")
+
     def test_generated_step_failures_stop_later_commands_and_clean_scratch(self):
         cases = [
             ("FAIL_LAKE_MATCH", "Noctium.Verification.UInt128ReadBound", ".olean"),
@@ -187,7 +192,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         for variable, failure, forbidden in cases:
             with self.subTest(failure=failure):
                 result, records = self.run_script(**{variable: failure})
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, 23 if variable == "FAIL_LAKE_MATCH" else 29)
                 self.assertTrue(records)
                 self.assertNotIn(
                     ["exe", "noctium", "check"],

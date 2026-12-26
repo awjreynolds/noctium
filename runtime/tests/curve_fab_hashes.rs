@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, check,
@@ -9,6 +9,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -158,7 +159,10 @@ fn curve_fab_hashes_match_compact_oracles_and_bind_return_commitment() -> anyhow
         .communications_commitment
         .expect("the native return commitment");
     execution.preimage.communications_commitment = Some((commitment + Fr::from(1u64), randomness));
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 

@@ -1,5 +1,10 @@
 # Big Bang 12 staged upgrade recovery
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
+This page is a dated result for an older revision, and its commands are not kept up to date.
+
 [PR #2689](https://github.com/awjreynolds/noctium/pull/2689) merged into `main` on 20 December 2026
 at [`8ba79a77`](https://github.com/awjreynolds/noctium/commit/8ba79a77b23781b351c85f612b74b52520f55ba7).
 Building on [Big Bang 11](big-bang-11-handoff.md), a Node worker now
@@ -256,19 +261,11 @@ The independent receipt audit checks actual inclusion at the original
 address. Fresh recovery handles allow observation and private commit
 without another submission.
 
-The checkout replay finalized at heights 5, 8, 11, 14 and 17.
-Ledger WASM 1.0.2 decoded all five states. The first recovery started
-from Submitted and the second from AwaitingCas. Both reached Committed.
-Neither recovery resubmitted. This covers host-authorized signed bytes
-for a same-schema upgrade on a development ledger. The TypeScript host
-does not yet construct or sign maintenance proposals.
-
-The [installed submission replay](sdk-staged-upgrade-prepared.json) used a
-second fresh address. The five receipts finalized at 7, 10, 13, 16 and 19.
-The verifier replacement and lock each recorded one Node submission, no
-resubmission and a matching terminal replay. Ledger WASM checked all five
-states. Run `python3 -B scripts/proofs/replay-staged-upgrade.py --check-prepared-submission`
-to verify the retained report and package inventory offline.
+`--live-node-recovery` with `--sdk-archive` runs the Node submitter from an
+installed SDK archive and writes the
+[installed SDK record](sdk-staged-upgrade-installed.json). The present record
+is from the earlier run with a Rust submitter, so `--check-installed-recovery`
+refuses it. It needs a new run on Ledger 10.
 
 ### Prepared submission regression checks
 
@@ -280,7 +277,7 @@ Nine independent mutations failed before restoration.
 | Accept an unacknowledged journal write | Same status test and the durable rejection test |
 | Accept a submitted record for fresh dispatch | Prepared maintenance accepts only the prebroadcast restore phase |
 | Resolve the prepared Node entry point to recovery | Node binding keeps native handles and pending replies bound |
-| Ignore the reported submission host | `test_submission_requires_both_host_identities` |
+| Ignore the reported submission host | `test_each_check_refuses_a_recovery_without_its_own_submission_host` |
 | Skip the native phase check during reload | `prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase` |
 | Restore submit permission after a stale reload | `prepared_maintenance_driver_dispatches_at_most_one_broadcast` |
 | Drop the prepared transaction ID during ABI validation | `maintenance_submit_prepared_checked_clears_output_on_error` |

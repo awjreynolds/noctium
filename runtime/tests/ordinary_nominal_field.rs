@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
@@ -23,7 +21,12 @@ fn attached_nominal_field_scalar_return_keeps_native_abi_and_checks() -> Result<
     assert_eq!(plan.returns[0].name, "returned");
     assert_eq!(plan.returns[0].ty, "Native");
     assert_eq!(plan.circuit.outputs.len(), 3);
-    assert!(plan.circuit.outputs.iter().all(|output| output.ty == "Native"));
+    assert!(
+        plan.circuit
+            .outputs
+            .iter()
+            .all(|output| output.ty == "Native")
+    );
 
     let initial = create_state(&plan, &BTreeMap::new())?;
     let inputs = BTreeMap::from([("left".into(), json!("19")), ("right".into(), json!("23"))]);

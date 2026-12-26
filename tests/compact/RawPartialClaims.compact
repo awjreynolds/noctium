@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit probeRaw(
@@ -9,7 +9,6 @@ export circuit probeRaw(
 ): [] {
   if (disclose(enabled)) {
     kernel.claimZswapNullifier(disclose(inputNullifier));
-    kernel.claimZswapCoinSpend(disclose(userCommitment));
     kernel.claimZswapCoinSpend(disclose(userCommitment));
     kernel.claimZswapCoinSpend(disclose(changeCommitment));
     kernel.claimZswapCoinReceive(disclose(changeCommitment));

@@ -6,7 +6,6 @@ namespace OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness
 
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
-open ConfidentialTokenMintSupply (mintEffectContext)
 open ConfidentialTokenMintNativeMeaning (Witness)
 open CompleteWitness (params readState prepare build)
 open ImpactOperands (environment)
@@ -23,13 +22,9 @@ variable {ctx : EvalContext} {state : LedgerState} {r : Roots} {i : PrivateInput
 private theorem run_of {call : Entrypoint} {env values final returned : EvalEnv}
     {next : LedgerState} (disclosed : Disclosure.entrypoint call = .ok ())
     (computed : call.circuit.run ctx env = .ok values)
-    (effects : runEffectsWithGuardsAndEnv { ctx with
-        pagedBindings := call.pagedBindings
-        pagedBindingsV2 := call.pagedBindingsV2 } call.effects call.effectGuards
+    (effects : runEffectsWithGuardsAndEnv ctx call.effects call.effectGuards
       (values ++ env) (ConfidentialTokenBurn.initial state) = .ok (final, next))
-    (returns : Entrypoint.evalReturns { ctx with
-        pagedBindings := call.pagedBindings
-        pagedBindingsV2 := call.pagedBindingsV2 } call final = .ok returned) :
+    (returns : Entrypoint.evalReturns ctx call final = .ok returned) :
     call.run ctx env state = .ok (values ++ returned, next) := by
   unfold ConfidentialTokenBurn.initial at effects
   unfold Entrypoint.run
@@ -56,13 +51,8 @@ theorem execute (modulus : ctx.modulus = Field.modulus) (encoded : encodeState s
   obtain ⟨finalEnv, next, effects, caller⟩ := TotalEffects.run (ctx := ctx)
     (state := ConfidentialTokenBurn.initial state) (a := params i owner req s) out modulus ready
     ⟨found.initialized, found.supply, found.keys, found.escrow⟩ epochs advanced supply
-  have paged : { ctx with
-      pagedBindings := burnFromEntry.pagedBindings
-      pagedBindingsV2 := burnFromEntry.pagedBindingsV2 } = mintEffectContext ctx := by
-    rw [burnFrom_operations.2.1, burnFrom_operations.2.2.1]
-    rfl
-  exact ⟨next, run_of TotalInputs.disclosure circuit (paged ▸ effects)
-    (paged ▸ TotalEffects.returned ready.digests.validCaller caller)⟩
+  exact ⟨next, run_of TotalInputs.disclosure circuit effects
+    (TotalEffects.returned ready.digests.validCaller caller)⟩
 
 /-- Run the plan decoded from artifact bytes, with every operand taken from the
 circuit wires. Bytes that do not parse and decode have no run. -/

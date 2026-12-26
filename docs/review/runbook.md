@@ -10,7 +10,7 @@ Run steps in order from the repository root. "Run" means the pack's author, a co
 | Lean proofs | Lean 4.35.0 and `leanexport`, as described in [proof registration](../development/proof-registration.md) |
 | Native checks | Rust 1.100.0, a C toolchain, locked Cargo dependencies and the [native ZKIR toolchain](../development/native-toolchain.md) |
 | Proof generation | Public parameter files with separately trusted digests |
-| Ledger runs | Docker with the pinned images from the [localnet guide](../../scripts/localnet/README.md) |
+| Ledger runs | Docker with the pinned images from the [localnet guide](../../scripts/localnet10/README.md) |
 
 Python uses `-B` to avoid cache files. A shallow clone fails checks that read historical commits.
 
@@ -65,14 +65,12 @@ The case checker reads 80 files. Expect status `pending_exact_head_replay`, `sam
 **Run. Passed in under 1 second.**
 
 ```sh
-python3 -B scripts/proofs/compare-funded-escrow-receipts.py \
-  --historical docs/development/eligibility-escrow-funded-receipt.json \
-  --fresh docs/development/eligibility-escrow-funded-4ed93393.json \
-  --fresh-sha256 06ca3df63838b32be5bda42d0d05178e53b5ed6d8ba17154e4ed7ebbcb3930a9
-python3 -B tests/test_compare_funded_escrow_receipts.py
+python3 -B tests/test_linked_escrow_sequence.py
+python3 -B tests/test_escrow_linked_policy_diff.py
 ```
 
-Expect `independentLedgerVerification` false.
+These tests check the programs that read the escrow records. They verify no proof and
+query no ledger.
 
 ## 5. Check SDK and maintenance records
 
@@ -82,10 +80,7 @@ Expect `independentLedgerVerification` false.
 python3 -B -m unittest discover -s tests -p test_sdk_policy_reviews.py
 python3 -B tests/test_sdk_initializer_finality.py
 python3 -B tests/test_sdk_inspection_finality.py
-python3 -B sdk/typescript/test/replay_browser_inspect.py --check
-python3 -B sdk/typescript/test/replay_pair_hosts.py --check
-python3 -B sdk/typescript/test/replay_pair_hosts.py --check-named
-for mode in check check-recovery check-node-recovery check-installed-recovery check-prepared-submission; do
+for mode in check check-recovery check-node-recovery check-installed-recovery; do
   python3 -B scripts/proofs/replay-staged-upgrade.py "--$mode"
 done
 python3 -B tests/test_staged_upgrade.py
@@ -103,11 +98,8 @@ node scripts/zkir/check-layout-migration.mjs docs/development/sdk-layout-migrati
 | Record | Expected SHA-256 |
 | --- | --- |
 | Browser inspection | `964e0d2432d216ae3b1d8a30db2f992b9c02bdeaa57071635770420da304a9a8` |
-| Pair hosts | `16939e0a2f3063bbef61184b3a558e471582a4883778474be4ec1e1c83a2ae40` |
-| Named pair hosts | `12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8` |
 | Node maintenance recovery | `eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92` |
-| Prepared maintenance submission | `667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f` |
-| Layout migration | `d4d628e4b4a5998b1a4314578360832acfe21685cdbb5b8540c56914df676daf` |
+| Layout migration | `67c20c718393d489b3a7e5797de8bb9d9f7a3867cf942de8e7e0478d69df8e8f` |
 
 The policy-review test checks record consistency. Its five passing cases do not supply an independent review.
 
@@ -161,6 +153,24 @@ A refused file's contents are never printed. The bundle can omit
 Both policy records are unapproved candidates. The deployment records come from
 a development network. A pass does not approve either operation.
 
+## 7. Compare sequences and revisions
+
+**Added after the pack commit. Run by its author on macOS ARM64, not by a reviewer.**
+
+```sh
+python3 -B tests/test_operation_sequences.py
+python3 -B tests/operation-sequences/sequences.py
+python3 -B scripts/proofs/compare-policy-revisions.py BEFORE AFTER
+```
+
+The second command runs fixed calls for the claim, the token mint and the
+escrow pair through the Lean source and the native checker. It then repeats them
+with edited contracts and compares each reduced failure with the retained copy.
+The third lists policy, premise, observer, coverage, statement and artifact
+changes between two commits, with the operations whose earlier approval no
+longer applies. The [sequence guide](../../tests/operation-sequences/README.md)
+explains the result classes and limits.
+
 ## Strict policy reports
 
 **Run with cached reports. The strict policies failed as expected.**
@@ -199,7 +209,7 @@ A finding may remain open where a related theorem exists, because the report has
 
 | Command | Result on this commit |
 | --- | --- |
-| `python3 -B scripts/check-native-220.py` | **Run. Failed.** Reports "matrix or native target changed". The pinned matrix digest differs from the current [capability matrix](../compatibility/compact-feature-matrix.json). |
+| `python3 -B scripts/check-native-220.py` | **Run. Failed.** Reports "matrix or native target changed". The pinned matrix digest differs from the current [capability matrix](../compatibility/compact-feature-matrix.json). Later revisions fail with `stale evidence` instead. [Current state](../compatibility/native-220.md#scope-and-evidence). |
 | `python3 -B sdk/typescript/test/test_replay_graph.py` | **Run. One error in nine tests.** The local TypeScript compiler was not installed. This gives no result on the evidence. |
 
 ## Heavier checks
@@ -208,13 +218,12 @@ None of these was run for this pack.
 
 | Order | Check | Recorded time | Expected result |
 | ---: | --- | --- | --- |
-| 6 | `lake build`, then [private-claim source replay](../development/private-claim-source-replay-measurement.md) | About 78 s for the first report and 30 s for data replay, with a warm cache | Historical pins are in the guide. The current source needs a new measurement. |
-| 7 | [BoundedScalars profile](../development/proof-profiles.md#verified-boundedscalars-snapshot) | 448 s serial or 210 s parallel, on a 48 GiB Mac. Cache effects are included. | Four historical output digests are in the guide |
-| 8 | [Mint proof and artifact checks](../development/mint-proof.md#offline-verification) | Not recorded there | Emitted digests in the next table. The verifier rejects changed public fields. |
-| 9 | [Jubjub point controls](../development/mint-proof.md#jubjub-points) and [coordinate admission](../development/mint-proof.md#coordinate-admission), the second added at `430913a5` | Not recorded | Seven admission tests pass and match the [coordinate table](../development/mint-proof.md#coordinate-admission) |
-| 10 | [Clean ScalarWitness build](../development/sdk-clean-build.md) | See the guide's stage table | Matches the reviewed edition, using about 2 GiB |
-| 11 | [Linux SDK qualification](../development/typescript-sdk-replay.md#linux-qualification-results) | Retained runs took 2 h 1 min 34 s and 1 h 29 min 28 s | `ScalarWitness.claim` only |
-| 12 | [Clean mint localnet replay](../development/mint-proof.md#clean-local-network-replay) and [escrow replay](../development/eligibility-escrow.md#atomic-pair-evidence) | Not recorded as a full duration here | New finalized receipts for the frozen commit |
+| 6 | [BoundedScalars profile](../development/proof-profiles.md#verified-boundedscalars-snapshot) | 448 s serial or 210 s parallel, on a 48 GiB Mac. Cache effects are included. | Four historical output digests are in the guide |
+| 7 | [Mint proof and artifact checks](../development/mint-proof.md#offline-verification) | Not recorded there | Emitted digests in the next table. The verifier rejects changed public fields. |
+| 8 | [Jubjub point controls](../development/mint-proof.md#jubjub-points) and [coordinate admission](../development/mint-proof.md#coordinate-admission), the second at `4c976bee` for ZKIR 4.0.0-rc.2 | Not recorded | Six admission tests pass and match the [coordinate table](../development/mint-proof.md#coordinate-admission) |
+| 9 | [Clean ScalarWitness build](../development/sdk-clean-build.md) | See the guide's stage table | Matches the reviewed edition, using about 2 GiB |
+| 10 | [Linux SDK qualification](../development/typescript-sdk-replay.md#linux-qualification-results) | Retained runs took 2 h 1 min 34 s and 1 h 29 min 28 s | `ScalarWitness.claim` only |
+| 11 | [Clean mint localnet replay](../development/mint-proof.md#clean-local-network-replay) and [escrow replay](../development/eligibility-escrow.md#atomic-pair-evidence) | Not recorded as a full duration here | New finalized receipts for the frozen commit |
 
 The [mint case record](../development/confidential-token-mint-case.json) and [native test](../../scripts/proofs/native/mint.rs) pin these emitted artifacts:
 
@@ -233,5 +242,5 @@ These need a person outside the implementation team and have not been performed:
 
 1. Build the frozen commit on separate hardware and compare artifact digests.
 2. Replay rollback, malformed interface and profile migration cases for [issue #102](https://github.com/awjreynolds/noctium/issues/102).
-3. Change a policy and observer, then confirm the earlier approval cannot be reused for [issue #104](https://github.com/awjreynolds/noctium/issues/104).
+3. Change a policy and observer, then confirm with the [revision comparison](#7-compare-sequences-and-revisions) that the earlier approval cannot be reused for [issue #104](https://github.com/awjreynolds/noctium/issues/104).
 4. Answer the [specification questions](specification-questions.md).

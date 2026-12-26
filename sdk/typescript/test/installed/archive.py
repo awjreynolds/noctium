@@ -10,7 +10,6 @@ import tarfile
 import zlib
 
 FILES = frozenset(json.loads(Path(__file__).with_name("files.json").read_bytes()))
-HISTORICAL_FILES = FILES - {"typescript/dist/transaction-host.d.ts", "typescript/dist/transaction-host.js"}
 WASM = {name for name in FILES if name.startswith("web/noctium_witness")}
 BLOCK = tarfile.BLOCKSIZE
 CHUNK = 128 * 1024
@@ -21,11 +20,9 @@ def require(ok):
         raise ValueError("invalid SDK archive or installed files")
 
 
-def validate_archive_pins(pins, *, historical=False):
-    """Validate the closed digest map selected by the reviewed corpus context."""
-    require(type(historical) is bool)
-    files, size = (HISTORICAL_FILES, 24) if historical else (FILES, 26)
-    require(type(pins) is dict and pins.keys() == files and len(pins) == size)
+def validate_archive_pins(pins):
+    """Validate the closed digest map of one packed SDK."""
+    require(type(pins) is dict and pins.keys() == FILES and len(pins) == 26)
     require(all(type(value) is str and re.fullmatch("[0-9a-f]{64}", value) for value in pins.values()))
     return pins
 

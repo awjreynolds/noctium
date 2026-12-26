@@ -32,7 +32,7 @@ noctium_contract QualifiedFieldHelper where
   end
 end
 
-/- error: nominal Field helper arguments require the declared alias or an explicit cast -/
+/-- error: nominal Field helper arguments require the declared alias or an explicit cast -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsWrongNominalAmount with fieldHelpers where
   private units : UInt 8

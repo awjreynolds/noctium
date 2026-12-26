@@ -6,8 +6,8 @@ and each declaration ends with `end`. The grammar lives in
 [Noctium/Authoring.lean](../../Noctium/Authoring.lean).
 
 The examples on this page are complete files. The
-[guide test](../../tests/test_guide_examples.py) checks each one against both
-[profiles](README.md#choose-a-profile). Passing `check` shows the source is
+[guide test](../../tests/test_guide_examples.py) checks each one against
+[the target profile](README.md#the-target-profile). Passing `check` shows the source is
 accepted. Evidence for native behaviour is
 [listed separately](#capabilities-and-evidence).
 
@@ -150,6 +150,16 @@ gives a range up to 510. Narrow with `cast(T, e)`, which rejects a value
 outside `T`. An unsigned `sub` rejects when the result would be negative.
 `Native` arithmetic wraps at the field modulus.
 
+A bare number in unsigned arithmetic is unsigned, as in Compact. For
+`balance : UInt 64`, `sub(balance, 1)` and `sub(balance, uint(1))` compile to
+the same circuit, which checks the range of the result. When `balance` is 0, the
+call fails with `unsigned subtraction underflow`. `mul(a, 1000)` with
+`a : UInt 248` does not compile, because its range exceeds 248 bits.
+
+**Warning: a `Native` operand makes the result `Native`.** With
+`amount : Native`, `sub(balance, amount)` wraps at the field modulus when
+`amount` is larger, and the call does not fail. Give amounts a `UInt` type.
+
 ```lean
 import Noctium.Frontend
 open scoped Noctium
@@ -261,7 +271,7 @@ noctium_witness_circuit sumBytes where
   private offset : UInt 8
   let adjusted := map([values], fun value => add(value, offset))
   prove eq(offset, 0)
-  output sum : Native := disclose(fold(0, [adjusted], fun acc value => add(acc, value)))
+  output sum : Native := disclose(fold(cast(Native, 0), [adjusted], fun acc value => add(acc, value)))
 end
 ```
 
@@ -314,7 +324,7 @@ end
 Files that import this one inherit the requirement. The
 [source API guide](../development/source-api-versions.md) explains version
 ranges. To pin a profile, add `noctium_require_target` with its name. The
-compiler then [rejects any other target](diagnostics.md#targets-and-empty-files).
+compiler [rejects any other name](diagnostics.md#targets-and-empty-files).
 
 ## Capabilities and evidence
 
@@ -323,7 +333,7 @@ Look up a register ID with, for example,
 result gives the evidence files and the recorded comparison status with
 Compact. It says nothing about a Lean proof of the compiled operation.
 
-The acceptance profile for every ID below is `midnight-ledger-9-zkir-3.2.1`,
+The records for every ID below were made on the earlier `midnight-ledger-9-zkir-3.2.1` target,
 through the [220-capability record](../compatibility/native-220.md). Results
 there bind to a recorded revision. The linked pages state any other profile
 and the limits of each check.
@@ -342,7 +352,7 @@ and the limits of each check.
 | Cells and guarded effects | `C-ADT-CELL-READ`, `C-ADT-CELL-WRITE`, `C-LANG-CONTROL` | [Structured cells](../development/structured-cells.md), [helper branches](../development/native-helper-branches.md) |
 | Maps and sets | `C-ADT-MAP-INSERT`, `C-ADT-MAP-REMOVE`, `C-ADT-SET-MEMBER` | [Map removal](../development/native-map-remove.md) |
 | Counters and lists | `C-ADT-COUNTER-INCREMENT`, `C-ADT-LIST-PUSHFRONT` | [Counters](../development/native-counter.md), [lists](../development/native-lists.md) |
-| Merkle trees | `C-ADT-MERKLETREE-INSERT`, `C-ADT-HISTORICMERKLETREE-INSERT` | [Local receipt](../development/ordinary-merkle-localnet-receipt.json), [historic tree receipt](../development/historic-merkle-localnet-receipt.json) |
+| Merkle trees | `C-ADT-MERKLETREE-INSERT`, `C-ADT-HISTORICMERKLETREE-INSERT` | [Merkle trees](../development/direct-impact.md) |
 | Loops, helpers and generics | `C-LANG-LOOP`, `C-LANG-MAPFOLD`, `C-LANG-FUNCTION`, `C-LANG-GENERICS` | [Iteration](../development/iteration.md), [helpers](../development/named-helpers.md), [generics](../development/generics.md) |
 | Modules | `C-LANG-MODULE` | [Modules](../development/modules.md) |
 | Contract calls | `C-CONTRACT-INTERFACE`, `C-CONTRACT-CALL` | [Call claims](../development/native-call-claims.md) |

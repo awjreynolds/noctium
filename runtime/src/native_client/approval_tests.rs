@@ -1,22 +1,64 @@
+fn test_address(byte: u8) -> coin_structure::contract::ContractAddress {
+    coin_structure::contract::ContractAddress(HashOutput([byte; 32]))
+}
+
+/// A chain that holds the fixture contracts, one second before the fixture intents expire.
+fn signing_snapshot(policy: NetworkPolicy) -> Snapshot {
+    let mut snapshot = test_snapshot(policy);
+    snapshot.block.tblock = Timestamp::from_secs(1_999_999_999);
+    for byte in [0x33, 0x42] {
+        let deployed = onchain_runtime::state::ContractState::<crate::Db> {
+            maintenance_authority: onchain_runtime::state::ContractMaintenanceAuthority {
+                committee: Vec::new(),
+                threshold: 0,
+                counter: 0,
+            },
+            ..Default::default()
+        };
+        snapshot.state.contract = snapshot.state.contract.insert(test_address(byte), deployed);
+    }
+    snapshot
+}
+
+/// The fixture descriptor with a fee limit that a JSON number cannot hold exactly.
+fn approval_descriptor() -> Descriptor {
+    let mut descriptor = witness_test_descriptor();
+    descriptor.policy.max_dust = 10u128.pow(22);
+    descriptor
+}
+
 fn begin_funding(driver: &mut Driver) -> Arc<Request> {
     driver.command(Command::Prepare).unwrap();
     driver.poll().unwrap();
     let snapshot = driver.request().unwrap();
     assert!(matches!(snapshot.data, RequestData::Snapshot));
-    for key in ["attemptId", "contractAddress", "event"] {
+    for key in [
+        "attemptId",
+        "contractAddress",
+        "event",
+        "entrypoint",
+        "networkId",
+        "maxDust",
+    ] {
         assert!(snapshot.metadata().get(key).is_none());
     }
     driver
         .complete(
             snapshot.id,
-            ServiceReply::Snapshot(test_snapshot(driver.adapter.policy.clone())),
+            ServiceReply::Snapshot(signing_snapshot(driver.adapter.policy.clone())),
         )
         .unwrap();
     driver.poll().unwrap();
     driver.request().expect("funding request")
 }
 
-fn check_wallet_requests(mut driver: Driver, attempt: &str, address: &str, event: &str) {
+fn check_wallet_requests(
+    mut driver: Driver,
+    attempt: &str,
+    address: &str,
+    event: &str,
+    entrypoint: Json,
+) {
     let fund = begin_funding(&mut driver);
     let expected = |request: &Request, operation: &str, capability: &str, schema: &str| {
         json!({
@@ -31,6 +73,9 @@ fn check_wallet_requests(mut driver: Driver, attempt: &str, address: &str, event
             "attemptId": attempt,
             "contractAddress": address,
             "event": event,
+            "entrypoint": entrypoint,
+            "networkId": "undeployed",
+            "maxDust": "10000000000000000000000",
         })
     };
     let funding = expected(
@@ -67,6 +112,15 @@ fn check_wallet_requests(mut driver: Driver, attempt: &str, address: &str, event
         "native.sealed-transaction.v1",
     );
     assert_eq!(sign.metadata(), signing);
+    // The Node, browser, Swift and Kotlin drivers read these exact bytes.
+    let text = serde_json::to_string(&driver.status()).unwrap();
+    for field in [
+        format!("\"entrypoint\":{entrypoint}"),
+        "\"networkId\":\"undeployed\"".into(),
+        "\"maxDust\":\"10000000000000000000000\"".into(),
+    ] {
+        assert!(text.contains(&field), "{field}");
+    }
     assert!(driver.complete(fund.id, ServiceReply::Failure).is_err());
     assert_eq!(driver.status(), signing);
     driver.complete(sign.id, ServiceReply::Failure).unwrap();
@@ -82,9 +136,8 @@ fn check_wallet_requests(mut driver: Driver, attempt: &str, address: &str, event
 fn wallet_requests_share_the_typed_runtime_deployment_identity() {
     let (contract, address) = witness_test_contract();
     let mut runtime = Some(witness_test_runtime(&address));
-    let driver =
-        Driver::start_with_runtime(witness_test_descriptor(), &mut runtime, contract).unwrap();
-    check_wallet_requests(driver, &"a".repeat(64), &address, "Deploy");
+    let driver = Driver::start_with_runtime(approval_descriptor(), &mut runtime, contract).unwrap();
+    check_wallet_requests(driver, &"a".repeat(64), &address, "Deploy", Json::Null);
 }
 
 #[test]
@@ -94,7 +147,7 @@ fn wallet_requests_share_the_maintenance_event() {
         unreachable!()
     };
     let update = MaintenanceUpdate::<crate::Db> {
-        address: coin_structure::contract::ContractAddress(HashOutput([0x33; 32])),
+        address: test_address(0x33),
         updates: vec![].into(),
         counter: 0,
         signatures: vec![].into(),
@@ -106,9 +159,8 @@ fn wallet_requests_share_the_maintenance_event() {
     };
     let address = "33".repeat(32);
     let mut runtime = Some(witness_test_runtime(&address));
-    let driver =
-        Driver::start_with_runtime(witness_test_descriptor(), &mut runtime, contract).unwrap();
-    check_wallet_requests(driver, &"a".repeat(64), &address, "Maintain");
+    let driver = Driver::start_with_runtime(approval_descriptor(), &mut runtime, contract).unwrap();
+    check_wallet_requests(driver, &"a".repeat(64), &address, "Maintain", Json::Null);
 }
 
 #[test]
@@ -137,19 +189,40 @@ fn unbound_adapter_refuses_to_request_wallet_service() {
     assert!(driver.request().is_none());
 }
 
-#[test]
-fn wallet_requests_share_the_plain_host_call_identity() {
+/// A call to the fixture contract `42..42` with an empty program, and its private host setup.
+fn plain_call() -> (Contract, Vec<u8>) {
+    plain_call_at(test_address(0x42))
+}
+
+fn plain_call_at(address: coin_structure::contract::ContractAddress) -> (Contract, Vec<u8>) {
     use ledger::structure::{ContractAction, ContractCall, ProofVersioned};
     let Contract::Deployment { mut intent, .. } = witness_test_contract().0 else {
         unreachable!()
     };
+    let deployed = signing_snapshot(witness_test_descriptor().policy)
+        .state
+        .contract;
+    let data = deployed.get(&test_address(0x42)).unwrap().data.clone();
+    let costs = &ledger::structure::INITIAL_PARAMETERS
+        .cost_model
+        .runtime_cost_model;
+    let gas = onchain_runtime::context::QueryContext::new(data, address)
+        .query::<onchain_runtime::result_mode::ResultModeVerify>(&[], None, costs)
+        .unwrap()
+        .gas_cost;
+    let transcript = onchain_runtime::transcript::Transcript::<crate::Db> {
+        gas,
+        effects: Default::default(),
+        program: vec![].into(),
+        version: None,
+    };
     let call = ContractCall {
-        address: coin_structure::contract::ContractAddress(HashOutput([0x42; 32])),
+        address,
         entry_point: onchain_runtime::state::EntryPointBuf(b"claim".to_vec()),
-        guaranteed_transcript: None,
+        guaranteed_transcript: Some(Sp::new(transcript)),
         fallible_transcript: None,
         communication_commitment: transient_crypto::curve::Fr::from(0u64),
-        proof: ProofVersioned::V3(transient_crypto::proofs::Proof(Vec::new())),
+        proof: ProofVersioned::V4(transient_crypto::proofs::Proof::from_bytes(Vec::new())),
     };
     intent.actions = vec![ContractAction::Call(Sp::new(call))].into();
     let mut context: host::Context = serde_json::from_slice(include_bytes!(
@@ -160,9 +233,153 @@ fn wallet_requests_share_the_plain_host_call_identity() {
     context.operations.clear();
     context.attempt_id = "b".repeat(64);
     let setup = serde_json::to_vec(&json!({"hostContext": context, "stages": []})).unwrap();
-    let driver =
-        Driver::start(witness_test_descriptor(), &setup, Contract::Proved(intent)).unwrap();
-    check_wallet_requests(driver, &"b".repeat(64), &"42".repeat(32), "Call");
+    let chain_parameters = Box::new(ledger::structure::INITIAL_PARAMETERS.clone());
+    (Contract::Call { intent, chain_parameters }, setup)
+}
+
+/// Both intents of one completed proof session, and what its host needs to start the call.
+pub(crate) struct ProvedSession {
+    pub(crate) call: ProvedNativeIntent,
+    pub(crate) deployment: ProvedNativeIntent,
+    pub(crate) runtime: host::Runtime,
+    pub(crate) descriptor: Vec<u8>,
+    pub(crate) setup: Vec<u8>,
+}
+
+pub(crate) fn proved_session() -> ProvedSession {
+    use ledger::structure::ContractAction;
+    let (contract, address) = witness_test_contract();
+    let Contract::Deployment {
+        intent: deployment, ..
+    } = contract
+    else {
+        unreachable!()
+    };
+    let Some(ContractAction::Deploy(deploy)) = deployment.actions.iter_deref().next() else {
+        unreachable!()
+    };
+    let (Contract::Call { intent: call, .. }, setup) = plain_call_at(deploy.address()) else {
+        unreachable!()
+    };
+    let policy = witness_test_descriptor().policy;
+    let descriptor = json!({
+        "abiVersion": 1,
+        "policy": {"networkId": policy.network_id, "genesis": policy.genesis,
+            "specVersion": policy.spec_version, "transactionVersion": policy.transaction_version,
+            "profile": policy.profile, "maxDust": policy.max_dust.to_string()},
+        "capabilities": {"chain": "chain", "funding": "wallet", "signing": "signer",
+            "journal": "store"},
+    });
+    ProvedSession {
+        call,
+        runtime: witness_test_runtime(&address),
+        deployment,
+        descriptor: serde_json::to_vec(&descriptor).unwrap(),
+        setup,
+    }
+}
+
+impl Driver {
+    /// Answer the snapshot of a `prepare` step on a chain where the contract holds the deployed
+    /// state, or another one. Return the operation that the client then asks for.
+    pub(crate) fn answer_snapshot(
+        &mut self,
+        deployment: &ProvedNativeIntent,
+        changed: bool,
+    ) -> Option<&'static str> {
+        use ledger::structure::ContractAction;
+        let Some(ContractAction::Deploy(deploy)) = deployment.actions.iter_deref().next() else {
+            unreachable!()
+        };
+        let mut live = deploy.initial_state.clone();
+        if changed {
+            live.maintenance_authority.counter += 1;
+        }
+        let mut snapshot = signing_snapshot(self.adapter.policy.clone());
+        snapshot.state.contract = snapshot.state.contract.insert(deploy.address(), live);
+        let request = self.request().unwrap();
+        self.complete(request.id, ServiceReply::Snapshot(snapshot))
+            .unwrap();
+        self.poll().unwrap();
+        self.request().map(|request| request.operation)
+    }
+}
+
+#[test]
+fn a_call_priced_for_other_chain_parameters_never_asks_the_wallet() {
+    let priced = ledger::structure::INITIAL_PARAMETERS.clone();
+    let mut other_cost_model = priced.clone();
+    other_cost_model.cost_model.validation_factor = base_crypto::cost_model::FixedPoint::ZERO;
+    let mut other_fee_prices = priced.clone();
+    other_fee_prices.fee_prices.overall_price =
+        base_crypto::cost_model::FixedPoint::from_u64_div(11, 1);
+    let cases = [
+        (&priced, &other_cost_model, false),
+        (&other_cost_model, &priced, false),
+        (&other_cost_model, &other_cost_model, true),
+        (&priced, &other_fee_prices, true),
+    ];
+    for (call, chain, accepted) in cases {
+        let (Contract::Call { intent, .. }, setup) = plain_call() else {
+            unreachable!()
+        };
+        let contract = Contract::Call {
+            intent,
+            chain_parameters: Box::new(call.clone()),
+        };
+        let mut driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+        driver.command(Command::Prepare).unwrap();
+        driver.poll().unwrap();
+        let mut snapshot = signing_snapshot(driver.adapter.policy.clone());
+        snapshot.state.parameters = Sp::new(chain.clone());
+        let request = driver.request().unwrap();
+        driver
+            .complete(request.id, ServiceReply::Snapshot(snapshot))
+            .unwrap();
+        driver.poll().unwrap();
+        let asked = driver.request().map(|request| request.operation);
+        if accepted {
+            assert_eq!(asked, Some("funding.native.v1"), "{}", driver.status());
+        } else {
+            assert_eq!(asked, None);
+            let status = driver.status();
+            assert_eq!(status["error"], "noctium_client_ChainParametersChanged");
+        }
+    }
+}
+
+#[test]
+fn a_proved_state_comes_only_from_the_deployment_of_the_same_contract() {
+    let session = proved_session();
+    let call = Contract::Call {
+        intent: session.call,
+        chain_parameters: Box::new(ledger::structure::INITIAL_PARAMETERS.clone()),
+    };
+    let state = proved_deployment_state(&call, &session.deployment).unwrap();
+    let empty = onchain_runtime::state::ContractState::<crate::Db>::default();
+    assert_eq!(state, encode(&empty).unwrap());
+    let refused = |contract: &Contract, deployment: &ProvedNativeIntent| {
+        proved_deployment_state(contract, deployment) == Err(client::Error::Identity)
+    };
+    assert!(refused(&plain_call().0, &session.deployment));
+    assert!(refused(&witness_test_contract().0, &session.deployment));
+    let Contract::Call { intent, .. } = &call else {
+        unreachable!()
+    };
+    assert!(refused(&call, intent));
+}
+
+#[test]
+fn wallet_requests_share_the_plain_host_call_identity() {
+    let (contract, setup) = plain_call();
+    let driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+    check_wallet_requests(
+        driver,
+        &"b".repeat(64),
+        &"42".repeat(32),
+        "Call",
+        json!("claim"),
+    );
 }
 
 #[test]

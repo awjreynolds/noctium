@@ -507,7 +507,7 @@ private theorem effectBindings_validated (state : List StateDecl)
     | none => simp [found, stateEffectCaps, Bind.bind, Except.bind] at accepted
     | some declaration =>
       cases declaration with
-      | mk itemName itemKind sealed span alignment =>
+      | mk itemName itemKind sealed span =>
         cases itemKind with
         | cell cellTy => simp [found, stateEffectCaps, Bind.bind, Except.bind] at accepted
         | tree schema => simp [found, stateEffectCaps, Bind.bind, Except.bind] at accepted
@@ -527,7 +527,7 @@ private theorem effectBindings_validated (state : List StateDecl)
             rcases bind_ok.mp accepted' with ⟨_, keyValid, result⟩
             have resultEq : bindings = [] := (Except.ok.inj result).symm
             have declared : HasDeclaration state stateName (.map keyTy foundValue) := by
-              refine ⟨StateDecl.mk itemName (.map foundKey foundValue) sealed span alignment,
+              refine ⟨StateDecl.mk itemName (.map foundKey foundValue) sealed span,
                 ?_, ?_⟩
               · exact found
               · cases sameKey
@@ -825,6 +825,12 @@ theorem lower_circuit_validated_source (state : List StateDecl) (ep : Entrypoint
     Entrypoint.validate_effect_loop_of_success stateEffectCaps state ep source
   have circuitAccepted := validateEffectPrefix_circuit_valid state ep initial prefixAccepted
   simpa [stateEffectCaps, Capabilities.source] using circuitAccepted
+
+theorem lowerLedger_circuit_validated_source (state : List StateDecl) (ep : Entrypoint)
+    (plan : Impact.Plan) (accepted : Impact.lowerLedger state ep = .ok plan) :
+    ep.circuit.validate Capabilities.source = .ok () :=
+  let ⟨base, lowered, _⟩ := (Impact.lowerLedger_ok state ep plan).mp accepted
+  lower_circuit_validated_source state ep base lowered
 
 /-- Accepted production lowering carries its ordered typed effects, validates each
 scheduled guard in the incoming type environment, and validates every physical

@@ -7,7 +7,7 @@ open Noctium
 
 noctium_circuit schnorr1020 where
   private announcement : JubjubPoint
-  private response : Native
+  private response : JubjubScalar
   private key : JubjubPoint
   private message0000 : Native
   private message0001 : Native

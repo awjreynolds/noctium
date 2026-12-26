@@ -207,11 +207,11 @@ def slots : List (String × Slot) :=
 def encodeSlot (state : LedgerState) : String × Slot → Option Node
   | (name, .tree depth value) => (state.trees.lookup name).bind (nested depth value.encode)
   | (name, .flag) => match state.cells.lookup name with
-    | some (.bool b) => some (.cell (fieldCell (bit b).val))
+    | some (.bool b) => some (.cell (bitCell b))
     | _ => none
   | (name, .amount) => match state.cells.lookup name with
     | some (.uint maximum n) =>
-      if maximum = uint128Max ∧ n ≤ maximum then some (.cell (fieldCell n)) else none
+      if maximum = uint128Max ∧ n ≤ maximum then some (.cell (uint128Cell n)) else none
     | _ => none
   | (name, .metadata) => (state.cells.lookup name).map .frozenCell
 
@@ -491,15 +491,57 @@ theorem encode_update (ok : encodeState state = some xs)
 /-- The initialization flag as the machine and the source read it. -/
 theorem flag_at (ok : encodeState state = some xs) :
     ∃ b, state.cells.lookup "initialized" = some (.bool b) ∧
-      xs[5]? = some (.cell (fieldCell (bit b).val)) := by
+      xs[5]? = some (.cell (bitCell b)) := by
   have here := (mapM_get ok 5).1
   have lt : 5 < xs.length := (mapM_get ok 5).2.symm ▸ (by decide)
   rw [List.getElem?_eq_getElem lt] at here ⊢
   change some _ = (match state.cells.lookup "initialized" with
-    | some (.bool b) => some (Node.cell (fieldCell (bit b).val))
+    | some (.bool b) => some (Node.cell (bitCell b))
     | _ => none) at here
   split at here
   · rename_i b found; exact ⟨b, found, here⟩
   · contradiction
+
+/-- The public supply as the machine and the source read it. -/
+theorem amount_at (ok : encodeState state = some xs) :
+    ∃ n ≤ uint128Max, state.cells.lookup "totalSupply" = some (.uint uint128Max n) ∧
+      xs[6]? = some (.cell (uint128Cell n)) := by
+  have here := (mapM_get ok 6).1
+  have lt : 6 < xs.length := (mapM_get ok 6).2.symm ▸ (by decide)
+  rw [List.getElem?_eq_getElem lt] at here ⊢
+  change some _ = (match state.cells.lookup "totalSupply" with
+    | some (.uint maximum n) =>
+      if maximum = uint128Max ∧ n ≤ maximum then some (Node.cell (uint128Cell n)) else none
+    | _ => none) at here
+  split at here
+  · rename_i maximum n found
+    split at here
+    · rename_i fits
+      obtain ⟨rfl, fits⟩ := fits
+      exact ⟨n, fits, found, here⟩
+    · contradiction
+  · contradiction
+
+/-- Replacing the source supply replaces its native slot. -/
+theorem encode_amount (ok : encodeState state = some xs) {n : Nat} (fits : n ≤ uint128Max) :
+    encodeState { state with
+      cells := updateAssoc "totalSupply" (.uint uint128Max n) state.cells } =
+        some (xs.set 6 (.cell (uint128Cell n))) := by
+  have at_ : slots[6]? = some ("totalSupply", .amount) := rfl
+  refine mapM_set ok ?_ ?_
+  · rw [at_]
+    simp [encodeSlot, lookup_update, fits]
+  · intro j ne
+    cases found : slots[j]? with
+    | none => rfl
+    | some slot =>
+      obtain ⟨other, kind⟩ := slot
+      have distinct : other ≠ "totalSupply" := by
+        rintro rfl
+        obtain ⟨hj, ej⟩ := List.getElem?_eq_some_iff.mp found
+        obtain ⟨hi, ei⟩ := List.getElem?_eq_some_iff.mp at_
+        have := names_nodup.getElem_inj (hi := by simpa using hj) (hj := by simpa using hi)
+        exact ne (this.mp (by simp [ej, ei]))
+      cases kind <;> simp [encodeSlot, lookup_update, distinct]
 
 end OpenZeppelinPort.ConfidentialTokenNative

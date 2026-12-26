@@ -24,6 +24,8 @@ open Noctium.Verification.ScalarValidationMeaning (StateMeaning)
 open Noctium.Verification.ScalarValidationOpcodeProfile
 open Noctium.Verification.ScalarValidationNativeDefinitions
 
+private instance : Noctium.Verification.FlatRoot BoundedScalars.state := ⟨by decide⟩
+
 /-- Select the source entrypoint compiled from `BoundedScalars.apply`. -/
 def selectedEntrypoint : Entrypoint :=
   (BoundedScalars.entrypoints.find? (·.name == "apply")).getD {name := "", circuit := {name := ""}}
@@ -108,7 +110,7 @@ theorem boundedApply_nativeAdmission :
       Noctium.Verification.NativeRelationInstructionProjection.lowerEntrypoint_instructionProjection
         BoundedScalars.state selectedEntrypoint emittedProgram decodedProgram
         boundedApply_lowered boundedApply_decoded
-    exact ⟨plan, expected, impact, schedule, validated, emitted ▸ parsed⟩
+    exact ⟨plan, expected, Noctium.Verification.FlatRoot.lowered impact, schedule, validated, emitted ▸ parsed⟩
 
 theorem boundedApply_instructionsDecode :
     (emittedItems.map Prod.fst).mapM Noctium.Verification.NativeRelationJson.decodeInstruction =
@@ -149,14 +151,17 @@ theorem boundedApply_emittedNameBudget (program : Json)
       next ≤ Native.maxInstructions * Native.maxVectorLength ∧
         ∀ index, index < next →
           Noctium.Verification.NativeRelationJson.validIdentifier s!"%v{index}" = Bool.true := by
-  apply Noctium.Verification.ScalarAllocationOutputFrame.lowerEntrypoint_name_budget_of_frame
-    BoundedScalars.state selectedEntrypoint program accepted
-  intro plan lowered
-  have canonical : plan = boundedApplyImpactPlan := by
-    rw [boundedApplyImpactPlan, lowered]
-    rfl
-  subst plan
-  constructor <;> decide +kernel
+  have budget :=
+    Noctium.Verification.ScalarAllocationOutputFrame.lowerEntrypoint_name_budget_of_frame
+      BoundedScalars.state selectedEntrypoint program accepted
+  obtain ⟨plan, lowered, bounded⟩ := budget (by
+    intro plan lowered
+    have canonical : plan = boundedApplyImpactPlan := by
+      rw [boundedApplyImpactPlan, Noctium.Verification.FlatRoot.lowered lowered]
+      rfl
+    subst plan
+    constructor <;> decide +kernel)
+  exact ⟨plan, Noctium.Verification.FlatRoot.lowered lowered, bounded⟩
 
 /-- The exact decoded BoundedScalars.apply vector now yields the native trace
 without a caller-authored opcode trace or profile premise. -/

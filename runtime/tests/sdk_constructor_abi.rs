@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 

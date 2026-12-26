@@ -1,9 +1,14 @@
 # Native Lists
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Noctium lowers Lists of scalars and checked ledger records directly to the pinned
 ledger VM. A node is `Array[Cell(record), tail, Cell(length)]`. The empty value
 is `Array[Null, Null, Cell(0u64)]`. Length uses the ledger's eight-byte u64 FAB
 alignment. Record fields retain their declared order and storage types.
+Bool and UInt fields take the bytes that Compact gives them.
+[State layout](state-layout.md)
 A `Native` field occupies one Field atom, a `Bytes32` field one 32-byte atom,
 and a `JubjubPoint` field two Field atoms holding the checked x/y coordinates.
 
@@ -22,17 +27,23 @@ The source operations are:
 - `head path as memo` binds the checked record fields, such as `memo_x`.
 - `headOrDefault path as (present, memo)` binds a Bool and the same record fields. An empty List returns `false` with typed defaults. Every present record returns `true`.
 - `pushFront path := value` prepends a scalar. Use
-  `pushFront path := fields(...)` for a named record.
-- `popFront path` replaces the selected List with its tail.
+  `pushFront path := fields(...)` for a named record. A List of `Coin` takes a coin
+  the same way. See [Shielded coins](shielded-coins.md).
+- `popFront path` replaces the selected List with its tail and leaves an empty List as it is.
 
 Strict `head` rejects an empty List. `headOrDefault` reads the native length
 and guards the head read with the nonempty result. Noctium binds both reads to
 the ordered ledger state. An inactive statement returns `false` and typed
 defaults without looking up its path. A missing active path still rejects.
 
-An active pop of an initialized empty List writes native `Null` to the
-selected slot or Map entry. Typed reads reject that value. Use `reset` to
-restore the empty List node.
+`popFront` on an empty List changes nothing, as in Compact from 0.37.106 on. The
+emitted instructions read the head and skip the step to the tail when the head
+is `Null`. The pop still needs an existing List: an absent parent or Map key
+rejects.
+
+Two results come from [offline runs](../../runtime/tests/native_list.rs) only, not
+from a node: an empty List keeps its state after `popFront`, and a strict `head`
+of an empty List is refused with "head of empty List".
 
 Each List effect emits one guarded native sequence. Each VM opcode retains its
 own activity entry, with the same source guard across the sequence. An inactive operation skips
@@ -54,7 +65,7 @@ separate nested paths, inactive guards, exact storage alignment, empty pop
 and rejection of malformed record payloads. The emitted program also checks
 that an active pop through an absent nested path rejects.
 
-The recipes follow the pinned ledger's
+Except for `popFront`, the recipes follow the pinned ledger's
 [List fragments](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-runtime/vendored/program_fragments.rs#L434-L527)
 and [StateValue field encoding](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-state/src/state.rs#L401-L435).
 The compiler emits uncached native operations for pop.
@@ -64,56 +75,54 @@ The compiler emits uncached native operations for pop.
 [NativeScalarList.lean](../../tests/NativeScalarList.lean) and its
 [native checker case](../../runtime/tests/native_scalar_list.rs) exercise
 standalone Native and nested Bytes128 Lists. The
-[Compact 0.36.1 oracle](../../tests/compact/native-scalar-list.mjs)
+[Compact 0.38.0 oracle](../../tests/compact/native-scalar-list.mjs)
 checks the corresponding empty, prepend, pop and reset transitions.
 
-Pinned Compact 0.36.1 and Runtime 0.21.0 agree with the Noctium source
-interpreter and emitted ZKIR 3.2.1 case. An active pop writes `Null` to an
-empty root List or selected Map entry. A subsequent head read fails. An
-inactive pop through an absent parent leaves the state unchanged. An
-active pop from a populated List removes one item. [Compact case and state assertions](../../tests/compact/list-pop-front.mjs)
+Compact 0.38.0 with its runtime 0.23.0 agrees with the Noctium source
+interpreter and emitted ZKIR 3.2.1 case. An active pop of an empty root List or
+Map entry changes nothing, and the next push and read work. An inactive pop
+through an absent parent leaves the state unchanged. An active pop from a
+populated List removes one item. [Compact case and state assertions](../../tests/compact/list-pop-front.mjs)
 
-The pinned Ledger 9 `List_pop_front!` fragment independently produces the
-same `Null` at an empty root or selected Map entry when run directly in
-`QueryContext`. Siblings stay intact. A missing Map key causes the query to
-fail. This evidence covers the native VM fragment and the selected state
-paths. [Pinned fragment](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-runtime/vendored/program_fragments.rs#L497) ·
+The pinned Ledger 9 `List_pop_front!` fragment still has the old form. It stores
+`Null` for an empty root List or Map entry. Noctium does not emit it; a native
+test records the difference. [Pinned fragment](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-runtime/vendored/program_fragments.rs#L497) ·
 [Native VM check](../../runtime/tests/native_scalar_list.rs)
 
 The [selected Bytes128 List fixture](../../tests/SelectedListRecovery.lean)
 starts with an empty List and a nonempty sibling under separate Bytes32
-keys. One active call pops the empty List, resets its Null result, then reads
-zero length and an absent head. The sibling stays populated. A later push and
-read succeeds. Reading the Null result before reset and recovering through a
-missing owner both reject. The [Compact oracle](../../tests/compact/selected-list-recovery.mjs)
-uses pinned Compact 0.36.1 and Runtime 0.21.0. The
+keys. One active call pops the empty List, resets it, then reads zero length and
+an absent head. The sibling stays populated. A later push and read succeeds. A
+separate call that only pops the empty List leaves the state as it was. A call
+for a missing owner rejects. The [Compact oracle](../../tests/compact/selected-list-recovery.mjs)
+uses pinned Compact 0.38.0 and Runtime 0.23.0. The
 [native comparator](../../runtime/tests/selected_list_recovery.rs) checks the
 fresh Ledger 9 / ZKIR 3.2.1 relation and rejects altered bound count and
 optional-head presence reads.
 
 ```sh
 mkdir -p build/experiments/selected-list-recovery/native
-node tests/compact/selected-list-recovery.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+node tests/compact/selected-list-recovery.mjs "$COMPACTC" "$COMPACT_RUNTIME" \
   > build/experiments/selected-list-recovery/compact.json
 lake env lean tests/SelectedListRecovery.lean
 lake env lean --run NoctiumMain.lean compile tests/SelectedListRecovery.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/experiments/selected-list-recovery/native
 NOCTIUM_SELECTED_LIST_RECOVERY_DIR="$PWD/build/experiments/selected-list-recovery/native" \
 NOCTIUM_SELECTED_LIST_RECOVERY_COMPACT="$PWD/build/experiments/selected-list-recovery/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test selected_list_recovery -- --ignored
+    --test selected_list_recovery -- --ignored
 ```
 
 The [pinned Compact `Maybe` oracle](../../tests/compact/ListHeadMaybe.compact)
 and [runner](../../tests/compact/list-head-maybe.mjs) check `head()` on
 `List<Uint<8>>`: an empty List returns `is_some = false, value = 0`, and a
 List after pushing `37` returns `is_some = true, value = 37`. The runner
-requires Compact 0.36.1 and `@midnight-ntwrk/compact-runtime` 0.21.0, and
+requires Compact 0.38.0 and `@midnightntwrk/compact-runtime-v2` 0.23.0, and
 accepts their local paths as arguments:
 
 ```sh
-node tests/compact/list-head-maybe.mjs <compactc-0.36.1> <compact-runtime-0.21.0>
+node tests/compact/list-head-maybe.mjs <compactc-0.38.0> <compact-runtime-0.23.0>
 ```
 
 [`NativeScalarListMaybe.lean`](../../tests/NativeScalarListMaybe.lean)
@@ -125,11 +134,11 @@ the canonical zero payload. [Native checker](../../runtime/tests/scalar_list_may
 
 ```sh
 lake exe noctium compile tests/NativeScalarListMaybe.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/scalar-list-maybe
 NOCTIUM_SCALAR_LIST_MAYBE_DIR="$PWD/build/scalar-list-maybe" \
   cargo test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test scalar_list_maybe -- --ignored
+  --test scalar_list_maybe -- --ignored
 ```
 
 [RecordListHeadMaybe.lean](../../tests/RecordListHeadMaybe.lean) uses the
@@ -173,30 +182,30 @@ points use four.
 
 ```sh
 lake exe noctium compile tests/ForeignListMaybe.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/experiments/foreign-list-maybe
 source .lake/noctium-dev.env && \
   NOCTIUM_FOREIGN_LIST_MAYBE_DIR="$PWD/build/experiments/foreign-list-maybe" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test foreign_list_maybe -- --ignored
+    --test foreign_list_maybe -- --ignored
 ```
 
-The Compact 0.36.1 probe compiles a `List<Secp256k1Scalar>` push control. The
+The Compact 0.38.0 probe compiles a `List<Secp256k1Scalar>` push control. The
 matching `head(): Maybe<Secp256k1Scalar>` source triggers the pinned compiler's
-`cannot-happen` assertion in `reduce-to-zkir.ss` at line 518. The probe runner
+`cannot-happen` assertion in `reduce-to-zkir.ss` at line 572. The probe runner
 checks the compiler version and records this exact result.
 [Compact source](../../tests/compact/ForeignScalarListMaybe.compact) ·
 [Probe runner](../../tests/compact/foreign-scalar-list-maybe.mjs)
 
 ```sh
-node tests/compact/foreign-scalar-list-maybe.mjs <compactc-0.36.1>
+node tests/compact/foreign-scalar-list-maybe.mjs <compactc-0.38.0>
 lake exe noctium compile tests/ForeignScalarListMaybe.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/experiments/foreign-scalar-list-maybe
 source .lake/noctium-dev.env && \
   NOCTIUM_FOREIGN_SCALAR_LIST_MAYBE_DIR="$PWD/build/experiments/foreign-scalar-list-maybe" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test foreign_scalar_list_maybe -- --ignored
+    --test foreign_scalar_list_maybe -- --ignored
 ```
 
 ## Opaque List heads
@@ -204,8 +213,8 @@ source .lake/noctium-dev.env && \
 Root Lists accept `OpaqueString` and `OpaqueBytes`. The ledger stores each
 payload as one FAB Compress atom. Use `headOrDefault` followed by
 `returnMaybe` to return a Boolean tag and the exact typed value. An absent
-head carries an empty string or byte array. An active empty pop writes
-`Null`, and the next read rejects.
+head carries an empty string or byte array. An active pop of an
+empty List changes nothing.
 
 Private payloads require `disclose` before a public write.
 
@@ -245,9 +254,9 @@ tagged state. It returns null after clear and final pop, then the exact
 `deep-second` and `A\0夜\0B` UTF-8 heads between them. Group `0x53` keeps
 `group-b`. An absent owner, absent group, or 31-byte parent key returns
 `INVALID_ARGUMENT` with a zero result token. The getter leaves every tagged
-snapshot unchanged. [Replay receipt](deep-opaque-list-head-c-receipt.json)
+snapshot unchanged.
 
-Replay against Compact 0.36.1 (`7fa3a117c`) and Runtime 0.21.0. The
+Replay against Compact 0.38.0 (`d542da7d7`) and Runtime 0.23.0. The
 Compact reference uses the generated contract with `--skip-zk`. Both
 replays include the one-parent case. The native run uses the in-process
 ledger checker with the Ledger 9.1.0.1 / ZKIR 3.2.1 profile.
@@ -259,14 +268,14 @@ scratch=$(mktemp -d "$PWD/build/experiments/nested-opaque-lists.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/nested-opaque-lists.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 lake env lean --run NoctiumMain.lean compile tests/NestedOpaqueLists.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_NESTED_OPAQUE_LISTS_DIR="$scratch/native" \
 NOCTIUM_NESTED_OPAQUE_LISTS_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test nested_opaque_lists \
+  --test nested_opaque_lists \
   nested_opaque_string_lists_match_compact_and_preserve_map_siblings -- --ignored --exact
 ```
 
@@ -281,7 +290,7 @@ empty array. The second pop restores the absent head. The sibling retains
 repeat `0x11` for the owner, `0x22` for the sibling and `0x33` for the
 missing owner, each 32 times.
 
-The Compact 0.36.1 (`7fa3a117c`) reference uses Runtime 0.21.0 and
+The Compact 0.38.0 (`d542da7d7`) reference uses Runtime 0.23.0 and
 `--skip-zk`. The native Ledger 9.1.0.1 / ZKIR 3.2.1 replay checks the
 emitted relation, the exact FAB Compress payload and the sibling's
 full List state. [Lean fixture](../../tests/NestedOpaqueBytesList.lean) ·
@@ -295,14 +304,14 @@ scratch=$(mktemp -d "$PWD/build/experiments/nested-opaque-bytes-list.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/nested-opaque-bytes-list.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 lake env lean --run NoctiumMain.lean compile tests/NestedOpaqueBytesList.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_NESTED_OPAQUE_BYTES_LIST_DIR="$scratch/native" \
 NOCTIUM_NESTED_OPAQUE_BYTES_LIST_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test opaque_lists \
+  --test opaque_lists \
   nested_opaque_bytes_list_distinguishes_absence_from_present_empty -- --ignored --exact
 ```
 
@@ -310,9 +319,9 @@ NOCTIUM_NESTED_OPAQUE_BYTES_LIST_COMPACT="$scratch/compact.json" \
 
 Root Lists accept one nested named record level with Native, Bool and
 bounded UInt leaves. The UInt16 comparison retains the ordered layout
-`memo_first`, `memo_active`, `tag` and encodes the UInt16 as two-byte
-big-endian state. An empty head has a typed zero default. After pushes of
-`(513, true, 17)` and `(65535, false, 23)`, the latter is the head.
+`memo_first`, `memo_active`, `tag`. The UInt16 is a two-byte atom and the Bool is a
+one-byte atom.
+An empty head has a typed zero default. After pushes of `(513, true, 17)` and `(65535, false, 23)`, the latter is the head.
 Popping restores the former. Inputs above 65,535 reject.
 [Lean fixture](../../tests/NestedRecordList.lean) ·
 [Compact replay](../../tests/compact/nested-record-list.mjs) ·
@@ -323,9 +332,5 @@ one zero-width item. It also compares empty and populated record Lists beneath
 two Map keys. The active read through an absent parent rejects in Compact and
 native preflight. A disabled guard skips the path and returns false.
 
-The development deployment finalized at height 85346 and seeded both layouts
-at 85349. The K10 inspection relation has 712 rows. The finalized inspection
-at 85352 matched all five Boolean returns and preserved the exact seeded state
-bytes. [Lean fixture](../../tests/ListIsEmptyParity.lean) ·
-[Compact oracle](../../tests/compact/list-isempty-parity.mjs) ·
-[Finalized receipt](list-isempty-localnet-receipt.json)
+Finalized calls need evidence on Ledger 10. [Lean fixture](../../tests/ListIsEmptyParity.lean) ·
+[Compact oracle](../../tests/compact/list-isempty-parity.mjs)

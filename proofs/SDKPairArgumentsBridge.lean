@@ -56,35 +56,34 @@ private theorem private_iff (r : Request) :
 independently. Source alignment of the header is an explicit conjunct. -/
 theorem native_iff (raw call : Json) (matched : Matches raw)
     (checked : SDKPairArgumentsRelation.checked call = Bool.true) (hash : Hash)
-    (r : Request) (old given proposed : Fin 256) (header returns : List Scalar)
+    (r : Request) (old : Fin 256) (given proposed : Scalar) (header returns : List Scalar)
     (after : NativeState.Machine) :
     HeaderMatches r header ∧
-      Accepted raw call hash (embed r.expected) (embed old) (embed given) (embed proposed)
+      Accepted raw call hash (embed r.expected) (embed old) given proposed
         header (privateFields r) returns after ↔
       header = committedFields r ∧ r.valid ∧ returns = [embed r.expected] ∧
-        given = r.expected ∧ proposed = r.expected ∧ after = successor (embed r.expected) := by
-  rw [header_iff, accepted_iff raw call matched checked _ _ _ _ _ _ _ _ _
-    (Nat.le_of_lt_succ given.isLt) (Nat.le_of_lt_succ proposed.isLt), private_iff]
+        given = embed r.expected ∧ proposed = embed r.expected ∧
+        after = successor (embed r.expected) := by
+  rw [header_iff, accepted_iff raw call matched checked, private_iff]
   have byte : (embed r.expected).val < 256 := r.expected.isLt
   have bounded : ∃ a b : Scalar, a.val < 256 ∧ b.val < 2 ∧ committedFields r = [a, b] := by
     refine ⟨embed r.request.amount, bit r.request.okay, r.request.amount.isLt, ?_, rfl⟩
     cases r.request.okay <;> decide
   simp only [byte, true_and, and_congr_right_iff]
   intro bound
-  rw [bound, iff_true_intro bounded, true_and]
-  simp [embed, Fin.ext_iff]
+  simp only [bound, bounded, true_and]
 
 def Soundness : Prop :=
   ∀ (raw call : Json), Matches raw → SDKPairArgumentsRelation.checked call = Bool.true →
     ∀ (hash : Hash) (ctx : EvalContext), ctx.modulus = Field.modulus →
-    ∀ (r : Request) (old given proposed : Fin 256) (header returns : List Scalar)
+    ∀ (r : Request) (old : Fin 256) (given proposed : Scalar) (header returns : List Scalar)
       (after : NativeState.Machine),
       HeaderMatches r header →
-      Accepted raw call hash (embed r.expected) (embed old) (embed given) (embed proposed)
+      Accepted raw call hash (embed r.expected) (embed old) given proposed
         header (privateFields r) returns after →
       subject.entry.run ctx r.env (ledger old) = .ok (result r.expected, ledger r.expected) ∧
         header = committedFields r ∧ ReturnMatches (result r.expected) returns ∧
-        returns = [embed r.expected] ∧ given = r.expected ∧ proposed = r.expected ∧
+        returns = [embed r.expected] ∧ given = embed r.expected ∧ proposed = embed r.expected ∧
         after = successor (embed r.expected)
 
 def Completeness : Prop :=

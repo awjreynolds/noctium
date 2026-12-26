@@ -4,53 +4,26 @@ import Noctium.Verification.SourceEffects
 namespace Noctium.Verification.GenericStateVM
 open NativeRelation NativeState GenericStateEncoding
 
-private theorem list_any_eq_false_of_forall {α : Type} (items : List α)
-    (predicate : α → Bool)
-    (allFalse : ∀ item ∈ items, predicate item = false) :
-    items.any predicate = false := by
-  induction items with
-  | nil => rfl
-  | cons head tail ih =>
-    have headFalse := allFalse head (by simp)
-    have tailFalse : ∀ item ∈ tail, predicate item = false := by
-      intro item member
-      exact allFalse item (by simp [member])
-    simp [headFalse, ih tailFalse]
-
-private theorem sourceStep_eq_runEffect_noWriteTarget (ctx : EvalContext)
-    (effect : Effect) (env : EvalEnv) (state : LedgerState)
-    (noWriteTarget : effect.writeTarget = none) :
-    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
-  change runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state
-  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
-
-private theorem sourceStep_eq_runEffect_unboundWriteTarget (ctx : EvalContext)
-    (effect : Effect) (env : EvalEnv) (state : LedgerState) (name : String)
-    (writeTarget : effect.writeTarget = some name)
-    (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false) :
-    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
-  change runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state
-  exact runEffectsWithEnv_singleton_unbound_writeTarget ctx effect env state name
-    writeTarget unbound v2Unbound
+private theorem sourceStep_eq_runEffect (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState) :
+    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state :=
+  runEffectsWithEnv_singleton ctx effect env state
 
 def readCellOps (slot : Nat) (expected : Cell) : List Op :=
   [.dup, .index slot false, .popeq expected]
 
-def readMapOps (slot : Nat) (key value : Scalar) : List Op :=
-  [.dup, .mapIndex slot (field key), .popeq (field value)]
+def readMapOps (slot : Nat) (key value : Cell) : List Op :=
+  [.dup, .mapIndex slot key, .popeq value]
 
-def requireAbsentOps (slot : Nat) (key : Scalar) : List Op :=
-  [.dup, .index slot false, .push (field key) false, .member,
+def requireAbsentOps (slot : Nat) (key : Cell) : List Op :=
+  [.dup, .index slot false, .push key false, .member,
     .popeq (boolean false)]
 
 def writeCellOps (slot : Nat) (value : Cell) : List Op :=
-  [.push (field (scalar slot)) false, .push value true, .insert 1]
+  [.push (slotKey slot) false, .push value true, .insert 1]
 
-def writeMapOps (slot : Nat) (key value : Scalar) : List Op :=
-  [.index slot true, .push (field key) false, .push (field value) true, .insert 2]
+def writeMapOps (slot : Nat) (key value : Cell) : List Op :=
+  [.index slot true, .push key false, .push value true, .insert 2]
 
 /-- A successful whole VM transcript has one successful intermediate machine
 per emitted operation chunk, with no skipped or reordered segment. -/
@@ -160,38 +133,38 @@ theorem readCell_sound_prefix (items : List Slot) (slot : Nat) (expected : Cell)
 /-- Matching slot and key evidence gives the exact successful map-read result
 for any current read transcript. -/
 theorem readMap_exact (items : List Slot) (slot : Nat)
-    (entries : List (Scalar × Scalar)) (key value : Scalar)
+    (entries : List (Cell × Cell)) (key value : Cell)
     (reads : List Cell)
     (foundMap : items[slot]? = some (.map entries))
     (foundKey : entries.lookup key = some value) :
     run (readMapOps slot key value) ⟨[.vector items], reads⟩ =
-      some ⟨[.vector items], reads ++ [field value]⟩ := by
+      some ⟨[.vector items], reads ++ [value]⟩ := by
   simp only [readMapOps]
   rw [run_dup, run_mapIndex_vector items slot entries key value
-    [.popeq (field value)] [.vector items] reads foundMap foundKey]
+    [.popeq value] [.vector items] reads foundMap foundKey]
   simp [run_popeq, run_nil]
 
-/-- A successful field-keyed map read selects the exact current map slot and
-records its looked-up field value while leaving the root vector unchanged. -/
-theorem readMap_sound (items : List Slot) (slot : Nat) (key value : Scalar)
+/-- A successful map read selects the exact current map slot and
+records its looked-up value while leaving the root vector unchanged. -/
+theorem readMap_sound (items : List Slot) (slot : Nat) (key value : Cell)
     (reads : List Cell) (after : Machine)
     (accepted : run (readMapOps slot key value) ⟨[.vector items], reads⟩ = some after) :
     ∃ entries,
       items[slot]? = some (.map entries) ∧
       entries.lookup key = some value ∧
-      after = ⟨[.vector items], reads ++ [field value]⟩ := by
+      after = ⟨[.vector items], reads ++ [value]⟩ := by
   cases found : items[slot]? with
   | none =>
     simp only [readMapOps] at accepted
     rw [run_dup] at accepted
-    simp [run, step, field, found] at accepted
+    simp [run, step, found] at accepted
   | some child =>
     cases child with
     | cell actual =>
       simp only [readMapOps] at accepted
       rw [run_dup] at accepted
       rw [run_mapIndex_vector_wrongContainer items slot actual key
-        [.popeq (field value)] [.vector items] reads found] at accepted
+        [.popeq value] [.vector items] reads found] at accepted
       simp at accepted
     | map entries =>
       cases foundKey : entries.lookup key with
@@ -199,7 +172,7 @@ theorem readMap_sound (items : List Slot) (slot : Nat) (key value : Scalar)
         simp only [readMapOps] at accepted
         rw [run_dup] at accepted
         rw [run_mapIndex_vector_missing items slot entries key
-          [.popeq (field value)] [.vector items] reads found foundKey] at accepted
+          [.popeq value] [.vector items] reads found foundKey] at accepted
         simp at accepted
       | some actual =>
         by_cases same : actual = value
@@ -209,7 +182,7 @@ theorem readMap_sound (items : List Slot) (slot : Nat) (key value : Scalar)
           exact ⟨entries, rfl, foundKey, rfl⟩
         · simp only [readMapOps] at accepted
           rw [run_dup, run_mapIndex_vector items slot entries key actual
-            [.popeq (field value)] [.vector items] reads found foundKey] at accepted
+            [.popeq value] [.vector items] reads found foundKey] at accepted
           simp [run_popeq, same] at accepted
 
 /-- A checked native read of a declared cell identifies the original source
@@ -243,7 +216,7 @@ theorem readCell_source_typed (declarations : List StateDecl) (state : LedgerSta
     ∃ value,
       state.cells.lookup name = some (Value.pack ty value) ∧
       ScalarNormalization.Canonical ty value ∧
-      expected = field (scalar (number ty value)) ∧
+      expected = storedCell ty value ∧
       after = ⟨[.vector items], reads ++ [expected]⟩ := by
   obtain ⟨found, final⟩ := readCell_sound_prefix items slot expected reads after accepted
   have slotEncoding := encodeState_slot declarations state items slot encoded
@@ -272,64 +245,37 @@ private theorem sourceCanonical (ctx : EvalContext) (ty : Ty)
     simp [ScalarNormalization.Canonical, ScalarNormalization.sourceNumber?] at canonical
 
 /-- A successful checked read segment executes the corresponding original
-source effect with the same typed value and unchanged tentative ledger state.
-The source preflight rejects ordinary reads of published roots protected by
-either paged-binding generation, so the caller supplies that the named cell is
-not such a root. -/
+source effect with the same typed value and unchanged tentative ledger state. -/
 theorem readCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (name destination : String) (ty : Ty)
     (expected : Cell) (reads : List Cell) (after : Machine)
     (modulus : ctx.modulus = Field.modulus)
-    (notPublishedRoot : ¬ (name ∈ state.pagedPublished ∧
-      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
-       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (declaration : declarations[slot]? = some {name, kind := .cell ty})
     (encoded : encodeState declarations state = some items)
     (accepted : run (readCellOps slot expected) ⟨[.vector items], reads⟩ = some after) :
     ∃ value,
       SourceEffects.step ctx (.readCell name destination ty) (env, state) =
         .ok ((destination, Value.pack ty value) :: env, state) ∧
-      expected = field (scalar (number ty value)) ∧
+      expected = storedCell ty value ∧
       after = ⟨[.vector items], reads ++ [expected]⟩ := by
   obtain ⟨value, lookup, canonical, fieldValue, final⟩ :=
     readCell_source_typed declarations state items slot name ty expected reads after
       declaration encoded accepted
   have checked := sourceCanonical ctx ty value modulus canonical
-  have noProtectedRead :
-      (state.pagedPublished.contains name &&
-        (ctx.pagedBindings.any (fun binding => binding.root == name) ||
-          ctx.pagedBindingsV2.any (fun binding => binding.root == name))) = false := by
-    cases hPublished : state.pagedPublished.contains name with
-    | false => simp [hPublished]
-    | true =>
-      cases hRoot : ctx.pagedBindings.any (fun binding => binding.root == name) with
-      | true =>
-        have published : name ∈ state.pagedPublished := by simpa using hPublished
-        have bound : ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name := by
-          simpa using hRoot
-        exact False.elim (notPublishedRoot ⟨published, Or.inl bound⟩)
-      | false =>
-        cases hRootV2 : ctx.pagedBindingsV2.any (fun binding => binding.root == name) with
-        | false => simp [hPublished, hRoot, hRootV2]
-        | true =>
-          have published : name ∈ state.pagedPublished := by simpa using hPublished
-          have bound : ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name := by
-            simpa using hRootV2
-          exact False.elim (notPublishedRoot ⟨published, Or.inr bound⟩)
   refine ⟨value, ?_, fieldValue, final⟩
-  rw [sourceStep_eq_runEffect_noWriteTarget ctx (.readCell name destination ty)
-    env state rfl]
+  rw [sourceStep_eq_runEffect ctx (.readCell name destination ty)
+    env state]
   simp only [runEffectWithEnv, lookup]
   rw [ScalarNormalization.number_pack_as ty value canonical]
-  simp only [noProtectedRead, Bool.false_eq_true, ↓reduceIte]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   change (if !(SourceEffects.canonicalValue ctx ty value) then _ else _) = _
   simp [checked]
   rfl
 
 /-- A successful absence check observes a map slot with no matching key and
 leaves the native root unchanged. -/
-theorem requireAbsent_sound (items : List Slot) (slot : Nat) (key : Scalar)
+theorem requireAbsent_sound (items : List Slot) (slot : Nat) (key : Cell)
     (after : Machine)
     (accepted : run (requireAbsentOps slot key) (GenericStateEncoding.initial items) = some after) :
     (∃ entries, items[slot]? = some (.map entries) ∧
@@ -344,7 +290,7 @@ theorem requireAbsent_sound (items : List Slot) (slot : Nat) (key : Scalar)
     | map entries =>
       simp only [requireAbsentOps, GenericStateEncoding.initial] at accepted
       rw [run_dup, run_index_vector items slot false (.map entries)
-        [.push (field key) false, .member, .popeq (boolean false)]
+        [.push key false, .member, .popeq (boolean false)]
         [.vector items] [] found] at accepted
       simp only [Slot.toNode, Bool.false_eq_true, ↓reduceIte,
         run_push, run_member, run_popeq, run_nil] at accepted
@@ -357,18 +303,18 @@ theorem requireAbsent_sound (items : List Slot) (slot : Nat) (key : Scalar)
         exact ⟨⟨entries, rfl, present⟩, rfl⟩
 
 theorem requireAbsent_exact (items : List Slot) (slot : Nat)
-    (entries : List (Scalar × Scalar)) (key : Scalar)
+    (entries : List (Cell × Cell)) (key : Cell)
     (reads : List Cell) (found : items[slot]? = some (.map entries))
     (absent : entries.any (fun p => p.1 == key) = false) :
     run (requireAbsentOps slot key) ⟨[.vector items], reads⟩ =
       some ⟨[.vector items], reads ++ [boolean false]⟩ := by
   simp only [requireAbsentOps]
   rw [run_dup, run_index_vector items slot false (.map entries)
-    [.push (field key) false, .member, .popeq (boolean false)]
+    [.push key false, .member, .popeq (boolean false)]
     [.vector items] reads found]
   simp [Slot.toNode, run_push, run_member, absent, run_popeq, run_nil]
 
-theorem requireAbsent_sound_prefix (items : List Slot) (slot : Nat) (key : Scalar)
+theorem requireAbsent_sound_prefix (items : List Slot) (slot : Nat) (key : Cell)
     (reads : List Cell) (after : Machine)
     (accepted : run (requireAbsentOps slot key) ⟨[.vector items], reads⟩ = some after) :
     (∃ entries, items[slot]? = some (.map entries) ∧
@@ -382,7 +328,7 @@ theorem requireAbsent_sound_prefix (items : List Slot) (slot : Nat) (key : Scala
     | map entries =>
       simp only [requireAbsentOps] at accepted
       rw [run_dup, run_index_vector items slot false (.map entries)
-        [.push (field key) false, .member, .popeq (boolean false)]
+        [.push key false, .member, .popeq (boolean false)]
         [.vector items] reads found] at accepted
       simp only [Slot.toNode, Bool.false_eq_true, ↓reduceIte,
         run_push, run_member, run_popeq, run_nil] at accepted
@@ -405,13 +351,13 @@ theorem requireAbsent_source_step (ctx : EvalContext) (env : EvalEnv)
     (encoded : encodeState declarations state = some items)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (canonical : ScalarNormalization.Canonical keyTy key)
-    (accepted : run (requireAbsentOps slot (scalar (number keyTy key)))
+    (accepted : run (requireAbsentOps slot (storedCell keyTy key))
       ⟨[.vector items], reads⟩ = some after) :
     SourceEffects.step ctx (.requireAbsent name keyTy keyExpr) (env, state) =
       .ok (env, state) ∧
     after = ⟨[.vector items], reads ++ [boolean false]⟩ := by
   obtain ⟨⟨encodedEntries, found, absent⟩, final⟩ :=
-    requireAbsent_sound_prefix items slot (scalar (number keyTy key)) reads after accepted
+    requireAbsent_sound_prefix items slot (storedCell keyTy key) reads after accepted
   have slotEncoding := encodeState_slot declarations state items slot encoded
   rw [declaration] at slotEncoding
   simp only [Option.bind_some] at slotEncoding
@@ -421,8 +367,8 @@ theorem requireAbsent_source_step (ctx : EvalContext) (env : EvalEnv)
   have sourceAbsent := encodedMap_absent keyTy valueTy entries encodedEntries key
     canonical mapped absent
   constructor
-  · rw [sourceStep_eq_runEffect_noWriteTarget ctx
-      (.requireAbsent name keyTy keyExpr) env state rfl]
+  · rw [sourceStep_eq_runEffect ctx
+      (.requireAbsent name keyTy keyExpr) env state]
     simp [runEffectWithEnv, keyEval, mapLookup, sourceAbsent,
       bind, Except.bind, Except.pure]
     rfl
@@ -432,7 +378,7 @@ theorem require_source_step (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (condition : Expr .bool)
     (evaluated : condition.eval ctx env = .ok true) :
     SourceEffects.step ctx (.require condition) (env, state) = .ok (env, state) := by
-  rw [sourceStep_eq_runEffect_noWriteTarget ctx (.require condition) env state rfl]
+  rw [sourceStep_eq_runEffect ctx (.require condition) env state]
   simp [runEffectWithEnv, evaluated, bind, Except.bind, Except.pure]
   rfl
 
@@ -446,8 +392,7 @@ theorem writeCell_exact (items : List Slot) (slot : Nat) (old value : Cell)
   rfl
 
 /-- A checked cell write has the same successor as the original source
-effect, for any admitted current encoding and distinct declaration names,
-when its name is outside all protected paged names. -/
+effect, for any admitted current encoding and distinct declaration names. -/
 theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (name : String) (ty : Ty)
@@ -455,22 +400,18 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (declaration : declarations[slot]? = some {name, kind := .cell ty})
     (distinct : declarations.Pairwise (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
-    (slotBound : declarations.length < Field.modulus)
-    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (slotBound : declarations.length ≤ Backend.Impact.rootSegmentLength)
     (evaluated : expression.eval ctx env = .ok value)
     (canonical : ScalarNormalization.Canonical ty value) :
     ∃ next,
       SourceEffects.step ctx (.writeCell name ty expression) (env, state) =
         .ok (env, next) ∧
       encodeState declarations next =
-        some (items.set slot (.cell (field (scalar (number ty value))))) ∧
-      run (writeCellOps slot (field (scalar (number ty value))))
+        some (items.set slot (.cell (storedCell ty value))) ∧
+      run (writeCellOps slot (storedCell ty value))
         ⟨[.vector items], reads⟩ =
         some ⟨[.vector (items.set slot
-          (.cell (field (scalar (number ty value)))))], reads⟩ := by
+          (.cell (storedCell ty value)))], reads⟩ := by
   have slotEncoding := encodeState_slot declarations state items slot encoded
   rw [declaration] at slotEncoding
   simp only [Option.bind_some] at slotEncoding
@@ -503,26 +444,19 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     encoded_cell_typed state name ty old oldEncoded
   let next : LedgerState := {state with cells := SourceEffects.updateEntry name (Value.pack ty value) state.cells}
   refine ⟨next, ?_, ?_, ?_⟩
-  · have noPagedRoot : ctx.pagedBindings.any (fun binding => binding.root == name) = false :=
-      list_any_eq_false_of_forall ctx.pagedBindings
-        (fun binding => binding.root == name)
-        (fun binding member => by
-          have hroot := (unboundTarget binding member).2.1.symm
-          simp [hroot])
-    rw [sourceStep_eq_runEffect_unboundWriteTarget ctx
-      (.writeCell name ty expression) env state name rfl unboundTarget v2Unbound]
-    simp only [runEffectWithEnv, oldLookup, evaluated, noPagedRoot,
-      Bool.false_eq_true, ↓reduceIte]
+  · rw [sourceStep_eq_runEffect ctx (.writeCell name ty expression) env state]
+    simp only [runEffectWithEnv, oldLookup, evaluated]
     rw [ScalarNormalization.number_pack_as ty oldValue oldCanonical]
     simp [next, SourceEffects.updateEntry, updateAssoc]
     rfl
   · exact encodeState_updateCell_at declarations state items slot name ty value
       encoded declaration distinct canonical
-  · have bound : slot < Field.modulus := Nat.lt_trans inRange slotBound
+  · have bound : slot < Field.modulus :=
+      Nat.lt_of_lt_of_le inRange (Nat.le_trans slotBound (by decide))
     exact writeCell_exact items slot old _ reads found bound
 
 theorem writeMap_exact (items : List Slot) (slot : Nat)
-    (old : List (Scalar × Scalar)) (key value : Scalar)
+    (old : List (Cell × Cell)) (key value : Cell)
     (reads : List Cell) (found : items[slot]? = some (.map old))
     (canonicalSlot : slot < Field.modulus) :
     run (writeMapOps slot key value) ⟨[.vector items], reads⟩ =
@@ -530,7 +464,7 @@ theorem writeMap_exact (items : List Slot) (slot : Nat)
         ((key, value) :: old.filter (fun p => p.1 != key))))], reads⟩ := by
   simp only [writeMapOps]
   rw [run_index_vector items slot true (.map old)
-    [.push (field key) false, .push (field value) true, .insert 2] [] reads found]
+    [.push key false, .push value true, .insert 2] [] reads found]
   simp only [Slot.toNode, ↓reduceIte, run_push]
   rw [run_insert_vector_map items slot old key value [] [] reads found canonicalSlot]
   rfl
@@ -555,8 +489,7 @@ private theorem mapEntries_typeCheck (entries : List (Value × Value))
     rcases entry with ⟨oldKey, oldValue⟩
     simpa [List.forIn_cons, keyTyped, valueTyped] using ih restTyped
 
-/-- A checked Map write has the same encoded successor as its source effect
-when its target passes paged preflight and any bound page root is unpublished. -/
+/-- A checked Map write has the same encoded successor as its source effect. -/
 theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (name : String)
@@ -565,29 +498,22 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (declaration : declarations[slot]? = some {name, kind := .map keyTy valueTy})
     (distinct : declarations.Pairwise (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
-    (slotBound : declarations.length < Field.modulus)
-    (sourceTargetAllowed : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧
-        (name ≠ binding.pages ∨
-          (state.cells.lookup binding.marker = some (.bool false) ∧
-            ¬ state.pagedPublished.contains binding.root)))
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (slotBound : declarations.length ≤ Backend.Impact.rootSegmentLength)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
     (valueCanonical : ScalarNormalization.Canonical valueTy value) :
-    ∃ (next : LedgerState) (encodedEntries : List (Scalar × Scalar)),
+    ∃ (next : LedgerState) (encodedEntries : List (Cell × Cell)),
       SourceEffects.step ctx (.writeMap name keyTy valueTy keyExpr valueExpr) (env, state) =
         .ok (env, next) ∧
       encodeState declarations next =
-        some (items.set slot (.map ((scalar (number keyTy key), scalar (number valueTy value)) ::
-          encodedEntries.filter (fun pair => pair.1 != scalar (number keyTy key))))) ∧
-      run (writeMapOps slot (scalar (number keyTy key)) (scalar (number valueTy value)))
+        some (items.set slot (.map ((storedCell keyTy key, storedCell valueTy value) ::
+          encodedEntries.filter (fun pair => pair.1 != storedCell keyTy key)))) ∧
+      run (writeMapOps slot (storedCell keyTy key) (storedCell valueTy value))
         ⟨[.vector items], reads⟩ =
-        some ⟨[.vector (items.set slot (.map ((scalar (number keyTy key),
-          scalar (number valueTy value)) ::
-          encodedEntries.filter (fun pair => pair.1 != scalar (number keyTy key)))))], reads⟩ := by
+        some ⟨[.vector (items.set slot (.map ((storedCell keyTy key,
+          storedCell valueTy value) ::
+          encodedEntries.filter (fun pair => pair.1 != storedCell keyTy key))))], reads⟩ := by
   have slotEncoding := encodeState_slot declarations state items slot encoded
   rw [declaration] at slotEncoding
   simp only [Option.bind_some] at slotEncoding
@@ -635,45 +561,8 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
   refine ⟨next, encodedEntries, ?_, ?_, ?_⟩
   · have typed := encodedMapEntries_typed keyTy valueTy entries encodedEntries mapped
     have checked := mapEntries_typeCheck entries keyTy valueTy name typed
-    have noPublishedPageWrite : ctx.pagedBindings.any
-        (fun binding => binding.pages == name && state.pagedPublished.contains binding.root) = false :=
-      list_any_eq_false_of_forall ctx.pagedBindings
-        (fun binding => binding.pages == name && state.pagedPublished.contains binding.root)
-        (fun binding member => by
-          by_cases isPage : name = binding.pages
-          · rcases (sourceTargetAllowed binding member).2.2 with notPage | ⟨_, notPublished⟩
-            · exact False.elim (notPage isPage)
-            · have pageCheckFalse :
-                  (binding.pages == name && state.pagedPublished.contains binding.root) = false := by
-                cases published : state.pagedPublished.contains binding.root with
-                | false => simp [isPage, published]
-                | true =>
-                  have publishedMember : binding.root ∈ state.pagedPublished :=
-                    List.contains_iff_mem.mp published
-                  exact False.elim (notPublished (List.contains_iff_mem.mpr publishedMember))
-              exact pageCheckFalse
-          · have pagesNe : binding.pages ≠ name := by
-              intro equal
-              exact isPage equal.symm
-            simp [pagesNe])
-    have preflightAllowed : ∀ binding ∈ ctx.pagedBindings,
-        name ≠ binding.marker ∧ name ≠ binding.root ∧
-          (name ≠ binding.pages ∨
-            state.cells.lookup binding.marker = some (.bool false)) := by
-      intro binding member
-      have allowed := sourceTargetAllowed binding member
-      rcases allowed.2.2 with notPage | ⟨markerFalse, _⟩
-      · exact ⟨allowed.1, allowed.2.1, Or.inl notPage⟩
-      · exact ⟨allowed.1, allowed.2.1, Or.inr markerFalse⟩
-    have sourceEquation :
-        SourceEffects.step ctx (.writeMap name keyTy valueTy keyExpr valueExpr) (env, state) =
-          runEffectWithEnv ctx (.writeMap name keyTy valueTy keyExpr valueExpr) env state := by
-      change runEffectsWithEnv ctx [.writeMap name keyTy valueTy keyExpr valueExpr] env state = _
-      exact runEffectsWithEnv_singleton_preflightAllowed_writeMap ctx env state name
-        keyTy valueTy keyExpr valueExpr preflightAllowed v2Unbound
-    rw [sourceEquation]
-    simp only [runEffectWithEnv, keyEval, valueEval, mapLookup,
-      noPublishedPageWrite, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]
+    rw [sourceStep_eq_runEffect]
+    simp only [runEffectWithEnv, keyEval, valueEval, mapLookup, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]
     change ((fun _ : PUnit => (env, next)) <$>
       (forIn entries PUnit.unit fun entry _ =>
         if (entry.1.as keyTy).isNone || (entry.2.as valueTy).isNone then
@@ -687,6 +576,6 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       (encoded_map_nodup state name keyTy valueTy encodedEntries oldEncoded)
       keyCanonical valueCanonical
   · exact writeMap_exact items slot encodedEntries _ _ reads found
-      (Nat.lt_trans inRange slotBound)
+      (Nat.lt_of_lt_of_le inRange (Nat.le_trans slotBound (by decide)))
 
 end Noctium.Verification.GenericStateVM

@@ -65,7 +65,7 @@ theorem checked {ctx : EvalContext} {env : EvalEnv} {hash : Hash} {w : Assignmen
     (spenderInputAt : sourceEnv.lookup "spenderId" = some (.bytes 32 spender))
     (source : burnFromEntry.run ctx sourceEnv state = .ok (outputs, nextState))
     (encoded : EscrowRead.EncodesPath state accounts owner spender)
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     {ownerKey : Nat × Nat}
     (pk : sourceEnv.lookup "ownerPk" = some (.jubjubPoint ownerKey.1 ownerKey.2))
     (registered : Registration.Encoded state xs keys)
@@ -116,9 +116,9 @@ theorem checked {ctx : EvalContext} {env : EvalEnv} {hash : Hash} {w : Assignmen
         coords.map scalar = EscrowRead.oldFields w ∧ next = (w SpendEpoch.requested).val ∧
         final = start (((SpendEpoch.advance ys parents entries owner spender next).set 7
             (NativeEscrow.updated accounts allowances owner spender (NativeEscrow.resultFields w))).set 6
-            (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+            (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
             ((((EscrowRead.trace (Registration.trace (Arguments.trace reads owner spender w) (Registration.spenderValues w) (Registration.ownerValues w)) (EscrowRead.oldFields w) ++ [bitCell previous.isSome]) ++ [bitCell prior.isSome]) ++ [.u64 next]) ++
-              [.scalar (NativeState.field (w NativeSupply.current))]) := by
+              [.scalar (NativeState.sized 16 (w NativeSupply.current))]) := by
   obtain ⟨sat, ownerSat, initSat, epoch, supply⟩ :=
     Streams.bind_all bound readCheck ownerCheck initCheck epochCheck supplyCheck
   have argEval := Arguments.evaluate_args fromKey spenderKey argsAt

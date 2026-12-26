@@ -1,5 +1,5 @@
-//! Read-only PairCallArguments audit for the disposable Ledger 9 SDK fixture.
-//! Usage: sdk_pair_result_receipt_audit http://127.0.0.1:PORT /path/to/K7 < receipts.json
+//! Read-only PairCallArguments audit for the disposable SDK fixture.
+//! Usage: sdk_pair_result_receipt_audit http://127.0.0.1:PORT /path/to/K9 < receipts.json
 
 mod pair_audit;
 
@@ -14,7 +14,7 @@ fn main() -> anyhow::Result<()> {
 #[test]
 fn named_profile_matches_independent_callee() {
     let record: serde_json::Value = serde_json::from_str(include_str!(
-        "../../docs/development/sdk-pair-composed-call.json"
+        "../../docs/development/sdk-pair-callee-recovery.json"
     ))
     .unwrap();
     let deployment = &record["deployments"][0];

@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -89,10 +90,16 @@ fn typed_foreign_inputs_constants_selection_and_results_match_native() {
         assert_eq!(execution.preimage.private_transcript.len(), 19);
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
         execution.preimage.public_transcript_outputs[0] = original;
         execution.preimage.private_transcript[8] = Fr::from(2u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "The encoded value of type Secp256k1Point is not in canonical form",
+        );
     }
 
     // Use direct zero-valued private inputs, including both SEC1 identities.

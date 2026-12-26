@@ -2,13 +2,14 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {proveTransaction} from "../../web/transaction.mjs"
-import {k7} from "./proof/k7.mjs"
+import {scalarFixture} from "./proof/scalar-fixture.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const artifact = suffix => readFileSync(new URL(
   "../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim." + suffix, import.meta.url))
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
+const proved = {free() { assert.fail("a successful proof was freed") }}
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 const attemptId = "a".repeat(64)
 const other = "b".repeat(64)
 const schema = "UIntRange<256>"
@@ -24,36 +25,31 @@ function replay({identity = lookup, publicChange, privateChange, startup, abiVer
   const request = {...identity, schema, arguments: read ? [] : [{name: "seed", type: schema}], ...publicChange}
   const hidden = {...identity, namespace: "noctium", arguments: read ? {key: "cache/last"} : {seed: "7"},
     invocationWrites: {"cache/last": {value: "1"}}, ...privateChange}
-  const config = {...k7, binding, hostContext: {...k7.hostContext, attemptId, ...startup},
+  const config = {...scalarFixture, binding, hostContext: {...scalarFixture.hostContext, attemptId, ...startup},
     manifest: encode({entries: [{role: "witnessControl"}, {role: "plan"}]}),
     payloads: [artifact("witness.control.json"), artifact("impact.json")]}
   const effects = [], buffers = []
   let callback, reply
-  class Witness {
-    constructor(descriptor, _manifest, _payloads, _srs, initial, begin) {
-      assert.equal(decode(descriptor).profile, binding.profile)
-      buffers.push(initial, begin)
-    }
-    advance() { return encode(reply ? {status: "completed", ...completion} : {abiVersion, status: "need_host", request}) }
+  const witness = {
+    advance() { return encode(reply ? {status: "completed", ...completion} : {abiVersion, status: "need_host", request}) },
     privateRequest() {
       effects.push("private")
       const bytes = encode(hidden)
       buffers.push(bytes)
       return bytes
-    }
+    },
     resume(bytes) {
       effects.push("resume")
       buffers.push(bytes)
       reply = decode(bytes)
-    }
+      return encode({abiVersion: 2, status: "ready"})
+    },
     prepareProof() {
       effects.push("prepare")
-      return {proveLocally: async () => "proved", free() { effects.push("proof.free") }}
+      return {proveLocally: async () => proved, free() { effects.push("proof.free") }}
     }
-    free() { effects.push("free") }
   }
-  const result = proveTransaction(Witness, config, {
-    public: {expected: "14"}, private: {seed: "7"},
+  const result = proveTransaction(witness, config, {
     async respond(...args) {
       effects.push("callback")
       callback = args
@@ -68,7 +64,7 @@ function replay({identity = lookup, publicChange, privateChange, startup, abiVer
 test("browser transaction dispatches only the authenticated key or named arguments", async () => {
   for (const identity of [cache, lookup]) {
     const run = replay({identity})
-    assert.equal(await run.result, "proved")
+    assert.deepEqual(await run.result, {proved, result: null})
     const {name, requestId, operation, capability} = identity
     const args = identity === cache ? {key: "cache/last"} : {seed: "7"}
     assert.deepEqual(run.observed(), {
@@ -76,7 +72,7 @@ test("browser transaction dispatches only the authenticated key or named argumen
       reply: {protocolVersion: 2, outcome: "value", value: identity === cache ? "1" : "14",
         attemptId, requestId, operation, capability, schema}
     })
-    assert.deepEqual(run.effects, ["private", "callback", "resume", "prepare", "proof.free", "free"])
+    assert.deepEqual(run.effects, ["private", "callback", "resume", "prepare", "proof.free"])
   }
 })
 
@@ -84,14 +80,14 @@ test("browser transaction verifies the completion ABI before preparing a proof",
   for (const completion of [{}, {abiVersion: 2}]) {
     const run = replay({completion})
     await assert.rejects(run.result, {code: "invalid_reply", message: "invalid_reply"})
-    assert.deepEqual(run.effects, ["private", "callback", "resume", "free"])
+    assert.deepEqual(run.effects, ["private", "callback", "resume"])
   }
 })
 
 async function reject(changes, privateRead = false) {
   const run = replay(changes)
   await assert.rejects(run.result, {code: "invalid_reply", message: "invalid_reply"})
-  assert.deepEqual(run.effects, privateRead ? ["private", "free"] : ["free"])
+  assert.deepEqual(run.effects, privateRead ? ["private"] : [])
 }
 
 test("browser transaction rejects crossed public signatures before reading private bytes", async () => {

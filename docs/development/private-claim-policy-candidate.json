@@ -99,7 +99,7 @@
       ]
     },
     "reachability": {
-      "universal": "every enabled call succeeds",
+      "universal": "every enabled source call succeeds. Modeled native acceptance also needs a budget of at least 21 operations and one entry more than the spent map has",
       "example": "the zero-hash fixture has an enabled call from an initial state"
     },
     "observers": {
@@ -120,6 +120,7 @@
           "reads",
           "Impact operations and activity",
           "statement",
+          "proof binding input",
           "final state"
         ],
         "authorizedRelease": "none beyond the declared public inputs",
@@ -143,6 +144,7 @@
     "the hash resists collisions and preimages, which no cited theorem proves",
     "the emitted JSON files decode to the reviewed native program and plan, checked separately from the cited theorems",
     "the Lean model of the ZKIR checker and Impact VM matches the pinned native implementation",
+    "the proof's binding input is a function of the modeled public call data and host context only",
     "the proof system is sound and zero knowledge",
     "authenticated ledger state and atomic settlement"
   ],

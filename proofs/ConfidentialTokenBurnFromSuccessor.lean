@@ -30,7 +30,7 @@ def Frame (xs ys : Ledger) : Prop :=
 structure Changed (r : Roots) (s : CompleteWitness.State) (owner : List Nat)
     (w : Assignment) (final : Ledger) : Prop where
   frame : Frame r.ledger final
-  supply : final[6]? = some (.cell (fieldCell ((w NativeSupply.current).val -
+  supply : final[6]? = some (.cell (uint128Cell ((w NativeSupply.current).val -
     (w NativeSupply.debit).val)))
   escrow : AtPath final 7 owner s.d.caller (.cell (.record .escrow (NativeEscrow.resultFields w)))
   epoch : AtPath final 8 owner s.d.caller (EpochInit.epochCell s.epochData.next.val)
@@ -72,7 +72,7 @@ structure Agrees (r : Roots) (next : LedgerState) (owner spender : List Nat)
     (final : Ledger) : Prop where
   frame : Frame r.ledger final
   supply : ∃ n, next.cells.lookup "totalSupply" = some (.uint uint128Max n) ∧
-    final[6]? = some (.cell (fieldCell n))
+    final[6]? = some (.cell (uint128Cell n))
   escrow : ∃ fields : List Scalar, StoredRecord next owner spender (fields.map Fin.val) ∧
     AtPath final 7 owner spender (.cell (.record .escrow fields))
   epoch : ∃ n, EpochInitialization.Stored next owner spender (some n) ∧
@@ -104,7 +104,7 @@ theorem source_agreement {raw : Lean.Json} (checked : CurveCircuit.check bytes =
   have b : DebitWitness.Bound i s.supply w := (SourceArguments.assigned checked a out base).debit
   refine ⟨sat, final, exec, effect.frame, ⟨_,supply,?_⟩,
     ⟨_,StoredWrite.source_write call run results,?_⟩, ⟨_,epoch,?_⟩⟩
-  · have hit : final[6]? = some (.cell (fieldCell ((w.native NativeSupply.current).val -
+  · have hit : final[6]? = some (.cell (uint128Cell ((w.native NativeSupply.current).val -
         (w.native NativeSupply.debit).val))) := effect.supply
     rw [b.supplyAt,b.amountAt] at hit
     exact hit

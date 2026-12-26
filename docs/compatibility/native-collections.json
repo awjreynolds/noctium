@@ -1,43 +1,42 @@
 {
-  "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
+  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
-    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
-    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
-    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
-    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
-    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
+    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
+    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
+    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
+    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
     "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
-    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
-    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
-    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
-    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
-    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
+    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
+    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
+    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
+    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
     "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
     "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "a1b418090e9976789902353fc7adb68547a05094150b53fa3d4f29a4a206a8df",
+    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
     "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
-    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
-    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
-    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
-    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
-    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
-    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
-    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
-    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
-    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
-    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
-    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
-    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
-    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
+    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
+    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
+    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
+    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
+    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
+    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
+    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
+    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
+    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
+    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
+    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
     "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
     "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
   },
@@ -65,15 +64,14 @@
     },
     "C-ADT-CELL-RESETTODEFAULT": {
       "subjectSha256": "2dddbf6b4226c2f91ec545c3edf706624a1a2cd0942b63dd42a2e0478ca49b3c",
-      "positive": "Guarded reset maps amount 42, nonce 17, true and seed bytes to zero, zero, false and four zero bytes. Disabled reset preserves all four values. Flat record (5,42) clears to (0,0) beside marker 37. Opaque defaults are empty and qualified coin reset preserves its neighbor.",
-      "negative": "A sealed record slot or incompatible leaf count rejects before any replacement. Qualified coin reset also rejects a sealed slot. A modified opaque result fails the relation. All disabled cases preserve the seeded state.",
+      "positive": "Guarded reset maps amount 42, nonce 17, true and seed bytes to zero, zero, false and four zero bytes. Disabled reset preserves all four values. Flat record (5,42) clears to (0,0) beside marker 37. Opaque defaults are empty.",
+      "negative": "A sealed record slot or incompatible leaf count rejects before any replacement. A modified opaque result fails the relation. All disabled cases preserve the seeded state.",
       "passed": true,
       "suite": "cells",
       "checks": [
         "guarded_cell_reset_checks_and_matches_the_native_ledger_state",
         "reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state",
         "guarded_opaque_reset_clears_canonical_cells_and_binds_returns",
-        "reset_qualified_cell_preserves_the_adjacent_slot_and_inactive_state",
         "typed_record_cell_defaults_round_trip_and_reset",
         "nested_fixed_bytes_record_cell_matches_compact"
       ],
@@ -81,7 +79,6 @@
         "NativeCellReset",
         "FlatRecordCellReset",
         "OpaqueCellReset",
-        "QualifiedCoinCell",
         "TypedRecordCell",
         "NestedFixedBytesRecordCell"
       ]
@@ -113,23 +110,23 @@
     },
     "C-ADT-CELL-WRITECOIN": {
       "subjectSha256": "3e5d5c4e41529f1bc4b6bc01b61fcdbf4c791ff97bb2ef711a6a1355071722b3",
-      "positive": "The current contract commitment for nonce 02×32, color 01×32 and value 5 allocates index 42. The stored aligned value equals qualify(42), with no receive claim. Historical wallet index 47 and explicit contract index 45 match their respective finalized outputs and recipients. Current explicit-recipient booking at index 41 writes the first, second and repeated first qualified coin to the Cell. Each execution passes the circuit check.",
-      "negative": "An absent booking or distinct contract rejects. With the existing slot at index 42, a User booking at 43 using the exact Contract address bytes 09×32 also rejects. The predecessor remains the exact aligned coin at 42. The explicit receiver path also rejects absent or wrong contract bookings.",
+      "positive": "A Cell stores a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. One call receives 5 units, stores the coin in a Cell, reads it and pays 0, 2 or 5 units to another contract. It claims the coin, the payment and the change. A Cell written before the checkpoint is read after it, and only the part before the checkpoint claims the receive. The recorded Compact 0.38.0 calls through a Cell give the same state bytes and claims.",
+      "negative": "The circuit refuses the same `readBack` call on the state that it left. The recorded Compact 0.38.0 refusal of `readBack` is a refusal here too.",
       "passed": true,
       "suite": "cells",
       "checks": [
-        "write_qualified_cell_uses_the_current_transaction_index",
-        "explicit_contract_booking_matches_all_root_collection_roles"
+        "every_collection_takes_every_amount",
+        "compact_makes_the_same_calls",
+        "one_call_receives_and_pays",
+        "a_stored_coin_is_read_back_after_the_checkpoint"
       ],
       "fixtures": [
-        "QualifiedCoinCell",
-        "FundedWalletBookedCoinRoots",
-        "FundedExplicitContractCollections"
+        "Coins"
       ]
     },
     "C-ADT-COUNTER-DECREMENT": {
       "subjectSha256": "379033616704b6edf9fbad2d97ab1e0659c73941a969ef7c38fe6b5af4a7bebc",
-      "positive": "The dynamic 2 decrement takes (13,3) to (11,1), matching height 49359. Subtracting 1 from (10,1) yields (9,0), preserving sibling 9. Both immediate operands are checked.",
+      "positive": "The dynamic 2 decrement takes (13,3) to (11,1). Subtracting 1 from (10,1) yields (9,0), preserving sibling 9. Both immediate operands are checked.",
       "negative": "A late nested underflow after a valid root subtraction preserves the prior tagged state. A changed selected Subi fails the relation.",
       "passed": true,
       "suite": "cells",
@@ -143,7 +140,7 @@
     },
     "C-ADT-COUNTER-INCREMENT": {
       "subjectSha256": "103947bcd610b3d3769239a521cc97faf5ecc0ed045d75b37c22c1f88f56f2a3",
-      "positive": "Starting at root 10, amount 0 creates nested zero and 3 yields (13,3), matching 49353/49356. Amount 65535 succeeds. A selected maximum minus one plus one reaches 18446744073709551615 beside sibling 9, root 11.",
+      "positive": "Starting at root 10, amount 0 creates nested zero and 3 yields (13,3). Amount 65535 succeeds. A selected maximum minus one plus one reaches 18446744073709551615 beside sibling 9, root 11.",
       "negative": "65536 rejects. Changing the first Addi to 4 for input 3 fails native checking. Overflow at the selected leaf preserves the complete tagged state after an earlier valid root increment.",
       "passed": true,
       "suite": "cells",
@@ -165,7 +162,6 @@
       "checks": [
         "counter_comparison_checks_bounds_nested_guards_and_read_after_write"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/CounterCompare.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d\" && jq '.retainedControls + {compact:.toolchain.compactCompiler,boundary,invalidThreshold:(.rejections | {value:.threshold,rootDiagnostic:.compactRoot,disabledNestedDiagnostic:.compactDisabledNested,absentOwner,statePreserved})}' docs/development/counter-uint64-lessthan-receipt.json > \"$d/compact.json\" && NOCTIUM_COUNTER_COMPARE_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test counter_compare counter_comparison_checks_bounds_nested_guards_and_read_after_write -- --ignored --exact)",
       "fixtures": [
         "CounterCompare"
       ]
@@ -375,7 +371,7 @@
     },
     "C-ADT-KERNEL-BALANCE": {
       "subjectSha256": "2bdbe95906d30a4c91444ab946571ff466b125894eeb23a4afc0f8e827c3ddc1",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -396,7 +392,7 @@
     },
     "C-ADT-KERNEL-BALANCEGREATERTHAN": {
       "subjectSha256": "5c00fa9a8f439b8ade018f249e28f050ab65fe1e351b4e2ff2feacbd3b256ca4",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -417,7 +413,7 @@
     },
     "C-ADT-KERNEL-BALANCELESSTHAN": {
       "subjectSha256": "16fdab5c2577780c02c90f6dcd7a018db779b50d032cfd48f1644ef8e30963b7",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -438,8 +434,8 @@
     },
     "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN": {
       "subjectSha256": "b6c04ed17321b07a36a549589c0613f2680d0cbb4b4fb5f1c81d68a6331c798a",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
-      "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. For each of the three calls in docs/development/native-block-time-localnet-receipt.json, the check requires that the strict results at the recorded clock equal the source results and that the call replays at the clock of its finalized block.",
+      "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. With one clock for caller and callee, a callee result at another clock and a caller that claims another result reject.",
       "passed": true,
       "suite": "kernel",
       "checks": [
@@ -454,8 +450,8 @@
     },
     "C-ADT-KERNEL-BLOCKTIMELESSTHAN": {
       "subjectSha256": "88f29a98453687f348b05f6f65385dad64cf0fc40b42d5ca735a20fa156e258f",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
-      "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. For each of the three calls in docs/development/native-block-time-localnet-receipt.json, the check requires that the strict results at the recorded clock equal the source results and that the call replays at the clock of its finalized block.",
+      "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. With one clock for caller and callee, a callee result at another clock and a caller that claims another result reject.",
       "passed": true,
       "suite": "kernel",
       "checks": [
@@ -524,7 +520,7 @@
     },
     "C-ADT-KERNEL-MINTUNSHIELDED": {
       "subjectSha256": "7789c074ffe79366d20df7e95bf48e3a3a0607d80a72d9710bc288649d66f113",
-      "positive": "The recorded issuer has separate 17 plus 2 mint totals of 19 for both tags with unchanged state. Another funded issuer derives the retained color and net 17 and 23. A final one reaches exactly UInt64 maximum.",
+      "positive": "One issuer has separate 17 plus 2 mint totals of 19 for both tags with unchanged state. Another funded issuer derives the retained color and net 17 and 23. A final one reaches exactly UInt64 maximum.",
       "negative": "Replacing the unshielded mint with shielded fails the original relation. A later overflow after a valid mint leaves the initial context intact.",
       "passed": true,
       "suite": "kernel",
@@ -542,19 +538,19 @@
     },
     "C-ADT-LIST-HEAD": {
       "subjectSha256": "bfe338ff19db4131815ced85e12c856fc0be9bbcd82dde63efc6217427ebfbcc",
-      "positive": "Fresh checked UInt8 absent/0 and present/37 plus typed Bytes0 absent, present [] and absent after pop. Both the tag and zero-width payload match the retained oracle. Authenticated snapshot head agrees at every stage.",
-      "negative": "An extra empty pop installs Null. Both checked head preparation and the C getter reject. The getter rejects the wrong state digest with token zero.",
+      "positive": "UInt8 head returns one typed Maybe: absent with 0 on the empty List and present with 37 after the push. Bytes0 head is absent, present with [], absent after the pop and still absent after a second pop of the empty List. Tag and value match the Compact oracle at each stage. The C getter returns the same presence and typed value from the authenticated snapshot when the List is empty, populated and popped.",
+      "negative": "The C getter rejects a snapshot with Null in the place of the List and a wrong state digest, each with token zero.",
       "passed": true,
       "suite": "list",
       "checks": [
         "list_head_returns_one_typed_maybe",
-        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads",
+        "native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing",
         "root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot"
       ]
     },
     "C-ADT-LIST-ISEMPTY": {
       "subjectSha256": "ba58546395a7f7d6ab780bf8b381a28e9fc4a855df65bad075aa4bc9cb2a52ae",
-      "positive": "Initial sentinel true, nonempty false, disabled unresolved outer key false. A present Bytes0 makes the List nonempty. Selected record reset produces true. Fresh seed and inspect files match the retained funded returns.",
+      "positive": "Initial sentinel true, nonempty false, disabled unresolved outer key false. A present Bytes0 makes the List nonempty. Selected record reset produces true.",
       "negative": "Active missing owner, Null and a three-slot node missing its count Cell reject on the isolated empty entry. The latter fails with invalid List length cell.",
       "passed": true,
       "suite": "list",
@@ -594,8 +590,8 @@
     },
     "C-ADT-LIST-POPFRONT": {
       "subjectSha256": "7384ca43f1677128cc4c0946782a6bb4b97032be2e087adf8a7ba526190469f1",
-      "positive": "All six fresh NativeMapList files match the embedded circuit/plan pairs. Native nodes and per-node lengths verify [22,11,5] to [11,5] with sibling [99]. Disabled pop preserves the initial sentinel. Empty pop yields exactly the selected Null node.",
-      "negative": "Head rejects after empty pop. Paired root then missing-owner pop rejects, preserves the original state and allows a valid retry. Direct query rejects absent owner without changing the context.",
+      "positive": "Pop takes [22,11,5] to [11,5] with new head 11 and length 2, and sibling [99] is unchanged. A root pop and a nested pop each change only their own List. A pop of an empty List, at the root or below a Map key, leaves the state equal, and a later push works. A disabled pop leaves the state as it was, also below an absent owner.",
+      "negative": "An active pop below an absent owner rejects. Paired root then missing-owner pop rejects, preserves the original state and allows a valid retry. A Null in the place of the List rejects. The pop fragment of the pinned Ledger library itself does write Null for an empty List, keeps the siblings and rejects an absent owner without changing its context.",
       "passed": true,
       "suite": "list",
       "checks": [
@@ -603,33 +599,37 @@
         "guarded_list_reads_and_writes_respect_the_selected_path",
         "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
         "pinned_ledger_empty_pop_writes_null_and_preserves_siblings",
-        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads"
+        "native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing"
       ]
     },
     "C-ADT-LIST-PUSHFRONT": {
       "subjectSha256": "8019d981db0444b14c8dd527c31290b7262f03d19b002736c266a9f045b79e40",
-      "positive": "Push 255 succeeds and reset then push restores exactly the populated state after Null. Other checks retain exact UInt8, Native, Bytes128, Bytes0 nodes, tails, siblings and Bytes128 alignment. Disabled missing-owner push leaves the predecessor unchanged.",
-      "negative": "UInt8 256, Null target and active absent outer key each reject in preparation. A malformed Bytes128 alignment rejects on inspection.",
+      "positive": "Push 255 succeeds, and a push after a pop of the empty List gives the same state. Pushes give exact UInt8, Native, Bytes128 and Bytes0 heads with their tails, siblings and Bytes128 alignment, and the length grows by one each time. A disabled push leaves the state as it was, also below an absent owner.",
+      "negative": "UInt8 256, a Null in the place of the List and an active absent outer key each reject in preparation. After a reset of that Null the push works. A malformed Bytes128 alignment rejects on inspection. The refusal of 256 as a UInt8, an absent outer key and a push onto a Null is tested, its reason is not.",
       "passed": true,
       "suite": "list",
       "checks": [
         "guarded_list_reads_and_writes_respect_the_selected_path",
         "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
         "native_map_of_list_chains_push_front_length_head_and_pop",
-        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads",
+        "native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing",
         "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest"
       ]
     },
     "C-ADT-LIST-PUSHFRONTCOIN": {
       "subjectSha256": "85c17b04114ea740fe4969281350cc7e21fcfd977d6396bb09d71eeff37b6974",
-      "positive": "A Bool-keyed List prepends qualified wallet index 0 then contract index 41 twice. Head-to-tail order is [41,41,0] with exact coins, lengths and terminator. The true sibling stays at 33. Thirteen parents lower successfully.",
-      "negative": "The isolated List entry rejects missing bookings and both swapped recipient tags. Malformed Bool keys, absent parents and altered path alignment fail preparation. Fourteen parents fail frontend admission.",
+      "positive": "A List takes a received coin at its head with the exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The head moves into a Map. One call receives 5 units, puts the coin in a List, takes it out and pays 0, 2 or 5 units to another contract. It claims the coin, the payment and the change. The recorded Compact 0.38.0 calls through a List give the same state bytes and claims.",
+      "negative": "A call that moves the head of an empty List stores no coin.",
       "passed": true,
       "suite": "read-coins",
       "checks": [
-        "declared_keys_preserve_bookings_and_siblings",
-        "payload_and_path_errors_reject_before_commit",
-        "list_and_set_check_their_own_booking_and_recipient"
+        "every_collection_takes_every_amount",
+        "compact_makes_the_same_calls",
+        "one_call_receives_and_pays",
+        "containers_of_other_owners_do_not_change"
+      ],
+      "fixtures": [
+        "Coins"
       ]
     },
     "C-ADT-LIST-RESETTODEFAULT": {
@@ -658,15 +658,21 @@
     },
     "C-ADT-MAP-INSERTCOIN": {
       "subjectSha256": "c16f3a4695c32fa7181145ffe53e4d606e5f6ac9ce678d59acdedbc4a3b287ce",
-      "positive": "Field 13, Bytes32, nested Field and declared record keys each store index 0 then overwrite with 41 independently of nonce. Sibling key 23 and the other parent retain 33. Binary and UTF-8 opaque keys store 42. Fourteen parents lower to 99 field groups.",
-      "negative": "Missing booking, swapped wallet tag, modulus key, short byte key, bad path alignment, mismatched record identity and substituted opaque input types reject. Ordinary constructor actions fail to supply a qualified index. Fifteen parents fail source validation and Impact lowering.",
+      "positive": "A Map with a Bytes32 key stores a coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. One call receives 5 units, stores the coin in a Map, removes it and pays 0, 2 or 5 units to another contract. One call stores a received coin under eight kinds of key: Native, Bool, UInt, a short and a long Bytes, a flat record, a Curve25519 scalar and a Secp256k1 point. A second call removes the eight entries and spends the coin. The recorded Compact 0.38.0 calls with a Map give the same state bytes and claims.",
+      "negative": "The circuit refuses an insert under a used key, for a Bytes32 key and for each of the eight kinds. The same deposit passes under a free key.",
       "passed": true,
       "suite": "read-coins",
       "checks": [
-        "declared_keys_preserve_bookings_and_siblings",
-        "payload_and_path_errors_reject_before_commit",
-        "ordinary_map_constructors_cannot_assign_coin_indices",
-        "opaque_keys_preserve_distinct_declared_types"
+        "every_collection_takes_every_amount",
+        "compact_makes_the_same_calls",
+        "a_used_key_keeps_its_coin",
+        "one_call_receives_and_pays",
+        "a_map_keeps_a_coin_under_each_kind_of_key",
+        "a_contract_with_an_opaque_byte_key_is_not_deployed",
+        "a_key_outside_its_type_is_refused"
+      ],
+      "fixtures": [
+        "Coins"
       ]
     },
     "C-ADT-MAP-INSERTDEFAULT": {
@@ -690,7 +696,8 @@
       "checks": [
         "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
         "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
-        "record_key_maps_report_size_and_reset_to_constructor_state"
+        "record_key_maps_report_size_and_reset_to_constructor_state",
+        "nested_scalar_map_size_and_emptiness_match_compact_snapshot"
       ]
     },
     "C-ADT-MAP-ITERATOR": {
@@ -764,7 +771,9 @@
       "checks": [
         "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
         "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
-        "record_key_maps_report_size_and_reset_to_constructor_state"
+        "record_key_maps_report_size_and_reset_to_constructor_state",
+        "nested_scalar_map_size_and_emptiness_match_compact_snapshot",
+        "two_parent_record_map_size_matches_compact_and_rejects_missing_paths"
       ]
     },
     "C-ADT-MERKLETREE-CHECKROOT": {
@@ -821,7 +830,7 @@
     },
     "C-ADT-MERKLETREE-INSERTHASH": {
       "subjectSha256": "25d24abaad23e36e29de32df795483407403a9fac958f40dbe1c60041e2a913b",
-      "positive": "Four prehash appends give the four pinned direct roots and cursors 1, 2, 3 and 4. The first root equals the seeded root from the funded reset.",
+      "positive": "Four prehash appends give the four pinned direct roots and cursors 1, 2, 3 and 4.",
       "negative": "A fifth append fails with MerkleTree is full and preserves the entire serialized tree.",
       "passed": true,
       "suite": "trees",
@@ -931,14 +940,18 @@
     },
     "C-ADT-SET-INSERTCOIN": {
       "subjectSha256": "30e1cb26675b80fbd0f466dfd746e6d17bbafa53d06a0d9cccc938d74022c62f",
-      "positive": "A Native-keyed Set retains qualified wallet index 0 and contract index 41. Repeating the latter keeps two exact members. Owner 2 keeps its original index 33. Fourteen parents lower successfully.",
-      "negative": "The isolated Set rejects missing bookings and both swapped recipient tags. Missing parent and altered path alignment fail preparation. Fifteen parents fail frontend admission.",
+      "positive": "A Set takes a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The recorded Compact 0.38.0 call that stores one coin in a Cell, a Set and a List gives the same state bytes and claims.",
+      "negative": "The checks of this row contain no refused insert into a Set. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
       "passed": true,
       "suite": "read-coins",
       "checks": [
-        "declared_keys_preserve_bookings_and_siblings",
-        "payload_and_path_errors_reject_before_commit",
-        "list_and_set_check_their_own_booking_and_recipient"
+        "every_collection_takes_every_amount",
+        "compact_makes_the_same_calls",
+        "containers_of_other_owners_do_not_change",
+        "a_coin_inserted_twice_is_one_member"
+      ],
+      "fixtures": [
+        "Coins"
       ]
     },
     "C-ADT-SET-ISEMPTY": {
@@ -978,7 +991,9 @@
         "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
         "native_sets_initialize_mutate_reset_and_preserve_siblings",
         "native_set_replays_five_retained_calls_and_preserves_read_only_bytes",
-        "set_member_reports_root_membership_and_rejects_invalid_requests"
+        "set_member_reports_root_membership_and_rejects_invalid_requests",
+        "native_zero_width_set_matches_compact_and_binds_result",
+        "zero_width_set_member_snapshot_abi_matches_compact_and_rejects_tampering"
       ]
     },
     "C-ADT-SET-REMOVE": {
@@ -1022,7 +1037,7 @@
     },
     "C-STDLIB-BLOCKTIMEGT": {
       "subjectSha256": "4cb9a24ba3a78a922ed7ba94650ec75942309334ce220876207bd88387be22c3",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
       "suite": "kernel",
@@ -1038,7 +1053,7 @@
     },
     "C-STDLIB-BLOCKTIMEGTE": {
       "subjectSha256": "34b0a1863888a83986a0385471e37a6b76ee879395159f66c7db185c1da41e44",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
       "suite": "kernel",
@@ -1054,7 +1069,7 @@
     },
     "C-STDLIB-BLOCKTIMELT": {
       "subjectSha256": "07f5265072de5dd35ced178552fff23be0e1ce9ad8e66590e1b15c082991f8e3",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
       "suite": "kernel",
@@ -1070,7 +1085,7 @@
     },
     "C-STDLIB-BLOCKTIMELTE": {
       "subjectSha256": "cdfebd6164f6bb4886a86175dc8ad37d6c9bc73328c29c8bc183f9e00294630d",
-      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
+      "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
       "suite": "kernel",
@@ -1118,7 +1133,7 @@
     },
     "C-STDLIB-SENDUNSHIELDED": {
       "subjectSha256": "7b3d60d0c02c4d41f8d34afe024e0307b0e9511dfb20ee936b5dd2abf27e7c28",
-      "positive": "Three checked sends carry context forward for self 7, foreign 5 and same-byte user 3. Outputs total 15, only self credits 7 and three distinct claim keys persist. Active zero retains entries, inactive skips them. The retained collision replay separately credits 5 and 2, keeps the issuer at zero and distinguishes self 17 from user 3.",
+      "positive": "Three checked sends carry context forward for self 7, foreign 5 and same-byte user 3. Outputs total 15, only self credits 7 and three distinct claim keys persist. Active zero retains entries, inactive skips them. The collision replay separately credits 5 and 2, keeps the issuer at zero and distinguishes self 17 from user 3.",
       "negative": "Amount 2^128 and altered recipient tags reject. An identical user payload does not credit the contract.",
       "passed": true,
       "suite": "kernel",
@@ -1129,7 +1144,6 @@
         "tagged_recipient_collision_preserves_separate_spend_keys",
         "consecutive_sends_credit_only_contract_self"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/NativeUnshieldedSend.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/native\" && NOCTIUM_UNSHIELDED_SEND_DIR=\"$d/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_unshielded_send -- --ignored && mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/NativeUnshieldedSendZero.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/native\" && NOCTIUM_UNSHIELDED_SEND_ZERO_DIR=\"$d/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_unshielded_send_zero -- --ignored)",
       "fixtures": [
         "NativeUnshieldedSend",
         "NativeUnshieldedSendZero",
@@ -1144,12 +1158,11 @@
       "suite": "read-coins",
       "checks": [
         "burn_returns_both_typed_address_arms_without_ledger_effects"
-      ],
-      "replay": "(root=$(git rev-parse --path-format=absolute --git-common-dir)/../build && mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/ShieldedBurnAddress.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/native\" && NOCTIUM_BURN_ADDRESS_PROOF_PARAMETERS=\"$root/verified-params/ledger-9-zkir-321/bls_midnight_2p9\" NOCTIUM_BURN_ADDRESS_DIR=\"$d/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test shielded_burn_address -- --ignored)"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCE": {
       "subjectSha256": "c9cd9a5c08ba53971d23534b1117592d86e092da8974c94e935060031a33ea5f",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -1170,7 +1183,7 @@
     },
     "C-STDLIB-UNSHIELDEDBALANCEGT": {
       "subjectSha256": "0358ba58789edabacdd018208fcf65a119ec8c2358e8c3f1f7c9e74b9cc7813c",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -1191,7 +1204,7 @@
     },
     "C-STDLIB-UNSHIELDEDBALANCEGTE": {
       "subjectSha256": "8119221cadc35e2cd348d31014582d7a070c803b4d09dbbfb2c01029aa41fcc5",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -1212,7 +1225,7 @@
     },
     "C-STDLIB-UNSHIELDEDBALANCELT": {
       "subjectSha256": "109f852344ffb5d7c0b57cc0de9257c670c7eed2dfb826f60e82d98aca3e9413",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -1233,7 +1246,7 @@
     },
     "C-STDLIB-UNSHIELDEDBALANCELTE": {
       "subjectSha256": "94d7b46213626eb9246460461598725c49edacbd6eed14a481067840111580db",
-      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false. The transition receipt records 17 plus 1 and accepted 18.",
+      "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
       "suite": "kernel",
@@ -1256,7 +1269,7 @@
   "suites": {
     "cells": {
       "investigationBase": "5b10941d4d83ef7886ce2c4b5c745c9f6d9f43bc",
-      "distinctChecks": 23,
+      "distinctChecks": 24,
       "fixtures": {
         "CounterAmounts": {
           "source": "tests/CounterAmounts.lean",
@@ -1337,34 +1350,6 @@
             "noctium.json": "e04b01921fd3f96c62c2834255aa8a761c1730a4f4cb42fb9cfa993f611280d7"
           }
         },
-        "FundedExplicitContractCollections": {
-          "source": "tests/FundedExplicitContractCollections.lean",
-          "sourceSha256": "228cbb8e65152e0d4a3efc0a2c60c097cfa6ca8ffa969816299cc7371c46e0b9",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedExplicitContractCollections.accept.impact.json": "a9bec3510a491cc3cb7da7c86caebe64208e883c7a6f94e67325b0ae7578603f",
-            "FundedExplicitContractCollections.accept.zkir": "96fdcdfa265b1ad139ae389c0b8ed71bb294ca9a740ebd6f1a93d6693b491017",
-            "FundedExplicitContractCollections.book.impact.json": "a5f868125b39c890c3366a4939d2803b32ac47c240d16d86e29224e19393bac0",
-            "FundedExplicitContractCollections.book.zkir": "e8bcf29ed89a58c6f861993675917187ef78dbd26f2f09a2dbdd65d6e140185e",
-            "noctium.json": "e39d832baa55d041b1297fc73df6c80246f9246279c8a7b301571b4003f4fac4"
-          }
-        },
-        "FundedWalletBookedCoinRoots": {
-          "source": "tests/FundedWalletBookedCoinRoots.lean",
-          "sourceSha256": "d5f8cc62894402a0bb2cd4f35f8fa1c2d6d71c244ff16163cf3c400a620ddd34",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedWalletBookedCoinRoots.mintToWallet.impact.json": "40472c8a1cb44c50a2d4ed1080cc2a745386fa989a1273e6ceac9824f3f9be1a",
-            "FundedWalletBookedCoinRoots.mintToWallet.zkir": "e33acf97c8e0346fecca21658a0c3ddb3fb594957c873c44d5addbb3ec48154c",
-            "noctium.json": "7e8be0c9a9610ae4d0825430ab99c32d4dcdce645ad7719791f4861b0c957e62"
-          }
-        },
         "NativeCellReset": {
           "source": "tests/NativeCellReset.lean",
           "sourceSha256": "219856c4255a4868be37d58cab9bced75f6491fd89d35a36cd9b5a3c7922fbf7",
@@ -1430,11 +1415,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OpaqueCellReset.clear.impact.json": "6ad9acc8ebacb646cdee4796fab1880c1f3ea7a7ebad1b0ff2672a449097db1a",
+            "OpaqueCellReset.clear.impact.json": "253f3da92adbfa017498b6496c555e5a34b4eddef9b2c873a635f3cf849c0f93",
             "OpaqueCellReset.clear.zkir": "26e4ab1f4358d1592a767974b07a680c80eb943fa45e3affa87982210e67a080",
-            "OpaqueCellReset.seed.impact.json": "d04bafe42a35d9ece6a4d00da8b6c77754760830cb986e84bf3f30a932f51fed",
+            "OpaqueCellReset.seed.impact.json": "0dca8aea2d61e2deac77dedb56a896fbaa939c32ede00a448213bd0946e56639",
             "OpaqueCellReset.seed.zkir": "644cb7e79c1b5f375e124923f9f5a2c1693789ac28f2076062adefa523d5a528",
-            "noctium.json": "0825907421ce83854bdc28c246e672fd9cd4ffdecb6dd0c5cc43b85728cb705b"
+            "noctium.json": "3dba4ea1c198bc62ba5f600dd1d75ba97a9b464128f25ccaf2027124ee18a4d9"
           }
         },
         "OpaqueCells": {
@@ -1445,30 +1430,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OpaqueCells.readBytes.impact.json": "e6c7c0cb9a9ce2d26d722d53b57be341467746d2488f05126f08f3271cc435b5",
+            "OpaqueCells.readBytes.impact.json": "89b3058b4ead97099eb2a6bc20729083f9e2105ee7d2ad7484035293557072e9",
             "OpaqueCells.readBytes.zkir": "492e3940e4cd175bb0dd7a1541b17e9704bbf592c128625a1e5882b7f76b875d",
-            "OpaqueCells.readText.impact.json": "07022852ad58dad33645ce94f19dbb863f59aa7fac5f6d7cc6a12e5870003076",
+            "OpaqueCells.readText.impact.json": "757ee597aea4ca8d609451a30c23962bedab2f41782c38971f152c984ec6dedc",
             "OpaqueCells.readText.zkir": "ee7377efa39c229d07398d84341fe0d69633280fd898777027ab8bd4caee94e7",
-            "OpaqueCells.store.impact.json": "c2f2f7ac22b978e5ba3bc1f254c6c2dc053a21306922089b5194bc3b022d5fc6",
+            "OpaqueCells.store.impact.json": "7451cfe078569ad2f0fd33a67b24f4bb60ef9626e3d5e2a4b81fb688b6f76d06",
             "OpaqueCells.store.zkir": "644cb7e79c1b5f375e124923f9f5a2c1693789ac28f2076062adefa523d5a528",
-            "noctium.json": "770c7b191aa46746794bc80e341956e4c77e263dfa8d7eafcd1b285e4ccdfbc7"
-          }
-        },
-        "QualifiedCoinCell": {
-          "source": "tests/QualifiedCoinCell.lean",
-          "sourceSha256": "109c57d67c06480f22233d56acfd98dedcf802fa3063f2ec32711c61b5210220",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "QualifiedCoinCell.writeCoin.impact.json": "128aac981a59519f72a28851e27e58c7d2e417ccca28fbb333b9f8d031c68241",
-            "QualifiedCoinCell.writeCoin.zkir": "1102e2bd7bb98e20b71612d0544ebfac069d54fda6af34057aa74d6fd7c0610d",
-            "QualifiedCoinCellReset.clear.impact.json": "43caae3ef1c266145e9082a41a074101558074c22bb94293123d2cf8dcd209f7",
-            "QualifiedCoinCellReset.clear.zkir": "cd3c40a7d783e61c2b1c3182da1169294d50f9b7c75b4296abd273c1784927a3",
-            "QualifiedCoinCellReset.guardedClear.impact.json": "bf8df6e6131e66abd4e2d6e99a76224e76f3744373312894b91539f1476b94f2",
-            "QualifiedCoinCellReset.guardedClear.zkir": "0f4a8ec7b27b9010e722645081a587dfc857c377728e7450da6844256ce5739f",
-            "noctium.json": "0d0f70e57de687ec31d8a0ef5541d21df491db3b9506761cfff326d7a5864815"
+            "noctium.json": "4209421b86ec5fef921e4918090988bccf9192bb6382a3f960f61e8c570cf5c3"
           }
         },
         "RecordConstructor": {
@@ -1545,6 +1513,14 @@
             "TypedRecordCell.storeMemo.zkir": "43184f9eaed8d878eeb1d19a24ae8be5ca25ea60ec351d3d1cd6c09e598b4bd1",
             "noctium.json": "021247222c43b59e22637ce712f98aeb41af1dc0cc69b1b8690d564c15e5d3a4"
           }
+        },
+        "Coins": {
+          "source": "tests/Coins.lean",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {}
         }
       }
     },
@@ -1686,7 +1662,8 @@
           "source": "tests/NativeUnshieldedMintRecipient.lean",
           "sourceSha256": "228f93626a9a18362ec722cb4499ed2c43a62df2b7245fdb24be3abe16f7db22",
           "emit": [
-            "ledger"
+            "ledger",
+            "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
@@ -2158,55 +2135,8 @@
     },
     "read-coins": {
       "investigationBase": "9f26972c496fd9097b1afcd62f0d3725adba0f2a",
-      "distinctChecks": 9,
+      "distinctChecks": 8,
       "fixtures": {
-        "FundedFourParentQualifiedCoinList": {
-          "source": "tests/FundedFourParentQualifiedCoinList.lean",
-          "sourceSha256": "61352dc691236b3f5a9118bbcc8ee866bbed71b68567c83e4ca8b50b3a4c10be",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedFourParentQualifiedCoinList.initializeOwners.impact.json": "b0ed09e71c7eb6cd9eccea10f72ec00ff55fff22c0afe2b2e682b0148bf7eccc",
-            "FundedFourParentQualifiedCoinList.initializeOwners.zkir": "4074d2a9649d1a16b0278e7465da5a87e856a162bae128cd24995f82c063b07b",
-            "FundedFourParentQualifiedCoinList.tip.impact.json": "d8c9f75d1796ebd43c9058ece36c553a65314099820e62bc13470dd766a1dc61",
-            "FundedFourParentQualifiedCoinList.tip.zkir": "a0dd52a7e24989548e3033a2f135642a9063aeb74e2f446243047ee913874441",
-            "noctium.json": "f3b6d01a0154d712aa5833d446655e198fe22044e01650d860a9a826b0b2576f"
-          }
-        },
-        "FundedNestedQualifiedCoinCollections": {
-          "source": "tests/FundedNestedQualifiedCoinCollections.lean",
-          "sourceSha256": "fb2e606298facbbe73ffeba0d87d44d1f5df773c9e90f90719a5f72c1dc872f4",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedNestedQualifiedCoinCollections.initializeOwners.impact.json": "f5c6b8a141653ba1b6e7aa33139c30b339c039697f1aa9553d491b84b8bea6f0",
-            "FundedNestedQualifiedCoinCollections.initializeOwners.zkir": "31e00faefe5d397f3651ab07917c42d9c0eae7bfc4fd902ad147610ec7305222",
-            "FundedNestedQualifiedCoinCollections.tip.impact.json": "38b50c92818e8c096c7dc455cae92d0636521f0508529ac859efd68b7e383cd4",
-            "FundedNestedQualifiedCoinCollections.tip.zkir": "0e5621de8c6d8d8a4e2d62771fd90c63fe3a4edaba41c3c77e8bb3f90e220f0e",
-            "noctium.json": "774bf0d35a2e635a1441dec52475ae3487b0e99adefb7f3490f0bc418a0e906d"
-          }
-        },
-        "QualifiedCoinRecipient": {
-          "source": "tests/QualifiedCoinRecipient.lean",
-          "sourceSha256": "e6ca0c391b70509f411923a541fbf995c338b61d2cf2176c975e3f58f937a418",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "QualifiedCoinRecipient.insertSetTo.impact.json": "48eea0a5f830b712b2f41127d0654c3f6da9b5cb44c9cea7e36ea1af97fd4898",
-            "QualifiedCoinRecipient.insertSetTo.zkir": "aef8b53ad3fe16ca730f973cfd266b4bc5581cd5eae739173d29492b81b241e0",
-            "QualifiedCoinRecipient.pushListTo.impact.json": "756ea36e8dc84ebf19d6b00440109600041529c9d5379f46a3583a75b408b453",
-            "QualifiedCoinRecipient.pushListTo.zkir": "e842482b29ad902654f54948deb1ca51763b8cb421894b1126503c1d11e135a8",
-            "QualifiedCoinRecipient.writeCellTo.impact.json": "11d3b7cfd5a0117d7156514e13974d1c3a7dcaafce9ac6309a39e4eb855a4e69",
-            "QualifiedCoinRecipient.writeCellTo.zkir": "82e0685e95704472d3e93bc90a79aab4f5ac5299fccc779c2e6d09646f000058",
-            "noctium.json": "f6e87156b1d6ba7c0da3453901b492bbaea28aae551fd63c853435a4c8c94f13"
-          }
-        },
         "ShieldedBurnAddress": {
           "source": "tests/ShieldedBurnAddress.lean",
           "sourceSha256": "ef57e5f2d718cbd2a3faeb5e792356fffaa8e43dc4750ff01efc76ad60d02130",
@@ -2220,26 +2150,13 @@
             "noctium.json": "417463858ed8b5df56d59c5252108b73e71d0d0d265f0c0e572f6478189e479b"
           }
         },
-        "TypedBookedCoinKeys": {
-          "source": "tests/TypedBookedCoinKeys.lean",
-          "sourceSha256": "e3163338b832602aa11f4e421ded61629c582b00e29ff295c87d9b2ba37f3d7e",
+        "Coins": {
+          "source": "tests/Coins.lean",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
-          "artifacts": {
-            "TypedBookedCoinKeys.setup.impact.json": "83b5fd865b0ed5042c356e24b7faaece6e8e62c6fb7b7907d42d5ec917b767cc",
-            "TypedBookedCoinKeys.setup.zkir": "a3e22a624617dcedde33836c6023ffe4ca95db0685687faaa2f1e7a227e7528a",
-            "TypedBookedCoinKeys.store.impact.json": "97aaabe2eaa693f46387851d8c1ecfd5605fe564e1dbf7d1373958818e4268ad",
-            "TypedBookedCoinKeys.store.zkir": "4bff9d70c5edc360786b22d2355276dc6d14ec5090a92bbed487850b694249cf",
-            "TypedBookedCoinKeys.storeList.impact.json": "eac837a8678dcef7aa6aec0e948c52431216216d5464335152558d98574a11a5",
-            "TypedBookedCoinKeys.storeList.zkir": "cdf7413ed8a67974b9ac02f7c3b7db73fc003d440dc5d009e036baeebf694335",
-            "TypedBookedCoinKeys.storeOpaque.impact.json": "2622af13d757f564bb935b19c8d273c3259d679c24b428a1ef1ecfa7c005eb4f",
-            "TypedBookedCoinKeys.storeOpaque.zkir": "57a292b1d8effaf5f979e14359971894ea81c50ebf60391d4d6f394df98d7dca",
-            "TypedBookedCoinKeys.storeSet.impact.json": "3f61379d0d1ea153454e22a48871c796e0e1f4673151ef26b65f80bec6cfc805",
-            "TypedBookedCoinKeys.storeSet.zkir": "b0d0636fb61288a0ceb7b0a9177775938dff2d3561031f23832452b0ebf753fd",
-            "noctium.json": "61cc4f7d7189bd103bea4697ab2d212765d197a7c12ffcffb9b84b80bd4d5ca9"
-          }
+          "artifacts": {}
         }
       }
     },

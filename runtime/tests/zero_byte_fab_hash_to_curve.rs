@@ -1,6 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Expr, FabHashInput, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -102,12 +103,18 @@ fn zero_width_byte_fab_hash_matches_compact_and_rejects_changes() -> anyhow::Res
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
-        assert!(check(&execution, &relation).is_err());
+        refused(
+            check(&execution, &relation),
+            "call arguments or returns differ from the committed communication",
+        );
         execution.preimage.communications_commitment = Some((commitment, randomness));
         assert!(!execution.preimage.private_transcript.is_empty());
         execution.preimage.private_transcript[0] =
             execution.preimage.private_transcript[0] + Fr::from(1u64);
-        assert!(check(&execution, &relation).is_err());
+        refused(
+            execution.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

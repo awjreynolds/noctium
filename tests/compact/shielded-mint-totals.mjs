@@ -7,18 +7,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/shielded-mint-totals.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
-assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
+  'usage: node tests/compact/shielded-mint-totals.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
+assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const scratch = await mkdtemp(join(tmpdir(), 'noctium-shielded-mint-totals-'));
 try {
   const generated = join(scratch, 'compact');
   const source = fileURLToPath(new URL('./ShieldedMintTotals.compact', import.meta.url));
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   await mkdir(dirname(runtimeLink), { recursive: true });
   await symlink(runtimeDirectory, runtimeLink, 'dir');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')));
@@ -30,10 +30,10 @@ try {
   const otherDomain = new Uint8Array(32).fill(4);
   const hex = (value) => Buffer.from(value).toString('hex');
   const contextFor = () => runtime.createCircuitContext({
-    circuitId: 'accumulate', contractAddress: own, coinPublicKeyOrZswapState: wallet,
+    circuitId: 'mintTotals', contractAddress: own, coinPublicKeyOrZswapState: wallet,
     contractState: currentContractState.data, privateState: null,
   });
-  const run = (first, second, other, enableFirst, enableOther) => contract.circuits.accumulate(
+  const run = (first, second, other, enableFirst, enableOther) => contract.circuits.mintTotals(
     contextFor(), domain, otherDomain, first, second, other, enableFirst, enableOther,
   );
   for (const [first, second, other, enableFirst, enableOther, expected] of [

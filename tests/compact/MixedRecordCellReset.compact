@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 struct TypedMemo {
@@ -25,6 +25,13 @@ constructor() {
     payload: pad(4, "seed"),
     amount: 1027 as Uint<16>,
   });
+}
+
+export circuit writeMemo(enabled: Boolean, active: Boolean, amount: Uint<16>): [Boolean, Uint<16>] {
+  if (disclose(enabled)) {
+    typedMemo = disclose(TypedMemo { active: active, amount: amount });
+  }
+  return [typedMemo.active, typedMemo.amount];
 }
 
 export circuit clearMemos(enabled: Boolean): [Boolean, Uint<16>, Boolean, Bytes<4>, Uint<16>] {

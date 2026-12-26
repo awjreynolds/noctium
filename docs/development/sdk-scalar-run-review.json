@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "part": "run",
+  "operation": "TypedWitness.ScalarWitness.claim",
+  "state": "not signed",
+  "releaseApproved": false,
+  "reason": "No run on Ledger 10 has been reviewed."
+}

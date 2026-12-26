@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Plan, artifacts, check,
@@ -193,13 +191,10 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     invalid_bytes[1] = 0x28;
     assert_eq!(invalid_bytes.len(), expected_bytes.len());
     assert!(std::str::from_utf8(&invalid_bytes).is_err());
-    let invalid_state = ChargedState::new(StateValue::Array(
-        vec![
-            StateValue::Cell(Sp::new(compressed(&invalid_bytes))),
-            StateValue::Cell(Sp::new(compressed(b""))),
-        ]
-        .into(),
-    ));
+    // Change only the text slot. The other slots include the marker of the byte codec.
+    let mut changed: Vec<StateValue<Db>> = slots.iter().map(|slot| (*slot).clone()).collect();
+    changed[0] = StateValue::Cell(Sp::new(compressed(&invalid_bytes)));
+    let invalid_state = ChargedState::new(StateValue::Array(changed.into()));
     let invalid = Snapshot::new(plan_bytes, invalid_state);
     assert_eq!(invalid.state.len(), populated.state.len());
     assert_ne!(invalid.state, populated.state);

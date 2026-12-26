@@ -152,13 +152,13 @@ requests as comparing the PairWitness provider's request/reply pairs. -/
 theorem successful_native (plan call : Json) (matched : Matches plan)
     (checked : SDKPairArgumentsRelation.checked call = Bool.true) (hash : Hash)
     (a b : Request) (same : a.expected = b.expected)
-    (old givenA writtenA givenB writtenB : Fin 256)
+    (old : Fin 256) (givenA writtenA givenB writtenB : Scalar)
     (argsA argsB returnsA returnsB : List Scalar) (afterA afterB : NativeState.Machine)
     (openedA : HeaderMatches a argsA) (openedB : HeaderMatches b argsB)
-    (left : Accepted plan call hash (embed a.expected) (embed old) (embed givenA)
-      (embed writtenA) argsA (privateFields a) returnsA afterA)
-    (right : Accepted plan call hash (embed b.expected) (embed old) (embed givenB)
-      (embed writtenB) argsB (privateFields b) returnsB afterB) :
+    (left : Accepted plan call hash (embed a.expected) (embed old) givenA
+      writtenA argsA (privateFields a) returnsA afterA)
+    (right : Accepted plan call hash (embed b.expected) (embed old) givenB
+      writtenB argsB (privateFields b) returnsB afterB) :
     privateFields a = privateFields b ∧ returnsA = returnsB ∧ afterA = afterB ∧
     (interpret a).writes = (interpret b).writes ∧
     ((interpret a).providerView = (interpret b).providerView ↔ argsA = argsB) := by

@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -115,7 +116,7 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             let dedup = fixture(Some(&root.join("dedup")));
             assert_eq!(
                 default.range_checks, dedup.range_checks,
-                "both pinned 3.2.1 build modes deduplicate range checks"
+                "both build modes deduplicate range checks"
             );
             vec![default, dedup]
         }
@@ -152,15 +153,15 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             else_branch.activity_schedule
         );
 
-        assert!(
+        refused(
             prepare(
                 &plan,
                 &inputs(true, 8),
                 &initial,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            "unsigned value outside declared type",
         );
 
         let mut altered_guard = plan.clone();
@@ -172,16 +173,16 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             panic!("branch Impact operation is guarded")
         };
         *guard = Expr::Bool { value: false };
-        let mismatched = prepare(
-            &altered_guard,
-            &inputs(true, 3),
-            &initial,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
+        refused(
+            prepare(
+                &altered_guard,
+                &inputs(true, 3),
+                &initial,
+                &ledger::structure::INITIAL_PARAMETERS,
+                coin_structure::contract::ContractAddress::default(),
+            ),
+            "native state prefix rejected",
         );
-        if let Ok(mismatched) = mismatched {
-            assert!(check(&mismatched, &circuit).is_err());
-        }
 
         let mut altered_transcript = execute(&plan, true, 3, &initial);
         let last = altered_transcript
@@ -190,6 +191,9 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             .last_mut()
             .expect("active branch reads bind transcript fields");
         *last = Fr::from(9999u64);
-        assert!(check(&altered_transcript, &circuit).is_err());
+        refused(
+            altered_transcript.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
     }
 }

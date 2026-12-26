@@ -57,8 +57,6 @@ def Call.claim (ctx : EvalContext) (call : Call) : Option Claim :=
 
 structure Admitted (ctx : EvalContext) : Prop where
   modulus : ctx.modulus = Field.modulus
-  legacy : ctx.pagedBindings = []
-  v2 : ctx.pagedBindingsV2 = []
 
 structure Canonical (call : Call) : Prop where
   length : call.address.length = 32
@@ -135,7 +133,7 @@ def testContext : EvalContext := {
     | _ => .error "unexpected call"
 }
 
-theorem test_admitted : Admitted testContext := ⟨rfl, rfl, rfl⟩
+theorem test_admitted : Admitted testContext := ⟨rfl⟩
 
 theorem test_binding : Binding testContext := by
   intro left right claim ours theirs

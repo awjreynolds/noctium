@@ -4,16 +4,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { test } from "node:test"
-import { k7 } from "./proof/k7.mjs"
+import { scalarFixture } from "./proof/scalar-fixture.mjs"
 
 const worker = new URL("../../web/proof-worker.mjs", import.meta.url)
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const artifact = suffix => readFileSync(new URL(
   "../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim." + suffix, import.meta.url))
 const config = {
+  chainParameters: Uint8Array.of(1), srs: Uint8Array.of(2), state: {total: "0"},
   manifest: encode({entries: [{role: "plan"}, {role: "witnessControl"}]}),
   payloads: [artifact("impact.json"), artifact("witness.control.json")],
-  binding: {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
+  binding: {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 }
 const attemptId = "a".repeat(64)
 const other = "b".repeat(64)
@@ -24,7 +25,7 @@ const hidden = {...identity, namespace: "noctium", arguments: {seed: "7"}, invoc
 
 test("browser proof callback requires the authenticated signature and one public, private and startup identity", async t => {
   const stub = "data:text/javascript," + encodeURIComponent(
-    "export default async function init() {}\nexport class AuthenticatedWitness { constructor() { return self.runtime } }")
+    "export default async function init() {}\nexport class AuthenticatedWitness { constructor(...args) { return self.create(args) } }")
   const hook = registerHooks({
     resolve(name, context, next) {
       if (name === "./noctium_witness.js" && context.parentURL?.startsWith(worker.href + "?"))
@@ -39,11 +40,20 @@ test("browser proof callback requires the authenticated signature and one public
     delete globalThis.postMessage
   })
   let nonce = 0
-  async function start(publicChange = {}, privateChange = {}, startup = attemptId) {
+  async function start(publicChange = {}, privateChange = {}, startup = attemptId, refusal) {
     const messages = []
     const bytes = encode({...hidden, ...privateChange})
     const effects = []
-    globalThis.self = {runtime: {
+    globalThis.self = {create(args) {
+      const [, manifest, payloads, chainParameters, srs, initial, begin] = args
+      assert.equal(args.length, 7)
+      assert.deepEqual([manifest, payloads, chainParameters, srs],
+        [config.manifest, config.payloads, config.chainParameters, config.srs])
+      assert.deepEqual(JSON.parse(new TextDecoder().decode(initial)), {state: config.state})
+      assert.equal(JSON.parse(new TextDecoder().decode(begin)).abiVersion, 1)
+      if (refusal) throw refusal
+      return self.runtime
+    }, runtime: {
       advance() { return encode({abiVersion: 1, status: "need_host", request: {...request, ...publicChange}}) },
       privateRequest() { effects.push("private"); return bytes },
       resume() { effects.push("resume") },
@@ -52,7 +62,7 @@ test("browser proof callback requires the authenticated signature and one public
     globalThis.close = () => effects.push("close")
     globalThis.postMessage = message => messages.push(message)
     await import(worker.href + "?test=" + ++nonce)
-    await self.onmessage({data: {kind: "start", config: {...config, hostContext: {...k7.hostContext, attemptId: startup}}}})
+    await self.onmessage({data: {kind: "start", config: {...config, hostContext: {...scalarFixture.hostContext, attemptId: startup}}}})
     if (effects.includes("private")) assert.ok(bytes.every(value => value === 0))
     return {messages, effects}
   }
@@ -120,4 +130,47 @@ test("browser proof callback requires the authenticated signature and one public
   assert.ok(raw.every(byte => byte === 0))
   assert.deepEqual(valid.messages.map(message => message.kind), ["witness", "proving", "verified"])
   assert.deepEqual(valid.effects, ["private", "free", "close"])
+
+  for (const [status, code] of [[8, "invalid_value"], [1, "artifact_mismatch"]])
+    assert.deepEqual(await start({}, {}, attemptId, status), {messages: [{kind: "error", code}], effects: ["close"]})
+})
+
+test("the browser host asks for the chain parameters once in every proof", async t => {
+  const workers = []
+  globalThis.Worker = class {
+    constructor(url) {
+      assert.equal(url.href, worker.href)
+      workers.push(this)
+      this.messages = []
+    }
+    postMessage(message) {
+      this.messages.push(message)
+      this.onmessage({data: {kind: "verified", publicIntent: Uint8Array.of(9)}})
+    }
+    terminate() { this.terminated = true }
+  }
+  const sdk = new URL("../dist/index.js", import.meta.url).href
+  const hook = registerHooks({resolve: (name, context, next) =>
+    name === "@noctium/sdk" ? {url: sdk, shortCircuit: true} : next(name, context)})
+  t.after(() => { hook.deregister(); delete globalThis.Worker })
+  const {openProofHost} = await import("../../web/proof.mjs")
+  const options = {...scalarFixture, ...config}
+  for (const chainParameters of [undefined, Uint8Array.of(1), "chain"])
+    assert.throws(() => openProofHost({...options, chainParameters}), {code: "invalid_value"})
+  const answers = [
+    [() => undefined, "invalid_value"], [() => new Uint8Array(), "invalid_value"], [() => [1], "invalid_value"],
+    [() => "chain", "invalid_value"], [() => { throw Error("private") }, "provider_failed"],
+    [async () => { throw Error("private") }, "provider_failed"], [() => Uint8Array.of(1)], [async () => Uint8Array.of(2)]
+  ]
+  let reads = 0
+  const {transport} = openProofHost({...options, chainParameters: () => answers[reads++][0]()})
+  for (const [index, [, code]] of answers.entries()) {
+    const proving = transport.prove({public: {}, private: {}, respond: () => assert.fail("no witness")})
+    if (code) await assert.rejects(proving, error => error.code === code && error.message === code && !("cause" in error))
+    else assert.deepEqual(await proving, {publicIntent: Uint8Array.of(9), result: null})
+    const sent = workers[index].messages.map(message => message.config.chainParameters)
+    assert.deepEqual(sent, code ? [] : [Uint8Array.of(index - 5)])
+    assert.equal(reads, index + 1)
+    assert.ok(workers[index].terminated)
+  }
 })

@@ -13,5 +13,6 @@ build/
 *.olean
 *.ilean
 *.c
+!/scripts/record_opens.c
 !/sdk/android/noctium_jni.c
 !/sdk/android/tests/lost-submit.c

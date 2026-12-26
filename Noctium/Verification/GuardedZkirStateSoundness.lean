@@ -11,10 +11,6 @@ open GenericStateCircuitParts GenericStateInputValues GenericStateCheckedReadTra
 open GenericStateEffectStep
 open GuardedImpactTranscript
 
-private def entryEffectContext (ctx : EvalContext) (ep : Entrypoint) : EvalContext :=
-  {({ctx with pagedBindings := ep.pagedBindings}) with
-    pagedBindingsV2 := ep.pagedBindingsV2}
-
 /-- Checked guarded ZKIR consumes the public streams of the same modeled VM
 run whose operation order and activity agree with the Impact bytes. Inactive
 and active group widths follow from the validated source plan. The guarded
@@ -22,7 +18,7 @@ payload follows from the modeled VM transcript. For accepted native call
 metadata, the Impact preview derives the header used for the ZKIR public
 instance. Metadata and ordinary circuit satisfaction remain input evidence. -/
 theorem lowerEntrypoint_checked_guarded_state
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (assignment : Assignment) (zkirBytes : ArtifactBytes.Bytes) (json : Json)
     (rows : List GuardedScalarRows.Row) (plan : Impact.Plan) (expected : Native.Expected)
@@ -42,16 +38,6 @@ theorem lowerEntrypoint_checked_guarded_state
     (baseEnvironment : TypedEnvironment hash assignment frame.1 base
       (GenericStateEffectValidation.initialEffectTypeEnv (Passes.pruneEntrypoint sourceEntry)))
     (scope : GuardedScalarReadEffects sourceEntry.effectGuards sourceEntry.effects.zipIdx)
-    (noPagedMapWrites : MapWriteItemsDisjoint sourceEntry.pagedBindings
-      sourceEntry.effects.zipIdx)
-    (availability : ∀ inputPlan,
-      inputPlan.pagedBindings = (Passes.pruneEntrypoint sourceEntry).pagedBindings →
-      GuardedStateEffectFold.EffectAvailability
-        (entryEffectContext ctx (Passes.pruneEntrypoint sourceEntry)) state
-        (Passes.pruneEntrypoint sourceEntry) (base, initial) inputPlan
-        (Passes.pruneEntrypoint sourceEntry).effects.zipIdx)
-    (contextBindings : sourceEntry.pagedBindings = ctx.pagedBindings)
-    (contextBindingsV2 : sourceEntry.pagedBindingsV2 = ctx.pagedBindingsV2)
     (readAdmitted : ∀ readSpec ∈ plan.reads.drop
       (Impact.publicInputReadCount sourceEntry.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = Bool.true ∧
@@ -81,7 +67,7 @@ theorem lowerEntrypoint_checked_guarded_state
       Impact.publicInputScalarCompatible input)
     (encoded : GenericStateEncoding.encodeState state initial = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (evaluated : GuardedPlanExecution.evalPlan ctx (base ++ decoded) plan = .ok native)
     (checked : NativeState.run native ⟨[.vector slots], []⟩ = some final)
     (observations : List GuardedImpactObservation.Observation)
@@ -139,7 +125,7 @@ theorem lowerEntrypoint_checked_guarded_state
     GuardedZkirPlanSoundness.lowerEntrypoint_guardedArtifactRequirements
       state sourceEntry rewrites ctx hash implementation assignment zkirBytes json rows plan expected
       frame base initial lowered artifactChecked holds planAccepted expectedAccepted inputSchema
-      frameAccepted baseEnvironment scope noPagedMapWrites readAdmitted readFresh readDistinct readAliases
+      frameAccepted baseEnvironment scope readAdmitted readFresh readDistinct readAliases
       readGuards guardAdmission
   have sameDecoded : values = decoded :=
     Except.ok.inj (readDecoded.symm.trans decodedReads)
@@ -208,21 +194,14 @@ theorem lowerEntrypoint_checked_guarded_state
       (GuardedStatementConsumption.emittedObservations_inactive_zero assignment rows emitted)
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash assignment
     frame.1 (GenericStateEffectValidation.initialEffectTypeEnv ep) base decoded baseEnvironment
-  let effectCtx := entryEffectContext ctx ep
   let complete := base ++ decoded
-  have effectCtxEq : effectCtx = ctx := by
-    cases ctx
-    simp_all [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint,
-      contextBindings, contextBindingsV2]
   have evaluatedForFold :
-      GuardedPlanExecution.evalPlan effectCtx complete plan = .ok native := by
-    rw [effectCtxEq]
+      GuardedPlanExecution.evalPlan ctx complete plan = .ok native := by
     simpa [complete] using evaluated
   obtain ⟨finalTypes, finalEnv, finalState, finalSlots, finalReads, sourceRun,
     finalEncoded, layout, agreement, validated, returns⟩ :=
     GuardedStateEffectFold.lower_checked_guarded_effects ctx state ep plan base decoded assignment
       initial slots native final planAccepted effectsAdmitted scope
-      (by simpa [ep, Passes.pruneEntrypoint] using noPagedMapWrites)
       operands publicCompatible decodedReads readDistinct readFacts
       (by
         intro item present condition selected inactive
@@ -230,28 +209,18 @@ theorem lowerEntrypoint_checked_guarded_state
           simpa [ep, Passes.pruneEntrypoint] using present
         have sourceSelected : sourceEntry.effectGuardAt item.2 = some condition := by
           simpa [Entrypoint.effectGuardAt, ep, Passes.pruneEntrypoint] using selected
-        have sourceInactive :=
-          (congrArg (fun evaluationContext => condition.eval evaluationContext complete)
-            effectCtxEq).symm.trans inactive
-        have sourceZero := inactiveZero item sourceMember condition sourceSelected sourceInactive
+        have sourceZero := inactiveZero item sourceMember condition sourceSelected inactive
         cases item with
         | mk effect index => cases effect <;> exact sourceZero)
       (by
         intro expression present
-        change Expr.eval effectCtx complete expression = _
-        rw [effectCtxEq]
         simpa [complete] using assertions expression present)
       initialAgreement encoded distinct stateBound implementation.modulus
-      availability
       evaluatedForFold checked
   have sourceEffectsRan :
       runEffectsWithGuardsAndEnv ctx sourceEntry.effects sourceEntry.effectGuards base initial =
         .ok (finalEnv, finalState) := by
-    have effectRun : runEffectsWithGuardsAndEnv ctx ep.effects ep.effectGuards base initial =
-        .ok (finalEnv, finalState) := by
-      rw [← effectCtxEq]
-      exact sourceRun
-    simpa [ep, Passes.pruneEntrypoint] using effectRun
+    simpa [ep, Passes.pruneEntrypoint] using sourceRun
   refine ⟨exactRows, ?_, ?_, finalTypes, finalEnv, finalState, finalSlots, finalReads,
     sourceEffectsRan,
     finalEncoded, layout, agreement, validated, returns⟩

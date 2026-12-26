@@ -66,8 +66,8 @@ private theorem step_preserves (binding : String) (ctx : EvalContext) (effect : 
       | some _ => rfl
       | none => exact checked_bindings_fresh binding _ _ _ _ _ _ ok (by assumption)
 
-theorem reads_preserve (binding : String) (ctx : EvalContext) (legacy : ctx.pagedBindings = [])
-    (v2 : ctx.pagedBindingsV2 = []) (effects : List Effect)
+theorem reads_preserve (binding : String) (ctx : EvalContext)
+    (effects : List Effect)
     (env env' : EvalEnv) (state next : LedgerState) (ok : effects.all (readOnly binding) = _root_.Bool.true)
     (run : runEffectsWithEnv ctx effects env state = .ok (env', next)) :
     next = state ∧ env'.lookup binding = env.lookup binding := by
@@ -75,7 +75,7 @@ theorem reads_preserve (binding : String) (ctx : EvalContext) (legacy : ctx.page
   | nil => cases run; exact ⟨rfl, rfl⟩
   | cons head tail ih =>
     rw [List.all_cons, _root_.Bool.and_eq_true] at ok
-    rw [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2] at run
+    rw [Verification.SourceEffects.runEffectsWithEnv_cons_step ctx] at run
     cases step : runEffectWithEnv ctx head env state with
     | error msg => simp [step, Bind.bind, Except.bind] at run
     | ok frame =>
@@ -86,13 +86,12 @@ theorem reads_preserve (binding : String) (ctx : EvalContext) (legacy : ctx.page
       exact ⟨after, preserved.trans kept⟩
 
 theorem burn_prefix_preserves (ctx : EvalContext) (env env' : EvalEnv) (state next : LedgerState)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (run : runEffectsWithEnv ctx (burnEntry.effects.take 12) env state = .ok (env', next)) :
     next.cells = state.cells ∧ env'.lookup "value" = env.lookup "value" := by
   have ok : (burnEntry.effects.take 12).all (readOnly "value") = _root_.Bool.true := by
     unfold burnEntry
     with_unfolding_all rfl
-  obtain ⟨rfl, kept⟩ := reads_preserve "value" ctx legacy v2 _ env env' state next ok run
+  obtain ⟨rfl, kept⟩ := reads_preserve "value" ctx _ env env' state next ok run
   exact ⟨rfl, kept⟩
 
 end OpenZeppelinPort.ConfidentialTokenBurn

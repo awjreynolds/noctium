@@ -1,8 +1,11 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     ScalarType,
     host::{self, Capability, Context, Limits, Operation, Provider},
     witness::{Parameter, Projection, Registry, Type, WitnessSignature},
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -730,7 +733,7 @@ fn typed_provider_correlates_and_validates_without_exposing_arguments_in_metadat
             )
             .is_err()
     );
-    assert!(runtime.private_arguments().is_err());
+    refused(runtime.private_arguments(), "invalid host lifecycle state");
 }
 
 #[test]
@@ -856,10 +859,9 @@ fn typed_private_read_binds_the_source_key_and_keeps_it_out_of_metadata() {
         private_key: Some("claims/other".into()),
         ..signature
     };
-    assert!(
-        mismatched
-            .begin_typed_input("cache", 10, &wrong_signature, &json!({}), &registry)
-            .is_err()
+    refused(
+        mismatched.begin_typed_input("cache", 10, &wrong_signature, &json!({}), &registry),
+        "invalid host descriptor",
     );
 }
 
@@ -1080,7 +1082,7 @@ fn nominal_read_requires_exact_owned_stage_type_and_latest_value() {
 #[test]
 fn generated_scalar_plan_separates_public_requests_from_private_read_arguments() {
     let plan: Json = serde_json::from_slice(include_bytes!(
-        "fixtures/witness/320/TypedWitness.ScalarWitness.claim.witness.control.json"
+        "fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
     ))
     .unwrap();
     let signatures = source_signatures(&plan);
@@ -1145,61 +1147,57 @@ fn generated_scalar_plan_separates_public_requests_from_private_read_arguments()
         runtime.private_arguments().unwrap()["arguments"]["seed"],
         "7"
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                2,
-                Some("b"),
-                Some("noctium.lookup.v1"),
-                Some("lookup"),
-                Some("UIntRange<256>"),
-                &json!("14"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            2,
+            Some("b"),
+            Some("noctium.lookup.v1"),
+            Some("lookup"),
+            Some("UIntRange<256>"),
+            &json!("14"),
+            &registry,
+        ),
+        "invalid host response",
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                3,
-                Some(&"a".repeat(64)),
-                Some("noctium.lookup.v1"),
-                Some("lookup"),
-                Some("UIntRange<256>"),
-                &json!("14"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            3,
+            Some(&"a".repeat(64)),
+            Some("noctium.lookup.v1"),
+            Some("lookup"),
+            Some("UIntRange<256>"),
+            &json!("14"),
+            &registry,
+        ),
+        "invalid host response",
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                2,
-                Some(&"a".repeat(64)),
-                Some("noctium.lookup.v1"),
-                Some("lookup"),
-                Some("Native"),
-                &json!("14"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            2,
+            Some(&"a".repeat(64)),
+            Some("noctium.lookup.v1"),
+            Some("lookup"),
+            Some("Native"),
+            &json!("14"),
+            &registry,
+        ),
+        "invalid host response",
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                2,
-                Some(&"a".repeat(64)),
-                Some("noctium.lookup.v1"),
-                Some("lookup"),
-                Some("UIntRange<256>"),
-                &json!("999"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            2,
+            Some(&"a".repeat(64)),
+            Some("noctium.lookup.v1"),
+            Some("lookup"),
+            Some("UIntRange<256>"),
+            &json!("999"),
+            &registry,
+        ),
+        "invalid host response",
     );
     assert_eq!(
         runtime.private_arguments().unwrap()["arguments"]["seed"],
@@ -1220,26 +1218,25 @@ fn generated_scalar_plan_separates_public_requests_from_private_read_arguments()
             .unwrap(),
         json!("14")
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                2,
-                Some(&"a".repeat(64)),
-                Some("noctium.lookup.v1"),
-                Some("lookup"),
-                Some("UIntRange<256>"),
-                &json!("14"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            2,
+            Some(&"a".repeat(64)),
+            Some("noctium.lookup.v1"),
+            Some("lookup"),
+            Some("UIntRange<256>"),
+            &json!("14"),
+            &registry,
+        ),
+        "invalid host lifecycle state",
     );
 
     runtime
         .begin_typed_input("cache", 4, cache, &json!({}), &registry)
         .unwrap();
     runtime.cancel().unwrap();
-    assert!(runtime.private_arguments().is_err());
+    refused(runtime.private_arguments(), "invalid host lifecycle state");
 
     let mut limited_context = source_context(&signatures);
     limited_context.limits.private_bytes = 1024;
@@ -1263,7 +1260,7 @@ fn generated_scalar_plan_separates_public_requests_from_private_read_arguments()
 #[test]
 fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
     let pair_plan: Json = serde_json::from_slice(include_bytes!(
-        "fixtures/witness/320/TypedWitness.PairWitness.claim.witness.control.json"
+        "fixtures/witness/321/TypedWitness.PairWitness.claim.witness.control.json"
     ))
     .unwrap();
     let pair_signatures = source_signatures(&pair_plan);
@@ -1282,15 +1279,14 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
         pair_registry.flatten_leaves("Aggregate:t0", &pair).unwrap(),
         [json!("9"), json!(true)]
     );
-    assert!(
-        pair_registry
-            .validate(
-                "Aggregate:t0",
-                &json!({
-                    "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
-                })
-            )
-            .is_err()
+    refused(
+        pair_registry.validate(
+            "Aggregate:t0",
+            &json!({
+                "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
+            }),
+        ),
+        "aggregate nominal type mismatch",
     );
     let mut runtime = host::Runtime::new_typed(
         pair_context,
@@ -1300,18 +1296,17 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
         &pair_registry,
     )
     .unwrap();
-    assert!(
-        runtime
-            .begin_typed_input(
-                "pair",
-                10,
-                pair_signature,
-                &json!({"request":{
-                    "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
-                }}),
-                &pair_registry
-            )
-            .is_err()
+    refused(
+        runtime.begin_typed_input(
+            "pair",
+            10,
+            pair_signature,
+            &json!({"request":{
+                "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
+            }}),
+            &pair_registry,
+        ),
+        "invalid host response",
     );
     let metadata = runtime
         .begin_typed_input(
@@ -1329,21 +1324,20 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
         runtime.private_arguments().unwrap()["arguments"]["request"],
         pair
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "pair",
-                11,
-                Some(&"a".repeat(64)),
-                Some("noctium.pair.v1"),
-                Some("pair"),
-                Some("Aggregate:t0"),
-                &json!({
-                    "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
-                }),
-                &pair_registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "pair",
+            11,
+            Some(&"a".repeat(64)),
+            Some("noctium.pair.v1"),
+            Some("pair"),
+            Some("Aggregate:t0"),
+            &json!({
+                "kind":"struct", "id":"TypedWitness.Other", "fields":pair["fields"]
+            }),
+            &pair_registry,
+        ),
+        "invalid host response",
     );
     assert_eq!(
         runtime
@@ -1365,10 +1359,16 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
     assert_eq!(recovery["typedSchemas"][0]["id"], "Aggregate:t0");
     let mut tampered_recovery = recovery.clone();
     tampered_recovery["typedSchemas"][0]["schema"]["typeFingerprint"] = "forged".into();
-    assert!(host::Runtime::from_recovery_context(tampered_recovery).is_err());
+    refused(
+        host::Runtime::from_recovery_context(tampered_recovery),
+        "invalid host descriptor",
+    );
     let mut unknown_field = recovery.clone();
     unknown_field["extra"] = json!(true);
-    assert!(host::Runtime::from_recovery_context(unknown_field).is_err());
+    refused(
+        host::Runtime::from_recovery_context(unknown_field),
+        "invalid host descriptor",
+    );
     let mut restored = host::Runtime::from_recovery_context(recovery).unwrap();
     assert!(restored.typed_registry().unwrap().contains("Aggregate:t0"));
     let restored_registry = restored.typed_registry().unwrap().clone();
@@ -1400,7 +1400,7 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
     );
 
     let empty_plan: Json = serde_json::from_slice(include_bytes!(
-        "fixtures/witness/320/TypedWitness.emptyRelation.witness.control.json"
+        "fixtures/witness/321/TypedWitness.emptyRelation.witness.control.json"
     ))
     .unwrap();
     let empty_signatures = source_signatures(&empty_plan);

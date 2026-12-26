@@ -13,7 +13,7 @@ noctium_witness_circuit releaseEdges where
   let returned := witness fetchPacket(amount, secret)
   let first : UInt 8 := disclose(byteAt(returned, 0))
   let last : UInt 8 := disclose(byteAt(returned, 3))
-  output released : Bytes 2 := concatBytes(serialize(first, 1), serialize(last, 1))
+  output released : Bytes 2 := concatBytes(toBytes(first, 1), toBytes(last, 1))
 end
 
 end ProjectedBytesWitness

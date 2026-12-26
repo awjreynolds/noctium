@@ -39,7 +39,7 @@ private def readBackEntry : Entrypoint :=
 private def constructorMetadata (ctor : Noctium.Constructor) : Except String Json := do
   let plan ← (Backend.Impact.lower OrderedConstructorCounterRead.state readBackEntry).mapError
     (·.message)
-  (Compiler.nativePlanJson TargetProfile.selected321
+  (Compiler.nativePlanJson TargetProfile.current
     `OrderedConstructorCounterRead OrderedConstructorCounterRead.state (some ctor)
     readBackEntry plan).getObjVal? "constructor"
 
@@ -157,7 +157,7 @@ private def duplicateSnapshotRejected : _root_.Bool :=
 
 #guard duplicateSnapshotRejected
 
-/- error: counter snapshot requires a plain UInt64 Cell -/
+/-- error: counter snapshot requires a plain UInt64 Cell -/
 #guard_msgs (substring := true) in
 noctium_contract NominalUInt64CounterSnapshotRejected where
   counter total

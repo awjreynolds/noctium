@@ -228,6 +228,8 @@ class BuilderRecord(unittest.TestCase):
         names = {row["role"]: row["name"] for row in bundle["entries"]}
         self.assertEqual({role: Path(path).name for role, path in TOOL["KEYS"].items()},
                          {role: names[role] for role in ("proverKey", "verifierKey")})
+        self.assertEqual({role: PINS["outputs"][role] for role in TOOL["KEYS"]},
+                         {row["role"]: row["sha256"] for row in bundle["entries"] if row["role"] in TOOL["KEYS"]})
 
     def test_unusable_outputs_are_refused(self):
         for name, path in self.files.items():
@@ -274,18 +276,20 @@ class BuilderRecord(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "clean checkout"):
                 TOOL["checkout"]()
 
-    def test_hosted_job_uploads_only_the_record(self):
+    def test_hosted_job_uploads_only_the_two_public_records(self):
         steps = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text().split("\n      - ")
         recording = [i for i, step in enumerate(steps) if "compare-sdk-scalar-builders.py record" in step]
         uploads = [i for i, step in enumerate(steps) if "actions/upload-artifact@" in step]
         replay = [i for i, step in enumerate(steps) if "test/localnet.py" in step]
-        self.assertEqual((len(recording), len(uploads), len(replay)), (1, 1, 1))
+        self.assertEqual((len(recording), len(uploads), len(replay)), (1, 2, 1))
+        paths = [line.split("path: ")[1] for i in uploads for line in steps[i].splitlines() if "path: " in line]
+        self.assertEqual(paths, ["${{ runner.temp }}/scalar-builder-linux.json", "${{ runner.temp }}/browser.json"])
         self.assertLess(replay[0], recording[0])
         self.assertEqual(uploads[0], recording[0] + 1)
         for index in (*recording, *uploads):
             self.assertNotRegex(steps[index], r"(?m)^        (?:if|continue-on-error):")
-        self.assertIn("path: ${{ runner.temp }}/scalar-builder-linux.json\n", steps[uploads[0]])
-        self.assertIn("if-no-files-found: error", steps[uploads[0]])
+        for index in uploads:
+            self.assertIn("if-no-files-found: error", steps[index])
 
 
 if __name__ == "__main__":

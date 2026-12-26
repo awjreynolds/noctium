@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { versionString } from '@midnight-ntwrk/compact-runtime';
+import { versionString } from '@midnightntwrk/compact-runtime-v2';
 import { pureCircuits } from './compact/contract/index.js';
 
 const compactVersion = process.argv[2];
-assert.match(compactVersion, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(versionString, '0.21.0');
+assert.match(compactVersion, /^0\.38\.0 \(d542da7d7/);
+assert.equal(versionString, '0.23.0');
 const value = [1, 145, 37, 255];
 const cases = [
   [false, true, false, false, [0, 0, 0, 0]],

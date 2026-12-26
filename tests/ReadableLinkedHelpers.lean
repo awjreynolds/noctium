@@ -69,7 +69,7 @@ noctium_witness_circuit linkedNominalFieldHelper with linkedAmountFacade, linked
   output result : Amount := disclose(invoke(forwardAmount, [amount]))
 end
 
-/- error: nominal Field helper arguments require the declared alias or an explicit cast -/
+/-- error: nominal Field helper arguments require the declared alias or an explicit cast -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsLinkedDistinctNominalFieldHelper with
     linkedAmountFacade, linkedAmountIdentity where
@@ -104,7 +104,7 @@ private def duplicateWeighted : Helpers.Program := {
   exports := [{name := "weighted", target := ⟨0, 0⟩}]
 }
 
-/- error: ambiguous helper overload 'weighted' -/
+/-- ambiguous helper overload 'weighted' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsAmbiguousHelper with linkedOuter, linkedCombine,
     linkedWeighted, duplicateWeighted where

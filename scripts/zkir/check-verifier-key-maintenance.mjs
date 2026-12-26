@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import * as ledger from '@midnight-ntwrk/ledger-v9';
+import * as ledger from '@midnightntwrk/ledger-v10';
 
 const [logPath, priorPath, replacementPath, siblingPath] = process.argv.slice(2);
 if (!logPath || !priorPath || !replacementPath || !siblingPath) {
   throw Error('Usage: node check-verifier-key-maintenance.mjs LOCALNET_LOG PRIOR_VK REPLACEMENT_VK SIBLING_VK');
 }
 
-const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
-assert.equal(packageInfo.version, '1.0.2');
+const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnightntwrk/ledger-v10/package.json', import.meta.url)));
+assert.equal(packageInfo.version, '1.0.0-rc.2');
 const lines = (await readFile(logPath, 'utf8')).split('\n');
 const run = lines.map((line) => {
   try { return JSON.parse(line); } catch { return null; }
@@ -42,8 +42,8 @@ assert.equal(run.call.event, 'Call');
 assert.equal(run.oldProofRejected, true);
 assert.equal(run.staleCounterRejected, true);
 
-const remove = new ledger.VerifierKeyRemove(run.entrypoint, new ledger.ContractOperationVersion('v4'));
-const insert = new ledger.VerifierKeyInsert(run.entrypoint, new ledger.ContractOperationVersionedVerifierKey('v4', replacement));
+const remove = new ledger.VerifierKeyRemove(run.entrypoint, new ledger.ContractOperationVersion('v5'));
+const insert = new ledger.VerifierKeyInsert(run.entrypoint, new ledger.ContractOperationVersionedVerifierKey('v5', replacement));
 const update = new ledger.MaintenanceUpdate(run.deployment.contractAddress, [remove, insert], 0n);
 const signedBytes = Buffer.from(run.dataToSignHex, 'hex');
 assert.deepEqual(bytes(update.dataToSign), signedBytes, 'Rust and Ledger WASM encoded different signed updates');

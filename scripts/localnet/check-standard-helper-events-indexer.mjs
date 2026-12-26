@@ -3,12 +3,17 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const fixturePath = process.argv[2] ?? 'tests/standard-helper-event-indexer-evidence.json'
+// Compare a receipt's indexed event records with the ledger and indexer that produced them.
+// Usage: node check-standard-helper-events-indexer.mjs RECEIPT NODE_CONTAINER INDEXER_CONTAINER
+const [fixturePath, nodeContainer, indexerContainer] = process.argv.slice(2)
+assert.ok(indexerContainer, 'expected a receipt, a node container and an indexer container')
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'))
-const compact = JSON.parse(readFileSync(fixture.compact.reference, 'utf8'))
+const reference = 'tests/standard-helper-event-localnet-evidence.json'
+const compact = JSON.parse(readFileSync(reference, 'utf8'))
+const nullifier = Buffer.from(Array.from({ length: 32 }, (_, index) => index + 1)).toString('hex')
 const digest = /^[0-9a-f]{64}$/
 const kindByTag = new Map([[0, 'ShieldedSpendEvent'], [8, 'PausedEvent'], [9, 'UnpausedEvent']])
-const rawPrefix = Buffer.from('midnight:event[v14]:', 'ascii')
+const rawPrefix = Buffer.from('midnight:event[v15]:', 'ascii')
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex')
@@ -92,7 +97,7 @@ function checkEvents(name, events, receipt) {
     if (expected.tag === 0) {
       const payload = bytes(event.nullifier)
       assert.equal(payload.length, expected.payloadLength, 'nullifier width differs')
-      assert.equal(event.nullifier, fixture.expectedNullifier, 'nullifier value differs')
+      assert.equal(event.nullifier, nullifier, 'nullifier value differs')
       assert.equal(sha256(payload), expected.payloadSha256, 'nullifier payload differs')
       assert.ok(raw.includes(payload), 'raw nullifier payload differs')
     } else {
@@ -105,29 +110,23 @@ function checkEvents(name, events, receipt) {
   }
 }
 
-assert.equal(fixture.schemaVersion, 1)
-assert.equal(fixture.profile, compact.profile)
+assert.equal(fixture.schemaVersion, 2)
+assert.equal(fixture.target, compact.target)
 assert.equal(fixture.network.genesis, compact.network.genesis)
-assert.equal(fixture.compact.version, '0.36.1')
-assert.equal(fixture.compact.sourceRevision, '7fa3a117c5e7efe9d2c51da04263e5f0b3509144')
-assert.equal(sha256(readFileSync(fixture.compiler.source)), fixture.compiler.sourceSha256)
-assert.equal(sha256(readFileSync(fixture.compact.source)), fixture.compact.sourceSha256)
-assert.equal(sha256(readFileSync('tests/compact/standard-helper-events.mjs')),
-  fixture.compact.runnerSha256)
-assert.equal(fixture.compiler.sourceSha256, compact.compiler.sourceSha256)
-assert.equal(fixture.artifacts.circuitSha256, compact.artifacts.circuitSha256)
-assert.equal(fixture.artifacts.impactPlanSha256, compact.artifacts.impactPlanSha256)
-for (const value of Object.values(fixture.artifacts.bundleManifestSha256ByOperation)) {
-  assert.match(value, digest)
+const [source] = fixture.source
+assert.equal(sha256(readFileSync(source)), fixture.sourceSha256[source])
+assert.equal(fixture.sourceSha256[source], compact.sourceSha256[source])
+for (const [entry, artifacts] of Object.entries(fixture.artifacts)) {
+  assert.equal(artifacts.circuitSha256, compact.artifacts[entry].circuitSha256)
+  assert.equal(artifacts.impactPlanSha256, compact.artifacts[entry].impactPlanSha256)
+  assert.match(artifacts.manifestSha256, digest)
 }
-assert.match(fixture.artifacts.nativeToolchainSha256, digest)
 assert.match(fixture.receipts.contractAddress, digest)
-assert.match(fixture.expectedNullifier, /^(?:[0-9a-f]{2}){32}$/)
 localUrl(fixture.nodeEndpoint)
 localUrl(fixture.indexerEndpoint)
 for (const [container, image] of [
-  ['noctium-dev-node', fixture.nodeImage],
-  ['noctium-dev-indexer', fixture.indexerImage],
+  [nodeContainer, fixture.nodeImage],
+  [indexerContainer, fixture.indexerImage],
 ]) {
   const runningImage = execFileSync('docker', [
     'inspect', '--format', '{{.Config.Image}}', container,
@@ -172,8 +171,8 @@ changedTyped[1].nullifier = 'ff' + changedTyped[1].nullifier.slice(2)
 assert.throws(() => checkEvents('active', changedTyped, fixture.receipts.active),
   /nullifier value differs/)
 const changedRaw = structuredClone(fixture.indexerEvents.active)
-changedRaw[1].raw = changedRaw[1].raw.replace(fixture.expectedNullifier,
-  'ff' + fixture.expectedNullifier.slice(2))
+changedRaw[1].raw = changedRaw[1].raw.replace(nullifier,
+  'ff' + nullifier.slice(2))
 assert.notEqual(changedRaw[1].raw, fixture.indexerEvents.active[1].raw)
 assert.throws(() => checkEvents('active', changedRaw, fixture.receipts.active),
   /raw nullifier payload differs/)
@@ -183,7 +182,6 @@ console.log(JSON.stringify({
   contractAddress: fixture.receipts.contractAddress,
   finalizedHeight,
   indexerImage: fixture.indexerImage,
-  manifests: fixture.artifacts.bundleManifestSha256ByOperation,
   observed,
   rejected: ['wrong-address', 'wrong-transaction', 'wrong-block', 'altered-typed-payload',
     'altered-raw-payload', 'mismatched-receipt-block'],

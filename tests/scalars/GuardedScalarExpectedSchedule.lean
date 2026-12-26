@@ -39,6 +39,8 @@ private def fixtureEntry : Entrypoint :=
 
 private def state : List StateDecl := GuardedScalarExpectedSchedule.state
 
+private instance : Noctium.Verification.FlatRoot state := ⟨by decide⟩
+
 private def plan : Backend.Impact.Plan :=
   match Backend.Impact.lower state fixtureEntry with
   | .ok lowered => lowered
@@ -269,11 +271,11 @@ private def tapeTerms : List (List Term) :=
   let gate := Term.input "%input_enabled"
   [[.constant 16, .constant 1, .constant 1, field, gate],
    [.constant 12, .constant 1, field, gate],
-   [.constant 112, .constant 1, field, .constant 0],
+   [.constant 112, .constant 1, .constant 1, .constant 0],
    [.constant 16, .constant 1, .constant 1, field, .constant 17],
    [.constant 17, .constant 1, .constant 1, field, .constant 41],
    [.constant 146], [.constant 48],
-   [.constant 81, .constant 1, field, .constant 0, .constant 1, field, .constant 17],
+   [.constant 81, .constant 1, .constant 1, .constant 0, .constant 1, field, .constant 17],
    [.constant 12, .constant 1, field, .input "%input_saved"]]
 
 private def tapeGuards : List Term :=
@@ -325,7 +327,7 @@ private theorem disabled_expected_active_groups_exact :
       [scalar 0x10, one, one, scalar (Field.modulus - 2), zero],
       [scalar 0x0c, one, scalar (Field.modulus - 2), zero],
       [scalar 0x30],
-      [scalar 0x51, one, scalar (Field.modulus - 2), zero,
+      [scalar 0x51, one, one, zero,
         one, scalar (Field.modulus - 2), scalar 17],
       [scalar 0x0c, one, scalar (Field.modulus - 2), scalar 41]
     ] := by
@@ -378,7 +380,7 @@ theorem guarded_map_disabled_active_schedule :
         [scalar 0x10, one, one, scalar (Field.modulus - 2), zero],
         [scalar 0x0c, one, scalar (Field.modulus - 2), zero],
         [scalar 0x30],
-        [scalar 0x51, one, scalar (Field.modulus - 2), zero,
+        [scalar 0x51, one, one, zero,
           one, scalar (Field.modulus - 2), scalar 17],
         [scalar 0x0c, one, scalar (Field.modulus - 2), scalar 41]
       ] := by

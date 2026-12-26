@@ -8,11 +8,14 @@ live under one temporary directory and are removed before this command exits.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+import contextlib
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import signal
 import shutil
@@ -27,60 +30,38 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 EXPERIMENTS = CACHE / "build/experiments"
 TOKEN_SOURCE = ROOT / "examples/openzeppelin/ConfidentialToken.lean"
 CALLER_SOURCE = ROOT / "examples/openzeppelin/ConfidentialTokenComposition.lean"
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-LEDGER = ROOT / "tests/deployment57-public/ledger.params"
-TOOL_MANIFEST = CACHE / "build/experiments/1608-zkir/build-manifest.json"
-ZKIR = CACHE / "build/experiments/1608-zkir/bin/zkir"
-RETAINED = CACHE / "build/experiments/mint-whole/funded"
-NODE_IMAGE = "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a"
-RELAY_IMAGE = "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf"
-GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-PROFILE_NAME = "midnight-ledger-9-zkir-3.2.1"
-DEFAULT_RPC_PORT = 19944
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+TOOL_MANIFEST = CACHE / "build/zkir/build-manifest.json"
+ZKIR = CACHE / "build/zkir/bin/zkir"
+VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verified_tool"]
+VERIFIED_PARAMS = CACHE / "build/verified-params"
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
+NODE_IMAGE = CHAIN["NODE_IMAGE"]
+RELAY_IMAGE = CHAIN["RELAY_IMAGE"]
+GENESIS = CHAIN["GENESIS"]
+PROFILE_NAME = "midnight-ledger-10-zkir-4.0.0-rc.2"
+DEFAULT_RPC_PORT = 29944
 RPC_URL = f"http://127.0.0.1:{DEFAULT_RPC_PORT}"
-FUND_SRS = {
-    8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-    9: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-    10: "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
-    13: "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
-    15: "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
-}
-PINS = {
-    "caller": {
-        "contract": "OpenZeppelinPort.TokenMinter",
-        "entrypoint": "claimMint",
-        "circuitSha256": "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
-        "impactSha256": "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
-        "proverSha256": "03a351c7c4229d601ef359c3e6a615dd640d8488d88ed0a96a88c93d212fe662",
-        "verifierSha256": "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1",
-        "k": 9,
-    },
-    "register": {
-        "contract": "OpenZeppelinPort.ConfidentialToken",
-        "entrypoint": "registerWithKey",
-        "circuitSha256": "ed0680c06ad9fb30b978c5555fe5bc4e148a7aea97613b5c0f54c2c76d2780c9",
-        "impactSha256": "bebfd3ea0e48530a682a0ecc1dcd15c19381f66cc2b475bf3901c6ed2e628e60",
-        "proverSha256": "3129eb99296fc5744dfec3dd213634dc5f33ef445f6b689b8c9b2d4b3b5d2eca",
-        "verifierSha256": "c9f16d5a0bddb4253db0a5135235f286ad7e0e32b4efa83fb7ea747956a48cf4",
-        "k": 13,
-    },
-    "mint": {
-        "contract": "OpenZeppelinPort.ConfidentialToken",
-        "entrypoint": "mint",
-        "circuitSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
-        "impactSha256": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
-        "proverSha256": "b52e0fc3af18f2975e6a31970c34ae6ce63fb3e4a075b0d4aa6e64192a9204cb",
-        "verifierSha256": "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633",
-        "k": 15,
-    },
+committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+SRS = PARAMETERS["SRS"]
+OPERATIONS = {
+    "caller": ("OpenZeppelinPort.TokenMinter", "claimMint"),
+    "register": ("OpenZeppelinPort.ConfidentialToken", "registerWithKey"),
+    "mint": ("OpenZeppelinPort.ConfidentialToken", "mint"),
 }
 RECEIPT_ORDER = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
 RECEIPT_EVENTS = ("Deploy", "Deploy", "Call", "Call")
-OPERATION_ORDER = ("caller", "register", "mint")
+OPERATION_ORDER = tuple(OPERATIONS)
+STOP_SECONDS = 15
+KILL_SECONDS = 10
 HEX_256 = re.compile(r"[0-9a-f]{64}\Z")
+CHANGED_DRIVER = re.compile(
+    r"(?m)^Review changed test driver (confidential_token|refusal)\.rs before replay$")
 # Development fixture policy in runtime/tests/confidential_token.rs.
 DUST_FUNDING_SEGMENT = 2
 DUST_MAX_SPENDS = 8
@@ -153,6 +134,9 @@ def emission_failure_category(stdout: str, stderr: str) -> str:
 
 def native_failure_category(stdout: str, stderr: str) -> str:
     """Keep native diagnostics private, including assertion values and paths."""
+    refused = CHANGED_DRIVER.search(stderr)
+    if refused:
+        return refused.group()
     for marker, category in (
         ("settled mint negative", "settlement negative control"),
         ("unexpected settled mint statement width", "statement width"),
@@ -175,12 +159,38 @@ def native_failure_category(stdout: str, stderr: str) -> str:
     return "unclassified native failure"
 
 
+@contextlib.contextmanager
+def interruptible_children() -> Iterator[None]:
+    """Let a child started here receive SIGINT.
+
+    A child inherits a signal that is ignored, as in a background shell job, or blocked.
+    terminate_process_tree could then only kill it, and it would leave its scratch
+    directory behind.
+    """
+    if os.name != "posix":
+        yield
+        return
+    ignored = signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    if ignored:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        mask = signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGINT])
+        try:
+            yield
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+    finally:
+        if ignored:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+
+
 def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
         label: str) -> subprocess.CompletedProcess[str]:
     try:
-        process = subprocess.Popen(args, cwd=ROOT, env=env, text=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   start_new_session=(os.name == "posix"))
+        with interruptible_children():
+            process = subprocess.Popen(args, cwd=ROOT, env=env, text=True,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       start_new_session=(os.name == "posix"))
     except OSError as error:
         raise ReplayError(f"{label} could not start") from error
     try:
@@ -208,7 +218,30 @@ def run(args: list[str], *, env: dict[str, str], timeout: int = 1800,
     return subprocess.CompletedProcess(args, process.returncode, stdout, stderr)
 
 
+def wait_until_group_is_gone(process: subprocess.Popen) -> None:
+    """Wait until every process of the child's group has ended and was collected.
+
+    macOS refuses a signal to a group of ended processes that nobody has collected yet.
+    A process that this user may not signal gives the same error, and it does not go away.
+    """
+    deadline = time.monotonic() + KILL_SECONDS
+    while time.monotonic() < deadline:
+        process.poll()
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            time.sleep(0.01)
+    raise ReplayError("child process group did not stop")
+
+
 def terminate_process_tree(process: subprocess.Popen) -> None:
+    """Let the child end by itself after SIGINT, then kill what is left of its group.
+
+    A descendant can miss SIGINT while it starts and keep the output pipes open. So the
+    wait is for the child, not for the end of its output.
+    """
     def signal_group(signal_number: int) -> None:
         try:
             if os.name == "posix":
@@ -217,27 +250,29 @@ def terminate_process_tree(process: subprocess.Popen) -> None:
                 process.send_signal(signal_number)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            wait_until_group_is_gone(process)
 
     signal_group(signal.SIGINT)
+    deadline = time.monotonic() + STOP_SECONDS
     try:
-        process.communicate(timeout=15)
-    except subprocess.TimeoutExpired:
-        pass
+        while process.poll() is None and time.monotonic() < deadline:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.communicate(timeout=0.1)
     except BaseException:
         signal_group(signal.SIGKILL)
         try:
-            process.communicate(timeout=10)
+            process.communicate(timeout=KILL_SECONDS)
         except Exception:
             pass
         raise
     # Let the wrapper unwind its temporary directory, then stop any survivor
     # in the owned process group, including Cargo descendants.
     signal_group(signal.SIGKILL)
-    if process.poll() is None:
-        try:
-            process.communicate(timeout=10)
-        except subprocess.TimeoutExpired as error:
-            raise ReplayError("child process group did not stop") from error
+    try:
+        process.communicate(timeout=KILL_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        raise ReplayError("child process group did not stop") from error
 
 
 def docker(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -340,8 +375,7 @@ def require_clean_tree(expected_head: str | None = None) -> str:
 def local_env() -> dict[str, str]:
     env = os.environ.copy()
     # Cargo runs from ROOT even when the adapter is launched from elsewhere.
-    target = env.get("CARGO_TARGET_DIR") or CACHE / "runtime/target"
-    env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
+    env["CARGO_TARGET_DIR"] = str((ROOT / USE_CHECKOUT_TARGET(ROOT, env)).resolve())
     env["CARGO_NET_OFFLINE"] = "true"
     env.setdefault("CARGO_INCREMENTAL", "0")
     env.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")
@@ -361,7 +395,7 @@ def build_tool(env: dict[str, str], name: str, kind: str) -> Path:
     # Cargo's configured target may put the executable under a target triple.
     # A previous host build in debug/ is not evidence for this invocation.
     build = run(["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
-                 "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
+                 "runtime/Cargo.toml",
                  f"--{kind}", name, "--message-format=json-render-diagnostics"],
                 env=env, timeout=1800, label=f"{name} build")
     executables = []
@@ -388,21 +422,9 @@ def build_tool(env: dict[str, str], name: str, kind: str) -> Path:
 
 def validate_toolchain() -> None:
     require(file_sha(PROFILE) ==
-            "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+            "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
             "target profile identity changed")
-    require(file_sha(LEDGER) ==
-            "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
-            "ledger parameter identity changed")
-    require(file_sha(TOOL_MANIFEST) ==
-            "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b",
-            "native ZKIR tool manifest changed")
-    manifest = json.loads(TOOL_MANIFEST.read_text())
-    require(manifest.get("revision") == "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
-            and manifest.get("binarySha256") ==
-            "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc",
-            "native ZKIR tool manifest identity changed")
-    require(file_sha(ZKIR) == manifest["binarySha256"],
-            "native ZKIR binary identity changed")
+    VERIFIED_TOOL(TOOL_MANIFEST.parent)
 
 
 def exported_entry(metadata: dict, contract_name: str, entrypoint: str) -> dict:
@@ -429,47 +451,57 @@ def selection(role: str, name: str, path: Path) -> dict[str, str]:
     return {"role": role, "name": name, "input": str(path)}
 
 
-def checked_retained_bundle(role: str, env: dict[str, str],
-                            tool: Path) -> tuple[Path, dict, dict[str, dict]]:
-    directory = RETAINED / f"{role}-bundle"
-    manifest_path = directory / "manifest.json"
-    raw = manifest_path.read_bytes()
-    manifest = json.loads(raw)
-    run([str(tool), "verify", str(directory), sha256(raw)],
-        env=env, label=f"retained {role} bundle verification")
-    members: dict[str, dict] = {}
-    for entry in manifest.get("entries", []):
-        member_path = (directory / entry["path"]).resolve()
-        require(member_path.is_relative_to(directory.resolve()),
-                f"retained {role} bundle member path escaped")
-        require(file_sha(member_path) == entry.get("sha256")
-                and member_path.stat().st_size == entry.get("size"),
-                f"retained {role} bundle member changed")
-        members[entry.get("role", "")] = entry
-    return directory, manifest, members
-
-
-def retained_input(role: str, members: dict[str, dict], bundle: Path, member_role: str) -> Path:
-    entry = members.get(member_role)
-    require(entry is not None, f"retained {role} bundle has no {member_role}")
-    return bundle / entry["path"]
-
-
-def verify_circuit_degree(circuit: Path, expected: int, env: dict[str, str]) -> None:
+def key_degree(circuit: Path, env: dict[str, str]) -> int:
+    """Measure the size of a circuit and return the degree of its keys."""
     result = run([str(ZKIR), "mock-compile", str(circuit)], env=env,
                  timeout=1800, label=f"{circuit.name} circuit check")
-    matches = re.findall(r"\bk=(\d+)\b", result.stdout + result.stderr)
-    require(matches and {int(item) for item in matches} == {expected},
-            f"unexpected circuit degree for {circuit.name}")
+    sizes = {int(size) for size in re.findall(r"\bk=(\d+)\b", result.stdout + result.stderr)}
+    require(len(sizes) == 1, f"no single circuit size for {circuit.name}")
+    degree = PARAMETERS["key_degree"](sizes.pop())
+    require(degree in SRS, f"no pinned K{degree} SRS for {circuit.name}")
+    return degree
 
 
-def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dict[str, dict], Path, Path]:
+def copy_parameters(params: Path) -> None:
+    """Copy the public parameters that make the keys, the proofs and the DUST fee proof."""
+    pins = {f"bls_midnight_2p{k}": pin for k, pin in SRS.items()} | PARAMETERS["DUST"]
+    for name, pin in pins.items():
+        source, target = VERIFIED_PARAMS / name, params / name
+        require(source.is_file() and file_sha(source) == pin,
+                f"missing or changed {name}. Run python3 scripts/proving_parameters.py "
+                f"--fetch {VERIFIED_PARAMS}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+
+def bundle_operation(role: str, manifest: dict, manifest_sha: str, compiler_digest: str,
+                     circuit: Path, plan: Path, degree: int) -> dict:
+    """Describe the operation of a new bundle that holds the emitted circuit and plan."""
+    members = {item["role"]: item["sha256"] for item in manifest["entries"]}
+    require(members["circuit"] == file_sha(circuit) and members["plan"] == file_sha(plan),
+            f"{role} bundle does not hold the emitted circuit and plan")
+    return {
+        "entrypoint": OPERATIONS[role][1],
+        "compilerDigest": compiler_digest,
+        "manifestSha256": manifest_sha,
+        "circuitSha256": members["circuit"],
+        "impactSha256": members["plan"],
+        "profileSha256": file_sha(PROFILE),
+        "verifierSha256": members["verifierKey"],
+        "k": degree,
+        "srsSha256": SRS[degree],
+    }
+
+
+def prepare_bundles(env: dict[str, str], work: Path) -> tuple[dict[str, dict], Path, Path]:
     validate_toolchain()
     before_token_sha = file_sha(TOKEN_SOURCE)
     before_caller_sha = file_sha(CALLER_SOURCE)
     tool = build_bundle_tool(env)
     run(["lake", "build", "Noctium:shared", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
-         "Noctium.Semantics"], env=env, timeout=1800, label="compiler build")
+         "Noctium.Semantics", "noctium"], env=env, timeout=1800, label="compiler build")
+    compiler = committed_compiler(
+        ROOT, *(path.relative_to(ROOT) for path in (TOKEN_SOURCE, CALLER_SOURCE, PROFILE)))
 
     # The caller imports the token. Build that import from this checkout and
     # prefer it to any existing example module, including on a warm builder.
@@ -494,80 +526,34 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
         metadata = json.loads((output / "noctium.json").read_text())
         emissions[label] = (output, metadata)
 
-    current = {
-        "caller": (emissions["caller"][0], emissions["caller"][1], CALLER_SOURCE,
-                   "claimMint"),
-        "register": (emissions["token"][0], emissions["token"][1], TOKEN_SOURCE,
-                     "registerWithKey"),
-        "mint": (emissions["token"][0], emissions["token"][1], TOKEN_SOURCE,
-                 "mint"),
-    }
     bundles_root = work / "bundles"
     bundles_root.mkdir()
     params = work / "params"
     params.mkdir()
-    verified_params = CACHE / "build/verified-params/ledger-9-zkir-321"
-    for degree, expected_sha in FUND_SRS.items():
-        candidates = (verified_params / f"bls_midnight_2p{degree}",
-                     RETAINED / "params" / f"bls_midnight_2p{degree}")
-        source = next((path for path in candidates
-                       if path.is_file() and file_sha(path) == expected_sha), None)
-        require(source is not None, f"retained K{degree} SRS identity missing")
-        shutil.copyfile(source, params / source.name)
-    dust = verified_params / "dust"
-    require(dust.is_dir(), "verified DUST proving material is missing")
-    shutil.copytree(dust, params / "dust")
+    env["MIDNIGHT_PP"] = str(params)
+    copy_parameters(params)
     expected_operations: dict[str, dict] = {}
 
     for role in OPERATION_ORDER:
-        spec = PINS[role]
-        output, metadata, source, entrypoint = current[role]
-        entry = exported_entry(metadata, spec["contract"], entrypoint)
+        contract, entrypoint = OPERATIONS[role]
+        output, metadata = emissions["caller" if role == "caller" else "token"]
+        entry = exported_entry(metadata, contract, entrypoint)
         circuit = output / entry["nativeCircuitFile"]
         plan = output / entry["nativePlanFile"]
-        circuit_sha = file_sha(circuit)
-        plan_sha = file_sha(plan)
-        require(circuit_sha == spec["circuitSha256"],
-                f"current {role} circuit differs from retained key circuit")
-        require(plan_sha == spec["impactSha256"],
-                f"current {role} Impact plan differs from retained key plan")
-        verify_circuit_degree(circuit, spec["k"], env)
-
-        retained_bundle, retained_manifest, retained_members = checked_retained_bundle(role, env, tool)
-        require(retained_manifest.get("profile") == PROFILE_NAME,
-                f"retained {role} bundle profile changed")
-        for member_role, expected in (("circuit", spec["circuitSha256"]),
-                                      ("plan", spec["impactSha256"]),
-                                      ("proverKey", spec["proverSha256"]),
-                                      ("verifierKey", spec["verifierSha256"])):
-            member = retained_members.get(member_role)
-            require(member is not None and member.get("sha256") == expected,
-                    f"retained {role} {member_role} identity changed")
-        require(retained_members["circuit"]["sha256"] == circuit_sha
-                and retained_members["plan"]["sha256"] == plan_sha,
-                f"retained {role} key circuit no longer matches emitted source")
-
-        srs_sha = FUND_SRS[spec["k"]]
-        srs_target = params / f"bls_midnight_2p{spec['k']}"
-        require(file_sha(srs_target) == srs_sha, f"copied K{spec['k']} SRS changed")
+        degree = key_degree(circuit, env)
 
         files = [selection("source", "examples/openzeppelin/ConfidentialToken.lean",
                            TOKEN_SOURCE),
                  selection("circuit", circuit.name, circuit),
                  selection("plan", plan.name, plan),
                  selection("metadata", "noctium.json", output / "noctium.json"),
-                 selection("abi", "noctium_runtime.h", ROOT / "runtime/include/noctium_runtime.h"),
+                 selection("abi", "noctium_native.h", compiler.header),
                  selection("profile", "target.json", PROFILE),
-                 selection("ledgerParameters", "ledger.params", LEDGER),
-                 selection("proverKey", "entrypoint.prover",
-                           retained_input(role, retained_members, retained_bundle, "proverKey")),
-                 selection("verifierKey", "entrypoint.verifier",
-                           retained_input(role, retained_members, retained_bundle, "verifierKey")),
                  selection("toolchain", "native-zkir.json", TOOL_MANIFEST)]
         if role == "caller":
             files.append(selection("source", "examples/openzeppelin/ConfidentialTokenComposition.lean",
                                    CALLER_SOURCE))
-        witness = emitted_witness(metadata, spec["contract"], entrypoint)
+        witness = emitted_witness(metadata, contract, entrypoint)
         if role == "caller":
             require(witness is None, "caller operation unexpectedly gained a host witness")
         else:
@@ -578,7 +564,7 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
                                     output / witness["controlFile"])))
 
         recipe = work / f"{role}.recipe.json"
-        recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
+        recipe.write_text(json.dumps({"schemaVersion": 2, "compilerDigest": compiler.digest,
                                       "files": files}, sort_keys=True) + "\n")
         bundle = bundles_root / f"{role}-bundle"
         assembled = run([str(tool), "assemble", str(recipe), str(bundle)],
@@ -591,24 +577,15 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
         run([str(tool), "verify", str(bundle), manifest_sha], env=env,
             timeout=1800, label=f"{role} bundle verification")
         manifest = json.loads((bundle / "manifest.json").read_text())
-        require(manifest.get("compiler", {}).get("sourceRevision") == revision,
-                f"{role} bundle does not bind the current revision")
+        require(manifest.get("compiler", {}).get("sourceDigest") == compiler.digest,
+                f"{role} bundle does not bind the current compiler")
         require(manifest.get("profile") == PROFILE_NAME,
                 f"{role} bundle has the wrong profile")
         require(file_sha(bundle / "manifest.json") == manifest_sha,
                 f"{role} bundle manifest digest changed")
 
-        expected_operations[role] = {
-            "entrypoint": entrypoint,
-            "compilerRevision": revision,
-            "manifestSha256": manifest_sha,
-            "circuitSha256": circuit_sha,
-            "impactSha256": plan_sha,
-            "profileSha256": file_sha(PROFILE),
-            "verifierSha256": spec["verifierSha256"],
-            "k": spec["k"],
-            "srsSha256": srs_sha,
-        }
+        expected_operations[role] = bundle_operation(
+            role, manifest, manifest_sha, compiler.digest, circuit, plan, degree)
 
     require(file_sha(TOKEN_SOURCE) == before_token_sha
             and file_sha(CALLER_SOURCE) == before_caller_sha,
@@ -622,7 +599,7 @@ def validate_chain(chain: object) -> dict:
         "networkId": "undeployed",
         "genesis": GENESIS,
         "profile": PROFILE_NAME,
-        "specVersion": 2_001_100,
+        "specVersion": CHAIN["SPEC_VERSION"],
         "transactionVersion": 4,
     }
     for key, value in expected.items():
@@ -646,16 +623,13 @@ def validate_report(raw_report: object, expected_operations: dict[str, dict],
     for role, actual in zip(OPERATION_ORDER, raw_report["operations"], strict=True):
         require(isinstance(actual, dict), f"{role} operation identity is malformed")
         expected = expected_operations[role]
-        keys = ("entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+        keys = ("entrypoint", "compilerDigest", "manifestSha256", "circuitSha256",
                 "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256")
         clean = {key: actual.get(key) for key in keys}
         require(clean == expected, f"{role} operation identity does not match its fresh bundle")
-        require(actual.get("compilerRevision") == revision,
-                f"{role} operation does not bind current revision")
-        for key in ("manifestSha256", "circuitSha256", "impactSha256",
+        for key in ("compilerDigest", "manifestSha256", "circuitSha256", "impactSha256",
                     "profileSha256", "verifierSha256", "srsSha256"):
             checked_hex(clean[key], f"{role} {key}")
-        require(clean["k"] == PINS[role]["k"], f"{role} operation degree changed")
         operations.append(clean)
 
     raw_receipts = raw_report["receipts"]
@@ -719,11 +693,10 @@ def validate_report(raw_report: object, expected_operations: dict[str, dict],
             "contractAddress": receipts[name]["contractAddress"],
             "entrypoint": operation["entrypoint"],
             "profileSha256": operation["profileSha256"],
-            "verifierSha256": PINS[role]["verifierSha256"],
+            "verifierSha256": operation["verifierSha256"],
             "intentId": receipts["claimMintAndMint"]["intentId"],
             "stateSha256": receipts[name]["stateSha256"],
-        } and entry["verifierSha256"] == operation["verifierSha256"],
-                f"installed deployment mismatch at slot {slot}")
+        }, f"installed deployment mismatch at slot {slot}")
 
     public = {
         "schemaVersion": 1,
@@ -843,14 +816,15 @@ def validate_dust_observation(stdout: str, mint_receipt: dict) -> dict:
     return dust
 
 
-def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
+def prepare_field_checker(env: dict[str, str], work: Path, operations: dict[str, dict]) -> Path:
     # Build before starting the test network. Only a success marker leaves the owner.
     root = work / "field-check"
     root.mkdir(mode=0o700)
     circuit = work / "emitted-token/OpenZeppelinPort.ConfidentialToken.mint.zkir"
-    require(file_sha(circuit) == PINS["mint"]["circuitSha256"], "wrong field replay circuit")
+    require(file_sha(circuit) == operations["mint"]["circuitSha256"], "wrong field replay circuit")
     caller = work / "emitted-caller/OpenZeppelinPort.TokenMinter.claimMint.zkir"
-    require(file_sha(caller) == PINS["caller"]["circuitSha256"], "wrong caller replay circuit")
+    require(file_sha(caller) == operations["caller"]["circuitSha256"],
+            "wrong caller replay circuit")
     tool = build_tool(env, "mint_processor_oracle", "example")
     run(["bash", "-euo", "pipefail", "-c", """
         unset LEAN_PATH LEAN_SRC_PATH
@@ -866,11 +840,12 @@ def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
 
 
 def run_funded_test(env: dict[str, str]) -> str:
+    name = "confidential_token_funded_mint_finalizes_registered_key_and_checked_pair"
     args = ["python3", "-B", "scripts/proofs/run-native-assurance.py", "--localnet",
-            "confidential_token",
-            "confidential_token_funded_mint_finalizes_registered_key_and_checked_pair",
+            "confidential_token", name,
             "--", "--ignored", "--exact", "--nocapture"]
     result = run(args, env=env, timeout=2400, label="funded mint native assurance")
+    require(result.stdout.splitlines().count(f"test {name} ... ok") == 1, "funded mint selection")
     return result.stdout
 
 
@@ -958,8 +933,8 @@ def run_replay(*, include_release: bool) -> tuple[dict, dict, dict | None]:
 
     with tempfile.TemporaryDirectory(prefix="mint-funded-public-", dir=EXPERIMENTS) as temporary:
         work = Path(temporary)
-        expected_operations, bundles_root, params = prepare_bundles(env, work, revision)
-        field_check = prepare_field_checker(env, work)
+        expected_operations, bundles_root, params = prepare_bundles(env, work)
+        field_check = prepare_field_checker(env, work, expected_operations)
         env.update({
             "NOCTIUM_CONFIDENTIAL_MINT_BUNDLES": str(bundles_root),
             "NOCTIUM_CONFIDENTIAL_MINT_SRS": str(params),

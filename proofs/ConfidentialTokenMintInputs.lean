@@ -36,25 +36,6 @@ structure MintEnteringRecords (state : LedgerState) (recipient : List Nat)
 private abbrev InputFrame := EvalEnv × LedgerState
 private abbrev InputStep := (Effect × Nat) → InputFrame → Except String (ForInStep InputFrame)
 
-private def inputPreflight (ctx : EvalContext) (effects : List Effect)
-    (guards : List (Option (Expr .bool))) : Except String PUnit :=
-  forIn effects.zipIdx PUnit.unit fun (effect, index) _ => do
-    if (guards[index]?.getD none).isSome then
-      if let some target := effect.writeTarget then
-        if ctx.pagedBindings.any (fun binding => binding.pages == target) then
-          throw "guarded paged OpaqueBytes Map writes unsupported"
-    pure (.yield PUnit.unit)
-
-private theorem runEffectsWithEnv_cons_noWriteTarget (ctx : EvalContext)
-    (head : Effect) (tail : List Effect) (env : EvalEnv) (state : LedgerState)
-    (noWriteTarget : head.writeTarget = none) :
-    runEffectsWithEnv ctx (head :: tail) env state =
-      (runEffectWithEnv ctx head env state).bind fun frame =>
-        runEffectsWithEnv ctx tail frame.1 frame.2 := by
-  rw [Noctium.Verification.SourceEffects.runEffectsWithEnv_cons]
-  rw [runEffectsWithEnv_singleton_no_writeTarget ctx head env state noWriteTarget]
-  rfl
-
 private theorem bind_inputs {α β : Type} {first : Except String α}
     {rest : α → Except String β} {final : β}
     (success : (first >>= rest) = .ok final) :
@@ -119,13 +100,12 @@ private theorem input_checks_run (ctx : EvalContext) (env : EvalEnv) (state : Le
       inputChecks.zipIdx ++ (mintPrefixEffects.zipIdx.drop 12) := by with_unfolding_all rfl
   have unguarded : ∀ item ∈ inputChecks.zipIdx,
       mintPrefixGuards[item.2]?.getD none = none ∧
-        isInputCheck item.1 = _root_.Bool.true ∧ item.1.writeTarget = none := by
+        isInputCheck item.1 = _root_.Bool.true := by
     have checked : inputChecks.zipIdx.all (fun item =>
-        (mintPrefixGuards[item.2]?.getD none).isNone && isInputCheck item.1 &&
-          item.1.writeTarget.isNone) = _root_.Bool.true := by
+        (mintPrefixGuards[item.2]?.getD none).isNone && isInputCheck item.1) = _root_.Bool.true := by
       with_unfolding_all rfl
     intro item belongs
-    simpa [and_assoc] using List.all_eq_true.mp checked item belongs
+    simpa using List.all_eq_true.mp checked item belongs
   have valid : (mintPrefixGuards.isEmpty ||
       mintPrefixGuards.length == mintPrefixEffects.length) = _root_.Bool.true := by
     with_unfolding_all rfl
@@ -133,23 +113,20 @@ private theorem input_checks_run (ctx : EvalContext) (env : EvalEnv) (state : Le
     with_unfolding_all rfl
   unfold runMintPrefix at success
   simp only [runEffectsWithGuardsAndEnv, valid, guarded] at success
-  change (inputPreflight ctx mintPrefixEffects mintPrefixGuards).bind
-      (fun _ => ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
-        (_ : InputStep)) >>= fun (frame : InputFrame) => pure (frame.1, frame.2))) =
+  change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
+      (_ : InputStep)) >>= fun (frame : InputFrame) => pure (frame.1, frame.2)) =
       .ok (env', state') at success
-  obtain ⟨_, _, loopSuccess⟩ := bind_inputs success
   have eta : (fun frame : InputFrame =>
       (pure (frame.1, frame.2) : Except String InputFrame)) = pure := by
     funext frame
     cases frame
     rfl
-  rw [eta, bind_pure] at loopSuccess
-  rw [source] at loopSuccess
+  rw [eta, bind_pure, source] at success
   have effects : inputChecks = inputChecks.zipIdx.map Prod.fst := by rfl
   rw [effects]
-  refine first_checks ctx _ _ _ (env, state) _ loopSuccess ?_
+  refine first_checks ctx _ _ _ (env, state) _ success ?_
   rintro ⟨effect, index⟩ belongs frame
-  obtain ⟨guarded, kind, _⟩ := unguarded _ belongs
+  obtain ⟨guarded, kind⟩ := unguarded _ belongs
   dsimp only [Prod.fst, Prod.snd] at kind guarded ⊢
   rw [guarded]
   cases effect <;> simp only [isInputCheck, _root_.Bool.false_eq_true] at kind
@@ -158,14 +135,12 @@ private theorem input_checks_run (ctx : EvalContext) (env : EvalEnv) (state : Le
       Functor.map, Except.map, Bind.bind, Except.bind]
     repeat' first | rfl | contradiction | split
 
-
 theorem next_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {head : Effect} {tail : List Effect} {after : InputFrame}
-    (noWriteTarget : head.writeTarget = none)
     (success : runEffectsWithEnv ctx (head :: tail) env state = .ok after) :
     ∃ env' state', runEffectWithEnv ctx head env state = .ok (env', state') ∧
       runEffectsWithEnv ctx tail env' state' = .ok after := by
-  rw [runEffectsWithEnv_cons_noWriteTarget ctx head tail env state noWriteTarget] at success
+  rw [Noctium.Verification.SourceEffects.runEffectsWithEnv_cons_step ctx head tail env state] at success
   change ((runEffectWithEnv ctx head env state) >>= fun frame =>
     runEffectsWithEnv ctx tail frame.1 frame.2) = .ok after at success
   obtain ⟨⟨e, s⟩, he, hs⟩ := bind_inputs success
@@ -176,7 +151,7 @@ theorem require_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     (success : runEffectsWithEnv ctx (.require guard :: tail) env state = .ok after) :
     guard.eval ctx env = .ok _root_.Bool.true ∧
     runEffectsWithEnv ctx tail env state = .ok after := by
-  obtain ⟨e, s, he, hs⟩ := next_input (by simp [Effect.writeTarget]) success
+  obtain ⟨e, s, he, hs⟩ := next_input success
   cases evaluated : guard.eval ctx env with
   | error => simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind] at he
   | ok b =>
@@ -197,10 +172,10 @@ private theorem input_before_records {ctx : EvalContext} {env : EvalEnv} {state 
     ∃ init reg, runEffectsWithEnv ctx tail
       (("registered", .bool reg) :: ("isInitialized", .bool init) :: env) state = .ok after := by
   obtain ⟨e, s, readInit, rest⟩ :=
-    next_input (by simp [Effect.writeTarget]) success
+    next_input success
   obtain ⟨_, rest⟩ := require_input rest
   obtain ⟨e', s', readReg, rest⟩ :=
-    next_input (by simp [Effect.writeTarget]) rest
+    next_input rest
   obtain ⟨_, rest⟩ := require_input rest
   simp only [runEffectWithEnv, bind_pure_comp] at readInit readReg
   repeat' first | contradiction | mint_peel_success readInit | split at readInit
@@ -330,7 +305,7 @@ theorem mint_prefix_inputs (ctx : EvalContext) (env : EvalEnv) (state : LedgerSt
   unfold inputChecks at checks
   obtain ⟨init, reg, tail⟩ := input_before_records checks
   obtain ⟨e, s, keyRead, tail⟩ :=
-    next_input (by simp [Effect.writeTarget]) tail
+    next_input tail
   obtain ⟨keyEntries, values, added, keyRoot, selectedKey, bindings, rfl, rfl⟩ :=
     read_record (recipient := recipient) (by simp [List.lookup, inputs.recipientInput]) keyRead
   obtain ⟨coords, count, rfl, rfl⟩ :=
@@ -347,7 +322,7 @@ theorem mint_prefix_inputs (ctx : EvalContext) (env : EvalEnv) (state : LedgerSt
   subst a b
   refine ⟨⟨keyEntries, keyRoot, selectedKey⟩, ?_⟩
   obtain ⟨e, s, pendingRead, tail⟩ :=
-    next_input (by simp [Effect.writeTarget]) tail
+    next_input tail
   obtain ⟨entries, values, added, root, selected, bindings, rfl, rfl⟩ :=
     read_record (recipient := recipient)
       (by simp [List.lookup_append, List.lookup, inputs.recipientInput]) pendingRead

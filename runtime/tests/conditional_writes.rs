@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -96,7 +97,17 @@ fn source_guarded_cell_and_map_writes_match_native_activity() {
     assert_eq!(allowance(&inactive.after.state, 7), None);
     assert_eq!(
         check(&inactive, &circuit).unwrap(),
-        [None, None, Some(5), Some(5), Some(1), Some(4), Some(5), Some(5), Some(1)]
+        [
+            None,
+            None,
+            Some(5),
+            Some(5),
+            Some(1),
+            Some(4),
+            Some(5),
+            Some(5),
+            Some(1)
+        ]
     );
 
     let mut altered_guard = plan.clone();
@@ -107,7 +118,10 @@ fn source_guarded_cell_and_map_writes_match_native_activity() {
         *guard = Expr::Bool { value: false };
     }
     let mismatched = execute(&altered_guard, true, &initial);
-    assert!(check(&mismatched, &circuit).is_err());
+    refused(
+        mismatched.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 
     let mut altered_transcript = execute(&plan, true, &initial);
     let last = altered_transcript
@@ -116,5 +130,8 @@ fn source_guarded_cell_and_map_writes_match_native_activity() {
         .last_mut()
         .expect("active writes bind public transcript fields");
     *last = Fr::from(22u64);
-    assert!(check(&altered_transcript, &circuit).is_err());
+    refused(
+        altered_transcript.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }

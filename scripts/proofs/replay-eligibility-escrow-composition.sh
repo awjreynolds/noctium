@@ -11,11 +11,9 @@ tests=(--test eligibility_escrow_composition)
 case "$#:${1:-}" in
   0:|1:--policy-only) ;;
   1:--with-proofs)
-    export NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
-    for k in 8 9; do
-      parameter="$NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR/bls_midnight_2p$k"
-      [[ -s "$parameter" ]] || { echo "missing parameter: $parameter" >&2; exit 1; }
-    done
+    export NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR="$NOCTIUM_CHECKOUT/build/verified-params"
+    parameter="$NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR/bls_midnight_2p9"
+    [[ -s "$parameter" ]] || { echo "missing parameter: $parameter" >&2; exit 1; }
     tests+=(--test eligibility_escrow_proof_pair) ;;
   *) echo "usage: $0 [--policy-only | --with-proofs]" >&2; exit 2 ;;
 esac
@@ -45,7 +43,7 @@ lean -DwarningAsError=true -o "$scratch/EscrowAtomicPairEvidence.olean" \
 python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch/atomic-pair" "$(lake env which leanexport)" --atomic-pair
 python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
 policy=docs/development/escrow-linked-policy-candidate.json
-policy_pin=b64ee47b69ab1b57dda8ac7d4346844865a8c4c7475f405a2eea8e30e88978ac
+policy_pin=e4074aaad710837633a37cf4cecd7ee43cf21aefdb7c10ff0d8d0e37dc72832d
 python3 -B scripts/proofs/check-escrow-linked-policy.py --candidate "$policy" \
   --candidate-sha256 "$policy_pin" --artifacts "$scratch/artifacts"
 python3 -B tests/test_escrow_linked_policy.py "$policy" "$policy_pin" "$scratch/artifacts"
@@ -84,7 +82,7 @@ fi
 if [[ ${1:-} == --with-proofs ]]; then
   # Reuse one proof run only for identical artifacts, including the manifest.
   lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness --output "$scratch/comparison" --dedup-range-checks
   diff -qr "$scratch/artifacts" "$scratch/comparison"
   rm -rf -- "$scratch/comparison"
@@ -102,7 +100,7 @@ if source.count(write) != 1:
 Path(sys.argv[2]).write_text(source.replace(write, "", 1))
 PY
 lean --run NoctiumMain.lean compile "$scratch/EligibilityEscrowCompositionMutation.lean" \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/mutant"
 export NOCTIUM_ELIGIBILITY_PAIR_DIR="$scratch/artifacts"
 export NOCTIUM_ELIGIBILITY_MUTANT_DIR="$scratch/mutant"
@@ -111,8 +109,14 @@ export NOCTIUM_ASSEMBLED_VAULT_FIELDS="$scratch/assembled-vault-fields.json"
 export NOCTIUM_REGISTRY_FIELDS="$scratch/proved-registry-fields.json"
 export NOCTIUM_VAULT_FIELDS="$scratch/proved-vault-fields.json"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 "${tests[@]}" \
-  -- --ignored --exact --nocapture
+ "${tests[@]}" \
+  -- --ignored --exact --nocapture | tee "$scratch/pair-tests.log"
+# Cargo also accepts a program that runs no test.
+passed=$(grep -Ec '^test result: ok\. [1-9]' "$scratch/pair-tests.log" || true)
+if (( passed != ${#tests[@]} / 2 )); then
+  echo "tests ran in $passed of $(( ${#tests[@]} / 2 )) programs" >&2
+  exit 1
+fi
 echo "Comparing checked assembly statements against Lean"
 lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean \
   "$NOCTIUM_ASSEMBLED_REGISTRY_FIELDS" "$NOCTIUM_ASSEMBLED_VAULT_FIELDS"

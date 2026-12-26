@@ -1,9 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
@@ -80,6 +78,14 @@ fn assert_list(mut list: &StateValue<Db>, items: &[Vec<u8>]) {
     assert!(matches!(empty.get(1), Some(StateValue::Null)));
 }
 
+fn assert_compact_list(state: &ChargedState<Db>, head: &Json, group: u8, compact: &Json) {
+    let items: Vec<Vec<u8>> = serde_json::from_value(compact["items"].clone()).unwrap();
+    assert_list(&list_at(state, group), &items);
+    let fields = &head["bytesHead"]["fields"];
+    assert_eq!(fields[0]["value"]["value"], compact["is_some"]);
+    assert_eq!(fields[1]["value"]["values"], compact["value"]);
+}
+
 fn tagged_state(state: &ChargedState<Db>) -> Vec<u8> {
     let mut contract = ContractState::<Db>::default();
     contract.data = state.clone();
@@ -92,37 +98,10 @@ fn tagged_state(state: &ChargedState<Db>) -> Vec<u8> {
 #[ignore = "requires fresh suffix-01-v1 DeepOpaqueBytesList artifacts"]
 fn deep_opaque_bytes_trailing_zero_round_trips_and_preserves_sibling() -> Result<()> {
     let directory = env::var("NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_DIR")?;
-    let historical: Json = serde_json::from_str(include_str!(
-        "../../docs/development/deep-opaque-bytes-trailing-zero-receipt.json"
-    ))?;
-    assert_eq!(
-        historical["compact"]["compiler"],
-        "0.36.1 (7fa3a117c 2026-11-11)"
-    );
-    assert_eq!(historical["compact"]["runtime"], "0.21.0");
-    assert_eq!(
-        historical["observations"]["compactError"],
-        "aligned value is not in normal form (has trailing zero bytes)"
-    );
-    assert_eq!(
-        historical["observations"]["stateAndHeadsUnchangedAfterRejection"],
-        true
-    );
-    assert_eq!(historical["observations"]["rejectedInput"], json!([65, 0]));
-    assert_eq!(
-        historical["compact"]["oracleOutputSha256"],
-        "bb51c53661cfd45cb9d997d90a828e4d94c74eb91f3cc47b87d1986eb26d1ede"
-    );
     let oracle_bytes = fs::read(env::var("NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT")?)?;
-    assert_eq!(
-        artifacts::digest(&oracle_bytes),
-        historical["compact"]["oracleOutputSha256"]
-            .as_str()
-            .expect("pinned Compact oracle digest")
-    );
     let oracle: Json = serde_json::from_slice(&oracle_bytes)?;
-    assert_eq!(oracle["compact"], historical["compact"]["compiler"]);
-    assert_eq!(oracle["runtime"], historical["compact"]["runtime"]);
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["rejected"],
         "aligned value is not in normal form (has trailing zero bytes)"
@@ -167,6 +146,18 @@ fn deep_opaque_bytes_trailing_zero_round_trips_and_preserves_sibling() -> Result
         &sibling_seed.after.state,
     );
     let before = tagged_state(&seeded.after.state);
+    let observe = |state: &ChargedState<Db>, compact: &Json| {
+        for (group, path, name) in [
+            (0x62, &selected_path, "selected"),
+            (0x63, &sibling_path, "sibling"),
+        ] {
+            let head =
+                serde_json::to_value(run(&inspect, &inspect_circuit, path, state).returns_json())
+                    .unwrap();
+            assert_compact_list(state, &head, group, &compact[name]);
+        }
+    };
+    observe(&seeded.after.state, &oracle["seeded"]);
     // The pinned Compact run rejected [65, 0]; the current native codec preserves it.
     let trailing = run(
         &push,
@@ -219,5 +210,16 @@ fn deep_opaque_bytes_trailing_zero_round_trips_and_preserves_sibling() -> Result
         json!([65, 0, 66])
     );
     assert_eq!(tagged_state(&restored.after.state), before);
+
+    let retried = run(
+        &push,
+        &push_circuit,
+        &inputs(0x62, Some(&[65, 0, 67])),
+        &restored.after.state,
+    );
+    observe(&retried.after.state, &oracle["afterRetry"]);
+    let retry_popped = run(&pop, &pop_circuit, &selected_path, &retried.after.state);
+    observe(&retry_popped.after.state, &oracle["afterPop"]);
+    assert_eq!(tagged_state(&retry_popped.after.state), before);
     Ok(())
 }

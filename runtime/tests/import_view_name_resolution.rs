@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -15,9 +16,9 @@ fn same_named_imports_resolve_independently_and_changed_bound_output_rejects() -
         compact["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(compact["input"], "7");
     assert_eq!(compact["selected"], json!(["chooseLeft", "chooseRight"]));
     assert_eq!(compact["duplicateExport"], "rejected-before-output");
@@ -87,7 +88,13 @@ fn check_import_views(root: PathBuf) -> Result<()> {
         }
     }
     let changed_left = changed_left.expect("changed left execution");
-    assert!(check(&changed_left, &base_circuits["chooseLeft"]).is_err());
-    assert!(check(&changed_left, &base_circuits["chooseRight"]).is_err());
+    refused(
+        changed_left.preimage.check(&base_circuits["chooseLeft"]),
+        "Communications commitment mismatch",
+    );
+    refused(
+        changed_left.preimage.check(&base_circuits["chooseRight"]),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

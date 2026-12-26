@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 CURRENT = runpy.run_path(str(HERE / "check-private-claim-current.py"))
 read, require = CURRENT["read"], CURRENT["require"]
 encode, digest = CURRENT["encode"], CURRENT["digest"]
+CHECK_COMPILER = runpy.run_path(str(HERE.parent / "scripts/compiler_identity.py"))["check_compiler"]
 RESTORED = HERE / "private-claim-restored.json"
 ARCHIVE_REPORT_PIN = "5bfdeea5d2c63e5723f947d9d64fe6971c453ac56b7856ed679d824a69db2dde"
 HEADER = {
@@ -27,7 +28,10 @@ HEADER = {
 
 
 def reconstruct(record, original):
+    CHECK_COMPILER(original)
+    CHECK_COMPILER(record, original["compilerDigest"])
     fields = dict(record)
+    del fields["compilerDigest"]
     heads = [
         (fields.pop("currentFinalizedHeight"), fields.pop("currentFinalizedHash"), "auditSha256"),
         (fields.pop("reconstructedFinalizedHeight"), fields.pop("reconstructedFinalizedHash"),
@@ -81,6 +85,7 @@ def controls(record, original):
         ("reconstructedFinalizedHeight", record["reconstructedFinalizedHeight"] + 1),
         ("reconstructedFinalizedHash", record["currentFinalizedHash"]),
         ("reconstructedFinalizedHash", "0" * 64), ("observations", []),
+        ("compilerDigest", "0" * 64),
     ]
     for key, value in mutations:
         try:
@@ -102,7 +107,7 @@ def main():
     parser.add_argument("--raw", type=Path, help="also compare retained public audits and regenerated keys")
     args = parser.parse_args()
     current = read(CURRENT["CURRENT"])
-    CURRENT["check"](current, read(CURRENT["LEDGER"], CURRENT["LEDGER_PIN"]), read(CURRENT["HISTORICAL"]))
+    CURRENT["check"](current, read(CURRENT["LEDGER"], CURRENT["LEDGER_PIN"]))
     record = read(RESTORED)
     audits = reconstruct(record, current["audit"])
     if args.raw:

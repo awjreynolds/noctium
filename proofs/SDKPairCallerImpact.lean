@@ -48,10 +48,11 @@ private def claimRow : Json :=
 def referencePlan : Json :=
   let limb := "UIntRange<" ++ toString (2^248 : Nat) ++ ">"
   let inputs := order.map fun a => json% {"name":$(a.input),"type":$(a.ty),"visibility":"private"}
-  json% {"schemaVersion":1,"target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+  json% {"schemaVersion":1,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"TypedWitness.PairCaller","entrypoint":"forward",
     "nativeCircuitFile":"TypedWitness.PairCaller.forward.zkir",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "state":[{"kind":{"cell":"Bytes<32>"},"name":"route"}],
     "circuit":{"name":"TypedWitness.pairClaimInputs","inputs":$(toJson inputs),"outputs":[],"constraints":[]},
     "guards":[],
@@ -132,7 +133,7 @@ def trace (route : List Nat) (digest : Scalar) : Trace :=
 to nine more. Its target and selector each occupy two ordered limbs. -/
 def transcript (route target selector : List Nat) (digest : Scalar) : List (List Scalar) :=
   let marker := scalar (Field.modulus - 2)
-  [[scalar 48], [scalar 80, one, marker, zero],
+  [[scalar 48], [scalar 80, one, one, zero],
    [scalar 12, one, scalar 32, high route, low route],
    [scalar 64], [scalar 128, one, one, scalar 3], [scalar 48], [scalar 4],
    [scalar 16, one, scalar 3, scalar 32, scalar 32, marker,

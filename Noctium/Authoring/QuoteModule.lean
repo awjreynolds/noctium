@@ -38,7 +38,7 @@ structure Body where
 
 -- Reject unsupported fields. Positional patterns force review when the IR gains fields.
 def cell? : StateDecl → Option Cell
-  | ⟨name, .cell ty, .false, span, none⟩ => some ⟨name, ty, span⟩
+  | ⟨name, .cell ty, .false, span⟩ => some ⟨name, ty, span⟩
   | _ => none
 
 def step? : Effect → Option Step
@@ -48,7 +48,7 @@ def step? : Effect → Option Step
   | _ => none
 
 def entry? : Entrypoint → Option Entry
-  | ⟨name, circuit, [], [], effects, [], [], span, spans, [], [], []⟩ => do
+  | ⟨name, circuit, [], [], effects, [], [], span, spans, []⟩ => do
     return ⟨name, circuit, ← effects.mapM step?, span, spans⟩
   | _ => none
 

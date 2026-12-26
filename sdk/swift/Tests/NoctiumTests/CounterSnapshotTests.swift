@@ -5,7 +5,7 @@ import XCTest
 
 final class CounterSnapshotTests: XCTestCase {
     private let planDigest = "22dc1281a2526793100ebbe69e8264c878403b3dd5849cac727db1b241debe30"
-    private let oracleDigest = "f69be54124cfb7c9b11bbe3b6950462fef9205ea681b44248514a7947c123baa"
+    private let oracleDigest = "0ab98d0d684b7b371abf70cedbf838d576f1bfb0a3ded7f272bc780525d90e16"
     private let snapshots = [
         ("bump", "51ea6ccc146b65170606b47f62c7b429da452eb0a24d8461692cd4eee4451eba"),
         ("reduce", "dc1702998ef68e6849f56d6fd9a349489b1ceedb3fb1c9e751f0594a11efb8ea"),
@@ -18,8 +18,8 @@ final class CounterSnapshotTests: XCTestCase {
         let oracle = try JSONDecoder().decode(
             Oracle.self, from: pinned("compact.json", digest: oracleDigest, in: root)
         )
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
         XCTAssertEqual(oracle.snapshots.map(\.step), snapshots.map(\.0))
         XCTAssertEqual(oracle.snapshots.map(\.ledgerGetters), [["3", "1"], ["1", "0"], ["0", "0"]])
 

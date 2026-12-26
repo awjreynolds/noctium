@@ -1,9 +1,10 @@
 use super::ledger_tests::{advance_native, complete_native_inputs};
 use super::*;
-use crate::zkir::IrSource;
 use crate::Plan;
+use crate::refusal::refused;
+use crate::zkir::IrSource;
 use host::{Capability, Context, Limits, Operation, Provider};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
 const ARTIFACT_STEM: &str = "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture";
@@ -137,6 +138,7 @@ fn wallet_execution(
         ledger: None,
         context_id: 1,
         ttl: 0,
+        chain_parameters: ledger::structure::INITIAL_PARAMETERS,
         proof_parameters_sha256: String::new(),
         contract_address: "0".repeat(64),
         entrypoint,
@@ -145,7 +147,7 @@ fn wallet_execution(
 }
 
 #[test]
-#[ignore = "requires fresh 3.2.1 artifacts via NOCTIUM_WALLET_KEY_ARTIFACTS"]
+#[ignore = "requires fresh compiler output via NOCTIUM_WALLET_KEY_ARTIFACTS"]
 fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
     use transient_crypto::curve::Fr;
 
@@ -189,17 +191,20 @@ fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
         assert_eq!(request["request"]["schema"], RESULT_SCHEMA);
         assert_eq!(execution.private_request().unwrap()["arguments"], json!({}));
 
-        assert!(execution
-            .resume_typed(reply(&request, &attempt_id, Json::Null))
-            .is_err());
+        refused(
+            execution.resume_typed(reply(&request, &attempt_id, Json::Null)),
+            "noctium_witness_execution_source",
+        );
         let malformed = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", &key[..31]);
-        assert!(execution
-            .resume_typed(reply(&request, &attempt_id, malformed))
-            .is_err());
+        refused(
+            execution.resume_typed(reply(&request, &attempt_id, malformed)),
+            "noctium_witness_execution_source",
+        );
         let wrong_identity = public_key_value("Noctium.Midnight.OtherPublicKey", key);
-        assert!(execution
-            .resume_typed(reply(&request, &attempt_id, wrong_identity))
-            .is_err());
+        refused(
+            execution.resume_typed(reply(&request, &attempt_id, wrong_identity)),
+            "noctium_witness_execution_source",
+        );
 
         let wallet_key = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", key);
         execution
@@ -220,7 +225,10 @@ fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
         } else {
             assert_ne!(native.preimage.private_transcript, first_private);
             native.preimage.private_transcript = first_private.clone();
-            assert!(crate::check(&native, &circuit).is_err());
+            refused(
+                native.preimage.check(&circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 }

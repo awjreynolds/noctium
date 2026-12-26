@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const generatedDirectory = process.argv[2];
 assert.ok(generatedDirectory, 'pass the compactc output directory');
 const runtimePackage = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
-assert.ok(runtimePackage, 'set NOCTIUM_COMPACT_RUNTIME_DIR to compact-runtime 0.21.0');
+assert.ok(runtimePackage, 'set NOCTIUM_COMPACT_RUNTIME_DIR to compact-runtime 0.23.0');
 const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
   pathToFileURL(resolve(runtimePackage, 'dist/index.js')).href,
 );
@@ -58,4 +58,4 @@ for (const enabled of [true, false]) {
     : { amount: 42n, nonce: 17n, active: true, memo: Uint8Array.from([115, 101, 101, 100]) });
 }
 
-console.log('Compact 0.36.1 reset default values and preserved the seeded state when the guard was false');
+console.log('Compact 0.38.0 reset default values and preserved the seeded state when the guard was false');

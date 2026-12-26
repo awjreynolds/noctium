@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-: "${CHROME:?Set the absolute Chrome path}"
-package="${1:?Pass the private SDK tarball}"
+if [[ ${1:-} == --without-browser ]]; then
+  [[ $# == 1 ]] || exit 2
+  package=
+else
+  package="${1:?Pass the private SDK tarball, or --without-browser}"
+  : "${CHROME:?Set the absolute Chrome path}"
+fi
 source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/journal.XXXXXX")"
@@ -25,7 +30,7 @@ LEAN_PATH="$scratch/imports" lean -DwarningAsError=true -o "$scratch/imports/pro
 LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKPersistenceDriver.lean > "$scratch/driver.tsv"
 driver=native_client::tests::persistence_tests::lean_prebroadcast
 NOCTIUM_PERSISTENCE_TRACES="$scratch/driver.tsv" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$driver" -- --ignored --exact --color never \
+  --features localnet "$driver" -- --ignored --exact --color never \
   | tee "$scratch/driver.log"
 grep -Fxq "test $driver ... ok" "$scratch/driver.log"
 LEAN_PATH="$scratch/imports" lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKTerminalPersistence.olean" proofs/SDKTerminalPersistence.lean
@@ -33,12 +38,12 @@ bash scripts/proofs/check-sdk-terminal-persistence.sh "$scratch"
 LEAN_PATH="$scratch/imports" lean -DwarningAsError=true --run scripts/proofs/SDKTerminalPersistenceDriver.lean > "$scratch/terminal.tsv"
 terminal=native_client::tests::persistence_tests::lean_terminal_persistence
 NOCTIUM_TERMINAL_PERSISTENCE_TRACES="$scratch/terminal.tsv" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$terminal" -- --ignored --exact --color never \
+  --features localnet "$terminal" -- --ignored --exact --color never \
   | tee "$scratch/terminal.log"
 grep -Fxq "test $terminal ... ok" "$scratch/terminal.log"
 suite=client::tests::directory_journal_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$suite" -- --color never \
+  --features localnet "$suite" -- --color never \
   | tee "$scratch/rust.log"
 for test_name in restart_stale_writer_conflict_and_private_permissions retries_lost_initial_persist_acknowledgement \
     only_one_fresh_attempt_dispatches_identical_bytes; do
@@ -47,20 +52,20 @@ done
 bash tests/pair-private-caller.sh "$scratch/private-pair"
 linked=private_caller_and_callee_stage_and_assemble_linked_calls
 NOCTIUM_PRIVATE_CALLER_ARTIFACTS="$scratch/private-pair" cargo +1.100.0 test --locked \
-  --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+  --manifest-path runtime/Cargo.toml \
   --test private_caller_pair -- "$linked" --ignored --exact --color never --format pretty \
   | tee "$scratch/linked.log"
 grep -Fxq "test $linked ... ok" "$scratch/linked.log"
 pair=localnet::journal::tests::same_transaction_namespaces_recover_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$pair" -- --color never --format pretty \
+  --features localnet "$pair" -- --color never --format pretty \
   | tee "$scratch/two-writers.log"
 for outcome in independent_commits mixed_outcomes; do
   grep -Fxq "test ${pair}${outcome} ... ok" "$scratch/two-writers.log"
 done
 composed=client::tests::composed_callee::
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$composed" -- --color never --format pretty \
+  --features localnet "$composed" -- --color never --format pretty \
   | tee "$scratch/composed.log"
 for test_name in \
     paired_cold_recovery_finishes_an_interrupted_rejection_without_chain_or_cas \
@@ -78,14 +83,16 @@ for test_name in \
 done
 race=client::tests::competing_attempts::concurrent_distinct_attempts_recover_after_lost_cas_replies
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 "$race" -- --exact --color never \
+  --features localnet "$race" -- --exact --color never \
   | tee "$scratch/race.log"
 grep -Fxq "test $race ... ok" "$scratch/race.log"
 delayed=delayed_acceptance_distinguishes_stale_revision_from_terminal_phase
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test delayed_acceptance \
-  --no-default-features --features localnet,zkir-321 "$delayed" -- --exact --color never \
+  --features localnet "$delayed" -- --exact --color never \
   | tee "$scratch/delayed.log"
 grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
+echo "Journal proofs and Rust journal tests passed"
+[[ -n $package ]] || exit 0
 mkdir "$scratch/web"
 for name in noctium_witness.js noctium_witness.d.ts; do
   tar -xOf "$package" "package/web/$name" > "$scratch/web/$name"

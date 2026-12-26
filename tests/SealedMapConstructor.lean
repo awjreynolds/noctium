@@ -69,14 +69,14 @@ private def sealedMapPlanJson (name : String) : Except String Json := do
   let some ep := SealedMapConstructor.entrypoints.find? (·.name == name)
     | throw s!"unknown test entrypoint '{name}'"
   let plan ← (Backend.Impact.lower SealedMapConstructor.state ep).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `SealedMapConstructor
+  pure (Compiler.nativePlanJson TargetProfile.current `SealedMapConstructor
     SealedMapConstructor.state SealedMapConstructor.constructor ep plan)
 
 private def emptyMapPlanJson : Except String Json := do
   let some ep := EmptySealedMapConstructor.entrypoints.head?
     | throw "missing empty Map test entrypoint"
   let plan ← (Backend.Impact.lower EmptySealedMapConstructor.state ep).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `EmptySealedMapConstructor
+  pure (Compiler.nativePlanJson TargetProfile.current `EmptySealedMapConstructor
     EmptySealedMapConstructor.state EmptySealedMapConstructor.constructor ep plan)
 
 #guard (SealedMapConstructor.validate Capabilities.source).isOk

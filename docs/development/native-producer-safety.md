@@ -2,7 +2,7 @@
 
 Noctium now validates its emitted scalar ZKIR before returning an artifact from either public native lowerer. The compiler, descriptor registry, typed-statement normalizer and validator are Lean. No Compact compiler or runtime participates.
 
-The registry follows the exact 47 instruction and 15 value-type inventory at native ZKIR revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`. The producer emits IR version 3.2. The external native executable release, its source revision, ledger profile and host ABI remain separate identities.
+The registry follows the exact 51 instruction and 16 value-type inventory at native ZKIR revision `57039d9cb4648424f563197b07be89dd198df704`, which is ZKIR 4.0.0-rc.2. Four instructions and the `Accumulator` type serve circuits that check other proofs. Noctium does not offer them yet, and the validator refuses them. The producer emits IR version 4.0. The external native executable release, its source revision, ledger profile and host ABI remain separate identities.
 
 ## Supported extension contract
 
@@ -56,8 +56,8 @@ This map covers all 22 inventory requirements. A checked scalar rule is not a co
 | LEDGERASSETS | No asset primitive is enabled by this registry. Conservation, ownership, authority and change require the asset implementation packages. |
 | LIFECYCLE | Constructors, sealed state and maintenance/authority operations require native ledger lifecycle work. This gate does not qualify them. |
 | RESOURCE | Current instruction/vector/symbolic/schema caps enforced. Whole-source, proving-memory and host/network budgets remain a wider policy. |
-| SOURCEPROVENANCE | Registry drift test matches all 47/15 names to the pinned source inventory. Executable hashes, artifact authentication and deployed-key identity remain separate provenance checks. |
-| FORMAT | Exact current producer JSON-AST schema and IR 3.2 checked. Tool release, ledger and host ABI versions remain independent and profile-validated. |
+| SOURCEPROVENANCE | Registry drift test matches all 51/16 names to the pinned source inventory. Executable hashes, artifact authentication and deployed-key identity remain separate provenance checks. |
+| FORMAT | Exact current producer JSON-AST schema and IR 4.0 checked. Tool release, ledger and host ABI versions remain independent and profile-validated. |
 | HASHALIGNMENT | Only Native field-vector TransientHash is enabled. FAB byte alignment, option/compression segments and other hashes remain blocked. |
 | MALICIOUSWITNESS | Raw out-of-range/wrong-statement tests exercise the official checker. This does not replace internal-witness or full native soundness proofs. |
 
@@ -65,12 +65,12 @@ This map covers all 22 inventory requirements. A checked scalar rule is not a co
 
 `tests/NativeProducer.lean` checks the complete inventory order/source pin and 65 positive/negative producer cases, plus the missing-metadata tactic and scoped Lean facts. It covers duplicate/missing SSA, exact fields/types, malformed/noncanonical constants, Assert Booleanity, ordering of constraints, LessThan widths, input guards, partial-op rejection, missing/reordered bindings and missing/reordered source assertions. It also executes the Bool materialization regressions.
 
-The pinned official 3.2.1 checker and independently built native executable produced these observations:
+`runtime/tests/raw_circuit_checker.rs` makes these observations with the checker and the key generation of the linked ZKIR 4.0.0-rc.2 library:
 
 - Assert of literal one passes the checker. Assert of literal two fails the checker, while key generation succeeds. Keygen success establishes geometry construction only. It does not establish a satisfying witness or proof.
 - Two empty Output instructions pass the checker and keygen. A false assertion after Output still executes and rejects. The Lean producer rejects both malformed output structures.
 - A guarded-off PrivateInput followed by inversion of its default zero still rejects. The input guard does not skip the following operation.
-- A source public Bool accepts zero/one and rejects two or a changed bound return. Ranged LessThan rejects an out-of-range raw witness. An unbounded out-of-contract case also rejected in this checker run, without establishing a supported semantic contract.
+- A source public Bool accepts zero/one and rejects two or a changed bound return. Ranged LessThan rejects an out-of-range raw witness.
 
 No malicious internal-witness proof or new ledger transaction was produced for these raw observations. Full native soundness and verifier-boundary work remain open. The raw fixture runner deliberately bypasses the Lean gate to measure upstream behavior and is not an artifact-production route.
 
@@ -82,10 +82,9 @@ The accepted private-claim circuit retains SHA-256 `c569dd887fdf6aa3bdd2c8e23589
 lake build
 lake env lean --run tests/NativeProducer.lean
 .lake/build/bin/noctium compile tests/NativeProducerSource.lean --output /tmp/noctium-producer-bool
-node tests/native-producer-checker.mjs "$OFFICIAL_321_CHECKER" /tmp/noctium-producer-bool "$NATIVE_321_CLI"
+NOCTIUM_PUBLIC_BOOLEAN_DIR=/tmp/noctium-producer-bool \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test raw_circuit_checker -- --include-ignored
 ```
-
-The optional native CLI argument enables the two raw keygen observations. JavaScript here is an official-library qualification harness. It implements no compiler pass or runtime semantics.
 
 ## Scoped facts and trust boundary
 

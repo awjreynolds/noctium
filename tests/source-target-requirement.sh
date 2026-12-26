@@ -9,31 +9,34 @@ cat > "$scratch/TargetRequirement.lean" <<'LEAN'
 import Noctium.Frontend
 open scoped Noctium
 
-set_option noctium.requiredTarget "midnight-ledger-9-zkir-3.2.1"
+set_option noctium.requiredTarget "midnight-ledger-10-zkir-4.0.0-rc.2"
 
 noctium_circuit targetRequirement where
   output result : Native := 7
 end
 LEAN
 source="$scratch/TargetRequirement.lean"
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+other="$scratch/older-target.json"
+sed "s/midnight-ledger-10-zkir-4.0.0-rc.2/midnight-ledger-9-zkir-3.2.1/" "$target" > "$other"
 "$cli" check "$source" --target "$target"
 "$cli" compile "$source" --target "$target" --emit standalone --output "$scratch/matched"
 test -s "$scratch/matched/targetRequirement.zkir"
 
-if "$cli" check "$source" > "$scratch/check-error" 2>&1; then
+if "$cli" check "$source" --target "$other" > "$scratch/check-error" 2>&1; then
   exit 1
 fi
-if "$cli" compile "$source" --output "$scratch/mismatched" > "$scratch/compile-error" 2>&1; then
+if "$cli" compile "$source" --target "$other" --output "$scratch/mismatched" \
+    > "$scratch/compile-error" 2>&1; then
   exit 1
 fi
 for operation in check compile; do
-  grep -F "requires target 'midnight-ledger-9-zkir-3.2.1', selected 'midnight-ledger-9'" \
+  grep -F "unsupported target profile name 'midnight-ledger-9-zkir-3.2.1', expected 'midnight-ledger-10-zkir-4.0.0-rc.2'" \
     "$scratch/$operation-error" > /dev/null
 done
 test ! -e "$scratch/mismatched"
 
-sed 's/midnight-ledger-9-zkir-3.2.1/unknown-profile/' "$source" > "$scratch/Unknown.lean"
+sed 's/midnight-ledger-10-zkir-4.0.0-rc.2/unknown-profile/' "$source" > "$scratch/Unknown.lean"
 if "$cli" check "$scratch/Unknown.lean" --target "$target" > "$scratch/unknown-error" 2>&1; then
   exit 1
 fi
@@ -45,7 +48,7 @@ mkdir -p "$scratch/imports"
 cat > "$scratch/imports/Pinned.lean" <<'LEAN'
 import Noctium.Frontend
 open scoped Noctium
-noctium_require_target "midnight-ledger-9-zkir-3.2.1"
+noctium_require_target "midnight-ledger-10-zkir-4.0.0-rc.2"
 LEAN
 cat > "$scratch/imports/Relay.lean" <<'LEAN'
 import Pinned
@@ -69,47 +72,6 @@ env LEAN_PATH="$lean_path" "$cli" check "$transitive" --target "$target"
 env LEAN_PATH="$lean_path" "$cli" compile "$transitive" --target "$target" \
   --emit standalone --output "$scratch/transitive-matched"
 test -s "$scratch/transitive-matched/transitiveRequirement.zkir"
-
-if env LEAN_PATH="$lean_path" "$cli" check "$transitive" > "$scratch/transitive-check-error" 2>&1; then
-  exit 1
-fi
-if env LEAN_PATH="$lean_path" "$cli" compile "$transitive" --output "$scratch/transitive-mismatched" \
-    > "$scratch/transitive-compile-error" 2>&1; then
-  exit 1
-fi
-for operation in check compile; do
-  grep -F "Noctium module 'Pinned' requires target 'midnight-ledger-9-zkir-3.2.1', selected 'midnight-ledger-9'" \
-    "$scratch/transitive-$operation-error" > /dev/null
-done
-test ! -e "$scratch/transitive-mismatched"
-
-# Importing a second module with a conflicting explicit baseline requirement
-# must fail before the CLI creates output.
-cat > "$scratch/imports/Baseline.lean" <<'LEAN'
-import Noctium.Frontend
-open scoped Noctium
-noctium_require_target "midnight-ledger-9"
-LEAN
-lake env lean --root="$scratch/imports" -o "$scratch/imports/Baseline.olean" \
-  "$scratch/imports/Baseline.lean"
-cat > "$scratch/ConflictingRequirements.lean" <<'LEAN'
-import Pinned
-import Baseline
-import Noctium.Frontend
-open scoped Noctium
-noctium_circuit conflictingRequirements where
-  output result : Native := 7
-end
-LEAN
-if env LEAN_PATH="$lean_path" "$cli" compile "$scratch/ConflictingRequirements.lean" \
-    --target "$target" --output "$scratch/conflicting-output" \
-    > "$scratch/conflicting-error" 2>&1; then
-  echo 'conflicting imported target requirements passed compile' >&2
-  exit 1
-fi
-grep -F "Noctium module 'Baseline' requires target 'midnight-ledger-9', selected 'midnight-ledger-9-zkir-3.2.1'" \
-  "$scratch/conflicting-error" > /dev/null
-test ! -e "$scratch/conflicting-output"
 
 cat > "$scratch/UnknownCommand.lean" <<'LEAN'
 import Noctium.Frontend

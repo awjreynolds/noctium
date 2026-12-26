@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -141,7 +142,10 @@ fn two_parent_record_default_overwrite_and_read_match_compact() {
     state = overwritten.after.state;
     let mut selected = inspect_value(&state, 1, 10, 513, true, 41);
     selected.preimage.public_transcript_outputs[1] = Fr::from(0u64);
-    assert!(check(&selected, &inspect.1).is_err());
+    refused(
+        selected.preimage.check(&inspect.1),
+        "Public transcript input mismatch",
+    );
     inspect_value(&state, 1, 11, 513, true, 22);
     inspect_value(&state, 2, 10, 513, true, 99);
 

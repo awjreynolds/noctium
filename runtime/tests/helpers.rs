@@ -22,8 +22,10 @@ fn helper_locals_preserve_type_and_restore_outer_bindings() {
                  "left": {"tag": "reference", "name": "n"},
                  "right": {"tag": "reference", "name": "n"}}
     }));
-    assert!(matches!(evaluate(&unsigned, &env).unwrap(), Value::UInt {number, maximum}
-        if number == 6_u32.into() && maximum == 14_u32.into()));
+    assert!(
+        matches!(evaluate(&unsigned, &env).unwrap(), Value::UInt {number, maximum}
+        if number == 6_u32.into() && maximum == 14_u32.into())
+    );
 }
 
 #[test]
@@ -34,7 +36,9 @@ fn helper_arguments_execute_before_body_even_when_unused() {
                   "value": {"tag": "constant", "value": "1"}},
         "body": {"tag": "reference", "name": "missing_body"}
     }));
-    let error = evaluate(&unused, &Environment::new()).unwrap_err().to_string();
+    let error = evaluate(&unused, &Environment::new())
+        .unwrap_err()
+        .to_string();
     assert!(!error.contains("missing_body"), "{error}");
     assert_eq!(error, "unsigned value outside declared type");
 }
@@ -45,12 +49,22 @@ fn helper_assertions_fail_before_body_and_require_boolean() {
         "tag": "assertThen", "condition": {"tag": "bool", "value": false},
         "body": {"tag": "reference", "name": "missing_body"}
     }));
-    assert_eq!(evaluate(&failed, &Environment::new()).unwrap_err().to_string(), "helper assertion failed");
+    assert_eq!(
+        evaluate(&failed, &Environment::new())
+            .unwrap_err()
+            .to_string(),
+        "helper assertion failed"
+    );
     let wrong = expression(json!({
         "tag": "assertThen", "condition": {"tag": "constant", "value": "1"},
         "body": {"tag": "constant", "value": "9"}
     }));
-    assert!(evaluate(&wrong, &Environment::new()).unwrap_err().to_string().contains("expected Bool"));
+    assert!(
+        evaluate(&wrong, &Environment::new())
+            .unwrap_err()
+            .to_string()
+            .contains("expected Bool")
+    );
 }
 
 #[test]
@@ -62,6 +76,8 @@ fn helper_lexical_bindings_evaluate_arguments_left_to_right() {
                  "value": {"tag": "reference", "name": "missing_right"},
                  "body": {"tag": "constant", "value": "0"}}
     }));
-    let error = evaluate(&ordered, &Environment::new()).unwrap_err().to_string();
+    let error = evaluate(&ordered, &Environment::new())
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("missing_left"), "{error}");
 }

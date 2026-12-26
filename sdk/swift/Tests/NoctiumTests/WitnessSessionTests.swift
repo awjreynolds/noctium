@@ -1,7 +1,31 @@
+import Dispatch
 import Foundation
 import Noctium
 import XCTest
 import CryptoKit
+
+enum ChainParameters {
+    enum Field: Int { case feePrice = 651, bridgeMinimum = 774 }
+
+    static func fromFile() throws -> Data {
+        let path = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_CHAIN_PARAMETERS"],
+            "Set NOCTIUM_SWIFT_CHAIN_PARAMETERS to a file with the chain's ledger parameters"
+        )
+        return try Data(contentsOf: URL(fileURLWithPath: path))
+    }
+
+    static func changing(_ field: Field, in current: Data) throws -> Data {
+        guard current.count == 791 else { throw WitnessSession.Failure.invalidResult }
+        var changed = [UInt8](current)
+        changed[field.rawValue] &+= 1
+        return Data(changed)
+    }
+
+    static func malformed(_ valid: Data) -> [Data] {
+        [Data(), Data("{}".utf8), valid.dropLast(), valid + Data([0]), Data(count: 1_048_577)]
+    }
+}
 
 final class WitnessSessionTests: XCTestCase {
     func testTypedWitnessAndCancellation() throws {
@@ -31,12 +55,16 @@ final class WitnessSessionTests: XCTestCase {
         let corpus = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_CROSS_HOST_CORPUS"]
         var captured: WitnessTrace?
         let proof = try prepareFixture(
-            root: root, attemptID: String(repeating: "d", count: 64), corpusPath: corpus,
+            root: root, attemptID: String(repeating: "d", count: 64),
+            chainParameters: ChainParameters.fromFile(), corpusPath: corpus,
             traceSink: { captured = $0 }
         )
         let trace = try XCTUnwrap(captured)
         XCTAssertTrue(trace.staleReplyRejected)
-        let intent = try decode(proof.proveLocally())
+        let started = DispatchTime.now().uptimeNanoseconds
+        let reply = try proof.proveLocally()
+        let proveLocallySeconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9
+        let intent = try decode(reply)
         XCTAssertEqual(intent["status"] as? String, "proved")
         XCTAssertEqual(intent["funded"] as? Bool, false)
         XCTAssertEqual(intent["submitted"] as? Bool, false)
@@ -45,6 +73,9 @@ final class WitnessSessionTests: XCTestCase {
             let report = try encode([
                 "callbacks": trace.callbacks, "result": trace.result, "intent": intent,
                 "staleReplyRejected": trace.staleReplyRejected,
+                "crossedReplyRejected": trace.crossedReplyRejected,
+                "wrongArtifactRejected": trace.wrongArtifactRejected,
+                "proveLocallySeconds": proveLocallySeconds,
             ])
             print("NOCTIUM_SWIFT_STATEMENT \(String(decoding: report, as: UTF8.self))")
         }
@@ -62,33 +93,19 @@ final class WitnessSessionTests: XCTestCase {
         let manifestDigest = SHA256.hash(data: manifestBytes).map { String(format: "%02x", $0) }.joined()
 
         XCTAssertEqual(target["abiVersion"] as? Int, 1)
-        XCTAssertEqual(target["profile"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(target["profile"] as? String, "midnight-ledger-10-zkir-4.0.0-rc.2")
         XCTAssertEqual(target["k"] as? Int, 9)
         XCTAssertEqual(
             target["proofParametersSha256"] as? String,
             "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
         )
         XCTAssertEqual(target["trustedManifestSha256"] as? String, manifestDigest)
-
-        let manifest = try decode(manifestBytes)
-        let entries = try XCTUnwrap(manifest["entries"] as? [[String: Any]])
-        let expectedEntries = [
-            ("source", "examples/PrivateClaim.lean", "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"),
-            ("plan", "PrivateClaim.claim.impact.json", "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c"),
-            ("circuit", "PrivateClaim.claim.zkir", "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e"),
-            ("profile", "target.json", "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"),
-        ]
-        for (role, name, expectedDigest) in expectedEntries {
-            let entry = try XCTUnwrap(entries.first {
-                $0["role"] as? String == role && $0["name"] as? String == name
-            }, "Missing authenticated bundle entry \(role):\(name)")
-            XCTAssertEqual(entry["sha256"] as? String, expectedDigest)
-        }
+        XCTAssertEqual(manifestDigest, "8108c57f312b1608c432798dd4041247cff88570ea20ed61712655fb84a45953")
 
         let schemaBytes = try Data(contentsOf: bundle.appendingPathComponent("schema/noctium.json"))
         let schema = try decode(schemaBytes)
         let targetProfile = try XCTUnwrap(schema["targetProfile"] as? [String: Any])
-        XCTAssertEqual(targetProfile["name"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(targetProfile["name"] as? String, "midnight-ledger-10-zkir-4.0.0-rc.2")
         let contracts = try XCTUnwrap(schema["contracts"] as? [[String: Any]])
         let contract = try XCTUnwrap(contracts.first { $0["name"] as? String == "PrivateClaim" })
         let entrypoints = try XCTUnwrap(contract["entrypoints"] as? [[String: Any]])
@@ -99,21 +116,32 @@ final class WitnessSessionTests: XCTestCase {
         XCTAssertEqual(parameterDigest, target["proofParametersSha256"] as? String)
         let configuration = try Data(contentsOf: root.appendingPathComponent("synthetic-claim.json"))
         var descriptor = target
-        descriptor["bundleDirectory"] = bundle.standardizedFileURL.resolvingSymlinksInPath().path
+        descriptor["bundleDirectory"] = try realPath(bundle)
         descriptor["proofServiceCapability"] = "host.prover"
         descriptor["maxResponseBytes"] = 1_048_576
         let proofDescriptor = try encode(descriptor)
+        let chainParameters = try ChainParameters.fromFile()
 
+        for malformed in ChainParameters.malformed(chainParameters) {
+            XCTAssertThrowsError(try NativeProof(
+                descriptor: proofDescriptor, configuration: configuration,
+                chainParameters: malformed, parameters: parameters
+            )) {
+                XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(8))
+            }
+        }
         try assertPrivateClaimRejectsZeroSecret(
-            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+            descriptor: proofDescriptor, configuration: configuration,
+            chainParameters: chainParameters, parameters: parameters
         )
 
         let proof = try NativeProof(
-            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+            descriptor: proofDescriptor, configuration: configuration,
+            chainParameters: chainParameters, parameters: parameters
         )
         let outcome = try decode(proof.proveLocally())
         XCTAssertEqual(outcome["status"] as? String, "proved")
-        XCTAssertEqual(outcome["profile"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(outcome["profile"] as? String, "midnight-ledger-10-zkir-4.0.0-rc.2")
         XCTAssertEqual(outcome["funded"] as? Bool, false)
         XCTAssertEqual(outcome["submitted"] as? Bool, false)
         let publicIntentHex = try XCTUnwrap(outcome["publicIntentHex"] as? String)
@@ -124,7 +152,7 @@ final class WitnessSessionTests: XCTestCase {
 
         let report = try encode([
             "status": "proved", "proofVerified": true, "operation": "PrivateClaim.claim",
-            "profile": "midnight-ledger-9-zkir-3.2.1", "k": 9,
+            "profile": "midnight-ledger-10-zkir-4.0.0-rc.2", "k": 9,
             "manifestSha256": manifestDigest, "proofParametersSha256": parameterDigest,
             "publicIntentSha256": publicIntentDigest, "wrongSecretRejected": true,
             "funded": false, "submitted": false, "transactionSubmitted": false,
@@ -134,16 +162,35 @@ final class WitnessSessionTests: XCTestCase {
 
 #if NOCTIUM_LOCALNET
     func testOriginalPrivateClaimLocalnet() throws {
-        try runOriginalPrivateClaimLocalnet(submission: .acknowledge)
+        let report = try runOriginalPrivateClaimLocalnet { call, host, deployment in
+            let localnet = try XCTUnwrap(host.localnet)
+            let receipt = try finalize(call, on: localnet)
+            let state = try call.finalizedState()
+            try requireClaimState(state, receipt: receipt, deployment: deployment)
+            try call.close()
+            return (receipt, state)
+        }
+        print("NOCTIUM_SWIFT_PRIVATE_CLAIM \(String(decoding: try encode(report), as: UTF8.self))")
     }
 
-    #if NOCTIUM_TEST_SUBMIT_LOSS && os(macOS)
-    func testOriginalPrivateClaimRecoversLostSubmitReply() throws {
-        try runOriginalPrivateClaimLocalnet(submission: .discardReply)
-    }
-    #endif
+    /// Holds the only reference to the funded adapter, so a test can close it before recovery.
+    final class ClaimHost {
+        let configuration: [String: Any]
+        let descriptor: Data
+        var localnet: DevelopmentLocalnet?
 
-    private func runOriginalPrivateClaimLocalnet(submission: Submission) throws {
+        init(configuration: [String: Any], descriptor: Data, localnet: DevelopmentLocalnet) {
+            self.configuration = configuration
+            self.descriptor = descriptor
+            self.localnet = localnet
+        }
+    }
+
+    /// Deploys and proves the original claim, then lets `complete` submit it and return its receipt and state.
+    func runOriginalPrivateClaimLocalnet(
+        requiring check: ([String: Any]) throws -> Void = { _ in },
+        complete: (DevelopmentTransaction, ClaimHost, [String: Any]) throws -> ([String: Any], Data)
+    ) throws -> [String: Any] {
         guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_PRIVATE_CLAIM_FIXTURE"] else {
             throw XCTSkip("Set NOCTIUM_SWIFT_PRIVATE_CLAIM_FIXTURE for the original private claim")
         }
@@ -152,122 +199,46 @@ final class WitnessSessionTests: XCTestCase {
         let namespace = "swift-claim-\(id.prefix(16))"
         var localnetConfig = try decode(Data(contentsOf: root.appendingPathComponent("localnet.json")))
         localnetConfig["journalDirectory"] = root.appendingPathComponent("journal-\(id)").path
-        if submission == .discardReply {
-            guard localnetConfig["endpoint"] as? String == "http://127.0.0.1:39944",
-                  localnetConfig["parameterSource"] as? String == "http://127.0.0.1:39944" else {
-                throw WitnessSession.Failure.invalidResult
-            }
-        }
-        var localnet: DevelopmentLocalnet? = try DevelopmentLocalnet(
+        try check(localnetConfig)
+        let descriptor = try Data(contentsOf: root.appendingPathComponent("client.json"))
+        clientPolicy = try decode(descriptor)["policy"] as? [String: Any]
+        let host = try ClaimHost(configuration: localnetConfig, descriptor: descriptor, localnet: DevelopmentLocalnet(
             configuration: encode(localnetConfig), developmentSeed: Data(repeating: 0, count: 31) + Data([1])
-        )
-        let context = try decode(XCTUnwrap(localnet).context())
+        ))
+        let context = try decode(XCTUnwrap(host.localnet).context())
         let blockTime = try XCTUnwrap(context["blockTime"] as? String)
         var options = try decode(Data(contentsOf: root.appendingPathComponent("proof.json")))
         options["ttl"] = try XCTUnwrap(UInt64(blockTime)) + 1800
         let proofDescriptor = try encode(options)
         let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
         let configuration = try Data(contentsOf: root.appendingPathComponent("runtime-config.json"))
+        let chainParameters = try currentChainParameters(XCTUnwrap(host.localnet))
         try assertPrivateClaimRejectsZeroSecret(
-            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+            descriptor: proofDescriptor, configuration: configuration,
+            chainParameters: chainParameters, parameters: parameters
         )
         let proof = try NativeProof(
-            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+            descriptor: proofDescriptor, configuration: configuration,
+            chainParameters: chainParameters, parameters: parameters
         )
         XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
-        let descriptor = try Data(contentsOf: root.appendingPathComponent("client.json"))
         let deployment = try proof.startDevelopmentDeployment(
             descriptor: descriptor, setup: developmentSetup(namespace: "\(namespace)-deploy")
         )
-        let deployReceipt = try finalize(deployment, on: XCTUnwrap(localnet))
+        let deployReceipt = try finalize(deployment, on: XCTUnwrap(host.localnet))
         XCTAssertEqual(deployReceipt["event"] as? String, "Deploy")
         try deployment.close()
 
         let call = try proof.startDevelopmentCall(
             descriptor: descriptor, setup: developmentSetup(namespace: "\(namespace)-call")
         )
-        let callReceipt: [String: Any]
-        let state: Data
-        switch submission {
-        case .acknowledge:
-            callReceipt = try finalize(call, on: XCTUnwrap(localnet))
-            state = try call.finalizedState()
-            try requireClaimState(state, receipt: callReceipt, deployment: deployReceipt)
-            try call.close()
-        case .discardReply:
-            #if NOCTIUM_TEST_SUBMIT_LOSS && os(macOS)
-            let ready = try decode(call.advance())
-            guard ready["status"] as? String == "ready", ready["entrypoint"] as? String == "claim",
-                  let address = ready["contractAddress"] as? String,
-                  address == deployReceipt["contractAddress"] as? String else {
-                throw WitnessSession.Failure.invalidResult
-            }
-            let prepared = try drive(call, on: XCTUnwrap(localnet), from: call.send(.prepare))
-            guard prepared["phase"] as? String == "Prepared",
-                  prepared["event"] as? String == "Call",
-                  prepared["contractAddress"] as? String == address else {
-                throw WitnessSession.Failure.invalidResult
-            }
-            let transactionID = try XCTUnwrap(prepared["transactionId"] as? String)
-            let attemptID = try XCTUnwrap(prepared["attemptId"] as? String)
-            let sealed = try call.sealedTransaction()
-            var context = try call.recoveryContext()
-            defer { context.resetBytes(in: context.startIndex..<context.endIndex) }
-            var dispatches = 0
-            var discarded = false
-            let uncertain = try drive(
-                call, on: XCTUnwrap(localnet), from: call.send(.submit), submission: .discardReply, allowWallet: false
-            ) { lost in
-                dispatches += 1
-                discarded = lost
-            }
-            guard dispatches == 1, discarded else { throw WitnessSession.Failure.invalidResult }
-            try requireUncertainClaim(uncertain, transactionID: transactionID, attemptID: attemptID, address: address)
-            try call.close()
-            localnet = nil
-
-            let recoveryHost = try seedlessRecoveryHost(localnetConfig)
-            let recovered = try DevelopmentTransaction.recover(descriptor: descriptor, context: context)
-            context.resetBytes(in: context.startIndex..<context.endIndex)
-            let pending = try recovered.advance()
-            let load = try decode(pending)
-            guard load["status"] as? String == "need_host", load["operation"] as? String == "journal.load.v1",
-                  load["capability"] as? String == "store", load["schema"] as? String == "native.trusted-record.v1" else {
-                throw WitnessSession.Failure.invalidResult
-            }
-            let restored = try decode(recovered.resolve(pending, using: recoveryHost))
-            try requireUncertainClaim(restored, transactionID: transactionID, attemptID: attemptID, address: address)
-            guard try recovered.sealedTransaction() == sealed else { throw WitnessSession.Failure.invalidResult }
-            callReceipt = try observe(recovered, on: recoveryHost, allowWallet: false)
-            state = try recovered.finalizedState()
-            guard callReceipt["transactionId"] as? String == transactionID,
-                  callReceipt["contractAddress"] as? String == address,
-                  try recovered.sealedTransaction() == sealed else { throw WitnessSession.Failure.invalidResult }
-            try requireClaimState(state, receipt: callReceipt, deployment: deployReceipt)
-            let committed = try drive(recovered, on: recoveryHost, from: recovered.send(.commit), allowWallet: false)
-            guard committed["phase"] as? String == "Committed", committed["durableAcknowledged"] as? Bool == true,
-                  committed["transactionId"] as? String == transactionID else { throw WitnessSession.Failure.invalidResult }
-            try recovered.close()
-            #else
-            throw WitnessSession.Failure.invalidResult
-            #endif
-        }
+        let (callReceipt, state) = try complete(call, host, deployReceipt)
         let stateFile = "\(namespace).state"
         try state.write(to: root.appendingPathComponent(stateFile), options: .withoutOverwriting)
-        var report: [String: Any] = ["deployment": deployReceipt, "call": callReceipt, "stateFile": stateFile]
-        let marker: String
-        if submission == .discardReply {
-            report["recovery"] = ["boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
-                                  "recoveredSameTransaction": true, "seedless": true] as [String: Any]
-            marker = "NOCTIUM_SWIFT_PRIVATE_CLAIM_LOST_SUBMIT"
-        } else {
-            marker = "NOCTIUM_SWIFT_PRIVATE_CLAIM"
-        }
-        let record = try encode(report)
-        print("\(marker) \(String(decoding: record, as: UTF8.self))")
+        return ["deployment": deployReceipt, "call": callReceipt, "stateFile": stateFile]
     }
 
-    private func requireClaimState(_ state: Data, receipt: [String: Any], deployment: [String: Any]) throws {
+    func requireClaimState(_ state: Data, receipt: [String: Any], deployment: [String: Any]) throws {
         let digest = SHA256.hash(data: state).map { String(format: "%02x", $0) }.joined()
         guard receipt["event"] as? String == "Call",
               let address = receipt["contractAddress"] as? String, address == deployment["contractAddress"] as? String,
@@ -276,40 +247,36 @@ final class WitnessSessionTests: XCTestCase {
               receipt["contractStateSha256"] as? String == digest else { throw WitnessSession.Failure.invalidResult }
     }
 
-    #if NOCTIUM_TEST_SUBMIT_LOSS && os(macOS)
-    private func requireUncertainClaim(
-        _ status: [String: Any], transactionID: String, attemptID: String, address: String
-    ) throws {
-        guard status["status"] as? String == "step_done", status["phase"] as? String == "Uncertain",
-              status["durableAcknowledged"] as? Bool == true, status["event"] as? String == "Call",
-              status["transactionId"] as? String == transactionID, status["attemptId"] as? String == attemptID,
-              status["contractAddress"] as? String == address, status["receipt"] == nil else {
-            throw WitnessSession.Failure.invalidResult
-        }
-    }
-    #endif
-
     func testDevelopmentTransactionRecoversTypedPrivateCommit() throws {
-        try recoverTypedPrivateCommit(submission: .acknowledge)
+        let recovery = try recoverTypedPrivateCommit()
+        print("NOCTIUM_SWIFT_RECEIPTS \(String(decoding: try encode(recovery.report), as: UTF8.self))")
     }
 
-    #if NOCTIUM_TEST_SUBMIT_LOSS
-    func testDevelopmentTransactionRecoversLostSubmitReply() throws {
-        try recoverTypedPrivateCommit(submission: .discardReply)
-    }
-    #endif
+    /// Answers the one broadcast request that a submit makes.
+    typealias SubmitService = (DevelopmentTransaction, Data, DevelopmentLocalnet) throws -> Data
 
-    private enum Submission {
-        case acknowledge, discardReply
+    typealias SubmitCheck = (DevelopmentTransaction, Data, DevelopmentLocalnet) throws -> Void
+
+    static func submit(
+        _ transaction: DevelopmentTransaction, _ pending: Data, _ localnet: DevelopmentLocalnet
+    ) throws -> Data {
+        try transaction.resolve(pending, using: localnet)
     }
 
-    private func recoverTypedPrivateCommit(submission: Submission) throws {
+    /// Submits the call through `submitCall`, then recovers and commits it from the journal.
+    /// `onDeployment` sees the deployment's first pending request before it is answered.
+    func recoverTypedPrivateCommit(
+        expecting phase: String = "Submitted",
+        onDeployment: SubmitCheck = { _, _, _ in },
+        submitCall: @escaping SubmitService = WitnessSessionTests.submit
+    ) throws -> (report: [String: Any], submitted: [String: Any], restored: [String: Any]) {
         guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_LOCALNET_FIXTURE"] else {
             throw XCTSkip("Set NOCTIUM_SWIFT_LOCALNET_FIXTURE for an isolated development run")
         }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
         var config = try decode(Data(contentsOf: root.appendingPathComponent("localnet.json")))
         let descriptor = try Data(contentsOf: root.appendingPathComponent("client.json"))
+        clientPolicy = try decode(descriptor)["policy"] as? [String: Any]
         let attemptID = freshAttempt()
         let namespace = "swift-witness-\(attemptID.prefix(16))"
         config["journalDirectory"] = root.appendingPathComponent("journal-\(attemptID)").path
@@ -318,10 +285,21 @@ final class WitnessSessionTests: XCTestCase {
         )
         let chain = try decode(localnet.context())
         let chainTime = try XCTUnwrap(UInt64(try XCTUnwrap(chain["blockTime"] as? String)))
+        let current = try currentChainParameters(localnet)
+        for (field, expected) in [
+            (ChainParameters.Field.bridgeMinimum, DevelopmentTransaction.Refusal.chainParametersChanged),
+            (.feePrice, .staleState),
+        ] {
+            let refusal = try refusalOfUndeployedCall(
+                provedWith: ChainParameters.changing(field, in: current), root: root, descriptor: descriptor,
+                ttl: chainTime + 1800, on: localnet
+            )
+            XCTAssertEqual(refusal, expected)
+        }
         var captured: WitnessTrace?
         let proof = try prepareFixture(
             root: root, attemptID: attemptID, namespace: namespace, revision: "r0", ttl: chainTime + 1800,
-            traceSink: { captured = $0 }
+            chainParameters: current, traceSink: { captured = $0 }
         )
         let trace = try XCTUnwrap(captured)
         XCTAssertTrue(trace.staleReplyRejected)
@@ -332,16 +310,9 @@ final class WitnessSessionTests: XCTestCase {
         )
         let initial = try deploy.send(.prepare)
         XCTAssertThrowsError(try deploy.close())
-        #if NOCTIUM_TEST_SUBMIT_LOSS
-        if submission == .discardReply {
-            XCTAssertThrowsError(try deploy.discardSubmitReply(initial, using: localnet)) { error in
-                XCTAssertEqual(error as? WitnessSession.Failure, .invalidResult)
-            }
-            XCTAssertTrue(try deploy.advance() == initial)
-        }
-        #endif
+        try onDeployment(deploy, initial, localnet)
         try drive(deploy, on: localnet, from: initial)
-        try drive(deploy, on: localnet, from: deploy.send(.submit), submission: .acknowledge)
+        try drive(deploy, on: localnet, from: deploy.send(.submit), submit: Self.submit)
         let deploymentReceipt = try observe(deploy, on: localnet)
         XCTAssertEqual(deploymentReceipt["event"] as? String, "Deploy")
         try drive(deploy, on: localnet, from: deploy.send(.commit))
@@ -354,14 +325,11 @@ final class WitnessSessionTests: XCTestCase {
         let sealed = try call.sealedTransaction()
         XCTAssertEqual(try localnet.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
         var callSubmitDispatches = 0
-        var submitReplyDiscarded = false
-        let submitted = try drive(call, on: localnet, from: call.send(.submit), submission: submission) { discarded in
+        let submitted = try drive(call, on: localnet, from: call.send(.submit)) {
             callSubmitDispatches += 1
-            submitReplyDiscarded = discarded
+            return try submitCall($0, $1, $2)
         }
         XCTAssertEqual(callSubmitDispatches, 1)
-        XCTAssertEqual(submitReplyDiscarded, submission == .discardReply)
-        let phase = submission == .discardReply ? "Uncertain" : "Submitted"
         XCTAssertEqual(submitted["phase"] as? String, phase)
         XCTAssertEqual(submitted["durableAcknowledged"] as? Bool, true)
         let transactionID = try XCTUnwrap(submitted["transactionId"] as? String)
@@ -369,7 +337,9 @@ final class WitnessSessionTests: XCTestCase {
         try call.close()
 
         let recoveryHost = try seedlessRecoveryHost(config)
-        let resumed = try DevelopmentTransaction.recover(descriptor: descriptor, context: recovery)
+        let resumed = try DevelopmentTransaction.recover(
+            descriptor: descriptor, context: recovery, expectedTransactionId: transactionID
+        )
         let restored = try drive(resumed, on: recoveryHost, from: resumed.advance())
         XCTAssertEqual(restored["phase"] as? String, phase)
         XCTAssertEqual(restored["durableAcknowledged"] as? Bool, true)
@@ -382,7 +352,7 @@ final class WitnessSessionTests: XCTestCase {
         XCTAssertEqual(callReceipt["contractAddress"] as? String, deploymentReceipt["contractAddress"] as? String)
         let finalState = try resumed.finalizedState()
         let digest = SHA256.hash(data: finalState).map { String(format: "%02x", $0) }.joined()
-        XCTAssertEqual(digest, "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600")
+        XCTAssertEqual(digest, "b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca")
         XCTAssertEqual(callReceipt["contractStateSha256"] as? String, digest)
         XCTAssertEqual(try recoveryHost.privateValue(namespace: namespace, key: "cache/last"), Data("null".utf8))
         let committed = try drive(resumed, on: recoveryHost, from: resumed.send(.commit))
@@ -396,31 +366,47 @@ final class WitnessSessionTests: XCTestCase {
         let matched = saved["value"] as? String == trace.result
         XCTAssertTrue(matched)
         try resumed.close()
-        var report: [String: Any] = [
+        let report: [String: Any] = [
             "deployment": deploymentReceipt, "call": callReceipt,
             "callbacks": trace.callbacks, "staleReplyRejected": trace.staleReplyRejected,
             "recoveredTransactionId": transactionID, "sameTransactionBytes": sameBytes,
             "privateAcknowledged": try XCTUnwrap(committed["privateAcknowledged"] as? Bool),
             "sourcePrivateValueMatched": matched,
         ]
-        if submission == .discardReply {
-            report["callSubmitDispatches"] = callSubmitDispatches
-            report["submitReplyDiscarded"] = submitReplyDiscarded
-            report["submittedPhase"] = submitted["phase"]
-            report["restoredPhase"] = restored["phase"]
-            report["restoredDurable"] = restored["durableAcknowledged"]
-        }
-        let receipts = try encode(report)
-        print("NOCTIUM_SWIFT_RECEIPTS \(String(decoding: receipts, as: UTF8.self))")
+        return (report, submitted, restored)
     }
 
+    private func currentChainParameters(_ localnet: DevelopmentLocalnet) throws -> Data {
+        try data(fromHex: XCTUnwrap(decode(localnet.context())["chainParameters"] as? String))
+    }
+
+    private func refusalOfUndeployedCall(
+        provedWith chainParameters: Data, root: URL, descriptor: Data, ttl: UInt64, on localnet: DevelopmentLocalnet
+    ) throws -> DevelopmentTransaction.Refusal? {
+        let attemptID = freshAttempt()
+        let proof = try prepareFixture(
+            root: root, attemptID: attemptID, namespace: "swift-refused-\(attemptID.prefix(16))", revision: "r0",
+            ttl: ttl, chainParameters: chainParameters
+        )
+        XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
+        let call = try proof.startDevelopmentCall(descriptor: descriptor)
+        let snapshot = try call.send(.prepare)
+        XCTAssertEqual(try decode(snapshot)["operation"] as? String, "chain.snapshot.v1")
+        let ended = try call.resolve(snapshot, using: localnet)
+        let refusal = try DevelopmentTransaction.Refusal(step: ended)
+        try call.close()
+        return refusal
+    }
+
+    private var clientPolicy: [String: Any]?
+
     @discardableResult
-    private func drive(
+    func drive(
         _ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet, from initial: Data,
-        submission: Submission? = nil, allowWallet: Bool = true, onSubmit: ((Bool) -> Void)? = nil
+        allowWallet: Bool = true, submit: SubmitService? = nil
     ) throws -> [String: Any] {
         var pending = initial
-        var expectedSubmit = submission
+        var expectedSubmit = submit
         for _ in 0..<128 {
             let step = try decode(pending)
             guard step["status"] as? String == "need_host" else {
@@ -431,34 +417,42 @@ final class WitnessSessionTests: XCTestCase {
             }
             // No broadcast during reload, observation or commit. Each submit gets exactly one request.
             if step["operation"] as? String == "chain.submit.v1" {
-                guard let mode = expectedSubmit else { throw WitnessSession.Failure.invalidResult }
+                guard let submit = expectedSubmit else { throw WitnessSession.Failure.invalidResult }
                 expectedSubmit = nil
-                if mode == .discardReply {
-                    #if NOCTIUM_TEST_SUBMIT_LOSS
-                    pending = try transaction.discardSubmitReply(pending, using: localnet)
-                    onSubmit?(true)
-                    continue
-                    #else
-                    throw WitnessSession.Failure.invalidResult
-                    #endif
-                }
-                onSubmit?(false)
+                pending = try submit(transaction, pending, localnet)
+                continue
             }
-            let sign = step["operation"] as? String == "approval.sign.v1"
-            if !allowWallet && (sign || step["operation"] as? String == "funding.native.v1") {
-                throw WitnessSession.Failure.invalidResult
-            }
-            if sign {
+            let approval = try approval(for: transaction, pending: pending)
+            if let approval {
+                guard allowWallet else { throw WitnessSession.Failure.invalidResult }
                 var crossed = step
-                crossed["requestId"] = "1"
-                XCTAssertThrowsError(try transaction.resolve(encode(crossed), using: localnet, approveSigning: true))
+                crossed["requestId"] = approval.requestId + "0"
+                XCTAssertThrowsError(try transaction.resolve(encode(crossed), using: localnet, approving: approval))
             }
-            pending = try transaction.resolve(pending, using: localnet, approveSigning: sign)
+            pending = try transaction.resolve(pending, using: localnet, approving: approval)
         }
         throw WitnessSession.Failure.invalidResult
     }
 
-    private func observe(
+    /// Approves the action this test started, within the policy of its client descriptor.
+    private func approval(for transaction: DevelopmentTransaction, pending: Data) throws -> ApprovalRequest? {
+        let step = try decode(pending)
+        guard ["funding.native.v1", "approval.sign.v1"].contains(step["operation"] as? String) else { return nil }
+        let policy = try XCTUnwrap(clientPolicy)
+        let event = try XCTUnwrap(ApprovalSubject.Event(rawValue: step["event"] as? String ?? ""))
+        let subject = ApprovalSubject(
+            profile: try XCTUnwrap(policy["profile"] as? String),
+            attemptId: try XCTUnwrap(step["attemptId"] as? String),
+            contractAddress: try XCTUnwrap(step["contractAddress"] as? String),
+            event: event, entrypoint: event == .call ? "claim" : nil,
+            networkId: try XCTUnwrap(policy["networkId"] as? String),
+            maxDust: try XCTUnwrap(policy["maxDust"] as? String)
+        )
+        let request = try transaction.approvalRequest(pending, expecting: subject)
+        return try XCTUnwrap(request)
+    }
+
+    func observe(
         _ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet, allowWallet: Bool = true
     ) throws -> [String: Any] {
         for _ in 0..<180 {
@@ -471,13 +465,13 @@ final class WitnessSessionTests: XCTestCase {
 
     private func finalize(_ transaction: DevelopmentTransaction, on localnet: DevelopmentLocalnet) throws -> [String: Any] {
         try drive(transaction, on: localnet, from: transaction.send(.prepare))
-        try drive(transaction, on: localnet, from: transaction.send(.submit), submission: .acknowledge)
+        try drive(transaction, on: localnet, from: transaction.send(.submit), submit: Self.submit)
         let receipt = try observe(transaction, on: localnet)
         XCTAssertEqual(try drive(transaction, on: localnet, from: transaction.send(.commit))["phase"] as? String, "Committed")
         return receipt
     }
 
-    private func seedlessRecoveryHost(_ funded: [String: Any]) throws -> DevelopmentLocalnet {
+    func seedlessRecoveryHost(_ funded: [String: Any]) throws -> DevelopmentLocalnet {
         var config = funded
         for key in ["parameterCache", "parameterSource", "dustSrsSha256"] {
             config.removeValue(forKey: key)
@@ -504,7 +498,7 @@ final class WitnessSessionTests: XCTestCase {
 #endif
 
     private func assertPrivateClaimRejectsZeroSecret(
-        descriptor: Data, configuration: Data, parameters: Data
+        descriptor: Data, configuration: Data, chainParameters: Data, parameters: Data
     ) throws {
         var invalid = try decode(configuration)
         var inputs = try XCTUnwrap(invalid["inputs"] as? [String: Any])
@@ -513,7 +507,8 @@ final class WitnessSessionTests: XCTestCase {
         inputs["secret"] = "0"
         invalid["inputs"] = inputs
         XCTAssertThrowsError(try NativeProof(
-            descriptor: descriptor, configuration: try encode(invalid), parameters: parameters
+            descriptor: descriptor, configuration: try encode(invalid),
+            chainParameters: chainParameters, parameters: parameters
         )) {
             XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
         }
@@ -532,11 +527,17 @@ final class WitnessSessionTests: XCTestCase {
         return decoded
     }
 
-    private typealias WitnessTrace = (callbacks: [String], result: String, staleReplyRejected: Bool)
+    private struct WitnessTrace {
+        var callbacks: [String] = []
+        var result = ""
+        var staleReplyRejected = false
+        var crossedReplyRejected = false
+        var wrongArtifactRejected = false
+    }
 
     private func prepareFixture(
         root: URL, attemptID: String, namespace: String = "noctium",
-        revision: String = "fixture-r0", ttl: UInt64? = nil, corpusPath: String? = nil,
+        revision: String = "fixture-r0", ttl: UInt64? = nil, chainParameters: Data, corpusPath: String? = nil,
         traceSink: ((WitnessTrace) -> Void)? = nil
     ) throws -> NativeProof {
         var descriptor = try decode(Data(contentsOf: root.appendingPathComponent("target.json")))
@@ -561,30 +562,84 @@ final class WitnessSessionTests: XCTestCase {
         options["maxResponseBytes"] = 1_048_576
         let proofDescriptor = try encode(options)
 
-        XCTAssertThrowsError(try NativeWitness(
-            targetDescriptor: targetDescriptor, initialState: state, parameters: parameters,
+        let changedPlan = isRefused(try NativeWitness(
+            targetDescriptor: targetDescriptor, initialState: state,
+            chainParameters: chainParameters, parameters: parameters,
             plan: plan + Data([10]), begin: begin
         ))
         var wrongBundle = descriptor
         wrongBundle["trustedManifestSha256"] = String(repeating: "0", count: 64)
-        XCTAssertThrowsError(try NativeWitness(
-            targetDescriptor: encode(wrongBundle), initialState: state, parameters: parameters,
+        let untrustedBundle = isRefused(try NativeWitness(
+            targetDescriptor: encode(wrongBundle), initialState: state,
+            chainParameters: chainParameters, parameters: parameters,
             plan: plan, begin: begin
         ))
+        XCTAssertTrue(changedPlan && untrustedBundle)
+        try assertLinkedBundleIsRefused(bundle) { path in
+            var linked = descriptor
+            linked["bundleDirectory"] = path
+            _ = try NativeWitness(
+                targetDescriptor: encode(linked), initialState: state,
+                chainParameters: chainParameters, parameters: parameters,
+                plan: plan, begin: begin
+            )
+        }
+        for malformed in ChainParameters.malformed(chainParameters) {
+            XCTAssertThrowsError(try NativeWitness(
+                targetDescriptor: targetDescriptor, initialState: state,
+                chainParameters: malformed, parameters: parameters,
+                plan: plan, begin: begin
+            )) {
+                XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(8))
+            }
+        }
         let target = try NativeWitness(
-            targetDescriptor: targetDescriptor, initialState: state, parameters: parameters,
+            targetDescriptor: targetDescriptor, initialState: state,
+            chainParameters: chainParameters, parameters: parameters,
             plan: plan, begin: begin
         )
         XCTAssertEqual(try decode(target.targetInfo)["entrypoint"] as? String, "claim")
         XCTAssertThrowsError(try target.prepareProof(descriptor: proofDescriptor)) {
             XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(3))
         }
-        let trace = try complete(target.session, attemptID: attemptID)
+        var trace = try complete(target.session, attemptID: attemptID)
+        trace.wrongArtifactRejected = changedPlan && untrustedBundle
         traceSink?(trace)
         let proof = try target.prepareProof(descriptor: proofDescriptor)
         XCTAssertThrowsError(try target.session.advance())
         XCTAssertThrowsError(try target.prepareProof(descriptor: proofDescriptor))
         return proof
+    }
+
+    private func realPath(_ url: URL) throws -> String {
+        let path = try XCTUnwrap(realpath(url.path, nil))
+        defer { free(path) }
+        return String(cString: path)
+    }
+
+    private func assertLinkedBundleIsRefused(_ bundle: String, open: (String) throws -> Void) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let root = URL(fileURLWithPath: try realPath(directory))
+        let target = URL(fileURLWithPath: bundle)
+        let linkedBundle = root.appendingPathComponent("bundle")
+        let linkedParent = root.appendingPathComponent("parent")
+        try FileManager.default.createSymbolicLink(at: linkedBundle, withDestinationURL: target)
+        try FileManager.default.createSymbolicLink(
+            at: linkedParent, withDestinationURL: target.deletingLastPathComponent()
+        )
+        for path in [linkedBundle, linkedParent.appendingPathComponent(target.lastPathComponent)] {
+            XCTAssertThrowsError(try open(path.path)) {
+                XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+            }
+            XCTAssertNoThrow(try open(realPath(path)))
+        }
+    }
+
+    private func isRefused<T>(_ operation: @autoclosure () throws -> T) -> Bool {
+        do { _ = try operation() } catch { return error is WitnessSession.Failure }
+        return false
     }
 
     private func beginFields(
@@ -616,15 +671,14 @@ final class WitnessSessionTests: XCTestCase {
     @discardableResult
     private func complete(_ session: WitnessSession, attemptID: String) throws -> WitnessTrace {
         var previousReply: Data?
-        var staleReplyRejected = false
-        var callbacks: [String] = []
+        var trace = WitnessTrace()
         for (index, name) in ["cache", "cache", "lookup", "cache", "lookup"].enumerated() {
             let pending = try session.advance()
             let step = try decode(pending)
             XCTAssertEqual(step["status"] as? String, "need_host")
             let request = try XCTUnwrap(step["request"] as? [String: Any])
             XCTAssertEqual(request["name"] as? String, name)
-            callbacks.append(try XCTUnwrap(request["name"] as? String))
+            trace.callbacks.append(try XCTUnwrap(request["name"] as? String))
             XCTAssertNil(request["invocationWrites"])
             let privateRequestBytes = try session.privateRequest()
             let privateRequest = try decode(privateRequestBytes)
@@ -661,6 +715,11 @@ final class WitnessSessionTests: XCTestCase {
                     XCTAssertEqual(try session.advance(), pending, label)
                     XCTAssertEqual(try session.privateRequest(), privateRequestBytes, label)
                 }
+                var crossed = reply
+                crossed["attemptId"] = String(repeating: "c", count: 64)
+                trace.crossedReplyRejected = try isRefused(session.resume(encode(crossed), typed: true))
+                    && session.advance() == pending && session.privateRequest() == privateRequestBytes
+                XCTAssertTrue(trace.crossedReplyRejected)
             }
             if index == 1 {
                 let stale = try XCTUnwrap(previousReply)
@@ -672,7 +731,7 @@ final class WitnessSessionTests: XCTestCase {
                     let privateRetry = try session.privateRequest()
                     XCTAssertEqual(retry, pending, "stale replay")
                     XCTAssertEqual(privateRetry, privateRequestBytes, "stale replay")
-                    staleReplyRejected = retry == pending && privateRetry == privateRequestBytes
+                    trace.staleReplyRejected = retry == pending && privateRetry == privateRequestBytes
                 }
             }
             let validReply = try encode(reply)
@@ -682,14 +741,15 @@ final class WitnessSessionTests: XCTestCase {
         let finished = try decode(session.advance())
         XCTAssertEqual(finished["status"] as? String, "completed")
         XCTAssertEqual(finished["result"] as? String, "14")
-        return (callbacks, try XCTUnwrap(finished["result"] as? String), staleReplyRejected)
+        trace.result = try XCTUnwrap(finished["result"] as? String)
+        return trace
     }
 
-    private func decode(_ bytes: Data) throws -> [String: Any] {
+    func decode(_ bytes: Data) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
     }
 
-    private func encode(_ value: [String: Any]) throws -> Data {
+    func encode(_ value: [String: Any]) throws -> Data {
         try JSONSerialization.data(withJSONObject: value)
     }
 }

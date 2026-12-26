@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context;
 use noctium_runtime::{
     Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -134,7 +135,10 @@ fn empty_fab_bytes_preserve_hashes_and_assertions() -> anyhow::Result<()> {
             [Fr::from(1u64), Fr::from(u64::from(value))]
         );
         execution.preimage.private_transcript[0] = Fr::from(0u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
     }
 
     inputs.insert("mustPass".into(), json!(false));
@@ -206,7 +210,7 @@ fn wide_fab_bytes_match_compact_and_bind_native_chunks() -> anyhow::Result<()> {
             let high_octet = &mut execution.preimage.private_transcript[length - 1];
             assert_eq!(*high_octet, Fr::from(u64::from(payload[length - 1])));
             *high_octet = *high_octet + Fr::from(256u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(execution.preimage.check(&circuit), "Bit bound failed");
         }
     }
     Ok(())
@@ -316,7 +320,10 @@ fn wide_fab_vectors_match_compact_digests() -> anyhow::Result<()> {
             );
         }
         inputs.insert(format!("lane{}", length - 1), json!("65536"));
-        assert!(prepare(&plan, &inputs, &initial, parameters, address).is_err());
+        refused(
+            prepare(&plan, &inputs, &initial, parameters, address),
+            "unsigned value outside declared type",
+        );
     }
     Ok(())
 }

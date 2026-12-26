@@ -1,14 +1,15 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    canonical_field, check, create_state, field_decimal, prepare, zkir::IrSource, Expr, Plan,
-    MODULUS,
+    Expr, MODULUS, Plan, canonical_field, check, create_state, field_decimal, prepare,
+    zkir::IrSource,
 };
 use num_bigint::BigUint;
+use refusal::{refused, refused_in};
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -162,10 +163,10 @@ fn root_fab_vector_hash_commit_matches_compact_and_native_relation() -> anyhow::
             address,
         )
         .with_context(|| format!("prepare altered result '{}'", output.name))?;
-        assert!(
-            altered.preimage.check(&circuit).is_err(),
-            "native relation accepted altered result '{}'",
-            output.name
+        refused_in(
+            format_args!("native relation accepted altered result '{}'", output.name),
+            altered.preimage.check(&circuit),
+            "Communications commitment mismatch",
         );
     }
     Ok(())
@@ -192,7 +193,7 @@ fn root_fab_vector_transient_commit_binds_largest_field_opening() -> anyhow::Res
     assert_eq!(boundary.largest, largest);
     assert_eq!(boundary.payload, ["0", "65535"]);
     assert!(boundary.modulus_diagnostic.contains("digest argument 3"));
-    assert!(canonical_field(MODULUS).is_err());
+    refused(canonical_field(MODULUS), "Native input out of range");
     let largest_field = canonical_field(&largest)?;
     assert_eq!(field_decimal(largest_field), largest);
     assert_ne!(largest_field, Fr::from(0u64));
@@ -253,6 +254,9 @@ fn root_fab_vector_transient_commit_binds_largest_field_opening() -> anyhow::Res
         .position(|value| *value == largest_field)
         .context("accepted private opening witness")?;
     largest_execution.preimage.private_transcript[opening_index] = Fr::from(0u64);
-    assert!(check(&largest_execution, &circuit).is_err());
+    refused(
+        largest_execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

@@ -1,0 +1,6 @@
+SPDX-FileCopyrightText: 2026 Midnight Foundation
+SPDX-License-Identifier: Apache-2.0
+
+Unchanged copy of test-contracts/support/serialization/data/serialization-v0.json from
+https://github.com/LFDT-Minokawa/compact at commit d542da7d7b9ea109ecf73f44eca43e7bdeedcc56,
+the source of compactc 0.38.0. Licence text: https://www.apache.org/licenses/LICENSE-2.0

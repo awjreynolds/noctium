@@ -14,11 +14,23 @@ pub(crate) const MAX_DESCRIPTOR: usize = 65_536;
 pub(crate) const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
 const MAX_PRIVATE_REQUEST: usize = 32 * MAX_BYTES;
 const MAX_WIRE_MESSAGE: usize = 70 * MAX_BYTES;
+/// A receipt holds a complete contract state, which has its own limit.
+const MAX_RECEIPT_STATE: usize = native_ffi::MAX_CONTRACT_STATE_BYTES;
+
+fn check_length(value: &[u8], limit: usize) -> Result<(), i32> {
+    if value.len() > limit {
+        return Err(ffi::LIMIT);
+    }
+    Ok(())
+}
+
+/// The browser clock in whole seconds.
+pub(crate) fn host_time() -> u64 {
+    (js_sys::Date::now() / 1000.0) as u64
+}
 
 fn bytes(value: &[u8], limit: usize) -> Result<Uint8Array, JsValue> {
-    if value.len() > limit {
-        return Err(JsValue::from(ffi::LIMIT));
-    }
+    check_length(value, limit).map_err(JsValue::from)?;
     Ok(Uint8Array::from(value))
 }
 
@@ -34,14 +46,17 @@ pub struct BrowserClient(pub(crate) WitnessClient);
 
 #[wasm_bindgen]
 impl BrowserClient {
-    /// Reload an attempt through the trusted journal service.
+    /// Reload an attempt through the trusted journal service. `transaction_id` is the 64 lowercase
+    /// hex digits that the caller saved outside the journal. A record with any other transaction
+    /// ends the first step with `noctium_client_Identity`.
     pub fn recover(
         descriptor: &Uint8Array,
         context: &Uint8Array,
+        transaction_id: &str,
     ) -> Result<BrowserClient, JsValue> {
         let descriptor = input(descriptor, MAX_DESCRIPTOR)?;
         let context = input(context, MAX_RECOVERY_CONTEXT)?;
-        let mut client = WitnessClient::recover(&descriptor, &context)
+        let mut client = WitnessClient::recover(&descriptor, &context, transaction_id)
             .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))?;
         client
             .poll()
@@ -134,7 +149,8 @@ impl BrowserClient {
             return Err(JsValue::from(ffi::INVALID_RESPONSE));
         }
         let wire = input(reply, MAX_WIRE_MESSAGE)?;
-        let reply = decode_reply(&wire).map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
+        let reply =
+            decode_reply(&wire, host_time()).map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
         let status = self
             .0
             .complete(id, reply)
@@ -159,7 +175,7 @@ impl BrowserClient {
             .0
             .receipt_state()
             .map_err(|_| JsValue::from(ffi::INVALID_STATE))?;
-        bytes(&state, MAX_BYTES)
+        bytes(&state, MAX_RECEIPT_STATE)
     }
 
     /// Decode one root cell from the Rust client's verified receipt snapshot.
@@ -227,5 +243,20 @@ impl BrowserClient {
             free: native_ffi::noctium_native_result_free,
         }
         .take(token)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_receipt_state_has_the_contract_state_limit() {
+        let mut state = vec![0; MAX_BYTES + 1];
+        assert_eq!(check_length(&state, MAX_RECEIPT_STATE), Ok(()));
+        state.resize(native_ffi::MAX_CONTRACT_STATE_BYTES, 0);
+        assert_eq!(check_length(&state, MAX_RECEIPT_STATE), Ok(()));
+        state.push(0);
+        assert_eq!(check_length(&state, MAX_RECEIPT_STATE), Err(ffi::LIMIT));
     }
 }

@@ -6,10 +6,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/lazy-conditional.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/lazy-conditional.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments');
@@ -18,20 +18,20 @@ const scratch = mkdtempSync(join(experiments, 'lazy-conditional-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(projectRoot, 'tests/compact/LazyConditional.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
   const incompatible = join(scratch, 'IncompatibleConditional.compact');
-  writeFileSync(incompatible, `pragma language_version 0.28;
+  writeFileSync(incompatible, `pragma language_version 0.30;
 export circuit mismatch(choice: Boolean, value: Uint<8>): Uint<8> {
   return choice ? value : true;
 }
 `);
-  const rejected = spawnSync(compactc, ['--skip-zk', incompatible, join(scratch, 'rejected')], {
+  const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', incompatible, join(scratch, 'rejected')], {
     encoding: 'utf8',
   });
   assert.ok(rejected.status !== null && rejected.status !== 0, rejected.stderr || rejected.stdout);
   assert.match(rejected.stderr || rejected.stdout, /mismatch between type/i);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

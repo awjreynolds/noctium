@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit derive(point: Secp256k1Point): Bytes<20> {

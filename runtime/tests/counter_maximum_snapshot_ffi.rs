@@ -1,12 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    artifacts, check, collection_ffi::noctium_ledger_counter_get, native_ffi, prepare,
-    zkir::IrSource, Db, Plan,
+    Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, native_ffi, prepare,
+    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value};
+use refusal::refused_in;
+use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, path::PathBuf};
 use storage::{arena::Sp, storage::HashMap};
@@ -136,7 +137,7 @@ fn assert_reads(snapshot: &Snapshot<'_>, expected: &Value) {
 }
 
 #[test]
-#[ignore = "requires fresh CounterAmounts Ledger 9.1.0.1 / ZKIR 3.2.1 outputs and Compact oracle"]
+#[ignore = "requires fresh CounterAmounts Ledger 10.1.0.0-rc.2 / ZKIR 4.0.0-rc.2 outputs and Compact oracle"]
 fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
     assert_eq!(native_ffi::INVALID_ARGUMENT, 1);
     let directory = PathBuf::from(
@@ -146,7 +147,7 @@ fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
         env::var_os("NOCTIUM_COUNTER_MAXIMUM_ORACLE_PATH").expect("set fresh Compact oracle path"),
     );
     let oracle: Value = serde_json::from_slice(&std::fs::read(oracle_path).unwrap()).unwrap();
-    assert_eq!(oracle["compiler"], "Compact 0.36.1");
+    assert_eq!(oracle["compiler"], "Compact 0.38.0");
     assert_eq!(
         oracle["nestedOverflow"]["accepted"],
         json!({
@@ -202,16 +203,16 @@ fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
 
     let overflow_state = two_parent_state(u64::MAX);
     let before = tagged(overflow_state.clone());
-    assert!(
+    refused_in(
+        "selected nested Counter overflow must reject",
         prepare(
             &plan,
             &inputs(&plan),
             &overflow_state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err(),
-        "selected nested Counter overflow must reject"
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(
         tagged(overflow_state.clone()),

@@ -4,11 +4,24 @@ This optional package drives Noctium's Rust C ABI from Node.js. The Rust compile
 runtime and browser SDK do not depend on Node. The package is private while
 host qualification is underway.
 
+**A Node host can today complete a client attempt only on the local development
+net, with a library built with the `localnet` feature.** The binding has no
+function that takes a host's own snapshot, funding, signature, submission,
+observation or journal reply, so a Node host cannot keep the private journal in
+its own store. Without the feature, the only reply is a service failure, so a new
+attempt and a recovery both end at their first request. Proofs and source
+witnesses work without it. The [browser adapter](../web/README.md#what-the-provider-is-trusted-for)
+takes its services from the application.
+
 Run bash sdk/node/build.sh with Node 24 and a C++17 compiler. The script writes
 the addon to build/node-sdk/noctium_node.node. Build the Rust cdylib separately
 with the intended ZKIR profile and localnet feature. Pass absolute addon and
 runtime library paths to openNoctium. No ambient library path or wallet is
 selected.
+
+Witness.begin needs the chain's current ledger parameters as a Buffer, before
+the SRS. Localnet.context() returns them as hex in `chainParameters`. Read them
+again for each attempt. Empty, malformed or oversized bytes give native status 8.
 
 The binding exposes Target, Witness, Client and Localnet. Inputs and outputs
 are Buffers so the host keeps the exact bytes and pins. Handles use BigInt
@@ -18,21 +31,59 @@ token. A successful client start consumes its witness token.
 The addon rejects SharedArrayBuffer-backed inputs because another thread could
 change their bytes during a Rust call.
 
+The [reply table](../typescript/README.md#who-checks-each-host-reply) lists what
+Rust checks in each host reply and what is taken on trust.
+
 Client.resolve(pending, localnet, options) rechecks the exact pending request,
 obtains a checked reply from the loopback development adapter, and frees request
 and reply tokens if a rejected resume leaves them live. A successful resume
 consumes both tokens in Rust. Signing needs approveSigning: true plus fresh
 32-byte host entropy. Funding also needs fresh 32-byte host entropy. The binding
 does not select entropy, sign silently, or create checked replies from arbitrary
-JavaScript objects. Use Client.recoveryContext() and Client.recover() for the
-existing Rust recovery protocol. Protect the returned private Buffer and clear
+JavaScript objects. Save Client.recoveryContext() and the transaction ID before
+submission. Client.recover(descriptor, recoveryContext, transactionId) reopens
+the attempt. If the journal record holds any other transaction, the first step
+returns noctium_client_Identity and Rust refuses to act on it. Protect the returned private Buffer and clear
 it when no longer needed.
 
-For local qualification, Client.resolveWithDroppedSubmitAcknowledgement(pending,
-localnet) sends the pending transaction through the development adapter, discards
-the real submission reply, and gives the client a host failure. The method rejects
-every operation except chain submission. Use it only to check recovery after a
-lost submission acknowledgement.
+Native status 5 from `command` or `advance` means that nothing changed. Repeat
+the call when another native call has ended. Status 5 from `resolve` leaves the
+request pending too. Retry with the same bytes and approval once a slot opens.
+The native client retains the completed reply and reuses the same token without
+repeating a broadcast, journal write or private state change.
+`nativeAttempt` does not call `resolve` again. It
+throws `uncertain` once submission has started, and `provider_failed` before
+that. After `uncertain`, recover the attempt and observe it.
+
+The [shared refusal table](../bridge/refusals.json) lists which owner decision
+each host request accepts, and which step errors need their own response. The
+Node, browser, Swift and Kotlin checks read the same rows. `nativeAttempt`
+throws those errors as the codes in the
+[SDK README](../typescript/README.md#respond-to-an-attempt-that-has-its-own-outcome).
+
+Rust refuses to detach a client while its journal record is unconfirmed. Close
+clients with `closeNativeClient(client, localnet)` from the
+[transaction adapter](transaction.mjs). It fails any pending request, reloads
+the record and detaches. It never funds, signs or broadcasts. If Rust still
+refuses, it throws and the client stays open. Keep that client and close it
+again later.
+
+One process can hold eight open handles at most. Targets, witnesses, clients
+and state tokens all count. It can hold two Localnet adapters. The next open
+fails with `Noctium native status 5`, which also reports size limits. Close
+every client, including one that you recovered only to read an outcome. A client
+that refuses to close keeps its place.
+
+`nativeAttempt` and `nativeMaintenanceAttempt` compare each funding or signing
+request with the options you pass. Supply `profile`, `attemptId`,
+`contractAddress`, `networkId` and `maxDust`. A call also needs `event: "Call"`
+and its `entrypoint`. Take `networkId` and `maxDust` from the policy in the
+client descriptor. `approve` receives a frozen copy of those fields with the
+request ID, operation and capability. `maxDust` is the policy's fee limit, not
+a quote.
+
+The approval request omits call arguments and the initial state of a deployment.
+Your application must show the user those values from a source it trusts.
 
 Every call is synchronous. Run proof and network calls on a Node worker thread.
 The caller supplies authenticated artifact and SRS pins, a development wallet,
@@ -46,13 +97,17 @@ not qualify a production Node host.
 giving the owner key to JavaScript. Call it from a Node worker with a restored
 target and the current state token.
 
+These functions are in `transaction.mjs`, which the package does not export yet.
+Import it by file path, for example
+`./node_modules/@noctium/sdk/node/transaction.mjs`.
+
 ```js
 const client = await authorizeNativeMaintenance({
   target, state, action: {kind: "lock"}, ttl, profile, contractAddress,
   authorize: proposal => askOwner(proposal), clientDescriptor, setup
 }, signal)
 const receipt = await nativeMaintenanceAttempt({
-  client, localnet, profile, attemptId, contractAddress, approve, checkpoint
+  client, localnet, profile, attemptId, contractAddress, networkId, maxDust, approve, checkpoint
 }).submit()
 ```
 
@@ -75,6 +130,17 @@ throws `invalid_reply` before the checkpoint.
 
 The [local ledger runs](../../docs/development/big-bang-13-handoff.md) cover
 both changes on macOS.
+
+## Check the keys before a deployment
+
+The ledger enforces a contract's verifier key and never sees its circuit. Call
+`target.checkKeys(descriptor, parameters)` once before you deploy a target or
+insert a verifier key. Rust makes both keys of every operation again from the
+bundle's circuit and compares them. The descriptor is a Buffer with
+`{"abiVersion":1,"k":K,"proofParametersSha256":"..."}`, where `K` fits the largest
+circuit. `parameters` is a Buffer with the public proof parameters. Without the
+check, deployment and verifier insertion throw status 3. A host that only calls an
+existing contract does not need it.
 
 ## Submit and recover a staged maintenance transaction
 
@@ -129,32 +195,36 @@ Only loopback development endpoints qualify. Recovery runs in a fresh process.
 
 Import `openProofHost` from `@noctium/node/proof`. Supply the generated binding,
 absolute paths to the addon, Rust library, bundle and SRS, independent manifest
-and SRS pins, the initial state and the authorized provider context. See
-[ProofOptions](proof.d.mts) and the [K7 replay](tests/proof-replay.mjs).
+and SRS pins, the initial state, the authorized provider context and a
+function that reads the chain's
+[current ledger parameters](../typescript/README.md#install-the-private-proof-sdk). See
+[ProofOptions](proof.d.mts) and the [proof replay](tests/proof-replay.mjs).
 Pass the returned host and transport to the
 [portable caller](../typescript/test/proof/app.ts). Always await `close()`
 in a finally block.
 
 The proof adapter supports typed witness calls without ledger returns. Each
-attempt runs on a dedicated worker. The worker authenticates the bundle before
-requesting witness values. Native handles, staged writes and proof material
-stay there. Only the requested arguments and correlation fields go to host
-callbacks. The result exposes the verified public intent. No signing, funding,
-submission or private state commit occurs.
+attempt runs on a dedicated worker. The worker checks the ledger parameters and
+authenticates the bundle before requesting witness values. Empty, malformed or
+oversized parameters give `invalid_value` before any witness callback runs.
+Native handles, staged writes and proof material stay there. Only the requested
+arguments and correlation fields go to host callbacks. The result exposes the
+verified public intent. No signing, funding, submission or private state commit
+occurs.
 
 The host admits two live workers. Abort rejects the caller and drops late
 replies. A synchronous Rust call already running finishes before cleanup.
 Closing the host waits for all workers to release their handles and exit.
 
 From the repository root, set NOCTIUM_REPLAY_FIXTURE to the absolute root of
-the K7 replay fixture used by localnet-replay.mjs. Set NOCTIUM_RUNTIME to the
+the proof replay fixture used by localnet-replay.mjs. Set NOCTIUM_RUNTIME to the
 absolute path of the library built below, using the platform library suffix.
 
 ```sh
 lake build noctium
-npm ci --prefix sdk/typescript
+npm ci --prefix sdk/typescript --ignore-scripts
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+  --features localnet --crate-type cdylib
 sdk/node/tests/proof-replay.sh
 ```
 

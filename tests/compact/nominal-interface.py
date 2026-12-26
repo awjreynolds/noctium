@@ -9,8 +9,8 @@ def main():
         raise SystemExit("usage: python3 nominal-interface.py [compactc]")
     compiler = sys.argv[1] if len(sys.argv) == 2 else "compactc"
     version = subprocess.check_output([compiler, "--version"], text=True).strip()
-    if not version.startswith("0.36.1 (7fa3a117c "):
-        raise SystemExit(f"expected pinned Compact 0.36.1, got {version}")
+    if not version.startswith("0.38.0 (d542da7d7 "):
+        raise SystemExit(f"expected pinned Compact 0.38.0, got {version}")
 
     fixture = Path(__file__).resolve().with_name("NominalInterface.compact")
     source = fixture.read_text()
@@ -42,7 +42,7 @@ def main():
     with TemporaryDirectory(prefix="nominal-interface-", dir=experiments) as scratch_name:
         scratch = Path(scratch_name)
         positive = scratch / "positive"
-        subprocess.run([compiler, "--skip-zk", fixture, positive], check=True)
+        subprocess.run([compiler, "--feature-ledger-10", "--skip-zk", fixture, positive], check=True)
         entries = {path.name for path in (positive / "zkir").glob("*.zkir")}
         if entries != {"update.zkir", "forward.zkir"}:
             raise SystemExit(f"expected update and forward entries, got {sorted(entries)}")
@@ -53,7 +53,7 @@ def main():
             candidate = scratch / f"negative-{index}.compact"
             candidate.write_text(source.replace(original, replacement))
             result = subprocess.run(
-                [compiler, "--skip-zk", candidate, scratch / f"negative-output-{index}"],
+                [compiler, "--feature-ledger-10", "--skip-zk", candidate, scratch / f"negative-output-{index}"],
                 capture_output=True,
                 text=True,
             )

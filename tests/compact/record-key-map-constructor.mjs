@@ -9,10 +9,10 @@ assert.ok(compactc && runtimeArgument,
   'usage: node record-key-map-constructor.mjs <compactc> <compact-runtime>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/, `unexpected Compact compiler: ${version}`);
+assert.match(version, /^0\.38\.0 \(d542da7d7/, `unexpected Compact compiler: ${version}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/RecordKeyMapConstructor.compact');
@@ -21,12 +21,12 @@ mkdirSync(experiments, {recursive: true});
 const scratch = mkdtempSync(join(experiments, 'record-key-map-constructor-'));
 try {
   const generated = join(scratch, 'compiled');
-  execFileSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const {Contract, ledger} = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);

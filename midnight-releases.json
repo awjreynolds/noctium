@@ -1,0 +1,197 @@
+{
+  "releases": [
+    {
+      "name": "ledger",
+      "version": "10.1.0.0-rc.2",
+      "repository": "https://github.com/midnightntwrk/midnight-ledger",
+      "tag": "ledger-10.1.0.0-rc.2",
+      "commit": "e95ea686c5c586be7607af360b24f8e296cf6114",
+      "crates": {
+        "midnight-base-crypto": "1.1.1",
+        "midnight-base-crypto-derive": "1.1.0",
+        "midnight-coin-structure": "4.0.0",
+        "midnight-ledger-static": "11.0.0",
+        "midnight-ledger-v10": "1.0.0",
+        "midnight-ledger-wasm-v10": "1.0.0-rc.2",
+        "midnight-onchain-runtime": "5.0.0",
+        "midnight-onchain-runtime-wasm": "5.0.0-rc.2",
+        "midnight-onchain-state": "5.0.0",
+        "midnight-onchain-vm": "5.0.0",
+        "midnight-serialize": "1.2.1",
+        "midnight-serialize-macros": "1.0.0",
+        "midnight-storage": "4.0.0",
+        "midnight-storage-core": "1.3.0",
+        "midnight-storage-macros": "1.0.1",
+        "midnight-transient-crypto": "4.0.0",
+        "midnight-zswap": "10.0.0"
+      },
+      "npm": {
+        "@midnightntwrk/ledger-v10": {"version": "1.0.0-rc.2", "integrity": "sha512-5Jc9lVObFG9sSlzdK+csNUULOjh7UJIzkt5GmEGn/DImKh7r3WXHuPgpHlSjetJy/0mM8RV0V91uRztN/dKwUw=="},
+        "@midnightntwrk/onchain-runtime-v5": {"version": "5.0.0-rc.2", "integrity": "sha512-c2NQLNUZvCVumRJc2j112HHkC8KBLR6/BiP4KjQpc/louxLBAKpnnNnaX5vRC8kr1Qg3vxtpGZTqd+mCfzDsLw=="}
+      }
+    },
+    {
+      "name": "zkir",
+      "version": "4.0.0-rc.2",
+      "repository": "https://github.com/midnightntwrk/midnight-zkir",
+      "tag": "zkir-4.0.0-rc.2",
+      "commit": "57039d9cb4648424f563197b07be89dd198df704",
+      "crates": {
+        "midnight-zkir": "4.0.0-rc.2",
+        "midnight-zkir-wasm": "4.0.0-rc.2"
+      },
+      "npm": {
+        "@midnightntwrk/zkir-v4": {"version": "4.0.0-rc.2", "integrity": "sha512-3KDPiJyxeF/Es/d2ObzTKAbFXOO4yGkB0xKwCLhob33LN168gU6kkyhxJFnez155mdhT2rlhYDU1UsdOPkjVVQ=="}
+      }
+    },
+    {
+      "name": "zk-stdlib",
+      "version": "3.0.0-rc.2",
+      "repository": "https://github.com/midnightntwrk/midnight-zk",
+      "tag": "midnight-zk-stdlib-v3.0.0-rc.2",
+      "commit": "4575056ad96a2e70321f0bd8577dea2cd8d8b2e3",
+      "crates": {
+        "midnight-aggregation": "0.1.0",
+        "midnight-circuits": "8.0.0-rc.2",
+        "midnight-curves": "0.4.0-rc.2",
+        "midnight-proofs": "0.9.0-rc.2",
+        "midnight-zk-stdlib": "3.0.0-rc.2"
+      }
+    },
+    {
+      "name": "node",
+      "version": "3.0.0-beta.1",
+      "repository": "https://github.com/midnightntwrk/midnight-node",
+      "tag": "node-3.0.0-beta.1",
+      "commit": "d77a935fbbaa1dd3a95ca961e61f7c001bee17e8",
+      "images": {
+        "midnightntwrk/midnight-node": "sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+        "midnightntwrk/midnight-node-toolkit": "sha256:dda61f30d1a596f658398a47fcf2746184acfc765befde1ddda7543c52a22cdc"
+      },
+      "developmentRuntime": {
+        "image": "linux/arm64",
+        "code": "d787f5676f2355d6ee7e22ff46e690fe0123f6b38b8e3879aaf0cc0181d0ecae",
+        "metadata": "7c2eff83af6f7042d31695cd5491bd55d1c72ae5b1a2d945256ed967e3f21fa4"
+      }
+    },
+    {
+      "name": "indexer",
+      "version": "4.5.0-rc.0",
+      "repository": "https://github.com/midnightntwrk/midnight-indexer",
+      "tag": "v4.5.0-rc.0",
+      "commit": "2eb24d3adc6b46f3f25b8039ba65c3624c73645b",
+      "images": {
+        "midnightntwrk/midnight-indexer": "sha256:8b41a233f35a8c25d63c61bae05537a904dc62b4988be6e5b616fdea945b0a24"
+      }
+    },
+    {
+      "name": "proof-server",
+      "version": "10.0.0-rc.2",
+      "repository": "https://github.com/midnightntwrk/midnight-ledger",
+      "tag": "proof-server-10.0.0-rc.2",
+      "commit": "18e611c43a1ab505dce968975b277e8cfc7c5819",
+      "crates": {
+        "midnight-proof-server": "10.0.0-rc.2"
+      },
+      "images": {
+        "midnightntwrk/proof-server": "sha256:3b460952b1faece4568719e28227c7a7f282a84d848b1997c3023973a7f98cd8"
+      }
+    },
+    {
+      "name": "wallet-sdk",
+      "version": "3.0.0-rc.0",
+      "repository": "https://github.com/midnightntwrk/midnight-wallet",
+      "tag": "@midnightntwrk/wallet-sdk@3.0.0-rc.0",
+      "commit": "fb8fbd5ff9401a5262bc9913f3059e7c264c58bd",
+      "npm": {
+        "@midnightntwrk/wallet-sdk": {"version": "3.0.0-rc.0", "integrity": "sha512-GFjMYeIwpydQh2lcLYPQqo0t51VNnT5UE67bkkVjgk+fQ9yO29i4wt0uDzzpgmjnSnU6eDNfStr5kcnXtNGyig=="},
+        "@midnightntwrk/wallet-sdk-abstractions": {"version": "4.0.0-rc.0", "integrity": "sha512-ANH2eviQGa07Wcw8hVWiOP6LN5n0g23gjw/oBMMdUS86hv85+M+Ebi02tVOviBN9gapN/vv1k60pKTR8/KsQmA=="},
+        "@midnightntwrk/wallet-sdk-address-format": {"version": "4.0.2-rc.0", "integrity": "sha512-YSl9R/j938XZwi7wZuILOwO1dU4mIG7hQTy4sspIng/sCp/yVYuYCG80qvo7QqmnOhyVkCuizREajE4wQ8o20Q=="},
+        "@midnightntwrk/wallet-sdk-capabilities": {"version": "5.0.0-rc.0", "integrity": "sha512-YJ18H4T0fM1jAYiFoqP7l37ZzuIE++SQG1kkgCtq/4gfKkJfEf6sEsclUITmJVA7cBFzbuxnIT+sCS+Rd5dhgw=="},
+        "@midnightntwrk/wallet-sdk-dust-wallet": {"version": "6.0.0-rc.0", "integrity": "sha512-NhQQwNLa0YbO9wYw+1PsOTTvTgMOuYynDHzchS21S9ofWwaNI5vsSGcChr8GWRAySKlVbP+eIRpunFd5YEubRg=="},
+        "@midnightntwrk/wallet-sdk-facade": {"version": "6.0.0-rc.0", "integrity": "sha512-tLu/6qrtV6ZgfKW8M+rR8gbbhHOcYhGGSDs6V7fuU5AD7b7Ugv2vrC8WoWaFKsp/paBk8386SavtRwPSnKi45Q=="},
+        "@midnightntwrk/wallet-sdk-indexer-client": {"version": "2.0.2-rc.0", "integrity": "sha512-ewENMzLGEaOGmcWGiIPKElRlVWBs2L9s9V2WVGCdr/a0Dr8sVEFZh0Zevds9fWUVOk2tH0SWyxVdWIz6oE+5RA=="},
+        "@midnightntwrk/wallet-sdk-node-client": {"version": "3.0.0-rc.0", "integrity": "sha512-OrVe2vvqFNDkMldGIg9PHiV5X86NNu0Rw4G8UzQVyd2l586HGWFoqriK0RBtMfabJuGVBolBloI9SVkJ71yfDQ=="},
+        "@midnightntwrk/wallet-sdk-prover-client": {"version": "3.0.0-rc.0", "integrity": "sha512-ee7dHnsT+C93fgXopvUIui8HqCGA05w2daP4VVIL9wZR/T6LuRRD5QDEk054bTbd4CLgsW02w29ANiCf8fmlsA=="},
+        "@midnightntwrk/wallet-sdk-runtime": {"version": "2.0.2-rc.0", "integrity": "sha512-sIzPKoJPlJGqhbQfMOgkZ+d9ZobI/7jEUjnpSY6z0WqdPuRY4AhV/kcj43Rn3w6VR/E0KFwgco72fKdXIU4Zbw=="},
+        "@midnightntwrk/wallet-sdk-shielded": {"version": "5.0.0-rc.0", "integrity": "sha512-dDYJG4fl9IDRU/Pzp2Vd4kBSAG7G1aM3Ay1hBcdqbyaaCXh47o9C13bOK/KbFM0SR/ToaRAlKsqTmoHVcSuOHQ=="},
+        "@midnightntwrk/wallet-sdk-unshielded-wallet": {"version": "5.0.0-rc.0", "integrity": "sha512-2b1xsz0vBmmLnrnKwixTKFPFBpfylMbYIK4IcLJ44Kx2APknCmEaxw8cVmrMI3RBrswuqPSnECx1iCG2Klg1Aw=="},
+        "@midnightntwrk/wallet-sdk-utilities": {"version": "1.3.2-rc.0", "integrity": "sha512-Q6paHM8J+lSvGF4XMeuX6sMesEqXhAwudsLq0iduSYcuMM+izcNjfNYQfsRmnI6GJ8ZluaH5V5KC63rT/pB4kA=="}
+      }
+    },
+    {
+      "name": "midnight-js",
+      "version": "7.0.0-rc.1",
+      "repository": "https://github.com/midnightntwrk/midnight-js",
+      "tag": "v7.0.0-rc.1",
+      "commit": "f6792db218c23206cf7b4620e85ab932f3ed191b",
+      "npm": {
+        "@midnightntwrk/midnight-js": {"version": "7.0.0-rc.1", "integrity": "sha512-mb6gSiXTgs4aMBdDg+5DSPVR3DCXlti1KQvP+BnHe3SvcwU8Z/3tfZ+vvId8h59AL1hXlpsDO8CgmzH1thewvw=="},
+        "@midnightntwrk/midnight-js-contracts": {"version": "7.0.0-rc.1", "integrity": "sha512-w5ef482yfQIA0BHM4TvE4ZsUM5c7hmxNEmXYUpYLKpbn5fnxrlAUlSqY3ykcnc9ZbhNd827XfwyDv/vPFynhPw=="},
+        "@midnightntwrk/midnight-js-protocol": {"version": "7.0.0-rc.1", "integrity": "sha512-k3/QTpzDDXXodXGWEezxFzpqSgE8JQSuft2L71A8oA7LNyplXEytKM6OtDBhPrxCgWGTTJJEb0WUY36vpLzImg=="},
+        "@midnightntwrk/midnight-js-types": {"version": "7.0.0-rc.1", "integrity": "sha512-1mPn2N9RmE49z8HUxycEcK8SjjBPRH1BNRrL5G9sw2wpW0kzme7MfFT8d7ohBXUrDj/+OpkgrjvNjw1wkeUnyA=="},
+        "@midnightntwrk/midnight-js-utils": {"version": "7.0.0-rc.1", "integrity": "sha512-SToqQrKoT91Cui1eQ8h+yiedAn1eMjTImOvaVgf2X3ZH+6wGON+BBdE+hhdnNt3/kBUKRSHaCjccnZIedNmFPg=="}
+      }
+    },
+    {
+      "name": "compactc",
+      "version": "0.38.0",
+      "repository": "https://github.com/LFDT-Minokawa/compact",
+      "tag": "compactc-v0.38.0",
+      "commit": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56",
+      "npm": {
+        "@midnightntwrk/compact-runtime-v2": {"version": "0.23.0", "integrity": "sha512-seXrmLJZ620cfyP2saU6+yTW0AftS5qjCsdTlfDLapAL8ckIFHlNe1Y1b4o1q7m3vDa90aMTXuo5uUrqzkBp8Q=="}
+      },
+      "assets": {
+        "compactc_v0.38.0_aarch64-darwin.zip": "sha256:9f282059d54dfc6db3df745835e23b6ba5acf12905b6af0b287ecc988401533d",
+        "compactc_v0.38.0_aarch64-unknown-linux-musl.zip": "sha256:b7cd3f42aca7a18df3d1ec4ffd2756dbd067e96e6b612fbf7b560d8c6371c4e0",
+        "compactc_v0.38.0_x86_64-darwin.zip": "sha256:7119e0fb95b2388d289594633129a1a739a885d07ecdb20316671274656f58fa",
+        "compactc_v0.38.0_x86_64-unknown-linux-musl.zip": "sha256:4da602658f6b3472db3ce7d44cc2ad6f05431e212692c4436244b6c09af96b27"
+      },
+      "programs": {
+        "aarch64-darwin": {"zkir-v4": "sha256:4daa51f4c1f83a50c4014fb25156a4c64fd37d968e8ecbbf46fa2fbf2f4b1bcc"},
+        "aarch64-unknown-linux-musl": {"zkir-v4": "sha256:56bf1c38300185c12c36d7c77bd9352c75dd9faa5c5b4de143a1ef7fac1a5a78"},
+        "x86_64-darwin": {"zkir-v4": "sha256:76889da4342985dd222200c2c5e63f8831d3b58db7bf9726eaebf0e5cfa91e75"},
+        "x86_64-unknown-linux-musl": {"zkir-v4": "sha256:9ab275f42cae80adc286a118b97dc7e3975e5797005fae643df3686d08d25f67"}
+      }
+    }
+  ],
+  "dependencies": {
+    "crates": [
+      {"name": "midnight-base-crypto-derive", "version": "1.1.0", "checksum": "30565daf666e3016d2bb72073e2c3ff61ac3ad123912eec764a72e20758082f2"},
+      {"name": "midnight-circuits", "version": "6.3.0", "checksum": "54a61b5ebf24a3a2184c7423f373c024b5b1ddb536e65ce90596603455284681"},
+      {"name": "midnight-circuits", "version": "7.3.0", "checksum": "79ba23314560e105bb1da33551199ae9abaa25188589d8308caddbcd8d1f3448"},
+      {"name": "midnight-circuits", "version": "7.3.1", "checksum": "96e3498734dc18451617b1d448842046b5559ae6e52a331764d857cfcf9930a6"},
+      {"name": "midnight-curves", "version": "0.2.1", "checksum": "71a947535f03578bdc6401354accbf515257dcbaca7fb6a73c48fb0c17281a6c"},
+      {"name": "midnight-curves", "version": "0.3.1", "checksum": "efaa236cfabccb367c0a89e58a6e8f0b4ba70fb81efd07acfe1d3a0ec3bed081"},
+      {"name": "midnight-proofs", "version": "0.7.3", "checksum": "86d40952370a114d52a1ca5a5730a1a96e07380bb1a632ef7f494bd38c7bd482"},
+      {"name": "midnight-proofs", "version": "0.8.2", "checksum": "22b1526bc7d9d1fad29505a15b81fe54aa7698a7dcd1948b447021bc8571f543"},
+      {"name": "midnight-proofs", "version": "0.8.3", "checksum": "19b2e4b1acb581ad741b0cb7c0e9dbdf51142f4e9518886f25fcff40a6702dcc"},
+      {"name": "midnight-serialize-macros", "version": "1.0.0", "checksum": "6d470675b20968294a11b14680c540c1ba9cccdbe89437ac939dfa688e91baf4"},
+      {"name": "midnight-storage-core", "version": "1.2.5", "checksum": "6a0214b47189e805ff32bcbaa4b1191eb776a5563fa22f60b3b2fa04d6d551ca"},
+      {"name": "midnight-storage-macros", "version": "1.0.1", "checksum": "4664170f07ad92866c071806ed13d23a4c1e3ea531342cc5bfdf6aac6c7ea896"},
+      {"name": "midnight-transient-crypto", "version": "2.2.1", "checksum": "9056afbe57a4ea21f34fbb7499032e7d3673cdc20bb643893b8f7ed309214896"},
+      {"name": "midnight-transient-crypto", "version": "3.1.1", "checksum": "2465f12d3f2524c720a3a5942faf1b8885ead1eed34f478c15c3790279c686f0"},
+      {"name": "midnight-zk-stdlib", "version": "1.3.0", "checksum": "627778ca64e3715b4f27cb63b9e93fd6cade0ace1e021ed8af520a88d60269ef"},
+      {"name": "midnight-zk-stdlib", "version": "2.4.0", "checksum": "73819f4cd779e365545109dbbd759fe0055df4ea73f6e0ddb873281c1c8014ec"},
+      {"name": "midnight-zk-stdlib", "version": "2.4.1", "checksum": "d62bc91a2a6dde0e4092da5bb554c5dff2e6fce44d47982cf0adc158e9325752"},
+      {"name": "midnight-zkir", "version": "2.2.0", "checksum": "d7eb6f6e32d75ebfe0f40ca5708cd7167ffad675cc770ad41673b137ef766497"},
+      {"name": "midnight-zkir", "version": "3.2.1", "checksum": "4aaeb48ea50efc4ee1dfdeed72ab6f38a64a6bb76b05d95851306a8f4cfd5202"}
+    ],
+    "npm": [
+      {"name": "@midnight-ntwrk/onchain-runtime-v3", "version": "3.1.2", "integrity": "sha512-BQjmK6yVbHnRt9/l013ek3doLbmjaP08fbwSsphhIbEKIhaUZ5eW7oj8mc7DFDU7qtK35oLNr9GaiujHMXKZvQ=="},
+      {"name": "@midnightntwrk/compact-js", "version": "6.2.0-rc.0", "integrity": "sha512-nydWHUbTix5UAUMzBYm34sk4+hNK8d7dYdBYsA8MT4Do2HwgAMWUW0AYgNwgOQ5y7CeB5dufNR1vtnnM3yaKJg=="},
+      {"name": "@midnightntwrk/compact-runtime-v1", "version": "0.23.0", "integrity": "sha512-5ocCofd0k3FJJsRnKZX2MDazZVf4njT6U67/w3F77/PI4Vzwt2fs04KRWvieWvT8ixjxC41TQR7Lurx9WTpYfQ=="},
+      {"name": "@midnightntwrk/ledger-v10", "version": "1.0.0-rc.0", "integrity": "sha512-xqJF+wsNj9ZdU070YHySwuBxksOoKpn7we2fUJfVIQaSg/RsX3WYwbowqDWIppzig1DjmanpB0/rcBt/8CI8hA=="},
+      {"name": "@midnightntwrk/ledger-v8", "version": "8.1.3", "integrity": "sha512-IJL8WtiXSe9484qTwsC46piTQxMOk7ybCQwYSeCfLKGujsXCJu3Xw/n8npglZN6Jt9NOVQbScn6V+xb4SvGNmQ=="},
+      {"name": "@midnightntwrk/ledger-v9", "version": "1.0.2", "integrity": "sha512-rj4SBGSwFtNbVTi9GG+V7XV4FB5rm0pFiSAmQFamcubNHRChfSNzhCNbrDlOyoa3XLCrwldtcA9kU0Wd7D8JCg=="},
+      {"name": "@midnightntwrk/onchain-runtime-v4", "version": "4.0.2", "integrity": "sha512-Y5IcEZjr3LvQbQSGaiZsaVjGtHSLWS5rF9HsYZnjKDmbPxmW3XzjvHrHOkKxVKLmNohb8NPUrFTx1USwsE7jWw=="},
+      {"name": "@midnightntwrk/onchain-runtime-v5", "version": "5.0.0-rc.0", "integrity": "sha512-Rzwle4kXzNhg5qj7mxUJDiS1bSM11U+XRv07nfOg8qyG39qdkktNYZUrK6M4PSHdWzeWdGqECVhvE6JmHpDajg=="},
+      {"name": "@midnightntwrk/platform-js", "version": "4.0.0", "integrity": "sha512-1J4E0yFD7elYSfjudMOYtgQILN/3d4B4QtluzJaAB2RaA5K/8mirgl4G7ApNAAEJodpFsDFheggJsWs1HM0M/w=="},
+      {"name": "@midnightntwrk/wallet-sdk-address-format", "version": "4.0.1", "integrity": "sha512-jhMkJwza18oHTJ/2/XjK7pctrTCLHyTT5th5OLgsUbNNidpfDZJbvw7IW+2q4xzaXy67iAZEwSYRnbSa47H2wQ=="},
+      {"name": "@midnightntwrk/wallet-sdk-hd", "version": "4.0.0", "integrity": "sha512-9Alf5oWM70AeGHHuq5sfjIZSZZrlZHxfBKP0K0F6wcdfrAzeXNuEZUc0Amw+TGEYmJnMUe+mDhCa1QBJ3eSnHQ=="},
+      {"name": "@midnightntwrk/zkir-v2", "version": "2.2.0", "integrity": "sha512-bF96JgzZtzf3HLLEeoHwuCjofNUZThAEnQTVZRLJKNHui9dyENwpjUup7/xryZCBR+z1EETYA4G/lSO6eFWEcg=="},
+      {"name": "@midnightntwrk/zkir-v3", "version": "3.2.1", "integrity": "sha512-/u2xxjMG2Fs/j9E8lAPS2YLpDEguQuCmAdB5G/luX6oa9fHeIJjcOUteVRZ8s5sxY3TOHQUTxnVHv54NyiAwWg=="}
+    ]
+  }
+}

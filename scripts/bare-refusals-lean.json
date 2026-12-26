@@ -1,0 +1,710 @@
+{
+ "examples/openzeppelin/PublicSupply.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "proofs/BoundedScalarsElaboration.lean": {
+  "count": 1,
+  "reason": "a step of a proof: the statement names both values"
+ },
+ "proofs/ConfidentialTokenBurnFromArguments.lean": {
+  "count": 6,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromEpochGroups.lean": {
+  "count": 4,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromEpochInit.lean": {
+  "count": 4,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromEpochOwner.lean": {
+  "count": 5,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromEscrowRead.lean": {
+  "count": 7,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromEscrowResults.lean": {
+  "count": 4,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromImpactBytes.lean": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "proofs/ConfidentialTokenBurnFromNativeEscrow.lean": {
+  "count": 5,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromNativeSupply.lean": {
+  "count": 3,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromOwnerGroups.lean": {
+  "count": 4,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromRegistration.lean": {
+  "count": 8,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromRelation.lean": {
+  "count": 7,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromSpendEpoch.lean": {
+  "count": 8,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnFromStreams.lean": {
+  "count": 5,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnImpactBytes.lean": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "proofs/ConfidentialTokenBurnProgram.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnReadCircuit.lean": {
+  "count": 6,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnReads.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnSettlement.lean": {
+  "count": 6,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenBurnSourceComplete.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenMintFailureRelease.lean": {
+  "count": 4,
+  "reason": "docs/development/confidential-token-mint-policy-candidate.json pins this file; name the texts when that record is made again"
+ },
+ "proofs/ConfidentialTokenMintImpactPlan.lean": {
+  "count": 12,
+  "reason": "the refused texts are not named yet"
+ },
+ "proofs/ConfidentialTokenMintInputCompleteness.lean": {
+  "count": 1,
+  "reason": "docs/development/confidential-token-mint-policy-candidate.json pins this file; name the texts when that record is made again"
+ },
+ "proofs/ConfidentialTokenMintNativeCredit.lean": {
+  "count": 2,
+  "reason": "docs/development/confidential-token-mint-policy-candidate.json pins this file; name the texts when that record is made again"
+ },
+ "proofs/ConfidentialTokenMintNativeGuards.lean": {
+  "count": 6,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenMintNativeImpact.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenMintNativeMeaning.lean": {
+  "count": 2,
+  "reason": "docs/development/confidential-token-mint-policy-candidate.json pins this file; name the texts when that record is made again"
+ },
+ "proofs/ConfidentialTokenMintNativeReads.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenMintNativeSeed.lean": {
+  "count": 2,
+  "reason": "docs/development/confidential-token-mint-policy-candidate.json pins this file; name the texts when that record is made again"
+ },
+ "proofs/ConfidentialTokenMintNativeSupply.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ConfidentialTokenMintProcessorTyped.lean": {
+  "count": 1,
+  "reason": "a step of a proof, not a test"
+ },
+ "proofs/ConfidentialTokenMintProcessorWhole.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/ObserverPolicy.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/OpaqueByteWitnessNative.lean": {
+  "count": 3,
+  "reason": "the refused texts are not named yet"
+ },
+ "proofs/PrivateClaimPrivacyFixtures.lean": {
+  "count": 4,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "proofs/SDKScalarSource.lean": {
+  "count": 1,
+  "reason": "docs/development/sdk-scalar-edition-bigbang-17.json pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/BoundedScalarsCost.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean": {
+  "count": 2,
+  "reason": "docs/development/mint-replays-2026-12-18.json pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/DirectBurnNative.lean": {
+  "count": 8,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/GuardedWitnessComparison.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/GuardedWitnessRecorder.lean": {
+  "count": 6,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/MintReviewBytes.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/PrivateClaimImpactLowering.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKConstructorInspectVerification.lean": {
+  "count": 3,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKInitializerVerification.lean": {
+  "count": 3,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKPairArgumentsVerification.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKPairCallerVerification.lean": {
+  "count": 3,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKPairComposition.lean": {
+  "count": 5,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKPairRegistration.lean": {
+  "count": 2,
+  "reason": "scripts/proofs/check-sdk-pair-registration.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKPairSource.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-source-agreement.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKPairWitnessElaboration.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKPairWitnessVerification.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKScalarBody.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-body.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKScalarCompilerAgreement.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-compiler-agreement.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKScalarControlElaboration.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKScalarElaboration.lean": {
+  "count": 2,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKScalarElaborationJoin.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-compiler-agreement.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKScalarGeneral.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-general.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKScalarRecording.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "scripts/proofs/SDKScalarRegistration.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-registration.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/SDKScalarSourceReconstruction.lean": {
+  "count": 1,
+  "reason": "scripts/proofs/check-sdk-scalar-source-reconstruction.py pins this file; name the texts when that record is made again"
+ },
+ "scripts/proofs/ShippedOperations.lean": {
+  "count": 1,
+  "reason": "read, not traced: name the texts when the program that prepares its input runs"
+ },
+ "tests/AsymmetricUintSubtraction.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/BalanceReceiveSameCall.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/BooleanGates.lean": {
+  "count": 8,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/BoundedFabHashCommit.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/BoundedScalars.lean": {
+  "count": 13,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/ByteHashes.lean": {
+  "count": 6,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/CheckedEnumCasts.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/CheckedFixedBytesDecode.lean": {
+  "count": 7,
+  "reason": "the facts change also edits this file; name the texts after it is merged"
+ },
+ "tests/Claim.lean": {
+  "count": 8,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ComponentDisclosure.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/CompositeTypes.lean": {
+  "count": 14,
+  "reason": "the facts change also edits this file; name the texts after it is merged"
+ },
+ "tests/ContractCaller.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/CounterAmounts.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/CounterResetIncrement.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/CurveFabHashes.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/Disclosure.lean": {
+  "count": 31,
+  "reason": "the facts change also edits this file; name the texts after it is merged"
+ },
+ "tests/FieldUInt128Narrow.lean": {
+  "count": 1,
+  "reason": "tests/field-uint128-narrow-evidence.json pins this file; name the texts when that record is made again"
+ },
+ "tests/FieldWrappedNarrow.lean": {
+  "count": 2,
+  "reason": "docs/development/field-wrapped-narrow.md pins this file; name the texts when that record is made again"
+ },
+ "tests/FiniteRangeWitness.lean": {
+  "count": 5,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/FixedByteSlice.lean": {
+  "count": 1,
+  "reason": "tests/fixed-byte-slice-evidence.json pins this file; name the texts when that record is made again"
+ },
+ "tests/FixedBytesRecordCell.lean": {
+  "count": 4,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/FixedNumericBytes.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ForeignOperations.lean": {
+  "count": 9,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ForeignStorage.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ForeignTransport.lean": {
+  "count": 3,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/ForeignTree.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/GenericSpecialization.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/GenericStateEncoding.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/GuardedNestedRecordSetMember.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/GuardedWitness.lean": {
+  "count": 2,
+  "reason": "docs/development/guarded-witnesses.md pins this file; name the texts when that record is made again"
+ },
+ "tests/HashToCurve.lean": {
+  "count": 8,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Helpers.lean": {
+  "count": 3,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/HostedLedgerWitness.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/IR.lean": {
+  "count": 12,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Issue43ConditionalWrites.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Issue43GuardedPartialWrites.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Issue65StateOrdering.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Issue66GenericState.lean": {
+  "count": 1,
+  "reason": "the tested function answers false and gives no text"
+ },
+ "tests/Issue69CompositeMap.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Issue70DerivedCrypto.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/Iteration.lean": {
+  "count": 4,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/JubjubStorage.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/LanguageOutcomes.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/LazyBoolean.lean": {
+  "count": 3,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/LazyConditional.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/ListIsEmptyParity.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/MerklePathRootNoLeafHash.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeByteIndexing.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/NativeBytePacking.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeByteReverse.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeBytes.lean": {
+  "count": 11,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/NativeBytes32WitnessOutput.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeCallClaims.lean": {
+  "count": 4,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/NativeCopy.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeHelperBranches.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeReturns.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NativeScalarList.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NestedFixedByteMapRecordValues.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NestedFixedByteRecordMap.lean": {
+  "count": 2,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/NestedMapConstructor.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NestedNominalFieldRecordSet.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NestedOpaqueLists.lean": {
+  "count": 1,
+  "reason": "docs/development/deep-opaque-list-head-c-receipt.json pins this file; name the texts when that record is made again"
+ },
+ "tests/NestedRecordMap.lean": {
+  "count": 1,
+  "reason": "docs/development/nested-record-map-localnet-receipt.json pins this file; name the texts when that record is made again"
+ },
+ "tests/NestedRecordMapRecords.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/NominalUInt.lean": {
+  "count": 5,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/OrdinaryTupleInputs.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/PublicAddressValue.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/RangeDedupKernelArtifacts.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/RawShieldedClaims.lean": {
+  "count": 2,
+  "reason": "the facts change also edits this file; name the texts after it is merged"
+ },
+ "tests/ReadableDefaults.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/RecordKeyMapConstructor.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ReuseFree.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ReuseShipped.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/RootFabVector.lean": {
+  "count": 2,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/RootFixedByteRecordMap.lean": {
+  "count": 2,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/RootFixedByteRecordValuedMap.lean": {
+  "count": 5,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/ScalarCircuitWitness.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ScalarCseParity.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ScalarLedgerWitness.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ScalarNormalization.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ScalarRangeRelation.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ScalarValidation.lean": {
+  "count": 4,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/SelectedListRecovery.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/ShieldedBurnAddress.lean": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/ShieldedCoinInfo.lean": {
+  "count": 3,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/ShieldedSendResult.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/SignatureBounds.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/SignatureChecks.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/StructuredCells.lean": {
+  "count": 6,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/StructuredLedgerWitness.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/StructuredMaps.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/StructuredTypedCells.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TaggedRecipientCollision.lean": {
+  "count": 1,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/TargetProfiles.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TransientHash.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TypeScriptProviderNames.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TypedCallArguments.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TypedRecordListHeadMaybe.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TypedRecordMapComposition.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/TypedRecordMapKey.lean": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/UInt128LedgerReadBound.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/WidePublicBytes.lean": {
+  "count": 5,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/WitnessDisclosure.lean": {
+  "count": 3,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/WitnessSemantics.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/WitnessSource.lean": {
+  "count": 6,
+  "reason": "docs/compatibility/native-220.json pins this file; name the texts when that record is made again"
+ },
+ "tests/Zkir.lean": {
+  "count": 2,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/exercises/reference/VoucherProof.lean": {
+  "count": 3,
+  "reason": "the exercise text shows this form; name the texts in both copies and in the guide"
+ },
+ "tests/exercises/start/VoucherProof.lean": {
+  "count": 3,
+  "reason": "the exercise text shows this form; name the texts in both copies and in the guide"
+ },
+ "tests/modules/ImportedModuleTypes.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/operation-sequences/Sequences.lean": {
+  "count": 1,
+  "reason": "the tested function gives no verdict and no text"
+ },
+ "tests/scalars/BoundedScalarsReplay.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/scalars/GuardedScalarCandidateFrame.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ },
+ "tests/scalars/ScalarSourceReadWitness.lean": {
+  "count": 1,
+  "reason": "read in a traced run: each refusal is the expected one; the texts are not named yet"
+ }
+}

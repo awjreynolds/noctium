@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-pair-witness-call.py"))
 RUN = DRIVER["run"]
 AUDIT = DRIVER["AUDIT"]
-INPUTS = {key: "a" * 64 for key in ("compilerRevision", "metadata", "source", "circuit", "plan",
+INPUTS = {key: "a" * 64 for key in ("compilerDigest", "metadata", "source", "circuit", "plan",
                                    "witnessBinding", "witnessControl", "profile", "verifierKey")}
 START = {"height": "1", "blockHash": "1" * 64}
 
@@ -47,7 +47,9 @@ class PairWitnessCallTest(unittest.TestCase):
         for field in ("privateValue", "privateRevision"):
             self.assertNotIn(field, checked)
         for key in source["files"]:
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaisesRegex(
+                ValueError, "unexpected PairWitness identity, provider or private commit evidence"
+            ):
                 DRIVER["check_retained"]({**source, "files": {**source["files"], key: "0" * 64}})
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -67,30 +69,34 @@ class PairWitnessCallTest(unittest.TestCase):
     def test_rejects_crossed_finality_links_and_unchanged_state(self):
         self.assertEqual(DRIVER["validate_receipts"](sample_report(), START),
                          [sample_report()["deployment"], sample_report()["receipt"]])
-        for changes in ({"contractAddress": "e" * 64}, {"height": "2"}, {"contractStateSha256": "6" * 64},
-                        {"intentId": "7" * 64}, {"event": "Deploy"}, {"contractStateBytes": True}):
-            with self.subTest(changes=changes), self.assertRaises(ValueError):
+        crossed = "crossed PairWitness deployment and call"
+        shared = "invalid ScalarWitness finality evidence"
+        for changes, text in (({"contractAddress": "e" * 64}, crossed), ({"height": "2"}, shared),
+                              ({"contractStateSha256": "6" * 64}, "unchanged PairWitness state"),
+                              ({"intentId": "7" * 64}, crossed), ({"event": "Deploy"}, shared),
+                              ({"contractStateBytes": True}, "unexpected PairWitness receipt")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, text):
                 report = sample_report()
                 report["receipt"].update(changes)
                 report["exactState"] = {"bytes": report["receipt"]["contractStateBytes"],
                                         "sha256": report["receipt"]["contractStateSha256"]}
                 DRIVER["validate_receipts"](report, START)
-        for field, value in (("recovery", {}), ("exactState", {"bytes": 1500, "sha256": "6" * 64})):
-            with self.subTest(field=field), self.assertRaises(ValueError):
+        for field, value, text in (
+            ("recovery", {}, "wrong PairWitness recovery"),
+            ("exactState", {"bytes": 1500, "sha256": "6" * 64}, "wrong PairWitness exact state"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, text):
                 DRIVER["validate_receipts"]({**sample_report(), field: value}, START)
 
     def test_stage_parameters_and_owner_only_journal(self):
         with TemporaryDirectory() as temporary:
             work = Path(temporary)
             cache = work / "cache"
-            srs = cache / "build/verified-params/ledger-9-zkir-321" / DRIVER["SRS_NAME"]
-            srs.parent.mkdir(parents=True)
-            srs.touch()
             env = {"NOCTIUM_CHECKOUT": str(cache), "NOCTIUM_TYPED_WITNESS_NODE": "stale endpoint"}
-            with patch.dict(DRIVER["FUNDS"], {"prepare_parameters": Mock(side_effect=lambda work, **_: (
-                    work / "params").mkdir()), "digest": lambda _: AUDIT["SRS"]}):
+            stage = Mock()
+            with patch.dict(DRIVER["FUNDS"], prepare_parameters=stage):
                 DRIVER["prepare"](work, work / "bundle", env)
-            self.assertEqual((work / "params" / DRIVER["SRS_NAME"]).resolve(), srs.resolve())
+            stage.assert_called_once_with(work, cache=cache)
             self.assertEqual(stat.S_IMODE((work / "journal").stat().st_mode), 0o700)
             self.assertNotIn("NOCTIUM_TYPED_WITNESS_NODE", env)
             self.assertEqual(env["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"], DRIVER["MANIFEST"])
@@ -99,10 +105,12 @@ class PairWitnessCallTest(unittest.TestCase):
         case, marker = DRIVER["CASE"], DRIVER["MARKER"]
         payload = marker + json.dumps(sample_report())
         ok = f"test {case} ... ok"
-        for lines in ((ok,), (ok, payload, payload), ("wrong selector", payload)):
+        for lines, text in (((ok,), "unexpected PairWitness report production"),
+                            ((ok, payload, payload), "unexpected PairWitness report production"),
+                            (("wrong selector", payload), "wrong PairWitness Rust test selection")):
             mocked = subprocess.CompletedProcess([], 0, stdout="\n".join(lines).encode())
             with self.subTest(case=lines[0]), patch.object(subprocess, "run", return_value=mocked), \
-                    self.assertRaises(ValueError):
+                    self.assertRaisesRegex(ValueError, text):
                 DRIVER["run_case"](case, {})
         mocked = subprocess.CompletedProcess([], 0, stdout=f"{payload}\n{ok}".encode())
         with patch.object(subprocess, "run", return_value=mocked):

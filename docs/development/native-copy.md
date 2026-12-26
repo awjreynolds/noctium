@@ -22,7 +22,8 @@ branches, preserves the copied results and rejects an altered equality
 operand. The producer tests reject use before definition, redefinition and
 an attempt to treat a copy of an unconstrained input as range checked.
 
-This completes scoped registration of all 40 non-deprecated instruction names
-on the pinned profile. The inventory also lists seven deprecated upstream names. The result covers direct source authoring and native
-checking. Readable helper authoring, exhaustive type qualification and fresh
+With `copy`, the compiler registers 40 of the 44 non-deprecated instruction names
+of the pinned profile. The other four check other proofs, and Noctium does not offer
+them yet. The inventory also lists seven deprecated upstream names. The result covers
+direct source authoring and native checking. Readable helper authoring, exhaustive type qualification and fresh
 proof generation for this fixture remain open.

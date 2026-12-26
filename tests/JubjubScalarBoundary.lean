@@ -4,7 +4,7 @@ open scoped Noctium
 
 noctium_circuit scalarBoundary where
   private raw : Native
-  let scalar : JubjubScalar := jubjubScalarFromNative(raw)
+  let scalar : JubjubScalar := reduceToJubjubScalar(raw)
   let point : JubjubPoint := jubjubMulGenerator(scalar)
   output reduced : Native := disclose(jubjubScalarToNative(scalar))
   output pointX : Native := disclose(jubjubX(point))

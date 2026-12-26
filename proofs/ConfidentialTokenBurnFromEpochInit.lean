@@ -26,8 +26,8 @@ theorem probe_run (root : xs[8]? = some (.map owners))
     (probe owner spender present).foldlM applyOp (start xs reads) =
       if (spenders.lookup spender).isSome = present then
         some (start xs (reads ++ [bitCell present])) else none := by
-  have key : arrayKey (fieldCell 8) = some 8 := by decide
-  have get : getChild (.array xs) (fieldCell 8) = some (.map owners) := by
+  have key : arrayKey (slotCell 8) = some 8 := by decide
+  have get : getChild (.array xs) (slotCell 8) = some (.map owners) := by
     simp [getChild, key, root]
   have first : getChild (.map owners) (.bytes32 owner) = some (.map spenders) := outer
   cases present <;> cases presentAt : (spenders.lookup spender).isSome <;>
@@ -39,8 +39,8 @@ private theorem create_run (root : xs[8]? = some (.map owners))
     (spender : List Nat) (reads : List Cell) :
     (create owner spender).foldlM applyOp (start xs reads) =
       some (start (SpendEpoch.advance xs owners spenders owner spender 0) reads) := by
-  have key : arrayKey (fieldCell 8) = some 8 := by decide
-  have get : getChild (.array xs) (fieldCell 8) = some (.map owners) := by
+  have key : arrayKey (slotCell 8) = some 8 := by decide
+  have get : getChild (.array xs) (slotCell 8) = some (.map owners) := by
     simp [getChild, key, root]
   have first : getChild (.map owners) (.bytes32 owner) = some (.map spenders) := outer
   have bound := (List.getElem?_eq_some_iff.mp root).choose

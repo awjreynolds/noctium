@@ -3,7 +3,9 @@ use crate::{
     artifacts::{self, ContractBundleSet, Role, VerifiedBundle},
     client::ContractEvent,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction, one_intent},
-    proof::{LocalProver, WitnessContractTarget},
+    proof::{self, LocalProver, WitnessContractTarget},
+    recorded_receipt::recorded,
+    witness_execution,
     zkir::IrSource,
 };
 use anyhow::{Context, ensure};
@@ -25,11 +27,7 @@ const SIBLING: &str = "readValue";
 #[ignore = "deploys a fresh synthetic verifier-maintenance contract on the funded loopback node"]
 fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> {
     block_on(async {
-        let endpoint = env::var("NOCTIUM_VERIFIER_MAINTENANCE_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected the funded loopback node"
-        );
+        let endpoint = live_endpoint()?;
         let bundle_root = env::var("NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES")?;
         let root = Path::new(&bundle_root);
         let pins: BTreeMap<String, String> =
@@ -63,6 +61,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
         };
         let new_bundles = load_target(load("replacement")?)?;
         let state_config = br#"{"state":{"saved":"0"}}"#;
+        prior.check_keys(&crate::circuit_keys::local_parameters()?)?;
         let target = WitnessContractTarget::from_staged_verifier_replacement_config(
             new_bundles,
             &prior,
@@ -83,7 +82,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
                     .operations
                     .get(name)
                     .context("entrypoint is missing")?;
-                let key = operation.v3.as_ref().context("V4 verifier is missing")?;
+                let key = operation.v4.as_ref().context("V4 verifier is missing")?;
                 let mut bytes = Vec::new();
                 serialize::tagged_serialize(key, &mut bytes)?;
                 ensure!(
@@ -102,6 +101,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
                 current.as_ref().unwrap(),
                 &prior,
                 BTreeMap::from([("value".into(), json!("14"))]),
+                &before_snapshot.state.parameters,
                 ttl,
                 &mut rng,
             )?
@@ -149,36 +149,29 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
                 "operations":[], "providers":[], "commitCapability":"store"
             }, "stages":[]
         }))?;
-        ensure!(
-            target
-                .start_verifier_key_replacement_client(
-                    &mut current,
-                    UPDATE,
-                    &other,
-                    ttl,
-                    &descriptor,
-                    &setup,
-                    &mut rng,
-                )
-                .is_err()
-                && current.is_some(),
-            "foreign signer consumed the state token"
-        );
-        ensure!(
-            target
-                .start_verifier_key_replacement_client(
-                    &mut current,
-                    SIBLING,
-                    &owner,
-                    ttl,
-                    &descriptor,
-                    &setup,
-                    &mut rng,
-                )
-                .is_err()
-                && current.is_some(),
-            "unchanged sibling produced an update"
-        );
+        for (operation, signer, case) in [
+            (UPDATE, &other, "a signer outside the authority"),
+            (SIBLING, &owner, "a replacement by the same key"),
+        ] {
+            let refusal = target.start_verifier_key_replacement_client(
+                &mut current,
+                operation,
+                signer,
+                ttl,
+                &descriptor,
+                &setup,
+                &mut rng,
+            );
+            ensure!(
+                matches!(
+                    refusal,
+                    Err(witness_execution::Error::Proof(
+                        proof::Error::BindingMismatch
+                    ))
+                ) && current.is_some(),
+                "{case} was not refused with the state token kept"
+            );
+        }
         let (draft, binding) = target.prepare_verifier_key_replacement(
             current.as_ref().unwrap(),
             UPDATE,
@@ -218,8 +211,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
                 .verify(&update.data_to_sign(), signature),
             "signature failed"
         );
-        let proved =
-            crate::native_client::prove_maintenance(&draft, &before_snapshot.state.parameters)?;
+        let proved = crate::native_client::proofless_maintenance(&draft)?;
         let (bound, replacement) = funded.finalize(&proved).await?;
         ensure!(
             replacement.event == ContractEvent::Maintain,
@@ -273,10 +265,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
             base_crypto::time::Timestamp::from_secs(ttl - 1),
         )
         .add_maintenance_update(update.clone());
-        let stale = crate::native_client::prove_maintenance(
-            &stale_draft,
-            &after_snapshot.state.parameters,
-        )?;
+        let stale = crate::native_client::proofless_maintenance(&stale_draft)?;
         let stale_transaction = one_intent(&chain.network_id, CONTRACT_SEGMENT, stale.clone());
         let stale_verified = stale_transaction
             .well_formed(
@@ -337,23 +326,23 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
         let next_k = IrSource::load(next.file(Role::Circuit)?)?.k();
         let next_parameters = cache.parameters(next_k).await?;
         let ordinary = target.operation(UPDATE, &next_parameters, ttl)?;
+        let refusal = ordinary.prepare_call(
+            &mut current,
+            &next_parameters,
+            BTreeMap::from([("value".into(), json!("15"))]),
+            &funded.node.sync()?.state.parameters,
+            &mut rng,
+        );
         ensure!(
-            ordinary
-                .prepare_call(
-                    &mut current,
-                    &next_parameters,
-                    BTreeMap::from([("value".into(), json!("15"))]),
-                    &mut rng,
-                )
-                .is_err()
-                && current.is_some(),
-            "the ordinary route accepted an unlocked state"
+            matches!(refusal, Err(proof::Error::BindingMismatch)) && current.is_some(),
+            "the ordinary route did not refuse the unlocked state as another binding"
         );
         let call = target
             .prepare_unlocked_verifier_fixture_call(
                 current.as_ref().unwrap(),
                 &next,
                 BTreeMap::from([("value".into(), json!("15"))]),
+                &after_snapshot.state.parameters,
                 ttl,
                 &mut rng,
             )?
@@ -374,10 +363,9 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
             called_state.maintenance_authority == after.maintenance_authority,
             "CALL changed authority"
         );
-        ensure!(
-            called_state.data != after.data,
-            "replacement CALL did not write state"
-        );
+        let plan: crate::Plan = serde_json::from_slice(next.file(Role::Plan)?)?;
+        let saved = stored_cell(&plan, &called_state.data, "saved")?;
+        ensure!(saved == json!("15"), "replacement CALL saved {saved}");
         verify_key(&called_state, &entry, &next)?;
         verify_key(&called_state, &neighbor, &sibling)?;
 
@@ -402,351 +390,314 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
     })
 }
 
+fn signed_update(
+    draft: &crate::assembly::NativeIntent,
+    signer: &base_crypto::schnorr::SigningKey,
+) -> anyhow::Result<(ledger::structure::MaintenanceUpdate<Db>, String, String)> {
+    let Some(ContractAction::Maintain(update)) = draft.actions.iter_deref().next() else {
+        anyhow::bail!("missing maintenance update")
+    };
+    let signed_by = update
+        .signatures
+        .iter_deref()
+        .next()
+        .context("missing authority signature")?;
+    ensure!(signed_by.0 == 0, "wrong signing key index");
+    let Signature::Schnorr(signature) = &signed_by.1 else {
+        anyhow::bail!("expected a Schnorr signature");
+    };
+    let message = update.data_to_sign();
+    ensure!(
+        signer.verifying_key().verify(&message, signature),
+        "bad authority signature"
+    );
+    let mut bytes = Vec::new();
+    signature.serialize(&mut bytes)?;
+    Ok((update.clone(), hex::encode(message), hex::encode(bytes)))
+}
+
+async fn maintain(
+    funded: &FundedLedgerTest,
+    draft: &crate::assembly::NativeIntent,
+    binding: crate::proof::ContractStateBinding,
+) -> anyhow::Result<(
+    crate::proof::ProvedNativeIntent,
+    FinalizedReceipt,
+    crate::proof::CurrentStateContext,
+)> {
+    let proved = crate::native_client::proofless_maintenance(draft)?;
+    let (bound, receipt) = funded.finalize(&proved).await?;
+    ensure!(
+        receipt.event == ContractEvent::Maintain,
+        "the update did not finalize"
+    );
+    let current = binding.admit_committed_state(
+        &receipt.contract_state,
+        bound.expected_state(),
+        &receipt.finalized_hash,
+        false,
+    )?;
+    Ok((proved, receipt, current))
+}
+
+fn assert_only_authority_changed(
+    before: &ContractState<Db>,
+    after: &ContractState<Db>,
+    owner: &base_crypto::schnorr::SigningKey,
+) -> anyhow::Result<()> {
+    ensure!(
+        after.operations == before.operations,
+        "the rotation changed the verifier map"
+    );
+    ensure!(
+        after.data == before.data && after.balance == before.balance,
+        "the rotation changed contract data or balance"
+    );
+    ensure!(
+        after.maintenance_authority.counter == before.maintenance_authority.counter + 1,
+        "wrong authority counter"
+    );
+    ensure!(
+        after.maintenance_authority.committee
+            == vec![
+                onchain_runtime::state::ContractMaintenanceVerifyingKey::Schnorr(
+                    owner.verifying_key()
+                )
+            ],
+        "wrong authority"
+    );
+    Ok(())
+}
+
+fn without_prover_key(
+    root: &Path,
+    name: &str,
+    bundle: &VerifiedBundle,
+    parameters: &crate::proof::TrustedParameters,
+) -> anyhow::Result<std::path::PathBuf> {
+    let manifest = bundle.manifest();
+    let files = manifest
+        .entries
+        .iter()
+        .filter(|entry| entry.role != Role::ProverKey && entry.role != Role::VerifierKey)
+        .map(|entry| artifacts::Selection {
+            role: entry.role,
+            name: entry.name.clone(),
+            input: root.join(name).join(&entry.path),
+        })
+        .collect();
+    let recipe = artifacts::Recipe {
+        schema_version: manifest.schema_version,
+        compiler_digest: manifest.compiler.source_digest.clone(),
+        files,
+    };
+    let copy = root.join(format!("{name}-without-prover-key"));
+    let assembled = artifacts::assemble_without_prover_key(recipe, parameters, &copy)?;
+    ensure!(assembled.manifest == *manifest, "{name}: another manifest");
+    Ok(copy)
+}
+
 #[test]
-#[ignore = "finalizes two signed authority rotations on the funded loopback node"]
-fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
+#[ignore = "finalizes a key replacement and two authority rotations on the funded loopback node"]
+fn finalizes_two_authority_rotations_after_a_key_replacement() -> anyhow::Result<()> {
     block_on(async {
-        let endpoint = env::var("NOCTIUM_AUTHORITY_STATE_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected the funded loopback node"
-        );
         let root = env::var("NOCTIUM_AUTHORITY_STATE_BUNDLES")?;
         let pins: BTreeMap<String, String> =
             serde_json::from_str(&env::var("NOCTIUM_AUTHORITY_STATE_PINS")?)?;
         let load = |name: &str| {
-            artifacts::verify(
-                &Path::new(&root).join(name),
-                Some(
-                    pins.get(name)
-                        .with_context(|| format!("missing {name} pin"))?,
-                ),
-            )
-            .map_err(anyhow::Error::from)
+            let pin = pins
+                .get(name)
+                .with_context(|| format!("missing {name} pin"))?;
+            artifacts::verify(&Path::new(&root).join(name), Some(pin)).map_err(anyhow::Error::from)
         };
-        let update_bundle = load("replacement")?;
-        let sibling_bundle = load("sibling")?;
         let cache = ProofCache::new(
             env::var("NOCTIUM_AUTHORITY_STATE_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,
         )?;
-        let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-        let start = funded.node.sync()?;
-        let ttl = start.block.tblock.to_secs() + 1800;
+        let funded = FundedLedgerTest::connect(&live_endpoint()?, &cache).await?;
+        let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
         let mut rng = StdRng::from_entropy();
-        let signer = base_crypto::schnorr::SigningKey::from_bytes(&[29; 32])
-            .map_err(|_| anyhow::anyhow!("invalid public signer A"))?;
-        let successor = base_crypto::schnorr::SigningKey::from_bytes(&[30; 32])
-            .map_err(|_| anyhow::anyhow!("invalid public signer B"))?;
-        let target = WitnessContractTarget::from_staged_state_config(
-            ContractBundleSet::new(vec![update_bundle, sibling_bundle])?,
+        let [first, second, third, fourth] =
+            std::array::from_fn(|_| base_crypto::schnorr::SigningKey::sample(&mut rng));
+        let prior = load("prior")?;
+        prior.check_keys(&crate::circuit_keys::local_parameters()?)?;
+        let target = WitnessContractTarget::from_staged_verifier_replacement_config(
+            ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
+            &prior,
             br#"{"state":{"saved":"0"}}"#,
-            &[UPDATE.to_owned()],
-            signer.verifying_key(),
+            first.verifying_key(),
             ttl,
             &mut rng,
         )?;
         let (initial, deployment) = funded.deploy(&target, UPDATE).await?;
-        let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
+        let state = |receipt: &FinalizedReceipt| -> anyhow::Result<ContractState<Db>> {
+            Ok(native_decode(&receipt.contract_state)?)
+        };
+
+        let (draft, binding) =
+            target.prepare_verifier_key_replacement(&initial, UPDATE, &first, ttl, &mut rng)?;
+        let (_, replacement, replaced) = maintain(&funded, &draft, binding).await?;
+        let replaced_state = state(&replacement)?;
         ensure!(
-            deployed.operations.size() == 1,
-            "wrong initial verifier map"
-        );
-        ensure!(
-            deployed.maintenance_authority.counter == 0,
-            "wrong initial counter"
+            replaced_state.operations != state(&deployment)?.operations,
+            "the key replacement changed no key"
         );
 
-        let (install, install_binding) = target.prepare_installation(
-            &initial,
-            &[SIBLING.to_owned()],
-            &signer,
-            false,
+        let (draft, binding) = target.prepare_authority_rotation(
+            &replaced,
+            &first,
+            second.verifying_key(),
             ttl,
             &mut rng,
         )?;
-        let install = crate::native_client::prove_maintenance(
-            &install,
-            &funded.node.sync()?.state.parameters,
-        )?;
-        let (installed_bound, installed_receipt) = funded.finalize(&install).await?;
-        let installed: ContractState<Db> = native_decode(&installed_receipt.contract_state)?;
-        ensure!(
-            installed.operations.size() == 2,
-            "incomplete installed verifier map"
-        );
-        ensure!(
-            installed.maintenance_authority.counter == 1,
-            "wrong installed counter"
-        );
-        let installed_token = install_binding.admit_committed_state(
-            &installed_receipt.contract_state,
-            installed_bound.expected_state(),
-            &installed_receipt.finalized_hash,
-            false,
-        )?;
+        let (_, message, signature) = signed_update(&draft, &first)?;
+        let (_, rotation, rotated) = maintain(&funded, &draft, binding).await?;
+        let rotated_state = state(&rotation)?;
+        assert_only_authority_changed(&replaced_state, &rotated_state, &second)?;
 
-        let (rotation, rotation_binding) = target.prepare_authority_rotation(
-            &installed_token,
-            &signer,
-            successor.verifying_key(),
-            ttl,
-            &mut rng,
-        )?;
-        let Some(ContractAction::Maintain(update)) = rotation.actions.iter_deref().next() else {
-            anyhow::bail!("missing rotation update")
-        };
-        let signed_bytes = hex::encode(update.data_to_sign());
-        let signed_by = update
-            .signatures
-            .iter_deref()
-            .next()
-            .context("missing authority signature")?;
-        ensure!(signed_by.0 == 0, "wrong signing key index");
-        let Signature::Schnorr(signature) = &signed_by.1 else {
-            anyhow::bail!("expected a Schnorr signature");
-        };
-        ensure!(
-            signer
-                .verifying_key()
-                .verify(&update.data_to_sign(), signature),
-            "bad rotation signature"
-        );
-        let mut signature_bytes = Vec::new();
-        signature.serialize(&mut signature_bytes)?;
-        let rotation = crate::native_client::prove_maintenance(
-            &rotation,
-            &funded.node.sync()?.state.parameters,
-        )?;
-        let (rotation_bound, rotation_receipt) = funded.finalize(&rotation).await?;
-        let rotated: ContractState<Db> = native_decode(&rotation_receipt.contract_state)?;
-        ensure!(
-            rotation_receipt.event == ContractEvent::Maintain,
-            "rotation did not finalize"
-        );
-        ensure!(
-            rotated.operations == installed.operations,
-            "rotation changed verifier map"
-        );
-        ensure!(
-            rotated.data == installed.data && rotated.balance == installed.balance,
-            "rotation changed contract data or balance"
-        );
-        ensure!(
-            rotated.maintenance_authority.counter == 2,
-            "wrong rotated counter"
-        );
-        ensure!(
-            rotated.maintenance_authority.committee
-                == vec![
-                    onchain_runtime::state::ContractMaintenanceVerifyingKey::Schnorr(
-                        successor.verifying_key()
-                    )
-                ],
-            "wrong successor authority"
-        );
-        let rotated_token = rotation_binding.admit_committed_state(
-            &rotation_receipt.contract_state,
-            rotation_bound.expected_state(),
-            &rotation_receipt.finalized_hash,
-            false,
-        )?;
-        let third = base_crypto::schnorr::SigningKey::from_bytes(&[31; 32])
-            .map_err(|_| anyhow::anyhow!("invalid public signer C"))?;
-        ensure!(
+        let mut refusals = crate::refusal::Refusals::default();
+        refusals.add(
+            "the first authority after its replacement",
             target
-                .prepare_authority_rotation(
-                    &rotated_token,
-                    &signer,
-                    third.verifying_key(),
-                    ttl,
-                    &mut rng,
-                )
-                .is_err(),
-            "retired signer was accepted"
+                .prepare_authority_rotation(&rotated, &first, third.verifying_key(), ttl, &mut rng)
+                .map(drop),
+            "noctium_proof_BindingMismatch",
         );
-        let (second, second_binding) = target.prepare_authority_rotation(
-            &rotated_token,
-            &successor,
+        let (draft, binding) = target.prepare_authority_rotation(
+            &rotated,
+            &second,
             third.verifying_key(),
             ttl,
             &mut rng,
         )?;
-        let Some(ContractAction::Maintain(second_update)) = second.actions.iter_deref().next()
-        else {
-            anyhow::bail!("missing second rotation update")
-        };
-        let mut stale_update = second_update.clone();
-        let second_signed_bytes = hex::encode(second_update.data_to_sign());
-        let second_signed_by = second_update
-            .signatures
-            .iter_deref()
-            .next()
-            .context("missing second authority signature")?;
-        ensure!(second_signed_by.0 == 0, "wrong second signing key index");
-        let Signature::Schnorr(second_signature) = &second_signed_by.1 else {
-            anyhow::bail!("expected a second Schnorr signature");
-        };
-        ensure!(
-            successor
-                .verifying_key()
-                .verify(&second_update.data_to_sign(), second_signature),
-            "bad second rotation signature"
-        );
-        let mut second_signature_bytes = Vec::new();
-        second_signature.serialize(&mut second_signature_bytes)?;
-        let second = crate::native_client::prove_maintenance(
-            &second,
-            &funded.node.sync()?.state.parameters,
-        )?;
-        let (second_bound, second_receipt) = funded.finalize(&second).await?;
-        let final_state: ContractState<Db> = native_decode(&second_receipt.contract_state)?;
-        ensure!(
-            second_receipt.event == ContractEvent::Maintain,
-            "second rotation did not finalize"
-        );
-        ensure!(
-            final_state.operations == installed.operations,
-            "second rotation changed verifier map"
-        );
-        ensure!(
-            final_state.data == installed.data && final_state.balance == installed.balance,
-            "second rotation changed contract data or balance"
-        );
-        ensure!(
-            final_state.maintenance_authority.counter == 3,
-            "wrong second rotated counter"
-        );
-        ensure!(
-            final_state.maintenance_authority.committee
-                == vec![
-                    onchain_runtime::state::ContractMaintenanceVerifyingKey::Schnorr(
-                        third.verifying_key()
-                    )
-                ],
-            "wrong final authority"
-        );
-        let final_token = second_binding.admit_committed_state(
-            &second_receipt.contract_state,
-            second_bound.expected_state(),
-            &second_receipt.finalized_hash,
-            false,
-        )?;
-        let fourth = base_crypto::schnorr::SigningKey::from_bytes(&[32; 32])
-            .map_err(|_| anyhow::anyhow!("invalid public signer D"))?;
-        for retired in [&signer, &successor] {
-            ensure!(
+        let (mut stale, second_message, second_signature) = signed_update(&draft, &second)?;
+        let (second_proved, second_rotation, last) = maintain(&funded, &draft, binding).await?;
+        assert_only_authority_changed(&rotated_state, &state(&second_rotation)?, &third)?;
+        for (case, retired) in [
+            ("the first authority after both rotations", &first),
+            ("the second authority after both rotations", &second),
+        ] {
+            refusals.add(
+                case,
                 target
                     .prepare_authority_rotation(
-                        &final_token,
+                        &last,
                         retired,
                         fourth.verifying_key(),
                         ttl,
                         &mut rng,
                     )
-                    .is_err(),
-                "retired signer prepared a third rotation"
+                    .map(drop),
+                "noctium_proof_BindingMismatch",
             );
         }
 
-        let stale_snapshot = funded.node.sync()?;
-        let retired_transaction = one_intent(
-            &stale_snapshot.chain.network_id,
-            CONTRACT_SEGMENT,
-            second.clone(),
-        );
+        let live = funded.node.sync()?;
         let mut strictness = WellFormedStrictness::default();
         strictness.enforce_balancing = false;
-        ensure!(
-            retired_transaction
-                .well_formed(
-                    &stale_snapshot.state,
-                    strictness,
-                    stale_snapshot.block.tblock
-                )
-                .is_err(),
-            "old B transaction passed current C state admission"
+        let check = |intent| {
+            one_intent(&live.chain.network_id, CONTRACT_SEGMENT, intent).well_formed(
+                &live.state,
+                strictness,
+                live.block.tblock,
+            )
+        };
+        refusals.add(
+            "the second rotation again under the third authority",
+            check(second_proved)
+                .map(drop)
+                .map_err(|error| format!("{error:?}")),
+            "InvalidCommitteeSignature",
         );
-        stale_update.signatures = vec![ledger::structure::SignaturesValue(
+        stale.signatures = vec![ledger::structure::SignaturesValue(
             0,
-            Signature::Schnorr(third.sign(&mut rng, &stale_update.data_to_sign())),
+            Signature::Schnorr(third.sign(&mut rng, &stale.data_to_sign())),
         )]
         .into();
-        let stale_draft = crate::assembly::NativeIntent::empty(
+        let draft = crate::assembly::NativeIntent::empty(
             &mut rng,
             base_crypto::time::Timestamp::from_secs(ttl),
         )
-        .add_maintenance_update(stale_update);
-        let stale = crate::native_client::prove_maintenance(
-            &stale_draft,
-            &stale_snapshot.state.parameters,
-        )?;
-        let stale_transaction =
-            one_intent(&stale_snapshot.chain.network_id, CONTRACT_SEGMENT, stale);
-        let stale_verified = stale_transaction.well_formed(
-            &stale_snapshot.state,
-            strictness,
-            stale_snapshot.block.tblock,
-        )?;
+        .add_maintenance_update(stale);
+        let admitted = check(crate::native_client::proofless_maintenance(&draft)?)?;
         let context = TransactionContext {
-            ref_state: stale_snapshot.state.clone(),
-            block_context: stale_snapshot.block.clone(),
+            ref_state: live.state.clone(),
+            block_context: live.block.clone(),
             whitelist: None,
         };
-        let (stale_after, stale_result) = stale_snapshot.state.apply(&stale_verified, &context);
-        ensure!(
-            matches!(
-                &stale_result,
-                TransactionResult::PartialSuccess(segments, events)
-                    if events.is_empty()
-                        && matches!(
-                            segments.get(&CONTRACT_SEGMENT),
-                            Some(Err(TransactionInvalid::ReplayCounterMismatch(_)))
-                        )
-            ),
-            "wrong second stale counter result: {stale_result:?}"
+        let (after, result) = live.state.apply(&admitted, &context);
+        let TransactionResult::PartialSuccess(segments, events) = &result else {
+            anyhow::bail!("wrong result of an old counter: {result:?}");
+        };
+        ensure!(events.is_empty(), "an old counter produced events");
+        refusals.add(
+            "the third authority with an old counter",
+            segments
+                .get(&CONTRACT_SEGMENT)
+                .context("missing contract segment")?
+                .as_ref()
+                .map_err(|error| format!("{error:?}")),
+            "ReplayCounterMismatch",
         );
         let address = coin_structure::contract::ContractAddress(HashOutput(
             hex::decode(target.contract_address())?
                 .try_into()
                 .map_err(|_| anyhow::anyhow!("wrong contract address size"))?,
         ));
-        let stale_contract = stale_after
-            .contract
-            .get(&address)
-            .context("missing stale contract")?;
-        let current_contract = stale_snapshot
-            .state
-            .contract
-            .get(&address)
-            .context("missing current contract")?;
         ensure!(
-            stale_contract.operations == current_contract.operations
-                && stale_contract.maintenance_authority == current_contract.maintenance_authority
-                && stale_contract.data == current_contract.data
-                && stale_contract.balance == current_contract.balance,
-            "stale counter mutated the contract"
+            after.contract.get(&address) == live.state.contract.get(&address),
+            "an old counter changed the contract"
         );
+        let finalized = state(&second_rotation)?;
+        for (name, installed) in [("prior", &state(&deployment)?), ("replacement", &finalized)] {
+            let bundle = load(name)?;
+            let degree = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+            let parameters = cache.parameters(degree).await?;
+            let copy = without_prover_key(Path::new(&root), name, &bundle, &parameters)?;
+            let regenerate =
+                |state| artifacts::verify_and_regenerate(&copy, &pins[name], state, &parameters);
+            ensure!(
+                regenerate(installed)?.file(Role::ProverKey)? == bundle.file(Role::ProverKey)?,
+                "{name}: another prover key"
+            );
+            let (case, other) = if name == "prior" {
+                (
+                    "the prover key of the operation that was replaced",
+                    &finalized,
+                )
+            } else {
+                (
+                    "the prover key of the operation before its insertion",
+                    &state(&deployment)?,
+                )
+            };
+            refusals.add(
+                case,
+                regenerate(other).map(drop),
+                "the deployed contract does not hold the verifier key of this bundle",
+            );
+        }
+        let counters = [&deployment, &replacement, &rotation, &second_rotation]
+            .into_iter()
+            .map(|receipt| Ok(state(receipt)?.maintenance_authority.counter))
+            .collect::<anyhow::Result<Vec<_>>>()?;
         println!(
             "{}",
             json!({
-                "authorityStateFixture": {
-                    "pins": pins,
-                    "entrypoint": UPDATE,
-                    "sibling": SIBLING,
-                    "dataToSignHex": signed_bytes,
-                    "signatureHex": hex::encode(signature_bytes),
-                    "deployment": deployment,
-                    "installed": installed_receipt,
-                    "rotation": rotation_receipt,
-                    "secondDataToSignHex": second_signed_bytes,
-                    "secondSignatureHex": hex::encode(second_signature_bytes),
-                    "secondRotation": second_receipt,
-                    "retiredSignerRejectedBeforeSubmission": true,
-                    "bothRetiredSignersRejectedBeforeSubmission": true,
-                    "retiredBTransactionRejectedAtAdmission": true,
-                    "secondStaleCounterRejectedWithoutMutation": true
-                }
+                "pins": pins,
+                "entrypoint": UPDATE,
+                "sibling": SIBLING,
+                "deployment": recorded(&deployment),
+                "replacement": recorded(&replacement),
+                "rotation": recorded(&rotation),
+                "dataToSignHex": message,
+                "signatureHex": signature,
+                "secondRotation": recorded(&second_rotation),
+                "secondDataToSignHex": second_message,
+                "secondSignatureHex": second_signature,
+                "authorityCounters": counters,
+                "proverKeysRegenerated": ["prior", "replacement"],
+                "refused": refusals.reasons(),
             })
         );
         Ok(())

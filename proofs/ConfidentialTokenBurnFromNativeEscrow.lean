@@ -23,13 +23,13 @@ def start (xs : Ledger) (reads : List Cell) : Machine :=
 
 variable {xs : Ledger} {owners spenders : Entries} {owner : List Nat}
 
-private theorem getSlot {i : Nat} {v : Node} (key : arrayKey (fieldCell i) = some i)
-    (found : xs[i]? = some v) : getChild (.array xs) (fieldCell i) = some v := by
+private theorem getSlot {i : Nat} {v : Node} (key : arrayKey (slotCell i) = some i)
+    (found : xs[i]? = some v) : getChild (.array xs) (slotCell i) = some v := by
   simp [getChild, key, found]
 
-private theorem putSlot {i : Nat} (key : arrayKey (fieldCell i) = some i)
+private theorem putSlot {i : Nat} (key : arrayKey (slotCell i) = some i)
     (bound : i < xs.length) (v : Node) :
-    setChild (.array xs) (fieldCell i) v = some (.array (xs.set i v)) := by
+    setChild (.array xs) (slotCell i) v = some (.array (xs.set i v)) := by
   simp [setChild, key, guard, bound]
 
 theorem write_run (root : xs[7]? = some (.map owners))
@@ -42,14 +42,14 @@ theorem write_run (root : xs[7]? = some (.map owners))
   have put := putSlot (i := 7) (xs := xs) (by decide)
     (List.getElem?_eq_some_iff.mp root).choose
     (updated owners spenders owner spender fields)
-  have path : index Bool.true [fieldCell 7, .bytes32 owner] (start xs reads).stack =
+  have path : index Bool.true [slotCell 7, .bytes32 owner] (start xs reads).stack =
       some [⟨Bool.true, .map spenders⟩, ⟨Bool.false, .cell (.bytes32 owner)⟩,
-        ⟨Bool.true, .map owners⟩, ⟨Bool.false, .cell (fieldCell 7)⟩,
+        ⟨Bool.true, .map owners⟩, ⟨Bool.false, .cell (slotCell 7)⟩,
         ⟨Bool.true, .array xs⟩] := by
     simp [start, index, slot, inner]
   have visit : applyOp (start xs reads) (.indexPath 7 Bool.true [owner]) =
       some ⟨[⟨Bool.true, .map spenders⟩, ⟨Bool.false, .cell (.bytes32 owner)⟩,
-        ⟨Bool.true, .map owners⟩, ⟨Bool.false, .cell (fieldCell 7)⟩,
+        ⟨Bool.true, .map owners⟩, ⟨Bool.false, .cell (slotCell 7)⟩,
         ⟨Bool.true, .array xs⟩], reads⟩ := by
     unfold start at path ⊢
     simp [applyOp, expand, step, path]
@@ -57,10 +57,10 @@ theorem write_run (root : xs[7]? = some (.map owners))
   have ins : insertPath 3 [⟨Bool.true, .cell (.record .escrow fields)⟩,
       ⟨Bool.false, .cell (.bytes32 spender)⟩, ⟨Bool.true, .map spenders⟩,
       ⟨Bool.false, .cell (.bytes32 owner)⟩, ⟨Bool.true, .map owners⟩,
-      ⟨Bool.false, .cell (fieldCell 7)⟩, ⟨Bool.true, .array xs⟩] =
+      ⟨Bool.false, .cell (slotCell 7)⟩, ⟨Bool.true, .array xs⟩] =
       some (start (xs.set 7 (updated owners spenders owner spender fields)) reads).stack := by
     change (do
-      let v ← setChild (.array xs) (fieldCell 7) (updated owners spenders owner spender fields)
+      let v ← setChild (.array xs) (slotCell 7) (updated owners spenders owner spender fields)
       insertPath 0 [⟨Bool.true, v⟩]) = _
     rw [put]
     rfl
@@ -68,24 +68,24 @@ theorem write_run (root : xs[7]? = some (.map owners))
   simp [applyOp, expand, step, ins]
 
 private theorem supply_run {before : Scalar}
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field before))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 before))))
     (after : Scalar) (reads : List Cell) :
     ((NativeSupply.operations before after).map Concrete.scalar).foldlM applyOp
-      (start xs reads) = some (start (xs.set 6 (.cell (.scalar (NativeState.field after))))
-        (reads ++ [.scalar (NativeState.field before)])) := by
+      (start xs reads) = some (start (xs.set 6 (.cell (.scalar (NativeState.sized 16 after))))
+        (reads ++ [.scalar (NativeState.sized 16 before)])) := by
   have get := getSlot (by decide) slot
   have put := putSlot (i := 6) (xs := xs) (by decide)
-    (List.getElem?_eq_some_iff.mp slot).choose (.cell (.scalar (NativeState.field after)))
-  have ins : insertPath 1 [⟨Bool.true, .cell (.scalar (NativeState.field after))⟩,
-      ⟨Bool.false, .cell (fieldCell 6)⟩, ⟨Bool.true, .array xs⟩] =
-      some [⟨Bool.true, .array (xs.set 6 (.cell (.scalar (NativeState.field after))))⟩] := by
+    (List.getElem?_eq_some_iff.mp slot).choose (.cell (.scalar (NativeState.sized 16 after)))
+  have ins : insertPath 1 [⟨Bool.true, .cell (.scalar (NativeState.sized 16 after))⟩,
+      ⟨Bool.false, .cell (slotCell 6)⟩, ⟨Bool.true, .array xs⟩] =
+      some [⟨Bool.true, .array (xs.set 6 (.cell (.scalar (NativeState.sized 16 after))))⟩] := by
     simp [insertPath, put]
   change ([.scalar .dup, .scalar (.index 6 Bool.false),
-    .scalar (.popeq (NativeState.field before)),
-    .scalar (.push (NativeState.field (scalar 6)) Bool.false),
-    .scalar (.push (NativeState.field after) Bool.true), .scalar (.insert 1)] :
+    .scalar (.popeq (NativeState.sized 16 before)),
+    .scalar (.push (NativeState.slotKey 6) Bool.false),
+    .scalar (.push (NativeState.sized 16 after) Bool.true), .scalar (.insert 1)] :
     List Concrete).foldlM applyOp (start xs reads) = _
-  unfold fieldCell at ins
+  unfold slotCell at ins
   simp [applyOp, expand, step, start, index, get, guard, ins]
 
 /-- The two writes share a strong vector. The supply read observes the original
@@ -95,15 +95,15 @@ theorem execute_suffix {hash : Hash} {w : Assignment} {streams : InputStreams}
     (sat : CircuitSatisfies hash NativeSupply.fragment streams w observed)
     (root : xs[7]? = some (.map owners))
     (child : owners.lookup owner = some (.map spenders))
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     (spender : List Nat) (fields : List Scalar) (reads : List Cell) :
     (w NativeSupply.debit).val ≤ (w NativeSupply.current).val ∧
     (escrowOps owner spender fields ++
       (NativeSupply.operations (w NativeSupply.current) (w NativeSupply.result)).map
         Concrete.scalar).foldlM applyOp (start xs reads) = some (start
         ((xs.set 7 (updated owners spenders owner spender fields)).set 6
-          (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
-        (reads ++ [.scalar (NativeState.field (w NativeSupply.current))])) := by
+          (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+        (reads ++ [.scalar (NativeState.sized 16 (w NativeSupply.current))])) := by
   obtain ⟨enough, _, value⟩ := NativeSupply.exact_debit sat
   refine ⟨enough, ?_⟩
   rw [value, List.foldlM_append, write_run root child, Option.bind_eq_bind, Option.bind_some]
@@ -139,7 +139,7 @@ private def keyWords (name : String) : List Operand :=
 
 def rows : List Instruction :=
   let marker := imm (Field.modulus - 2)
-  [.impact (imm 1) ([imm 0x71, imm 1, marker, imm 7] ++ keyWords "fromAddress"),
+  [.impact (imm 1) ([imm 0x71, imm 1, imm 1, imm 7] ++ keyWords "fromAddress"),
    .impact (imm 1) (imm 0x10 :: imm 1 :: keyWords "spenderId"),
    .impact (imm 1) ([imm 0x11, imm 1, imm 11] ++ List.replicate 11 marker ++
      (List.range' 266 11).map fun i => .reference ("%v" ++ toString i)),

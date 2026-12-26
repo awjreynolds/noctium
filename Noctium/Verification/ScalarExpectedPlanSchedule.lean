@@ -11,7 +11,7 @@ open GenericStateCircuitParts
 The output frame and read-alias fold remain explicit so typed normalization
 uses the exact aliases selected by the constructor. -/
 theorem expected_schedule_of_admitted_operations
-    (state : List StateDecl) (entry : Entrypoint) (expected : Native.Expected)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (expected : Native.Expected)
     (plan : Backend.Impact.Plan) (outputFrame : OutputFrame)
     (aliases : Native.AliasEnvironment)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
@@ -59,7 +59,7 @@ theorem expected_schedule_of_admitted_operations
     fun operation member => (admitted operation member).1
   have expressions : ∀ operation ∈ plan.operations,
       ∀ field ∈ operation.fields, ScalarExpression field :=
-    fun operation member => (admitted operation member).2
+    fun operation member => (admitted operation member).2.1
   have operationBoundsChecked : ∀ requirement ∈ operationFrame.2.1,
       ∃ value, interpret hash witness requirement.1 = some value ∧
         value.val ≤ requirement.2 := by
@@ -78,6 +78,8 @@ theorem expected_schedule_of_admitted_operations
   exact ScalarImpactOperationMeaning.collectPlan_scalar_schedule
     state entry plan planAccepted ctx hash implementation witness aliases values typed
     outputFrame.2.1 expected.groups operationFrame.2.1 operationFrame.2.2
-    supported expressions operationBoundsChecked operationAssertionsChecked collected
+    supported expressions
+    (fun operation member => (admitted operation member).2.2 ctx values implementation.modulus)
+    operationBoundsChecked operationAssertionsChecked collected
 
 end Noctium.Verification.ScalarExpectedPlanSchedule

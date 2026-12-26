@@ -1,0 +1,63 @@
+# ZKIR overload rows
+
+Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads` list with one row for each operand type that the pinned ZKIR 4.0.0-rc.2 source admits in circuit synthesis. Value-type entries hold the row for a circuit input of that type. The list belongs to [#25](https://github.com/awjreynolds/noctium/issues/25).
+
+## Statuses
+
+| Status | Rows | Meaning |
+| --- | ---: | --- |
+| `tested` | 0 | The compiler emits the overload in the named retained relation. The named test runs that relation on the pinned executor with accepted and rejected inputs. |
+| `only-on-zkir-3.2.1` | 201 | The compiler emitted the overload in the named retained relation for ZKIR 3.2.1, and the named test passed there. The compiler has not emitted the relation for ZKIR 4.0.0-rc.2, so the named test does not pass there. The operation itself has run on ZKIR 4.0.0-rc.2 in circuits that the [admission test](../../runtime/tests/zkir_overload_admission.rs) builds. The row becomes `tested` when the relation is compiled again for the pinned profile and its test passes. |
+| `redundant` | 80 | The compiler does not emit the overload. `replacement` names the operations it uses and `note` gives the reason. |
+| `deprecated` | 25 | Upstream has deprecated the operation. `replacement` names the current operations. |
+| `missing` | 5 | No source operation reaches the overload. `implementation` lists the source, lowering, validation and test work. The [implementation note](../development/zkir-missing-overloads.md) gives the edits and a recommendation for each. |
+| `later` | 13 | The overload belongs to circuits that check other proofs. Noctium does not offer such circuits yet. These rows are open for [G1](GOAL.md#delivery-goals-and-exit-gates). |
+
+`theorem` names a theorem about decoded relations that contain the overload, or is null. `lowerCircuit_sound` covers Native circuits. `iff_source` covers whole entrypoints whose circuit passes its check. For persistent hashes, that check admits field atoms and 32-byte atoms only. No row for a foreign curve has one.
+
+## Proofs
+
+`proof` names the test that proves a row, or is null. 104 rows have one: 84 `only-on-zkir-3.2.1`, 8 `redundant`, 7 `deprecated` and all 5 `missing`. They cover every operation that Noctium offers and all three foreign curves. These tests passed with ZKIR 4.0.0-rc.2. They build their own circuits. For the 84 rows they show that the operation proves on ZKIR 4.0.0-rc.2, and nothing about the relation that the compiler emits. Of the other 220 rows, 207 rest on execution and synthesis only. These include curve multiplication on Secp256r1 and Curve25519. The 13 `later` rows were read from the source and never run.
+
+The [proof tests](../../runtime/tests/zkir_constraint_proofs.rs) join rows into 11 circuits from K9 to K14. For each circuit they generate keys, prove an accepted case and verify it. They then check that:
+
+- the verifier refuses the proof after a change to any one public value
+- a proof made without the executor verifies for the accepted witness
+- the same path fails for a changed public value, and for each row after its witness changes
+
+The last two checks call the pinned prover directly, so the refusal comes from the circuit constraints. Each altered row changes one witness and keeps the public values. The executor also refuses it.
+
+```sh
+NOCTIUM_NATIVE_K14_SRS=/path/to/bls_midnight_2p14 \
+  cargo test --manifest-path runtime/Cargo.toml \
+  --test zkir_constraint_proofs -- --include-ignored
+```
+
+The tests need only the K14 file, whose digest is pinned. They reduce it for smaller circuits, and one test compares the reduced K9 parameters with the official file. Without the parameters, one test still checks that the proved rows match the matrix.
+
+## Check and update
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 scripts/check-zkir-overloads.py
+cargo test --manifest-path runtime/Cargo.toml \
+  --test zkir_overloads --test zkir_overload_admission
+```
+
+The [script](../../scripts/check-zkir-overloads.py) reads the pinned checkout from the Cargo home and compares its files with the recorded digests. It derives the admitted types from circuit synthesis and fails on a missing or extra row. It infers operand types in every retained compiler relation for the pinned profile. A `tested` row must occur in its relation. An `only-on-zkir-3.2.1` row must occur in its older relation, and the script refuses the status once that relation has the pinned profile. An overload that the compiler emits cannot be `redundant`, `deprecated`, `missing` or `later`. It also checks that each named test and theorem exists.
+
+The [admission test](../../runtime/tests/zkir_overload_admission.rs) derives the same list by execution. It runs every offered operation on the 15 value types that Noctium offers through the pinned executor and circuit synthesis, and the admitted set must equal the rows. It leaves out the `later` rows. Every admitted form returns a known answer and rejects a changed one. This includes the redundant, deprecated and missing rows. The test passed with ZKIR 4.0.0-rc.2.
+
+After a pin or compiler change, correct the rows that the check names. A new `tested` row needs a retained relation and a test that loads it.
+
+## Limits
+
+- `tested` covers off-circuit execution and circuit synthesis. Only a row with `proof` has a generated proof. No row records that a ledger accepted a call.
+- An altered proof gives the prover a different input or transcript value. The pinned code still computes every later cell. The tests do not search for other cell assignments, so they do not show that an operation is fully constrained.
+- The proved `constrain_bits` row alters the value inside its bound. A refusal of an oversized value by the constraints is not shown.
+- The two relations in [`ZkirOverloads`](../../tests/ZkirOverloads.lean) have no generated key.
+- Synthesis runs without a witness. For a row without `proof`, a rejected case shows only that the executor refuses it.
+- `Bytes<n>` rows use one or two lengths. The script checks that a named test loads the relation, and review decides whether its rejected inputs reach the overload.
+- Widths and other immediate parameters are outside the rows. The inventory entry of each operation records them.
+- The `later` rows are derived from the pinned source only. No test runs them.
+- `jubjub_scalar_from_native`, `bytes_into_natives` and `bytes_from_natives` have an upstream retirement note but no replacement.

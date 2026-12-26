@@ -105,7 +105,7 @@ the ordered source return values. The unique output occurrence is located in
 the original indexed stream, so its producer pre-state supplies the meaning
 for each output operand. -/
 theorem lowerEntrypoint_guardedOutputValues
-    {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {bytes : ArtifactBytes.Bytes} {json : Json} {rows : List Row}
     (lowered : Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (artifactChecked : GuardedZkirArtifact.check bytes json = .ok rows)

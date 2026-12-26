@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Plan, check, construct_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -19,7 +17,11 @@ fn cell<'a>(
     state: &'a ChargedState<Db>,
     name: &str,
 ) -> &'a base_crypto::fab::AlignedValue {
-    let slot = plan.state.iter().position(|decl| decl.name == name).unwrap();
+    let slot = plan
+        .state
+        .iter()
+        .position(|decl| decl.name == name)
+        .unwrap();
     let StateValue::Array(root) = state.get_ref() else {
         panic!("expected state array")
     };

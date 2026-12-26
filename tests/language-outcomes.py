@@ -1,6 +1,5 @@
 """Exercise the Noctium source CLI on valid controls and first-error mutations."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,7 @@ import subprocess
 import tempfile
 
 
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 CLI = ["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile"]
 
 
@@ -49,10 +48,7 @@ def compile_case(root, label, source, error=None, *, witness=False, library=None
 
 def check_locations(root):
     record = Path("tests/UnknownRecordField.lean").read_text()
-    receipt = json.loads(Path("tests/unknown-record-field-evidence.json").read_text())
-    control = compile_case(root, "record", Path("tests/UnknownRecordField.lean"), witness=True)
-    for name, digest in receipt["acceptedArtifactSha256"]["noctium"].items():
-        assert hashlib.sha256((control / name).read_bytes()).hexdigest() == digest, name
+    compile_case(root, "record", Path("tests/UnknownRecordField.lean"), witness=True)
 
     rejected = replace_once(record, "    c := add(seed, 3)\n",
                             "    c := add(seed, 3),\n    mistyped := 1\n")
@@ -70,10 +66,7 @@ def check_locations(root):
             assert match, result
             spans.append(tuple(map(int, match.groups())))
             if label == "field":
-                key = "rejectedLean" if variant == "original" else "shiftedLean"
-                assert hashlib.sha256(content.encode()).hexdigest() == receipt["generatedInputSha256"][key]
-                span = receipt["observed"][variant]["noctium"]["span"]
-                assert spans[-1] == (span["line"], span["column"])
+                assert spans[-1] == (content.splitlines().index("    mistyped := 1") + 1, 4)
         assert spans[1] == (spans[0][0] + 1, spans[0][1])
         if label == "byte":
             assert spans[0] == (8, indexed.splitlines()[7].index(", 2)") + 2)

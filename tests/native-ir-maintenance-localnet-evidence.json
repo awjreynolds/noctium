@@ -1,55 +1,125 @@
 {
-  "schemaVersion": 1,
-  "checkedOn": "2026-12-01",
-  "scope": "One unlocked development contract with two operations. The known operation receives and then removes pinned valid IR under a single Schnorr maintenance authority. The sibling operation and both verifier keys stay unchanged.",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "source": {
-    "baseRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
-    "rustToolchain": "1.100.0",
-    "ledgerWasmPackage": "@midnight-ntwrk/ledger-v9@1.0.2"
+  "schemaVersion": 2,
+  "source": [
+    "tests/verifier-maintenance/replacement/VerifierMaintenance.lean"
+  ],
+  "sourceSha256": {
+    "tests/verifier-maintenance/replacement/VerifierMaintenance.lean": "192ba7ee4f45b2eb162f07a9d04bb13a07b41899704037dab008a36af5be02b4"
   },
-  "checks": {
-    "rustUnit": "proof::ir_maintenance::tests::insert_and_remove_one_authenticated_ir, 1 passed",
-    "fundedTest": "localnet::tests::ir_maintenance::finalizes_ir_insert_and_remove, 1 passed",
-    "ledgerWasm": "check-ir-maintenance.mjs compared Rust and Ledger WASM signed bytes and decoded state for the unit and funded runs, passed",
-    "rejections": [
-      "wrong signer and unknown operation failed before intent construction",
-      "premature removal and repeated insertion failed before intent construction",
-      "fresh intent replaying the old signed update failed ReplayCounterMismatch during ledger state application"
-    ]
+  "revision": "ab8ea17e06bbd006716e38a5e237ddf5a7a19b39",
+  "runtimeSources": {
+    "sha256": "85942d7ffa5689ff3395c1c0d5966b07ba3bd7e3e146831958a67bcce4f42ec2",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
   },
-  "result": {
-    "operation": "knownOperation",
-    "sibling": "sibling",
-    "counterSequence": [0, 1, 2],
-    "irSha256": "f0a86633c404f306ce66f04f165c636cf8af2928d31dd856fc93293ec288b299",
-    "unitSignedUpdateSha256": {
-      "insert": "d5b09ee586056db1fadf85bbf947857376ca08585144f80f62eff334dc988f79",
-      "remove": "88078428b789bf39a73fd7b820ec30e02c41daab546a1a86f344ec03491792a0"
-    },
-    "signedBytesMatchLedgerWasm": true,
-    "siblingAndVerifierMapUnchanged": true,
-    "staleCounterRejected": true,
-    "receipts": {
-      "deployment": {
-        "transactionId": "4014c6ea1720c0817138d046005202cebd53daef4ac5ee1da003877f8e36b874",
-        "finalizedHash": "093505b93f2d1daa409b9f0ba07e4d087a8161b28e5b2242e1070c4b65477cc4",
-        "finalizedHeight": 48737,
-        "contractStateSha256": "b4696636123e141cd66efb8d6bd04d9238636ad2b7a05ea69dc558a9ac43306b"
-      },
-      "insertion": {
-        "transactionId": "a0b4859bdf21f7dbd3ee9f98d12887e0979b10ab9b7a69c366bc2aa443f23640",
-        "finalizedHash": "0c90cf3639c5e0988789248494c67f90a13ccfe013012ed9159bbf5c000a9de7",
-        "finalizedHeight": 48740,
-        "contractStateSha256": "6acde53b86fd927a2cc24ae658c8fa2bb7d1291e99acb0d425c6ff8ba317f6ba"
-      },
-      "removal": {
-        "transactionId": "791d249ec6ec75e69f2b9becee23be42f838b76d52088703070db8e0dab7d86b",
-        "finalizedHash": "cc8dfdb5965692af21244f55c04aaf7bfb4f633ffbbf7a5eb23455c8a24485f6",
-        "finalizedHeight": 48743,
-        "contractStateSha256": "37aa593a89d4b85d2fb8367e737478d7d11e4244bba358df0a8e049ecf232a7b"
-      }
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/584b322dd2d9fb6c/out/noctium_runtime-584b322dd2d9fb6c",
+    "sha256": "01cee061e2e769326cf374a50e96aac42efe9806ac57c7431129e6b23c040e3d"
+  },
+  "recordedOn": "2026-12-23",
+  "test": "finalizes_ir_insert_and_remove",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "network": {
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "specVersion": 2001100,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "update": {
+      "source": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean",
+      "entrypoint": "VerifierMaintenance.updateValue",
+      "manifestSha256": "df783b10a51026f83e97539c58fe22ad6ccda0d2d19dfedcda9dcdadc69ce171",
+      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "circuitSha256": "0ed96b7f238dceb0e3487333ae24e2dec8cef31cd1f281ea11b1320dfe3c70d4",
+      "impactPlanSha256": "9a29680404be39d77766083a4a9eea3aa1e4b1fda4de5333469aa0a5d44f0a04",
+      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+      "proverKeySha256": "9470d763383bc30cb324f9db9d2ff2911bac41a90fbf4ae80409333d1bb6a99b",
+      "verifierKeySha256": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88"
     }
   },
-  "limits": "One known operation, one signer, one isolated development chain. This does not claim general IR maintenance or full Compact SDK equivalence."
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 12,
+      "blockHash": "9bbb0ff937f49abab65f0d8a24d68a364018b53ec94f42722f25f4788c117ef0",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "942c8ed6720d6cf8ba2126ca69e312a364bb7a772d93897a7d373f69da087573",
+      "transactionId": "c5bb4f29c4aa902aab4c46965e23ea51a99c1efc966598dd8bd3cc5576828f6f",
+      "contractAddress": "aab58ffcdbd11a8f125825643bc6396bba720377808ef64cb5d0ca02650aa0d0",
+      "stateBytes": 1570,
+      "stateSha256": "7a6b4a615d913f96366eba92e0068ef53551d4471e38af12b0cf75715b081f2c"
+    },
+    {
+      "event": "ContractMaintain",
+      "outcome": "TxApplied",
+      "height": 15,
+      "blockHash": "afc5ef717d28820a2c5073a7094d7ca4eeef5290256610846aec1e0e97aeee67",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "01c57c32164076f1fbb2dd6b7f433db2bdc894ed9f4aec1e95f86a17042d9c47",
+      "transactionId": "e973ed2c881d3c586729e2bd8dce0550ea0aa7134a98ae6ad1a580cd5ce95c02",
+      "contractAddress": "aab58ffcdbd11a8f125825643bc6396bba720377808ef64cb5d0ca02650aa0d0",
+      "stateBytes": 4168,
+      "stateSha256": "53ef4a6d7769d0eff8d7a1c83c82a7d8256b062b6a3f828036f48c3a3013c435"
+    },
+    {
+      "event": "ContractMaintain",
+      "outcome": "TxApplied",
+      "height": 18,
+      "blockHash": "8c5a5b1d845e685ea437d15f3b1b26f7e0f6502bf56e42bbeffcb795e8734fb2",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "d9d7fe5937f57fff86bc6d8f2c80b8cbcebd88ac8782d10b18f0009e3623825c",
+      "transactionId": "54cc9414310570782ec4dec79f32f8261689a3a1f33cbac615ed3de5eb51146e",
+      "contractAddress": "aab58ffcdbd11a8f125825643bc6396bba720377808ef64cb5d0ca02650aa0d0",
+      "stateBytes": 1570,
+      "stateSha256": "a1a0edd889ac1cc9d18c626027b25b0efc37d63ef955af1c035ea92a30fab739"
+    }
+  ],
+  "result": {
+    "ledgerWasmVersion": "1.0.2",
+    "operation": "knownOperation",
+    "sibling": "sibling",
+    "counters": [
+      0,
+      1,
+      2
+    ],
+    "irSha256": "f0a86633c404f306ce66f04f165c636cf8af2928d31dd856fc93293ec288b299",
+    "insertSignedSha256": "d5b09ee586056db1fadf85bbf947857376ca08585144f80f62eff334dc988f79",
+    "removeSignedSha256": "88078428b789bf39a73fd7b820ec30e02c41daab546a1a86f344ec03491792a0",
+    "stateSha256": [
+      "752682ad32798d7be50da3be0ba51b8370a9fded28331cac18a630e745d89da6",
+      "c593e74f5d17986b4d29da0d99cb6c724b9a88f5957452c330ccb8b8856be2a0",
+      "24a77b40e54ca32c8024d88433e0fd20faa1482eb8ec5e1ef06546b1f52b925a"
+    ],
+    "signedBytesMatchLedgerWasm": true,
+    "siblingAndVerifierUnchanged": true,
+    "staleCounterRejected": true,
+    "liveIrSha256": "0ed96b7f238dceb0e3487333ae24e2dec8cef31cd1f281ea11b1320dfe3c70d4",
+    "localnetReceipts": {
+      "deployment": {
+        "transactionId": "c5bb4f29c4aa902aab4c46965e23ea51a99c1efc966598dd8bd3cc5576828f6f",
+        "blockHash": "9bbb0ff937f49abab65f0d8a24d68a364018b53ec94f42722f25f4788c117ef0",
+        "finalizedHash": "9bbb0ff937f49abab65f0d8a24d68a364018b53ec94f42722f25f4788c117ef0",
+        "finalizedHeight": 12,
+        "contractStateSha256": "7a6b4a615d913f96366eba92e0068ef53551d4471e38af12b0cf75715b081f2c"
+      },
+      "insertion": {
+        "transactionId": "e973ed2c881d3c586729e2bd8dce0550ea0aa7134a98ae6ad1a580cd5ce95c02",
+        "blockHash": "afc5ef717d28820a2c5073a7094d7ca4eeef5290256610846aec1e0e97aeee67",
+        "finalizedHash": "afc5ef717d28820a2c5073a7094d7ca4eeef5290256610846aec1e0e97aeee67",
+        "finalizedHeight": 15,
+        "contractStateSha256": "53ef4a6d7769d0eff8d7a1c83c82a7d8256b062b6a3f828036f48c3a3013c435"
+      },
+      "removal": {
+        "transactionId": "54cc9414310570782ec4dec79f32f8261689a3a1f33cbac615ed3de5eb51146e",
+        "blockHash": "8c5a5b1d845e685ea437d15f3b1b26f7e0f6502bf56e42bbeffcb795e8734fb2",
+        "finalizedHash": "8c5a5b1d845e685ea437d15f3b1b26f7e0f6502bf56e42bbeffcb795e8734fb2",
+        "finalizedHeight": 18,
+        "contractStateSha256": "a1a0edd889ac1cc9d18c626027b25b0efc37d63ef955af1c035ea92a30fab739"
+      }
+    }
+  }
 }

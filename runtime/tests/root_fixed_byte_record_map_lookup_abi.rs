@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
@@ -81,8 +79,8 @@ fn root_fixed_byte_record_keys_match_compact_point_lookups() -> Result<()> {
     let state = fs::read(fixture.join("populated.state"))?;
     let original_state = state.clone();
     let oracle: Value = serde_json::from_slice(&fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let entries = oracle["recordMapPageEntries"]
         .as_array()
         .expect("Compact entries");

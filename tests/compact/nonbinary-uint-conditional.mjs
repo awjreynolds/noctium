@@ -7,13 +7,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/nonbinary-uint-conditional.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nonbinary-uint-conditional.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const source = name => join(sourceDirectory, `${name}.compact`);
 const scratchRoot = resolve(sourceDirectory, '../../build/experiments');
@@ -23,7 +23,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
   const generated = join(scratch, 'positive');
   const positive = spawnSync(compactc,
-    ['--skip-zk', source('NonbinaryUintConditional'), generated], {encoding: 'utf8'});
+    ['--feature-ledger-10', '--skip-zk', source('NonbinaryUintConditional'), generated], {encoding: 'utf8'});
   assert.equal(positive.status, 0, positive.stderr || positive.stdout);
   const infoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
   const info = JSON.parse(infoBytes);
@@ -36,7 +36,7 @@ try {
     ],
     'result-type': {'type-name': 'Uint', maxval: 9},
   }]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const {pureCircuits} = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -49,7 +49,7 @@ try {
 
   const invalidOutput = join(scratch, 'negative');
   const negative = spawnSync(compactc,
-    ['--skip-zk', source('NonbinaryUintConditionalInvalid'), invalidOutput], {encoding: 'utf8'});
+    ['--feature-ledger-10', '--skip-zk', source('NonbinaryUintConditionalInvalid'), invalidOutput], {encoding: 'utf8'});
   assert.equal(negative.status, 255, negative.stderr || negative.stdout);
   const diagnostic = `${negative.stdout}\n${negative.stderr}`;
   assert.match(diagnostic,

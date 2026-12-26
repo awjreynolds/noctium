@@ -4,7 +4,6 @@ import hashlib
 import json
 from copy import deepcopy
 import runpy
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -53,7 +52,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
             directory = self.root / operation.replace(".", "-")
             directory.mkdir()
             zkir = {
-                "version": {"major": 3, "minor": 2},
+                "version": {"major": 4, "minor": 0},
                 "inputs": [],
                 "outputs": [],
                 "instructions": [{"op": opcode} for opcode in opcodes],
@@ -95,22 +94,16 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
                          [("assert", 2), ("impact", 1)])
         matrix_row = claim["opcodeHistogram"][0]
         self.assertEqual(matrix_row["matrixRowId"], "ZKIR-OP-ASSERT")
-        self.assertEqual(matrix_row["stageEvidenceScope"], "historical matrix workload observations only")
+        self.assertEqual(matrix_row["stageEvidenceScope"], "matrix workload observations only")
         self.assertEqual(result["evidenceSources"]["matrixContentSha256"], JOIN["MATRIX_SHA256"])
         self.assertIn("do not claim keygen, checker, proof, or ledger execution", result["interpretation"])
         self.assertEqual(json.dumps(result, sort_keys=True), json.dumps(self.join(), sort_keys=True))
 
-    def test_wrong_historical_matrix_bytes_are_rejected_before_parsing(self):
-        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=b"{", stderr=b"")
-        with patch.object(subprocess, "run", return_value=result):
+    def test_changed_matrix_bytes_are_rejected_before_parsing(self):
+        changed = self.root / "matrix.json"
+        changed.write_bytes(b"{")
+        with patch.dict(JOIN["pinned_matrix"].__globals__, MATRIX_PATH=changed):
             with self.assertRaisesRegex(ValueError, "^native_feature_matrix_pin_mismatch$"):
-                self.join()
-
-    def test_missing_matrix_history_reports_the_exact_fetch(self):
-        result = subprocess.CompletedProcess(args=[], returncode=128, stdout=b"", stderr=b"")
-        with patch.object(subprocess, "run", return_value=result):
-            with self.assertRaisesRegex(ValueError, "native_feature_matrix_history_unavailable: .*"
-                                        "git fetch origin e8acb036757c87a840386f9aa934cf9df9546dff"):
                 self.join()
 
     def test_crossed_artifact_directories_are_rejected(self):
@@ -134,6 +127,38 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "foundation_target_profile_pin_mismatch"):
             JOIN["build_evidence"](contents, self.artifacts)
 
+    def test_profile_with_another_name_or_version_is_rejected(self):
+        profile = json.loads(JOIN["PROFILE_PATH"].read_bytes())
+        earlier = JOIN["HISTORY_TARGET"]
+        for changed in ({"name": earlier.name}, {"ledger": earlier.ledger}, {"zkir": earlier.zkir},
+                        {"nativeSource": {**profile["nativeSource"],
+                                          "revision": earlier.zkir_commit}}):
+            with self.subTest(changed=changed):
+                with self.assertRaisesRegex(ValueError, "target_profile_identity_mismatch"):
+                    JOIN["target_identity"]({**profile, **changed})
+
+    def test_matrix_must_describe_the_current_target(self):
+        matrix = json.loads(JOIN["MATRIX_PATH"].read_bytes())
+        earlier = JOIN["HISTORY_TARGET"]
+        JOIN["validate_matrix_target"](matrix)
+        for field, value in (("zkirRelease", earlier.zkir), ("zkirRevision", earlier.zkir_commit),
+                             ("ledgerRelease", earlier.ledger)):
+            with self.subTest(field=field):
+                changed = {**matrix, "target": {**matrix["target"], field: value}}
+                with self.assertRaisesRegex(ValueError, "matrix_target_profile_mismatch"):
+                    JOIN["validate_matrix_target"](changed)
+
+    def test_circuit_of_another_zkir_version_is_rejected(self):
+        operation = "PrivateClaim.claim"
+        zkir_path = self.artifacts[operation] / JOIN["OPERATION_FILES"][operation]
+        zkir = json.loads(zkir_path.read_bytes())
+        zkir["version"] = JOIN["HISTORY_TARGET"].ir_version
+        report = deepcopy(self.foundation)
+        report["operations"][0]["operationArtifacts"] = operation_report(
+            operation, write_json(zkir_path, zkir))
+        with self.assertRaisesRegex(ValueError, "foundation_zkir_version_mismatch"):
+            JOIN["build_evidence"](json.dumps(report).encode(), self.artifacts)
+
     def test_unknown_zkir_opcode_is_rejected(self):
         operation = "PrivateClaim.claim"
         directory = self.artifacts[operation]
@@ -149,7 +174,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
             self.join()
 
     def test_duplicate_opcode_mapping_is_rejected(self):
-        _, matrix = JOIN["load_historical_matrix"]()
+        matrix = json.loads(JOIN["MATRIX_PATH"].read_bytes())
         impact = next(row for row in matrix["entries"] if row.get("id") == "ZKIR-OP-IMPACT")
         impact["jsonOpcode"] = "add"
         with self.assertRaisesRegex(ValueError, "duplicate_matrix_json_opcode: add"):

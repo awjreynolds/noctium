@@ -1,5 +1,9 @@
 # Full and prefix-only checkpoint outcomes
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 This comparison uses two pinned source pairs. `Checkpoint.compact` and
 `NativeCheckpoint.lean` write `firstMark = 1`, conditionally checkpoint, then
 write `secondMark = 2`. `CheckpointPartial.compact` and
@@ -85,10 +89,10 @@ NOCTIUM_CHECKPOINT_RECORD_ARTIFACTS="$scratch" \
     -- --ignored
 ```
 
-`NATIVE_ZKIR_321` is the pinned ZKIR 3.2.1 native binary from
-`scripts/zkir/bootstrap-native.mjs --version 3.2.1`. The receipt comparison
-uses the original network's pre-state bytes and the current emitted artifact
-hashes. It does not reconstruct the historical signed transaction from its
-hash. The retained funded test records the on-chain acceptance and segment
-settlement. The offline replay checks source, verifier, statement and exact
-post-state correspondence for the recorded partial call.
+`NATIVE_ZKIR_321` is the native ZKIR 3.2.1 binary. The bootstrap script of the
+current revision builds only the current ZKIR. The receipt comparison uses the
+original network's pre-state bytes and the current emitted artifact hashes. It
+does not reconstruct the historical signed transaction from its hash. The
+retained funded test records the on-chain acceptance and segment settlement.
+The offline replay checks source, verifier, statement and exact post-state
+correspondence for the recorded partial call.

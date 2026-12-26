@@ -1,4 +1,4 @@
-// From the repository root, use the locked @midnight-ntwrk/ledger-v9 1.0.2 in
+// From the repository root, use the locked @midnightntwrk/ledger-v10 in
 // scripts/zkir (npm ci --prefix scripts/zkir --ignore-scripts), or set NODE_PATH
 // to a node_modules directory containing the same package. Then run offline:
 // node tests/private-claim-current-state.mjs --raw build/experiments/bb9-claim-deploy
@@ -15,8 +15,8 @@ const [flag, directory, ...extra] = process.argv.slice(2);
 if (flag !== '--raw' || !directory || extra.length)
   throw Error('Usage: node tests/private-claim-current-state.mjs --raw PUBLIC_RUN_DIRECTORY');
 const require = createRequire(new URL('../scripts/zkir/package.json', import.meta.url));
-const moduleURL = pathToFileURL(require.resolve('@midnight-ntwrk/ledger-v9'));
-assert.equal(JSON.parse(readFileSync(new URL('package.json', moduleURL))).version, '1.0.2');
+const moduleURL = pathToFileURL(require.resolve('@midnightntwrk/ledger-v10'));
+assert.equal(JSON.parse(readFileSync(new URL('package.json', moduleURL))).version, '1.0.0-rc.2');
 const {ContractState, Transaction, ChargedState, StateValue, bigIntToValue, valueToBigInt} =
   await import(moduleURL.href);
 
@@ -72,13 +72,14 @@ assert.equal(claim.fallibleTranscript, undefined);
 const field = n => ({value: bigIntToValue(n), alignment: [{tag: 'atom', value: {tag: 'field'}}]});
 const root = field(BigInt(specification.initialization.acceptedRoot));
 const campaign = field(BigInt(specification.initialization.campaignId));
-const one = field(1n);
-const absent = {value: [new Uint8Array()], alignment: [{tag: 'atom', value: {tag: 'bytes', length: 1}}]};
+const byte = n => ({value: bigIntToValue(n), alignment: [{tag: 'atom', value: {tag: 'bytes', length: 1}}]});
+const claimed = byte(1n);
+const absent = byte(0n);
 const push = (content, storage = false) => ({push: {storage, value: {tag: 'cell', content}}});
 const pop = result => ({popeq: {cached: false, result}});
 const dup = {dup: {n: 0}};
 const index = (n, pushPath = false) =>
-  ({idx: {cached: false, pushPath, path: [{tag: 'value', value: field(n)}]}});
+  ({idx: {cached: false, pushPath, path: [{tag: 'value', value: byte(n)}]}});
 
 // The third public input must also be the membership probe and the inserted key.
 function checkProgram(program) {
@@ -88,20 +89,20 @@ function checkProgram(program) {
     push(root), pop(root), push(campaign), pop(campaign), push(key), pop(key),
     dup, index(0n), pop(root), dup, index(1n), pop(campaign),
     dup, index(2n), push(key), 'member', pop(absent),
-    index(2n, true), push(key), push(one, true), {ins: {cached: false, n: 2}},
+    index(2n, true), push(key), push(claimed, true), {ins: {cached: false, n: 2}},
   ], 'claim transcript');
   return key;
 }
 const program = claim.guaranteedTranscript.program;
 const key = checkProgram(program);
-function checkData(state, claimed) {
+function checkData(state, used) {
   const cells = state.data.state.asArray();
   assert.equal(cells.length, 3);
   assert.deepEqual(cells[0].asCell(), root, 'accepted root');
   assert.deepEqual(cells[1].asCell(), campaign, 'campaign');
   const spent = cells[2].asMap();
-  assert.deepEqual(spent.keys(), claimed ? [key] : [], 'spent keys');
-  if (claimed) assert.deepEqual(spent.get(key).asCell(), one, 'spent value');
+  assert.deepEqual(spent.keys(), used ? [key] : [], 'spent keys');
+  if (used) assert.deepEqual(spent.get(key).asCell(), claimed, 'spent value');
 }
 checkData(before, false);
 checkData(after, true);
@@ -115,7 +116,7 @@ function inserted(value) {
   copy.data = new ChargedState(StateValue.newArray().arrayPush(r).arrayPush(c).arrayPush(StateValue.newMap(next)));
   return copy;
 }
-assert.deepEqual(inserted(one).serialize(), after.serialize(), 'replayed contract state');
+assert.deepEqual(inserted(claimed).serialize(), after.serialize(), 'replayed contract state');
 
 // Exercise the inner checks independently of the outer file pin.
 assert.throws(() => pinned(bytes.subarray(1), summary.deploymentSha256), /public file digest/);
@@ -128,5 +129,9 @@ changed[18] = push(field(valueToBigInt(key.value) + 1n));
 assert.throws(() => checkProgram(changed), /claim transcript/);
 assert.throws(() => checkData(before, true), /spent keys/);
 assert.throws(() => checkData(after, false), /spent keys/);
-assert.throws(() => checkData(inserted(field(0n)), true), /spent value/);
-console.log('PrivateClaim state replay passed. One public nullifier inserted, eight altered inputs rejected.');
+for (const wrong of [byte(0n), byte(2n), field(1n)])
+  assert.throws(() => checkData(inserted(wrong), true), /spent value/);
+const fieldKey = structuredClone(program);
+fieldKey[13].idx.path[0].value = field(2n);
+assert.throws(() => checkProgram(fieldKey), /claim transcript/);
+console.log('PrivateClaim state replay passed. One public nullifier inserted, 11 altered inputs rejected.');

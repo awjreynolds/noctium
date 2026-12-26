@@ -2,14 +2,14 @@
 # Local #93 no-change check for PrivateClaim.claim. No ledger, wallet or proof generation.
 set -euo pipefail
 if (( $# > 1 )); then
-  echo "usage: $0 [zkir-3.2.1-build-directory]" >&2
+  echo "usage: $0 [zkir-build-directory]" >&2
   exit 2
 fi
 tool=
 if (( $# )); then tool="$(cd "$1" && pwd)"; fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
-tool=${tool:-"$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"}
+tool=${tool:-"$NOCTIUM_CHECKOUT/build/zkir"}
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/private-claim-comparison.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
@@ -66,7 +66,7 @@ for filename in pins:
 
 native_trace = replay["trace"]("optimized/native", run("optimized/native", [
     "cargo", "+1.100.0", "run", "--offline", "--locked", "--manifest-path", "runtime/Cargo.toml",
-    "--no-default-features", "--features", "zkir-321", "--example", "private_claim_replay",
+    "--example", "private_claim_replay",
     "--", optimized]))
 require(native_trace == cases["cases"]["baseline"]["matchedTrace"], "different two-call trace")
 

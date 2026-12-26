@@ -16,11 +16,12 @@ SWIFT = runpy.run_path(str(HERE / "native_k9_swift.py"))
 RUST = runpy.run_path(str(HERE / "native_k9_rust.py"))
 RECORD = HOST["read"](HOST["AUDIT"]["CURRENT"], HOST["RECORD"])
 MATERIAL = RECORD["material"]
+RECORD["specification"]["compilerDigest"] = COMPILER = "c" * 64
 
 
 def report(host):
     return dict(status="proved", proofVerified=True, operation="PrivateClaim.claim",
-                profile="midnight-ledger-9-zkir-3.2.1", k=9, manifestSha256=MATERIAL["manifestSha256"],
+                profile="midnight-ledger-10-zkir-4.0.0-rc.2", k=9, manifestSha256=MATERIAL["manifestSha256"],
                 proofParametersSha256=MATERIAL["srsSha256"], wrongSecretRejected=True,
                 alteredPlanRefused=True, alteredVerifierRefused=True,
                 funded=False, submitted=False, transactionSubmitted=False,
@@ -39,7 +40,12 @@ class PrivateClaimHostTests(unittest.TestCase):
             check = lambda row: HOST["host_report"](host, row, MATERIAL)
             self.assertEqual(check(good)["deployment"], "fresh local SDK deployment")
             for key in good:
-                self.assertRaises(ValueError, check, {k: v for k, v in good.items() if k != key})
+                self.assertRaisesRegex(
+                    ValueError,
+                    "PrivateClaim host check failed",
+                    check,
+                    {k: v for k, v in good.items() if k != key},
+                )
             for key, value in dict(status="accepted", proofVerified=1, operation="Other.claim", profile="3.2.0",
                                    k=9.0, wrongSecretRejected=False, alteredPlanRefused=False,
                                    alteredVerifierRefused=False, funded=0, submitted=True,
@@ -47,8 +53,32 @@ class PrivateClaimHostTests(unittest.TestCase):
                                    proofParametersSha256="2" * 64, publicIntentSha256="A" * 64,
                                    binaries=dict.fromkeys(good["binaries"], "a" * 64)).items():
                 with self.subTest(host=host, key=key):
-                    self.assertRaises(ValueError, check, good | {key: value})
-            self.assertRaises(ValueError, check, report("android" if host == "swift" else "swift"))
+                    self.assertRaisesRegex(
+                        ValueError, "PrivateClaim host check failed", check, good | {key: value}
+                    )
+            self.assertRaisesRegex(
+                ValueError,
+                "PrivateClaim host check failed",
+                check,
+                report("android" if host == "swift" else "swift"),
+            )
+
+    def test_only_the_locked_published_ledger_package_is_staged(self):
+        ledger, zkir = "@midnightntwrk/ledger-v10", "@midnightntwrk/zkir-v4"
+        locked = (HERE.parent / "zkir/package-lock.json").read_text()
+        kept = HOST["keep_ledger_package"](json.loads(locked)["packages"])
+        self.assertEqual(set(kept), {"", "node_modules/" + ledger})
+        for change in (
+            lambda packages: packages[""]["dependencies"].update({ledger: "1.0.2"}),
+            lambda packages: packages[""]["dependencies"].update({"other": "1.0.0"}),
+            lambda packages: packages["node_modules/" + ledger].update(version="1.0.2"),
+            lambda packages: packages["node_modules/" + ledger].update(integrity="sha512-other"),
+        ):
+            packages = json.loads(locked)["packages"]
+            self.assertIn(zkir, packages[""]["dependencies"])
+            change(packages)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed",
+                                   HOST["keep_ledger_package"], packages)
 
     def test_swift_selector_parser(self):
         case, marker = SWIFT["CASE"], SWIFT["MARKER"]
@@ -66,13 +96,17 @@ class PrivateClaimHostTests(unittest.TestCase):
                         [start, marker + '{"binaries":{}}', passed],
                         [start, row, failed], [start, row, passed, passed],
                         [start.replace("K9", "K7"), row, passed]):
-            self.assertRaises(ValueError, parse, invalid)
+            self.assertRaisesRegex(ValueError, "Swift PrivateClaim check failed", parse, invalid)
         for invalid in ([start, "nativeStatus(2)", failed], [start, failed],
                         [start, row, "nativeStatus(1)", failed],
                         [start, "nativeStatus(1)", "nativeStatus(1)", failed],
                         [start, "nativeStatus(1)", passed]):
-            self.assertRaises(ValueError, parse, invalid, 1, True)
-        self.assertRaises(ValueError, parse, [start, row, passed], 1)
+            self.assertRaisesRegex(
+                ValueError, "Swift PrivateClaim check failed", parse, invalid, 1, True
+            )
+        self.assertRaisesRegex(
+            ValueError, "Swift PrivateClaim check failed", parse, [start, row, passed], 1
+        )
 
     def test_rust_build_selects_locked_example_and_library(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -82,7 +116,7 @@ class PrivateClaimHostTests(unittest.TestCase):
             binary, archive = target / "example", target / "runtime.rlib"
             for file in (binary, archive):
                 file.touch()
-            common = dict(reason="compiler-artifact", manifest_path=str(RUST["MANIFEST"]), features=["zkir-321"])
+            common = dict(reason="compiler-artifact", manifest_path=str(RUST["MANIFEST"]), features=[])
             example = dict(common, target=dict(name=RUST["EXAMPLE"], kind=["example"]),
                            executable=str(binary), filenames=[str(binary)])
             runtime = dict(common, target=dict(name="noctium_runtime", kind=["rlib"]),
@@ -96,19 +130,34 @@ class PrivateClaimHostTests(unittest.TestCase):
                     patch.object(subprocess, "run", return_value=rows(example, runtime)) as command:
                 self.assertEqual(RUST["build"](cargo), dict(rustTests=binary, rustRuntime=archive))
                 args, env = command.call_args.args[0], command.call_args.kwargs["env"]
-                for flag in ("--locked", "--offline", "--no-default-features"):
+                for flag in ("--locked", "--offline"):
                     self.assertIn(flag, args)
                 self.assertEqual(args[args.index("--example") + 1], RUST["EXAMPLE"])
-                self.assertEqual(args[args.index("--features") + 1], "zkir-321")
+                self.assertNotIn("--features", args)
                 self.assertEqual(env["CARGO_TARGET_DIR"], str(cargo))
                 other = cargo / "outside-target"
                 other.touch()
-                for invalid in (rows(example), rows(example, example, runtime),
-                                rows(dict(example, executable=str(other)), runtime),
-                                rows(example, dict(runtime, features=["localnet", "zkir-321"])),
-                                rows(example, dict(runtime, manifest_path=str(other)))):
+                for invalid, text in (
+                    (rows(example), r"not enough values to unpack \(expected 1, got 0\)"),
+                    (
+                        rows(example, example, runtime),
+                        r"too many values to unpack \(expected 1, got 2\)",
+                    ),
+                    (
+                        rows(dict(example, executable=str(other)), runtime),
+                        "Rust PrivateClaim check failed",
+                    ),
+                    (
+                        rows(example, dict(runtime, features=["localnet"])),
+                        "Rust PrivateClaim check failed",
+                    ),
+                    (
+                        rows(example, dict(runtime, manifest_path=str(other))),
+                        r"not enough values to unpack \(expected 1, got 0\)",
+                    ),
+                ):
                     command.return_value = invalid
-                    self.assertRaises(ValueError, RUST["build"], cargo)
+                    self.assertRaisesRegex(ValueError, text, RUST["build"], cargo)
 
     def test_fixture_inventory_and_target(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,15 +169,36 @@ class PrivateClaimHostTests(unittest.TestCase):
             verify(root, pins)
             extra = root / "extra"
             extra.write_text("extra")
-            self.assertRaises(ValueError, verify, root, pins)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
             extra.unlink()
             extra.symlink_to(file)
-            self.assertRaises(ValueError, verify, root, pins)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
             extra.unlink()
             file.write_text("{}")
-            self.assertRaises(ValueError, verify, root, pins)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
             file.unlink()
-            self.assertRaises(ValueError, verify, root, pins)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
+
+    def test_the_specification_names_the_compiler_of_the_bundle(self):
+        bundle = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        check = HOST["bundle_compiler"]
+
+        def record(compiler, specification):
+            (bundle / "bundle").mkdir(exist_ok=True)
+            manifest = bundle / "bundle/manifest.json"
+            manifest.write_text(json.dumps({"compiler": {"sourceDigest": compiler}}))
+            return dict(specification=specification,
+                        material=dict(manifestSha256=HOST["digest"](manifest)))
+
+        named = dict(compilerDigest=COMPILER)
+        self.assertEqual(check(bundle, record(COMPILER, named)), COMPILER)
+        for compiler, specification, text in (
+            (None, named, "native-bundle names no compiler digest"),
+            ("6" * 64, named, "the record names another compiler digest than its bundles"),
+            (COMPILER, {}, "the record names no compiler digest"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, text):
+                check(bundle, record(compiler, specification))
 
     def test_offline_host_orchestration(self):
         replay = HOST["replay"]
@@ -150,7 +220,9 @@ class PrivateClaimHostTests(unittest.TestCase):
                             dict(mode="all", **(library | {"cpp_library_sha256": "a" * 64})),
                             dict(mode="rust-cpp", aar=aar, aar_sha256=pin, **library)):
                 with patch.dict(replay.__globals__, dict(audit=lambda _: self.fail("audited before input validation"))):
-                    self.assertRaises(ValueError, replay, root, root, **invalid)
+                    self.assertRaisesRegex(
+                        ValueError, "PrivateClaim host check failed", replay, root, root, **invalid
+                    )
 
             def runner(path):
                 host = Path(path).stem.removeprefix("native_k9_")
@@ -168,7 +240,7 @@ class PrivateClaimHostTests(unittest.TestCase):
 
                 return dict(replay=invoke)
 
-            stubs = dict(audit=lambda _: RECORD, prepare_fixture=lambda *args: (root, {}),
+            stubs = dict(audit=lambda _: RECORD, bundle_compiler=lambda *args: COMPILER, prepare_fixture=lambda *args: (root, {}),
                          stage_states=lambda *args: root, verify_fixture=lambda *args: None,
                          build_checker=lambda _: root, replay_states=lambda *args: {})
             cases = (dict(aar=aar, aar_sha256=pin), {}, dict(swift_only=True), dict(mode="swift"),
@@ -178,6 +250,7 @@ class PrivateClaimHostTests(unittest.TestCase):
                     work = root / str(i)
                     work.mkdir()
                     result = replay(work, root, **args)
+                    self.assertEqual(result["compilerDigest"], COMPILER)
                     for flag in ("independentProofRevalidation", "statementEquivalenceChecked",
                                  "releaseApproved", "newFinalityVerified"):
                         self.assertIs(result[flag], False)
@@ -218,8 +291,8 @@ class StateReplayTests(unittest.TestCase):
         final.write_bytes(b"consumed")
         digest = HOST["digest"](final)
         self.good = dict(runtime="native Rust", nodeInvoked=False, ledgerRevision=MATERIAL["ledgerRevision"],
-                         zkirRevision=MATERIAL["nativeSourceRevision"], zkirRelease="3.2.1",
-                         runtimeProfile="midnight-ledger-9-zkir-3.2.1", initialStateMatches=True,
+                         zkirRevision=MATERIAL["nativeSourceRevision"], zkirRelease="4.0.0-rc.2",
+                         runtimeProfile="midnight-ledger-10-zkir-4.0.0-rc.2", initialStateMatches=True,
                          scope="plan evaluation, native state/transcripts, budgeting, checker preimage, "
                                "official circuit checking; no proof or transaction submission",
                          activityGroups=21, guaranteedOperations=21, fallibleOperations=0, operations=21,
@@ -249,24 +322,40 @@ class StateReplayTests(unittest.TestCase):
         negatives = self.good["negativeChecks"]
         for invalid in (negatives[:-1], negatives[::-1], [negatives[0]] * 5, [dict(name="secret", rejected=1)]
                         + negatives[1:]):
-            self.assertRaises(ValueError, self.run_checks, negativeChecks=invalid)
+            self.assertRaisesRegex(
+                ValueError,
+                "PrivateClaim host check failed",
+                self.run_checks,
+                negativeChecks=invalid,
+            )
         for field in HOST["COUNTS"]:
-            self.assertRaises(ValueError, self.run_checks, **{field: self.good[field] + 1})
+            self.assertRaisesRegex(
+                ValueError,
+                "PrivateClaim host check failed",
+                self.run_checks,
+                **{field: self.good[field] + 1},
+            )
         for key, value in dict(nodeInvoked=0, predictedStateSha256="a" * 64, validCheck=1,
                                runtimeProfile="different", ledgerRevision="", zkirRevision="",
                                zkirRelease="3.2.0", privateInputs="PRIVATE").items():
-            self.assertRaises(ValueError, self.run_checks, **{key: value})
+            self.assertRaisesRegex(
+                ValueError, "PrivateClaim host check failed", self.run_checks, **{key: value}
+            )
 
     def test_corrupt_or_wrong_rejection(self):
         for altered in (completed(1, stderr=b"other failure"), completed(0, stderr=self.before.stderr),
                         completed(1, stdout=b"unrelated", stderr=self.before.stderr)):
             with patch.object(self, "before", altered):
-                self.assertRaises(ValueError, self.run_checks)
+                self.assertRaisesRegex(
+                    ValueError, "PrivateClaim host check failed", self.run_checks
+                )
         for altered in (dict(stateSha256="a" * 64), dict(stateUnchangedOnRejection=1), dict(rejected=False)):
             with patch.dict(self.after, altered):
-                self.assertRaises(ValueError, self.run_checks)
+                self.assertRaisesRegex(
+                    ValueError, "PrivateClaim host check failed", self.run_checks
+                )
         with patch.object(self, "malformed", self.before):
-            self.assertRaises(ValueError, self.run_checks)
+            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", self.run_checks)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ use crate::{
     },
 };
 use futures::Future;
+use ledger::structure::LedgerParameters;
 use rand::{CryptoRng, Rng};
 use serde_json::Value as Json;
 use std::{
@@ -38,7 +39,7 @@ fn next_context_id() -> Result<u64> {
         .map_err(|_| Error::ResourceLimit)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Error {
     State,
     ResourceLimit,
@@ -148,7 +149,7 @@ impl Deref for PrivateJson {
 }
 impl Drop for PrivateJson {
     fn drop(&mut self) {
-        control::wipe_json(&mut self.value);
+        crate::host::private_json::wipe_json(&mut self.value);
     }
 }
 
@@ -156,7 +157,7 @@ struct SecretInputs(BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
-            control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
     }
 }
@@ -241,6 +242,7 @@ pub struct WitnessExecution {
     context_id: u64,
     ttl: u64,
     proof_parameters_sha256: String,
+    chain_parameters: LedgerParameters,
     contract_address: String,
     entrypoint: String,
 }
@@ -248,12 +250,14 @@ pub struct WitnessExecution {
 impl WitnessExecution {
     /// Authenticate the typed source artifacts, freeze the deployment address, and begin source
     /// execution. `source_inputs` contains the original public and private Lean arguments.
+    /// `chain_parameters` are the current parameters of the chain that will run the call.
     pub fn begin(
         bundle: &VerifiedBundle,
         state_config: &[u8],
         source_inputs: BTreeMap<String, Json>,
         host_context: host::Context,
         parameters: &TrustedParameters,
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
@@ -267,6 +271,7 @@ impl WitnessExecution {
             std::mem::take(&mut source_inputs.0),
             host_context,
             parameters,
+            chain_parameters,
             ttl,
         )
     }
@@ -279,6 +284,7 @@ impl WitnessExecution {
         source_inputs: BTreeMap<String, Json>,
         host_context: host::Context,
         parameters: &TrustedParameters,
+        chain_parameters: &LedgerParameters,
         ttl: u64,
     ) -> Result<Self> {
         let mut source_inputs = SecretInputs(source_inputs);
@@ -307,7 +313,7 @@ impl WitnessExecution {
                 .partial_native_inputs()
                 .map_err(|_| Error::InvalidSource)?;
             let cursor = target
-                .preparation_cursor(bundle, &inputs.values)
+                .preparation_cursor(bundle, &inputs.values, chain_parameters)
                 .map_err(Error::Proof)?;
             Some(LedgerPreparation::new(cursor, &inputs.values))
         } else {
@@ -324,6 +330,7 @@ impl WitnessExecution {
             context_id,
             ttl,
             proof_parameters_sha256: parameters.sha256().to_owned(),
+            chain_parameters: chain_parameters.clone(),
         })
     }
 
@@ -336,6 +343,7 @@ impl WitnessExecution {
         source_inputs: BTreeMap<String, Json>,
         host_context: host::Context,
         parameters: &TrustedParameters,
+        chain_parameters: &LedgerParameters,
     ) -> Result<Self> {
         let mut source_inputs = SecretInputs(source_inputs);
         let current_state_ref = current_state.as_ref().ok_or(Error::State)?;
@@ -365,7 +373,7 @@ impl WitnessExecution {
                 .partial_native_inputs()
                 .map_err(|_| Error::InvalidSource)?;
             let cursor = target
-                .preparation_cursor(current_state_ref, &inputs.values)
+                .preparation_cursor(current_state_ref, &inputs.values, chain_parameters)
                 .map_err(Error::Proof)?;
             Some(LedgerPreparation::new(cursor, &inputs.values))
         } else {
@@ -384,6 +392,7 @@ impl WitnessExecution {
             context_id,
             ttl,
             proof_parameters_sha256: parameters.sha256().to_owned(),
+            chain_parameters: chain_parameters.clone(),
             contract_address,
             entrypoint,
         })
@@ -511,19 +520,14 @@ impl WitnessExecution {
             bundle,
             target,
             std::mem::take(&mut inputs.values),
+            &self.chain_parameters,
             ttl,
             rng,
         )
         .map_err(Error::Proof)?;
-        let ledger_parameters: ledger::structure::LedgerParameters = serialize::tagged_deserialize(
-            bundle
-                .file(Role::LedgerParameters)
-                .map_err(|_| Error::InvalidArtifacts)?,
-        )
-        .map_err(|_| Error::InvalidArtifacts)?;
         let deployment = prepared
             .deployment_intent()
-            .map(|intent| native_client::prove_deployment(intent, &ledger_parameters))
+            .map(native_client::proofless_deployment)
             .transpose()
             .map_err(|_| Error::InvalidArtifacts)?;
         let completed = session
@@ -556,9 +560,19 @@ impl WitnessExecution {
         &mut self,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<WitnessProof> {
-        self.prepare_contract_proof_with_block(None, rng)
+        let chain_parameters = self.chain_parameters.clone();
+        self.prepare_contract_proof_with(|target, state, inputs| {
+            PreparedProof::from_contract_witness_inputs(
+                target,
+                state,
+                inputs,
+                &chain_parameters,
+                rng,
+            )
+        })
     }
 
+    #[cfg(any(test, feature = "localnet"))]
     pub(crate) fn prepare_contract_proof_with_snapshot(
         &mut self,
         snapshot: &client::Snapshot,
@@ -572,13 +586,26 @@ impl WitnessExecution {
         let current_state = self.current_state.as_ref().ok_or(Error::State)?;
         proof::ensure_current_state_matches_verified_snapshot(target, current_state, snapshot)
             .map_err(Error::Proof)?;
-        self.prepare_contract_proof_with_block(Some(&snapshot.block), rng)
+        if !crate::chain_parameters::price_calls_alike(
+            &self.chain_parameters,
+            &snapshot.state.parameters,
+        ) {
+            return Err(Error::Proof(proof::Error::ChainParametersChanged));
+        }
+        self.prepare_contract_proof_with(|target, state, inputs| {
+            PreparedProof::from_contract_witness_inputs_at_snapshot(
+                target, state, inputs, snapshot, rng,
+            )
+        })
     }
 
-    fn prepare_contract_proof_with_block(
+    fn prepare_contract_proof_with(
         &mut self,
-        block: Option<&onchain_runtime::context::BlockContext>,
-        rng: &mut (impl Rng + CryptoRng),
+        prepare: impl FnOnce(
+            &ContractOperationTarget,
+            &CurrentStateContext,
+            BTreeMap<String, Json>,
+        ) -> proof::Result<PreparedProof>,
     ) -> Result<WitnessProof> {
         let target = self.contract_target.as_ref().ok_or(Error::State)?;
         let current_state = self.current_state.as_ref().ok_or(Error::State)?;
@@ -605,14 +632,8 @@ impl WitnessExecution {
         let expected_inputs = inputs
             .try_clone_accounted()
             .map_err(|_| Error::ResourceLimit)?;
-        let prepared = PreparedProof::from_contract_witness_inputs_with_block(
-            target,
-            current_state,
-            std::mem::take(&mut inputs.values),
-            block,
-            rng,
-        )
-        .map_err(Error::Proof)?;
+        let prepared = prepare(target, current_state, std::mem::take(&mut inputs.values))
+            .map_err(Error::Proof)?;
         let completed = session
             .take_completed_invocation(
                 self.context_id,
@@ -805,18 +826,8 @@ impl WitnessContractTarget {
         setup_json: &[u8],
     ) -> Result<WitnessClient> {
         let binding = self.deployment_binding(operation).map_err(Error::Proof)?;
-        let bundle = self.deployment_bundle().map_err(Error::Proof)?;
-        let parameter_bytes = bundle
-            .file(Role::LedgerParameters)
-            .map_err(|_| Error::InvalidArtifacts)?;
-        let mut reader = parameter_bytes;
-        let parameters: ledger::structure::LedgerParameters =
-            serialize::tagged_deserialize(&mut reader).map_err(|_| Error::InvalidArtifacts)?;
-        if !reader.is_empty() {
-            return Err(Error::InvalidArtifacts);
-        }
-        let intent = native_client::prove_deployment(self.deployment_intent(), &parameters)
-            .map_err(Error::Client)?;
+        let intent = self.deployment_intent().map_err(Error::Proof)?;
+        let intent = native_client::proofless_deployment(intent).map_err(Error::Client)?;
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
         let driver = Driver::start_with_state_binding(
@@ -960,18 +971,7 @@ impl WitnessContractTarget {
         descriptor_json: &[u8],
         setup_json: &[u8],
     ) -> Result<WitnessClient> {
-        let bundle = self.deployment_bundle().map_err(Error::Proof)?;
-        let bytes = bundle
-            .file(Role::LedgerParameters)
-            .map_err(|_| Error::InvalidArtifacts)?;
-        let mut reader = bytes;
-        let parameters: ledger::structure::LedgerParameters =
-            serialize::tagged_deserialize(&mut reader).map_err(|_| Error::InvalidArtifacts)?;
-        if !reader.is_empty() {
-            return Err(Error::InvalidArtifacts);
-        }
-        let intent =
-            native_client::prove_maintenance(&intent, &parameters).map_err(Error::Client)?;
+        let intent = native_client::proofless_maintenance(&intent).map_err(Error::Client)?;
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
         let driver = Driver::start_with_state_binding(
@@ -1013,7 +1013,7 @@ impl WitnessContractTarget {
         let driver = Driver::start_with_state_binding(
             descriptor,
             setup_json,
-            Contract::Proved(proved_ref.native().clone()),
+            Contract::call(proved_ref),
             binding,
         )
         .map_err(Error::Client)?;
@@ -1063,7 +1063,11 @@ impl WitnessProof {
         match result {
             Ok(proved) => {
                 attempt.completed = true;
-                let call_result = attempt.owner.prepared.take().and_then(|mut p| p.take_call_result());
+                let call_result = attempt
+                    .owner
+                    .prepared
+                    .take()
+                    .and_then(|mut p| p.take_call_result());
                 Ok(WitnessProvedCall {
                     call_result,
                     proved,
@@ -1122,7 +1126,11 @@ impl WitnessProvedCall {
     /// Available only for a retained contract before the call client takes ownership.
     /// This is not evidence of submission or settlement.
     pub fn private_call_result(&self) -> Result<Zeroizing<Vec<u8>>> {
-        self.call_result.as_ref().ok_or(Error::State)?.encode().map_err(Error::Proof)
+        self.call_result
+            .as_ref()
+            .ok_or(Error::State)?
+            .encode()
+            .map_err(Error::Proof)
     }
 
     /// Public proof projection. The unsealed binding randomness and source Runtime stay here.
@@ -1169,11 +1177,24 @@ impl WitnessProvedCall {
     pub fn start_call_client(&mut self, descriptor_json: &[u8]) -> Result<WitnessClient> {
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
-        let contract = Contract::Proved(self.proved.native().clone());
+        let contract = Contract::call(&self.proved);
         let driver = if let Some(binding) = self.proved.contract_binding().cloned() {
             Driver::start_with_runtime_and_binding(descriptor, &mut self.runtime, contract, binding)
         } else {
-            Driver::start_with_runtime(descriptor, &mut self.runtime, contract)
+            let proved_state = self
+                .deployment
+                .as_ref()
+                .map(|deployment| native_client::proved_deployment_state(&contract, deployment))
+                .transpose()
+                .map_err(Error::Client)?;
+            Driver::start_with_runtime(descriptor, &mut self.runtime, contract).and_then(
+                |mut driver| {
+                    if let Some(proved_state) = proved_state {
+                        driver.require_deployed_state(proved_state)?;
+                    }
+                    Ok(driver)
+                },
+            )
         }
         .map_err(Error::Client)?;
         self.call_result = None;
@@ -1200,7 +1221,16 @@ pub enum WitnessClientReply {
     Signed(SealedTransaction),
     Submitted(client::Submission),
     Observed(client::Observation),
+    /// An outcome from an untyped relay, and the host clock in whole seconds when it arrived. The
+    /// client checks it against its own transaction. Evidence that does not match leaves the attempt
+    /// uncertain.
+    Outcome {
+        evidence: client::OutcomeEvidence,
+        host_time: u64,
+    },
     Loaded(client::StoredRecord),
+    /// The journal holds no record for the requested attempt.
+    Absent,
     Persisted(client::StoreAcknowledgement),
     Cas(client::CasReceipt),
     Failure,
@@ -1233,11 +1263,23 @@ impl WitnessClient {
         self.driver
     }
 
-    /// Restore a client from the exact private context in its trusted journal domain.
-    pub fn recover(descriptor_json: &[u8], context: &[u8]) -> Result<Self> {
+    #[cfg(test)]
+    pub(crate) fn from_driver(driver: Driver) -> Self {
+        Self { driver }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn driver_for_test(&mut self) -> &mut Driver {
+        &mut self.driver
+    }
+
+    /// Restore a client from the exact private context in its trusted journal domain. The journal
+    /// record must hold `transaction_id`, which the caller saved outside the journal.
+    pub fn recover(descriptor_json: &[u8], context: &[u8], transaction_id: &str) -> Result<Self> {
         let descriptor: Descriptor =
             serde_json::from_slice(descriptor_json).map_err(|_| Error::InvalidClientDescriptor)?;
-        let driver = Driver::recover(descriptor, context).map_err(Error::Client)?;
+        let driver =
+            Driver::recover_checked(descriptor, context, transaction_id).map_err(Error::Client)?;
         Ok(Self { driver })
     }
 
@@ -1332,6 +1374,20 @@ impl WitnessClient {
         Ok(self.driver.status())
     }
 
+    fn checked_outcome(
+        &self,
+        evidence: &client::OutcomeEvidence,
+        host_time: u64,
+    ) -> Result<ServiceReply> {
+        let request = self.driver.request().ok_or(Error::State)?;
+        let native_client::RequestData::Observe(transaction) = &request.data else {
+            return Err(Error::Client(client::Error::Identity));
+        };
+        Ok(transaction
+            .check_relayed_outcome(evidence, host_time)
+            .map_or(ServiceReply::Failure, ServiceReply::Observed))
+    }
+
     pub fn complete(&mut self, id: u64, reply: WitnessClientReply) -> Result<Json> {
         let reply = match reply {
             WitnessClientReply::Snapshot(value) => ServiceReply::Snapshot(value),
@@ -1339,7 +1395,12 @@ impl WitnessClient {
             WitnessClientReply::Signed(value) => ServiceReply::Signed(value),
             WitnessClientReply::Submitted(value) => ServiceReply::Submitted(value),
             WitnessClientReply::Observed(value) => ServiceReply::Observed(value),
+            WitnessClientReply::Outcome {
+                evidence,
+                host_time,
+            } => self.checked_outcome(&evidence, host_time)?,
             WitnessClientReply::Loaded(value) => ServiceReply::Loaded(value),
+            WitnessClientReply::Absent => ServiceReply::Absent,
             WitnessClientReply::Persisted(value) => ServiceReply::Persisted(value),
             WitnessClientReply::Cas(value) => ServiceReply::Cas(value),
             WitnessClientReply::Failure => ServiceReply::Failure,
@@ -1370,7 +1431,7 @@ impl WitnessClient {
     }
 }
 
-#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -1528,8 +1589,12 @@ mod tests {
         use ledger::structure::ContractAction;
 
         let binding = target.deployment_binding(operation).unwrap();
+        assert_eq!(
+            target.deployment_intent().err(),
+            Some(crate::proof::Error::KeysNotChecked)
+        );
         let ContractAction::Deploy(deployment) = target
-            .deployment_intent()
+            .deployment_intent_for_test()
             .actions
             .iter_deref()
             .next()
@@ -1659,7 +1724,7 @@ mod tests {
         );
         assert_eq!(
             pins["profileSha256"],
-            "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+            "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
         );
         let operations = pins["operations"].as_object().unwrap();
         assert_eq!(operations.len(), 16);
@@ -1672,11 +1737,15 @@ mod tests {
             "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
         );
         assert_eq!(
-            artifacts::digest(include_bytes!("../../examples/openzeppelin/ConfidentialToken.lean")),
+            artifacts::digest(include_bytes!(
+                "../../examples/openzeppelin/ConfidentialToken.lean"
+            )),
             pins["sourceSha256"].as_str().unwrap()
         );
         assert_eq!(
-            artifacts::digest(include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json")),
+            artifacts::digest(include_bytes!(
+                "../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+            )),
             pins["profileSha256"].as_str().unwrap()
         );
         let bundles = operations
@@ -1685,7 +1754,11 @@ mod tests {
                 let pin = record["manifestSha256"].as_str().unwrap();
                 let bundle = artifacts::verify(&bundle_root.join(name), Some(pin)).unwrap();
                 assert_eq!(
-                    artifacts::digest(bundle.source("examples/openzeppelin/ConfidentialToken.lean").unwrap()),
+                    artifacts::digest(
+                        bundle
+                            .source("examples/openzeppelin/ConfidentialToken.lean")
+                            .unwrap()
+                    ),
                     pins["sourceSha256"].as_str().unwrap()
                 );
                 assert_eq!(
@@ -1771,6 +1844,7 @@ mod tests {
             ]),
             test_context(&register_control, &register_attempt),
             &register_parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         let (registered, reads) = drive(
@@ -1822,6 +1896,7 @@ mod tests {
             first_inputs,
             test_context(&mint_control, &first_attempt),
             &mint_parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         let (first_status, first_callbacks) = drive(
@@ -1859,6 +1934,7 @@ mod tests {
                 inputs,
                 test_context(&mint_control, &attempt),
                 &mint_parameters,
+                &ledger::structure::INITIAL_PARAMETERS,
             )
             .unwrap();
             let (status, callbacks) = drive(
@@ -1898,6 +1974,7 @@ mod tests {
             inputs,
             test_context(&mint_control, &retry_attempt),
             &mint_parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         let (status, callbacks) = drive(
@@ -1921,7 +1998,7 @@ mod tests {
         use onchain_runtime::context::BlockContext;
 
         let ContractAction::Deploy(deployment) = target
-            .deployment_intent()
+            .deployment_intent_for_test()
             .actions
             .iter_deref()
             .next()
@@ -1955,7 +2032,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the retained BlockTime bundle and pinned public K7 parameters"]
+    #[ignore = "requires the TypedWitnessBlockTime bundle and the K9 parameters"]
     fn block_time_missing_snapshot_and_wrong_chain_keep_completed_source() {
         let bundle = artifacts::verify(
             std::path::Path::new(&block_time_fixture_env("BUNDLE")),
@@ -1965,7 +2042,7 @@ mod tests {
         let parameters_bytes = std::fs::read(block_time_fixture_env("PARAMETERS")).unwrap();
         let parameters_digest = block_time_fixture_env("PARAMETERS_SHA256");
         let parameters =
-            TrustedParameters::from_bytes(&parameters_bytes, 7, &parameters_digest).unwrap();
+            TrustedParameters::from_bytes(&parameters_bytes, 9, &parameters_digest).unwrap();
         let control_plan: Json =
             serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
         let entrypoint = serde_json::from_slice::<Json>(bundle.file(Role::Plan).unwrap()).unwrap()
@@ -1985,7 +2062,7 @@ mod tests {
         let policy = client::NetworkPolicy {
             network_id: "noctium-test".into(),
             genesis: "a".repeat(64),
-            spec_version: 2001100,
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: crate::profile::NAME.into(),
             max_dust: 10u128.pow(22),
@@ -2008,6 +2085,7 @@ mod tests {
             ]),
             test_context(&control_plan, &attempt),
             &parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         assert!(complete_source(&mut execution, &attempt));
@@ -2067,6 +2145,23 @@ mod tests {
         assert!(execution.session.is_some());
         assert!(execution.current_state.is_some());
 
+        let mut repriced = client::Snapshot {
+            chain: snapshot.chain.clone(),
+            finalized_hash: snapshot.finalized_hash.clone(),
+            height: snapshot.height,
+            state: snapshot.state.clone(),
+            block: snapshot.block.clone(),
+        };
+        let mut changed = (*repriced.state.parameters).clone();
+        changed.limits.transaction_byte_limit += 1;
+        repriced.state.parameters = storage::arena::Sp::new(changed);
+        assert!(matches!(
+            execution.prepare_contract_proof_with_snapshot(&repriced, &policy, &mut OsRng),
+            Err(Error::Proof(proof::Error::ChainParametersChanged))
+        ));
+        assert!(execution.session.is_some());
+        assert!(execution.current_state.is_some());
+
         let proof = execution
             .prepare_contract_proof_with_snapshot(&snapshot, &policy, &mut OsRng)
             .unwrap();
@@ -2086,7 +2181,7 @@ mod tests {
         let parameters_bytes = std::fs::read(fixture_env("PARAMETERS")).unwrap();
         let parameters_digest = fixture_env("PARAMETERS_SHA256");
         let parameters =
-            TrustedParameters::from_bytes(&parameters_bytes, 7, &parameters_digest).unwrap();
+            TrustedParameters::from_bytes(&parameters_bytes, 9, &parameters_digest).unwrap();
         let control_plan: Json =
             serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
         let entrypoint = serde_json::from_slice::<Json>(bundle.file(Role::Plan).unwrap()).unwrap()
@@ -2115,6 +2210,7 @@ mod tests {
                 rejected_inputs,
                 test_context(&control_plan, &"a".repeat(64)),
                 &parameters,
+                &ledger::structure::INITIAL_PARAMETERS,
             ),
             Err(Error::InvalidSource)
         ));
@@ -2127,6 +2223,7 @@ mod tests {
             source_inputs("15"),
             test_context(&control_plan, &failed_attempt),
             &parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         assert!(
@@ -2151,6 +2248,7 @@ mod tests {
             source_inputs("14"),
             test_context(&control_plan, &retry_attempt),
             &parameters,
+            &ledger::structure::INITIAL_PARAMETERS,
         )
         .unwrap();
         assert!(retry_state.is_none());
@@ -2166,23 +2264,23 @@ mod tests {
 }
 
 // These ledger witness suites consume recorded 3.2.1 plans and relations.
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod ledger_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod typed_ledger_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod range_ledger_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod nested_witness_range_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod iteration_ledger_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod wallet_key_tests;
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod named_result_tests;

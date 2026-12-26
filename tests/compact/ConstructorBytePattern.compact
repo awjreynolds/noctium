@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 export ledger first: Uint<8>;
 export ledger last: Uint<8>;

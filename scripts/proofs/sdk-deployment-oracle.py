@@ -1,101 +1,111 @@
-"""Reconstruct the public ConstructorPreflight deployment from its UInt16 seed."""
+"""Encode the public ConstructorPreflight deployment from its UInt16 seed.
 
-from functools import lru_cache
+The layout is read from the pinned ledger source and shares no code with the runtime or the SDK.
+A storage node is a pair of its own data and its child nodes.
+"""
+
+from collections import Counter
 from hashlib import sha256
 
-TAG = b"midnight:contract-deploy[v6]:"
-ZERO_FIELD = b"\x40\x41"
-CELL = b"\x01"
-ARRAY = b"\x03"
-ARRAY_ROOT = b"\x04\x08"
-SIZE_ONE_LEAF = b"\x01\x04"
-SECOND_INDEX_EXTENSION = bytes.fromhex("0304010410")
+DEPLOY_TAG = b"midnight:contract-deploy[v7]:"
+VERIFIER_TAG = b"midnight:verifier-key[v8]:"
+ENTRYPOINT = b"inspect"
+NONCE = b"\x01" * 32
+EMPTY_MAP = (b"\x00", ())
+PROBE = b"\xff" * 1024
 
 
 def compact(value):
-    """Encode a fixture length or child index in SCALE compact mode."""
+    """Encode a length, size or index below 16384 in SCALE compact mode."""
     if value < 64:
         return bytes([value << 2])
-    return ((value << 2) | 1).to_bytes(2, "little")
+    return (value << 2 | 1).to_bytes(2, "little")
 
 
 def vector(data):
     return compact(len(data)) + data
 
 
-def direct(data, *children):
-    # ArenaKey::Direct holds a vector of data bytes and a vector of child keys.
-    return b"\x01" + vector(data) + compact(len(children)) + b"".join(children)
+def cell(value, width):
+    """Hold one integer aligned to `width` bytes, with a single byte below 32 in the header."""
+    atom = value.to_bytes(width, "little").rstrip(b"\0")
+    if len(atom) != 1 or atom[0] >= 32:
+        atom = bytes([0x40 | len(atom)]) + atom
+    return b"\x01", ((atom + bytes([width]), ()),)
 
 
-def field(seed):
-    # In base-crypto/src/fab/serialize.rs, ValueAtom embeds 1..31 in the header. Other values
-    # carry a byte count and normalized little-endian bytes. 0x41 is Field alignment.
-    if 0 < seed < 32:
-        return bytes([seed, 0x41])
-    value = seed.to_bytes(2, "little").rstrip(b"\0")
-    return bytes([0x40 | len(value)]) + value + b"\x41"
+def leaf(value):
+    return b"\x01" + compact(1), (value,)
 
 
-@lru_cache(maxsize=1)
-def fixture_operation(zero):
-    # Pin the two opaque operation-map nodes from the zero-seed deployment.
-    # Their payloads depend only on the verifier key and the entrypoint name.
-    if len(zero) != 1553 or not zero.startswith(TAG):
-        raise ValueError("Invalid zero-seed deployment fixture")
-    operation = zero[129:1459]
-    extension = zero[1471:1507]
-    if (sha256(operation).hexdigest()
-            != "949078aee690842e208706e5f1a23a6c83af93ab31f5bba3f0c4de133fb2d94e"
-            or sha256(extension).hexdigest()
-            != "64a1afa289a5b8fa2da0963ba767d5b7d82b25b2c7eaeb624dfa5f1a46d9ffe7"):
-        raise ValueError("Invalid operation map in zero-seed deployment fixture")
-    return operation, extension
+def extension(path, child):
+    """Put one leaf below a path of at most 255 nibbles, written as hexadecimal digits."""
+    packed = bytes.fromhex(path + "0" * (len(path) % 2))
+    return b"\x03" + compact(1) + bytes([len(path)]) + vector(packed), (child,)
 
 
-def expected_deploy(seed: int, zero: bytes) -> bytes:
-    """Encode one tagged action using only the pinned operation-map payloads."""
+def array(first, second):
+    """Hold two state values: index 0 has the empty path and index 1 the path 1."""
+    root = b"\x04" + compact(2), (first, extension("1", leaf(second)))
+    return b"\x03", (root,)
+
+
+def direct_key(node):
+    """Name a node below the small object limit by its whole content."""
+    data, children = node
+    return b"\x01" + vector(data) + compact(len(children)) + b"".join(map(direct_key, children))
+
+
+def sorted_nodes(root):
+    """List every distinct node once, children before parents, in the order of the ledger."""
+    incoming, seen, frontier = Counter(), set(), [root]
+    while frontier:
+        node = frontier.pop()
+        if node not in seen:
+            seen.add(node)
+            incoming.update(node[1])
+            frontier.extend(node[1])
+    order, ready = [], [root]
+    while ready:
+        node = ready.pop()
+        order.append(node)
+        for child in node[1]:
+            incoming[child] -= 1
+            if not incoming[child]:
+                ready.append(child)
+    return order[::-1]
+
+
+def expected_deploy(seed: int, verifier: bytes) -> bytes:
+    """Encode one tagged deploy action with the raw verifier key of its only entrypoint."""
     if not 0 <= seed <= 65535:
         raise ValueError("Deployment seed is outside UInt16")
-    operation, operation_extension = fixture_operation(zero)
-    seed_field = field(seed)
+    state = array(cell(seed, 2), cell(0, 1))
+    charged_keys = extension(direct_key(state).hex(), leaf((b"", (state,))))
 
-    # ChargedState records the initial array as an inline key in the RcMap.
-    # An extension serializes its annotation, nibble count and packed key bytes.
-    zero_cell = direct(CELL, direct(ZERO_FIELD))
-    second_index = direct(SECOND_INDEX_EXTENSION, direct(SIZE_ONE_LEAF, zero_cell))
-    state = direct(ARRAY, direct(ARRAY_ROOT, direct(CELL, direct(seed_field)), second_index))
-    charged_extension = b"\x03\x04" + bytes([2 * len(state)]) + vector(state)
+    name = vector(ENTRYPOINT)
+    operation = b"\x00\x00\x01" + vector(verifier) + b"\x00"
+    entry = b"", ((name, ()), (operation, ()))
+    operations = extension(sha256(name).hexdigest(), leaf(entry))
 
-    # ContractDeploy uses TopoSortedNodes from storage-core/src/arena.rs. With a
-    # zero seed both cells share the zero field and cell nodes. A nonzero seed
-    # adds its field and cell at the front, shifting the remaining indices.
-    nodes = []
+    state_data, state_children = state
+    authority = compact(0) + compact(1) + compact(0)
+    root = (state_data + authority + NONCE,
+            (*state_children, EMPTY_MAP, charged_keys, operations, EMPTY_MAP))
 
-    def add(data, *children):
-        nodes.append((children, data))
-        return len(nodes) - 1
-
-    first_cell = add(CELL, add(seed_field)) if seed else None
-    second_cell = add(CELL, add(ZERO_FIELD))
-    second_leaf = add(SIZE_ONE_LEAF, second_cell)
-    second_extension = add(SECOND_INDEX_EXTENSION, second_leaf)
-    array_root = add(ARRAY_ROOT, second_cell if first_cell is None else first_cell,
-                     second_extension)
-    array = add(ARRAY, array_root)
-    charged_key = add(b"", array)
-    charged_leaf = add(b"\x01\x04", charged_key)
-    charged = add(charged_extension, charged_leaf)
-    entrypoint = add(b"\x1cinspect")
-    verifier_operation = add(operation)
-    operation_entry = add(b"", entrypoint, verifier_operation)
-    operation_leaf = add(b"\x01\x04", operation_entry)
-    operations = add(operation_extension, operation_leaf)
-    empty = add(b"\x00")
-    # Unchanged contract-state fields followed by the fixture's fixed nonce.
-    add(bytes.fromhex("03000400") + b"\x01" * 32, array_root, empty, charged, operations, empty)
-
-    return TAG + compact(len(nodes)) + b"".join(
-        compact(len(children)) + b"".join(map(compact, children)) + vector(data)
-        for children, data in nodes
+    nodes = sorted_nodes(root)
+    index = {node: position for position, node in enumerate(nodes)}
+    return DEPLOY_TAG + compact(len(nodes)) + b"".join(
+        compact(len(children)) + b"".join(compact(index[child]) for child in children) + vector(data)
+        for data, children in nodes
     )
+
+
+def fixture_verifier(zero: bytes, digest: str) -> bytes:
+    """Read the raw verifier key from the zero-seed deployment and compare its tagged digest."""
+    probe = expected_deploy(0, PROBE)
+    start = probe.index(PROBE)
+    verifier = zero[start:start + len(PROBE) + len(zero) - len(probe)]
+    if sha256(VERIFIER_TAG + vector(verifier)).hexdigest() != digest:
+        raise ValueError("Zero-seed deployment has another verifier key or another layout before it")
+    return verifier

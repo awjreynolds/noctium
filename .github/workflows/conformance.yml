@@ -1,0 +1,103 @@
+name: Scheduled conformance
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  midnight-versions:
+    name: Compare the Midnight release list with upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Look up each tag, package, image and compiler file
+        run: python3 -B scripts/check-midnight-versions.py --upstream
+  lean:
+    name: Compile every Lean test and proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Compile every test and proof file, including those named only by local scripts
+        run: |
+          set -euo pipefail
+          lake build noctium
+          python3 -B scripts/check-unrun-lean.py --all --jobs 4
+  release-manifest:
+    name: Reproduce the release manifest on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # The manifest cites an earlier commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Check the retained manifest and the refusals
+        run: |
+          set -euo pipefail
+          python3 -B -m unittest tests/test_release_manifest.py tests/test_profile_upgrade.py
+          python3 -B scripts/release/release_manifest.py check docs/development/release-manifest/manifest.json
+      - name: Fetch parameters and build the pinned ZKIR tool
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+          mkdir "$RUNNER_TEMP/parameters"
+          # The builder checks the file against the pin in scripts/release/scope.json.
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 3 \
+            --max-time 120 --max-filesize 16777216 --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 \
+            --output "$RUNNER_TEMP/parameters/bls_midnight_2p9"
+          node scripts/zkir/bootstrap-native.mjs "$RUNNER_TEMP/zkir"
+      - name: Rebuild the manifest's commit and compare it with the macOS builder
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo
+        run: |
+          set -euo pipefail
+          retained=docs/development/release-manifest
+          commit=$(jq -er .source.commit "$retained/manifest.json")
+          git worktree add --detach "$RUNNER_TEMP/source" "$commit"
+          (cd "$RUNNER_TEMP/source" && python3 -B scripts/release/release_manifest.py build \
+            --zkir "$RUNNER_TEMP/zkir" --parameters "$RUNNER_TEMP/parameters" "$RUNNER_TEMP/release")
+          python3 -B scripts/release/release_manifest.py compare "$retained" "$RUNNER_TEMP/release" \
+            > "$RUNNER_TEMP/release/comparison.json"
+      - name: Keep the builder record, including after a mismatch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest-linux
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error

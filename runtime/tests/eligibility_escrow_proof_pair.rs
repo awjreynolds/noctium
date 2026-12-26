@@ -1,6 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
 //! Two independently prepared operations in one checked native intent.
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -15,6 +15,7 @@ use onchain_runtime::{
     state::{ChargedState, EntryPointBuf},
 };
 use rand::rngs::OsRng;
+use refusal::refused_in;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -28,7 +29,7 @@ fn bytes(value: &[u8; 32]) -> serde_json::Value {
 }
 
 #[test]
-#[ignore = "requires fresh pair artifacts and official K8/K9 SRS files"]
+#[ignore = "requires fresh pair artifacts and official K9 SRS files"]
 fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_PAIR_DIR")?);
     let load = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
@@ -250,8 +251,8 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         )?,
         Slot::new(
             registry_circuit,
-            8,
-            "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+            9,
+            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
             &srs_dir,
         )?,
     ];
@@ -290,11 +291,11 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             call.communication_commitment
         );
         let slot = &materials[&location(&call.address.0.0, &call.entry_point.0)];
-        let ProofVersioned::V3(proof) = &call.proof else {
-            anyhow::bail!("expected a V3 proof in each slot");
+        let ProofVersioned::V4(proof) = &call.proof else {
+            anyhow::bail!("expected a V4 proof in each slot");
         };
-        let ProofVersioned::V3(swapped) = &calls[1 - index].proof else {
-            anyhow::bail!("expected a V3 proof in the other slot");
+        let ProofVersioned::V4(swapped) = &calls[1 - index].proof else {
+            anyhow::bail!("expected a V4 proof in the other slot");
         };
         let statement = call.public_inputs(parent)?;
         let other_statement = call.public_inputs(other.binding_commitment.into())?;
@@ -312,11 +313,11 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         assert_ne!(changed, statement[1]);
         let mut wrong_header = statement.clone();
         wrong_header[1] = changed;
-        anyhow::ensure!(
+        refused_in(
+            format_args!("proof {index} accepted a changed communications header"),
             slot.verifier
-                .verify(&slot.verifier_params, proof, wrong_header.into_iter())
-                .is_err(),
-            "proof {index} accepted a changed communications header"
+                .verify(&slot.verifier_params, proof, wrong_header.into_iter()),
+            "Invalid outer proof",
         );
         let (execution, offsets, output) = if index == 1 {
             assert_eq!(call.address, registry);
@@ -347,11 +348,11 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                 assert_ne!(redirected[10 + limb], Fr::from(0u64));
                 redirected[10 + limb] = Fr::from(0u64);
                 redirected[25 + limb] = Fr::from(0u64);
-                anyhow::ensure!(
+                refused_in(
+                    format_args!("vault proof accepted a new registry address at limb {limb}"),
                     slot.verifier
-                        .verify(&slot.verifier_params, proof, redirected.into_iter())
-                        .is_err(),
-                    "vault proof accepted a new registry address at limb {limb}"
+                        .verify(&slot.verifier_params, proof, redirected.into_iter()),
+                    "Invalid outer proof",
                 );
             }
             assert_eq!(statement[29], calls[1].communication_commitment);
@@ -369,27 +370,27 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             } else {
                 Fr::from(0u64)
             };
-            anyhow::ensure!(
+            refused_in(
+                format_args!("proof {index} accepted a change at field {offset}"),
                 slot.verifier
-                    .verify(&slot.verifier_params, proof, altered.into_iter())
-                    .is_err(),
-                "proof {index} accepted a change at field {offset}"
+                    .verify(&slot.verifier_params, proof, altered.into_iter()),
+                "Invalid outer proof",
             );
         }
         if let Some(path) = env::var_os(output) {
             exports.push((path, public));
         }
-        assert!(
+        refused_in(
+            "swapped proof verified",
             slot.verifier
-                .verify(&slot.verifier_params, swapped, statement.into_iter())
-                .is_err(),
-            "swapped proof verified"
+                .verify(&slot.verifier_params, swapped, statement.into_iter()),
+            "Invalid outer proof",
         );
-        assert!(
+        refused_in(
+            "proof verified against another intent commitment",
             slot.verifier
-                .verify(&slot.verifier_params, proof, other_statement.into_iter())
-                .is_err(),
-            "proof verified against another intent commitment"
+                .verify(&slot.verifier_params, proof, other_statement.into_iter()),
+            "Invalid outer proof",
         );
     }
     for (path, public) in exports {

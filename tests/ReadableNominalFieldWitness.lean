@@ -29,7 +29,7 @@ noctium_contract AmountWitnessContract where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitNativeWitnessResult where
   private amount : Amount
@@ -37,7 +37,7 @@ noctium_witness_circuit rejectsImplicitNativeWitnessResult where
   output total : Native := received
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDistinctAliasWitnessResult where
   private amount : Amount
@@ -45,7 +45,7 @@ noctium_witness_circuit rejectsDistinctAliasWitnessResult where
   output total : Count := received
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitNativeWitnessArgument where
   private raw : Native
@@ -53,7 +53,7 @@ noctium_witness_circuit rejectsImplicitNativeWitnessArgument where
   output result : Amount := disclose(received)
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDistinctAliasWitnessArgument where
   private count : Count

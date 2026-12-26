@@ -1,5 +1,9 @@
 # Framed record vector through the C control host
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives other bytes, because a serialized value starts with two version bytes.
+
 Issue [#1928](https://github.com/awjreynolds/noctium/issues/1928) extends the
 pinned Compact and Rust relation checks in
 [#1611](https://github.com/awjreynolds/noctium/issues/1611) to the public C

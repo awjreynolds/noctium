@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
@@ -7,14 +5,13 @@ use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
 #[test]
-#[ignore = "requires fresh NominalRecordMaybe Ledger 9 / ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh NominalRecordMaybe artifacts"]
 fn nominal_record_head_checks_present_and_absent_payloads() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_NOMINAL_RECORD_MAYBE_DIR")?);
     let load = |entry: &str| -> Result<(Plan, IrSource)> {
         let name = format!("NominalRecordMaybeFixture.NominalRecordMaybe.{entry}");
-        let plan = serde_json::from_reader(File::open(
-            directory.join(format!("{name}.impact.json")),
-        )?)?;
+        let plan =
+            serde_json::from_reader(File::open(directory.join(format!("{name}.impact.json")))?)?;
         let circuit = IrSource::load(File::open(directory.join(format!("{name}.zkir")))?)?;
         Ok((plan, circuit))
     };
@@ -25,13 +22,27 @@ fn nominal_record_head_checks_present_and_absent_payloads() -> Result<()> {
     let identities: Vec<_> = view
         .nominal_uint_fields
         .iter()
-        .map(|field| (field.path.join("."), field.name.as_str(), field.maximum.as_str()))
+        .map(|field| {
+            (
+                field.path.join("."),
+                field.name.as_str(),
+                field.maximum.as_str(),
+            )
+        })
         .collect();
     assert_eq!(
         identities,
         [
-            ("value.amount".into(), "NominalRecordMaybeFixture.Amount", "255"),
-            ("value.count".into(), "NominalRecordMaybeFixture.Count", "255"),
+            (
+                "value.amount".into(),
+                "NominalRecordMaybeFixture.Amount",
+                "255"
+            ),
+            (
+                "value.count".into(),
+                "NominalRecordMaybeFixture.Count",
+                "255"
+            ),
         ]
     );
     let parameters = &ledger::structure::INITIAL_PARAMETERS;

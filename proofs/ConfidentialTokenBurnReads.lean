@@ -12,7 +12,7 @@ open Settlement (Frame Accounts)
 
 def vector (r : Frame) (balances : Accounts) (old : Scalar) : Ledger :=
   r.keys :: .map balances :: r.pending :: r.memos :: r.epochs ::
-    r.status :: .cell (.scalar (NativeState.field old)) :: r.tail
+    r.status :: .cell (.scalar (NativeState.sized 16 old)) :: r.tail
 
 def balanceRead (account : List Nat) (before : List Scalar) : List Concrete :=
   [.scalar .dup, .indexPath 1 Bool.false [account], .popeqFields .spendable before]
@@ -24,11 +24,11 @@ def ops (account : List Nat) (pk before : List Scalar) :=
 
 def trace (reads : List Cell) (account : List Nat) (pk before : List Scalar) :=
   (reads ++ [.bytes32 account]) ++ before.map (fun v => Cell.scalar (NativeState.field v)) ++
-    [fieldCell 1, bitCell Bool.true, .record .jubjubKey pk, .record .spendable before]
+    [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey pk, .record .spendable before]
 
 structure Ready (r : Frame) (keys balances : Accounts)
     (account : List Nat) (pk before : List Scalar) : Prop where
-  initialized : r.status = .cell (fieldCell 1)
+  initialized : r.status = .cell (bitCell Bool.true)
   registered : keys.lookup account = some (.cell (.record .jubjubKey pk))
   stored : balances.lookup account = some (.cell (.record .spendable before))
 
@@ -66,7 +66,7 @@ theorem full_run_iff (root : r.keys = .map keys) (reads : List Cell) (final : Ma
         (Settlement.start r balances old reads) = some final ↔
       Ready r keys balances account pk before ∧
       final = Settlement.start r (Settlement.replace balances account after) total
-        (trace reads account pk before ++ [.scalar (NativeState.field old)]) := by
+        (trace reads account pk before ++ [.scalar (NativeState.sized 16 old)]) := by
   rw [show Settlement.start r balances old reads = start (vector r balances old) reads from rfl,
     Registration.chain (run_iff (old := old) (balances := balances)
     (account := account) (pk := pk) (before := before) root reads)]
@@ -87,7 +87,7 @@ def schedule : List Scheduled :=
   Arguments.keyPlan "accountId" ++
   names.flatMap (fun n => Arguments.fieldPlan (.ref n, "", "")) ++
   [plain .dup, plain (.index 5 Bool.false),
-    plain (.popeq .field (.cast .native (.ref "isInitialized")))] ++
+    plain (.popeq (.bytes 1) (.cast .native (.ref "isInitialized")))] ++
   Registration.memberPlan "accountId" "registered" ++ Registration.keyPlan "accountId" "senderKey" ++
   [plain .dup, plain (.indexPath 1 Bool.false [.ref "accountId"]),
    plain (.popeqFields .spendable (storedNames.map Term.ref))]
@@ -151,12 +151,14 @@ theorem instantiate_reads (modulus : ctx.modulus = Field.modulus)
     evaluateOperations ctx env schedule = some (ops account stored.keyFields stored.balance) := by
   have coord (n : Scalar) : scalar n.val = n := Fin.ext (Nat.mod_eq_of_lt n.isLt)
   have keyOk : (account.length == 32 && account.all (· < 256)) = Bool.true := validKey
+  have ready : NativeState.boolean Bool.true = NativeState.sized 1 one := rfl
+  have fits : (NativeState.sized 1 one).Fits := by decide
   simp [schedule, Arguments.keyPlan, Arguments.fieldPlan, names, storedNames, Registration.memberPlan,
     Registration.keyPlan, Registration.coords, plain, evaluateOperations, evaluateScheduled,
     instantiate, evaluate, fields, key, aligned, ConfidentialTokenMintImpactPlan.RecordKind.fields,
     h.initialized, h.memberFlag, h.sx, h.sy, h.sa, h.sb, h.sc, h.sd, h.a, h.b, h.c, h.d,
     keyInput, keyOk, valid, validated, canonical, modulus, ImpactScalarPrimitives.cast,
-    scalarNumber?, nativeLiteral, show 1 < Field.modulus by decide, coord, guard,
+    scalarNumber?, nativeLiteral, show 1 < Field.modulus by decide, coord, guard, ready, fits,
     ops, Arguments.keyOps, Arguments.echo, Registration.initialized, Registration.probe,
     Registration.loadKey, balanceRead, Values.keyFields, Values.balance]
 
@@ -214,7 +216,7 @@ theorem run_plan_iff (root : r.keys = .map keys) (reads : List Cell) (final : Ma
       Ready r keys balances account stored.keyFields stored.balance ∧
       final = Settlement.start r (Settlement.replace balances account [a,b,c,d])
         (scalar (initial - cost)) (trace reads account stored.keyFields stored.balance ++
-          [.scalar (NativeState.field (scalar initial))]) := by
+          [.scalar (NativeState.sized 16 (scalar initial))]) := by
   by_cases good : passes ctx env = Bool.true
   · obtain ⟨rfl, rfl, rfl⟩ := (guards_iff modulus readings).mp good
     have combined := (resolve modulus bound enough readings writes).2
@@ -261,22 +263,22 @@ theorem source_initialized {ctx : EvalContext} {env outputs : EvalEnv}
     (run : burnEntry.run ctx env state = .ok (outputs, next)) :
     state.cells.lookup "initialized" = some (.bool Bool.true) := by
   obtain ⟨values, finalEnv, _, effects⟩ := run_steps ctx env outputs state next run
-  obtain ⟨_, _, _, noGuards, aligned, _⟩ := burn_operations
+  obtain ⟨_, noGuards, aligned, _⟩ := burn_operations
   rw [runEffectsWithGuardsAndEnv, aligned, noGuards] at effects
-  have completed : runEffectsWithEnv (installed ctx) burnEntry.effects
+  have completed : runEffectsWithEnv ctx burnEntry.effects
       (values ++ env) (initial state) = .ok (finalEnv, next) := by
     repeat' first | exact effects | mint_peel_success effects
   rw [← List.take_append_drop 2 burnEntry.effects] at completed
   unfold runEffectsWithEnv at completed
   rw [List.foldlM_append] at completed
   obtain ⟨after, checked, _⟩ := bind_ok completed
-  have checks : runEffectsWithEnv (installed ctx) (burnEntry.effects.take 2)
+  have checks : runEffectsWithEnv ctx (burnEntry.effects.take 2)
       (values ++ env) (initial state) = .ok after := checked
   have shape : burnEntry.effects.take 2 =
       [.readCell "initialized" "isInitialized" .bool,
        .require (.eq (.ref "isInitialized") (.bool Bool.true))] := by with_unfolding_all rfl
   rw [shape] at checks
-  obtain ⟨_, _, readInit, rest⟩ := next_input (by simp [Effect.writeTarget]) checks
+  obtain ⟨_, _, readInit, rest⟩ := next_input checks
   obtain ⟨accepted, _⟩ := require_input rest
   simp only [runEffectWithEnv, bind_pure_comp] at readInit
   repeat' first | contradiction | mint_peel_success readInit | split at readInit
@@ -328,7 +330,7 @@ theorem source_run {G : Type} (model : TransferJubjubModel ctx G)
       run ctx (inputs supply cost account v p q) (Settlement.start r balances (scalar supply) reads) =
         some (Settlement.start r (Settlement.replace balances account (Settlement.coordinates p q))
           (scalar (supply - cost)) (trace reads account v.keyFields v.balance ++
-            [.scalar (NativeState.field (scalar supply))])) := by
+            [.scalar (NativeState.sized 16 (scalar supply))])) := by
   obtain ⟨initial, secret, key, old1, old2, p, q, _, _, funds, enough, _, derived,
     ⟨entries, root, found⟩, prior, written, before, after, decreased, _⟩ :=
     burn_debit_matches_supply model env outputs state next account supply cost modulus keyInput

@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -18,7 +19,10 @@ fn point(value: &Value) -> Value {
 fn inputs(oracle: &Value, changed: bool) -> BTreeMap<String, Value> {
     let mut values = BTreeMap::from([
         ("announcement".into(), point(&oracle["announcement"])),
-        ("response".into(), json!(oracle["response"])),
+        (
+            "response".into(),
+            json!({"kind":"jubjubScalar", "value":oracle["response"]}),
+        ),
         ("key".into(), point(&oracle["key"])),
     ]);
     for (index, value) in oracle["messages"].as_array().unwrap().iter().enumerate() {
@@ -31,19 +35,18 @@ fn inputs(oracle: &Value, changed: bool) -> BTreeMap<String, Value> {
 }
 
 #[test]
-#[ignore = "requires fresh JubjubSchnorr1020 artifacts in NOCTIUM_SCHNORR_1020_DIR"]
+#[ignore = "requires JubjubSchnorr1020 artifacts and the output of jubjub-schnorr-1020.mjs"]
 fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
     let root = PathBuf::from(std::env::var_os("NOCTIUM_SCHNORR_1020_DIR").unwrap());
-    let oracle: Value = serde_json::from_str(include_str!(
-        "../../tests/fixtures/jubjub-schnorr-1020-reference.json"
-    ))?;
+    let compact = std::env::var_os("NOCTIUM_SCHNORR_1020_COMPACT").unwrap();
+    let oracle: Value = serde_json::from_reader(fs::File::open(compact)?)?;
     assert!(
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["valid"], true);
     assert_eq!(oracle["changedValid"], false);
     assert_eq!(oracle["compactAdmits1021Source"], true);
@@ -91,7 +94,10 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
     let plan: Plan =
         serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     let initial = create_state(&plan, &BTreeMap::new())?;
     for changed in [false, true] {
         let execution = prepare(
@@ -127,9 +133,10 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
                 onchain_runtime::communication_commitment(arguments, false_result, randomness),
                 randomness,
             ));
-            assert!(
-                forged_preimage.check(&circuit).is_err(),
-                "native relation accepted a commitment to the opposite result"
+            refused_in(
+                "native relation accepted a commitment to the opposite result",
+                forged_preimage.check(&circuit),
+                "Communications commitment mismatch",
             );
         }
     }

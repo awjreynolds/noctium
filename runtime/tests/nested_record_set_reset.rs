@@ -1,27 +1,21 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Expr, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn owner(value: u8) -> Json {
     let raw = [value; 32];
     json!({"kind":"bytes", "values":raw.as_slice()})
 }
 
-fn member(active: bool, amount: u64) -> AlignedValue {
-    AlignedValue::concat(
-        [
-            field_value(Fr::from(u8::from(active))),
-            field_value(Fr::from(amount)),
-        ]
-        .iter(),
-    )
+fn member(active: bool, amount: u16) -> AlignedValue {
+    AlignedValue::concat(&[AlignedValue::from(active), AlignedValue::from(amount)])
 }
 
 fn snapshot(state: &ChargedState<Db>) -> Json {
@@ -84,8 +78,8 @@ fn checked(
 fn selected_record_set_reset_preserves_sibling_and_binds_count() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_NESTED_RECORD_SET_RESET_DIR")?);
     let compact: Json = serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert_eq!(compact["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let load = |entry: &str| -> Result<(Plan, IrSource)> {
         let stem = format!("NestedRecordSetReset.{entry}");
         Ok((
@@ -171,15 +165,15 @@ fn selected_record_set_reset_preserves_sibling_and_binds_count() -> Result<()> {
         "owner".into(),
         json!({"kind":"bytes", "values":short_owner.as_slice()}),
     );
-    assert!(
+    refused(
         prepare(
             &reset,
             &wrong_width,
             &seeded,
             &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "invalid input 'owner': byte input length mismatch",
     );
     assert_eq!(snapshot(&seeded), compact["seeded"]);
     let mut changed_count = reset.clone();
@@ -194,6 +188,9 @@ fn selected_record_set_reset_preserves_sibling_and_binds_count() -> Result<()> {
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )?;
-    assert!(check(&execution, &reset_relation).is_err());
+    refused(
+        execution.preimage.check(&reset_relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

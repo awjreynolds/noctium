@@ -8,54 +8,6 @@ open Backend
 open NativeRelation
 open GenericStateCheckedReadTrace
 
-private theorem readChunkWithPagedMarkers_member
-    (bindings : List PagedOpaqueBinding) (effects : List Effect)
-    (ordinal : Nat) (effect : Effect) (metadata : ReadMetadata)
-    (member : effect ∈ effects)
-    (produces : ∀ position,
-      metadata ∈ (GenericStateGuardTape.effectReadChunkWithPagedMarkers
-        bindings effect position).map readMetadata) :
-    metadata ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal).flatten := by
-  induction effects generalizing ordinal with
-  | nil => cases member
-  | cons head rest ih =>
-    simp only [ScalarSourceReadTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.readChunksWithPagedMarkers, List.flatten_cons]
-    rcases List.mem_cons.mp member with first | later
-    · subst head
-      exact List.mem_append_left _ (produces ordinal)
-    · exact List.mem_append_right _
-        (ih (ordinal + (GenericStateGuardTape.effectReadChunkWithPagedMarkers
-          bindings head ordinal).length) later)
-
-/-- An ordinary source read remains in its marker-aware chunk. Bound page
-Map writes add a separate marker descriptor to the same ordered tape. -/
-private theorem readCell_in_pagedChunks (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) (ordinal : Nat) (name destination : String)
-    (ty : Ty) (member : Effect.readCell name destination ty ∈ effects) :
-    (destination, ty) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal).flatten := by
-  apply readChunkWithPagedMarkers_member bindings effects ordinal _ _ member
-  intro position
-  apply List.mem_map.mpr
-  refine ⟨{name := destination, ty := ty}, ?_, rfl⟩
-  simp [GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk]
-
-private theorem readMap_in_pagedChunks (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) (ordinal : Nat) (name destination : String)
-    (keyTy valueTy : Ty) (key : Expr keyTy)
-    (member : Effect.readMap name destination keyTy valueTy key ∈ effects) :
-    (destination, valueTy) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal).flatten := by
-  apply readChunkWithPagedMarkers_member bindings effects ordinal _ _ member
-  intro position
-  apply List.mem_map.mpr
-  refine ⟨{name := destination, ty := valueTy}, ?_, rfl⟩
-  simp [GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk]
-
 /-- Exact names and types of the checked plan's post-public read tape. -/
 theorem lower_postPublic_read_metadata (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan)
@@ -63,15 +15,15 @@ theorem lower_postPublic_read_metadata (state : List StateDecl)
     (scope : GuardedScalarReadEffects entry.effectGuards (entry.effects.zipIdx)) :
     ∃ inputPlan,
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map readMetadata =
-        (ScalarSourceReadTape.readChunksWithPagedMarkers
-          inputPlan.pagedBindings entry.effects inputPlan.reads.length).flatten := by
+        (GenericStateCheckedReadTrace.readChunks
+          entry.effects inputPlan.reads.length).flatten := by
   obtain ⟨inputPlan, prefixAccepted, readMetadataShape⟩ :=
-    ScalarSourceReadTape.lower_read_metadata_with_paged_markers
+    GenericStateReadTape.lower_read_metadata
       state entry plan lowered scope
   have cutoff := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
+    entry.circuit.inputs {} inputPlan rfl prefixAccepted
   have mappedDrop :
       (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map readMetadata =
         (planReadMetadata plan).drop (Impact.publicInputReadCount entry.circuit.inputs) := by
@@ -80,7 +32,7 @@ theorem lower_postPublic_read_metadata (state : List StateDecl)
   rw [mappedDrop, readMetadataShape]
   change List.drop (Impact.publicInputReadCount entry.circuit.inputs)
       (inputPlan.reads.map readMetadata ++
-        (ScalarSourceReadTape.readChunksWithPagedMarkers inputPlan.pagedBindings
+        (GenericStateCheckedReadTrace.readChunks
           entry.effects inputPlan.reads.length).flatten) = _
   have mappedCutoff : (inputPlan.reads.map readMetadata).length =
       Impact.publicInputReadCount entry.circuit.inputs := by
@@ -99,15 +51,9 @@ theorem readCell_descriptor (state : List StateDecl) (entry : Entrypoint)
       read.name = destination ∧ read.ty = ty := by
   obtain ⟨inputPlan, prefixAccepted, metadata⟩ :=
     lower_postPublic_read_metadata state entry plan lowered scope
-  have pairMember : (destination, ty) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers
-        inputPlan.pagedBindings entry.effects inputPlan.reads.length).flatten :=
-    readCell_in_pagedChunks inputPlan.pagedBindings entry.effects
-      inputPlan.reads.length name destination ty member
-  rw [← metadata] at pairMember
-  have mapped : (destination, ty) ∈
-      (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map readMetadata :=
-    pairMember
+  have mapped := GenericStateReadCandidates.readCell_in_readChunks entry.effects
+    inputPlan.reads.length name destination ty member
+  rw [← metadata] at mapped
   obtain ⟨read, readMember, same⟩ := List.mem_map.mp mapped
   refine ⟨read, readMember, ?_, ?_⟩
   · have names := congrArg Prod.fst same
@@ -127,15 +73,9 @@ theorem readMap_descriptor (state : List StateDecl) (entry : Entrypoint)
       read.name = destination ∧ read.ty = valueTy := by
   obtain ⟨inputPlan, prefixAccepted, metadata⟩ :=
     lower_postPublic_read_metadata state entry plan lowered scope
-  have pairMember : (destination, valueTy) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers
-        inputPlan.pagedBindings entry.effects inputPlan.reads.length).flatten :=
-    readMap_in_pagedChunks inputPlan.pagedBindings entry.effects
-      inputPlan.reads.length name destination keyTy valueTy key member
-  rw [← metadata] at pairMember
-  have mapped : (destination, valueTy) ∈
-      (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map readMetadata :=
-    pairMember
+  have mapped := GenericStateReadCandidates.readMap_in_readChunks entry.effects
+    inputPlan.reads.length name destination keyTy valueTy key member
+  rw [← metadata] at mapped
   obtain ⟨read, readMember, same⟩ := List.mem_map.mp mapped
   refine ⟨read, readMember, ?_, ?_⟩
   · have names := congrArg Prod.fst same

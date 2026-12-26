@@ -129,7 +129,7 @@ def main (args : List String) : IO Unit := do
   let binding ← IO.ofExcept (Json.parse (← IO.ofExcept (control.getObjValAs? String "binding")))
   unless SDKScalarControl.checked control && SDKScalarRelation.checked call &&
       (← IO.ofExcept (binding.getObjVal? "nativeRelation")) == call &&
-      ImpactScheduleComparison.«matches» 4 plan SDKScalarImpact.referencePlan do
+      SDKScalarImpact.matchesPlan plan do
     throw (IO.userError "changed scalar control, relation or Impact plan")
   let maxRev := 2^64 - 1
   for base in [0, 1, maxRev - 2] do

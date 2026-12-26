@@ -1,16 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::{refused, refused_in};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
@@ -25,7 +25,7 @@ fn point(value: &Json) -> Json {
 fn signature(announcement: Json, response: &Json, id: &str) -> Json {
     json!({"kind":"struct", "id":id, "fields":[
         {"name":"announcement", "value":announcement},
-        {"name":"response", "value":{"kind":"native", "value":response}},
+        {"name":"response", "value":{"kind":"jubjubScalar", "value":response}},
     ]})
 }
 
@@ -127,12 +127,18 @@ fn response(request: &Json, attempt: &str, value: Json) -> TypedResponse {
 fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()> {
     let root = PathBuf::from(std::env::var_os("NOCTIUM_SCHNORR_IDENTITY_DIR").unwrap());
     let oracle: Json = serde_json::from_reader(fs::File::open(root.join("compact.json"))?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["identityPublicKeyRejected"], true);
+    // Compact 0.38.0 types the response as Field and reduces it, so it accepts other encodings of
+    // one signature. Noctium types it as JubjubScalar and refuses them, as Compact does since
+    // toolchain 0.38.101.
+    assert_eq!(oracle["reducedResponseAccepted"], true);
     let cases = oracle["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 2);
     let native = root.join("native");
@@ -143,7 +149,10 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
     let plan: Plan =
         serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     let initial = create_state(&plan, &BTreeMap::new())?;
 
     for (index, case) in cases.iter().enumerate() {
@@ -177,9 +186,22 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
             &case["response"],
             "Noctium.Crypto.Ed25519Signature",
         );
-        assert!(session
-            .resume_typed(response(&pending["request"], &attempt, wrong))
-            .is_err());
+        assert!(
+            session
+                .resume_typed(response(&pending["request"], &attempt, wrong))
+                .is_err()
+        );
+        assert_eq!(session.advance()?, pending);
+        let reduced = signature(
+            point(&case["announcement"]),
+            &case["reducedResponse"],
+            "Noctium.Crypto.JubjubSchnorrSignature",
+        );
+        assert!(
+            session
+                .resume_typed(response(&pending["request"], &attempt, reduced))
+                .is_err()
+        );
         assert_eq!(session.advance()?, pending);
         let signed = signature(
             point(&case["announcement"]),
@@ -209,9 +231,10 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
         );
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "flipped public Boolean was accepted"
+        refused_in(
+            "flipped public Boolean was accepted",
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
         );
 
         let mut identity_inputs = inputs;
@@ -231,9 +254,10 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
             ),
         ))?;
         assert_eq!(identity_session.advance()?["status"], "failed");
-        assert!(identity_session
-            .private_completion(&identity_binding["nativeRelation"])
-            .is_err());
+        refused(
+            identity_session.private_completion(&identity_binding["nativeRelation"]),
+            "native witness inputs require a completed bound execution",
+        );
     }
     Ok(())
 }

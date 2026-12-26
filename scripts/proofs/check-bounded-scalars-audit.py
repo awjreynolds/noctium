@@ -39,8 +39,9 @@ example : Noctium.BoundedScalarsVerification.subject.contract.name = "BoundedSca
 example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by rfl
 #noctium_source_proof_coverage BoundedScalars
 '''
-TARGET_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+CURRENT_TARGET = PRIVATE_CHECKER["CURRENT_TARGET"]
+TARGET_PROFILE = CURRENT_TARGET.profile_path
+TARGET_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 REVIEWED_MODEL_REVISION = "7614a6a4951f70145b9c5ca6e1980616ceecfaae"
 TRUSTED_MODEL_SHA256 = "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f"
 MODEL_ROOTS = [
@@ -191,8 +192,7 @@ def main() -> int:
         specification = accepted["specification"]
         profile_path = ROOT / TARGET_PROFILE
         profile = json.loads(profile_path.read_text())
-        if (profile.get("name"), profile.get("ledger"), profile.get("zkir")) != \
-                ("midnight-ledger-9-zkir-3.2.1", "9.1.0.1", "3.2.1"):
+        if not CURRENT_TARGET.names_profile(profile):
             raise AssertionError(f"unexpected target profile identity: {profile}")
         artifacts = scratch / "ledger"
         run(["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile",

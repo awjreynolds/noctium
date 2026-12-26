@@ -30,6 +30,7 @@ def raw_pins(raw, record):
         "material/verified-authority.json": record["specification"]["authoritySha256"],
         "material/manifest.json": record["materialManifestSha256"],
         "material/keygen-invocation.json": record["keygenInvocationSha256"],
+        "material/chain.params": record["specification"]["ledgerParametersSha256"],
         BUNDLE + "/manifest.json": material["manifestSha256"],
         "material/keygen/claim.prover": material["proverKeySha256"],
         "material/keygen/claim.verifier": material["verifierKeySha256"],
@@ -63,7 +64,7 @@ def validate(raw, funding_cache=None):
     verify_files(raw, pins)
     handoff.require(handoff.K9["audit"](raw) == record)
     if funding_cache is not None:
-        funding_pins = {"bls_midnight_2p13": handoff.FUNDING["SRS"][13], **handoff.FUNDING["DUST"]}
+        funding_pins = {"bls_midnight_2p12": handoff.FUNDING["SRS"][12], **handoff.FUNDING["DUST"]}
         verify_files(funding_cache, funding_pins)
     return pins, record["material"]["manifestSha256"]
 
@@ -85,7 +86,7 @@ def export(raw, output, pins):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--raw", required=True, type=Path)
-    parser.add_argument("--funding-cache", type=Path, help="check K13 and DUST files in a separate local cache")
+    parser.add_argument("--funding-cache", type=Path, help="check K12 and DUST files in a separate local cache")
     parser.add_argument("--export", metavar="EXPERIMENT_NAME",
                         help="copy the 24 reviewed inputs to a new directory under build/experiments")
     args = parser.parse_args()

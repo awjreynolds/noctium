@@ -11,7 +11,9 @@ import { openNoctium } from '../index.mjs';
 const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const scratch = mkdtempSync(join(repo, 'build/experiments/node-sdk.'));
 const addonPath = join(scratch, 'noctium_node.node');
+const chainParameters = Buffer.from('chain-parameters');
 const runtimePath = join(scratch, process.platform === 'darwin' ? 'fixture.dylib' : 'fixture.so');
+const typeError = message => ({ name: 'TypeError', message });
 
 test('Node binding keeps native handles and pending replies bound', () => {
   try {
@@ -23,7 +25,8 @@ test('Node binding keeps native handles and pending replies bound', () => {
       join(repo, 'sdk/node/tests/fixture_runtime.cc'), '-o', runtimePath,
     ]);
 
-    assert.throws(() => openNoctium({ addonPath, runtimePath: 'relative' }), TypeError);
+    assert.throws(() => openNoctium({ addonPath, runtimePath: 'relative' }),
+      typeError('Absolute addonPath and runtimePath are required'));
     const { Target, Witness, Localnet } = openNoctium({ addonPath, runtimePath });
     const native = createRequire(import.meta.url)(addonPath);
     assert.ok(openNoctium({ addonPath, runtimePath }).Target);
@@ -39,25 +42,29 @@ test('Node binding keeps native handles and pending replies bound', () => {
     const foreignShared = Buffer.from(runInNewContext('new SharedArrayBuffer(32)'));
     assert.throws(() => native.targetBegin(Buffer.from('{}'), Buffer.from('{}'),
       foreignShared), /nonshared ArrayBuffer/);
-    assert.throws(() => Target.begin('bad', Buffer.from('{}'), Buffer.alloc(32)), TypeError);
+    assert.throws(() => Target.begin('bad', Buffer.from('{}'), Buffer.alloc(32)),
+      typeError('descriptor must be a Buffer'));
 
     const target = Target.begin(Buffer.from('{}'), Buffer.from('{}'), Buffer.alloc(32));
     assert.deepEqual(JSON.parse(target.metadata.toString()), { target: 'ready' });
-    const client = target.startDeployment(Buffer.from('deploy'), Buffer.from('{}'), Buffer.from('{}'));
+    const deploy = () => target.startDeployment(Buffer.from('deploy'), Buffer.from('{}'), Buffer.from('{}'));
+    assert.throws(deploy, (error) => error.status === 3, 'keys must be checked before a deployment');
+    target.checkKeys(Buffer.from('{}'), Buffer.from('parameters'));
+    const client = deploy();
     const localnet = Localnet.open(Buffer.from('{}'));
     const pending = client.advance();
     const mapPlan = Buffer.from('reviewed-plan');
     const mapKey = Buffer.from('present-key');
     assert.throws(() => client.receiptMapLookup(mapKey, mapPlan), (error) => error.status === 3);
     assert.equal(JSON.parse(pending.toString()).requestId, '123');
-    assert.throws(() => client.resolve(Buffer.from('{"abiVersion":1}'), localnet), TypeError);
+    assert.throws(() => client.resolve(Buffer.from('{"abiVersion":1}'), localnet),
+      typeError('Missing pending requestId'));
     const crossed = Buffer.from(pending.toString().replace('"123"', '"124"'));
     assert.throws(() => client.resolve(crossed, localnet), /Pending request changed/);
     assert.throws(() => client.resolve(pending, localnet, { approveSigning: true }), /32-byte/);
     assert.throws(() => client.resolve(pending, localnet, { entropy: Buffer.alloc(32) }),
-      /Approval applies only|Entropy is not used/);
-    assert.throws(() => client.resolveWithDroppedSubmitAcknowledgement(pending, localnet),
-      /Dropped acknowledgement applies only to chain submission/);
+      typeError('Entropy is not used by this host request'));
+    assert.equal(Object.getOwnPropertyNames(Object.getPrototypeOf(client)).some(name => /drop/i.test(name)), false);
     assert.throws(() => client.resolve(pending, localnet, {
       approveSigning: true, entropy: Buffer.alloc(32, 8),
     }), (error) => error.status === 4);
@@ -78,8 +85,10 @@ test('Node binding keeps native handles and pending replies bound', () => {
       abiVersion: 1, kind: 'mapLookup', found: false, value: null,
     });
     delete client.finalizedState;
-    assert.throws(() => client.receiptMapLookup('present-key', mapPlan), TypeError);
-    assert.throws(() => client.receiptMapLookup(mapKey, 'reviewed-plan'), TypeError);
+    assert.throws(() => client.receiptMapLookup('present-key', mapPlan),
+      typeError('request must be a Buffer'));
+    assert.throws(() => client.receiptMapLookup(mapKey, 'reviewed-plan'),
+      typeError('plan must be a Buffer'));
     assert.throws(() => client.receiptMapLookup(mapKey, Buffer.from('wrong-plan')),
       (error) => error.status === 1);
 
@@ -97,7 +106,8 @@ test('Node binding keeps native handles and pending replies bound', () => {
     try {
       assert.throws(() => target.recoverCall(callId, transactionId, descriptor, recoveryContext),
         (error) => error.status === 3);
-      assert.throws(() => restored.recoverCall('call', transactionId, descriptor, recoveryContext), TypeError);
+      assert.throws(() => restored.recoverCall('call', transactionId, descriptor, recoveryContext),
+        typeError('attemptId must be a Buffer'));
       assert.throws(() => restored.recoverCall(deployId, transactionId, descriptor, recoveryContext),
         (error) => error.status === 4);
       assert.throws(() => restored.recoverCall(callId, deployTransactionId, descriptor, recoveryContext),
@@ -118,7 +128,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
         try {
           assert.throws(() => recovered.takeState(), (error) => error.status === 3);
           const begin = (target) => Witness.begin(target, state, descriptor, descriptor,
-            descriptor, Buffer.from('srs'), Buffer.alloc(32));
+            descriptor, chainParameters, Buffer.from('srs'), Buffer.alloc(32));
           assert.throws(() => begin(target), (error) => error.status === 1);
           const lock = Buffer.from('{"abiVersion":1,"ttl":1800,"action":{"kind":"lock"}}');
           const signature = Buffer.from('owner-signature');
@@ -248,14 +258,27 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.throws(() => restored.submitPreparedMaintenance(
       maintenanceId, maintenanceTransactionId, descriptor, maintenanceContext), /closed or consumed/);
 
+    const {checkChainParameters, proofBegin} = createRequire(import.meta.url)(addonPath);
+    assert.equal(checkChainParameters(chainParameters), undefined);
+    for (const parameters of [Buffer.alloc(0), Buffer.from('other')])
+      assert.throws(() => checkChainParameters(parameters), {status: 8});
+    const proof = (...rest) => proofBegin(Buffer.from('{}'), 71n, 72n, ...rest);
+    assert.equal(proof(chainParameters, Buffer.from('srs'), Buffer.alloc(32)), 73n);
+    assert.throws(() => proof(Buffer.from('srs'), chainParameters, Buffer.alloc(32)), {status: 8});
+    assert.throws(() => proof(Buffer.from('srs'), Buffer.alloc(32)), /Wrong number/);
+
     const state = client.takeState();
-    const witness = Witness.begin(target, state, Buffer.from('{}'), Buffer.from('{}'),
-      Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
+    const beginWith = parameters => Witness.begin(target, state, Buffer.from('{}'), Buffer.from('{}'),
+      Buffer.from('{}'), parameters, Buffer.from('srs'), Buffer.alloc(32));
+    assert.throws(() => beginWith(undefined), /chainParameters must be a Buffer/);
+    for (const parameters of [Buffer.alloc(0), Buffer.from('other')])
+      assert.throws(() => beginWith(parameters), {status: 8});
+    const witness = beginWith(chainParameters);
     assert.throws(() => state.active(), /closed or consumed/);
     assert.equal(JSON.parse(witness.advance().toString()).status, 'need_host');
     assert.equal(witness.privateRequest().toString(), 'private-test');
     assert.equal(JSON.parse(witness.resume(Buffer.from('{}')).toString()).status, 'complete');
-    assert.throws(() => witness.proveResult('bad'), TypeError);
+    assert.throws(() => witness.proveResult('bad'), typeError('entropy must be a Buffer'));
     assert.throws(() => witness.proveResult(Buffer.alloc(31)), (error) => error.status === 1);
     const recoveredState = witness.cancel();
     assert.throws(() => witness.advance(), /closed or consumed/);
@@ -263,7 +286,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
 
     const nextState = client.takeState();
     const nextWitness = Witness.begin(target, nextState, Buffer.from('{}'), Buffer.from('{}'),
-      Buffer.from('{}'), Buffer.from('srs'), Buffer.alloc(32));
+      Buffer.from('{}'), chainParameters, Buffer.from('srs'), Buffer.alloc(32));
     const coins = Buffer.alloc(32, 7);
     const invalidState = error => error.status === 3;
     assert.throws(() => nextWitness.proveResult(coins), invalidState);

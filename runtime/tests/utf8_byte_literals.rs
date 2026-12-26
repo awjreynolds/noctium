@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -18,9 +19,9 @@ fn utf8_literals_match_compact_and_bind_padded_byte() -> Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["abi"], json!(["Bytes<2>", "Bytes<4>"]));
     assert_eq!(oracle["result"], json!([[0xc3, 0xa9], [0xc3, 0xa9, 0, 0]]));
     assert_eq!(oracle["rejected"]["outputDirectoriesAbsent"], true);
@@ -64,6 +65,9 @@ fn utf8_literals_match_compact_and_bind_padded_byte() -> Result<()> {
         length: 4,
         values: vec![0xc3, 0xa9, 1, 0],
     };
-    assert!(check(&execute(&changed)?, &relation).is_err());
+    refused(
+        execute(&changed)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

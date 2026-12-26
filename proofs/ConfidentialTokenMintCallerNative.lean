@@ -45,8 +45,8 @@ theorem accepted_production_wrapper_plan_is_compiler_plan {plan relation}
     (accepted : productionWrapper = .ok (plan, relation)) : plan = compilerPlan := by
   unfold productionWrapper Backend.Zkir.lowerPrunedEntrypoint at accepted
   simp only [bind, except_bind_ok] at accepted
-  rcases accepted with ⟨loweredPlan, planAccepted, gate⟩
-  cases produced : (Backend.Zkir.lowerEntrypointBody compilerEntry loweredPlan).run {} with
+  rcases accepted with ⟨loweredPlan, planAccepted, nested, _, gate⟩
+  cases produced : (Backend.Zkir.lowerEntrypointBody compilerEntry nested).run {} with
   | mk value result =>
       simp only [produced] at gate
       simp only [except_bind_ok] at gate
@@ -81,11 +81,11 @@ theorem compiler_native_operations_claim_row :
   with_unfolding_all rfl
 
 theorem production_plan_json_operations :
-    (Compiler.nativePlanJson TargetProfile.selected321
+    (Compiler.nativePlanJson TargetProfile.current
       `OpenZeppelinPort.TokenMinter OpenZeppelinPort.TokenMinter.state none
       compilerEntry compilerPlan).getObjVal? "operations" =
         .ok (Compiler.nativeOperationsJson compilerPlan) := by
-  exact Compiler.nativePlanJson_operations TargetProfile.selected321
+  exact Compiler.nativePlanJson_operations TargetProfile.current
     `OpenZeppelinPort.TokenMinter OpenZeppelinPort.TokenMinter.state none
     compilerEntry compilerPlan Bool.true []
 

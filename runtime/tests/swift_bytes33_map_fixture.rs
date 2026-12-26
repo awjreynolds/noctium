@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -122,8 +120,8 @@ fn swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest() -> Result<
     assert_eq!(std::fs::read(fixture.join("plan.impact.json"))?, plan);
     assert_eq!(std::fs::read(fixture.join("populated.state"))?, populated);
     let oracle: Value = serde_json::from_slice(&std::fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let expected = oracle["bytes33PageEntries"].as_array().unwrap();
     assert_eq!(expected.len(), 3);
     let digest = artifacts::digest(&populated);

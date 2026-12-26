@@ -1,6 +1,8 @@
 # Selectable ZKIR 3.2.1 native profile
 
-The profile integration is built from reviewed compiler/runtime commit `41482a1602111ea7d3ede9db343439355c7b2935`. Qualification uses an isolated archive of that commit, not the development worktree. The default 3.2.0 profile and its historical artifacts remain unchanged. The earlier experimental [qualification record](zkir-3.2.1-qualification.md) and its receipts remain separate evidence.
+This page describes [an earlier target](../guide/README.md#the-target-profile), Ledger 9 with ZKIR 3.2.1. Its profiles, Cargo features and commands are no longer in the repository.
+
+The profile integration is built from reviewed compiler/runtime commit `41482a1602111ea7d3ede9db343439355c7b2935`. Qualification uses an isolated archive of that commit, not the development worktree. The 3.2.0 profile and its historical artifacts remain unchanged. The earlier experimental [qualification record](zkir-3.2.1-qualification.md) and its receipts remain separate evidence.
 
 ## Select the source target
 
@@ -9,11 +11,11 @@ noctium compile examples/PrivateClaim.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output build/claim-321
 ```
 
-The selector manifest is [midnight-ledger-9-zkir-3.2.1-target.json](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json). The existing similarly named manifest without `-target` remains the historical experiment record. It is not the selector manifest.
+The selector manifest is midnight-ledger-9-zkir-3.2.1-target.json. The existing similarly named manifest without `-target` remains the historical experiment record. It is not the selector manifest.
 
 The selected profile records release `3.2.1`, source tag `zkir-3.2.1`, revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, declared crate version `3.2.0` and observed CLI banner `midnight-zkir 3.2.0`. The upstream patch did not update its crate/banner. Noctium preserves these distinct identities instead of editing upstream source or inferring the release from its banner.
 
-Both the CLI check and compile passes receive the validated target. The legacy `#noctium_compile` command still uses 3.2.0. The selected compile command is `#noctium_compile_target directory profileJson`. Only 3.2.1 plans add `target` and full `targetProfile` fields. Compiler metadata carries the same exact profile. IR language version remains 3.2. The default profile still omits the optional native-source field, preserving its original serialized profile and compiler artifact bytes.
+Both the CLI check and compile passes receive the validated target. The default is the 3.2.1 profile. The compile command is `#noctium_compile_target directory profileJson`. Only 3.2.1 plans add `target` and full `targetProfile` fields. Compiler metadata carries the same exact profile. IR language version remains 3.2. The 3.2.0 profile still omits the optional native-source field, preserving its original serialized profile and compiler artifact bytes.
 
 ## Select the matching native build
 
@@ -25,7 +27,7 @@ CARGO_TARGET_DIR=build/runtime-321 cargo build --manifest-path runtime/Cargo.tom
   --no-default-features --features zkir-321
 ```
 
-Default feature `zkir-320` links revision `446c7fecc6bd41dab99ebe89ab404e9d077d11a9`. Explicit feature `zkir-321` links revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`. Both packages declare version 3.2.0, so the source URL/revision identifies the actual dependency. Cargo.lock contains both optional source records. The active dependency graph selects only one v3 implementation. The ledger's separate legacy ZKIR v2 compatibility dependency is unchanged.
+Default feature `zkir-321` links revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`. Explicit feature `zkir-320` links revision `446c7fecc6bd41dab99ebe89ab404e9d077d11a9`. Both packages declare version 3.2.0, so the source URL/revision identifies the actual dependency. Cargo.lock contains both optional source records. The active dependency graph selects only one v3 implementation. The ledger's separate legacy ZKIR v2 compatibility dependency is unchanged.
 
 Neither feature and both features are compile errors. A 3.2.1 build requires explicitly labeled matching plans. The 3.2.0 build retains legacy unlabeled plans and rejects 3.2.1 labels. The ABI profile string is `midnight-ledger-9-zkir-3.2.1` for the new build. Existing ABI version 1 and scalar encodings remain unchanged. C/C++ hosts link the selected library and submit matching artifact metadata.
 
@@ -52,14 +54,7 @@ Public bundle manifest digests from this exact compiler commit are:
 
 The source IR/plan bytes and public bundles carry no witness values. Private execution configuration and intents remain in separate restricted directories. The Node development harness orchestrates the native funding/proof toolkit and checks receipts. Source evaluation, constructor preimage checking, state execution and replay use the matching native Rust consumer, without a Compact dependency.
 
-Final receipt details are recorded in [integrated-profile-evidence.json](../../tests/zkir321/integrated-profile-evidence.json). Earlier development-worktree runs are functional diagnostics, not the source-provenance basis for this qualification.
-
-| Exact-commit workload | Deploy / call heights | Call transaction | Exact state SHA-256 |
-| --- | --- | --- | --- |
-| PrivateClaim | 2876 / 2879 | `0x417d6079cc70eb368c529d984fdc64bcd6dd02398adf7500f1ae3a52224dc039` | `d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3` |
-| BoundedScalars | 2902 / 2930 | `0x71991c0e1e2277bcfb5698ae5cd52492d07acb2baee68cdbcb2bef231f348a8e` | `af3582afe2dfe37f8ffb362286cee7a1e0de035c481e63594b0fde25c609d9cf` |
-
-Both workloads received applied deployment and call receipts. Five claim negatives and two unsigned negatives rejected before submission. Replay rejected against each fetched state, no replay transaction was submitted, and a second fetch returned unchanged bytes. The isolated unsigned receipt watcher initially lacked its client dependency after deployment broadcast. Matching archived package/lock files were checked, installed client dependencies were reused, the existing deployment receipt was recovered, and only the call was resumed. No duplicate deployment was submitted.
+Localnet runs of both workloads need evidence on Ledger 10.
 
 ## Regression boundaries
 

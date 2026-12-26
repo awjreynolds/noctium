@@ -42,14 +42,15 @@ class ArtifactMeasurementTests(unittest.TestCase):
             CHECK.save(directory / plan, {**target, "contractName": "PrivateClaim", "entrypoint": "claim",
                                           "nativeCircuitFile": circuit, "circuit": {"name": "claimRelation"}})
             entry = {"name": "claim", "nativeCircuitFile": circuit, "nativePlanFile": plan,
-                     "nativePlanSha256": CHECK.sha(directory / plan), "circuit": "claimRelation"}
-            manifest = {**target, "schemaVersion": 3, "circuits": [],
+                     "nativePlanSha256": CHECK.sha(directory / plan), "circuit": "claimRelation",
+                     "nativeCircuitSha256": CHECK.sha(directory / circuit)}
+            manifest = {**target, "schemaVersion": 4, "roles": [role], "circuits": [],
                         "contracts": [{"name": "PrivateClaim", "entrypoints": [entry]}],
                         "artifacts": [{"role": role, "file": name} for name in (plan, circuit)]}
         else:
             self.assertEqual(role, "standalone")
             CHECK.save(directory / "claimRelation.zkir", {"instructions": ["standalone"]})
-            manifest = {**target, "schemaVersion": 2, "contracts": [],
+            manifest = {**target, "schemaVersion": 4, "roles": [role], "contracts": [],
                         "circuits": [{"name": "claimRelation", "file": "claimRelation.zkir"}],
                         "artifacts": [{"role": role, "file": "claimRelation.zkir"}]}
         CHECK.save(directory / "noctium.json", manifest)
@@ -58,7 +59,7 @@ class ArtifactMeasurementTests(unittest.TestCase):
         self.assertEqual([role for role, _ in self.calls], ["ledger", "standalone"])
         self.assertFalse(self.calls[1][1].exists())
         self.assertEqual(set(self.files), set(CHECK.ARTIFACTS))
-        self.assertEqual(self.manifest["schemaVersion"], 3)
+        self.assertEqual(self.manifest["roles"], ["ledger"])
         self.assertEqual({item["role"] for item in self.manifest["artifacts"]}, {"ledger"})
         self.assertNotIn("claimRelation.zkir", [item["file"] for item in self.manifest["artifacts"]])
         (self.artifacts / "other.zkir").touch()
@@ -68,10 +69,20 @@ class ArtifactMeasurementTests(unittest.TestCase):
     def test_rejects_unbound_and_mixed_emissions(self):
         metadata = self.artifacts / "noctium.json"
         profile = self.artifacts / "target-profile.json"
-        CHECK.save(metadata, {**self.manifest, "schemaVersion": 1})
-        with self.assertRaisesRegex(ValueError, "manifest_requires_plan_digest_schema"):
-            CHECK.check_ledger(self.artifacts, profile)
+        for change, reason in [
+            ({"schemaVersion": 3}, "unsupported_manifest_schema"),
+            ({"roles": ["ledger", "standalone"]}, "combined_emission"),
+        ]:
+            CHECK.save(metadata, {**self.manifest, **change})
+            with self.assertRaisesRegex(ValueError, reason):
+                CHECK.check_ledger(self.artifacts, profile)
         CHECK.save(metadata, self.manifest)
+        circuit = self.artifacts / "PrivateClaim.claim.zkir"
+        original = circuit.read_bytes()
+        CHECK.save(circuit, {"instructions": ["weaker"]})
+        with self.assertRaisesRegex(ValueError, "circuit_manifest_digest_mismatch"):
+            CHECK.check_ledger(self.artifacts, profile)
+        circuit.write_bytes(original)
         plan = self.artifacts / "PrivateClaim.claim.impact.json"
         changed = CHECK.json_file(plan)
         changed["circuit"]["file"] = "claimRelation.zkir"

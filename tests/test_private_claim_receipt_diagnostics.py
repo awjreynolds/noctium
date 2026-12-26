@@ -59,6 +59,7 @@ class ReplayDiagnosticsTest(unittest.TestCase):
 
         with (
             patch.object(REPLAY.handoff, "retained_fixture", return_value=self.fixture),
+            patch.dict(REPLAY.handoff.K9, bundle_compiler=lambda _fixture, _record: "a" * 64),
             patch.object(REPLAY.handoff, "stage", return_value=self.fixture),
             patch.object(REPLAY, "swift_runner", return_value=(lambda start: self.fail("unexpected launch"), {})),
             patch.object(REPLAY.socket, "socket", side_effect=socket),

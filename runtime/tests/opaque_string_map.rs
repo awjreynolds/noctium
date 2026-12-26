@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -151,7 +152,10 @@ fn opaque_string_map_round_trips_canonical_utf8() {
             let output_index = altered.preimage.public_transcript_outputs.len() - 1;
             altered.preimage.public_transcript_outputs[output_index] =
                 altered.preimage.public_transcript_outputs[output_index] + Fr::from(1u64);
-            assert!(check(&altered, &read_circuit).is_err());
+            refused(
+                altered.preimage.check(&read_circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 

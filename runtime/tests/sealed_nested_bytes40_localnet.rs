@@ -1,5 +1,7 @@
 //! Opt-in funded qualification of a sealed nested Bytes40 Cell and writable neighbor.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use futures::{executor::block_on, future::pending};
@@ -9,7 +11,7 @@ use noctium_runtime::{
     construct_state,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-    proof::{LocalProver, PreparedProof},
+    proof::{self, LocalProver, PreparedProof},
 };
 use onchain_runtime::state::{ContractState, StateValue};
 use rand::{
@@ -77,14 +79,14 @@ async fn run() -> Result<Json> {
     )?;
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
-        genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-        spec_version: 2001100,
+        genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10_000_000_000_000_000_000_000,
     };
     let endpoint = std::env::var("NOCTIUM_SEALED_NESTED_BYTES40_RPC")
-        .unwrap_or_else(|_| "http://127.0.0.1:19944".into());
+        .unwrap_or_else(|_| "http://127.0.0.1:29944".into());
     let node = Node::connect(
         &endpoint,
         policy.clone(),
@@ -102,10 +104,32 @@ async fn run() -> Result<Json> {
     let plan: Plan = serde_json::from_slice(source)?;
     ensure!(plan.entrypoint == "touch", "wrong selected entrypoint");
     let expected_data = construct_state(&plan, &constructor_arguments(&payload()))?;
-    let prepared = PreparedProof::from_config(&bundle, &config(&payload()), ttl, &mut OsRng)?;
+    bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "a payload of 39 bytes instead of 40",
+        construct_state(&plan, &constructor_arguments(&payload()[..39])),
+        "byte input length mismatch",
+    );
+    let prepared = PreparedProof::from_config(
+        &bundle,
+        &config(&payload()),
+        &snapshot.state.parameters,
+        ttl,
+        &mut OsRng,
+    )?;
     ensure!(
-        PreparedProof::from_config(&bundle, &config(&payload()[..39]), ttl, &mut OsRng).is_err(),
-        "wrong-width constructor payload was admitted"
+        matches!(
+            PreparedProof::from_config(
+                &bundle,
+                &config(&payload()[..39]),
+                &snapshot.state.parameters,
+                ttl,
+                &mut OsRng
+            ),
+            Err(proof::Error::InvalidPrivateInput)
+        ),
+        "the deployment did not refuse the payload of 39 bytes as invalid input"
     );
     let k = prepared.k();
     let parameters = cache.parameters(k).await?;
@@ -124,7 +148,7 @@ async fn run() -> Result<Json> {
         .context("missing deployment")?
         .prove(
             CONTRACT_SEGMENT,
-            builtin_zkir::LocalProvingProvider {
+            zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: StdRng::from_entropy(),
                 resolver: &dust,
                 params: &dust_parameters,
@@ -205,7 +229,7 @@ async fn run() -> Result<Json> {
         "manifestSha256":pin, "k":k, "parametersSha256":parameters.sha256(),
         "sealedSlotSha256":hex::encode(Sha256::digest(&sealed_after)),
         "constructorStateMatchedDeployment":true, "sealedSlotUnchanged":true,
-        "neighbor": "37", "wrongWidthRejectedBeforeSubmission":true,
+        "neighbor": "37", "refused":refusals.reasons(),
         "receipts":receipts.iter().map(|receipt| json!({
             "event":receipt.event, "height":receipt.height,
             "blockHash":receipt.block_hash, "transactionId":receipt.transaction_id,

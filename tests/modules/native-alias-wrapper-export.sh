@@ -6,7 +6,7 @@ scratch=${1:?pass an empty output directory under build/experiments}
 test ! -e "$scratch"
 mkdir -p "$scratch/base" "$scratch/changed"
 scratch=$(cd "$scratch" && pwd)
-shared="$(dirname "$(git rev-parse --git-common-dir)")/.lake/build/lib/lean"
+shared="$PWD/.lake/build/lib/lean"
 test -d "$shared/Noctium"
 lean_lib="$(lean --print-prefix)/lib/lean"
 lean --version | grep -F 'Lean (version 4.35.0,' >/dev/null
@@ -31,7 +31,7 @@ for variant in base changed; do
   LEAN_PATH="$input:$shared:$lean_lib" lean "$input/NativeAliasWrapperConsumer.lean"
   LEAN_PATH="$input:$shared:$lean_lib" lean --run NoctiumMain.lean compile \
     "$input/NativeAliasWrapperConsumer.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$input/native"
 done
 

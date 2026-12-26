@@ -7,7 +7,7 @@
     "verify": "node verify.mjs"
   },
   "dependencies": {
-    "@midnight-ntwrk/ledger-v9": "1.0.2",
-    "@midnightntwrk/zkir-v3": "https://github.com/midnightntwrk/midnight-zkir/releases/download/zkir-3.2.0/midnight-zkir-v3-3.2.0.tgz"
+    "@midnightntwrk/ledger-v10": "1.0.0-rc.2",
+    "@midnightntwrk/zkir-v4": "4.0.0-rc.2"
   }
 }

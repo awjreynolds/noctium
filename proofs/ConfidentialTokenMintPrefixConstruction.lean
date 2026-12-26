@@ -45,8 +45,7 @@ private def resetGuardEffect : Effect → _root_.Bool
 private def supportedGuardShape (effect : Effect) (guard : Option (Expr .bool)) : _root_.Bool :=
   guard.isNone || resetGuardEffect effect
 
-private theorem activeStep_same (ctx : EvalContext) (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem activeStep_same (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (effect : Effect)
     (supported : accounted effect = Bool.true) :
     (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
@@ -54,15 +53,10 @@ private theorem activeStep_same (ctx : EvalContext) (empty : ctx.pagedBindings =
   cases effect <;> simp only [accounted, _root_.Bool.false_eq_true] at supported
   all_goals
     mint_unfold_semantics runGuardedActiveEffect
-    mint_unfold_semantics protectPagedEffect
-    mint_unfold_semantics protectPagedBindings
-    mint_unfold_semantics protectPagedV2Effect
-    mint_unfold_semantics protectPagedV2Bindings
-    simp [empty, emptyV2, runEffectsWithEnv, runEffectWithEnv, Effect.writeTarget,
+    simp [runEffectsWithEnv, runEffectWithEnv,
       Bind.bind, Except.bind, Pure.pure, Except.pure]
 
-private theorem guardedStep_same (ctx : EvalContext) (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem guardedStep_same (ctx : EvalContext)
     (frame : Frame) (effect : Effect) (guard : Option (Expr .bool))
     (supported : accounted effect = Bool.true)
     (shape : supportedGuardShape effect guard = Bool.true) :
@@ -71,7 +65,7 @@ private theorem guardedStep_same (ctx : EvalContext) (empty : ctx.pagedBindings 
   cases guard with
   | none =>
     rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-    simpa [stepWithGuard] using activeStep_same ctx empty emptyV2 frame.1 frame.2 effect supported
+    simpa [stepWithGuard] using activeStep_same ctx frame.1 frame.2 effect supported
   | some condition =>
     cases effect with
     | listReset name keys =>
@@ -83,7 +77,7 @@ private theorem guardedStep_same (ctx : EvalContext) (empty : ctx.pagedBindings 
         | «false» => simp [evaluated, stepWithGuard, Bind.bind, Except.bind, Pure.pure,
             Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
-          have same := activeStep_same ctx empty emptyV2 frame.1 frame.2
+          have same := activeStep_same ctx frame.1 frame.2
             (.listReset name keys) (by simp [accounted])
           cases actual : runEffectWithEnv ctx (.listReset name keys) frame.1 frame.2 <;>
             simp [evaluated, same, actual, stepWithGuard, Bind.bind, Except.bind,
@@ -97,7 +91,7 @@ private theorem guardedStep_same (ctx : EvalContext) (empty : ctx.pagedBindings 
         | «false» => simp [evaluated, stepWithGuard, Bind.bind, Except.bind, Pure.pure,
             Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
-          have same := activeStep_same ctx empty emptyV2 frame.1 frame.2
+          have same := activeStep_same ctx frame.1 frame.2
             (.counterReset name keys) (by simp [accounted])
           cases actual : runEffectWithEnv ctx (.counterReset name keys) frame.1 frame.2 <;>
             simp [evaluated, same, actual, stepWithGuard, Bind.bind, Except.bind,
@@ -107,8 +101,7 @@ private theorem guardedStep_same (ctx : EvalContext) (empty : ctx.pagedBindings 
         simpa [supportedGuardShape, resetGuardEffect] using shape
       exact False.elim impossible
 
-private theorem guardedSourceStep_same (ctx : EvalContext) (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem guardedSourceStep_same (ctx : EvalContext)
     {item : Item} (belongs : item ∈ mintPrefixEffects.zipIdx) (frame : Frame) :
     guardedSourceStep ctx item frame = ForInStep.yield <$> step ctx frame item := by
   have all : mintPrefixEffects.zipIdx.all (fun item => accounted item.1 &&
@@ -118,7 +111,7 @@ private theorem guardedSourceStep_same (ctx : EvalContext) (empty : ctx.pagedBin
   have supported := (_root_.Bool.and_eq_true_iff.mp good).1
   have shape := (_root_.Bool.and_eq_true_iff.mp good).2
   dsimp only [guardedSourceStep, step]
-  rw [guardedStep_same ctx empty emptyV2 frame item.1 _ supported shape]
+  rw [guardedStep_same ctx frame item.1 _ supported shape]
 
 private theorem loop {items : List Item} (g : Item → Frame → Except String (ForInStep Frame))
     (ctx : EvalContext) (f : Frame)
@@ -140,8 +133,7 @@ private theorem actualStepShapes : mintPrefixEffects.zipIdx.all (fun i => accoun
   with_unfolding_all rfl
 
 set_option maxHeartbeats 2000000 in
-private theorem split_prefix (ctx : EvalContext) (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem split_prefix (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) :
     runMintPrefix ctx env state =
       (initialChecks.foldlM (step ctx) (env, state)).bind
@@ -154,7 +146,6 @@ private theorem split_prefix (ctx : EvalContext) (empty : ctx.pagedBindings = []
   unfold runMintPrefix
   rw [Noctium.runEffectsWithGuardsAndEnv, valid, guarded]
   simp only [ite_true]
-  simp only [empty, emptyV2, List.any_nil, Effect.writeTarget]
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
     (guardedSourceStep ctx)) >>= fun
       (x : Frame) => (pure (x.1, x.2) : Except String Frame)) = _
@@ -166,7 +157,7 @@ private theorem split_prefix (ctx : EvalContext) (empty : ctx.pagedBindings = []
     rw [parts, List.foldlM_append]
     rfl
   rintro item h x
-  exact guardedSourceStep_same ctx empty emptyV2 h x
+  exact guardedSourceStep_same ctx h x
 
 private theorem advance {ctx : EvalContext} {e : Effect} {n : Nat}
     {items : List Item} {env : EvalEnv} {s : LedgerState} {next last : Frame}
@@ -283,20 +274,17 @@ private def flags (env : EvalEnv) : EvalEnv :=
 private def checkedEnv (env : EvalEnv) (x y a b c d : Scalar) : EvalEnv :=
   add (add (flags env) (keys x y)) (prior a b c d)
 
-private theorem initialized_ok (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem initialized_ok
     (ok : state.cells.lookup "initialized" = some (.bool Bool.true)) :
     runEffectWithEnv ctx (.readCell "initialized" "isInitialized" .bool) env state =
       .ok (("isInitialized", .bool Bool.true) :: env, state) := by
-  simp [runEffectWithEnv, ok, empty, emptyV2, List.any_nil]
+  simp [runEffectWithEnv, ok]
   rfl
 
 set_option maxHeartbeats 1000000 in
 private theorem prelude {x y a b c d : Scalar}
     (modulus : ctx.modulus = Field.modulus) (valid : ValidDigest addr)
     (point : ValidPoint ctx (x.val, y.val))
-    (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
     (init : state.cells.lookup "initialized" = some (.bool Bool.true))
     (inputs : MintInputBindings env addr x.val y.val a.val b.val c.val d.val)
     (records : MintEnteringRecords state addr x.val y.val a.val b.val c.val d.val) :
@@ -315,7 +303,7 @@ private theorem prelude {x y a b c d : Scalar}
       show (flags env).lookup "recipientKey_y" = none from inputs.freshKeyY]; rfl
   have pub : e.lookup "recipientPk" = some (.jubjubPoint x.val y.val) :=
     keep _ (show (flags env).lookup "recipientPk" = _ from inputs.publicKey)
-  refine advance (by with_unfolding_all rfl) (initialized_ok empty emptyV2 init) ?_
+  refine advance (by with_unfolding_all rfl) (initialized_ok init) ?_
   refine advance (by with_unfolding_all rfl) (next := (("isInitialized", .bool Bool.true) :: env,
     state)) (by with_unfolding_all rfl) ?_
   refine advance (by with_unfolding_all rfl)
@@ -625,21 +613,14 @@ theorem prefix_from_records {x y a b c d u v r t mx my ma : Scalar}
     (epoch : env.lookup "epoch" = some (.uint (2 ^ 64 - 1) (old.getD 0 + 1)))
     (room : (ms.getD []).length < 2 ^ 64 - 1) (bound : old.getD 0 + 1 ≤ 2 ^ 64 - 1) :
     let outputs := mintCircuitOutputs (u.val, v.val) (r.val, t.val) (mx.val, my.val) ma.val
-    ∃ e s, runMintPrefix (mintEffectContext ctx) (outputs ++ env) state = .ok (e,s) := by
+    ∃ e s, runMintPrefix ctx (outputs ++ env) state = .ok (e,s) := by
   let outputs := mintCircuitOutputs (u.val, v.val) (r.val, t.val) (mx.val, my.val) ma.val
-  let effectCtx := mintEffectContext ctx
-  have effectCtxEmpty : effectCtx.pagedBindings = [] := rfl
-  have effectCtxV2Empty : effectCtx.pagedBindingsV2 = [] := rfl
-  have effectModulus : effectCtx.modulus = Field.modulus := by
-    simpa [effectCtx, mintEffectContext] using modulus
-  have effectPoint : ValidPoint effectCtx (x.val, y.val) := by
-    simpa [effectCtx, ValidPoint, mintEffectContext] using point
   have full : MintInputBindings (outputs ++ env) addr x.val y.val a.val b.val c.val d.val :=
     ⟨inputs.recipientInput, inputs.publicKey, inputs.previousC1X, inputs.previousC1Y,
       inputs.previousC2X, inputs.previousC2Y, inputs.freshKeyX, inputs.freshKeyY,
       inputs.freshC1X, inputs.freshC1Y, inputs.freshC2X, inputs.freshC2Y⟩
-  have first := prelude (ctx := effectCtx) effectModulus valid effectPoint effectCtxEmpty
-    effectCtxV2Empty init full records
+  have first := prelude (ctx := ctx) modulus valid point
+    init full records
   let e := checkedEnv (outputs ++ env) x y a b c d
   have address : e.lookup "recipient" = some (.bytes 32 addr) :=
     keep _ (keep _ (show (flags (outputs ++ env)).lookup "recipient" = _ from inputs.recipientInput))
@@ -648,10 +629,10 @@ theorem prefix_from_records {x y a b c d u v r t mx my ma : Scalar}
   obtain ⟨_, pending, _⟩ := records.pending
   obtain ⟨⟨finalEnv, finalState⟩, doneSteps⟩ :=
     history_ok (a := u) (b := v) (c := r) (d := t) (x := mx) (y := my) (z := ma)
-      (ctx := effectCtx) effectModulus valid address time pending history room bound
+      (ctx := ctx) modulus valid address time pending history room bound
       rfl rfl rfl rfl rfl rfl rfl
   refine ⟨finalEnv, finalState, ?_⟩
-  rw [split_prefix effectCtx effectCtxEmpty effectCtxV2Empty, first]
+  rw [split_prefix ctx, first]
   exact doneSteps
 
 /-- Only the state observations needed to construct the source prefix.
@@ -683,7 +664,7 @@ theorem from_guards (modulus : ctx.modulus = Field.modulus)
     (valid : ValidDigest (recipient w.native))
     (point : ValidPoint ctx ((w.native "%input_recipientPk_x").val, (w.native "%input_recipientPk_y").val))
     (facts : GuardFacts w) (account : AccountReads state w ms old) :
-    ∃ e s, runMintPrefix (mintEffectContext ctx) (results w ++ environment w streams) (mintInitial state) =
+    ∃ e s, runMintPrefix ctx (results w ++ environment w streams) (mintInitial state) =
       .ok (e,s) := by
   obtain ⟨init, records, history, advanced, room⟩ := account
   rw [facts.initialized] at init
@@ -715,7 +696,7 @@ theorem checked_prefix {zkir impact : ArtifactBytes.Bytes}
     {hash : Hash} {args : List Scalar} {groups : List (List Scalar)}
     (sat : Satisfies ctx hash p w args streams groups)
     (account : AccountReads state w ms old) :
-    ∃ e s, runMintPrefix (mintEffectContext ctx) (results w ++ environment w streams) (mintInitial state) =
+    ∃ e s, runMintPrefix ctx (results w ++ environment w streams) (mintInitial state) =
       .ok (e,s) := by
   obtain ⟨_, _, _, _, _, found, _, layout, covers⟩ :=
     ConfidentialTokenMintNativeReads.check_sound reads

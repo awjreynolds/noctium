@@ -1,5 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
 #[path = "common/curve_returns.rs"]
 mod curve_returns;
 
@@ -51,7 +52,7 @@ fn foreign_json(ty: ForeignType, value: &BigUint) -> Json {
 }
 
 #[test]
-#[ignore = "requires fresh ForeignFieldNegInv artifacts and the official k14 SRS"]
+#[ignore = "requires fresh ForeignFieldNegInv artifacts and the official K12 SRS"]
 fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> Result<()> {
     use futures::executor::block_on;
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
@@ -182,7 +183,10 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
             foreign_json(ty, &number.modpow(&(&prime - 2u8), &prime)),
         );
         expected.insert(zero_neg_name.into(), foreign_json(ty, &zero));
-        expected.insert(boundary_neg_name.into(), foreign_json(ty, &BigUint::from(1u8)));
+        expected.insert(
+            boundary_neg_name.into(),
+            foreign_json(ty, &BigUint::from(1u8)),
+        );
         expected.insert(boundary_inv_name.into(), foreign_json(ty, &(&prime - 1u8)));
     }
 
@@ -244,16 +248,16 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
         }
         let mut zero_inverse = inputs.clone();
         zero_inverse.insert(guard_name.into(), json!(true));
-        assert!(
+        refused_in(
+            format_args!("zero inverse must reject for {guard_name}"),
             prepare(
                 &plan,
                 &zero_inverse,
                 &state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 address,
-            )
-            .is_err(),
-            "zero inverse must reject for {guard_name}"
+            ),
+            "cannot invert zero of type",
         );
     }
 
@@ -267,14 +271,8 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     let readable_value = BigUint::from(5u8);
     let readable_modulus = modulus("Base<Secp256k1>");
     let readable_inputs = BTreeMap::from([
-        (
-            "input.value.$curve0".into(),
-            json!("4"),
-        ),
-        (
-            "input.value.$curve1".into(),
-            json!("0"),
-        ),
+        ("input.value.$curve0".into(), json!("4")),
+        ("input.value.$curve1".into(), json!("0")),
     ]);
     let readable_execution = prepare(
         &readable_plan,
@@ -305,16 +303,15 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     );
 
     let parameter_bytes = fs::read(
-        env::var_os("NOCTIUM_FOREIGN_FIELD_NEG_INV_K14_SRS")
-            .expect("set NOCTIUM_FOREIGN_FIELD_NEG_INV_K14_SRS to the official k14 SRS"),
+        env::var_os("NOCTIUM_FOREIGN_FIELD_NEG_INV_SRS")
+            .expect("set NOCTIUM_FOREIGN_FIELD_NEG_INV_SRS to the official K12 SRS"),
     )?;
-    const K14_SRS_SHA256: &str =
-        "fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244";
-    assert_eq!(circuit.k(), 14);
+    const K12_SRS_SHA256: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
+    assert_eq!(circuit.k(), 12);
     let parameters = noctium_runtime::proof::TrustedParameters::from_bytes(
         &parameter_bytes,
         circuit.k(),
-        K14_SRS_SHA256,
+        K12_SRS_SHA256,
     )?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
@@ -337,12 +334,13 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
         .position(|value| *value == commitment)
         .expect("statement contains the output commitment");
     changed_statement[commitment_index] = commitment + transient_crypto::curve::Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_statement.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
     Ok(())
 }

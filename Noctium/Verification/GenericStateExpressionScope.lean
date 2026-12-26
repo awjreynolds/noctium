@@ -57,7 +57,7 @@ private theorem foldlM_fixedList_congr {α β : Type}
     cases step : rightStep initial head with
     | error message => rfl
     | ok state =>
-      simp only [step, bind, Except.bind]
+      simp only [bind, Except.bind]
       apply ih
       intro value member next
       exact same value (by simp [member]) next
@@ -77,7 +77,7 @@ private theorem forIn_fixedList_congr {α β : Type}
       cases result with
       | done state => rfl
       | yield state =>
-        simp only [step, bind, Except.bind]
+        simp only [bind, Except.bind]
         apply ih
         intro value member next
         exact same value (by simp [member]) next
@@ -97,7 +97,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         cases ty
         case bytes length =>
           by_cases withinPublic : length ≤ maxPublicBytesLength
-          · simp [Expr.validate, lookup, withinPublic, Bind.bind, Except.bind] at valid
+          · simp [Expr.validate, lookup, withinPublic] at valid
           · simp [Expr.validate, lookup, withinPublic, Bind.bind, Except.bind, throw] at valid
         all_goals
           simp only [Expr.validate, lookup, Bind.bind, Except.bind] at valid
@@ -128,7 +128,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case add =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.nativeArithmetic
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -140,7 +140,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case mul =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.nativeArithmetic
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -152,7 +152,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case sub =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.nativeArithmetic
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -164,7 +164,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case boolAnd =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.typedBoolean
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -176,7 +176,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case boolOr =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.typedBoolean
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -188,7 +188,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case boolXor =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.typedBoolean
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -200,7 +200,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case jubjubAdd =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -212,7 +212,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case jubjubNeg =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
@@ -253,56 +253,56 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case reverseBytes32 =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.bytes32Conversions
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case persistentHash32 =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.persistentHash32
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case persistentHashNative =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.persistentHashNative
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case keccak256Secp256k1Point =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.keccak256
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case jubjubScalarFromNative =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case jubjubScalarToNative =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case jubjubMulGenerator =>
     intro a ih caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · have accepted : a.validate caps types = .ok () := by
         simpa [Expr.validate, supported] using valid
       simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case jubjubMul =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -314,7 +314,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
   case jubjubFromCoordinates =>
     intro a b ihA ihB caps types ctx left right valid agreement
     cases supported : caps.jubjub
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw, MonadExceptOf.throw] at valid
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases first : a.validate caps types with
       | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
       | ok checked =>
@@ -332,7 +332,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       cases child : value.validate caps types with
-      | error message => simp [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
           simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
@@ -354,7 +354,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         · exact bound
         · simp [Expr.validate, supported, lengthOk, startOk, bound, Bind.bind, Except.bind, throw] at valid
       cases child : value.validate caps types with
-      | error message => simp [Expr.validate, supported, lengthOk, startOk, stopOk, child, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, lengthOk, startOk, stopOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
           simpa [Expr.validate, supported, lengthOk, startOk, stopOk, child, Bind.bind, Except.bind] using valid
@@ -405,7 +405,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       cases child : value.validate caps types with
-      | error message => simp [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
           simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
@@ -419,7 +419,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       cases child : value.validate caps types with
-      | error message => simp [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
           simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
@@ -577,7 +577,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     cases supported : caps.foreignByteConversions
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases child : value.validate caps types with
-      | error message => simp [Expr.validate, supported, child, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
           simpa [Expr.validate, supported, child, Bind.bind, Except.bind] using valid
@@ -605,7 +605,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
           by_cases exactLength : length = 33
           · have exactBound : 33 ≤ maxByteOperationLength := by simpa [exactLength] using lengthOk
             cases child : value.validate caps types with
-            | error message => simp [Expr.validate, supported, typeValid, lengthOk, exactBound, pointEncoding, exactLength, child, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, supported, typeValid, exactBound, pointEncoding, exactLength, child, Bind.bind, Except.bind] at valid
             | ok checked =>
               have accepted : value.validate caps types = .ok () := by
                 simpa [Expr.validate, supported, typeValid, lengthOk, exactBound, pointEncoding, exactLength, child, Bind.bind, Except.bind] using valid
@@ -680,7 +680,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       cases supported : caps.nativeArithmetic
       · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
       · cases child : value.validate caps types with
-        | error message => simp [Expr.validate, supported, child, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, supported, child] at valid
         | ok checked =>
           have accepted : value.validate caps types = .ok () := child
           have equal := ih caps types ctx left right accepted agreement
@@ -689,7 +689,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       cases supported : caps.jubjub
       · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
       · cases child : value.validate caps types with
-        | error message => simp [Expr.validate, supported, child, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, supported, child] at valid
         | ok checked =>
           have accepted : value.validate caps types = .ok () := child
           have equal := ih caps types ctx left right accepted agreement
@@ -850,13 +850,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     cases ty with
     | native =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -866,13 +866,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               ihB caps types ctx left right acceptedB agreement]
     | bool =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -882,13 +882,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               ihB caps types ctx left right acceptedB agreement]
     | uint maximum =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -898,13 +898,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               ihB caps types ctx left right acceptedB agreement]
     | jubjubScalar =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -914,13 +914,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               ihB caps types ctx left right acceptedB agreement]
     | jubjubPoint =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -930,13 +930,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               ihB caps types ctx left right acceptedB agreement]
     | foreign kind =>
       cases supported : caps.equality
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind, throw] at valid
       · cases first : a.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, supported, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : b.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, supported, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             have acceptedA : a.validate caps types = .ok () := first
@@ -944,7 +944,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               simpa [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, supported, first, Bind.bind, Except.bind] using valid
             simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
               ihB caps types ctx left right acceptedB agreement]
-    | bytes length => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Bind.bind, Except.bind, throw] at valid
+    | bytes length => simp [Expr.validate, Ty.isBytes, Bind.bind, Except.bind, throw] at valid
     | opaqueBytes | opaqueString =>
       cases supported : caps.equality
       · simp [Expr.validate, Ty.isBytes, supported, Bind.bind, Except.bind,
@@ -972,17 +972,17 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     cases ty with
     | native =>
       cases selectCap : caps.select
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
       · cases first : condition.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : yes.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             cases third : no.validate caps types with
-            | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
             | ok checked =>
               cases checked
               have acceptedCondition : condition.validate caps types = .ok () := first
@@ -993,17 +993,17 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
                 ihNo caps types ctx left right acceptedNo agreement]
     | bool =>
       cases selectCap : caps.select
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
       · cases first : condition.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : yes.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             cases third : no.validate caps types with
-            | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
             | ok checked =>
               cases checked
               have acceptedCondition : condition.validate caps types = .ok () := first
@@ -1014,17 +1014,17 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
                 ihNo caps types ctx left right acceptedNo agreement]
     | uint maximum =>
       cases selectCap : caps.select
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, Bind.bind, Except.bind, throw] at valid
       · cases first : condition.validate caps types with
-        | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           cases second : yes.validate caps types with
-          | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
+          | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, Bind.bind, Except.bind] at valid
           | ok checked =>
             cases checked
             cases third : no.validate caps types with
-            | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, selectCap, first, second, third, Bind.bind, Except.bind] at valid
             | ok checked =>
               cases checked
               have acceptedCondition : condition.validate caps types = .ok () := first
@@ -1035,19 +1035,19 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
                 ihNo caps types ctx left right acceptedNo agreement]
     | bytes length =>
       cases bytesSupported : caps.bytes32Conversions
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, bytesSupported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, bytesSupported, Bind.bind, Except.bind, throw] at valid
       · cases selectCap : caps.select
-        · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, Bind.bind, Except.bind, throw] at valid
+        · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, Bind.bind, Except.bind, throw] at valid
         · cases first : condition.validate caps types with
-            | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, Bind.bind, Except.bind] at valid
             | ok checked =>
               cases checked
               cases second : yes.validate caps types with
-              | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, second, Bind.bind, Except.bind] at valid
+              | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, second, Bind.bind, Except.bind] at valid
               | ok checked =>
                 cases checked
                 cases third : no.validate caps types with
-                | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, second, third, Bind.bind, Except.bind] at valid
+                | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, bytesSupported, selectCap, first, second, third, Bind.bind, Except.bind] at valid
                 | ok checked =>
                   cases checked
                   have acceptedCondition : condition.validate caps types = .ok () := first
@@ -1058,19 +1058,19 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
                     ihNo caps types ctx left right acceptedNo agreement]
     | foreign kind =>
       cases foreignSupported : caps.foreignValues
-      · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, foreignSupported, Bind.bind, Except.bind, throw] at valid
+      · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, foreignSupported, Bind.bind, Except.bind, throw] at valid
       · cases selectCap : caps.select
-        · simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, Bind.bind, Except.bind, throw] at valid
+        · simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, Bind.bind, Except.bind, throw] at valid
         · cases first : condition.validate caps types with
-            | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, Bind.bind, Except.bind] at valid
+            | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, Bind.bind, Except.bind] at valid
             | ok checked =>
               cases checked
               cases second : yes.validate caps types with
-              | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, second, Bind.bind, Except.bind] at valid
+              | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, second, Bind.bind, Except.bind] at valid
               | ok checked =>
                 cases checked
                 cases third : no.validate caps types with
-                | error message => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, second, third, Bind.bind, Except.bind] at valid
+                | error message => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, foreignSupported, selectCap, first, second, third, Bind.bind, Except.bind] at valid
                 | ok checked =>
                   cases checked
                   have acceptedCondition : condition.validate caps types = .ok () := first
@@ -1107,8 +1107,8 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
               simp [Expr.eval, ihCondition caps types ctx left right acceptedCondition agreement,
                 ihYes caps types ctx left right acceptedYes agreement,
                 ihNo caps types ctx left right acceptedNo agreement]
-    | jubjubScalar => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, Bind.bind, Except.bind, throw] at valid
-    | jubjubPoint => simp [Expr.validate, Ty.isBytes, Ty.isOpaqueBytes, Ty.isOpaqueString, Ty.isJubjub, Ty.isForeign, Bind.bind, Except.bind, throw] at valid
+    | jubjubScalar => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, Bind.bind, Except.bind, throw] at valid
+    | jubjubPoint => simp [Expr.validate, Ty.isBytes, Ty.isJubjub, Ty.isForeign, Bind.bind, Except.bind, throw] at valid
   case poseidon2 =>
     intro domain a b ihA ihB caps types ctx left right valid agreement
     have domainOk : domain < caps.nativeModulus := by
@@ -1117,14 +1117,14 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       · omega
     have domainNotBad : ¬ caps.nativeModulus ≤ domain := Nat.not_le_of_gt domainOk
     cases supported : caps.poseidon2
-    · simp [Expr.validate, supported, domainOk, domainNotBad, Bind.bind, Except.bind, throw] at valid
+    · simp [Expr.validate, supported, domainNotBad, Bind.bind, Except.bind, throw] at valid
     ·
       cases first : a.validate caps types with
-      | error message => simp [Expr.validate, supported, domainOk, domainNotBad, first, Bind.bind, Except.bind] at valid
+      | error message => simp [Expr.validate, supported, domainNotBad, first, Bind.bind, Except.bind] at valid
       | ok checked =>
         cases checked
         cases second : b.validate caps types with
-        | error message => simp [Expr.validate, supported, domainOk, domainNotBad, first, second, Bind.bind, Except.bind] at valid
+        | error message => simp [Expr.validate, supported, domainNotBad, first, second, Bind.bind, Except.bind] at valid
         | ok checked =>
           cases checked
           have acceptedA : a.validate caps types = .ok () := first
@@ -1132,31 +1132,6 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
             simpa [Expr.validate, supported, domainOk, domainNotBad, first, Bind.bind, Except.bind] using valid
           simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
             ihB caps types ctx left right acceptedB agreement]
-  case poseidonPermutationLane =>
-    intro lane a b c ihA ihB ihC caps types ctx left right valid agreement
-    cases supported : caps.poseidonPermutationV1
-    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · cases first : a.validate caps types with
-      | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
-      | ok checked =>
-        cases checked
-        cases second : b.validate caps types with
-        | error message =>
-          simp [Expr.validate, supported, first, second, Bind.bind, Except.bind] at valid
-        | ok checked =>
-          cases checked
-          cases third : c.validate caps types with
-          | error message =>
-            simp [Expr.validate, supported, first, second, third, Bind.bind, Except.bind] at valid
-          | ok checked =>
-            cases checked
-            have acceptedA : a.validate caps types = .ok () := first
-            have acceptedB : b.validate caps types = .ok () := second
-            have acceptedC : c.validate caps types = .ok () := by
-              simpa [Expr.validate, supported, first, second, Bind.bind, Except.bind] using valid
-            simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
-              ihB caps types ctx left right acceptedB agreement,
-              ihC caps types ctx left right acceptedC agreement]
   case persistentHashVector32 =>
     intro values ihValues caps types ctx left right valid agreement
     cases supported : caps.persistentHashVector32

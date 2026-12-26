@@ -23,13 +23,13 @@ def trace (reads : List Cell) (values : List Scalar) :=
 variable {xs : Ledger} {accounts allowances : Entries} {owner spender : List Nat}
 
 private theorem getRoot (root : xs[7]? = some (.map accounts)) :
-    getChild (.array xs) (fieldCell 7) = some (.map accounts) := by
-  have key : arrayKey (fieldCell 7) = some 7 := by decide
+    getChild (.array xs) (slotCell 7) = some (.map accounts) := by
+  have key : arrayKey (slotCell 7) = some 7 := by decide
   simp [getChild, key, root]
 
 private theorem probe_run (path : List (List Nat)) (key : List Nat) (entries : Entries)
     (reads : List Cell)
-    (visit : index Bool.false (fieldCell 7 :: path.map Cell.bytes32)
+    (visit : index Bool.false (slotCell 7 :: path.map Cell.bytes32)
       [⟨Bool.true, .array xs⟩, ⟨Bool.true, .array xs⟩] =
         some [⟨Bool.true, .map entries⟩, ⟨Bool.true, .array xs⟩]) :
     (probe path key).foldlM applyOp (start xs reads) =
@@ -64,7 +64,7 @@ theorem run_iff (root : xs[7]? = some (.map accounts))
       (∃ entries, accounts.lookup owner = some (.map entries) ∧
         entries.lookup spender = some (.cell (.record .escrow values))) ∧
       final = start xs (trace reads values) := by
-  have visit : index Bool.false [fieldCell 7]
+  have visit : index Bool.false [slotCell 7]
       [⟨Bool.true, .array xs⟩, ⟨Bool.true, .array xs⟩] =
       some [⟨Bool.true, .map accounts⟩, ⟨Bool.true, .array xs⟩] := by
     simp [index, getRoot root]
@@ -77,7 +77,7 @@ theorem run_iff (root : xs[7]? = some (.map accounts))
       List.foldlM_append]
     cases node with
     | «map» entries =>
-      have path : index Bool.false [fieldCell 7, .bytes32 owner]
+      have path : index Bool.false [slotCell 7, .bytes32 owner]
           [⟨Bool.true, .array xs⟩, ⟨Bool.true, .array xs⟩] =
           some [⟨Bool.true, .map entries⟩, ⟨Bool.true, .array xs⟩] := by
         simp [index, getRoot root, first]
@@ -125,7 +125,7 @@ private def keyWords (name : String) : List Operand :=
 
 def fragment : Program :=
   let marker := imm (Field.modulus - 2)
-  let path := [imm 1, marker, imm 7]
+  let path := [imm 1, imm 1, imm 7]
   let a := keyWords "fromAddress"
   let b := keyWords "spenderId"
   ⟨[.input .public ownerFlag, .boolean (.reference ownerFlag),

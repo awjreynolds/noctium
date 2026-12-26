@@ -29,19 +29,19 @@ theorem run (root : xs[8]? = some (.map owners))
       if old + 1 < 2 ^ 64 ∧ old + 1 = claimed then
         some (start (advance xs owners spenders owner spender (old + 1))
           (reads ++ [.u64 (old + 1)])) else none := by
-  have key : arrayKey (fieldCell 8) = some 8 := by decide
+  have key : arrayKey (slotCell 8) = some 8 := by decide
   have bound := (List.getElem?_eq_some_iff.mp root).choose
-  have get : getChild (.array xs) (fieldCell 8) = some (.map owners) := by
+  have get : getChild (.array xs) (slotCell 8) = some (.map owners) := by
     simp [getChild, key, root]
   have first : getChild (.map owners) (.bytes32 owner) = some (.map spenders) := outer
   have second : getChild (.map spenders) (.bytes32 spender) =
       some (.cell (.u64 old)) := inner
   let nextSpenders := updateAssoc spender (.cell (.u64 (old + 1))) spenders
   let nextOwners := updateAssoc owner (.map nextSpenders) owners
-  have put : setChild (.array xs) (fieldCell 8) (.map nextOwners) =
+  have put : setChild (.array xs) (slotCell 8) (.map nextOwners) =
       some (.array (xs.set 8 (.map nextOwners))) := by
     simp [setChild, key, guard, bound]
-  have again : getChild (.array (xs.set 8 (.map nextOwners))) (fieldCell 8) =
+  have again : getChild (.array (xs.set 8 (.map nextOwners))) (slotCell 8) =
       some (.map nextOwners) := by simp [getChild, key, bound]
   have ownerAt : getChild (.map nextOwners) (.bytes32 owner) =
       some (.map nextSpenders) := by simp [getChild, nextOwners, updateAssoc]
@@ -50,10 +50,10 @@ theorem run (root : xs[8]? = some (.map owners))
   have rebuilt : insertPath 3 [⟨Bool.true, .cell (.u64 (old + 1))⟩,
       ⟨Bool.false, .cell (.bytes32 spender)⟩, ⟨Bool.true, .map spenders⟩,
       ⟨Bool.false, .cell (.bytes32 owner)⟩, ⟨Bool.true, .map owners⟩,
-      ⟨Bool.false, .cell (fieldCell 8)⟩, ⟨Bool.true, .array xs⟩] =
+      ⟨Bool.false, .cell (slotCell 8)⟩, ⟨Bool.true, .array xs⟩] =
       some [⟨Bool.true, .array (xs.set 8 (.map nextOwners))⟩] := by
     change (do
-      let v ← setChild (.array xs) (fieldCell 8) (.map nextOwners)
+      let v ← setChild (.array xs) (slotCell 8) (.map nextOwners)
       insertPath 0 [⟨Bool.true, v⟩]) = _
     rw [put]
     rfl
@@ -78,7 +78,7 @@ private def keyWords (name : String) : List Operand :=
     .reference ("%input__noctium_bytes32_" ++ name ++ "_low31")]
 
 def fragment : Program :=
-  let path := [imm 1, imm (Field.modulus - 2), imm 8] ++
+  let path := [imm 1, imm 1, imm 8] ++
     keyWords "fromAddress" ++ keyWords "spenderId"
   ⟨[.input .public requested, .bits (.reference requested) 64,
     .input .public actual, .bits (.reference actual) 64,
@@ -155,7 +155,7 @@ theorem checked {ctx : EvalContext} {env : EvalEnv}
     (inner : spenders.lookup spender = some (.cell (.u64 old)))
     (escrow : xs[7]? = some (.map accounts))
     (account : accounts.lookup owner = some (.map allowances))
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     (reads : List Cell) :
     ∃ counterOps writeOps, evaluateOperations ctx env schedule = some counterOps ∧
       evaluateOperations ctx env NativeEscrow.schedule = some writeOps ∧
@@ -167,15 +167,17 @@ theorem checked {ctx : EvalContext} {env : EvalEnv}
         if old + 1 = (w requested).val then
           some (start (((advance xs owners spenders owner spender (old + 1)).set 7
             (NativeEscrow.updated accounts allowances owner spender (resultFields w))).set 6
-            (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
-            ((reads ++ [.u64 (old + 1)]) ++ [.scalar (NativeState.field (w NativeSupply.current))]))
+            (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+            ((reads ++ [.u64 (old + 1)]) ++
+              [.scalar (NativeState.sized 16 (w NativeSupply.current))]))
         else none := by
   let advanced := advance xs owners spenders owner spender (old + 1)
   have keptEscrow : advanced[7]? = some (.map accounts) := by
     unfold advanced advance
     rw [List.getElem?_set_ne (by decide : 8 ≠ 7)]
     exact escrow
-  have keptSupply : advanced[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))) := by
+  have keptSupply : advanced[6]? =
+      some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))) := by
     unfold advanced advance
     rw [List.getElem?_set_ne (by decide : 8 ≠ 6)]
     exact slot

@@ -1,7 +1,7 @@
 // Execute the recovery code emitted for Chrome with controlled storage responses.
 import assert from "node:assert/strict"
 const check = assert.ok
-const k7 = {hostContext: {namespace: "private"}}
+const scalarFixture = {hostContext: {namespace: "private"}}
 const identity = {attemptId: "second", transactionId: "tx2", baseRevision: "r1", contractAddress: "addr"}
 const decode = () => ({identity, entries: []})
 const loadDeployment = () => ({deploymentAttemptId: "deploy", deployment: {contractAddress: "addr", transactionId: "tx0"}})
@@ -17,6 +17,14 @@ const restoreRetainedTarget = () => ({free() {}})
 const checkReobservation = () => {}
 const checkTransactionCheckpoint = () => {}
 const receiptIdentity = receipt => receipt
+const binding = {}
+const refusals = {staleStateRefused: true}
+const checkRefusedAttempts = ({record, durable}) => {
+  assert.equal(record.attemptId, "first")
+  assert.equal(typeof durable, "function")
+  return refusals
+}
+let failure
 async function recoverFollowupAttempt({journal, pending}) {
   if (pending) {
     if (journal.fault !== "uncached") journal.casCounts.cached++
@@ -42,7 +50,10 @@ async function recover(fault) {
   }
   return recoverFollowup({}, journal, true)
 }
-assert.equal((await recover()).receipt, "same")
+const recovered = await recover()
+assert.equal(recovered.receipt, "same")
+assert.equal(recovered.refusals, refusals)
+assert.equal(failure, "browser_followup_failed")
 for (const fault of ["missing", "crossed", "conflict", "changed"])
   await assert.rejects(recover(fault), /wrong durable follow-up exchange/, fault)
 for (const fault of ["uncached", "duplicate"])

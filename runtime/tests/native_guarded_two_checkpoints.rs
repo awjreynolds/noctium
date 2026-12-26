@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
-use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+#[path = "common/refusal.rs"]
+mod refusal;
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::{context::QueryContext, ops::Op};
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -13,13 +14,8 @@ fn two_guarded_markers_bind_ordered_writes_and_return() -> anyhow::Result<()> {
         std::env::var_os("NOCTIUM_TWO_CHECKPOINTS_DIR")
             .expect("set NOCTIUM_TWO_CHECKPOINTS_DIR to fresh Lean emission"),
     );
-    let receipt: serde_json::Value = serde_json::from_str(include_str!(
-        "../../docs/development/guarded-two-checkpoints-localnet-receipt.json"
-    ))?;
     let plan_bytes = fs::read(artifacts.join("GuardedTwoCheckpoints.apply.impact.json"))?;
     let circuit_bytes = fs::read(artifacts.join("GuardedTwoCheckpoints.apply.zkir"))?;
-    assert_eq!(receipt["planSha256"], artifacts::digest(&plan_bytes));
-    assert_eq!(receipt["circuitSha256"], artifacts::digest(&circuit_bytes));
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(circuit_bytes.as_slice())?;
     let state = |first, middle, last| {
@@ -96,22 +92,19 @@ fn two_guarded_markers_bind_ordered_writes_and_return() -> anyhow::Result<()> {
                 marker_positions.len(),
                 first_enabled as usize + second_enabled as usize
             );
-            for case in receipt["cases"].as_array().expect("missing receipt cases") {
-                if case["firstEnabled"] == first_enabled && case["secondEnabled"] == second_enabled
-                {
-                    assert_eq!(case["markerPositions"], json!(marker_positions));
-                }
-            }
             for position in marker_positions {
                 let mut altered = execution.preimage.clone();
                 altered.public_transcript_inputs[position] = Fr::from(0u64);
-                assert!(altered.check(&circuit).is_err());
+                refused(altered.check(&circuit), "Public transcript input mismatch");
             }
             let mut altered_return = execution.preimage.clone();
             let returned = altered_return.public_transcript_outputs.last_mut().unwrap();
             assert_eq!(*returned, Fr::from(3u64));
             *returned = *returned + Fr::from(1u64);
-            assert!(altered_return.check(&circuit).is_err());
+            refused(
+                altered_return.check(&circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
     Ok(())

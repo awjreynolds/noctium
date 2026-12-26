@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Migrate one contract's stored cells across a signed upgrade on a new local Ledger 9 chain."""
+"""Migrate one contract's stored cells across a signed upgrade on a new local Ledger 10 chain."""
 import argparse
 import hashlib
 import json
@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 STAGED = runpy.run_path(str(HERE / "replay-staged-upgrade.py"))
 BUILD = runpy.run_path(str(HERE / "build-layout-migration-bundles.py"))
+IDENTITY = runpy.run_path(str(HERE.parent / "compiler_identity.py"))
+is_digest = IDENTITY["is_digest"]
 COUNTER, AUDIT = STAGED["COUNTER"], STAGED["AUDIT"]
 PINS = BUILD["PINS"]
 MODULE = "localnet::tests::staged_upgrade::"
@@ -54,8 +56,10 @@ COMPETING_EXTRINSICS = {
     "copiedUpgrade": ("upgrade", "stranger"), "ownerUpgrade": ("upgrade", "owner"),
     "mergedIncrease": ("increase", "merged"),
 }
+SUITES = ROOT / "docs/compatibility/runtime-suites.json"
 RECORD = ROOT / "docs/development/sdk-layout-migration.json"
-PIN = "d4d628e4b4a5998b1a4314578360832acfe21685cdbb5b8540c56914df676daf"
+TRIAL = False
+PIN = "67c20c718393d489b3a7e5797de8bb9d9f7a3867cf942de8e7e0478d69df8e8f"
 
 
 def require(ok, label):
@@ -68,8 +72,16 @@ def same(value, expected):
     return json.dumps(value, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
-def is_digest(value):
-    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
+def compiler_of(manifests, pins):
+    """Return the one compiler digest that all pinned bundle manifests name."""
+    require(type(manifests) is dict and set(manifests) == set(pins), "bundle manifests")
+    for name, pin in pins.items():
+        text = manifests[name]
+        require(type(text) is str and hashlib.sha256(text.encode()).hexdigest() == pin,
+                name + " manifest")
+    return IDENTITY["manifest_compiler"]({
+        name: json.loads(text, object_pairs_hook=AUDIT["unique"])
+        for name, text in manifests.items()})
 
 
 def check_extrinsics(extrinsics, hashes):
@@ -114,10 +126,25 @@ def validate_competition(competition, rows):
         name: competition[race][role]["extrinsicHash"] for name, (race, role) in COMPETING_EXTRINSICS.items()})
 
 
+def committed_code():
+    """Name the commit that a live run uses. A run on changed files has no such name."""
+    def git(*arguments):
+        return subprocess.run(["git", *arguments], cwd=ROOT, check=True, text=True,
+                              stdout=subprocess.PIPE, timeout=60).stdout.strip()
+    changed = git("status", "--porcelain", "--untracked-files=normal")
+    require(not changed, "commit these files before a live run: " + changed)
+    return git("rev-parse", "HEAD")
+
+
 def validate(report):
-    fields = {"start", "genesis", "releaseCredit", "pins", "receipts", "refusals", "interruption",
+    require(type(report) is dict, "scope")
+    IDENTITY["check_compiler"](report, compiler_of(report.get("manifests"), PINS))
+    fields = {"code", "compilerDigest", "manifests", "trial", "start", "genesis",
+              "releaseCredit", "pins", "receipts", "refusals", "interruption",
               "extrinsics", "competition"}
-    require(type(report) is dict and set(report) == fields and report["releaseCredit"] is False
+    require(set(report) == fields and report["releaseCredit"] is False
+            and report["trial"] is TRIAL and type(report["code"]) is str
+            and re.fullmatch("[0-9a-f]{40}", report["code"]) is not None
             and report["genesis"] == AUDIT["GENESIS"] and same(report["pins"], PINS), "scope")
     rows = STAGED["validate_receipts"](report["start"], report["receipts"], EVENTS)
     require(same(report["refusals"], REFUSALS), "refusals")
@@ -160,13 +187,28 @@ def cargo_test(name, env, *flags):
         cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, timeout=1200)
 
 
+def listed_unit_tests():
+    """Return the unit tests that the suite list names."""
+    groups = json.loads(SUITES.read_text())["suites"]["--lib"]
+    return {name for group in groups for name in group.get("only", ()) if name.startswith(UNIT)}
+
+
+def check_unit_run(output, listed):
+    """Every listed test must have passed, and no other one may have run."""
+    passed = set(re.findall(r"^test (\S+) \.\.\. ok$", output, re.MULTILINE))
+    lost, new = sorted(listed - passed), sorted(passed - listed)
+    require(listed and not lost, "tests that did not pass: " + ", ".join(lost))
+    require(not new, f"tests missing from {SUITES.name}: " + ", ".join(new))
+    return len(passed)
+
+
 def run_unit(bundles):
     """Exercise every refusal with real proofs on an in-memory ledger."""
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
-    parameters = cache / "build/verified-params/ledger-9-zkir-321"
+    parameters = cache / "build/verified-params"
     result = cargo_test(UNIT, environment(bundles, parameters, BUILD["ALL_PINS"]))
-    require(result.returncode == 0 and "19 passed; 0 failed" in result.stdout, "unit tests:\n" + result.stdout)
-    return {"liveLedgerRun": False, "unitTests": 19}
+    require(result.returncode == 0, "unit tests:\n" + result.stdout)
+    return {"liveLedgerRun": False, "unitTests": check_unit_run(result.stdout, listed_unit_tests())}
 
 
 def run_case(case, env, work, endpoint, height):
@@ -183,13 +225,11 @@ def run_case(case, env, work, endpoint, height):
 
 
 def run_live(bundles, work):
+    code = committed_code()
+    manifests = {name: (bundles / name / "manifest.json").read_bytes().decode() for name in PINS}
+    compiler = IDENTITY["bundled_compiler"](ROOT, {name: bundles / name for name in PINS})
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
-    for name, pin in BUILD["PARAMETERS"].items():
-        source = cache / "build/verified-params/ledger-9-zkir-321" / name
-        require(hashlib.sha256(source.read_bytes()).hexdigest() == pin, name)
-        if not (work / "params" / name).exists():
-            (work / "params" / name).symlink_to(source.resolve(strict=True))
     env = environment(bundles, work / "params", PINS)
     env.update(NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"))
     subprocess.run([*STAGED["CARGO"], CASE, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
@@ -200,7 +240,9 @@ def run_live(bundles, work):
         competition = run_case(COMPETITION, env, work, endpoint, start["height"])
         competition["extrinsics"] = {
             name: read_extrinsic(competition[race][role]) for name, (race, role) in COMPETING_EXTRINSICS.items()}
-        report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False,
+        report = {"code": code, "compilerDigest": compiler, "manifests": manifests,
+                  "trial": TRIAL, "releaseCredit": False,
+                  "start": start, "genesis": AUDIT["GENESIS"], "pins": PINS,
                   "extrinsics": extrinsics, "competition": competition, **data}
         COUNTER["check_chain"](validate(report), start)
         check_competition_chain(competition, start)
@@ -209,8 +251,11 @@ def run_live(bundles, work):
 
 def check_record(raw, pin):
     require(hashlib.sha256(raw).hexdigest() == pin, "record pin")
-    rows = validate(json.loads(raw, object_pairs_hook=AUDIT["unique"]))
+    report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
+    rows = validate(report)
     return {"releaseCredit": False, "liveLedgerRun": False, "recordSha256": pin,
+            "code": report["code"], "compilerDigest": report["compilerDigest"],
+            "trial": report["trial"],
             "heights": [row["height"] for row in rows], "competingTransactions": len(LANDINGS) + 1}
 
 

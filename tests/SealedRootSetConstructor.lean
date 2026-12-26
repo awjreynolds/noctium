@@ -48,7 +48,7 @@ private def inspectEntry : Entrypoint :=
 private def constructorPlan : Except String Json := do
   let plan ← (Backend.Impact.lower SealedRootSetConstructor.state inspectEntry).mapError
     (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `SealedRootSetConstructor SealedRootSetConstructor.state
     SealedRootSetConstructor.constructor inspectEntry plan
   artifact.getObjVal? "constructor"

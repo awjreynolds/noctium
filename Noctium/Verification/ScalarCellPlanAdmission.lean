@@ -65,7 +65,7 @@ private theorem guarded_cell_trace_operation_fields
 private theorem plain_scalar_read_no_defaults (read : Impact.Read)
     (plain : PlainScalarLedgerRead read) (scalarType : ScalarType read.ty) :
     read.inactiveDefaultConstraints = [] := by
-  rcases read with ⟨name, ty, components, schema, guard, rootCellRead⟩
+  rcases read with ⟨name, ty, components, schema, guard⟩
   rcases plain with ⟨componentsEmpty, unguarded⟩
   change components = [] at componentsEmpty
   change guard = none at unguarded
@@ -91,10 +91,10 @@ theorem lower_admission (state : List StateDecl) (entry : Entrypoint)
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
   have prefixSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
+    entry.circuit.inputs {} inputPlan inputAccepted
     compatible (by simp)
   have prefixFields := ScalarCellPublicAdmission.publicInputPlan_fields_admitted_from
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl
+    entry.circuit.inputs {} inputPlan rfl
     compatible inputAccepted
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member

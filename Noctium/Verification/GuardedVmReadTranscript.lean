@@ -47,7 +47,6 @@ private theorem evaluate_effect_read_tape
     (compiled : GuardedEffectReadChunkTrace state guards items initial result offsets chunks
       descriptorChunks)
     (scope : GuardedScalarReadEffects guards items)
-    (noPagedMapWrites : MapWriteItemsDisjoint initial.pagedBindings items)
     (supported : ∀ item ∈ items, ScalarEffect state item.1)
     (evaluated : (items.zip chunks).mapM (fun (item, chunk) =>
       GuardedPlanExecution.evalChunk ctx values (guards[item.2]?.getD none) chunk) = .ok groups)
@@ -72,20 +71,7 @@ private theorem evaluate_effect_read_tape
     have tailScope : GuardedScalarReadEffects guards rest := by
       intro later present
       exact scope later (List.mem_cons_of_mem item present)
-    have noPagedHead : MapWriteTargetDisjoint before.pagedBindings item.1 := by
-      apply noPagedMapWrites item.1
-      simp
     have readScope := GenericStateCheckedReadTrace.guardedScalarReadEffect_prefixScope headScope
-    have nextBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
-      state item.1 guard before next readScope noPagedHead step
-    have tailNoPaged : MapWriteItemsDisjoint next.pagedBindings rest := by
-      intro effect present
-      change MapWriteTargetDisjoint next.pagedBindings effect
-      rw [nextBindings]
-      have allPresent : effect ∈ (item :: rest).map Prod.fst := by
-        simp only [List.map_cons, List.mem_cons]
-        exact Or.inr present
-      exact noPagedMapWrites effect allPresent
     simp only [List.zip_cons_cons, List.mapM_cons, except_bind_ok] at evaluated
     obtain ⟨⟨activity, nativeChunk⟩, headEval, tailGroups, tailEval, groupsEq⟩ := evaluated
     cases groupsEq
@@ -100,12 +86,12 @@ private theorem evaluate_effect_read_tape
     obtain ⟨firstObservations, firstObserved, headTape⟩ :=
       GuardedEffectReadValues.evaluated_chunk_reads ctx assignment values modulus
         state item.1 guard before next chunk descriptors activity nativeChunk
-        (supported item (by simp)) noPagedHead step operations metadata readGuards
+        (supported item (by simp)) step operations metadata readGuards
         (fun descriptor present =>
           bound descriptor (List.mem_append_left _ present))
         headAssertions headEval
     obtain ⟨tailObservations, restObserved, restTape⟩ :=
-      ih tailScope tailNoPaged
+      ih tailScope
         (fun later present => supported later (List.mem_cons_of_mem _ present))
         tailEval (fun descriptor present => bound descriptor (List.mem_append_right _ present))
         assertions
@@ -121,7 +107,7 @@ private theorem evaluate_effect_read_tape
 The VM tape is derived from the same ordered source descriptors and guard
 evaluations as the artifact rows, including the inactive zero slots. -/
 theorem lower_checked_guarded_statement_consumes
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
@@ -186,38 +172,15 @@ theorem lower_checked_guarded_statement_consumes
   subst aliases
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan planAccepted effects
-  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
-    state ep plan planAccepted
-  have noPagedPruned : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
-    rw [noEpBindings]
-    change MapWriteTargetsDisjoint [] (ep.effects.zipIdx.map Prod.fst)
-    rw [List.zipIdx_map_fst]
-    intro effect present
-    cases effect <;> simp [MapWriteTargetDisjoint,
-      GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have zippedEffects : (ep.effects.zipIdx).map Prod.fst = ep.effects := by
     induction ep.effects with
     | nil => rfl
     | cons effect rest ih => simp
-  have noPagedTargets : ∀ inputPlan,
-      Impact.publicInputPlan ep.circuit.inputs
-        {pagedBindings := ep.pagedBindings} = .ok inputPlan →
-      MapWriteTargetsDisjoint inputPlan.pagedBindings ep.effects := by
-    intro inputPlan accepted
-    have inputBindings := Impact.publicInputPlan_pagedBindings ep.circuit.inputs
-      {pagedBindings := ep.pagedBindings} inputPlan accepted
-    have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings ep.effects.zipIdx := by
-      rw [inputBindings]
-      exact noPagedPruned
-    change MapWriteTargetsDisjoint inputPlan.pagedBindings
-      ((ep.effects.zipIdx).map Prod.fst) at noPagedInput
-    rw [zippedEffects] at noPagedInput
-    exact noPagedInput
   have readGuards (readSpec : Impact.Read) (present : readSpec ∈ reads)
       (condition : Expr .bool) (selected : readSpec.guard = some condition) :
       ScalarExpression condition :=
     guardsAdmitted condition (GuardedReadDescriptorTrace.lower_post_public_read_guard_mem
-      state ep plan planAccepted scope noPagedTargets readSpec present condition selected)
+      state ep plan planAccepted scope readSpec present condition selected)
   have schemaFor (other : Native.Expected)
       (accepted : Native.expectedEntrypoint state ep = .ok other) :
       ∀ requirement ∈ other.rawInputs ++ other.inputs, requirement.ty.isForeign = _root_.Bool.false := by
@@ -246,9 +209,9 @@ theorem lower_checked_guarded_statement_consumes
   have sameGuardValues := Except.ok.inj (decoded.symm.trans guardDecoded)
   subst guardValues
   obtain ⟨offsets, inputPlan, chunks, publicNative, groups, exactLower, publicAccepted,
-    inputBindings, compiled, publicEvaluated, effectsEvaluated, operationsOrder⟩ :=
+    compiled, publicEvaluated, effectsEvaluated, operationsOrder⟩ :=
     GuardedPlanTrace.lower_scoped_active_chunks state ep plan ctx
-      ((result ++ values) ++ candidates) operations planAccepted scope noPagedPruned
+      ((result ++ values) ++ candidates) operations planAccepted scope
       evaluated planAssertions
 
   have binding (descriptor : Impact.Read) (present : descriptor ∈ reads) :
@@ -278,7 +241,7 @@ theorem lower_checked_guarded_statement_consumes
     state ep plan ctx values result candidates assignment canonical planAccepted actualExecuted
   obtain ⟨actualPublic, _, _, publicRun, _, nativeShape, cellsExact, publicMachineRun⟩ :=
     ScalarCellNativePublicPrefix.run_public_prefix_from_candidate_from ep
-      {pagedBindings := ep.pagedBindings} inputPlan ctx values
+      {} inputPlan ctx values
       ((result ++ values) ++ candidates) assignment [] [] canonical compatible rfl
       publicAccepted candidateInputLookup implementation.modulus
   have publicTape := NativeStateReadTape.run_reads publicMachineRun
@@ -327,14 +290,11 @@ theorem lower_checked_guarded_statement_consumes
   have samePublic := Except.ok.inj (publicEvaluated.symm.trans publicRun)
   subst actualPublic
 
-  have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings ep.effects.zipIdx := by
-    rw [inputBindings]
-    exact noPagedPruned
   obtain ⟨descriptorChunks, readTrace⟩ :=
-    GuardedEffectReadTape.of_operation_chunks scope noPagedInput compiled
+    GuardedEffectReadTape.of_operation_chunks scope compiled
   have readSuffix : reads = descriptorChunks.flatten := by
     have prefixCount := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-      ep.circuit.inputs {pagedBindings := ep.pagedBindings} inputPlan rfl publicAccepted
+      ep.circuit.inputs {} inputPlan rfl publicAccepted
     change plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs) = _
     rw [GuardedEffectReadTape.read_descriptors_append readTrace, ← prefixCount]
     simp
@@ -345,7 +305,7 @@ theorem lower_checked_guarded_statement_consumes
       List.mem_map_of_mem (f := Prod.fst) present
   obtain ⟨sourceObservations, sourceObserved, effectTape⟩ :=
     evaluate_effect_read_tape ctx assignment ((result ++ values) ++ candidates)
-      implementation.modulus readTrace scope noPagedInput supported effectsEvaluated
+      implementation.modulus readTrace scope supported effectsEvaluated
       (fun descriptor present => binding descriptor (readSuffix.symm ▸ present)) planAssertions
   rw [← readSuffix] at sourceObserved
   obtain ⟨normalizedObservations, normalizedObserved, sameEvaluation, guardFields⟩ :=

@@ -1,50 +1,49 @@
 {
-  "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
+  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
-    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
-    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
-    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
-    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
-    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
+    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
+    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
+    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
+    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
     "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
-    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
-    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
-    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
-    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
-    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
+    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
+    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
+    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
+    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
     "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
     "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "a1b418090e9976789902353fc7adb68547a05094150b53fa3d4f29a4a206a8df",
+    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
     "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
-    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
-    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
-    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
-    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
-    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
-    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
-    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
-    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
-    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
-    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
-    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
-    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
-    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
+    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
+    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
+    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
+    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
+    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
+    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
+    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
+    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
+    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
+    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
+    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
     "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
     "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
   },
   "observations": {
     "C-ADT-KERNEL-CHECKPOINT": {
       "subjectSha256": "8c7af82b38cf400d67d2b357b4d402212426f2c05b837b02535511fbe54ed0f2",
-      "positive": "All four guard pairs select only their enabled markers among three writes. Native replay checks state after each write and checkpoint and returns 3. Retained marker positions [29,41] and [29] match the two funded cases. Prefix recovery preserves [1,0] independently of the full [1,2] call.",
+      "positive": "All four guard pairs select only their enabled markers among three writes. Native replay checks state after each write and checkpoint and returns 3. Prefix recovery preserves [1,0] independently of the full [1,2] call.",
       "negative": "Altering a marker or the return fails checking. Recovered partial state retains the staged journal without resubmission or private CAS. The finalized prefix differs from the predicted complete suffix.",
       "passed": true,
       "suite": "host",
@@ -56,67 +55,64 @@
     },
     "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": {
       "subjectSha256": "3d62a4c9fdd2693be0718c4849f8d4b3b955d5ac62bb4ec3b12279020ef38e91",
-      "positive": "Current helper reproduces the finalized receive relation a27beb87. Exact receipt commitment at index 30, split change at 36 with dual spend and receive membership. Repeating one raw digest collapses within one call.",
-      "negative": "Disabled claims leave no effect. Missing, changed or duplicate cross-call receives return CommitmentsNEClaimedShieldedReceives. Altering the checked public transcript fails.",
+      "positive": "A raw receive claim gives exactly its digest as the only claim, directly, under a true guard and through a helper. The ledger accepts the claim beside the matching spend and nullifier claims of a coin that the same offer makes and uses.",
+      "negative": "A claim whose guard is false has no effect. A call that makes the same kind of claim twice for one shielded coin is refused. A missing, changed or repeated receive across calls fails with CommitmentsNEClaimedShieldedReceives. The ledger refuses a later call that receives a stored coin again.",
       "passed": true,
       "suite": "shielded",
       "checks": [
         "emitted_raw_claims_match_native_effects",
-        "raw_shielded_claims_honor_guards_and_deduplicate_repeated_digests",
-        "retained_raw_digests_bind_current_receive_split_and_merge_relations",
+        "raw_shielded_claims_honor_guards_and_refuse_repeated_digests",
         "ledger_matches_each_shielded_claim_role_across_calls",
-        "raw_partial_claim_sets_match_compact_and_bind_statement"
+        "one_call_cannot_name_a_coin_twice",
+        "the_ledger_takes_each_coin_once"
       ],
-      "historicalInputsSha256": {
-        "docs/development/funded-raw-shielded-receive-localnet-receipt.json": "51cc29cae370d4662b9c438f9a5b3ebd7a34a06051ae538a2619812ae0c4b6b3"
-      },
+      "historicalInputsSha256": {},
       "fixtures": [
         "RawShieldedClaims",
-        "FundedRawShieldedPartialSpend",
-        "FundedRawShieldedMerge"
+        "CoinClaims"
       ]
     },
     "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND": {
       "subjectSha256": "68c9709bff3d6df347d5d175470c01bc1b164ffe689e6d9a903ade21a174009d",
-      "positive": "The 5-unit split claims the exact user and change commitments for 2 and 3, at indices 35 and 36. Only change is received. Repeated spends collapse within one call.",
-      "negative": "Disabled claims produce none. A dropped split spend fails checked assembly replay. A spend with no corresponding output or changed commitment fails AllCommitmentsSubsetCheckFailure. Two calls repeating the spend fail the upstream commitment uniqueness check.",
+      "positive": "A raw spend claim gives exactly its digest as the only claim. A guarded helper gives two spend and two nullifier claims for two digests. The ledger accepts the claim beside the matching receive and nullifier claims of a coin that the same offer makes and uses.",
+      "negative": "A claim whose guard is false has no effect. A call that makes the same kind of claim twice for one shielded coin is refused. A payment of 2 of 5 units that leaves out the claim of the payment or of the change is refused before a transaction is built. A changed spend, or a spend without an offer, fails with AllCommitmentsSubsetCheckFailure. Two calls that claim one spend fail the uniqueness check of the ledger.",
       "passed": true,
       "suite": "shielded",
       "checks": [
         "emitted_raw_claims_match_native_effects",
-        "raw_shielded_claims_honor_guards_and_deduplicate_repeated_digests",
-        "retained_raw_digests_bind_current_receive_split_and_merge_relations",
+        "raw_shielded_claims_honor_guards_and_refuse_repeated_digests",
         "ledger_matches_each_shielded_claim_role_across_calls",
-        "raw_partial_claim_sets_match_compact_and_bind_statement"
+        "one_call_cannot_name_a_coin_twice",
+        "the_ledger_takes_each_coin_once",
+        "a_payment_that_leaves_out_a_claim_is_refused"
       ],
       "fixtures": [
         "RawShieldedClaims",
-        "FundedRawShieldedPartialSpend",
-        "FundedRawShieldedMerge"
+        "CoinClaims",
+        "Coins"
       ]
     },
     "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER": {
       "subjectSha256": "db5b48d67a7b95985ea6a58056280e136b56e1db8d4922f591503ec5ae945a10",
-      "positive": "The split input and both distinct 5+7 merge nullifiers match the finalized records. The newly staged transient is consumed once. Repeated same-call input claims collapse.",
-      "negative": "Disabled claims produce none. Missing, changed and repeated cross-call nullifiers fail NullifiersNEClaimedNullifiers. Reapplying the same offer fails.",
+      "positive": "A raw nullifier claim gives exactly its digest as the only claim. A guarded helper gives two nullifier and two spend claims for two digests. The ledger accepts the claim beside the matching receive and spend claims of a coin that the same offer makes and uses.",
+      "negative": "A claim whose guard is false has no effect. A call that makes the same kind of claim twice for one shielded coin is refused. A missing, changed or repeated nullifier across calls fails with NullifiersNEClaimedNullifiers. The ledger refuses the same offer a second time, and a later call that spends a spent coin.",
       "passed": true,
       "suite": "shielded",
       "checks": [
         "emitted_raw_claims_match_native_effects",
-        "raw_shielded_claims_honor_guards_and_deduplicate_repeated_digests",
-        "retained_raw_digests_bind_current_receive_split_and_merge_relations",
+        "raw_shielded_claims_honor_guards_and_refuse_repeated_digests",
         "ledger_matches_each_shielded_claim_role_across_calls",
-        "raw_merge_nullifier_sets_match_compact_and_bind_statement"
+        "one_call_cannot_name_a_coin_twice",
+        "the_ledger_takes_each_coin_once"
       ],
       "fixtures": [
         "RawShieldedClaims",
-        "FundedRawShieldedMerge",
-        "FundedRawShieldedPartialSpend"
+        "CoinClaims"
       ]
     },
     "C-ADT-KERNEL-MINTSHIELDED": {
       "subjectSha256": "6c6e638b2e57871223fca3402db8023e38a2c5a764422de3b460db385a4517f0",
-      "positive": "The retained issuer and both domains produce exactly 19 and optionally 3 in the ledger transaction balance. No unshielded transfer. Current standalone and totals circuits match their respective receipt hashes. Fresh K9 totals proofs verify.",
+      "positive": "One issuer and both domains produce exactly 19 and optionally 3 in the ledger transaction balance. No unshielded transfer. Fresh K9 totals proofs verify.",
       "negative": "Disabled mint omitted. Namespace substitution, changed amount or domain and increment past UInt64 maximum reject.",
       "passed": true,
       "suite": "shielded",
@@ -142,19 +138,20 @@
         "readable_composite_either_input_preserves_both_arms_and_discloses_tag",
         "readable_either_input_preserves_a_nested_maybe_payload",
         "emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs"
-      ],
-      "replay": "lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/scope-host && NOCTIUM_COMPOSITE_EITHER_INPUT_DIR=\"$PWD/build/experiments/scope-host\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test composite_either_input -- --ignored && cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test witness_execution_public packaged_cpp_and_rust_verify_the_same_scalar_witness_statement -- --ignored --exact"
+      ]
     },
     "C-ARTIFACT-LEDGER": {
       "subjectSha256": "61ba08cf539097a8780c3536dc0024d2aca158b8ab678ef8047deb69678a4edc",
-      "positive": "Both selected sources, Impact plans and circuits match retained hashes. Full execution writes 1 then 2 and returns 2. The timed continuation ends at 128. The partial pre-state installs the regenerated apply verifier. Replaying the guaranteed prefix reconstructs the exact finalized [1,0] state at block 139. TxPartialSuccess reports segments true, false, true and keeps private writes staged.",
-      "negative": "Writing 127 in place of 128 and changing the communication commitment fail circuit checks. The full prediction differs from the prefix. A source rejection before submission is distinct from a finalized partial outcome. Substituting the caller verifier fails the installed-key comparison.",
+      "positive": "The check requires that both selected sources, Impact plans and circuits match docs/development/native-checkpoint-localnet-receipt.json and docs/development/native-checkpoint-partial-localnet-receipt.json. Full execution writes 1 then 2 and returns 2. The last write of the timed continuation is 128. The pre-state of the partial record holds the regenerated apply verifier. Replaying the guaranteed prefix gives [1,0] and must equal the finalized state of that record, which must report TxPartialSuccess, segments true, false, true and an unchanged private store. After a client restart the partial receipt and the staged writes are still there, with one broadcast and no private commit.",
+      "negative": "Writing 127 in place of 128 and changing the checkpoint marker or the communication commitment fail circuit checks. The full prediction differs from the prefix. A partial receipt with another transaction, state, entrypoint or segment result rejects. A call prepared at or after its cutoff is refused and makes no transaction. A call prepared before it keeps its prefix at the cutoff, and its continuation is refused. A contract whose apply verifier is of another circuit refuses the bundle.",
       "passed": true,
       "suite": "host",
       "checks": [
         "checkpoint_receipts_replay_against_their_pinned_plans",
         "checkpoint_binds_the_ordered_native_transcript",
-        "client::tests::partial_checkpoint_restores_receipt_and_staged_writes_without_resubmission_or_cas"
+        "client::tests::partial_checkpoint_restores_receipt_and_staged_writes_without_resubmission_or_cas",
+        "a_call_prepared_after_its_cutoff_is_refused_without_a_transaction",
+        "a_replaced_apply_verifier_refuses_the_bundle_of_the_deployed_contract"
       ],
       "controls": [
         "Replace the partial apply verifier in a scratch copy with NativeCaller.lookup.verifier. The tagged installed verifier comparison must fail."
@@ -162,8 +159,8 @@
     },
     "C-ARTIFACT-MANIFEST": {
       "subjectSha256": "8d3850c6a4a447975f0120cb217f1a5fce28ce859e134575099ef791cd2a7b20",
-      "positive": "The authenticated named constructor preserves ordered projections and reads 17, true, 23. Nested Either keeps distinct Bool roles. Unit and Maybe retain logical empty payloads and separate tag sources with physical bytes [10,1,0]. Fixed bytes [1,128,255] return 1 and 255. Both exported interfaces bind the selected payloads.",
-      "negative": "Changed projection, swapped Bool roles, altered Unit tag source and sibling control reject. Same-length tampering, unsigned replacement under the external digest, duplicate roles and absent files fail before use. Wrong byte length and duplicate or missing bundle exports fail.",
+      "positive": "The authenticated named constructor preserves ordered projections and reads 17, true and 23, as the Compact oracle does. Nested Either has the argument and result leaves of the Compact oracle and keeps distinct Bool roles. Unit and Maybe keep logical empty payloads: the export has three physical outputs, the result and two separate tags. An execution returns them as 10, 1 and 0, and the logical results show both payloads as Unit. Fixed bytes [1,128,255] return 1 and 255. The two exported interfaces match the Compact 0.38.0 contract information, and each binds its source, profile and selected payloads. Two operations of one contract form one bundle set with an identity that does not depend on their order.",
+      "negative": "A changed Unit tag in the returned values fails the circuit check. A changed projection, initializer or Unit tag source, another operation's plan and a missing or changed witness pair reject at assembly. Sibling witness files, same-length tampering in each role, unlisted and missing files reject at verification, and a replaced manifest rejects under the external digest. Private material, unsafe paths and duplicate or missing roles reject. A wrong constructor byte length rejects. A bundle set rejects an unpinned bundle, a zero compiler digest, another compiler digest, source name, source or state schema, and a missing or duplicate operation. Another profile rejects before the set is made.",
       "passed": true,
       "suite": "host",
       "checks": [
@@ -182,14 +179,15 @@
         "contract_bundle_set_rejects_unpinned_zero_authority_and_profile_mismatch",
         "contract_bundle_set_requires_each_exported_operation_once",
         "contract_bundle_set_joins_alias_operations_with_stable_identity",
-        "contract_bundle_set_requires_shared_authority_metadata_source_and_parameters"
+        "contract_bundle_set_requires_shared_authority_metadata_and_source",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls"
       ],
       "emission": "Emit ConstructorBytePattern with --emit ledger under the native subdirectory of NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR."
     },
     "C-ARTIFACT-ZKIR": {
       "subjectSha256": "ff54f0bdb67918f206fdf10d9ea316dd54349a332c7168142d5599450d0651a7",
-      "positive": "NativeCaller.lookup with enabled=true and no caller changes recorded from true to false. Current plan, ZKIR and regenerated verifier match the retained ten-role bundle and block 59748 verifier digest. The local proof test authenticates the bundle, regenerates omitted proving material, verifies the proof and attaches the intent.",
-      "negative": "Caller substitution or changed public output fails. Wrong proof binding, communication commitment, key digest, malformed keys, parameter degree, mixed native profile and changed role bytes reject. The separate parameter test checks the supplied digest. Changing the parameter digest alone fails with InvalidParameters. The partial checkpoint verifier rejects the caller proof, as does changing each public statement field in turn.",
+      "positive": "NativeCaller.lookup with enabled=true and no caller changes recorded from true to false. A contract and a user caller give their own kind and address, and a disabled call gives none. The local proof test authenticates the bundle, regenerates omitted proving material, verifies the proof and attaches the intent.",
+      "negative": "Caller substitution or changed public output fails. Wrong proof binding, communication commitment, key digest, malformed keys, parameter degree, mixed native profile and changed role bytes reject. Parameter bytes other than those of the supplied digest are refused without echoing them. The partial checkpoint verifier rejects the caller proof, as does changing each public statement field in turn. Valid parameters with another digest are refused.",
       "passed": true,
       "suite": "host",
       "checks": [
@@ -199,7 +197,8 @@
         "parameter_identity_and_fixed_errors_reject_without_echoing_private_values",
         "manifest_consumer_rejects_other_linked_native_profile",
         "every_payload_role_rejects_same_length_tampering",
-        "proof::tests::real_crypto_rejects_each_statement_field_and_wrong_key"
+        "proof::tests::real_crypto_rejects_each_statement_field_and_wrong_key",
+        "valid_parameters_with_another_digest_are_refused"
       ],
       "controls": [
         "Set NOCTIUM_TEST_OTHER_VERIFIER to NativeCheckpointPartial.apply.verifier for the real_crypto test.",
@@ -288,8 +287,8 @@
     },
     "C-SDK-INTEGRATION": {
       "subjectSha256": "3b3dc655ff40e41ccc913ba53caa643050a9134ef663099d4f4a42e6d86c29bc",
-      "positive": "The K7 Rust and browser records each return 14 with 1482-byte finalized state. The indexed browser call matches the same genesis, address, transaction, block 49022 and state hash. Recovery retries the original signed bytes without reproof and applies private state once. Separate record replay reconstructs the 1724-byte deployment and call snapshots at the selected address.",
-      "negative": "Wrong network, block, receipt, changed bytes and stale journals reject. The prior indexed block resolves to deployment state and an unrelated address has no state. Decline produces no submission or private commit. Duplicate CAS acknowledgement cannot apply a second write.",
+      "positive": "The host recovery check requires that Rust and Chrome in docs/development/k7-host-recovery-receipt.json ran one claim bundle with the same result, that each finalized deployment and call has the expected state, and that each host made one broadcast and one private commit. In the client tests a restart sends the original bytes again and applies the private state once. The private record check rebuilds the deployment and call states of docs/development/private-record-stage-localnet-receipt.json.",
+      "negative": "Another network, block, event, contract state or finalized hash rejects. A changed journal or transaction cannot reuse an attempt, and a stale recovery cannot overwrite the finished record or broadcast again. A repeated private commit cannot apply a second write. The host recovery check requires a declined approval on both hosts and a refused altered state in Chrome.",
       "passed": true,
       "suite": "host",
       "checks": [
@@ -322,31 +321,35 @@
     },
     "C-STDLIB-CREATEZSWAPINPUT": {
       "subjectSha256": "284543644147a90086e1c818258a6ccb2e74ff6c9fc3c57b6f3180693cd0a1c1",
-      "positive": "A five-unit indexed coin at position 1 and a seven-unit transient yield the checked native nullifiers for the same in-memory offer. The offer books the merged output at 2 and transient at 3. The transient witness carries zero index. Input descriptor staging has no ordinary payload.",
-      "negative": "Index zero for the indexed input, changed owner, unknown root, mismatched mint and reused offer reject. Subsequent preparation succeeds with the original live input.",
+      "positive": "The offer finds a coin of an earlier block by its commitment, also after 20 later deposits. A coin that the same transaction makes and spends becomes a transient with the right commitment and nullifier. A coin received in one block can be spent after the update of that block. The part before the checkpoint and the part after it each have their own offer. One call receives 5 units and claims the nullifier of that coin when it pays 0, 2 or 5 of them.",
+      "negative": "A coin that was not received, has another amount or belongs to another contract is not in the coin commitment tree. The ledger refuses to spend a coin in the block that received it, and refuses a second spend of one coin. A coin received before the checkpoint cannot be spent after it.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "native_merge_binds_the_indexed_input_and_same_offer_transient",
-        "staged_merge_claims_reject_wrong_mint_and_transient_shape",
-        "staged_contract_coin_witnesses_match_live_native_booking",
-        "staged_transient_binds_same_offer_commitment_and_nullifier",
-        "immediate_send_matches_all_recipients_and_inclusive_amounts"
+        "a_coin_of_an_earlier_block_is_found_by_its_commitment",
+        "a_coin_of_the_same_transaction_becomes_a_transient",
+        "a_coin_of_the_same_block_waits_for_the_next_block",
+        "an_unreceived_coin_and_a_coin_of_another_contract_have_no_input",
+        "each_part_of_a_call_has_its_own_offer",
+        "a_coin_does_not_cross_the_checkpoint",
+        "one_call_receives_and_pays",
+        "an_old_root_is_refused"
       ],
       "fixtures": [
-        "ShieldedCoinImmediateMerge",
-        "ShieldedOperations"
+        "Coins"
       ]
     },
     "C-STDLIB-CREATEZSWAPOUTPUT": {
       "subjectSha256": "32c64cdaeb56377cd1c7e44a28582266d098668f459c6885819ea23d28858b4b",
-      "positive": "The same five-unit descriptor and recipient bytes produce distinct wallet and contract commitments. Wallet ciphertext decrypts to the coin. Contract ciphertext is absent. Fresh K14 proofs verify both statements.",
-      "negative": "Changing the amount changes both commitments. Crossing recipient statements or their public inputs fails verification or relation checking.",
+      "positive": "The same 5-unit coin and recipient bytes give two different commitments for a wallet and for a contract. Both equal their pinned values, and a K14 proof of each verifies. The offer makes one output for a payment that one contract sends and another contract of the same transaction receives. The part before the checkpoint and the part after it each have their own offer.",
+      "negative": "A proof for the wallet fails with the statement for the contract. The circuit refuses the public inputs of the other recipient kind or of another amount.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "staged_output_recipient_arms_match_pinned_compact_commitments",
-        "staged_output_commitments_have_distinct_proved_recipient_arms"
+        "staged_output_commitments_have_distinct_proved_recipient_arms",
+        "one_output_joins_the_sender_and_the_receiver",
+        "each_part_of_a_call_has_its_own_offer",
+        "a_coin_of_the_same_transaction_becomes_a_transient"
       ],
       "fixtures": [
         "ShieldedMintRecipient"
@@ -377,70 +380,78 @@
         "native_explicit_field_reduction_matches_compact_generator_multiplication",
         "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/JubjubGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/JubjubGenericIdentity\" && NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR=\"$d/JubjubGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test jubjub_scalar_typed_admission -- --ignored && lake env lean --run NoctiumMain.lean compile tests/JubjubScalarBoundary.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/JubjubScalarBoundary\" && NOCTIUM_JUBJUB_SCALAR_BOUNDARY_DIR=\"$d/JubjubScalarBoundary\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test jubjub_scalar_boundary -- --ignored)",
       "emission": "Add --emit ledger to the JubjubGenericIdentity compilation to reproduce the selected receipt. Default output adds circuit.file. Both ZKIR files are identical."
     },
     "C-STDLIB-MERGECOIN": {
       "subjectSha256": "b722339d782dc0a0597d9fa075c4cda74a8d314a695d9034417331c9d118fb37",
-      "positive": "Both orders preserve color, evolve the first nonce, emit ordered nullifiers and a self spend and receive, store and return 12. The native 5+7 case reuses retained output index 32. The largest UInt64 sum passes. Fresh k15 proof verifies.",
-      "negative": "Same input twice, wrong colors, missing output, UInt128 overflow and UInt64 ceiling reject. The original context permits retry. A changed proof commitment fails verification.",
+      "positive": "Two stored coins of 5 and 7 units become one coin of 12 units, for both orders of their nonces and for equal nonces. The new nonce comes from the first coin. The call claims both nullifiers and the new coin, and stores it. A sum of 2^128 - 1 fits. The recorded Compact 0.38.0 merge gives the same state bytes and claims.",
+      "negative": "The merge of a coin with itself is refused, under one key or two. The circuit refuses two colors. The host and the circuit refuse a sum of 2^128 or more. A call that makes the same kind of claim twice for one shielded coin is refused.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "finalized_merge_order_and_bounds_match_compact",
-        "shielded_map_merge_consumes_two_same_color_inputs_and_books_one_sum_output"
+        "a_merge_takes_two_coins_of_one_color",
+        "a_merged_amount_stays_in_range",
+        "one_call_cannot_name_a_coin_twice",
+        "compact_makes_the_same_calls",
+        "a_refused_merge_keeps_both_coins"
       ],
       "fixtures": [
-        "ShieldedCoinMerge"
+        "Coins",
+        "CoinClaims"
       ]
     },
     "C-STDLIB-MERGECOINIMMEDIATE": {
       "subjectSha256": "eec7e067b83bb59341aa1f86f126a8f674bf0708bc45902464c8ffdb2830fed7",
-      "positive": "One finalized and one transient input produce 12 with the first nonce evolved. Ordered nullifiers and both receives match. Reused retained output/transient indices 34/35. A separate in-memory ledger offer checks owner, index, transient and both spent inputs. Fresh k15 proof verifies.",
-      "negative": "Missing transient, changed owner, wrong color, wrong index, stale root, replay, altered proof and 2^64 with a valid booking reject. Retry at 2^64-1 succeeds.",
+      "positive": "The first `collect` call stores its 5-unit coin without a merge. The second call receives 6 units and merges them with the stored coin into 11 units in the same call. It claims both nullifiers, the received coin and the new coin. A coin that the same transaction makes and spends becomes a transient. The merge circuit takes a sum of 2^128 - 1 for two stored coins.",
+      "negative": "The host and the merge circuit refuse a sum of 2^128 or more for two stored coins.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "staged_shielded_merge_matches_compact_claims",
-        "native_merge_binds_the_indexed_input_and_same_offer_transient",
-        "staged_merge_claims_reject_wrong_mint_and_transient_shape"
+        "the_first_coin_needs_no_merge",
+        "a_merged_amount_stays_in_range",
+        "compact_makes_the_same_calls",
+        "a_coin_of_the_same_transaction_becomes_a_transient",
+        "a_received_coin_merges_with_a_stored_coin"
       ],
       "fixtures": [
-        "ShieldedCoinImmediateMerge"
+        "Coins"
       ]
     },
     "C-STDLIB-MINTSHIELDEDTOKEN": {
       "subjectSha256": "a8ac35d4e3538e0cdb46746ae140dc7377a293f11d4085ddda865148a6f60337",
-      "positive": "Nine grouped results cover 0, 5 and UInt64 maximum across self, foreign contract and wallet. Exact 5-unit wallet output and return checked with native booking. All five structured comparator source hashes match, as do its reconstructed output, native relation, witness and control.",
-      "negative": "Wrong executing address, substituted returned nonce, changed amount and recipient tag against the original relation fail. Changing the wallet recipient under the original booking fails.",
+      "positive": "Nine mints cover 0, 5 and the UInt64 maximum for this contract, another contract and a wallet. Each returns the exact nonce, color and value, and claims one mint and one spend. Only a mint for this contract claims a receive. A K14 proof verifies for this contract and for a wallet. A minted amount needs no coin from the wallet. `mintToAnyone` stores 12 units that it mints for its own contract.",
+      "negative": "The circuit refuses a changed return, a changed amount, another recipient kind and another executing address. A proof fails with a changed statement or the statement of the other recipient kind. The circuit of `mintTo` refuses its own contract as the recipient.",
       "passed": true,
       "suite": "shielded",
       "checks": [
         "grouped_mint_rejects_crossed_amount_and_recipient_arm",
         "mint_grouped_coin_binds_executing_address",
-        "wallet_mint_binds_the_returned_coin_to_the_booked_wallet_output",
-        "shielded_mint_binds_return_and_recipient_commitments"
+        "shielded_mint_binds_return_and_recipient_commitments",
+        "a_mint_gives_a_coin_of_this_contract",
+        "a_minted_amount_needs_no_wallet_coin"
       ],
       "fixtures": [
         "ShieldedMintStructuredReturn",
         "ShieldedMintRecipient",
-        "ShieldedWalletMint"
+        "Coins"
       ]
     },
     "C-STDLIB-MISC": {
       "subjectSha256": "73bc9bfb3afea35e6b8c6d6681bbe9716939905097b34e35765bcfadab1cef8a",
-      "positive": "The fresh standard catalog verifies the full padded digest at position 10, version 1, tag 10. A second valid 256-byte memo produces a different checked log. The Compact catalog digest matches the retained finalized payload. The default test plan differs in bytes. Separate ledger-only emission reproduces the retained Impact and ZKIR hashes. Activity at block 83711 is historical.",
+      "positive": "The fresh standard catalog has the full padded payload digest of Compact 0.38.0 at position 10, version 1, tag 10. A second valid 256-byte memo produces a different checked log.",
       "negative": "A 255-byte memo and public transcript copied from the alternate valid call fail.",
       "passed": true,
       "suite": "additional",
       "checks": [
-        "standard_event_catalog_matches_pinned_reference_payloads"
+        "standard_event_catalog_matches_pinned_reference_payloads",
+        "test_current_source_plan_and_relation",
+        "test_ordered_catalog_and_flag_bytes"
       ]
     },
     "C-STDLIB-NATIVETOKEN": {
       "subjectSha256": "7816702b8852b4814103c0d846ee51210c02b4a3daa4ad7f6fd8a2175ce92a58",
       "positive": "Checked derive and deriveFor against pinned vectors. Native colour is always Bytes32 of zeros across domain and contract changes, including all-zeros and all-255 arguments. The comparison colour changes independently.",
-      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission.",
+      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission. The refusal of 31 bytes, 33 bytes and the byte 256 is tested, its reason is not.",
       "passed": true,
       "suite": "additional",
       "checks": [
@@ -463,7 +474,7 @@
     },
     "C-STDLIB-PAUSED": {
       "subjectSha256": "4cf8b935d12aaf49978b0209c0e47980484124b5f06c32837ba01b94c024e044",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 8 agree on v1, 0 bytes and SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. With the guard true, Paused precedes Unpaused. Both payload cells are empty. The disabled guard emits neither. The helper replay binds the same Paused digest.",
+      "positive": "The checks require that the fresh ledger event at catalog position 8, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 0 bytes and SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. With the guard true, Paused precedes Unpaused. Both payload cells are empty. The disabled guard emits neither. The helper replay binds the same Paused digest.",
       "negative": "The frontend rejects a reason field. Both substitution of the inactive tape and reversal of the adjacent pause log pair fail native checking.",
       "passed": true,
       "suite": "events",
@@ -487,70 +498,89 @@
     },
     "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
       "subjectSha256": "6b5aed030381fc93913a5bbf218da9d7fb5f6012f01857619b2133a7cdbc860d",
-      "positive": "Qualified nonce, color, value and mt_index return in order. The checked 88-byte codec preserves amounts 0 and UInt128 maximum, indices 0 and UInt64 maximum.",
-      "negative": "Reject wrong qualified nominal identity, 31-byte nonce or color, swapped fields, dropped index, UInt128 overflow and UInt64 index overflow.",
+      "positive": "A coin record returns nonce, color and value in order for the amounts 0 and 2^128 - 1. A Cell, Set and List store a received coin with its exact aligned bytes. The offer finds a stored coin of an earlier block by its commitment.",
+      "negative": "A record with another type name, another field order, an added field, a 31-byte nonce or color, or an amount of 2^128 is refused. A coin that was not received, has another amount or belongs to another contract is not in the coin commitment tree. The ledger refuses a second spend of one coin.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "shielded_coin_codecs_keep_distinct_shapes_and_bounds"
+        "a_coin_record_keeps_its_shape_and_bounds",
+        "every_collection_takes_every_amount",
+        "a_coin_of_an_earlier_block_is_found_by_its_commitment",
+        "an_unreceived_coin_and_a_coin_of_another_contract_have_no_input"
       ],
       "historicalInputsSha256": {
         "1623-coin-codec-abi/compact.json": "c6396446e358b5b2ca3a3649d779a07a0de8e6e712684946c347911f1a0870ea"
       },
       "fixtures": [
-        "UnqualifiedShieldedCoinInfoEcho",
-        "QualifiedShieldedCoinInfo"
+        "ShieldedCoinInfo",
+        "Coins"
       ]
     },
     "C-STDLIB-RECEIVESHIELDED": {
       "subjectSha256": "14a61bd14c93339b399f3fc20b48fa72d911878fb9efab5051f75e1bd28af5d0",
-      "positive": "Stage two distinct or two identical outputs in order. Identical outputs produce a single claimed digest. Guard false skips the second booking. The independent call preserves state and has no return. Distinct Map commitments use their assigned indices with siblings intact. Dual receive k14 proof verifies.",
-      "negative": "Overlapping indices for distinct outputs, wrong recipient and absent booking, invalid UInt128, duplicate Map insertion and missing parent reject. A changed proof statement fails verification.",
+      "positive": "A deposit of 5 units claims one receive for this contract and stores the exact coin. A receive whose guard is false claims nothing. The offer holds the output of the payer's wallet beside the received coin, and a call without coins makes no offer. The recorded Compact 0.38.0 deposits give the same state bytes and claims.",
+      "negative": "The circuit refuses a deposit of another color. A call that makes the same kind of claim twice for one shielded coin is refused. The ledger refuses a later call that receives a stored coin again.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "guarded_receive_stages_in_order_without_storing_or_deduplicating_outputs",
-        "nested_receive_uses_booked_index_and_preserves_siblings",
-        "receive_rejects_unbooked_mismatched_duplicate_and_bare_coins",
-        "compiled_lean_receive_plan_passes_runtime_check",
-        "dual_receive_binds_two_bookings_and_native_proof"
+        "a_deposit_takes_only_its_color",
+        "compact_makes_the_same_calls",
+        "an_inactive_receive_claims_nothing",
+        "one_call_cannot_name_a_coin_twice",
+        "the_ledger_takes_each_coin_once",
+        "wallet_coins_join_the_offer_and_no_coins_give_none",
+        "a_malformed_amount_and_a_missing_parent_are_refused"
       ],
       "fixtures": [
-        "ShieldedOperations",
-        "NestedShieldedReceive",
-        "ShieldedReceive",
-        "DualShieldedReceive"
+        "Coins",
+        "CoinClaims"
       ]
     },
     "C-STDLIB-SENDIMMEDIATESHIELDED": {
       "subjectSha256": "3c21f56ca2407e9185d973b15f8e7315932941f88e0dbcac2b398bcd4aaca966",
-      "positive": "Same-offer index-zero witness with separate output booking. Nine retained cases compare all nullifiers, spends, receives and result lanes at 0, 2 and 5 of 5. Six extra wallet cases reuse self and foreign contract bytes. Positive change uses nonce_evolve/2. Full spend returns canonical none.",
-      "negative": "Overspending 6 of 5, wrong or overlapping bookings, replay, altered recipient, nonce or input index reject. A changed active receive claim or returned value fails the original checked native relation.",
+      "positive": "One call receives 5 units and pays 0, 2 or 5 of them to another contract, directly or through a Cell, Map or List. It claims the coin, the payment and the change. A call with a checkpoint keeps 3 units before it, and receives 5 units and pays 2 to a user after it. A coin that the same transaction makes and spends becomes a transient, and the payee can read the payment with its key. The recorded Compact 0.38.0 calls through a Cell, Map and List, and with a checkpoint, give the same state bytes and claims. Nine recorded payment results keep their values in the native return.",
+      "negative": "A proof of a payment result fails with a changed payment or change amount. A payment result with another type name, a missing field, another field order or a tag that is not Boolean is refused.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "immediate_send_matches_all_recipients_and_inclusive_amounts"
+        "one_call_receives_and_pays",
+        "a_call_moves_coins_on_both_sides_of_its_checkpoint",
+        "compact_makes_the_same_calls",
+        "a_coin_of_the_same_transaction_becomes_a_transient",
+        "compact_send_results_roundtrip_the_native_return_abi",
+        "a_received_coin_is_paid_to_every_recipient",
+        "an_altered_payment_is_refused"
       ],
       "fixtures": [
-        "ShieldedOperations"
+        "Coins",
+        "ShieldedSendResult"
       ]
     },
     "C-STDLIB-SENDSHIELDED": {
       "subjectSha256": "8893425331267c3b3a1211ec5d3650ac2625f1dd42f9e0e4d7991344491d5435",
-      "positive": "Qualified source at Map index 17 consumed with sibling preserved. Nine retained cases compare all nullifiers, spends, receives and result lanes at 0, 2 and 5 of 5. Six extra wallet cases reuse self and foreign contract bytes. Positive change uses nonce_evolve/2. Full spend returns canonical none.",
-      "negative": "Overspending 6 of 5, wrong or overlapping bookings, replay, altered recipient, nonce or input index reject. A changed active receive claim or returned value fails the original checked native relation.",
+      "positive": "A stored coin of 5 units pays 0, 2 or 5 units to a user or another contract. The call removes the coin, claims its nullifier and the payment, and stores and returns the change. A payment of all 5 units has no change. `payAnyone` stores a payment to its own contract, and `payAndForget` only claims it. `split` stores both parts. With a coin that they receive, `burn` pays the burn key and `passOn` pays the calling contract. The recorded Compact 0.38.0 payments give the same state bytes, claims and results.",
+      "negative": "A payment of 6 of 5 units is refused. The circuit of `pay` refuses its own contract as the recipient. The ledger refuses a second spend of one coin. A proof of a payment result fails with a changed payment or change amount.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "qualified_send_matches_all_recipients_and_inclusive_amounts"
+        "a_payment_returns_its_change",
+        "a_payment_to_itself_is_stored_or_given_up",
+        "a_split_keeps_both_parts",
+        "a_typed_recipient_keeps_its_kind",
+        "compact_makes_the_same_calls",
+        "a_coin_of_an_earlier_block_is_found_by_its_commitment",
+        "compact_send_results_roundtrip_the_native_return_abi",
+        "an_overspend_of_a_stored_coin_is_refused",
+        "an_altered_payment_is_refused"
       ],
       "fixtures": [
-        "ShieldedOperations"
+        "Coins",
+        "ShieldedSendResult"
       ]
     },
     "C-STDLIB-SHIELDEDBURN": {
       "subjectSha256": "5dbbdb3a470fcdb31c309a433bcb0ee039d5950a967c81a7f0b7a6624977e553",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 3 agree on v1, 49 bytes and SHA-256 613499b3079da64d91e1a334445d217519649cda4ed3884dfa6342b3d57011ac. Both hasAmount values retain nonzero physical amount bytes and all 32 nullifier bytes.",
+      "positive": "The checks require that the fresh ledger event at catalog position 3, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 49 bytes and SHA-256 613499b3079da64d91e1a334445d217519649cda4ed3884dfa6342b3d57011ac. Both hasAmount values retain nonzero physical amount bytes and all 32 nullifier bytes.",
       "negative": "Moving the flag from offset 32 to 31 and altering the nullifier at offset zero each fail independently in all four cases.",
       "passed": true,
       "suite": "events",
@@ -568,26 +598,25 @@
     },
     "C-STDLIB-SHIELDEDCOININFO": {
       "subjectSha256": "639e615ee0978399dcc302d66f14149239df78e078ee4f1449c4c5e5fd1cf962",
-      "positive": "Both wire schemas preserve distinct coin shapes with 0 and maximum amounts and indices. The three-field codec guard checks 80 bytes. Both 80-byte records appear exactly in the checked 161-byte return.",
-      "negative": "Reject wrong nominal identity, field order, added index, 31-byte nonce or color, UInt128 overflow and qualified index overflow.",
+      "positive": "A coin record returns nonce, color and value in order for the amounts 0 and 2^128 - 1. Nine recorded Compact 0.38.0 payment results keep both of their coin records in the native return.",
+      "negative": "A record with another type name, another field order, an added field, a 31-byte nonce or color, or an amount of 2^128 is refused. A payment result that holds a coin record with another type name is refused.",
       "passed": true,
       "suite": "shielded",
       "checks": [
-        "shielded_coin_codecs_keep_distinct_shapes_and_bounds",
+        "a_coin_record_keeps_its_shape_and_bounds",
         "compact_send_results_roundtrip_the_native_return_abi"
       ],
       "historicalInputsSha256": {
         "1623-coin-codec-abi/compact.json": "c6396446e358b5b2ca3a3649d779a07a0de8e6e712684946c347911f1a0870ea"
       },
       "fixtures": [
-        "UnqualifiedShieldedCoinInfoEcho",
-        "QualifiedShieldedCoinInfo",
+        "ShieldedCoinInfo",
         "ShieldedSendResult"
       ]
     },
     "C-STDLIB-SHIELDEDMINT": {
       "subjectSha256": "7cd60aa8b7dca20a4945b8c4424238d10b42f259c098eb800f7b4d0f08027509",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 2 agree on v1, 81 bytes and SHA-256 b329b5b9d69bf9cc6ab38fd41b423a9affad55818d6b6b3986480d8cba3cb70c. Both hasAmount values retain the nonzero physical 16-byte amount, matching the commitment and domain layout in the four finalized cases.",
+      "positive": "The checks require that the fresh ledger event at catalog position 2, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 81 bytes and SHA-256 b329b5b9d69bf9cc6ab38fd41b423a9affad55818d6b6b3986480d8cba3cb70c. Both hasAmount values retain the nonzero physical 16-byte amount, matching the commitment and domain layout of the four Compact cases.",
       "negative": "Exchanging the two 32-byte commitment and domain segments in just the mint push fails in all four cases.",
       "passed": true,
       "suite": "events",
@@ -605,7 +634,7 @@
     },
     "C-STDLIB-SHIELDEDRECEIVE": {
       "subjectSha256": "3712f538e468c17b143dbe4867394bb5dcc8399caf09d98fd35711d63915904d",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 1 agree on v1, 578 bytes and SHA-256 1f894f5631ee86b966eb75cb30000fb875358b76941b3bd74240ef6ab8ede75f. Four independent ciphertext and recipient flag combinations preserve the 512 ciphertext bytes and 32 recipient bytes even when absent.",
+      "positive": "The checks require that the fresh ledger event at catalog position 1, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 578 bytes and SHA-256 1f894f5631ee86b966eb75cb30000fb875358b76941b3bd74240ef6ab8ede75f. Four independent ciphertext and recipient flag combinations preserve the 512 ciphertext bytes and 32 recipient bytes even when absent.",
       "negative": "A 511-byte ciphertext fails admission. Independently flipping the flag at offset 32 or 545 fails the original relation in each flag pair.",
       "passed": true,
       "suite": "events",
@@ -623,24 +652,23 @@
     },
     "C-STDLIB-SHIELDEDSENDRESULT": {
       "subjectSha256": "a6b3530cc296f88fbaa2aedaa789480358b075153708cd4ebb11efe29b717b28",
-      "positive": "Native 161-byte frame matches all nine reference cases. Both raw maximum UInt128 values survive under a false change tag. Full spends produce zeroed absent change. All three k12 self proofs verify.",
-      "negative": "Non-Boolean tag, wrong nominal IDs, missing fields, reordered values, changed proof commitment and changed sent or change values fail.",
+      "positive": "Nine recorded Compact 0.38.0 payment results keep their exact values in the native return. K12 proofs of the three payments to the own contract verify. A result with a false change tag keeps the bytes and the 2^128 - 1 amounts that the caller gives. A payment of 0 or 2 of 5 units returns its change, and a payment of 5 returns none.",
+      "negative": "A proof fails with a changed statement, payment amount or change amount. A result with another type name, a missing field, another field order or a tag that is not Boolean is refused. A payment of 6 of 5 units is refused.",
       "passed": true,
       "suite": "shielded",
       "checks": [
         "compact_send_results_roundtrip_the_native_return_abi",
-        "native_coin_descriptors_and_claims_match_compact_send_results",
-        "qualified_send_matches_all_recipients_and_inclusive_amounts",
-        "immediate_send_matches_all_recipients_and_inclusive_amounts"
+        "a_payment_returns_its_change",
+        "compact_makes_the_same_calls"
       ],
       "fixtures": [
         "ShieldedSendResult",
-        "ShieldedOperations"
+        "Coins"
       ]
     },
     "C-STDLIB-SHIELDEDSPEND": {
       "subjectSha256": "984b51fc2333386751cc2638314d5242005f3082930dda95c6597d8944e14ba6",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 0 agree on v1, 32 bytes and SHA-256 ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9. Helper spend preserves all bytes 01 through 20 hex. The separately checked call with byte 32 changed to 33 preserves the first 31 bytes and changes only the last byte.",
+      "positive": "The checks require that the fresh ledger event at catalog position 0, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 32 bytes and SHA-256 ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9. Helper spend preserves all bytes 01 through 20 hex. The separately checked call with byte 32 changed to 33 preserves the first 31 bytes and changes only the last byte.",
       "negative": "Both 31 and 33 bytes fail admission. Replacing only the spend log with the valid one-byte variant fails against the original preimage.",
       "passed": true,
       "suite": "events",
@@ -659,7 +687,7 @@
     },
     "C-STDLIB-UNPAUSED": {
       "subjectSha256": "33dce21b895d914c4da91650e5b38ee1578f4042d0b903963ea69c64ae46783a",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 9 agree on v1, 0 bytes and SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. With the guard true, Unpaused follows Paused. Both payload cells are empty. The disabled guard emits neither. The helper replay binds the same Unpaused digest.",
+      "positive": "The checks require that the fresh ledger event at catalog position 9, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 0 bytes and SHA-256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. With the guard true, Unpaused follows Paused. Both payload cells are empty. The disabled guard emits neither. The helper replay binds the same Unpaused digest.",
       "negative": "The frontend rejects a reason field. Both substitution of the inactive tape and reversal of the adjacent pause log pair fail native checking.",
       "passed": true,
       "suite": "events",
@@ -683,7 +711,7 @@
     },
     "C-STDLIB-UNSHIELDEDBURN": {
       "subjectSha256": "8fe37ed988ffa01b2c5165ed99d141114d3ac2c351c9e90460df16a90717d558",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 7 agree on v1, 113 bytes and SHA-256 aeb91a0abf52d4a369ae937e8b9776c4d0dcb29cc58e6b7833fa6b231a77508b. Both sender tags preserve both physical arms and the 113-byte layout in each of four cases.",
+      "positive": "The checks require that the fresh ledger event at catalog position 7, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 113 bytes and SHA-256 aeb91a0abf52d4a369ae937e8b9776c4d0dcb29cc58e6b7833fa6b231a77508b. Both sender tags preserve both physical arms and the 113-byte layout in each of four cases.",
       "negative": "The Lean frontend rejects an extra domainSep. Flipping only the sender tag in the native push fails in each case.",
       "passed": true,
       "suite": "events",
@@ -705,7 +733,7 @@
     },
     "C-STDLIB-UNSHIELDEDMINT": {
       "subjectSha256": "d56bfbe440c97407d912d4a3e73745e3c7ef47198200e363533072b0edd7539d",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 6 agree on v1, 80 bytes and SHA-256 e347b43bac53302784c05ab04d42504d02b4f73db937e9d7c084472474c77d08. Zero and 2^127 + 66051 produce the exact 16-byte little-endian amount with domain before token type.",
+      "positive": "The checks require that the fresh ledger event at catalog position 6, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 80 bytes and SHA-256 e347b43bac53302784c05ab04d42504d02b4f73db937e9d7c084472474c77d08. Zero and 2^127 + 66051 produce the exact 16-byte little-endian amount with domain before token type.",
       "negative": "2^128 fails admission. Swapping just the first two 32-byte segments fails native checking at each accepted amount.",
       "passed": true,
       "suite": "events",
@@ -721,7 +749,7 @@
     },
     "C-STDLIB-UNSHIELDEDRECEIVE": {
       "subjectSha256": "f6d3070912dc7c3029ccf939221eefaa56054a3f8eb6d856bfc8e263a1312df9",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 5 agree on v1, 145 bytes and SHA-256 e78bc48c9e71b2f201d3cac5a096ee7893bec1416f0650a347c0304b37d976cd. Both recipient tags preserve both 32-byte arms at the same offsets for all four flag combinations.",
+      "positive": "The checks require that the fresh ledger event at catalog position 5, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 145 bytes and SHA-256 e78bc48c9e71b2f201d3cac5a096ee7893bec1416f0650a347c0304b37d976cd. Both recipient tags preserve both 32-byte arms at the same offsets for all four flag combinations.",
       "negative": "For either tag, omission of the inactive arm fails input admission and the shortened push fails native checking. Isolated tag flips also fail.",
       "passed": true,
       "suite": "events",
@@ -739,7 +767,7 @@
     },
     "C-STDLIB-UNSHIELDEDSPEND": {
       "subjectSha256": "c365be15fa17cb9283c08af84c16e09d492dabd994f67616c0f58aeb6166e5b2",
-      "positive": "Finalized catalog height 83711 and fresh ledger event at position 4 agree on v1, 145 bytes and SHA-256 a8d750bd5550bc06d48b3b48ede2c4288fe6936c14134b069c736cd0af16360c. Both sender tags preserve both 32-byte arms. A second entry emits exactly one enabled spend or no disabled spend.",
+      "positive": "The checks require that the fresh ledger event at catalog position 4, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 145 bytes and SHA-256 a8d750bd5550bc06d48b3b48ede2c4288fe6936c14134b069c736cd0af16360c. Both sender tags preserve both 32-byte arms. A second entry emits exactly one enabled spend or no disabled spend.",
       "negative": "An amount-bit change and sender flag change each fail on their own. Inactive tape substituted into the active call fails under either tag.",
       "passed": true,
       "suite": "events",
@@ -885,8 +913,7 @@
           "artifacts": {
             "EventAssertionRollback.pauseThenAssert.impact.json": "daf4eeec08ee16283e2ea0d90fdcbc66531b34bfba817ae1caf15eccb54b8158",
             "EventAssertionRollback.pauseThenAssert.zkir": "9dc4838926f069505818d5bab6161b97374a19acacb83e3a92966ad950429b23",
-            "noctium.json": "cd7b18401ec6920e5b6fc3d5ea042e1e82c97fe16d4f347c6b2a4f0451ecb927",
-            "EventAssertionRollback.pauseThenAssert.bzkir": "42e0e4bae535ee98a31fb23496915f97bdd4c70e5e924ea08f2a63fb186f20a3"
+            "noctium.json": "cd7b18401ec6920e5b6fc3d5ea042e1e82c97fe16d4f347c6b2a4f0451ecb927"
           }
         },
         "GuardedPauseEvents": {
@@ -1070,10 +1097,7 @@
           "artifacts": {
             "VerifierMaintenance.readValue.impact.json": "e5157316ecfb869d60143f6c54eae8e7902b6aec2aa65d5c1e97daffd82d9cff",
             "VerifierMaintenance.readValue.zkir": "7145a21a5d8473f7e57857073600a7b2bc395343b2910e13a02e717fe25477ea",
-            "VerifierMaintenance.updateValue.bzkir": "2dcacfd4b00b093bb3169a8eae0134000c3adb35d2e20ac9b4489c29007ab4b0",
             "VerifierMaintenance.updateValue.impact.json": "ca38f743de719a4f91729b96e90e4d68b53df47c1183aacba5418e43df826aa2",
-            "VerifierMaintenance.updateValue.prover": "4f2f3053b2aaa0ec761aec0bc1d2074cae01d793e0ce880f62047342c1694a75",
-            "VerifierMaintenance.updateValue.verifier": "8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d",
             "VerifierMaintenance.updateValue.zkir": "5641870b35b95056b0d839b338987a3962d43bb4f5b56ec12ce736716a9e8a92",
             "noctium.json": "d235cb845c6727cf91da37eb6fdebc9f41d6e5baccc1287d3963c49c36a66d0d"
           }
@@ -1086,15 +1110,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "VerifierMaintenance.readValue.bzkir": "9bbaa7446e31c665ba096762fecf9f2048b6e81280218f4ee1af564ba182cae3",
             "VerifierMaintenance.readValue.impact.json": "e5157316ecfb869d60143f6c54eae8e7902b6aec2aa65d5c1e97daffd82d9cff",
-            "VerifierMaintenance.readValue.prover": "63d521a998d57c69efa52549e4ad28fe5160aad7c4aa8012c47acace86fa4be3",
-            "VerifierMaintenance.readValue.verifier": "a376621c6915f53ad3276a5231976c1bda7d192f1b8f4f03e96c1eba5e578f15",
             "VerifierMaintenance.readValue.zkir": "7145a21a5d8473f7e57857073600a7b2bc395343b2910e13a02e717fe25477ea",
-            "VerifierMaintenance.updateValue.bzkir": "3e93b104ec1ef3d0f836eb215b107d80d611473ec6eca1cbebdf01e846a436cb",
             "VerifierMaintenance.updateValue.impact.json": "9a29680404be39d77766083a4a9eea3aa1e4b1fda4de5333469aa0a5d44f0a04",
-            "VerifierMaintenance.updateValue.prover": "9470d763383bc30cb324f9db9d2ff2911bac41a90fbf4ae80409333d1bb6a99b",
-            "VerifierMaintenance.updateValue.verifier": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
             "VerifierMaintenance.updateValue.zkir": "0ed96b7f238dceb0e3487333ae24e2dec8cef31cd1f281ea11b1320dfe3c70d4",
             "noctium.json": "1dc76261b8225d0a031321993229b9cbf3cb4cd1eb958975cc72e8d27f596423"
           }
@@ -1103,57 +1121,9 @@
     },
     "shielded": {
       "investigationBase": "f8959806fdb0a85ce08ee5525023724e53013ecc",
-      "distinctChecks": 35,
+      "distinctChecks": 40,
       "integration": "FundedRawShieldedMerge.mergeRaw adds an output bound. Only probeRaw and the selected earlier claim fields support the historical comparison. Fresh native merge and overflow cases cover the new relation.",
       "fixtures": {
-        "DualShieldedReceive": {
-          "source": "tests/DualShieldedReceive.lean",
-          "sourceSha256": "2464cd5e8b3e26aeda1a157178abd78b0cc4d73a1691b218b181606f0cb2ac47",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "DualShieldedReceive.receiveTwo.impact.json": "89896e097820de5f5e49e7b1f822ce1afdfdfd27ec1024d94bef34c143a63285",
-            "DualShieldedReceive.receiveTwo.zkir": "ff04feedfd9edf5799c1f601eb3a62b50ae9e3f9a23f39de1e30d55b5a535efe",
-            "dualReceiveInputs.zkir": "48fb5ced5be1c6ab80b6b2b7dc35d22572dff0991ebf398a807abc02609c7cb5",
-            "noctium.json": "966fb659655ea7074f5e08b2ff198bf09126ea06a5761d50185b550da82a112b"
-          }
-        },
-        "FundedRawShieldedMerge": {
-          "source": "tests/FundedRawShieldedMerge.lean",
-          "sourceSha256": "d41257c8f3d6e7edf96b5736abebcbd849248567b77f6f1a6c86a20d6e08c522",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedRawShieldedMerge.mergeRaw.impact.json": "574fb988fb8cbfcbd4a4b860f901261d7681e4d592e0ca1385da18f269b323a3",
-            "FundedRawShieldedMerge.mergeRaw.zkir": "37178891c4f6145f02fa78c33c1a57f04f8bf3d878fc1f4dc5b3bce1a4a9520f",
-            "FundedRawShieldedMerge.mint.impact.json": "cc8344d8b91c1c571bf257e807fa079691c21a13f4d36ba029be6e546cc4a2a5",
-            "FundedRawShieldedMerge.mint.zkir": "c557449f5a667f8e17d5fe98b2a009056a9e97608fe2b3ddfbc3e4440f8edd23",
-            "FundedRawShieldedMerge.probeRaw.impact.json": "950ededc327827cf7620140eb6aa535001f80e59ab19ea195bcdbd54a8f5d818",
-            "FundedRawShieldedMerge.probeRaw.zkir": "7d52518200b7b5a3d9587869decf74dfd150178979f32e8eb3167cc66edafc53",
-            "noctium.json": "02979f9a6e3d86b84c72d31f4a1f02cb0b99faf0998af48ac583449f63a1ae42",
-            "rawMergeInputs.zkir": "e18b43ed12f983945341ae119df41d96a34973a955deddeed3cd2450c8998734",
-            "rawMergeMintInputs.zkir": "70e45ce2a8f49dfcabdfa3dd0723cb2cd57eb6155a70beb74f425a7685e0fe62",
-            "rawMergeProbeInputs.zkir": "1fdb0cf32c1c2fd27063b7814a8611d4401a05e8b28ccea50ab4e4a6037b6320"
-          }
-        },
-        "FundedRawShieldedPartialSpend": {
-          "source": "tests/FundedRawShieldedPartialSpend.lean",
-          "sourceSha256": "fc1f8f941fe70952e4fbb2c01c42e8bb07ebebf97b4d7997aa0d4e639967c093",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "FundedRawShieldedPartialSpend.probeRaw.impact.json": "e1a4868c8e398d4c949ca650a3ac6832d2aee9f65431842320c61873338237c5",
-            "FundedRawShieldedPartialSpend.probeRaw.zkir": "cb9ada58bebd664dc645e7b7b891f7550c033add3b9f523c7178dbbc7a2d5d16",
-            "FundedRawShieldedPartialSpend.spendRawPartial.impact.json": "cead568553745822f6af7ff8f6cbd7a6f48fd698ae5bd87efad7110b306be9cd",
-            "FundedRawShieldedPartialSpend.spendRawPartial.zkir": "ac4fada49278cf865ff37c2e7f246ca816f1e7f373679e5c64e11d9bc4d2300b",
-            "FundedRawShieldedPartialSpend.tip.impact.json": "539025be6236bb7971ca9c1fad5f00ec8efdb3c0e82b1f6e145a33005a1462dc",
-            "FundedRawShieldedPartialSpend.tip.zkir": "ac3899544c750d3bcde49a14001605f9eb88e5a220fa0371273b2c9c79c3f7b2",
-            "noctium.json": "4a03c5651a8030d7d4737c26e5e02b2fcb60d6e498321d7e51c26ffe2dcb22a2",
-            "rawPartialProbeInputs.zkir": "25602e34b956b99c1adf8d482a512660696e369fa255e78ee30cc5947da57541",
-            "rawPartialSpendInputs.zkir": "cf2ad1bf41e67bd1342701e11207f4f6b2f32bc6e452ec34040783446c34e505",
-            "rawPartialTipInputs.zkir": "a6314b4a9ae06a5f1645b583f73bc2590732f6e274ff862ad7c6a5c1eee4727b"
-          }
-        },
         "IndexedShieldedNonce": {
           "source": "tests/IndexedShieldedNonce.lean",
           "sourceSha256": "01d328fabec9150258a3064069613376acd4d425643b89468bbd1506a016b598",
@@ -1181,19 +1151,6 @@
             "standaloneMintInputs.zkir": "eabae3bf10351c94080caf605abf1e035737b7d2dd4057a172487ce8268b3eb5"
           }
         },
-        "NestedShieldedReceive": {
-          "source": "tests/NestedShieldedReceive.lean",
-          "sourceSha256": "2f52d1da6e42b1df17a5649efe01e8ef3957bf347169b065d5a9ff4380520d15",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "NestedShieldedReceive.receive.impact.json": "2504eba30c617ef6dc051963b885b6947769352a8d9431653d462f130491b27d",
-            "NestedShieldedReceive.receive.zkir": "cc7d45ef0da7a9abe22d9848b5adead10c74493a12e37e0dee0359fb88289c6c",
-            "nestedShieldedReceiveInputs.zkir": "0a3e50bbee63671563803c5c519279ef67b4453e153a8f1678477415c3b320e7",
-            "nestedShieldedReceiveTooDeepInputs.zkir": "5b4a164804cc3bbe47cb5983d67a83d3ab954ff7c7430feab8611c0b50a26c89",
-            "noctium.json": "c6b05974ca03eaf73257a0045448ec1de132c126708efa37905947e7ae39a2f8"
-          }
-        },
         "OwnPublicKeyWitness": {
           "source": "tests/OwnPublicKeyWitness.lean",
           "sourceSha256": "2d2530dd6226070d0879df30d23e5b27c161244cd8ef87b6214faf31cee56c55",
@@ -1209,23 +1166,6 @@
             "OwnPublicKeyWitnessFixture.exposeOwnPublicKey.witness.json": "a7412b0059e430ae51548fcd1d0cd5ea239801876f3400fe20314d65f4cd59eb",
             "OwnPublicKeyWitnessFixture.exposeOwnPublicKey.zkir": "498def93a5051f28be47e52b3852d3f9cb8bf6afe019e85f0b3efea95d761aa7",
             "noctium.json": "0620eaf3f609f8133194cb906608ee2c614fc1f5e55cb3bc2290e212314af6b5"
-          }
-        },
-        "QualifiedShieldedCoinInfo": {
-          "source": "tests/QualifiedShieldedCoinInfo.lean",
-          "sourceSha256": "675adc855be6647736f6774a4a71666ac7559646ce322c02c748fffe0549ee70",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "QualifiedShieldedCoinInfoWireFixture.echo.impact.json": "4dec8020b9b0a673cdb10ed59345be2a1f37461efa42e65df9c4e872b1ddceb0",
-            "QualifiedShieldedCoinInfoWireFixture.echo.witness.control.json": "e47f153af3c4b58f084e4ae85da47051e7d7e9db390020c844121be3b993cbfb",
-            "QualifiedShieldedCoinInfoWireFixture.echo.witness.json": "bb4eb87679f583073e448b425c0136c781382da615a6e1a816b98002d00ada90",
-            "QualifiedShieldedCoinInfoWireFixture.echo.zkir": "9a15f5efef81338ee9f3eb5b24308638b3988393600135d127f07cdf5bc258fd",
-            "noctium.json": "78d2c893d6c1ef9a79dadc362223e8305cadd77882804e76a3ec978ec90ce15d",
-            "qualifiedShieldedCoinInfoEcho.observations.json": "221da0fcac66e0197142232a86de657099ec8c5df9588d3d127841cb3aafd40c",
-            "qualifiedShieldedCoinInfoEcho.witness.control.json": "ec75f1959fe056de1c2cc122c29bea7054cb41d687e5141c3293d57c69680a24",
-            "qualifiedShieldedCoinInfoEcho.witness.json": "9d8abbb1f28e594d83913dc6c37e96358741f34f8b84f49a155fa03198cbc2be",
-            "qualifiedShieldedCoinInfoEcho.zkir": "50baaa6bc7c677a495f4f8b607f365cc2860ed270bfcf9e030ea5efa900d3596"
           }
         },
         "RawShieldedClaims": {
@@ -1256,36 +1196,6 @@
             "guardedRawShieldedClaimInputs.zkir": "4f3e8cce7beb25451070a63a60762d7f84bb309634daf98c17963186b5a7298f",
             "noctium.json": "adc77e2bb016abd15b76d4f21c66452fbfbd5d13099431ef5e44c9335ba688f0",
             "rawShieldedClaimInputs.zkir": "a6042316c14403d308bf4dfd4fb0eeee9499c659c187839b5768b2b7453a4ac1"
-          }
-        },
-        "ShieldedCoinImmediateMerge": {
-          "source": "tests/ShieldedCoinImmediateMerge.lean",
-          "sourceSha256": "1b1081582d128041ceb65561702b4e232588534c010041715be4bcdf88654cc4",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "ShieldedCoinImmediateMerge.merge.impact.json": "eb99086912ada5fca15b5a7e26452bce4a06fb88cd94a97cbfa58af8977a1613",
-            "ShieldedCoinImmediateMerge.merge.zkir": "eb3e5366f72126a087b9f83a1a03949c32960eb83f6e49c844991d35d48856c1",
-            "ShieldedCoinImmediateMerge.mint.impact.json": "bf194279528f0979aa30e17990c39cd9a656f96162c6d38747585c8ea523346b",
-            "ShieldedCoinImmediateMerge.mint.zkir": "c557449f5a667f8e17d5fe98b2a009056a9e97608fe2b3ddfbc3e4440f8edd23",
-            "noctium.json": "1d56ea98df437fbc7209349437d9ffde740111947deff5b0fa51e0006bf0309e"
-          }
-        },
-        "ShieldedCoinMerge": {
-          "source": "tests/ShieldedCoinMerge.lean",
-          "sourceSha256": "630635f35ec37680a29b26548792d400c1be01753f7482fccb8380590deb4302",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "ShieldedCoinMerge.merge.impact.json": "371b4eb576c8b9b40e6fd495d0aeff4024ef7e2b832d574f2fc317e5730fa2c3",
-            "ShieldedCoinMerge.merge.zkir": "68167cc2ec7b5d74f27ebc9095b4a15e2a2387e0f5f24426529b5e092891b54a",
-            "ShieldedCoinMerge.mint.impact.json": "e0d7a885efc63a50ee8c0f39815c5b64e3b736cd6857ad39b506b0d7f4d57be7",
-            "ShieldedCoinMerge.mint.zkir": "c557449f5a667f8e17d5fe98b2a009056a9e97608fe2b3ddfbc3e4440f8edd23",
-            "noctium.json": "800c911e0c2769be034b00b20db95ecfd610aa4202160f6b82324377353ba609"
           }
         },
         "ShieldedMintRecipient": {
@@ -1329,35 +1239,6 @@
             "shieldedMintTotalsInputs.zkir": "819aec67aab8ef408119dec10a89ad78e8a0e84da34b9b7c82df40a8cf45e1bb"
           }
         },
-        "ShieldedOperations": {
-          "source": "tests/ShieldedOperations.lean",
-          "sourceSha256": "7deb4453348274333915e6e96827b76445a82a02791603fc0c7456c19b350a21",
-          "emit": [
-            "ledger"
-          ],
-          "recheckedEmission": true,
-          "artifacts": {
-            "ShieldedOperations.receive.impact.json": "ec9704ade9c9980f1d06a056db6e47e739095aaca8f3545ea47514e27d892d23",
-            "ShieldedOperations.receive.zkir": "9aa253595b3d480b474b4dd2cd493c5479d74034a26fd774b1ae513c6a0c3c7a",
-            "ShieldedOperations.send.impact.json": "a288cbd41a8deed71d5bd71fcb206c0099eb009e6030ee7719bb170807372918",
-            "ShieldedOperations.send.zkir": "9c81c2bc456f1e1d2031cca5805bcbc4ba408be567519592284410da07f2237c",
-            "ShieldedOperations.sendImmediate.impact.json": "31acf4c79e2458f7d0aa0883f3f9db9c7a9e06dc1ad9a9c82ecaed3d317e0040",
-            "ShieldedOperations.sendImmediate.zkir": "c1d0bfc3e31999589049de832fa3c4db471153f2c5ee530298fa7c040b565861",
-            "noctium.json": "2001b5d027b47b4a2975a4e47f1fb9795a4cf2f04d463e49fd9b51846f2db136"
-          }
-        },
-        "ShieldedReceive": {
-          "source": "tests/ShieldedReceive.lean",
-          "sourceSha256": "eaf74d5fe3b5b01290fb5f8dfc958f98277189ed3cec3b57b28abc3c0d7f416e",
-          "emit": [],
-          "recheckedEmission": true,
-          "artifacts": {
-            "ShieldedReceive.tip.impact.json": "ccffced49e3ccd66add265cfba7093d4a3e3779ddb496bd5d2c381d8a191cfde",
-            "ShieldedReceive.tip.zkir": "dcbc5c67e16046eb2967d0c557eb8b740b11efd537ba9b990f7ac6489ba8f000",
-            "noctium.json": "ca90053b96ba1199a6b78707f26d9c20a0ef29da8324c12e526ced56aedc92eb",
-            "shieldedReceiveInputs.zkir": "5b2cb3567528df7760e279c7d56ffc7cf43ec0b3323a9fdfc83ed4e685933c49"
-          }
-        },
         "ShieldedSendResult": {
           "source": "tests/ShieldedSendResult.lean",
           "sourceSha256": "054572e6edef0b06f29864fb57619795ad4c8a9c8c60233f21c195225e5083cc",
@@ -1375,34 +1256,27 @@
             "shieldedSendResultInputs.zkir": "399016b0990e9f279222de829739c8284e4579abd2164207e8b0912d1357f6bb"
           }
         },
-        "ShieldedWalletMint": {
-          "source": "tests/ShieldedWalletMint.lean",
-          "sourceSha256": "89a308c3189f2cea6fc3718fe95f444a3182fc5f201fcea95fb9f538c98f9453",
-          "emit": [],
+        "CoinClaims": {
+          "source": "tests/CoinClaims.lean",
+          "emit": [
+            "ledger"
+          ],
           "recheckedEmission": true,
-          "artifacts": {
-            "ShieldedWalletMint.mintToWallet.impact.json": "67ca162a8007f36fde52c33d17468196cbf1d8b7d901163ca14afe2f1eccd385",
-            "ShieldedWalletMint.mintToWallet.zkir": "c4f55694c56a64b843ec113c8937fbc4acc01c388841ea2fa5f87a6fb1c71c0d",
-            "noctium.json": "bb4f7cfc58ece957e45461486e1638b04369c9ebe46e157de9da027ae5ccb24c",
-            "shieldedWalletMintInputs.zkir": "87f5afde14390e69cb3e6e3b936bd7b0ce36dd497804e8eefb91c9d85b7a02f9"
-          }
+          "artifacts": {}
         },
-        "UnqualifiedShieldedCoinInfoEcho": {
-          "source": "tests/UnqualifiedShieldedCoinInfoEcho.lean",
-          "sourceSha256": "a81ccd03c2d153bee2d76658f800f8439d58297637cdc74f1ac7562e053ba79f",
+        "Coins": {
+          "source": "tests/Coins.lean",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {}
+        },
+        "ShieldedCoinInfo": {
+          "source": "tests/ShieldedCoinInfo.lean",
           "emit": [],
           "recheckedEmission": true,
-          "artifacts": {
-            "UnqualifiedShieldedCoinInfoEcho.UnqualifiedShieldedCoinInfoEcho.echo.impact.json": "8f460eb1e9f2b5512831aeecad5ac5df4df54fd2474bd51fda49e9ac1b693c6e",
-            "UnqualifiedShieldedCoinInfoEcho.UnqualifiedShieldedCoinInfoEcho.echo.witness.control.json": "f10e17f2289614db916ca7f56b8d774950a32733b750b85d8c3d115af33c1408",
-            "UnqualifiedShieldedCoinInfoEcho.UnqualifiedShieldedCoinInfoEcho.echo.witness.json": "cde3728344dc1b3233a1ee359a8a50fbb236008cfb25238e58918834f7c67f65",
-            "UnqualifiedShieldedCoinInfoEcho.UnqualifiedShieldedCoinInfoEcho.echo.zkir": "ff802cedab2c4cfbbc53add35a9597582cbd5f715ed7f5b11826fb13cbab9f77",
-            "UnqualifiedShieldedCoinInfoEcho.echoCoin.observations.json": "f8e693c7b2a1c427a945517a30924f75c03b3a89441d3a3036395ef9d87ebd63",
-            "UnqualifiedShieldedCoinInfoEcho.echoCoin.witness.control.json": "544956a1908faa9ef300aafbdd9dfee5454dd28f0ba465418bd97dcf257ac8e1",
-            "UnqualifiedShieldedCoinInfoEcho.echoCoin.witness.json": "6b84fe795bf26ff270c0e334f29cbc1eccef4b7775a0dfda44f23fdf2878d5b7",
-            "UnqualifiedShieldedCoinInfoEcho.echoCoin.zkir": "d73956b60315cc5c81b29a0d7357ce20a278e5207c8c0de53ecb45d871a6d808",
-            "noctium.json": "40192e5a12337b8a257c9c22c3f0bd3ac71b8ae912d12dba504c471e37668ba0"
-          }
+          "artifacts": {}
         }
       }
     }

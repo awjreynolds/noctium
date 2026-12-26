@@ -213,6 +213,19 @@ impl ForeignType {
         }
     }
 
+    /// The ledger alignment of each encoded field: a byte width, or none for a Field.
+    /// Stored values, Merkle leaves and hash inputs all use it.
+    pub fn field_widths(self) -> Vec<Option<usize>> {
+        match (self.family, self.role) {
+            (ForeignFamily::Curve25519, ForeignRole::Scalar) => vec![Some(26), Some(7)],
+            (_, ForeignRole::Base | ForeignRole::Scalar) => vec![Some(24), Some(8)],
+            (ForeignFamily::Curve25519, ForeignRole::Point) => {
+                vec![Some(24), Some(8), Some(24), Some(8)]
+            }
+            (_, ForeignRole::Point) => vec![Some(24), Some(8), Some(24), Some(8), None],
+        }
+    }
+
     pub fn native_type(self) -> IrType {
         match (self.family, self.role) {
             (ForeignFamily::Secp256k1, ForeignRole::Base) => IrType::Secp256k1Base,

@@ -1,12 +1,14 @@
 import { protocolVersions, SdkError } from "@noctium/sdk"
-import { openCallHost, openTransactionHost as openSdkTransactionHost } from "@noctium/sdk/transaction-host"
+import { openTransactionHost as openHost, type CallWorker, type TransactionWorker } from "@noctium/sdk/transaction-host"
 import type { Cancellation, HostInfo, Options, Transport, Receipt, Request } from "@noctium/sdk"
-import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
 export { protocolVersions }
 
-export function openTransactionHost(worker: Parameters<typeof openSdkTransactionHost>[1]) {
-  return openSdkTransactionHost(binding, worker)
+const generated = {binding, result: schema.result}
+
+export function openTransactionHost(worker: TransactionWorker) {
+  return openHost(generated, worker)
 }
 
 function claimInput(calls: string[]): Input {
@@ -30,7 +32,6 @@ export async function runClaim(host: HostInfo, transport: Transport<"prove">, op
 type Prepare = (transport: Transport<"prove">) => Promise<void>
 type Opened = Pick<ReturnType<typeof openTransactionHost>, "host" | "transport">
 type Open = (prepare: Prepare) => Promise<Opened | Transport<"transact">>
-type CallWorker = Parameters<typeof openCallHost>[1]
 
 function hasPublicError(error: unknown, code: "cancelled" | "provider_failed", diagnostic: string) {
   const allowed = Reflect.ownKeys(new SdkError(code))
@@ -161,6 +162,7 @@ export async function runContinuation(worker: CallWorker, attemptId: string, opt
   const requests: Request[] = []
   const seeds: bigint[] = []
   const seed = 9n
+  let closeFailed = false
   const input: Input = {
     public: {expected: 18n}, private: {seed},
     witnesses: {
@@ -177,7 +179,7 @@ export async function runContinuation(worker: CallWorker, attemptId: string, opt
       }
     }
   }
-  const opened = openCallHost(binding, {
+  const opened = openHost(generated, {
     metadata: worker.metadata,
     close: worker.close.bind(worker),
     async openCall(call, options) {
@@ -185,17 +187,18 @@ export async function runContinuation(worker: CallWorker, attemptId: string, opt
       if (hasLookupRequests(requests, attemptId, "private,private,lookup,private,lookup") &&
           seeds.every(value => value === seed)) return attempt
       try { await attempt?.close() }
-      catch { /* Preserve the reply validation failure. */ }
+      catch { closeFailed = true }
       throw new SdkError("invalid_reply")
     }
-  }, attemptId)
+  }, {attemptId})
   let receipt: Receipt
   try {
     const app = client(opened.host, ["transact"], opened.transport)
     receipt = (await app.submit(input, options)).receipt
   } catch (error) {
     try { await opened.close() }
-    catch { /* Preserve the submission outcome, including any recovery identity. */ }
+    catch { closeFailed = true }
+    if (closeFailed && error instanceof Error) error.cause = "close_failed"
     throw error
   }
   try { await opened.close() }

@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -52,17 +53,11 @@ fn bare_jubjub_list_heads_return_typed_maybes() -> Result<()> {
     let absent_returns = absent.returns_json();
     assert_eq!(
         absent_returns["scalarMaybe"]["fields"],
-        maybe_fields(
-            false,
-            json!({"kind":"jubjubScalar", "value":"0"}),
-        )
+        maybe_fields(false, json!({"kind":"jubjubScalar", "value":"0"}),)
     );
     assert_eq!(
         absent_returns["pointMaybe"]["fields"],
-        maybe_fields(
-            false,
-            json!({"kind":"jubjubPoint", "x":"0", "y":"1"}),
-        )
+        maybe_fields(false, json!({"kind":"jubjubPoint", "x":"0", "y":"1"}),)
     );
 
     let populated = prepare(
@@ -82,10 +77,7 @@ fn bare_jubjub_list_heads_return_typed_maybes() -> Result<()> {
     let append_returns = populated.returns_json();
     assert_eq!(
         append_returns["scalarMaybe"]["fields"],
-        maybe_fields(
-            true,
-            json!({"kind":"jubjubScalar", "value":"7"}),
-        )
+        maybe_fields(true, json!({"kind":"jubjubScalar", "value":"7"}),)
     );
     assert_eq!(
         append_returns["pointMaybe"]["fields"],
@@ -130,6 +122,9 @@ fn bare_jubjub_list_heads_return_typed_maybes() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     )?;
-    assert!(check(&changed_coordinate, &append_circuit).is_err());
+    refused(
+        changed_coordinate.preimage.check(&append_circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

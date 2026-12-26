@@ -11,7 +11,7 @@
   "diagnosticSha256": "1ea6c71b63504f03b00b5b0a13ecada505619da6f0ee3e396f60a33e696cf534",
   "entrypointIndex": 0,
   "operation": "TypedWitness.ScalarWitness.claim",
-  "proofReportSha256": "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec",
+  "proofReportSha256": "e4cea3058627be2bfc87564498bbd2ca04ba15cacbc3b5ab7d4f30cbea789e2d",
   "schemaVersion": 1,
   "wrapperReportSha256": "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
 }

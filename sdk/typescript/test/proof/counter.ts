@@ -1,5 +1,7 @@
 import { SdkError, type NativeBoolMap, type Receipt, type Request } from "@noctium/sdk"
-import { openCallHost, openRecoveryHost, openTransactionHost } from "@noctium/sdk/transaction-host"
+import {
+  openRecoveryHost, openTransactionHost, type CallWorker, type RecoveryWorker, type TransactionWorker
+} from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./NoctiumExamples.PrivateStateCounter.advance.js"
 
 export { binding as counterBinding }
@@ -7,12 +9,10 @@ export { binding as counterBinding }
 export const counterReadName = "private_state.read.NoctiumExamples.Wallet.saved.v1"
 const nextName = "NoctiumExamples.nextValue"
 
-type FreshWorker = Parameters<typeof openTransactionHost>[1]
-type CallWorker = Parameters<typeof openCallHost>[1]
-type RestoreWorker = Parameters<typeof openRecoveryHost>[1]
+const generated = {binding, result: schema.result}
 
-export async function deployCounter(worker: FreshWorker) {
-  const opened = openTransactionHost(binding, worker)
+export async function deployCounter(worker: TransactionWorker) {
+  const opened = openTransactionHost(generated, worker)
   try {
     return await client(opened.host, ["transact"], opened.transport).deploy({})
   } finally {
@@ -51,7 +51,7 @@ export async function submitCounter(worker: CallWorker, attemptId: string, previ
     }
   }
 
-  const opened = openCallHost(binding, worker, attemptId)
+  const opened = openTransactionHost(generated, worker, {attemptId})
   try {
     const app = client(opened.host, ["transact"], opened.transport)
     try {
@@ -67,7 +67,7 @@ export async function submitCounter(worker: CallWorker, attemptId: string, previ
   }
 }
 
-export async function recoverCounter(worker: RestoreWorker, previousReceipt: Receipt, expected: bigint,
+export async function recoverCounter(worker: RecoveryWorker, previousReceipt: Receipt, expected: bigint,
     mapEnabled: boolean) {
   if (schema.state.names.includes("spent") !== mapEnabled)
     throw Error("counter binding does not match map configuration")

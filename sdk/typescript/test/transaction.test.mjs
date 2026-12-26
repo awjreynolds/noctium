@@ -3,11 +3,11 @@ import assert from "node:assert/strict"
 import { getEventListeners } from "node:events"
 import { setImmediate } from "node:timers/promises"
 import { SdkError } from "../dist/index.js"
-import { approvals, transact } from "../dist/transaction.js"
+import { approvals, transact, transactions } from "../dist/transaction.js"
 import { browserAttempt } from "../../web/transaction.mjs"
-import { receiptIdentity } from "./proof/k7.mjs"
+import { receiptIdentity } from "./proof/scalar-fixture.mjs"
 
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const attemptId = "a".repeat(64)
 const transactionId = "b".repeat(64)
 const contractAddress = "c".repeat(64)
@@ -17,6 +17,8 @@ const receipt = {
   transactionId, contractAddress, event, finalizedHeight: "9007199254740993",
   finalizedHash: "d".repeat(64), contractStateSha256: "e".repeat(64)
 }
+const subject = {profile, attemptId, contractAddress, event, entrypoint: "claim",
+  networkId: "undeployed", maxDust: "1000000"}
 function driver(overrides = {}) {
   const calls = []
   return {
@@ -40,31 +42,31 @@ function driver(overrides = {}) {
 
 test("approval binds one Rust request and rejects replay or crossed profile", async () => {
   let count = 0
-  const approve = approvals(profile, attemptId, async request => {
-    assert.deepEqual(Object.keys(request).sort(), ["attemptId", "capability", "operation", "profile", "requestId"])
+  const approve = approvals(subject, async request => {
+    assert.deepEqual(Object.keys(request).sort(), ["attemptId", "capability", "contractAddress",
+      "entrypoint", "event", "maxDust", "networkId", "operation", "profile", "requestId"])
     count++
     return true
-  }, contractAddress, event)
-  const request = {operation: "approval.sign.v1", capability: "wallet", profile, attemptId,
-    contractAddress, event, requestId: "9007199254740993"}
+  })
+  const request = {...subject, operation: "approval.sign.v1", capability: "wallet", requestId: "9007199254740993"}
   assert.equal(await approve({...request, privateData: "hidden"}), true)
   for (const crossed of [request, {...request, requestId: "2", profile: "other"},
     {...request, requestId: "18446744073709551616"}, {...request, requestId: "07"}])
     await assert.rejects(approve(crossed), {code: "invalid_reply"})
   assert.equal(count, 1)
-  assert.equal(await approvals(profile, attemptId, async () => "yes", contractAddress, event)(request), false)
+  assert.equal(await approvals(subject, async () => "yes")(request), false)
 })
 
 test("funding and signing require the pending Rust attempt, address and event before approval", async () => {
   for (const operation of ["funding.native.v1", "approval.sign.v1"]) {
     for (const expected of ["Call", "Deploy"]) {
       const seen = []
-      const decide = approvals(profile, attemptId, async request => {
+      const action = {...subject, event: expected, entrypoint: expected === "Call" ? "claim" : null}
+      const decide = approvals(action, async request => {
         seen.push(request)
         return true
-      }, contractAddress, expected)
-      const pending = {profile, attemptId, contractAddress, event: expected, operation,
-        requestId: "1", capability: "wallet"}
+      })
+      const pending = {...action, operation, requestId: "1", capability: "wallet"}
       for (const changed of [{attemptId: transactionId}, {contractAddress: transactionId},
         {event: expected === "Call" ? "Deploy" : "Call"}, {attemptId: undefined},
         {contractAddress: undefined}, {event: undefined}]) {
@@ -72,7 +74,7 @@ test("funding and signing require the pending Rust attempt, address and event be
       }
       assert.deepEqual(seen, [])
       assert.equal(await decide(pending), true)
-      assert.deepEqual(seen, [{profile, attemptId, operation, requestId: "1", capability: "wallet"}])
+      assert.deepEqual(seen, [{...action, operation, requestId: "1", capability: "wallet"}])
       assert.ok(Object.isFrozen(seen[0]))
     }
   }
@@ -82,7 +84,7 @@ test("browser never releases private wallet arguments for a crossed or replaced 
   const encode = value => new TextEncoder().encode(JSON.stringify(value))
   for (const replaced of [false, true]) {
     const effects = []
-    let pending = {profile, attemptId: replaced ? attemptId : transactionId, contractAddress, event,
+    let pending = {...subject, attemptId: replaced ? attemptId : transactionId,
       abiVersion: 1, operation: "approval.sign.v1", requestId: "1", capability: "wallet", hasPrivateArguments: true}
     const client = {
       command() {},
@@ -91,7 +93,7 @@ test("browser never releases private wallet arguments for a crossed or replaced 
       privateRequest() { effects.push("private"); return new Uint8Array() },
       complete(id, wire) { effects.push([id, JSON.parse(new TextDecoder().decode(wire))]); pending = undefined }
     }
-    const attempt = browserAttempt({client, profile, attemptId, contractAddress, event,
+    const attempt = browserAttempt({...subject, client,
       async approve() {
         effects.push("approve")
         pending = {...pending, requestId: "2"}
@@ -141,10 +143,35 @@ test("later finalized heads preserve inclusion across recovery and stay fixed th
   }
   for (const patch of [{height: undefined}, {height: "0"}, {height: "01"}, {height: "9007199254740996"},
     {blockHash: undefined}, {blockHash: later.finalizedHash}, {height: later.finalizedHeight},
+    {finalizedHash: "f".repeat(63)}, {contractStateSha256: "e".repeat(63)},
     {finalizedHeight: "18446744073709551616"}, {finalizedHeight: "00"}]) {
     const io = driver({observe: {receipt: {...later, ...patch}}})
     await assert.rejects(transact(io, transactionId), {code: "uncertain", attemptId})
     assert.equal(io.calls.includes("commit"), false)
+  }
+})
+
+test("an attempt with no receipt is observed again and never committed", async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    for (const phase of ["Submitted", "Uncertain"]) {
+      const io = driver()
+      const step = io.step
+      let waits = 0
+      io.wait = async () => { waits++ }
+      io.step = async command => {
+        const status = await step(command)
+        return command === "observe" && !waits ? {...status, phase, receipt: undefined} : status
+      }
+      const phases = []
+      const result = await transact(io, recoveredId, {onProgress: event => {
+        // Acceptance names a finalized receipt, so the first observation cannot report it.
+        if (event.phase === "Accepted") assert.equal(waits, 1)
+        phases.push(event.phase)
+      }})
+      assert.equal(result.transactionId, transactionId)
+      assert.deepEqual(io.calls.slice(-3), ["observe", "observe", "commit"])
+      assert.deepEqual(phases.slice(-2), ["Accepted", "Committed"])
+    }
   }
 })
 
@@ -193,6 +220,24 @@ test("terminal native decisions stay distinct from uncertain finality", async ()
       for (const durableAcknowledged of [false, 1, "true", undefined]) {
         const missing = driver({[command]: {phase, durableAcknowledged}})
         await assert.rejects(transact(missing, transactionId), {code: "uncertain", attemptId})
+        assert.equal(missing.calls.at(-1), command)
+      }
+    }
+  }
+})
+
+test("a recorded partial acceptance says that the guaranteed part applied", async () => {
+  const partial = {phase: "PartiallyAccepted", receipt: {...receipt, outcome: "partialSuccess", segments: {0: true, 1: false}}}
+  for (const recoveredId of [undefined, transactionId]) {
+    for (const command of recoveredId ? ["restore", "observe"] : ["observe"]) {
+      const io = driver({[command]: partial}), phases = []
+      await assert.rejects(transact(io, recoveredId, {onProgress: ({phase}) => { phases.push(phase) }}),
+        {code: "failed_in_part", attemptId, guaranteedPartApplied: true})
+      assert.equal(io.calls.at(-1), command)
+      assert.ok(!phases.includes("Accepted"))
+      for (const durableAcknowledged of [false, 1, "true", undefined]) {
+        const missing = driver({[command]: {...partial, durableAcknowledged}})
+        await assert.rejects(transact(missing, recoveredId), {code: "uncertain", attemptId})
         assert.equal(missing.calls.at(-1), command)
       }
     }
@@ -384,6 +429,29 @@ test("aborting observation or progress stops before commit and leaves late commi
   }
 })
 
+test("an abort just after accepted progress settles still stops before commit", async () => {
+  for (const recoveredId of [undefined, transactionId]) {
+    const controller = new AbortController()
+    const {signal} = controller
+    let accepted = false
+    const io = driver()
+    await assert.rejects(transact(io, recoveredId, {
+      signal: {
+        get aborted() { return signal.aborted },
+        addEventListener(...args) { signal.addEventListener(...args) },
+        // The driver releases its listener once the callback settles. Abort in that gap.
+        removeEventListener(...args) {
+          signal.removeEventListener(...args)
+          if (accepted) controller.abort()
+        }
+      },
+      onProgress({phase}) { accepted = phase === "Accepted" }
+    }), {code: "uncertain", attemptId})
+    assert.equal(accepted, true)
+    assert.equal(io.calls.at(-1), "observe")
+  }
+})
+
 test("a failed checkpoint cancels before broadcast and redacts provider details", async () => {
   const io = driver()
   for (const error of [Error("private state"), new SdkError("signing_refused"),
@@ -476,4 +544,16 @@ test("abort during recovery suppresses late success and keeps the attempt recove
   await assert.rejects(transport.recover(attemptId, {signal: controller.signal}), {code: "uncertain", attemptId})
   await assert.rejects(transport.read(), {code: "unavailable_capability"})
   assert.deepEqual(await transport.recover(attemptId), finalized)
+})
+
+test("submit holds the transaction until completion and then releases recovery", async () => {
+  const host = driver()
+  const attempt = transactions(host)
+  const first = attempt.submit()
+  await assert.rejects(attempt.submit(), {code: "transaction_busy"})
+  await assert.rejects(attempt.recover(transactionId), {code: "transaction_busy"})
+  await first
+  assert.deepEqual(host.calls, ["prepare", "checkpoint", "submit", "observe", "commit"])
+  await attempt.recover(transactionId)
+  assert.deepEqual(host.calls.slice(5), ["restore", "observe", "commit"])
 })

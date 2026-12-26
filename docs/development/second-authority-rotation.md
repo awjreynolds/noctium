@@ -1,8 +1,10 @@
 # Second signed authority rotation
 
+This page is a dated result for an older revision, and its commands are not kept up to date.
+
 One synthetic two-entrypoint contract finalized two signed authority handoffs on the isolated Ledger 9.1.0.1 development chain. Its `updateValue` and `readValue` verifier keys were installed before rotation. The authority changed from A at counter 1 to B at counter 2, then to C at counter 3. Both finalizations retained the verifier map, contract data and balance.
 
-The Rust fixture uses public development Schnorr seeds `[29; 32]`, `[30; 32]` and `[31; 32]`. It reuses the authenticated `replacement` and `sibling` bundles from the first rotation fixture. Their manifest SHA-256 pins are `c025a235e11891977a51e71e7005e99360affe936c6d9bef32d54ca4fbcee5e4` and `03612c8dae507f1673bed24d896b524718f7614ed1b5d0007aa169b9ee118310`.
+The Rust fixture of this run used public development Schnorr seeds `[29; 32]`, `[30; 32]` and `[31; 32]`. It reused the authenticated `replacement` and `sibling` bundles from the first rotation fixture. Their manifest SHA-256 pins are `c025a235e11891977a51e71e7005e99360affe936c6d9bef32d54ca4fbcee5e4` and `03612c8dae507f1673bed24d896b524718f7614ed1b5d0007aa169b9ee118310`.
 
 The pinned Ledger 9 WASM package version 1.0.2 rebuilt both `ReplaceAuthority` data-to-sign values byte for byte. Each value has 139 bytes. Their SHA-256 hashes are `cd833ef7dd797127905d4804166085baff2feb682b3d99ff57ab9a26205f139d` for A→B and `1c0d27cd80d83f1a67fa3335500e037527ab5788285b2be617fc73110f05c15f` for B→C. WASM verified each current authority signature and rejected the successor as its signer. The runtime rejected A and B as retired after the second rotation. Ledger admission rejected the old B-signed transaction; this check does not isolate signature failure from its stale counter. A separate C-signed update with the stale counter 2 failed `ReplayCounterMismatch` in a local application, leaving the contract state unchanged.
 
@@ -21,12 +23,18 @@ The exact source and fixture SHA-256 values are:
 | `scripts/zkir/check-second-authority-rotation.mjs` | `2e195bc20b07aa4bf42329c9b5f106e62ce71afb73ba3a0203bf2b65a7c1e506` |
 | `tests/native-second-authority-rotation-state-fixture.json` | `5262f607a8d4eac8b7525ede429193c6cc30d67f420097e48e1abccf4e522aa0` |
 
-Compile the runtime test with Rust 1.100.0, `--no-default-features --features zkir-321,localnet`, and the shared Cargo cache. Set `NOCTIUM_AUTHORITY_STATE_NODE=http://127.0.0.1:19944`, `NOCTIUM_AUTHORITY_STATE_BUNDLES` to the pinned bundle directory, `NOCTIUM_AUTHORITY_STATE_PINS` to the two manifest hashes, and `NOCTIUM_AUTHORITY_STATE_PARAMETER_CACHE` to the verified public parameter cache. Run:
+One command compiles the contracts, makes the keys, repeats the run on a
+disposable node and writes a new record. The second command rebuilds both signed
+updates with Midnight's own ledger package. The Rust test draws new Schnorr keys
+for each run, so the second command takes the three public keys from the recorded
+contract states. It requires the reason of each refusal, which the record of this
+older run does not hold, so it accepts only a new record:
 
 ```sh
-cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321,localnet --lib localnet::tests::verifier_key_maintenance::finalizes_authority_rotation_with_verifier_map -- --ignored --exact --nocapture
-node scripts/zkir/check-second-authority-rotation.mjs tests/native-second-authority-rotation-state-fixture.json
-python3 scripts/check-compact-capability-register.py
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  native-second-authority-rotation-state-fixture
+node scripts/zkir/check-second-authority-rotation.mjs \
+  tests/native-second-authority-rotation-state-fixture.json
 ```
 
 The retained JSON fixture contains the public receipt and serialized contract state at deployment, installation and both rotations. This is one development contract with a single-key Schnorr committee. General maintenance and full Compact SDK equivalence remain open.

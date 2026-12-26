@@ -6,7 +6,7 @@ import XCTest
 final class FixedByteRecordSetPageTests: XCTestCase {
     private let planDigest = "c096e6d03ffe4dc3ca68a4b6ec2158e2d23110491cd939e95d0c1e16c138493e"
     private let stateDigest = "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
-    private let compactDigest = "9000bf7e8390bdd7514376520d0e26729e9307fa9558194bfc055c036be025e2"
+    private let compactDigest = "563924f9ef81c32e9e52db40e69160dcd1fa3b95ceb054dc8f83878988b23fef"
 
     func testBytes33RecordSetPagesMatchCompactAcrossOwners() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/FixedByteRecordSet"))
@@ -15,8 +15,8 @@ final class FixedByteRecordSetPageTests: XCTestCase {
         let compact = try JSONDecoder().decode(
             CompactOracle.self, from: pinned("compact.json", digest: compactDigest, in: root)
         )
-        XCTAssertEqual(compact.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(compact.runtime, "0.21.0")
+        XCTAssertEqual(compact.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(compact.runtime, "0.23.0")
         XCTAssertEqual(compact.selectedPageEntries.count, 2)
         XCTAssertEqual(compact.siblingPageEntries.count, 1)
 

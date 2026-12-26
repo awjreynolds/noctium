@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit choose(choice: Boolean, small: Uint<0..7>, wide: Uint<0..10>): Uint<0..9> {

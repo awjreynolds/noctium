@@ -1,7 +1,6 @@
 """Replay the checked constructor boundary and the complete native readback corpus."""
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import runpy
@@ -20,10 +19,12 @@ RETAINED = "docs/development/sdk-constructor-conformance.json"
 RUNTIME = "docs/development/sdk-constructor-readback.json"
 OPERATION = "ConstructorPreflight.constructor"
 CASE = "generated_constructor_abi_cells"
+COUNT = 65536
 MODULE = "proofs.SDKConstructorConformance"
 SOURCE_SHA256 = "b40a6e4e094c086d527765e002bedf32bcedf555ea463b9eff8fc3fa724fe51e"
 REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "6761905432d84f933fee8418aec1b83e8082b6955c5849696859a2e7c895d5f4"
+FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
 READBACK = "fc5254023c049c6965ca1beee7aece8f11d46b42a30694cfd82c7c030ada6ab3"
 SUPPORT = {
     INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
@@ -41,17 +42,14 @@ SUPPORT = {
     "runtime/tests/sdk_constructor_abi.rs": "5cefeecf9904b1ba13ca4f885b95ff445d5eb4042d138d86f59fa72806092908",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
-    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
-    "runtime/src/native_ffi.rs": "84c5eeaadf329a908f1d55240055848535202e3c83cc5de25db191d5f5e49878",
+    "runtime/src/collection_ffi.rs": "bb8ee878384b090e4deec7c78dc39301f9cc7c87d753398886394b89befffc8e",
+    "runtime/src/lib.rs": "06cbbb0d250a0702a55468d9c8243bd5888d5333d00cf58f8438810d8e9cd9de",
+    "runtime/src/native_ffi.rs": "7aa048f1cd65e28a86ef6a44b4256ef3c1e73da8e55398d1eb86faa4e386a7ff",
     "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
 }
 CLIENT = {
-    "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
+    **NAMED["CLIENT"],
     "dist/ConstructorPreflight.inspect.js": "b2319982d14b92b276bffece4362d86891b38de40cb5f031f32ced124263e75a",
-    "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44",
 }
 
 
@@ -59,18 +57,20 @@ def check_frames(lean, generated, cells):
     frames_hash = hashlib.sha256()
     cells_hash = hashlib.sha256()
     with lean.open("rb") as oracle, generated.open("rb") as sdk, cells.open("rb") as native:
-        for seed in range(65536):
+        for seed in range(COUNT):
             frame = b'{"seedValue":"%d"}\n' % seed
             state = b'{"initialAmount":"%d","spent":false}\n' % seed
             for stream, expected, label in ((oracle, frame, "Lean"), (sdk, frame, "SDK"),
                                              (native, state, "native Cell")):
-                if stream.read(len(expected)) != expected:
-                    raise ValueError(f"wrong {label} row for seed {seed}")
+                actual = stream.read(len(expected))
+                if actual != expected:
+                    raise NAMED["row_error"](actual, expected, f"wrong {label} row for seed {seed}")
             frames_hash.update(frame)
             cells_hash.update(state)
         if any(stream.read(1) for stream in (oracle, sdk, native)):
             raise ValueError("extra constructor rows")
-    return {"count": 65536, "framesSha256": frames_hash.hexdigest(), "cellsSha256": cells_hash.hexdigest()}
+    return {"count": COUNT, "framesSha256": frames_hash.hexdigest(),
+            "cellsSha256": cells_hash.hexdigest()}
 
 
 def check_inputs(scratch, runtime):
@@ -80,36 +80,42 @@ def check_inputs(scratch, runtime):
     for path, pin in INSPECT["ARTIFACTS"].items():
         VERIFY["check"](scratch / "ctor" / path, pin)
     if runtime:
-        for path, pin in NAMED["client"](CLIENT).items():
+        for path, pin in CLIENT.items():
             VERIFY["check"](scratch / "inspect-abi/client" / path, pin)
 
 
 def run_runtime(scratch, directory):
     frames = scratch / "inspect-abi/constructor.ndjson"
     cells = directory / "cells.ndjson"
-    lean = scratch / "initializer-abi/lean.jsonl"
     binding = scratch / "inspect-abi/client/dist/ConstructorPreflight.inspect.js"
     env = dict(os.environ, NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(scratch / "ctor"),
                NOCTIUM_CONSTRUCTOR_SDK_FRAMES=str(frames), NOCTIUM_CONSTRUCTOR_ABI_CELLS=str(cells))
-    run = subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                          "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-                          "--test", "sdk_constructor_abi", "--", "--ignored", "--exact",
-                          "--color", "never", "--format", "pretty", CASE],
-                         env=env, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, timeout=1200)
-    if run.stdout.splitlines().count(f"test {CASE} ... ok") != 1:
-        raise ValueError("wrong constructor readback test selection")
-    counts = check_frames(lean, frames, cells)
+    with (directory / "native.log").open("x") as log:
+        subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                        "runtime/Cargo.toml",
+                        "--test", "sdk_constructor_abi", "--", "--ignored", "--exact",
+                        "--color", "never", "--format", "pretty", CASE],
+                       env=env, cwd=ROOT, check=True, stdout=log, timeout=1200)
+    before = measure(scratch)
     subprocess.run(["node", HERE / "sdk-constructor-abi.mjs", binding, frames, cells],
                    check=True, cwd=ROOT, timeout=180)
-    if counts != check_frames(lean, frames, cells):
+    if before != measure(scratch):
         raise ValueError("constructor frames changed during readback")
-    report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": NAMED["client"](CLIENT),
-              "artifactSha256": INSPECT["ARTIFACTS"], **counts}
-    path = directory / "readback.json"
-    with path.open("x") as stream:
-        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    NAMED["check"](path, ROOT / RUNTIME, READBACK)
+    for name, body in before.items():
+        NAMED["record"](scratch / "readbacks" / name, scratch / "ctor/noctium.json", ROOT, body)
+
+
+def measure(scratch):
+    """Read the kept rows, client and artifacts of a finished native run again."""
+    directory = scratch / "constructor-conformance"
+    check_inputs(scratch, runtime=True)
+    NAMED["passed"](directory / "native.log", (CASE,))
+    counts = check_frames(scratch / "initializer-abi/lean.jsonl",
+                          scratch / "inspect-abi/constructor.ndjson", directory / "cells.ndjson")
+    body = {"operation": OPERATION, "releaseCredit": False,
+            "proofReportSha256": REPORT, "rustTest": CASE, "clientSha256": CLIENT,
+            "artifactSha256": INSPECT["ARTIFACTS"], **counts}
+    return {Path(RUNTIME).name: body}
 
 
 def replay(scratch, exporter, runtime):

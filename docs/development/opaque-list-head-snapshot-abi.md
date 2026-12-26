@@ -1,5 +1,9 @@
 # OpaqueBytes List head snapshot getter
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue [#1892](https://github.com/awjreynolds/noctium/issues/1892) records one scoped `C-ADT-LIST-HEAD` case. The existing `NestedOpaqueBytesList` source emits `clear`, `push`, `inspect` and `pop` native operations. Compact 0.36.1 (`7fa3a117c`) with Runtime 0.21.0, and the selected Ledger 9.1.0.1 / ZKIR 3.2.1 native checker, produce the same owner sequence under one typed Bytes32 parent.
 
 | Checked snapshot | Owner `0x11` C result | Sibling `0x22` C result |

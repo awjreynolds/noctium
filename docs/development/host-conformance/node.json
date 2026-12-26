@@ -1,0 +1,122 @@
+{
+  "format": "noctium-sdk-host-conformance",
+  "schemaVersion": 1,
+  "host": "node",
+  "evidence": "desktop",
+  "platform": "macOS arm64, Node v24.14.1",
+  "source": {
+    "files": 585,
+    "sha256": "c6481dc3016b9aae4f7fe0e1cacfd8e2167404ffe5417ae127053c4e9643bd94"
+  },
+  "artifacts": {
+    "archive": "8b9b0f06b910ee27cc761b4787a3c77333a697022340105b58ad57d7db44988d",
+    "addon": "04b11ef8729b5b7a7be4e49f627074778a430c1a0716c73e2fb6039581e8deff",
+    "runtime": "ef498396923e66c0f0f876247dd0cca3d5526bf93e706fdbfb620ef02743a113",
+    "verifier": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
+    "auditor": "27e94bf2ac38a959052edbcdb6ba473bfafb207052cd8e3d1644af3148722052"
+  },
+  "operation": {
+    "entrypoint": "TypedWitness.ScalarWitness.claim",
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "k": 7,
+    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0"
+  },
+  "statement": {
+    "proofVerified": true,
+    "callbacks": [
+      "cache",
+      "cache",
+      "lookup",
+      "cache",
+      "lookup"
+    ],
+    "alteredFieldsRejected": 22,
+    "fieldCount": 22,
+    "sharedFields": [
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "0c00000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "1100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "9100000000000000000000000000000000000000000000000000000000000000"
+    ]
+  },
+  "encoding": {
+    "canonical": true,
+    "bytes": 4126,
+    "publicIntentSha256": "e059f88b8b9924db01e6c0436626ee15dbee9715e2698e133d61b5a4dd3cf42b"
+  },
+  "callData": {
+    "entrypoint": "claim",
+    "fallibleTranscript": false,
+    "guaranteedTranscriptSha256": "e543e4d2f914656283b235358fa61c7cf76cd5e63b7faef972ce441dc3aa4683"
+  },
+  "finalizedState": {
+    "stateBytes": 1482,
+    "receiptAudit": "rust",
+    "deployment": {
+      "event": "Deploy",
+      "transactionId": "e97771b011a923c397f0d79ac6ea799de1cb681a58ed9d93dcbb3e0245723953",
+      "contractAddress": "84a427f69b97d320a102245098a7029dbd921daf583e3d446c10f2b57af9d54c",
+      "height": "5",
+      "blockHash": "d9070a3cb6b722e19292e8bb1497529992ea5b24e4458b95b3675969545adca9",
+      "finalizedHeight": "5",
+      "finalizedHash": "d9070a3cb6b722e19292e8bb1497529992ea5b24e4458b95b3675969545adca9",
+      "extrinsicHash": "19bbaa500097d6836130009a8afb0c4abc1a60090f6ab72e50a664dbf3951394",
+      "extrinsicIndex": 4,
+      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
+    },
+    "call": {
+      "event": "Call",
+      "transactionId": "ebed3c905c398e9a06bf07c187116e41400872f86851055f1b56c71abeb919e6",
+      "contractAddress": "84a427f69b97d320a102245098a7029dbd921daf583e3d446c10f2b57af9d54c",
+      "height": "8",
+      "blockHash": "93e7b1790aa102e574debb21d6b8e2a1348a6e6840adf8a8015ba4cefbc53cfa",
+      "finalizedHeight": "8",
+      "finalizedHash": "93e7b1790aa102e574debb21d6b8e2a1348a6e6840adf8a8015ba4cefbc53cfa",
+      "extrinsicHash": "d38284286054a7bceb908c40987a435caf44017d69342a2116e44f73e3b7d91f",
+      "extrinsicIndex": 4,
+      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
+    }
+  },
+  "refusals": {
+    "wrongArtifact": {
+      "refused": true,
+      "check": "sdk/node/tests/proof-replay.mjs"
+    },
+    "staleRequest": {
+      "refused": true,
+      "check": "sdk/node/tests/proof-replay.mjs"
+    },
+    "crossedRequest": {
+      "refused": true,
+      "check": "sdk/node/tests/proof-replay.mjs"
+    },
+    "cancellation": {
+      "refused": true,
+      "check": "sdk/node/tests/proof-replay.mjs"
+    }
+  },
+  "submission": {
+    "outcome": "uncertain",
+    "broadcasts": 1,
+    "recoveredTransactionId": "ebed3c905c398e9a06bf07c187116e41400872f86851055f1b56c71abeb919e6",
+    "check": "sdk/node/tests/localnet-replay.mjs lost acknowledgement"
+  }
+}

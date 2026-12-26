@@ -24,3 +24,4 @@ assert.deepEqual(result, [
   0n, 0n, weierstrassIdentity,
   0n, 0n, edwardsIdentity,
 ]);
+console.log('Compact 0.38.0 gave the stated defaults of the curve types');

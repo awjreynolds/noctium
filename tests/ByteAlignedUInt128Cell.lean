@@ -11,7 +11,7 @@ noctium_circuit uint128CellInput where
 end
 
 noctium_contract ByteAlignedUInt128Cell where
-  cell totalSupply : UInt 128 alignedBytes
+  cell totalSupply : UInt 128
   cell ordinary : UInt 128
   constructor() where
     initialize totalSupply := 0
@@ -46,9 +46,8 @@ private def runUInt128Update (amount initial : Nat) :=
   runUInt128UpdateWith amount initial _root_.Bool.true
 
 #guard match ByteAlignedUInt128Cell.state with
-  | [aligned, ordinary] =>
-      aligned.kind == .cell (.uint uint128Maximum) && aligned.cellAlignment? == some .u128 &&
-        ordinary.kind == .cell (.uint uint128Maximum) && ordinary.cellAlignment? == none
+  | [supply, ordinary] =>
+      supply.kind == .cell (.uint uint128Maximum) && ordinary.kind == supply.kind
   | _ => _root_.Bool.false
 #guard match ByteAlignedUInt128Cell.constructor with
   | some ctor =>
@@ -62,8 +61,11 @@ private def runUInt128Update (amount initial : Nat) :=
       | _ => _root_.Bool.false
   | none => _root_.Bool.false
 
+private def storedUInt128 (value : Nat) : Aligned :=
+  storedAligned (.uint uint128Maximum) (.cast .native (.uint uint128Maximum value))
+
 private def hasU128FieldEncoding (value : Nat) : _root_.Bool :=
-  match (Aligned.u128 (.uint uint128Maximum value)).fields with
+  match (storedUInt128 value).fields with
   | [.native 1, .native 16, .cast .native (.uint maximum encoded)] =>
       maximum == uint128Maximum && encoded == value
   | _ => _root_.Bool.false
@@ -78,7 +80,7 @@ private def expectedU128AlignedJson (atoms : List (List Nat)) : Lean.Json :=
         ("length", Lean.toJson (16 : Nat))])]])]
 
 private def hasCanonicalU128AlignedJson (value : Nat) (atoms : List (List Nat)) : _root_.Bool :=
-  match (Aligned.u128 (.uint uint128Maximum value)).toJson uint128Context [] with
+  match (storedUInt128 value).toJson uint128Context [] with
   | .ok json => json == expectedU128AlignedJson atoms
   | .error _ => _root_.Bool.false
 

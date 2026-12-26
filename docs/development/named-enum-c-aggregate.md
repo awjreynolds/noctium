@@ -1,5 +1,9 @@
 # Fieldless enum identities through the C aggregate codec
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue [#1979](https://github.com/awjreynolds/noctium/issues/1979) checks the
 compiler-emitted `NamedEnumMembers.RecipientKind` and
 `OtherModule.RecipientKind` schemas through the standalone C aggregate API.
@@ -28,7 +32,7 @@ set -euo pipefail
 NOCTIUM_SHARED_ROOT="${NOCTIUM_SHARED_ROOT:-$(git rev-parse --show-toplevel | sed 's#/build/worktrees/.*##')}"
 export CARGO_HOME="${CARGO_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/rustup}"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$(git rev-parse --show-toplevel)/runtime/target}"
 export PATH="$CARGO_HOME/bin:$PATH"
 export LAKE_CACHE_DIR="${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}"
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true

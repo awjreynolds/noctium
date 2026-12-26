@@ -1,4 +1,4 @@
-"""Run the installed PairWitness client on Node and Chrome on distinct Ledger 9 nodes."""
+"""Run the installed PairWitness client on Node and Chrome on distinct Ledger 10 nodes."""
 import argparse
 import json
 import os
@@ -9,8 +9,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+import pair_builds
 import replay_browser_interruption as build
-from replay_corpus import NAMED_CRASH_NAME
 
 HERE = Path(__file__).resolve().parent
 ROOT = build.ROOT
@@ -22,6 +22,7 @@ require = PAIR["require"]
 BINDING = "TypedWitness.PairWitness.claim.ts"
 BINDING_SHA = "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00"
 DRIVERS = {"pair.ts": HERE / "proof/pair.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
+           "replay-worker.mjs": ROOT / "sdk/node/tests/replay-worker.mjs",
            "pair.mjs": ROOT / "sdk/node/tests/pair-witness-replay.mjs",
            "witness-smoke.js": ROOT / "sdk/web/tests/pair-witness-replay.mjs"}
 WEB = {"srs": "proofParameters", "client.json": "clientDescriptor", "browser-localnet.js": "browserJournal",
@@ -29,11 +30,8 @@ WEB = {"srs": "proofParameters", "client.json": "clientDescriptor", "browser-loc
        "transaction.mjs": "browserAdapter", "witness-smoke.html": "browserBootstrap"}
 
 
-def inputs(prepared, bundle, target):
-    operation = build.verify_qualification(prepared)
-    pins = build.build_identity(prepared, target)
-    build.compare_build(pins, json.loads((prepared / "protocols.json").read_bytes()), build.capture_versions(),
-                        operation, name=NAMED_CRASH_NAME)
+def inputs(prepared, bundle, target, *, recorded=True):
+    pins = build.inputs(prepared, target)[1] if recorded else build.unrecorded_inputs(prepared, target)
     REPLAY["bundle_inputs"](bundle, prepared / "sdk-registry.json")
     return pins
 
@@ -101,26 +99,27 @@ def live(work, target, browser):
     return {"start": start, "report": result}, pair
 
 
-def run(prepared, bundle, work, preflight=False):
+def run(prepared, bundle, work, mode="live"):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-    pins = inputs(prepared, bundle, target)
+    pins = inputs(prepared, bundle, target, recorded=mode != "build")
     drivers, files = stage(work, prepared, bundle, pins)
     auditor = target / "examples/sdk_pair_witness_receipt_audit"
     audit_pin = PAIR["file_digest"](auditor)
-    require(audit_pin == NAMED_AUDITOR, "changed named SDK PairWitness auditor")
     result = {"schemaVersion": 1, "releaseCredit": False, "entrypoint": REPLAY["OPERATION"],
               "archiveSha256": pins["archive"], "bindingSha256": BINDING_SHA,
               "manifestSha256": REPLAY["MANIFEST"], "clientSha256": files["pair.js"],
               "drivers": drivers, "auditorSha256": audit_pin}
-    require(files["pair.js"] == NAMED_CLIENT, "changed PairWitness generated client")
-    if not preflight:
+    if mode == "build":
+        return pair_builds.describe("pair-witness", result, target)
+    pair_builds.check("pair-witness", result)
+    if mode == "live":
         pairs = []
         for name in ("node", "browser"):
             print("Running " + name, file=sys.stderr, flush=True)
             result[name], pair = live(work, target, name == "browser")
             pairs.append(pair)
             build.verify_stage(work / "pair-web", files)
-        EVIDENCE["validate_distinct"]([*review(RECORD.read_bytes(), PIN), *pairs])
+        EVIDENCE["validate_distinct"](pairs)
     require(inputs(prepared, bundle, target) == pins and PAIR["file_digest"](auditor) == audit_pin,
             "changed PairWitness SDK inputs")
     build.verify_stage(work / "node_modules/@noctium/sdk", pins["installedFiles"])
@@ -132,70 +131,18 @@ def run(prepared, bundle, work, preflight=False):
     return result
 
 
-RECORD = ROOT / "docs/development/sdk-pair-hosts.json"
-PIN = "16939e0a2f3063bbef61184b3a558e471582a4883778474be4ec1e1c83a2ae40"
-CLIENT = "05200194345bcf210b37e4e729c99637c8d72c6a18d3b8c641bbb4871644d0b0"
-AUDITOR = "b10f123fd97610a4cb6807383140968c81a3a0fcb315518276bb96ea67e9f9b4"
-
-
-NAMED_RECORD = ROOT / "docs/development/sdk-pair-hosts-named.json"
-NAMED_PIN = "12d8b75b1951a09b0bc33cad78ba23b1542f6a41bc3cfd1737bc7f37bf9e56d8"
-NAMED_CLIENT = "849887b0784a974f3e5d2ab03b6625f6b9a8108e1b4fb499a5e674409a87761b"
-NAMED_AUDITOR = "31cd0ea8990b1de508ebcc4723af216b1b268a095ee315eff48fb68e16b42e10"
-
-
-def review(raw, pin, *, named=False):
-    require(build.sha(raw) == pin, "unreviewed PairWitness host report")
-    record = REPLAY["SDK"]["ART"]["strict_json"](raw, "PairWitness hosts")
-    edition = NAMED_CRASH_NAME if named else build.PROCESSOR_CRASH_NAME
-    source = build.SDK["head_report"](edition)
-    require(build.sha(source) == build.SDK["HEAD_REPORTS"][edition], "changed PairWitness SDK report")
-    archive = json.loads(source)["buildSha256"]["archive"]
-    expected = {"schemaVersion": 1, "releaseCredit": False, "entrypoint": REPLAY["OPERATION"],
-                "archiveSha256": archive, "bindingSha256": BINDING_SHA, "manifestSha256": REPLAY["MANIFEST"],
-                "clientSha256": NAMED_CLIENT if named else CLIENT,
-                "auditorSha256": NAMED_AUDITOR if named else AUDITOR,
-                "drivers": {key: PAIR["file_digest"](path) for key, path in DRIVERS.items()}}
-    pairs = []
-    for name in ("node", "browser"):
-        row = record[name]
-        require(type(row) is dict and row.keys() == {"start", "report"}, "wrong PairWitness host fields")
-        pairs.append(EVIDENCE["validate_host"](row["report"], name == "browser", row["start"]))
-        expected[name] = row
-    history = review(RECORD.read_bytes(), PIN) if named else []
-    EVIDENCE["validate_distinct"]([*history, *pairs])
-    require(raw == (json.dumps(expected, sort_keys=True, indent=2) + "\n").encode(),
-            "wrong PairWitness host identity")
-    return pairs
-
-
 def main():
     signal.signal(signal.SIGTERM, COUNTER["GUARDED"]["terminate"])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("prepared", type=Path, nargs="?")
-    parser.add_argument("bundle", type=Path, nargs="?")
+    parser.add_argument("prepared", type=Path)
+    parser.add_argument("bundle", type=Path)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--preflight", action="store_true")
-    modes.add_argument("--check", action="store_true")
-    modes.add_argument("--check-named", action="store_true")
+    for mode in ("preflight", "build"):
+        modes.add_argument("--" + mode, dest="mode", action="store_const", const=mode, default="live")
     args = parser.parse_args()
-    if args.check or args.check_named:
-        if args.prepared or args.bundle:
-            parser.error("--check reads only the retained record")
-        if args.check_named:
-            review(NAMED_RECORD.read_bytes(), NAMED_PIN, named=True)
-            print(json.dumps({"scope": "retained-pair-hosts-named", "liveLedgerRun": False, "releaseCredit": False,
-                              "recordSha256": NAMED_PIN, "distinctIncludingNative": {"deployments": 6, "receipts": 12}}))
-            return
-        review(RECORD.read_bytes(), PIN)
-        print(json.dumps({"scope": "retained-pair-hosts", "liveLedgerRun": False, "releaseCredit": False,
-                          "recordSha256": PIN, "distinctIncludingNative": {"deployments": 4, "receipts": 8}}))
-        return
-    if not args.prepared or not args.bundle:
-        parser.error("provide the prepared SDK and PairWitness bundle")
     with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="pair-hosts.") as tmp:
-        result = run(args.prepared.resolve(strict=True), args.bundle.resolve(strict=True), Path(tmp), args.preflight)
-    if not args.preflight:
+        result = run(args.prepared.resolve(strict=True), args.bundle.resolve(strict=True), Path(tmp), args.mode)
+    if args.mode != "preflight":
         print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 
 

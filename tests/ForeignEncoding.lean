@@ -6,7 +6,10 @@ open Noctium.Foreign
 private def fieldKinds : List Kind :=
   [.base .secp256k1, .scalar .secp256k1, .base .secp256r1, .scalar .secp256r1]
 
-private def rejected (value : Except String α) : Bool := !value.isOk
+private def rejected (value : Except String α) (text : String) : Bool :=
+  match value with
+  | .error message => message == text
+  | .ok _ => false
 
 #guard fieldKinds.all fun kind => (encodeField kind 1).toOption == some [0, 0]
 #guard fieldKinds.all fun kind => match kind.modulus? with
@@ -15,14 +18,17 @@ private def rejected (value : Except String α) : Bool := !value.isOk
       (encodeField kind value >>= decodeField kind).toOption == some value
 #guard fieldKinds.all fun kind => match kind.modulus? with
   | none => false
-  | some modulus => rejected (encodeField kind modulus) &&
+  | some modulus => rejected (encodeField kind modulus) "foreign field value is not canonical" &&
       rejected (decodeField kind [modulus % lowRadix, modulus / lowRadix])
+        "foreign field encoding is not canonical"
 #guard fieldKinds.all fun kind =>
-  rejected (decodeField kind [lowRadix, 0]) &&
-  rejected (decodeField kind [0, highRadix]) &&
-  rejected (decodeField kind [0]) && rejected (decodeField kind [0, 0, 0])
-#guard rejected (encodeField (.point .secp256k1) 0)
-#guard rejected (decodeField (.point .secp256r1) [0, 0])
+  rejected (decodeField kind [lowRadix, 0]) "foreign field limb is out of range" &&
+  rejected (decodeField kind [0, highRadix]) "foreign field limb is out of range" &&
+  rejected (decodeField kind [0])
+    "foreign field encoding requires two limbs" && rejected (decodeField kind [0, 0, 0])
+    "foreign field encoding requires two limbs"
+#guard rejected (encodeField (.point .secp256k1) 0) "foreign point requires a point encoding"
+#guard rejected (decodeField (.point .secp256r1) [0, 0]) "foreign point requires a point decoding"
 #guard [Curve.secp256k1, .secp256r1].all fun curve =>
   identityEncoding curve != [0, 0, 0, 0, 1] &&
     (identityEncoding curve).length == (Kind.point curve).encodedFieldCount

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCircuitContext, createConstructorContext } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext } from '@midnightntwrk/compact-runtime-v2';
 import { Contract } from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -21,3 +21,4 @@ for (const [isContract, byte, selfCredit] of [[true, 9, true], [true, 23, false]
   assert.deepEqual([...effects.unshieldedOutputs], [[token, 7n]]);
   assert.deepEqual([...effects.claimedUnshieldedSpends], [[[token, target], 7n]]);
 }
+console.log('Compact 0.38.0 recorded the stated unshielded effects');

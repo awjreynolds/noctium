@@ -34,7 +34,7 @@ theorem native_iff (raw : Json) (ok : checked raw = Bool.true) (args : Arguments
     exact ⟨slots seed, (SDKInitializerRelation.initialize_iff raw ok _ _).mpr ⟨seed, rfl, rfl⟩⟩
 
 def readback : NativeState.Machine → Option Json
-  | ⟨[.vector [.cell ⟨.field, amount⟩, .cell ⟨.field, spent⟩]], []⟩ =>
+  | ⟨[.vector [.cell ⟨.bytes 2, amount⟩, .cell ⟨.bytes 1, spent⟩]], []⟩ =>
     if h : amount.val < 65536 then
       if spent.val ≤ 1 then some (encodeState ⟨amount.val, h⟩ (spent.val == 1))
       else none
@@ -50,7 +50,8 @@ theorem readback_slots (seed : Fin 65536) :
   have result : readback (slots seed) = some (encodeState seed Bool.false) := by
     unfold slots
     rw [amount]
-    simp [readback, NativeState.field, NativeRelation.zero, seed.isLt]
+    simp [readback, NativeState.sized, NativeState.boolean, NativeRelation.bit,
+      NativeRelation.zero, seed.isLt]
   rw [result]
   exact ⟨rfl, (SDKInspectABI.encode_roundtrip Bool.true seed Bool.false).2.2.1⟩
 

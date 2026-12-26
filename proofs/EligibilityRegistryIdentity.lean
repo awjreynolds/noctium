@@ -16,7 +16,7 @@ def lowering : Except Diagnostic (Impact.Plan × Json) :=
     .rangeAndAssertions
 
 def planJson (plan : Impact.Plan) : Json :=
-  Compiler.nativePlanJson TargetProfile.selected321 `EligibilityRegistry EligibilityRegistry.state
+  Compiler.nativePlanJson TargetProfile.current `EligibilityRegistry EligibilityRegistry.state
     EligibilityRegistry.constructor (Passes.pruneEntrypoint authorize) plan Bool.false []
 
 def fileBytes (content : String) : ArtifactBytes.Bytes := (content ++ "\n").toUTF8.data.toList
@@ -34,10 +34,11 @@ remaining schema, layout, guards and argument order separately. -/
 def expectedPlan (reference : Json) : Json :=
   let operations := (reference.getObjVal? "operations").toOption.getD .null
   json% {
-    "schemaVersion":1, "target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+    "schemaVersion":1, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EligibilityRegistry","entrypoint":"authorize",
     "nativeCircuitFile":"EligibilityRegistry.authorize.zkir",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "callInputs":["beneficiary","tag"],
     "state":[{"kind":{"cell":"Native"},"name":"eligibleBeneficiary"},
              {"kind":{"cell":"Native"},"name":"eligibilityTag"},

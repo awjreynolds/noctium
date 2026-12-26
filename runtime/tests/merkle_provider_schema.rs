@@ -1,6 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{MODULUS, witness::Registry};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{env, fs, path::PathBuf};
 
@@ -20,13 +21,13 @@ fn merkle_provider_checks_the_path_identity_and_native_sibling_field() -> anyhow
             "NOCTIUM_MERKLE_PATH_TYPES_DIR",
             "MerklePathRootNoLeafHashSource.digest",
             "MerklePathRootNoLeafHash.Path",
-            (1u8..=32).collect::<Vec<_>>(),
+            json!({"kind":"native","value":"5"}),
         ),
         (
             "NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR",
             "FixedByteMerklePath.root",
             "FixedByteMerklePath.Path",
-            vec![1, 128, 0, 255],
+            json!({"kind":"bytes","values":[1, 128, 0, 255]}),
         ),
     ] {
         let path = PathBuf::from(env::var(directory)?).join(format!("{stem}.witness.control.json"));
@@ -41,14 +42,17 @@ fn merkle_provider_checks_the_path_identity_and_native_sibling_field() -> anyhow
             )?;
         }
         let value = json!({"kind":"struct", "id":path_id, "fields":[
-            {"name":"leaf","value":{"kind":"bytes","values":leaf}},
+            {"name":"leaf","value":leaf},
             {"name":"path","value":{"kind":"vector","items":[entry("17",true),entry("29",false)]}}
         ]});
         registry.validate(token, &value)?;
 
         let mut wrong_path = value.clone();
         wrong_path["id"] = json!("Other.Path");
-        assert!(registry.validate(token, &wrong_path).is_err());
+        refused(
+            registry.validate(token, &wrong_path),
+            "aggregate nominal type mismatch",
+        );
 
         for field in [MODULUS, "017"] {
             let mut malformed = value.clone();

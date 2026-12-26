@@ -1,6 +1,6 @@
 # Host capabilities and private-state lifecycle
 
-Status: bounded native runtime protocol implemented for ticket 36. Rust and linked C++ exercise the same scalar-provider, journal and host-CAS cases without Node. General source witness functions, composite values, durable storage adapters and native ledger-receipt validation remain separate work.
+Status: bounded native runtime protocol implemented for ticket 36. Rust tests exercise the scalar-provider, journal and host-CAS cases without Node. General source witness functions, composite values, durable storage adapters and native ledger-receipt validation remain separate work.
 
 ## Ownership and trust boundary
 
@@ -10,9 +10,9 @@ Private application writes in this protocol are explicit host-policy updates sta
 
 The host grants operations and key scopes explicitly. The runtime validates operation/version, capability, argument/result schemas, canonical scalar values and request identity. The host remains responsible for enforcing its storage permissions and the truth of persistence, submission, acceptance and CAS reports. The native core does not validate ledger receipts. An `accepted` notification is host evidence.
 
-## Optional ABI-v1 context
+## Host context
 
-Existing sessions without `hostContext` retain their scalar `witness.input` requests and response encoding. An optional begin field enables protocol version 1:
+The host context of protocol version 1 has this form:
 
 ```json
 {
@@ -54,19 +54,15 @@ Operation descriptors support typed argument maps of Native, Bool, normalized UI
 
 At most one input provider or CAS request is outstanding. Repeating advance returns the same request ID. Public `need_host` metadata contains the operation, capability, result schema, input name where applicable and `hasPrivateArguments: true`. It contains no private arguments, journal keys, values or digest.
 
-The host retrieves pending private arguments with `noctium_session_private_data(session, NOCTIUM_PRIVATE_REQUEST, ...)`. Provider arguments contain the namespace and typed argument map. The concrete read returns a scalar response through the existing resume function:
-
-```json
-{"abiVersion":1,"requestId":1,"operation":"private_state.read.v1","capability":"store","schema":"UIntRange<256>","value":"255"}
-```
+A C host retrieves pending private arguments with `noctium_control_private_request`. Provider arguments contain the namespace and typed argument map. The host answers through `noctium_control_resume` or `noctium_control_resume_typed`. The [control header](../../runtime/include/noctium_control.h) gives both forms.
 
 Every metadata field must match. Canonical range/type rules apply to the value. Rejection leaves the pending request intact. Duplicate responses reject after successful consumption. The executor neither starts nested requests nor performs the host's read itself.
 
-Private retrieval returns a token in a separate buffer registry. `noctium_private_length`, `noctium_private_copy` and `noctium_private_free` own that token. Normal result functions reject private tokens, and private functions reject normal result tokens. Copies have no terminator and no partial-copy behavior. Session release and private-buffer release are independent. The caller owns copied bytes and their confidentiality.
+Private retrieval returns a token in a separate buffer registry. The `private_length`, `private_copy` and `private_free` functions of the control and native headers own that token. Normal result functions reject private tokens, and private functions reject normal result tokens. Copies have no terminator and no partial-copy behavior. Session release and private-buffer release are independent. The caller owns copied bytes and their confidentiality.
 
 ## Journal preparation and transaction binding
 
-Before execution finishes, `noctium_session_stage_private` accepts a capability-scoped typed write:
+Before execution finishes, the host stages capability-scoped typed writes:
 
 ```json
 {"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":"claims/used","type":"Native","value":"8675309"}
@@ -78,7 +74,7 @@ Successful native execution freezes the journal in Prepared. A failed circuit or
 
 After constructing the final intended transaction, the host sends a `bind` notification with the exact transaction ID and attempt ID. Binding is immutable. Changing fees, signatures or another identity-bearing transaction component requires a new transaction identity and therefore a new execution attempt. The core trusts the host's transaction identity association until it validates serialized transactions/receipts itself.
 
-A bound successful session exports the private journal through `NOCTIUM_PRIVATE_JOURNAL`. The journal contains protocol version, attempt and transaction IDs, namespace, base revision, intended contract address and entrypoint, typed writes and `journalDigest`. Address and entrypoint come from the actual native begin context rather than a later notification.
+The transaction client then writes the private journal into its recovery record, which `journal.persist.v1` carries. The journal contains protocol version, attempt and transaction IDs, namespace, base revision, intended contract address and entrypoint, typed writes and `journalDigest`. Address and entrypoint come from the actual native begin context rather than a later notification.
 
 The digest is SHA-256 over the domain bytes `noctium.private-state-journal.v1\0` followed by compact UTF-8 JSON of the journal without `journalDigest`. Object keys use lexical order, scalar values use their canonical encodings, and write maps use lexical keys. No digest leaves the private buffer channel. It binds the complete frozen update payload and execution target, rather than serving as a public fingerprint of low-entropy secrets.
 
@@ -100,7 +96,7 @@ The digest is SHA-256 over the domain bytes `noctium.private-state-journal.v1\0`
 | CasCommitted | AwaitingCas and all evidence matches | Committed, discard retained updates |
 | CasConflict | AwaitingCas and all evidence matches | Conflicted, discard retained updates |
 
-Success/failure/cancel repeats in the same resulting phase are idempotent where defined. The same bound ID remains idempotent and a different one rejects. Repeated persistence/submission evidence never reverses a later phase. Repeated accepted evidence in AwaitingCas returns the same CAS request, and after Committed returns committed status. A stale uncertainty notification in AwaitingCas leaves accepted evidence and its existing CAS request unchanged. Rejected evidence cannot override accepted evidence. Contradictory terminal notifications reject. Duplicate CAS responses at the ABI reject after request consumption. The pure model also treats an identical already-recorded CAS result as idempotent.
+Success/failure/cancel repeats in the same resulting phase are idempotent where defined. The same bound ID remains idempotent and a different one rejects. Repeated persistence/submission evidence never reverses a later phase. Repeated accepted evidence in AwaitingCas returns the same CAS request, and after Committed returns committed status. A stale uncertainty notification in AwaitingCas leaves accepted evidence and its existing CAS request unchanged. Rejected evidence cannot override accepted evidence. Contradictory terminal notifications reject. Duplicate CAS responses reject after request consumption. The pure model also treats an identical already-recorded CAS result as idempotent.
 
 The invariant requires Committed to imply successful native execution, a bound transaction, persisted and submitted evidence, accepted host evidence and a validated successful CAS revision different from the immutable base. Uncertain, Rejected, Cancelled, Failed and Conflicted have no successful CAS. Host validation additionally requires the pending request ID, capability/schema, echoed attempt and transaction IDs, base revision and frozen private journal digest before delivering a CAS event to this model.
 
@@ -116,7 +112,7 @@ Accepted host evidence requests `private_state.compare_exchange.v1`. Private req
 
 This is a response shape, not a runnable identifier example. A conflict response uses `outcome: conflict` and the current different revision. Both commit and conflict validate all identity fields before consuming the pending request. A reply copied from another session rejects, even when its local request ID and base revision happen to match.
 
-Concurrent attempts based on the same revision receive at most one successful durable CAS under the host's storage contract. A retry of the identical attempt and journal returns its existing receipt without applying twice. Reusing an attempt/transaction identity with different updates must reject or conflict. The reference Rust/C++ host stores bind receipts to the private journal digest and test both cases.
+Concurrent attempts based on the same revision receive at most one successful durable CAS under the host's storage contract. A retry of the identical attempt and journal returns its existing receipt without applying twice. Reusing an attempt/transaction identity with different updates must reject or conflict. The test store and the development journal bind receipts to the private journal digest.
 
 An absent, lost or uncertain CAS response leaves the runtime awaiting its existing request. The host retries using the same idempotency identity and queries durable receipts. It must not guess whether an update applied. Ledger uncertainty also never authorizes CAS. Later matching accepted host evidence or definitive rejection resolves a submitted uncertainty. Re-execution after a process restart must retain the same immutable identities/payload for an already persisted attempt. This package tests replay against an honest host store but does not supply a crash-durable storage adapter or serialize native session recovery state.
 
@@ -128,6 +124,6 @@ The opt-in context limits descriptors, capabilities and bindings to 32 each, typ
 
 Retained private result bytes are wiped on explicit free. Retained journal values and key strings are wiped best effort on commit acknowledgement, conflict, rejection, failure, cancellation and session release. Temporary parser/serializer/arithmetic copies and caller-owned copies have no complete erasure guarantee. Hosts must protect pending journals and callback arguments as private execution material.
 
-`runtime/tests/host_protocol.rs` drives the actual ABI from Rust. `runtime/tests/cpp_host_smoke.cpp` links the native library and uses the same descriptor fixture and operation/transition sequence. Tests cover wrong metadata, canonical/range errors, scope boundaries, quotas, duplicate responses and notices, no commit before acceptance/CAS, crossed CAS replies, concurrent stale revisions, identical retries, altered-journal retries, uncertainty, rejection, cancellation and failed source execution. Neither harness invokes Node.
+The [journal tests](../../runtime/src/client/host_journal.rs) drive the protocol through the transaction client. They cover wrong metadata, canonical and range errors, scope boundaries, quotas, duplicate and crossed CAS replies, a retry after a later commit, uncertainty, rejection, cancellation and failed source execution. They use a test store, so they do not show that a real store is durable.
 
 This evidence covers the runtime protocol. Full source/composite/private-state semantics, verified-bundle FFI loading, native transaction/receipt authentication, production host persistence, mobile/WASM bindings and proof-backed correspondence between the Rust implementation and the Lean lifecycle model remain visible follow-up work.

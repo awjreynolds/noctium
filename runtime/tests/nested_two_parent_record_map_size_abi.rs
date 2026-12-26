@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -242,8 +240,8 @@ fn two_parent_record_map_size_matches_compact_and_rejects_missing_paths() -> Res
     let oracle: Value = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_COMPACT",
     )?)?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["counts"]["initial"],
         json!({"root":1,"owner":2,"groupA":2,"groupB":1})

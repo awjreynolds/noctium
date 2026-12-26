@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};

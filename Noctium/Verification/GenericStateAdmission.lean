@@ -47,7 +47,7 @@ theorem lower_guarded_trace (state : List StateDecl) (ep : Entrypoint)
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state ep = .ok (plan, boundaries) ∧
       Impact.publicInputPlan ep.circuit.inputs
-        {pagedBindings := ep.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       Impact.GuardedEffectTrace state ep.effectGuards ep.effects.zipIdx
         inputPlan plan boundaries :=
   GenericStateAdmissionPrefix.lower_guarded_effect_trace state ep plan accepted

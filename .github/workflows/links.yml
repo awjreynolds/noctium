@@ -1,0 +1,27 @@
+name: Documentation links
+
+# ci.yml skips changes that touch only Markdown, so this check runs on its own.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: Relative links and anchors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check links in tracked Markdown
+        run: |
+          python3 -B tests/test_markdown_links.py
+          python3 -B scripts/check-markdown-links.py

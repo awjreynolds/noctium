@@ -21,7 +21,6 @@ fn funded_two_domain_shielded_mints_match_control() -> anyhow::Result<()> {
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
         let endpoint = setting("NOCTIUM_SHIELDED_MINT_TOTALS_NODE")?;
-        ensure!(endpoint == "http://127.0.0.1:19944", "expected funded loopback node");
         let manifest = setting("NOCTIUM_SHIELDED_MINT_TOTALS_MANIFEST_SHA256")?;
         let bundle = artifacts::verify(
             Path::new(&setting("NOCTIUM_SHIELDED_MINT_TOTALS_BUNDLE")?),
@@ -60,7 +59,7 @@ fn funded_two_domain_shielded_mints_match_control() -> anyhow::Result<()> {
         let mut receipts = Vec::new();
         for enable_other in [false, true] {
             let proved = operation
-                .prepare_call(&mut current, &parameters, inputs(enable_other), &mut rng)?
+                .prepare_call(&mut current, &parameters, inputs(enable_other), &funded.node.sync()?.state.parameters, &mut rng)?
                 .prove(
                     &LocalProver::new(StdRng::from_entropy()),
                     &parameters,

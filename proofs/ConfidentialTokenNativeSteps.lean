@@ -20,8 +20,11 @@ inductive Step where
 abbrev row (r : Row) : Step := .base (.shared r)
 abbrev instr (i : Instruction) : Step := row (.scalar i)
 
-def decodeStep (returns : List String) (ctx : Context) (raw : Json) :
-    Except String (Step × Context) := do
+def decodeStep (ctx : Context) (raw : Json) : Except String (Step × Context) := do
+  if (← stringField raw "op") == "output" then
+    let .output args ← decodeInstruction raw | throw "invalid return row"
+    ConfidentialTokenMintRelation.fieldOperands ctx args
+    return (instr (.output args), ctx)
   let guarded := match raw.getObjVal? "guard" with
     | .ok guard => !guard.isNull
     | .error _ => Bool.false
@@ -31,38 +34,54 @@ def decodeStep (returns : List String) (ctx : Context) (raw : Json) :
     let guard ← readWire ctx .field (← stringField raw "guard")
     let dst ← stringField raw "output"
     return (.guardedInput guard dst, ← defineWire ctx .field dst)
-  let (step, next) ← ConfidentialTokenBurnFrom.Relation.decodeStep returns ctx raw
+  let (step, next) ← ConfidentialTokenBurnFrom.Relation.decodeStep [] ctx raw
   return (.base step, next)
 
-def decodeSteps (returns : List String) (ctx : Context) : List Json → Except String (List Step)
+def decodeSteps (ctx : Context) : List Json → Except String (List Step)
   | [] => throw "missing return row"
   | raw :: rest => do
-    let (step, next) ← decodeStep returns ctx raw
+    let (step, next) ← decodeStep ctx raw
     match step with
     | .base (.shared (.scalar (.output _))) =>
       ensure rest.isEmpty "row after return"
       return [step]
-    | _ => return step :: (← decodeSteps returns next rest)
+    | _ => return step :: (← decodeSteps next rest)
 
-/-- Validate the complete root, the header, wire kinds and the terminal return.
-The caller supplies the two wires that carry the returned address. -/
-def decode (returns : List String) (json : Json) : Except String (List Step) := do
+/-- The operands of the terminal return row. -/
+def returnRow (steps : List Step) : List Operand :=
+  match steps.getLast? with
+  | some (.base (.shared (.scalar (.output args)))) => args
+  | _ => []
+
+/-- Validate the complete root, the header, wire kinds and the terminal return. The header
+declares one field for each returned operand. -/
+def decode (json : Json) : Except String (List Step) := do
   let fields ← json.getObj?
   let body ← arrayField json "instructions"
   let header ← NativeRelationJson.decode (.obj (fields.insert "instructions" (.arr #[])))
-  ensure (header.outputArity == 2 && returns.length == 2 && header.communicationsCommitment)
+  let steps ← decodeSteps [] body.toList
+  ensure (header.outputArity == (returnRow steps).length && header.communicationsCommitment)
     "wrong token call header"
-  decodeSteps returns [] body.toList
+  return steps
 
-def decodeBytes (returns : List String) (bytes : ArtifactBytes.Bytes) :
-    Except String (List Step) :=
-  (ArtifactBytes.parseWithLimit (96 * 1024) bytes).bind (decode returns)
+def decodeBytes (bytes : ArtifactBytes.Bytes) : Except String (List Step) :=
+  (ArtifactBytes.parseWithLimit (96 * 1024) bytes).bind decode
 
 /-- The circuit ignores the guard of a conditional input. The guard only decides
 whether the transcript supplies a value, so the row itself constrains nothing. -/
 def Holds (ctx : EvalContext) (hash : Hash) (w : Witness) : Step → Prop
   | .base r => ConfidentialTokenBurnFrom.Relation.Holds ctx hash w r
   | .guardedInput .. => True
+
+/-- What the pinned VM tests in a row although `Holds` does not require it. A comparison stops
+on an operand that is wider than its bit count, an assertion on a value other than zero or one,
+and a conditional input on such a guard. -/
+def Tested (w : Witness) : Step → Prop
+  | .base (.shared (.scalar (.lessThan a b width _))) =>
+    (a.read w.native).val < 2 ^ width ∧ (b.read w.native).val < 2 ^ width
+  | .base (.shared (.scalar (.assert a))) => a.read w.native = zero ∨ a.read w.native = one
+  | .guardedInput guard _ => w.native guard = zero ∨ w.native guard = one
+  | _ => True
 
 def inputNames (visibility : Visibility) (steps : List Step) : List (Option String × String) :=
   steps.filterMap fun step => match step, visibility with
@@ -80,6 +99,7 @@ structure Satisfies (ctx : EvalContext) (hash : Hash) (steps : List Step) (w : W
     (streams : InputStreams) : Prop where
   modulus : ctx.modulus = Field.modulus
   constraints : ∀ step ∈ steps, Holds ctx hash w step
+  tested : ∀ step ∈ steps, Tested w step
   publicInputs : streams.publicValues = consumed w.native (inputNames .«public» steps)
   privateInputs : streams.privateValues = consumed w.native (inputNames .«private» steps)
 
@@ -94,12 +114,15 @@ inductive Lane where
   | point (v : Nat × Nat)
   | exponent (v : Fin Jubjub.scalarOrder)
   | digest (v : List Nat)
+  /-- A comparison fixes its output only for operands within its width. -/
+  | below (a b width : Nat)
 
 def Has (w : Witness) : String × Lane → Prop
   | (n, .native v) => w.native n = v
   | (n, .point v) => w.point n = v
   | (n, .exponent v) => w.exponent n = v
   | (n, .digest v) => w.digest n = v
+  | (n, .below a b width) => a < 2 ^ width → b < 2 ^ width → w.native n = bit (decide (a < b))
 
 def orOrigin (r : Except String (Nat × Nat)) : Nat × Nat := r.toOption.getD (0, 0)
 
@@ -117,6 +140,8 @@ def outputs (ctx : EvalContext) (w : Witness) : Step → List (String × Lane)
       [(dst, .native (scalar (Field.modulus - (a.read w.native).val)))]
     | .scalar (.testEq a b dst) =>
       [(dst, .native (bit (decide (a.read w.native = b.read w.native))))]
+    | .scalar (.lessThan a b width dst) =>
+      [(dst, .below (a.read w.native).val (b.read w.native).val width)]
     | .scalar (.select c a b dst) =>
       [(dst, .native (if c.read w.native = one then a.read w.native else b.read w.native))]
     | .fromCoordinates x y dst =>
@@ -149,7 +174,7 @@ private theorem pair_eta {p : Nat × Nat} {a b : Nat} (h : (a, b) = p) : p.1 = a
 
 theorem scalar_val (x : Scalar) : scalar x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {step : Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {step : Step} {steps : List Step}
 
 theorem scalarOrder_lt : Jubjub.scalarOrder < Field.modulus := by decide
 
@@ -181,24 +206,26 @@ theorem defines_of_holds (h : Holds ctx hash w step) : Defines ctx w step := by
     (try subst mem) <;> (try rcases mem with rfl | rfl) <;>
     simp only [Instruction.Holds, ValidPoint] at h <;>
     simp_all [Has, orOrigin, Except.toOption]
-  case h_7.inl | h_7.inr => rw [← h.2]; exact (scalar_val _).symm
-  case h_8 => exact Fin.ext h
-  case h_12 =>
+  case h_8.inl | h_8.inr => rw [← h.2]; exact (scalar_val _).symm
+  case h_9 => exact Fin.ext h
+  case h_13 =>
     obtain ⟨bytes, eq, digest, _⟩ := h
     simp [eq, digest]
-  case h_13.inl | h_13.inr =>
+  case h_14.inl | h_14.inr =>
     first
       | exact (digest_limbs h.2.1 rfl).1
       | exact (digest_limbs h.2.1 rfl).2
-  case h_14 => rw [← h, scalar_val]
+  case h_15 => rw [← h, scalar_val]
 
-/-- Rows whose constraint is only the defining equation of the output. -/
+/-- Rows that accept every operand. Their constraint is only the defining equation of the
+output, and the pinned VM tests nothing else. -/
 def total : Step → _root_.Bool
-  | .guardedInput .. | .base (.toBytes ..) => Bool.true
+  | .base (.toBytes ..) => Bool.true
   | .base (.shared r) => match r with
     | .scalar (.impact (.immediate guard) _) => guard = zero || guard = one
     | .scalar (.input ..) | .scalar (.output _) | .scalar (.add ..) | .scalar (.mul ..)
-    | .scalar (.neg ..) | .scalar (.testEq ..) | .scalarFromNative .. | .encode .. => Bool.true
+    | .scalar (.neg ..) | .scalar (.testEq ..)
+    | .scalarFromNative .. | .encode .. => Bool.true
     | _ => Bool.false
   | _ => Bool.false
 
@@ -209,7 +236,123 @@ theorem holds_of_defines (easy : total step = Bool.true) (h : Defines ctx w step
     simp_all [Holds, ConfidentialTokenBurnFrom.Relation.Holds,
       ConfidentialTokenMintNativeMeaning.Holds, Instruction.Holds, Defines, outputs, Has,
       Operand.read]
-  exact scalar_no_wrap _ (Nat.lt_trans (Fin.isLt _) scalarOrder_lt)
+  all_goals first
+    | exact scalar_no_wrap _ (Nat.lt_trans (Fin.isLt _) scalarOrder_lt)
+    | exact fun _ _ => rfl
+
+/-! ### Accounting for rows -/
+
+/-- An operand fits a width: it is a small literal, or a row in `rows` holds it to that width
+or to a smaller one. -/
+def within (rows : List Step) (a : Operand) (width : Nat) : _root_.Bool :=
+  match a with
+  | .immediate v => v.val < 2 ^ width
+  | .reference _ => rows.any fun
+    | .base (.shared (.scalar (.bits b known))) => b = a && known ≤ width
+    | _ => Bool.false
+
+/-- An asserted operand is zero or one: the source accounts for it as a Boolean, or it is the
+result of a comparison or an equality test. -/
+def flagged (steps : List Step) (bits : List Operand) (a : Operand) : _root_.Bool :=
+  a = .immediate one || bits.contains a || steps.any fun
+    | .base (.shared (.scalar (.lessThan _ _ _ dst)))
+    | .base (.shared (.scalar (.testEq _ _ dst))) => a = .reference dst
+    | _ => Bool.false
+
+/-- A row accepts because it defines its output, because the source accounts for it, or
+because the values that it tests are known to be in range. `rows` accept whenever the source
+call succeeds, and `bits` are then zero or one. -/
+def covered (steps rows : List Step) (bits : List Operand) (step : Step) : _root_.Bool :=
+  match step with
+  | .guardedInput guard _ => bits.contains (.reference guard)
+  | .base (.shared (.scalar (.lessThan a b width _))) => within rows a width && within rows b width
+  | .base (.shared (.scalar (.assert a))) => rows.contains step && flagged steps bits a
+  | .base (.shared (.scalar (.select g _ _ _))) => rows.contains step || bits.contains g
+  | .base (.shared (.scalar (.bits (.immediate v) width))) => v.val < 2 ^ width
+  | .base (.shared (.guardedImpact g _)) => rows.contains step || bits.contains (.reference g)
+  | _ => total step || rows.contains step
+
+private theorem bit_cases (b : _root_.Bool) : bit b = zero ∨ bit b = one := by
+  cases b <;> simp [bit]
+
+private theorem within_holds {rows : List Step} (good : ∀ step ∈ rows, Holds ctx hash w step)
+    {a : Operand} {width : Nat} (known : within rows a width = Bool.true) :
+    (a.read w.native).val < 2 ^ width := by
+  unfold within at known
+  split at known
+  · exact of_decide_eq_true known
+  · obtain ⟨row, inside, known⟩ := List.any_eq_true.mp known
+    split at known <;> try contradiction
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at known
+    obtain ⟨rfl, narrow⟩ := known
+    exact Nat.lt_of_lt_of_le (good _ inside) (Nat.pow_le_pow_right (by decide) narrow)
+
+/-- A covered row accepts once every located row accepts and every guard is a bit. The pinned
+VM does not stop on it either. -/
+theorem covered_accepts (defined : ∀ step ∈ steps, Defines ctx w step) {rows : List Step}
+    {bits : List Operand} (good : ∀ step ∈ rows, Holds ctx hash w step)
+    (flags : ∀ a ∈ bits, a.read w.native = zero ∨ a.read w.native = one)
+    (covers : steps.all (covered steps rows bits) = Bool.true) :
+    ∀ step ∈ steps, Holds ctx hash w step ∧ Tested w step := by
+  have each := List.all_eq_true.mp covers
+  have compared {a b : Operand} {width : Nat} {dst : String}
+      (inside : instr (.lessThan a b width dst) ∈ steps) :
+      ((a.read w.native).val < 2 ^ width ∧ (b.read w.native).val < 2 ^ width) ∧
+        w.native dst = bit (decide ((a.read w.native).val < (b.read w.native).val)) := by
+    have here := each _ inside
+    simp only [covered, Bool.and_eq_true] at here
+    have fits := And.intro (within_holds good here.1) (within_holds good here.2)
+    exact ⟨fits, defined _ inside (dst, .below _ _ width) (List.mem_singleton.mpr rfl)
+      fits.1 fits.2⟩
+  intro step inside
+  have here := each step inside
+  unfold covered at here
+  split at here
+  · exact ⟨trivial, flags _ (List.contains_iff_mem.mp here)⟩
+  · obtain ⟨fits, result⟩ := compared inside
+    exact ⟨fun _ _ => result, fits⟩
+  · rename_i a
+    simp only [Bool.and_eq_true] at here
+    refine ⟨good _ (List.contains_iff_mem.mp here.1), ?_⟩
+    have known := here.2
+    simp only [flagged, Bool.or_eq_true, decide_eq_true_eq] at known
+    rcases known with (rfl | listed) | found
+    · exact .inr rfl
+    · exact flags _ (List.contains_iff_mem.mp listed)
+    · obtain ⟨other, there, found⟩ := List.any_eq_true.mp found
+      split at found <;> try contradiction
+      · cases of_decide_eq_true found
+        change w.native _ = zero ∨ w.native _ = one
+        rw [(compared there).2]
+        exact bit_cases _
+      · cases of_decide_eq_true found
+        rename_i dst _
+        change w.native dst = zero ∨ w.native dst = one
+        rw [show w.native dst = bit _ from
+          defined _ there (dst, .native _) (List.mem_singleton.mpr rfl)]
+        exact bit_cases _
+  · rename_i g a b dst
+    rw [Bool.or_eq_true] at here
+    refine ⟨here.elim (fun listed => good _ (List.contains_iff_mem.mp listed)) fun flag => ?_,
+      trivial⟩
+    exact ⟨flags g (List.contains_iff_mem.mp flag),
+      defined _ inside (dst, .native _) (List.mem_singleton.mpr rfl)⟩
+  · rename_i v width
+    exact ⟨show v.val < 2 ^ width from of_decide_eq_true here, trivial⟩
+  · rename_i g _
+    rw [Bool.or_eq_true] at here
+    exact ⟨here.elim (fun listed => good _ (List.contains_iff_mem.mp listed)) fun flag =>
+      flags _ (List.contains_iff_mem.mp flag), trivial⟩
+  · rw [Bool.or_eq_true] at here
+    rename_i conditional comparison assertion _ _ _
+    refine ⟨here.elim (fun easy => holds_of_defines easy (defined step inside)) fun listed =>
+      good step (List.contains_iff_mem.mp listed), ?_⟩
+    unfold Tested
+    split
+    · exact (comparison _ _ _ _ rfl).elim
+    · exact (assertion _ rfl).elim
+    · exact (conditional _ _ rfl).elim
+    · trivial
 
 /-! ### Building a witness
 
@@ -226,7 +369,7 @@ def operands : Step → List String
   | .base (.pointTest a b _) => [a, b]
   | .base (.shared r) => match r with
     | .scalar (.add a b _) | .scalar (.mul a b _) | .scalar (.testEq a b _)
-    | .fromCoordinates a b _ => names [a, b]
+    | .scalar (.lessThan a b _ _) | .fromCoordinates a b _ => names [a, b]
     | .scalar (.neg a _) | .scalarFromNative a _ => names [a]
     | .scalar (.select c a b _) => names [c, a, b]
     | .intoCoordinates p .. => [p]
@@ -241,7 +384,7 @@ def outNames : Step → List String
   | .base (.pointNeg _ dst) | .base (.toBytes _ dst) | .base (.pointTest _ _ dst) => [dst]
   | .base (.shared r) => match r with
     | .scalar (.add _ _ dst) | .scalar (.mul _ _ dst) | .scalar (.testEq _ _ dst)
-    | .scalar (.neg _ dst) | .scalar (.select _ _ _ dst) => [dst]
+    | .scalar (.neg _ dst) | .scalar (.select _ _ _ dst) | .scalar (.lessThan _ _ _ dst) => [dst]
     | .fromCoordinates _ _ dst | .scalarFromNative _ dst | .mulGenerator _ dst
     | .pointMul _ _ dst | .pointAdd _ _ dst | .persistentHash _ _ dst | .encode _ dst => [dst]
     | .intoCoordinates _ x y | .bytesIntoNatives _ x y => [x, y]
@@ -264,6 +407,8 @@ def put (w : Witness) : String × Lane → Witness
   | (n, .point v) => { w with point := fun m => if m = n then v else w.point m }
   | (n, .exponent v) => { w with exponent := fun m => if m = n then v else w.exponent m }
   | (n, .digest v) => { w with digest := fun m => if m = n then v else w.digest m }
+  | (n, .below a b _) =>
+    { w with native := fun m => if m = n then bit (decide (a < b)) else w.native m }
 
 def apply (ctx : EvalContext) (w : Witness) (step : Step) : Witness :=
   (outputs ctx w step).foldl put w
@@ -277,7 +422,7 @@ structure Agree (w w' : Witness) (n : String) : Prop where
   exponent : w.exponent n = w'.exponent n
   digest : w.digest n = w'.digest n
 
-variable {w' : Witness} {n : String} {seen : List String} {steps : List Step}
+variable {w' : Witness} {n : String} {seen : List String}
 
 theorem Agree.trans {w'' : Witness} (a : Agree w w' n) (b : Agree w' w'' n) : Agree w w'' n :=
   ⟨a.native.trans b.native, a.point.trans b.point, a.exponent.trans b.exponent,

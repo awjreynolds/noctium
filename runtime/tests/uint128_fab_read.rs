@@ -1,4 +1,5 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, ValueAtom};
@@ -15,6 +16,7 @@ use onchain_runtime::{
     state::{ChargedState, StateValue},
     vm_error::OnchainProgramError,
 };
+use refusal::refused;
 use serde_json::json;
 use serialize::Serializable;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -72,15 +74,14 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(plan.state[0].name, "totalSupply");
-    assert_eq!(plan.state[0].cell_alignment.as_deref(), Some("u128"));
     assert_eq!(plan.state[1].name, "ordinary");
-    assert!(plan.state[1].cell_alignment.is_none());
+    assert_eq!(plan.state[0].kind, plan.state[1].kind);
 
-    let assert_cells = |state: &ChargedState<Db>, supply: u128, ordinary: Fr| {
+    let assert_cells = |state: &ChargedState<Db>, supply: u128, ordinary: u128| {
         let StateValue::Array(cells) = state.get_ref() else {
             panic!("expected the contract state array");
         };
-        for (slot, expected) in [AlignedValue::from(supply), field_value(ordinary)]
+        for (slot, expected) in [AlignedValue::from(supply), AlignedValue::from(ordinary)]
             .iter()
             .enumerate()
         {
@@ -109,7 +110,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         Ok(bytes)
     };
     let initial = construct_state(&plan, &BTreeMap::new())?;
-    assert_cells(&initial, 0, Fr::from(0u64));
+    assert_cells(&initial, 0, 0);
     let explicit = create_state(
         &plan,
         &BTreeMap::from([
@@ -117,7 +118,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
             ("ordinary".into(), json!("9")),
         ]),
     )?;
-    assert_cells(&explicit, u128::MAX, Fr::from(9u64));
+    assert_cells(&explicit, u128::MAX, 9);
 
     let address = ContractAddress::default();
     let mut state = initial;
@@ -144,7 +145,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
                 ("currentAmount".into(), json!(amount.to_string())),
             ])
         );
-        assert_cells(&execution.after.state, amount, Fr::from(0u64));
+        assert_cells(&execution.after.state, amount, 0);
         assert_raw_atom(&execution.after.state, raw);
         state = execution.after.state;
     }
@@ -184,7 +185,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         ])
     );
     assert_eq!(serialized_state(&retry.after.state)?, before_rejection);
-    assert_cells(&retry.after.state, high_bit - 1, Fr::from(0u64));
+    assert_cells(&retry.after.state, high_bit - 1, 0);
     assert_raw_atom(&retry.after.state, (high_bit - 1).to_le_bytes());
     state = retry.after.state;
     for (previous, amount) in [(high_bit - 1, u128::MAX), (u128::MAX, 0u128)] {
@@ -206,7 +207,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
                 ("currentAmount".into(), json!(amount.to_string())),
             ])
         );
-        assert_cells(&execution.after.state, amount, Fr::from(0u64));
+        assert_cells(&execution.after.state, amount, 0);
         state = execution.after.state;
     }
 
@@ -228,7 +229,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
             ("currentAmount".into(), json!("0")),
         ])
     );
-    assert_cells(&inactive.after.state, u128::MAX, Fr::from(9u64));
+    assert_cells(&inactive.after.state, u128::MAX, 9);
 
     let overflow = prepare(
         &plan,
@@ -244,7 +245,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         address,
     );
     assert!(overflow.is_err(), "2^128 must reject before a state change");
-    assert_cells(&explicit, u128::MAX, Fr::from(9u64));
+    assert_cells(&explicit, u128::MAX, 9);
 
     let enabled_zero = prepare(
         &plan,
@@ -264,7 +265,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
             ("currentAmount".into(), json!("0")),
         ])
     );
-    assert_cells(&enabled_zero.after.state, 0, Fr::from(9u64));
+    assert_cells(&enabled_zero.after.state, 0, 9);
 
     let mut forged = plan.clone();
     let push = forged
@@ -276,12 +277,12 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
                     storage: true,
                     alignment,
                     ..
-                } if alignment == "u128" => Some(operation.as_mut()),
+                } if alignment == "bytes:16" => Some(operation.as_mut()),
                 _ => None,
             },
             _ => None,
         })
-        .expect("guarded u128 storage push");
+        .expect("guarded sixteen-byte storage push");
     *push = Instruction::PushFields {
         storage: true,
         expressions: vec![Expr::Constant { value: "7".into() }],
@@ -297,7 +298,6 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     );
-    assert!(matches!(rejected, Err(error)
-        if error.to_string().contains("byte-aligned UInt128 Cell requires a scalar u128 push")));
+    refused(rejected, "Cell write type differs from the declared type");
     Ok(())
 }

@@ -40,8 +40,6 @@ def State.after (s : State) (q : Request) : LedgerState × LedgerState :=
 
 structure Agreement (ctx : EvalContext) (h : Hash) (q : Request) : Prop where
   registryHash : HashAgreement ctx h
-  legacy : ctx.pagedBindings = []
-  v2 : ctx.pagedBindingsV2 = []
   transient : ctx.transientHash [q.opening.val, q.beneficiary.val, q.tag.val] =
     .ok (h [q.opening, q.beneficiary, q.tag]).val
 
@@ -126,11 +124,11 @@ theorem atomic_pair (agreement : Agreement ctx h q) (verified : Verified a h q s
   have modEq := agreement.registryHash.modulus
   obtain ⟨route, claim, admittedExpected⟩ := EscrowVaultAddress.claim_preserved a.vaultChecked ctx h
     s.address q.opening q.beneficiary q.tag s.frame s.locked zero zero e.selector e.digest
-    e.funded e.previous e.recipient e.vaultAfter modEq agreement.legacy agreement.v2
+    e.funded e.previous e.recipient e.vaultAfter modEq
     agreement.transient verified.release
   have valid := ((EscrowVaultOperation.preservation a.vaultChecked h _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).mp
     verified.release).1
-  obtain ⟨env, payout⟩ := vault_release_ctx ctx modEq agreement.legacy agreement.v2
+  obtain ⟨env, payout⟩ := vault_release_ctx ctx modEq
     s.address.bytes s.locked.val q.opening.val q.beneficiary.val q.tag.val
     valid.positive (Nat.le_sub_one_of_lt valid.fundedWidth) q.beneficiary.isLt
   simp only [attempt, submit, State.before, composedWith, auth, inputCircuit modEq q, route, claim]

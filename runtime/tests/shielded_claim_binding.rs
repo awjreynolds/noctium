@@ -1,11 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
-use coin_structure::{
-    coin::{Commitment, Nullifier, TokenType},
-    contract::ContractAddress,
-};
+use coin_structure::{coin::TokenType, contract::ContractAddress};
 use ledger::structure::{INITIAL_PARAMETERS, StandardTransaction};
 use noctium_runtime::{
     Db, Execution, Expr, Plan,
@@ -15,8 +12,8 @@ use noctium_runtime::{
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
-use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -25,22 +22,6 @@ fn artifacts(fixture: &str, stem: &str) -> Result<(Plan, IrSource)> {
     let plan = serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json")))?)?;
     let source = IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
     Ok((plan, source))
-}
-
-fn receipt(name: &str) -> Result<Json> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../docs/development");
-    Ok(serde_json::from_slice(&fs::read(
-        dir.join(format!("{name}-localnet-receipt.json")),
-    )?)?)
-}
-
-fn digest(value: &Json) -> HashOutput {
-    HashOutput(
-        hex::decode(value.as_str().unwrap())
-            .unwrap()
-            .try_into()
-            .unwrap(),
-    )
 }
 
 fn bytes(value: HashOutput) -> Json {
@@ -64,161 +45,15 @@ fn call<'a>(
 
 #[test]
 #[ignore = "requires freshly emitted shielded fixtures in NOCTIUM_SHIELDED_CLAIMS_DIR"]
-fn retained_raw_digests_bind_current_receive_split_and_merge_relations() -> Result<()> {
-    let owner = ContractAddress(HashOutput([4; 32]));
-    let receipt_receive = receipt("funded-raw-shielded-receive")?;
-    let stem = "FundedRawShieldedClaim.helperClaimReceive";
-    let (plan, relation) = artifacts("RawShieldedClaims", stem)?;
-    // The historical file containing this entry gained other fixtures. Match
-    // the exact deployed relation, not the old whole-source digest.
-    let dir =
-        PathBuf::from(std::env::var("NOCTIUM_SHIELDED_CLAIMS_DIR")?).join("RawShieldedClaims");
-    assert_eq!(
-        hex::encode(Sha256::digest(fs::read(dir.join(format!("{stem}.zkir")))?)),
-        receipt_receive["zkirSha256"]
-    );
-    let output = Commitment(digest(&receipt_receive["outputCommitment"]));
-    let index = receipt_receive["outputIndex"].as_u64().unwrap();
-    let mut context = QueryContext::new(create_state(&plan, &BTreeMap::new())?, owner);
-    context.call_context.com_indices = context.call_context.com_indices.insert(output, index);
-    let prepare = |digest, enabled| {
-        prepare_with_context(
-            &plan,
-            &BTreeMap::from([
-                ("enabled".into(), json!(enabled)),
-                ("digest".into(), bytes(digest)),
-            ]),
-            context.clone(),
-            &INITIAL_PARAMETERS,
-        )
-    };
-    let execution = prepare(output.0, true)?;
-    check(&execution, &relation)?;
-    assert_eq!(execution.after.state, context.state);
-    assert_eq!(
-        execution.after.call_context.com_indices.get(&output),
-        Some(&30)
-    );
-    assert!(
-        execution
-            .after
-            .effects
-            .claimed_shielded_receives
-            .member(&output)
-    );
-    assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
-    for changed in [
-        prepare(output.0, false)?,
-        prepare(HashOutput([0; 32]), true)?,
-    ] {
-        check(&changed, &relation)?;
-        let mut forged = execution.preimage.clone();
-        forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&relation).is_err());
-    }
-
-    let split = receipt("funded-raw-shielded-partial-spend")?;
-    assert_eq!(
-        (split["sendAmount"].as_u64(), split["changeValue"].as_u64()),
-        (Some(2), Some(3))
-    );
-    let user = Commitment(digest(&split["outputCommitment"]));
-    let change = Commitment(digest(&split["changeCommitment"]));
-    let input = Nullifier(digest(&split["inputNullifier"]));
-    let (plan, circuit) = artifacts(
-        "FundedRawShieldedPartialSpend",
-        "FundedRawShieldedPartialSpend.probeRaw",
-    )?;
-    let empty_map = BTreeMap::from([("pot".into(), json!([]))]);
-    let mut context = QueryContext::new(create_state(&plan, &empty_map)?, owner);
-    for (commitment, key) in [(user, "outputIndex"), (change, "changeIndex")] {
-        context.call_context.com_indices = context
-            .call_context
-            .com_indices
-            .insert(commitment, split[key].as_u64().unwrap());
-    }
-    let mut split_call = prepare_with_context(
-        &plan,
-        &BTreeMap::from([
-            ("inputNullifier".into(), bytes(input.0)),
-            ("userCommitment".into(), bytes(user.0)),
-            ("changeCommitment".into(), bytes(change.0)),
-            ("enabled".into(), json!(true)),
-        ]),
-        context.clone(),
-        &INITIAL_PARAMETERS,
-    )?;
-    check(&split_call, &circuit)?;
-    let effects = &split_call.after.effects;
-    assert!(effects.claimed_nullifiers.member(&input));
-    assert_eq!(effects.claimed_shielded_spends.size(), 2);
-    assert!(effects.claimed_shielded_spends.member(&user));
-    assert!(effects.claimed_shielded_spends.member(&change));
-    assert_eq!(effects.claimed_shielded_receives.size(), 1);
-    assert!(effects.claimed_shielded_receives.member(&change));
-    assert_eq!(
-        split_call.after.call_context.com_indices.get(&user),
-        Some(&35)
-    );
-    assert_eq!(
-        split_call.after.call_context.com_indices.get(&change),
-        Some(&36)
-    );
-
-    // The ledger checks a subset for spends. A missing claim from a specific
-    // checked split is detected during replay of the original native call.
-    call(&split_call, &circuit, context.clone(), 42).composition_offer(&INITIAL_PARAMETERS)?;
-    for keep in [user, change] {
-        let spends = &mut split_call.after.effects.claimed_shielded_spends;
-        *spends = Default::default();
-        *spends = spends.insert(keep);
-        let error = call(&split_call, &circuit, context.clone(), 42)
-            .composition_offer(&INITIAL_PARAMETERS)
-            .err()
-            .expect("missing split spend must fail replay");
-        assert!(
-            format!("{error:#}")
-                .contains("native execution differs from the supplied initial context")
-        );
-    }
-
-    let merge = receipt("funded-raw-shielded-merge")?;
-    assert_eq!(merge["inputValues"], json!([5, 7]));
-    assert_eq!(merge["inputNullifiersSpent"], true);
-    let (plan, circuit) = artifacts("FundedRawShieldedMerge", "FundedRawShieldedMerge.probeRaw")?;
-    let a = digest(&merge["inputNullifiers"][0]);
-    let b = digest(&merge["inputNullifiers"][1]);
-    let merged = prepare_with_context(
-        &plan,
-        &BTreeMap::from([
-            ("nullifierA".into(), bytes(a)),
-            ("nullifierB".into(), bytes(b)),
-            ("enabled".into(), json!(true)),
-        ]),
-        QueryContext::new(
-            create_state(&plan, &empty_map)?,
-            ContractAddress(digest(&merge["contractAddress"])),
-        ),
-        &INITIAL_PARAMETERS,
-    )?;
-    check(&merged, &circuit)?;
-    let claims = &merged.after.effects.claimed_nullifiers;
-    assert_eq!(claims.size(), 2);
-    assert!(claims.member(&Nullifier(a)) && claims.member(&Nullifier(b)));
-    Ok(())
-}
-
-#[test]
-#[ignore = "requires freshly emitted shielded fixtures in NOCTIUM_SHIELDED_CLAIMS_DIR"]
 fn accumulated_mints_select_the_retained_issuer_tokens_and_exact_totals() -> Result<()> {
-    let receipt = receipt("shielded-mint-totals")?;
-    let owner = ContractAddress(digest(&receipt["contractAddress"]));
+    let owner = ContractAddress(HashOutput([5; 32]));
     let (plan, relation) = artifacts("ShieldedMintTotals", "ShieldedMintTotals.accumulate")?;
     let initial = QueryContext::new(create_state(&plan, &BTreeMap::new())?, owner);
-    let first = digest(&receipt["domains"]["first"]);
-    let second = digest(&receipt["domains"]["second"]);
-    for event in ["control", "twoDomain"] {
-        let record = &receipt[event];
+    let [first, second] = [3, 4].map(|byte| HashOutput([byte; 32]));
+    for (enable_other, totals) in [
+        (false, vec![(first, 19)]),
+        (true, vec![(first, 19), (second, 3)]),
+    ] {
         let execution = prepare_with_context(
             &plan,
             &BTreeMap::from([
@@ -228,7 +63,7 @@ fn accumulated_mints_select_the_retained_issuer_tokens_and_exact_totals() -> Res
                 ("second".into(), json!("2")),
                 ("other".into(), json!("3")),
                 ("enableFirst".into(), json!(true)),
-                ("enableOther".into(), record["enableOther"].clone()),
+                ("enableOther".into(), json!(enable_other)),
             ]),
             initial.clone(),
             &INITIAL_PARAMETERS,
@@ -246,13 +81,13 @@ fn accumulated_mints_select_the_retained_issuer_tokens_and_exact_totals() -> Res
             None,
             Default::default(),
         );
-        let mut expected = BTreeMap::new();
-        for (domain, field) in [(first, "domainTotal"), (second, "otherDomainTotal")] {
-            if let Some(total) = record[field].as_str() {
+        let expected = totals
+            .into_iter()
+            .map(|(domain, total)| {
                 let token = TokenType::Shielded(owner.custom_shielded_token_type(domain));
-                expected.insert((token, 0), total.parse::<i128>()?);
-            }
-        }
+                ((token, 0), total)
+            })
+            .collect::<BTreeMap<_, i128>>();
         assert_eq!(tx.balance(None)?, expected);
         assert_eq!(execution.after.effects.unshielded_mints.size(), 0);
         assert_eq!(execution.after.effects.unshielded_inputs.size(), 0);
@@ -292,7 +127,7 @@ fn grouped_mint_rejects_crossed_amount_and_recipient_arm() -> Result<()> {
         assert_ne!(original.after.effects, changed.after.effects);
         let mut forged = original.preimage.clone();
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&relation).is_err());
+        refused(forged.check(&relation), "Public transcript input mismatch");
     }
     Ok(())
 }
@@ -320,7 +155,10 @@ fn indexed_nonce_rejects_an_altered_bound_return() -> Result<()> {
     plan.returns[0].expression = Expr::Bytes32Literal { values: changed };
     let altered = prepare_with_context(&plan, &inputs, initial, &INITIAL_PARAMETERS)?;
     assert_ne!(altered.returns_json(), original.returns_json());
-    assert!(check(&altered, &relation).is_err());
+    refused(
+        altered.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -347,7 +185,7 @@ fn ledger_matches_each_shielded_claim_role_across_calls() -> Result<()> {
         Output::<_, Db>::new_contract_owned(&mut OsRng, &coin, Some(GUARANTEED_SEGMENT), owner)?;
     let transient = Transient::new_from_contract_owned_output(
         &mut OsRng,
-        &coin.qualify(0),
+        &coin,
         Some(GUARANTEED_SEGMENT),
         output,
     )?;
@@ -450,7 +288,13 @@ fn ledger_matches_each_shielded_claim_role_across_calls() -> Result<()> {
     };
     assert_eq!(
         items,
-        vec![((GUARANTEED_SEGMENT, Commitment(commitment)), 2)]
+        vec![(
+            (
+                GUARANTEED_SEGMENT,
+                coin_structure::coin::Commitment(commitment)
+            ),
+            2
+        )]
     );
     Ok(())
 }

@@ -35,18 +35,20 @@ final class NestedEitherWitnessTests: XCTestCase {
         XCTAssertEqual(control["name"] as? String, "noctium.witness-circuit.CompositeEitherInput.echoNested.v1")
         XCTAssertEqual(impact["contractName"] as? String, "CompositeEitherInput")
         XCTAssertEqual(impact["entrypoint"] as? String, "echoNested")
-        XCTAssertEqual(impact["target"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(impact["target"] as? String, "midnight-ledger-10-zkir-4.0.0-rc.2")
         XCTAssertEqual(target["contractName"] as? String, "CompositeEitherInput")
         XCTAssertEqual(target["entrypoint"] as? String, "echoNested")
-        XCTAssertEqual(target["targetProfile"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(target["targetProfile"] as? String, "midnight-ledger-10-zkir-4.0.0-rc.2")
         XCTAssertNotNil(binding["nativeRelation"])
 
         let descriptor = try Data(contentsOf: root.appendingPathComponent("target.json"))
+        let chainParameters = try ChainParameters.fromFile()
         let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
         let initialState = Data(#"{"state":{"seen":false}}"#.utf8)
         func invocation(_ value: [String: Any]) throws -> NativeWitness {
             try NativeWitness(
-                targetDescriptor: descriptor, initialState: initialState, parameters: parameters,
+                targetDescriptor: descriptor, initialState: initialState,
+                chainParameters: chainParameters, parameters: parameters,
                 plan: controlBytes, begin: begin(value: value)
             )
         }

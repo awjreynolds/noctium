@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 
 circuit choose(early: Boolean, amount: Field): Field {
   if (early) {

@@ -18,6 +18,7 @@ STATE = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-state.py")
 run = STATE["run"]
 run_with_imports = STATE["run_with_imports"]
 lake_command_with_imports = STATE["lake_command_with_imports"]
+IDENTITY = runpy.run_path(str(ROOT / "scripts/run_identity.py"))
 NS = "Noctium.PrivateClaimNativePrivacy"
 FIXTURES = "Noctium.PrivateClaimPrivacyFixtures"
 ROOTS = [f"{NS}.{name}" for name in ["privacy", "exact_source_policy", "exact_source_scope", "no_private_release",
@@ -51,7 +52,7 @@ end {namespace}
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / ".noctium/audits/private-claim-privacy")
-    parser.add_argument("--native-checker", type=Path)
+    parser.add_argument("--native-checker", action="store_true")
     parser.add_argument("--trusted-model-export", type=Path)
     parser.add_argument("--trusted-model-sha256")
     args = parser.parse_args()
@@ -59,8 +60,10 @@ def main() -> int:
         parser.error("trusted model export and SHA256 must be supplied together")
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    (output / "summary.json").unlink(missing_ok=True)
     run(["lake", "build", "noctium", "Noctium.Verification.NativePrivacy", "Noctium.Verification.NativeStateJson",
          "Noctium.Verification.NativeRelationJson", "Noctium.Claim", "Noctium.Backend.Zkir", "Noctium.Frontend", "Noctium.Compiler"])
+    before = IDENTITY["checkout"](ROOT)
     run(["lake", "env", "lean", "scripts/proofs/AuditNativePrivacyExport.lean"])
     with tempfile.TemporaryDirectory(prefix="noctium-claim-privacy-") as directory:
         scratch = Path(directory)
@@ -109,7 +112,7 @@ def main() -> int:
                 (output / "direct-axioms.txt").write_text(report)
         emitted = output / "emitted"
         run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean", "--target",
-             "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)])
+             "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--output", str(emitted)])
         plan_bytes = (emitted / "PrivateClaim.claim.impact.json").read_bytes()
         call_bytes = (emitted / "PrivateClaim.claim.zkir").read_bytes()
         plan, call = STATE["strict_json_bytes"](plan_bytes), STATE["strict_json_bytes"](call_bytes)
@@ -221,7 +224,7 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
         rejection = audit(stale, error="model_declaration_mismatch:")
         (output / "changed-source-rejection.json").write_text(json.dumps(rejection, indent=2) + "\n")
         if args.native_checker:
-            native = run(["node", "tests/private-claim-privacy-checker.mjs", str(args.native_checker.resolve()),
+            native = run(["node", "tests/private-claim-privacy-checker.mjs",
                           str(emitted / "PrivateClaim.claim.impact.json"), str(emitted / "PrivateClaim.claim.zkir")])
             (output / "native-checker.json").write_text(native.stdout)
         summary = {"status": "formal-privacy-package-passed-exact-byte-build-integration-pending", "issue58Complete": False,
@@ -238,11 +241,16 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
             "trustedModelSha256": pin, "externalModelSupplied": bool(args.trusted_model_export), "specificationReviewVerified": False,
             "proofExportSha256": hashlib.sha256(proof.read_bytes()).hexdigest(), "axioms": axioms, "kernelReplayed": True,
             "artifactMutantsRejected": mutants, "policyMutantsRejected": ["WrongScope", "WrongRelease", "FunctionalOnly"],
-            "changedObserverRejected": True, "staleChangedSourceRejected": True, "nativeSamplesChecked": bool(args.native_checker),
+            "changedObserverRejected": True, "staleChangedSourceRejected": True, "nativeSamplesChecked": args.native_checker,
             "symmetricPathDifferentPrivateWitnesses": True, "byteParserCorrespondenceProved": False,
             "compilerBuildAuthenticated": False, "deployedIdentityAuthenticated": False, "compiledContractVerified": False,
             "remainingRequiredLinks": ["issue56 exact UTF-8 bytes and authenticated build integration", "issue57 deployed key/operation identity"],
+            "run": IDENTITY["run_identity"](ROOT, emitted / "noctium.json"),
+            "auditSha256": hashlib.sha256((output / "audit.json").read_bytes()).hexdigest(),
+            "nativeCheckerSha256": hashlib.sha256(native.stdout.encode()).hexdigest()
+            if args.native_checker else None,
             "retainedArtifacts": str(output)}
+        assert before.items() <= summary["run"].items(), "the checkout changed during the run"
         if (ROOT / "privacy-snapshot.json").exists():
             snapshot = json.loads((ROOT / "privacy-snapshot.json").read_text())
             snapshot["overlaySha256"] = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()

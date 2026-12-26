@@ -1,50 +1,190 @@
 {
-  "bundleManifestSha256": {
-    "remove": "a8b75c47199d757cfbab2aee6dfb4e3c949904ab83393bf38577d98345676ac6",
-    "removeOwner": "164430d2fbcc7e1ec946dbbb70cd158bf12609c426f3240209d07d2bf4f7c8e3",
-    "seed": "ee0a4ed7252be1fac26950f3d7003055743c22f07bc7a87d7f9bb9fc7df80507"
+  "schemaVersion": 2,
+  "source": [
+    "tests/NativeMapRemove.lean"
+  ],
+  "sourceSha256": {
+    "tests/NativeMapRemove.lean": "a3c53cc99d3df8fe39b381e72a0da27d9940369bc25bb98b6acbf0d80b7668e2"
   },
-  "compilerRevision": "e82c5d46f6a4e9052142fd8d39deda60450aace1",
-  "contractAddress": "47ea32354b82d87e0856c87646463660925c362b16256f7d6d2769e799ff43be",
-  "deploymentHeight": 49202,
+  "revision": "2caf0e0c4da62a61f14179b70d5b3e3e437f25d2",
+  "runtimeSources": {
+    "sha256": "85942d7ffa5689ff3395c1c0d5966b07ba3bd7e3e146831958a67bcce4f42ec2",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
+  },
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/584b322dd2d9fb6c/out/noctium_runtime-584b322dd2d9fb6c",
+    "sha256": "01cee061e2e769326cf374a50e96aac42efe9806ac57c7431129e6b23c040e3d"
+  },
+  "recordedOn": "2026-12-23",
+  "test": "nested_map_remove_finalizes_and_preserves_siblings",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "network": {
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "specVersion": 2001100,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "seed": {
+      "source": "tests/NativeMapRemove.lean",
+      "entrypoint": "NativeMapRemove.seed",
+      "manifestSha256": "70d2bfb444535970a3778c6a8d7135d05ee911d350085aa218ea82bd5787859d",
+      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "k": 9,
+      "rows": 432,
+      "circuitSha256": "9d075a4971614f335b9183db1c34c101331a7264fa607ba6c301204b803dba62",
+      "impactPlanSha256": "7e5f7a0f0e8a2b42086ac5125e51adf24bb9c8b163db5cbe51acb8c8840b6a2b",
+      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+      "proverKeySha256": "0c3996073928010c82075d78863b4f4e03a95f68d07805de442153cc902944f2",
+      "verifierKeySha256": "de0a5653c7dd1e285b64a294e5e7dda0bbc89f4fedca0bd29c7d8b1dcbfbe241"
+    },
+    "remove": {
+      "source": "tests/NativeMapRemove.lean",
+      "entrypoint": "NativeMapRemove.remove",
+      "manifestSha256": "d4ca9a8a3cd858727b08929ee6bb0704f3d377b7fa062dbed97e0d0155fc8dcf",
+      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "k": 8,
+      "rows": 209,
+      "circuitSha256": "5abf268754b90de42cba7e1a814a9d3991446c0e8db0a2cf120396e01236cab5",
+      "impactPlanSha256": "3c8b98991f77365ccf31a84089dd951c70fd8743decc780d7847f2b5b99140a5",
+      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+      "proverKeySha256": "0bbc676c1c21e5d96ad5633353190db10b8c98cf401da3ffc02fb4456381e4d8",
+      "verifierKeySha256": "201d48d2555d1bd2c6daf499e7c14d6efe93274e59cd113c68c382e45270257f"
+    },
+    "removeOwner": {
+      "source": "tests/NativeMapRemove.lean",
+      "entrypoint": "NativeMapRemove.removeOwner",
+      "manifestSha256": "f3609d6f2bb89ee220a257adb5ce998a9c3f1b575e7e9ffa82831c2fce0bd2f1",
+      "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "k": 8,
+      "rows": 126,
+      "circuitSha256": "b215ee42b4b141aeeddd72160db5b6fe714003bed729da9b5967d2d2e13c1395",
+      "impactPlanSha256": "d1f4047322e810a4197457a03a179f95ef2ec58a67fc2b932926c9826736cea2",
+      "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+      "proverKeySha256": "986d81d3f96e630276d1557e4061b9aaff0b3a7946b5e2b13b08d31450c38ae6",
+      "verifierKeySha256": "a275c4ab65b32c35ed4da29f7904da3d39522799a477f3806a92215375cf7f5c"
+    }
+  },
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 22,
+      "blockHash": "b4e4fcc3defd28284cc46af23909bda7ccc991e0b73e99ed90afb30e13d8fc00",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "ba490780ac4cde87843e478aaaf13bca1d9c684c1385a2531176de282f23dd2f",
+      "transactionId": "8df48f6dc144b6de08418ffe8a3af9cbdbb579032e0e94a0061034f413c9cbf7",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 4281,
+      "stateSha256": "c6a493392f2c009c5c563d97d42e92b20a6e27152282b0e407b325d908fa6c11"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 26,
+      "blockHash": "ccea4cfc4ca4a062c8914bdba0d884fec623f1332dc77756b75b5a831702b24b",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "32709383a7e85c48c7d5efad2abe837b64163b6a9f68481d9bd0d9265108017a",
+      "transactionId": "ee475e7e216b3e58588a90458494f11415a56af2b6d8ee6ed5a59ddd320fad82",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 5326,
+      "stateSha256": "6c5171db2d0b5cf227f16a9e2b904d24bd05a322ee91dc2ed8afd544f4dd2eed"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 29,
+      "blockHash": "e6809bfab697834190a1796b84bc4cea359a69e286aed42fdd16077dab9b3442",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "4bf075eabef16634bca18d1b9c00dd438599bae0aea2929a1463f5b23bff254b",
+      "transactionId": "7acc1301a0b9db7c34605e0f49bb2cbecd855a16124a19a589da3b3d5cbd0197",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 5075,
+      "stateSha256": "f57c844e720dd7cd23aba2b9a21dff1ec17dd2a220c27f0e23ea44a468f7e30a"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 32,
+      "blockHash": "949b58e366fd71015198f5d32846cedb02ecfc2885a51f65ee39f1ad979c5d4a",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "30125de3c30116cf721619694a31984533cbaddb6a2c2d4a8adf170d8943c5dd",
+      "transactionId": "25f57b445ab671b4cd8ea70ffd6274db7e452fa94408395da62fc0c5e7f91d21",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 5075,
+      "stateSha256": "f57c844e720dd7cd23aba2b9a21dff1ec17dd2a220c27f0e23ea44a468f7e30a"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 35,
+      "blockHash": "d8285ddb1e44b49e5010e1f7a66503c776e1fe3d36f525b9c54fecc56f0b2ad3",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "6918895d6c019e7ff5b144cc01501104b151e607696d989a34a3b36e0b0a7b6e",
+      "transactionId": "1d0c88ecb02b7638e277284cc28cd3dfa0f5f6ff0642ff5bfdbb304119704118",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 4666,
+      "stateSha256": "b0f12bb9a8028e4a929ef9f11aeb015df28c951bedfb9d6ddd2a2b99ddb9ee57"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 38,
+      "blockHash": "b4d1b98d7dd0deb4ac52bbe1ccaddaa1cba51c69a62ad1a59ebc999c9003c638",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "851fa8612ada5c44019f3c275c3281b388dbee405c172d68d49deeca0aeb49dd",
+      "transactionId": "6276409d9e5564e90455100d7d32294839fb819acbed192bb5638e05379053b8",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 4666,
+      "stateSha256": "b0f12bb9a8028e4a929ef9f11aeb015df28c951bedfb9d6ddd2a2b99ddb9ee57"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 41,
+      "blockHash": "c64c270fb5be0bb6f3c4467dc03779d09b740ca964142a54a34aad869a83a584",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "8c0280314e7006cf9e952aae7b6f982304a4c0121a14a159b06194c8db4bd527",
+      "transactionId": "e3c0266853d5c6031044e7b69523ee31f0fac0b472334db9ab3083030146749b",
+      "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+      "stateBytes": 4666,
+      "stateSha256": "b0f12bb9a8028e4a929ef9f11aeb015df28c951bedfb9d6ddd2a2b99ddb9ee57"
+    }
+  ],
+  "bundleManifestSha256": {
+    "remove": "d4ca9a8a3cd858727b08929ee6bb0704f3d377b7fa062dbed97e0d0155fc8dcf",
+    "removeOwner": "f3609d6f2bb89ee220a257adb5ce998a9c3f1b575e7e9ffa82831c2fce0bd2f1",
+    "seed": "70d2bfb444535970a3778c6a8d7135d05ee911d350085aa218ea82bd5787859d"
+  },
+  "contractAddress": "545df8ee7684950c2db70814b6a43f6e18b4a751bd90e144a60cd0a0e0ba6206",
+  "deploymentHeight": 22,
   "exactPredictedStateAccepted": true,
-  "inactiveOwnerHeight": 49220,
+  "inactiveOwnerHeight": 41,
   "k": {
     "remove": 8,
     "removeOwner": 8,
     "seed": 9
   },
-  "ledger": "9.1.0.1",
   "missingParentRejectedBeforeSubmission": true,
-  "operations": [
-    "seed",
-    "remove",
-    "remove",
-    "removeOwner",
-    "removeOwner",
-    "removeOwner"
-  ],
-  "relationRows": {
-    "remove": 239,
-    "removeOwner": 156,
-    "seed": 432
-  },
-  "removeHeight": 49208,
-  "removeOwnerHeight": 49214,
+  "removeHeight": 29,
+  "removeOwnerHeight": 35,
   "repeatAndInactiveSubtreeStateUnchanged": true,
-  "repeatHeight": 49211,
-  "repeatOwnerHeight": 49217,
+  "repeatHeight": 32,
+  "repeatOwnerHeight": 38,
   "repeatStateUnchanged": true,
-  "seedHeight": 49205,
+  "seedHeight": 26,
   "siblingRecordsPreserved": true,
   "subtreeRemovedAndOtherOwnerPreserved": true,
-  "target": "midnight-ledger-9-zkir-3.2.1",
   "transactionIds": [
-    "5836620334b34efe0e4eb487694f78ac0da2701f3afd9ed17e133cd3baaa5f6b",
-    "11ad5842cf001417176874258f13789f9d500d767f9ad9c3262efc6082b084ef",
-    "05c9671363a0c27d5bf496c4431597569bd3986ca918edfe0479131d8530d96e",
-    "d7e2daae2d40f2fed3a609075a35ed510269874e79660dfe135d91a9bef43c3d",
-    "6b4ba76ea1e4943646a3d9e2efe266a4195db088aab2ad186cd731c009d23bb2",
-    "7f5519bbd8589c23fcf257b5db5cf7874a0541871933b7600902e4ddb67a47bd"
+    "ee475e7e216b3e58588a90458494f11415a56af2b6d8ee6ed5a59ddd320fad82",
+    "7acc1301a0b9db7c34605e0f49bb2cbecd855a16124a19a589da3b3d5cbd0197",
+    "25f57b445ab671b4cd8ea70ffd6274db7e452fa94408395da62fc0c5e7f91d21",
+    "1d0c88ecb02b7638e277284cc28cd3dfa0f5f6ff0642ff5bfdbb304119704118",
+    "6276409d9e5564e90455100d7d32294839fb819acbed192bb5638e05379053b8",
+    "e3c0266853d5c6031044e7b69523ee31f0fac0b472334db9ab3083030146749b"
   ]
 }

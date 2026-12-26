@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Plan, artifacts, check, constructor::construct_state, native_ffi::INVALID_ARGUMENT,
     prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
@@ -72,15 +73,15 @@ fn bytes_zero_cell_is_distinct_from_one_byte_zero_in_c_snapshot() -> anyhow::Res
     ]);
     let mut malformed_input = inputs.clone();
     malformed_input.insert("empty0".into(), bytes(&[0]));
-    assert!(
+    refused(
         prepare(
             &plan,
             &malformed_input,
             &initial,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'empty0': byte input length mismatch",
     );
     assert_eq!(initial_snapshot.state, initial_bytes);
 

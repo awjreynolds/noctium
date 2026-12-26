@@ -1,0 +1,652 @@
+{
+  "schemaVersion": 1,
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "0460a89d18f627710d8d639ac3f239b95335ea46",
+  "genesis": "0x1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+  "node": {
+    "version": "3.0.0-beta.1",
+    "ledger": "10.1.0.0-rc.0",
+    "reported": "3.0.0-62d488e6"
+  },
+  "runtime": {
+    "ledger": "10.1.0.0-rc.2"
+  },
+  "source": {
+    "path": "tests/CoinClaims.lean",
+    "sha256": "b2464ee4c18620ccb3dee021919e0bb749c8d2ffc9fc6ac6671ceff5dc59e05b"
+  },
+  "circuits": {
+    "CoinClaims.credit": "ddc075bfcdd7f380105172e3449b142a74f65ae0388b83240f18cc9c2e70e11c",
+    "CoinClaims.store": "6fa09d9c6600e3f900df8144becead474f4001bbf8407983c49a1153f82835a4",
+    "CoinClaims.storeTwice": "cc0b24a4053cd593aa1b6c653987cda4de351837579378b2f9bb59a52d2dca39",
+    "CoinClaims.payBoth": "f5d153ebbb732ff72c8ad80118983fcd2b5e7262aca65d1f254fb2256074b050",
+    "CoinClaims.mergeBoth": "3a1eb2b3f7f018801a498e14ffea16d5f4d6e05ebec7b6b39b49ee8945e27ef8",
+    "CoinClaims.mergeReceived": "1a19056b57609c735b9a8cc084fb7a057d4ac4c6acd571cc6b90ce22a0a3841f",
+    "CoinClaims.payAndReceive": "bf19737e59cef13e6fbb2ce3e81ce1eadf5095a664e01a552ea6b266f0dd31a1",
+    "CoinClaims.splitAndReceive": "a51ee8450466cc64d6d6db215f2014643c4f1fd4337bd0e73cb78d367a15cfb2",
+    "CoinClaims.mintTwice": "a45e25583bc235f5c5a7066b439e0020eb0c0f87bde7fcede6240e7999bb3715",
+    "CoinClaims.twoParts": "1cff3ff76193683626234c3544f89cf1c90578755bbce915de8f0d8aae91c0b9",
+    "CoinClaims.readBack": "24227b1fe0f8cb2c0fef5056f5fb528539662f91dc76e02276e730b22e1bbdaa",
+    "CoinClaims.through": "1acefecc44968dcc91b10a19215144aaf55ec3d97626ea3dceed1a037c660ca8",
+    "CoinClaims.mintOut": "c71321b53ca61eb4d872d2c974a2a53e375bba54b65e7daeba4b5c02c0cc5486",
+    "CoinPlaces.keep": "7f917f11660a723bd24734d4590c1c960d833b3ff744384139b1aea87466cb07",
+    "CoinPlaces.resetPot": "fa7306f912a2ae4d9201ed5ee56f071e61c5171e3228e73d3b77f30ab209a020",
+    "CoinPlaces.spendPot": "0f4ca206bc7fdc813eb9f0400cfc62175e008442261d2084ddfa3263c8e90bfb",
+    "CoinPlaces.spendKept": "90cc4b3bb067117f79f998d2698ace7b85f6ffe86083833d2c9081323cd4e8f6",
+    "CoinPlaces.spendPlaced": "9849f52aa5613f35027090b3a409d800a43345fa196ef4223604d2a568c4fb31",
+    "CoinRelay.passOn": "7ddba0659dd89b529a0ae3bfeb30e293207847b220234b06460606ad57774b6f",
+    "CoinRelay.receiveEach": "e2736ecaef028e7139b914b7daa7cc7ea28291d66b0d0e1c720a7e17910d31c6",
+    "CoinInbox.take": "04f6c449a5b80ae0a3d3020aee5e0ef66a9cd77981616bb23d479c499591117c"
+  },
+  "rows": {
+    "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": [
+      "credit",
+      "store"
+    ],
+    "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND": [
+      "payAndReceive",
+      "passOn"
+    ],
+    "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER": [
+      "payAndReceive",
+      "mergeBoth"
+    ],
+    "C-ADT-KERNEL-MINTSHIELDED": [
+      "credit"
+    ],
+    "C-ADT-CELL-RESETTODEFAULT": [
+      "resetPot"
+    ],
+    "C-ADT-CELL-WRITECOIN": [
+      "keep"
+    ],
+    "C-ADT-SET-INSERTCOIN": [
+      "keep"
+    ],
+    "C-ADT-MAP-INSERTCOIN": [
+      "store",
+      "keep"
+    ],
+    "C-ADT-LIST-PUSHFRONTCOIN": [
+      "keep"
+    ],
+    "C-ADT-LIST-POPFRONT": [
+      "spendKept"
+    ],
+    "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": [
+      "payAndReceive",
+      "spendKept",
+      "spendPlaced"
+    ],
+    "C-STDLIB-SHIELDEDSENDRESULT": [
+      "payAndReceive",
+      "spendKept"
+    ],
+    "C-STDLIB-MINTSHIELDEDTOKEN": [
+      "mintOut"
+    ],
+    "C-STDLIB-RECEIVESHIELDED": [
+      "credit",
+      "store",
+      "take"
+    ],
+    "C-STDLIB-SENDSHIELDED": [
+      "payAndReceive",
+      "spendKept",
+      "spendPlaced"
+    ],
+    "C-STDLIB-SENDIMMEDIATESHIELDED": [
+      "through",
+      "passOn"
+    ],
+    "C-STDLIB-MERGECOIN": [
+      "mergeBoth"
+    ],
+    "C-STDLIB-MERGECOINIMMEDIATE": [
+      "mergeReceived"
+    ],
+    "C-STDLIB-CREATEZSWAPINPUT": [
+      "payAndReceive",
+      "through"
+    ]
+  },
+  "calls": [
+    {
+      "contract": "CoinPlaces",
+      "finality": {
+        "blockHash": "f3f8f5d05399563dee99419df8b53135908b45e047f8579524a06457c7a59300",
+        "blockHeight": 61,
+        "finalizedHash": "f3f8f5d05399563dee99419df8b53135908b45e047f8579524a06457c7a59300",
+        "transactionId": "492f4421056110d1b9bde6f32d5d7a9edd5cd424d3ecd93b66accf598c68901c"
+      },
+      "operation": "keep",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinPlaces",
+      "finality": {
+        "blockHash": "6da7fe7e660f4fd008c867fbd7fe5db6127598ee19793731237e543ae04d2863",
+        "blockHeight": 64,
+        "finalizedHash": "6da7fe7e660f4fd008c867fbd7fe5db6127598ee19793731237e543ae04d2863",
+        "transactionId": "90f8d12dcf2dbda45bd7dce904810dcadc02bdbe9770217c1e907322cd90eebb"
+      },
+      "operation": "resetPot",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinPlaces",
+      "finality": {
+        "blockHash": "3a6524460ab485ed0f3985155d3caaadcfa1caa6d6640a3d1bb891a9454f3bf1",
+        "blockHeight": 71,
+        "finalizedHash": "3a6524460ab485ed0f3985155d3caaadcfa1caa6d6640a3d1bb891a9454f3bf1",
+        "transactionId": "67989168836969d54c1f8b11b187ed615d8adf1b7b59c236a23239d0c4a4d099"
+      },
+      "list": {
+        "after": [],
+        "before": [
+          {
+            "color": "0daca23a31ca8157581be3bf87fc5711116b4cbb01699201db46bbb06c4b5d29",
+            "nonce": "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f",
+            "value": "5"
+          }
+        ],
+        "name": "queue"
+      },
+      "operation": "spendKept",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinPlaces",
+      "finality": {
+        "blockHash": "9b76bd70fe867e3e563ebc4c86066f20daa631a74fc9db7386324b2c57a80584",
+        "blockHeight": 76,
+        "finalizedHash": "9b76bd70fe867e3e563ebc4c86066f20daa631a74fc9db7386324b2c57a80584",
+        "transactionId": "918b5d78da5b4ead763a8773157d12330b15b2741db08221baf5d46b256ad4bd"
+      },
+      "operation": "spendPlaced",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "feab581e38bae786e7ebbfd167ea43313572b1aa77f43fa6fc5698f209b93a3a",
+        "blockHeight": 80,
+        "finalizedHash": "feab581e38bae786e7ebbfd167ea43313572b1aa77f43fa6fc5698f209b93a3a",
+        "transactionId": "4fec0a975282d145e795e2faa807cfda0a2fd938797d628ab419919bd8d55bb7"
+      },
+      "operation": "credit",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "2957e71891c91d5a917382242eebe51092c75e761d0e51aafd9ab5fd093aec9b",
+        "blockHeight": 103,
+        "finalizedHash": "2957e71891c91d5a917382242eebe51092c75e761d0e51aafd9ab5fd093aec9b",
+        "transactionId": "3af722aeff2416cdbaa7b95118d21afd0857372e414f85f82a796bda8a60492e"
+      },
+      "operation": "store",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "d305716d89a068c2ac2847ed94f6f6a407087850b0a9a0ad654f254a685f5d84",
+        "blockHeight": 128,
+        "finalizedHash": "d305716d89a068c2ac2847ed94f6f6a407087850b0a9a0ad654f254a685f5d84",
+        "transactionId": "af42d3d96899bd781c7411fa988180c75c5f1bd621db5f5e7a4c73b7e1e3f32e"
+      },
+      "operation": "mergeBoth",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "36d7149458670d48e2b0f18c6a578e4ecd25cb54d7ad35133940bc1c85b87d8a",
+        "blockHeight": 134,
+        "finalizedHash": "36d7149458670d48e2b0f18c6a578e4ecd25cb54d7ad35133940bc1c85b87d8a",
+        "transactionId": "01df70586e5ed29cc80793150ff4d5fd3edf377f76f10cddee7bc52cca0fb744"
+      },
+      "operation": "mergeReceived",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "2820a40dedfc0a4e547ceea558eca97c79560b31120d4f9d32ba7d3ef1f01053",
+        "blockHeight": 138,
+        "finalizedHash": "2820a40dedfc0a4e547ceea558eca97c79560b31120d4f9d32ba7d3ef1f01053",
+        "transactionId": "2dc847415a87ba055ed951a43848fc4a38a042cd7b9dd635e37a419183948d06"
+      },
+      "operation": "storeTwice",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "87ce8d3fbb7f9235dcb1322d00c3e72901ce8764519361cc994e0c57741f03eb",
+        "blockHeight": 152,
+        "finalizedHash": "87ce8d3fbb7f9235dcb1322d00c3e72901ce8764519361cc994e0c57741f03eb",
+        "transactionId": "c8678f909dcd77c05d9b2d341865104730392d8516fd7d02a73385703863b5ff"
+      },
+      "operation": "payAndReceive",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "447c8f29fefcff35b57029a9a6e9cf949a0acc715491c93a0606257f75a61644",
+        "blockHeight": 156,
+        "finalizedHash": "447c8f29fefcff35b57029a9a6e9cf949a0acc715491c93a0606257f75a61644",
+        "transactionId": "bf950194910b1a966bd418f310c41122941bd60fba6b2154e55511cd74bc3733"
+      },
+      "operation": "mintOut",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "d89b5c098aba2b88a4d256c55cb8735b48400cd3e3444757bd95b8fdd85f851b",
+        "blockHeight": 161,
+        "finalizedHash": "d89b5c098aba2b88a4d256c55cb8735b48400cd3e3444757bd95b8fdd85f851b",
+        "transactionId": "2a3b7c252e30489b6e2e1e0fb784166750df1ede8e29f9e773eb557382d0d627"
+      },
+      "operation": "credit",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "c10dedb6300f8ce1fcf64e0ea995e77d078803d77fc0331cd2606843e4cc0c42",
+        "blockHeight": 166,
+        "finalizedHash": "c10dedb6300f8ce1fcf64e0ea995e77d078803d77fc0331cd2606843e4cc0c42",
+        "transactionId": "e140acc1bba7e6528a00ac728847b2ee4e162236b0fda3fcee31ae86b90ea315"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "345e8858435fb092c88d7f2edb93da6a60b746e7a2957839338ff651aabaab72",
+        "blockHeight": 172,
+        "finalizedHash": "345e8858435fb092c88d7f2edb93da6a60b746e7a2957839338ff651aabaab72",
+        "transactionId": "4fa69c8c595d69445df2c25a57a9a10f8bbd2d4f8b3308853d8a3e158d8d9fe4"
+      },
+      "operation": "through",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "b8c9409d15f78aa97be1c0709bb696e3648a4b1e9878231dcccca35cd46e13bc",
+        "blockHeight": 176,
+        "finalizedHash": "b8c9409d15f78aa97be1c0709bb696e3648a4b1e9878231dcccca35cd46e13bc",
+        "transactionId": "4b503af9083207ef1a238914d59157a2d93cb22e0a174bdb8c6b14dd7ff11533"
+      },
+      "operation": "readBack",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "de602a3e8bcee55e47cdd354ac8993f5d066d07ab391e31685bcd94bdb37d695",
+        "blockHeight": 181,
+        "finalizedHash": "de602a3e8bcee55e47cdd354ac8993f5d066d07ab391e31685bcd94bdb37d695",
+        "transactionId": "111628504e9f43b899bef3656ee737c30151b16196e1e916ce55b929583fcb09"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "c8dcd74263264fc8248e6ad1219e930c48d70aba9ca77eee0fdfa90b57c539f7",
+        "blockHeight": 186,
+        "finalizedHash": "c8dcd74263264fc8248e6ad1219e930c48d70aba9ca77eee0fdfa90b57c539f7",
+        "transactionId": "f34e9924b57afc09755a511aa0a2f67a1918b84534a5b387a0c3ea40f767b826"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "40a894a111c463af02948ad7db8b99e85261b1de6ad48b6c5d65cc0d9be92405",
+        "blockHeight": 191,
+        "finalizedHash": "40a894a111c463af02948ad7db8b99e85261b1de6ad48b6c5d65cc0d9be92405",
+        "transactionId": "b56164c5779b5cd991e34b706b74a512daea0e1a879e4e334c630145f58cb291"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "d3129aea506de90683c7fecc3cd0fbb0b4103ad78df74bd4ce17c486a0b476d0",
+        "blockHeight": 199,
+        "finalizedHash": "d3129aea506de90683c7fecc3cd0fbb0b4103ad78df74bd4ce17c486a0b476d0",
+        "transactionId": "5b6036c022cc8e20466bc8d8bd0d4f827c98bfadcc37813aebf07cd08db13fa6"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "0xc7860f263ef6a75e938572cdb9eecb1c0bdddd98354f9402fa371ae2992c6ba9",
+        "blockHeight": 202,
+        "finalizedHash": "0xc7860f263ef6a75e938572cdb9eecb1c0bdddd98354f9402fa371ae2992c6ba9",
+        "transactionId": "a09b1a512eb791afd59354455633b9f6374511e5518f3a6095e163cf30fffbd8"
+      },
+      "operation": "twoParts",
+      "result": "applied before the checkpoint only",
+      "state": "as expected",
+      "nodeReason": "0: ok, 1: mismatch between expected (<[-]: b1>) and actual (<[01]: b1>) read, 2: ok"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "0x22c74501ae6a0aa221b27435db708359ace8fdd44517cf4dbb872210a34ae603",
+        "blockHeight": 205,
+        "finalizedHash": "0x22c74501ae6a0aa221b27435db708359ace8fdd44517cf4dbb872210a34ae603",
+        "transactionId": "7329c262f37cafd51b54c1f4db09637eb255e8619b505432d2980723f850f3c4"
+      },
+      "operation": "readBack",
+      "result": "applied before the checkpoint only",
+      "state": "as expected",
+      "nodeReason": "0: ok, 1: mismatch between expected (<[-]: b1>) and actual (<[01]: b1>) read, 2: ok"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "0x1713b663f4509b967bd2f346d970ac562290dc3e9b04f57f63ea1a9736c4bf63",
+        "blockHeight": 209,
+        "finalizedHash": "0x1713b663f4509b967bd2f346d970ac562290dc3e9b04f57f63ea1a9736c4bf63",
+        "transactionId": "7433cf6f8182a6cdd53149e66a250ace584a10b5927827944cd53fa57c22630c"
+      },
+      "operation": "credit",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "0x63ca1c62db67f6e05ba776bfbb07e289ae321ca59f9b76be7e3dd7bbf0f2a578",
+        "blockHeight": 213,
+        "finalizedHash": "0x63ca1c62db67f6e05ba776bfbb07e289ae321ca59f9b76be7e3dd7bbf0f2a578",
+        "transactionId": "05edae448e5403629409e53ff117742aed80fc7a6abb77be8c66ddabc13003f9"
+      },
+      "operation": "credit",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinRelay",
+      "finality": {
+        "blockHash": "aadd30c6ecf7981bcbcb71e126e6a73a801372f269f530276e16aea32d18a6af",
+        "blockHeight": 221,
+        "finalizedHash": "aadd30c6ecf7981bcbcb71e126e6a73a801372f269f530276e16aea32d18a6af",
+        "transactionId": "d4496be8648f9d403379a245df472cb14cbed27cd229f65492b85ba4521bd170"
+      },
+      "operation": "passOn",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinInbox",
+      "finality": {
+        "blockHash": "aadd30c6ecf7981bcbcb71e126e6a73a801372f269f530276e16aea32d18a6af",
+        "blockHeight": 221,
+        "finalizedHash": "aadd30c6ecf7981bcbcb71e126e6a73a801372f269f530276e16aea32d18a6af",
+        "transactionId": "d4496be8648f9d403379a245df472cb14cbed27cd229f65492b85ba4521bd170"
+      },
+      "operation": "take",
+      "result": "applied",
+      "state": "as expected"
+    }
+  ],
+  "contracts": [
+    {
+      "address": "fada5489d2895f486e03fe8e7de28257d5c64960a43a4194362fd1129c04bea3",
+      "deployment": {
+        "blockHash": "4d980d14a641a7f8cdb7f7e9aade31cb475e785529794ebbe6c86dc7350050bd",
+        "blockHeight": 56,
+        "finalizedHash": "4d980d14a641a7f8cdb7f7e9aade31cb475e785529794ebbe6c86dc7350050bd",
+        "transactionId": "b2d49d5aa13335d50e66ce34062d53bb6ba6ed0d73332fb8ca9acce1e702621b"
+      },
+      "name": "CoinPlaces"
+    },
+    {
+      "address": "14ab1b3c918fb0187a1cf0bd803c6362fdecd44492f5549f996763d46e38fd26",
+      "deployment": {
+        "blockHash": "4fdb09aabb40169f484ec6433db349ba3b58add69521526fadc9fdb739a59b68",
+        "blockHeight": 32,
+        "finalizedHash": "4fdb09aabb40169f484ec6433db349ba3b58add69521526fadc9fdb739a59b68",
+        "transactionId": "b81a29c626ba4e44a77afae3ff4613590cd0248d3dfc90a22470af0136063f43"
+      },
+      "name": "CoinClaims"
+    },
+    {
+      "address": "feb7da39bec0fb8263be56ec234f343e798c18f44d1ee73fa974bb814cce0f1b",
+      "deployment": {
+        "blockHash": "297d305f70cbae772241e7a286efc1758a08a95f779b1c3622625f1be23063a5",
+        "blockHeight": 37,
+        "finalizedHash": "297d305f70cbae772241e7a286efc1758a08a95f779b1c3622625f1be23063a5",
+        "transactionId": "74fe3e9981009e493d7d2d4f861380353db283649f63206c29f07f860e44ea8c"
+      },
+      "name": "CoinRelay"
+    },
+    {
+      "address": "a542288e55e68934db316e0b0572ba30561165e9c442ab385c19266651d6b716",
+      "deployment": {
+        "blockHash": "8068b617340195129669e67910e7d072668dd5d1d1d1c08b1227bc5f3a5da86e",
+        "blockHeight": 41,
+        "finalizedHash": "8068b617340195129669e67910e7d072668dd5d1d1d1c08b1227bc5f3a5da86e",
+        "transactionId": "0f90bda86b318b1719cbe18c613f50b301e9c1661c14a19b69fa3f0088c30888"
+      },
+      "name": "CoinInbox"
+    }
+  ],
+  "refusals": [
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "credit",
+      "refusedTransaction": "5d3305fd820520756644cea12c91c6524a8bcb297ece7be66cb106e660fc8d29",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0xc3ac584602c3072b728359d009ac3d9d0798043d91f6b5730fb1a81fdac69a1a",
+        "blockHeight": 85,
+        "finalizedHash": "0xc3ac584602c3072b728359d009ac3d9d0798043d91f6b5730fb1a81fdac69a1a",
+        "transactionId": "2c8bf35bf3cead9e8a1411cebdde93adf0a399a9e5c5d14af74b2495cdbe9c07"
+      },
+      "operation": "credit",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "store",
+      "refusedTransaction": "9b5107e77aaf10de97bd53bf5a2ee9c55334ea0bed67d4b070b0a4dbdd4d0b6b",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0x11ea70ec1f8e60c9ad96da28b98f4d6a79d1e34b981d23b06b69fc3f040db797",
+        "blockHeight": 90,
+        "finalizedHash": "0x11ea70ec1f8e60c9ad96da28b98f4d6a79d1e34b981d23b06b69fc3f040db797",
+        "transactionId": "507b0e0246b8539a4b693d499d80cb3f5b880ff8ac3cc34b8b4e870549e81161"
+      },
+      "operation": "store",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "mintTwice",
+      "refusedTransaction": "ab219c69f4dbf90dd9069c671cba12d78ecfd58d1b93dfd6c4068e3b31337662",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0x1ffba3aee6f36415f93b82963cd8bc884ec56b5431c2bb058d294bc11806ed93",
+        "blockHeight": 96,
+        "finalizedHash": "0x1ffba3aee6f36415f93b82963cd8bc884ec56b5431c2bb058d294bc11806ed93",
+        "transactionId": "ed55a553cc2468c36cf8057a51ed9762b29c83bd439a19e66de69347244fea75"
+      },
+      "operation": "mintTwice",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 240",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "twoParts",
+      "refusedTransaction": "2e5ea2b36814c491949bc2587ac74f4b7aedc5f6c7fe778b8f6e9c1e5f4f6688",
+      "nodeReason": "guaranteed execution would fail: faerie-gold attempt with commitment Commitment(f0fe97c08bbaa0c7bed7a45ed127aeba2a85f34463ac74f71cde056dcad7f142)"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "payAndReceive",
+      "refusedTransaction": "a677ef7daeff56a5ed7bdf445078595e9eb05426513118fdf32a530ab3153c05",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0x7d00161d9c6d10e8efddacdbd3b85d4592802fe882201c715792788c09601017",
+        "blockHeight": 110,
+        "finalizedHash": "0x7d00161d9c6d10e8efddacdbd3b85d4592802fe882201c715792788c09601017",
+        "transactionId": "04e1d846d9579ccb4d447fa588327b5bbd9c88b0335e6f97b7e7c7dc1773da65"
+      },
+      "operation": "payAndReceive",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "splitAndReceive",
+      "refusedTransaction": "4398cb11ed86098c0476e74fb3c8be9ae1ffcdc2e2a469ada395194632df9f1e",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0xe7e963c5b3eff4e53d0ffcc58c43cf9c8cdfc94352ec2cf89f1600c54658c4b7",
+        "blockHeight": 118,
+        "finalizedHash": "0xe7e963c5b3eff4e53d0ffcc58c43cf9c8cdfc94352ec2cf89f1600c54658c4b7",
+        "transactionId": "db6a76825ae4100af3bd15c0e3f1cf5198dbfa4976155b47aca672f92db95a9f"
+      },
+      "operation": "splitAndReceive",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 218",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "payAndReceive",
+      "refusedTransaction": "59b277528472b48379b76ba8f1bc39a600d47f46c188c1fc36569517e4382353",
+      "nodeReason": "Transaction Error: Malformed(EffectsCheck(CommitmentsNeqClaimedShieldedReceives))"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 213",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "payAndReceive",
+      "refusedTransaction": "12b8d45948909cc0a6b26cf17c279be5d7eb722241a247bdd7182ec7882c1d26",
+      "nodeReason": "Transaction Error: Malformed(EffectsCheck(AllCommitmentsSubsetCheckFailure))"
+    },
+    {
+      "answer": {
+        "code": 1010,
+        "data": "Custom error: 104",
+        "message": "Invalid Transaction"
+      },
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "operation": "payBoth",
+      "refusedTransaction": "970579a4baddad5172d2afa32617b9db784bb5e1e993c9def31aae7fbc4103a1",
+      "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
+    },
+    {
+      "contract": "CoinClaims",
+      "contractStateAndCoins": "unchanged",
+      "finality": {
+        "blockHash": "0xc919acf1c3a93504090d0e8478ec67f58afb333574c683e6d08983ca7bb6f903",
+        "blockHeight": 146,
+        "finalizedHash": "0xc919acf1c3a93504090d0e8478ec67f58afb333574c683e6d08983ca7bb6f903",
+        "transactionId": "361d83ad0565c99bd5e8ab105f3cff8d4680ac3dc89559fb3f78d722faff5569"
+      },
+      "operation": "payBoth",
+      "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
+    }
+  ]
+}

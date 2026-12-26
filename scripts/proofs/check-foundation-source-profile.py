@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "profiles/foundation-source-v1.json"
 ARTIFACT_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-source-operation-artifacts.py"))
 PRIVATE_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-audit.py"))
+CURRENT_TARGET = PRIVATE_CHECKER["CURRENT_TARGET"]
 BOUNDED_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-bounded-scalars-audit.py"))
 APPROVED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 EXPECTED_OPERATIONS = ["PrivateClaim.claim", "BoundedScalars.apply"]
@@ -44,7 +45,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "173d14d714fdf89c29866a270c22aa06e85d326bbcf8954f947f4fb08c5730b4"
+PROFILE_SHA256 = "6bb640562c79702c033c2060dd5d1bb278a926b1fd3bd1eed5c3bbc68b99aa51"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -85,7 +86,8 @@ ARTIFACT_PINS = {
 
 def fail(operation: str, reason: str) -> ValueError:
     if any(term in reason for term in ("artifact", "native", "registry", "inventory", "constructor")):
-        repair = "Re-emit the selected source with --emit ledger and the pinned ZKIR 3.2.1 target."
+        repair = ("Re-emit the selected source with --emit ledger and the pinned "
+                  f"ZKIR {CURRENT_TARGET.zkir} target.")
     else:
         repair = "Replay both registered source proofs against the reviewed policy and model."
     return ValueError(f"{operation}: foundation-source-v1: {reason}. {repair}")
@@ -166,6 +168,8 @@ def profile_data() -> tuple[dict[str, Any], bytes, dict[str, Any]]:
         raise ValueError("foundation_profile_target_missing")
     target_path = ROOT / target.get("path", "")
     target_data, target_bytes = strict_object(target_path, "target_profile")
+    if not CURRENT_TARGET.names_profile(target_data):
+        raise ValueError("foundation_profile_target_not_in_release_list")
     target_sha256 = hashlib.sha256(target_bytes).hexdigest()
     expected_target = {
         "name": target_data.get("name"),

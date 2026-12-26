@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::structure::INITIAL_PARAMETERS;
@@ -14,6 +14,7 @@ use onchain_runtime::{
     state::{ChargedState, EntryPointBuf},
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -96,7 +97,7 @@ fn call<'a>(
 }
 
 #[test]
-#[ignore = "requires fresh ImmediateCallerForest Ledger 9 / ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh ImmediateCallerForest artifacts"]
 fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR")
@@ -280,14 +281,14 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
         101,
         202
     );
-    assert!(
+    refused(
         assemble_checked_calls(
             &wrong_middle_calls,
             &INITIAL_PARAMETERS,
             1_800_000_000,
-            &mut OsRng
-        )
-        .is_err()
+            &mut OsRng,
+        ),
+        "contract claim has no matching later call in this intent",
     );
 
     let wrong_leaf_result_middle = prepare_with_context(
@@ -316,14 +317,14 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
         101,
         202
     );
-    assert!(
+    refused(
         assemble_checked_calls(
             &wrong_leaf_calls,
             &INITIAL_PARAMETERS,
             1_800_000_000,
-            &mut OsRng
-        )
-        .is_err()
+            &mut OsRng,
+        ),
+        "contract claim has no matching later call in this intent",
     );
 
     let grandparent_context = caller_context(initial_c.clone(), c, a);

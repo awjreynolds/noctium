@@ -14,11 +14,12 @@ private def inputs (enabled : _root_.Bool) (left right wide : Nat)
     ("left", .uint 255 left), ("right", .uint 255 right),
     ("wide", .native wide), ("approved", .bool approved)]
 
-private def fieldCell (value : Nat) : NativeState.Cell :=
-  NativeState.field (NativeRelation.scalar value)
+private def storedCell (slot value : Nat) : NativeState.Cell :=
+  if slot == 4 then NativeState.field (NativeRelation.scalar value)
+  else NativeState.sized 1 (NativeRelation.scalar value)
 
 private def machine (values : List Nat) : NativeState.Machine :=
-  ⟨[.vector (values.map fun value => .cell (fieldCell value))], []⟩
+  ⟨[.vector (values.zipIdx.map fun (value, slot) => .cell (storedCell slot value))], []⟩
 
 -- A present empty partition consumes leading skips before the fallible program.
 #guard
@@ -98,8 +99,8 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "derived active header differs from the pinned fields")
   let expected : List Nat := [1, 3, 7, 1, 3]
   let writeFields : List Nat := expected.zipIdx.flatMap fun (value, index) =>
-    [0x10, 1, 1, Field.modulus - 2, index,
-      0x11, 1, 1, Field.modulus - 2, value, 0x91]
+    [0x10, 1, 1, 1, index,
+      0x11, 1, 1, if index == 4 then Field.modulus - 2 else 1, value, 0x91]
   unless decide (statement enabled statementInputs =
       some (([activeBinding, 5] ++ writeFields).map NativeRelation.scalar)) do
     throw (IO.userError "active statement differs in the ordered native write fields")
@@ -107,7 +108,8 @@ def main (args : List String) : IO Unit := do
       (bytes ++ [0]) statementInputs).isNone do
     throw (IO.userError "statement accepted trailing artifact bytes")
   let operations : List NativeState.Op := expected.zipIdx.flatMap fun (value, index) =>
-    [.push (fieldCell index) Bool.false, .push (fieldCell value) Bool.true, .insert 1]
+    [.push (NativeState.slotKey index) Bool.false,
+      .push (storedCell index value) Bool.true, .insert 1]
   unless decide (activeOperations = operations) do
     throw (IO.userError "decoded operation order differs from the guarded scalar fixture")
   unless decide (runWith enabled = some (machine expected)) &&

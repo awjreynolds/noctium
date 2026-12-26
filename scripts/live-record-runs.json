@@ -1,0 +1,173 @@
+{
+  "pairs": [
+    {
+      "records": [
+        "docs/development/eligibility-escrow-funded-bd1a92cc.json",
+        "docs/development/release-manifest/manifest.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/indexer-sdk-state-receipt.json",
+        "tests/indexer-sdk-state-fixture.json"
+      ],
+      "shares": "run",
+      "reason": "The receipt is the check of this fixture against the node and the indexer."
+    },
+    {
+      "records": [
+        "docs/development/private-counter-finality.json",
+        "docs/development/release-manifest/manifest.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "docs/development/sdk-generated-inspection-finality.json"
+      ],
+      "shares": "address",
+      "reason": "Different runs submit the prepared deployment of sdk-initializer-deployment.json, so the address is fixed."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "docs/development/sdk-initializer-finality.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "docs/development/sdk-inspection-finality.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/release-manifest/manifest.json",
+        "tests/private-claim-current.json"
+      ],
+      "shares": "run",
+      "reason": "The release manifest cites this run as the evidence of an example."
+    },
+    {
+      "records": [
+        "docs/development/sdk-generated-inspection-finality.json",
+        "docs/development/sdk-initializer-finality.json"
+      ],
+      "shares": "address",
+      "reason": "Different runs submit the prepared deployment of sdk-initializer-deployment.json, so the address is fixed."
+    },
+    {
+      "records": [
+        "docs/development/sdk-generated-inspection-finality.json",
+        "docs/development/sdk-inspection-finality.json"
+      ],
+      "shares": "address",
+      "reason": "Different runs submit the prepared deployment of sdk-initializer-deployment.json, so the address is fixed."
+    },
+    {
+      "records": [
+        "docs/development/sdk-initializer-finality.json",
+        "docs/development/sdk-inspection-finality.json"
+      ],
+      "shares": "address",
+      "reason": "Different runs submit the prepared deployment of sdk-initializer-deployment.json, so the address is fixed."
+    },
+    {
+      "records": [
+        "tests/standard-helper-event-delivery.json",
+        "tests/standard-helper-event-localnet-evidence.json"
+      ],
+      "shares": "run",
+      "reason": "The delivery record reads the events of this localnet run."
+    }
+  ],
+  "repeats": [
+    {
+      "records": [
+        "docs/development/named-interface-stateful-composition-receipt.json",
+        "docs/development/native-typed-caller-localnet-receipt.json",
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
+      ],
+      "places": [
+        "transactions/2=3"
+      ],
+      "reason": "Two contract calls stand in one transaction, and the record has a row for each."
+    },
+    {
+      "records": [
+        "docs/development/native-set-localnet-receipt.json",
+        "docs/development/native-tagged-settlement-localnet-receipt.json",
+        "docs/development/nested-merkle-localnet-receipt.json"
+      ],
+      "places": [
+        "steps/0=1",
+        "steps/2=3"
+      ],
+      "reason": "Each transaction has a row when it is prepared and a row when it is final."
+    },
+    {
+      "records": [
+        "docs/development/sdk-staged-upgrade-installed.json",
+        "docs/development/sdk-staged-upgrade-node.json",
+        "docs/development/sdk-staged-upgrade-proposal.json",
+        "docs/development/sdk-staged-upgrade-proposal-installed.json"
+      ],
+      "places": [
+        "nodeRecoveries/0/accepted=terminal",
+        "nodeRecoveries/1/accepted=terminal",
+        "recoveries/0=1"
+      ],
+      "reason": "Both recoveries use one deployment, and each reads its transaction when accepted and when final."
+    },
+    {
+      "records": [
+        "docs/development/sdk-staged-upgrade-recovery.json"
+      ],
+      "places": [
+        "recoveries/0=1"
+      ],
+      "reason": "Both recoveries use one deployment."
+    },
+    {
+      "records": [
+        "docs/development/sdk-pair-witness-audit.json"
+      ],
+      "places": [
+        "auditedPair=originalReport"
+      ],
+      "reason": "The audit reads the finalized transactions that the report names."
+    },
+    {
+      "records": [
+        "tests/standard-helper-event-indexer-evidence.json"
+      ],
+      "places": [
+        "indexerEvents/active/0=1",
+        "indexerEvents/active/0=2",
+        "indexerEvents/active/1=2",
+        "indexerEvents/inactive/0=1"
+      ],
+      "reason": "One transaction emits several events."
+    }
+  ],
+  "withoutTransaction": {
+    "docs/compatibility/zkir-feature-matrix.json": "It cites the block heights of recorded runs.",
+    "docs/development/confidential-token-mint-case.json": "It counts the transactions that the funded mint record names.",
+    "scripts/release/scope.json": "It says which chain and sources a release covers.",
+    "tests/deployment57-public/specification.json": "It names the block whose ledger parameters the deployment used.",
+    "tests/private-claim-restored.json": "It compares two audits by their digests."
+  },
+  "beforeChrome": {
+    "docs/development/indexer-sdk-state-receipt.json": "7021dc1c4aba63d127973987511b22be493c119fa726cadf7ef809b0154381eb",
+    "docs/development/k7-host-recovery-receipt.json": "e14ec5f2c755d47f01b274861c005e2ae7d082c16b7c4ad064b85e77b28fad27",
+    "tests/indexer-sdk-state-fixture.json": "d9130061388c33d76ae5467ed524eae57398ec462743abb049e696431efcbc9d"
+  }
+}

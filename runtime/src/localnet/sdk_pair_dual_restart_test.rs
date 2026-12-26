@@ -145,8 +145,10 @@ mod dual_pair_restart {
                     std::thread::sleep(Duration::from_millis(500));
                 }
                 Observation::Rejected
+                | Observation::ReportedExpired
                 | Observation::Partial(_)
-                | Observation::Diverged
+                | Observation::Superseded
+                | Observation::FailedInPart
                 | Observation::Merged => {
                     anyhow::bail!("dual call did not finalize in full")
                 }
@@ -456,10 +458,7 @@ mod dual_pair_restart {
             64 << 20,
             100_000,
         )?;
-        ensure!(
-            node.runtime_fingerprint() == (RUNTIME_CODE.into(), RUNTIME_METADATA.into()),
-            "wrong dual network"
-        );
+        node.check_development_runtime()?;
         let chain = AuditedNode {
             node: &node,
             report: &report,
@@ -523,6 +522,7 @@ mod dual_pair_restart {
 
     #[cfg(unix)]
     mod tests {
+        use crate::refusal::{refused, refused_in};
         use super::*;
         use crate::client::{JournalIdentity, tests::prepared_driver_fixture};
         use std::os::unix::fs::OpenOptionsExt;
@@ -631,22 +631,29 @@ mod dual_pair_restart {
                 .remove("caller-private");
             wrong_namespace["namespaces"]["other"] = caller;
             journal.write(&wrong_namespace)?;
-            assert!(check_private(&journal.store, [true, true]).is_err());
+            refused(
+                check_private(&journal.store, [true, true]),
+                "incorrect dual private entry or revision",
+            );
 
             for (field, wrong) in [("value", "8"), ("type", "UIntRange<128>")] {
                 let mut changed = state.clone();
                 changed["namespaces"]["caller-private"]["values"]["noctium/TypedWitness.CallerWallet/lastRequest"]
                     [field] = json!(wrong);
                 journal.write(&changed)?;
-                assert!(
-                    check_private(&journal.store, [true, true]).is_err(),
-                    "wrong {field}"
+                refused_in(
+                    format_args!("wrong {field}"),
+                    check_private(&journal.store, [true, true]),
+                    "incorrect dual private entry or revision",
                 );
             }
             let mut stale = state;
             stale["namespaces"]["caller-private"]["revision"] = json!(2);
             journal.write(&stale)?;
-            assert!(check_private(&journal.store, [true, true]).is_err());
+            refused(
+                check_private(&journal.store, [true, true]),
+                "incorrect dual private entry or revision",
+            );
             Ok(())
         }
 
@@ -732,7 +739,10 @@ mod dual_pair_restart {
                     .to_string(),
                 "wrong dual exchange count or order"
             );
-            assert!(check_receipt_replay(&before, &after, &[caller.clone()], 2).is_err());
+            refused(
+                check_receipt_replay(&before, &after, &[caller.clone()], 2),
+                "wrong dual exchange count or order",
+            );
 
             let mut changed = caller;
             changed.identity.journal_digest = "d".repeat(64);

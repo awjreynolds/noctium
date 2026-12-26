@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Source this file to share Noctium's local build caches across worktrees.
+# Source this file to use Noctium's local toolchains and build caches. Worktrees
+# share the Lake cache and the toolchains. Each checkout has its own Cargo target.
 
 if [[ -n ${ZSH_VERSION:-} ]]; then
   _noctium_env_source=${(%):-%x}
@@ -27,7 +28,8 @@ if [[ -z ${NOCTIUM_CHECKOUT:-} ]]; then
 fi
 export NOCTIUM_CHECKOUT
 
-export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$NOCTIUM_CHECKOUT/runtime/target}
+# shellcheck source=scripts/cargo-target.sh
+source "$_noctium_env_script_dir/cargo-target.sh" "$_noctium_env_local_root"
 # Standalone tool and experiment manifests do not inherit runtime/Cargo.toml.
 # Keep dependency reuse without per-workspace incremental graphs and symbols.
 export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}

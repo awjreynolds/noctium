@@ -1,4 +1,5 @@
 import Noctium.Backend.NativeExpected
+import Noctium.Verification.FlatRoot
 import Noctium.Verification.InputRequirementRange
 import Noctium.Verification.ScalarCircuit
 
@@ -385,7 +386,7 @@ private def returnFrameStep (aliases : AliasEnvironment) (output : Output)
     pure (ForInStep.yield (returnResults, state.2))
 
 /-- Exact projections of the production ledger-call expected constructor. -/
-theorem expectedEntrypoint_parts (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_parts (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Expected) (accepted : expectedEntrypoint state entry = .ok expected) :
     ∃ (plan : Backend.Impact.Plan) (outputFrame : OutputFrame)
       (aliases : List (String × Term))
@@ -441,7 +442,8 @@ theorem expectedEntrypoint_parts (state : List StateDecl) (entry : Entrypoint)
         guardCollection.2.1 ++ (returns.1 ++ returns.2).flatMap (·.bounds) ++
         activity.flatMap (·.bounds) := by
   unfold expectedEntrypoint at accepted
-  rcases (bind_ok).mp accepted with ⟨plan, lowered, planAccepted⟩
+  rcases (bind_ok).mp accepted with ⟨plan, ledgerLowered, planAccepted⟩
+  have lowered := FlatRoot.lowered ledgerLowered
   unfold expectedEntrypointFromPlan at planAccepted
   have stages := (bind_ok).mp planAccepted
   rcases stages with ⟨outputResult, outputAccepted, restAccepted⟩
@@ -986,7 +988,7 @@ private theorem inputStateFold_selected_exists (entry : Entrypoint)
 /-- A checked expected entrypoint retains normalized plan guards in its
 assertions and bounds. For Native, Bool, and UInt read scalars, the post-read
 alias fold leaves the normalized output frame unchanged. -/
-theorem expectedEntrypoint_guards (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_guards (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Expected) (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1040,7 +1042,7 @@ theorem expectedEntrypoint_guards (state : List StateDecl) (entry : Entrypoint)
 /-- The checked native activity schedule is the normalized guard source of
 the exact lowered plan. Each guard's constraints and bounds remain in the
 accepted expected relation. -/
-theorem expectedEntrypoint_activity (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_activity (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Expected) (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1090,7 +1092,8 @@ theorem expectedEntrypoint_activity (state : List StateDecl) (entry : Entrypoint
 
 /-- A checked expected entrypoint retains every normalized inactive default
 from a selected post-public read in its assertions and bounds. -/
-theorem expectedEntrypoint_inactiveDefault (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_inactiveDefault (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (expected : Expected) (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1160,7 +1163,7 @@ theorem expectedEntrypoint_inactiveDefault (state : List StateDecl) (entry : Ent
 /-- The checked Impact group schedule comes from normalizing each operation
 of the exact accepted plan. The same output frame supplies the scalar aliases
 and the expected relation retains all operation bounds and assertions. -/
-theorem expectedEntrypoint_operations (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_operations (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Expected) (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1195,7 +1198,7 @@ theorem expectedEntrypoint_operations (state : List StateDecl) (entry : Entrypoi
 
 /-- Supported scalar reads leave the accepted expected entrypoint's normalized
 output frame unchanged in the production post-public read-alias fold. -/
-theorem expectedEntrypoint_scalar_read_aliases (state : List StateDecl)
+theorem expectedEntrypoint_scalar_read_aliases (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (expected : Expected) (plan : Backend.Impact.Plan)
     (frame : OutputFrame)
     (lowered : Backend.Impact.lower state ep = .ok plan)
@@ -1265,7 +1268,8 @@ private theorem scalar_return_frame (aliases : AliasEnvironment) (outputs : List
 
 /-- Each admitted scalar source return accounts for one expected return term.
 Its normalization uses the exact output frame and retains checked requirements. -/
-theorem expectedEntrypoint_scalar_returns (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_scalar_returns (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (expected : Expected) (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1307,7 +1311,7 @@ leave the output frame's aliases unchanged. Output bounds enter expected
 bounds through the initial bound prefix passed to the production operation
 collector. -/
 theorem expectedEntrypoint_sourceCircuitRequirements
-    (state : List StateDecl) (entry : Entrypoint) (expected : Expected)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (expected : Expected)
     (plan : Backend.Impact.Plan)
     (lowered : Backend.Impact.lower state entry = .ok plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
@@ -1449,7 +1453,7 @@ private theorem inputStateFold_preserves_requirementCore (entry : Entrypoint)
 /-- The expected input list has the same identifier, visibility, type, and
 canonical-scalar descriptors as its source inputs followed by post-public
 read bindings. Activity guards do not change this projection. -/
-theorem expectedEntrypoint_inputRequirementCoreMap (state : List StateDecl)
+theorem expectedEntrypoint_inputRequirementCoreMap (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (expected : Expected) (plan : Backend.Impact.Plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
     (planAccepted : Backend.Impact.lower state entry = .ok plan) :
@@ -1524,7 +1528,7 @@ private theorem inputStateFold_preserves_inputList (entry : Entrypoint)
 /-- With no activity guard on any post-public read, the accepted expected
 input list is exactly the source input descriptors followed by read bindings.
 No generated activity guard is attached to those inputs. -/
-theorem expectedEntrypoint_inputs_of_unguarded_reads (state : List StateDecl)
+theorem expectedEntrypoint_inputs_of_unguarded_reads (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (expected : Expected) (plan : Backend.Impact.Plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
     (planAccepted : Backend.Impact.lower state entry = .ok plan)
@@ -1554,7 +1558,7 @@ theorem expectedEntrypoint_inputs_of_unguarded_reads (state : List StateDecl)
 
 /-- Project the source-ordered expected-input fold from an accepted entrypoint.
 Each normalized read guard is attached only to that descriptor's own bindings. -/
-theorem expectedEntrypoint_guardedInputRequirements (state : List StateDecl)
+theorem expectedEntrypoint_guardedInputRequirements (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (expected : Expected) (plan : Backend.Impact.Plan)
     (accepted : expectedEntrypoint state entry = .ok expected)
     (lowered : Backend.Impact.lower state entry = .ok plan) :
@@ -1600,7 +1604,7 @@ theorem expectedEntrypoint_guardedInputRequirements (state : List StateDecl)
 /-- Every unmodified circuit-input requirement remains represented in the
 accepted expected input list. The descriptor projection forgets only the
 activity guard added while normalizing post-public reads. -/
-theorem expectedEntrypoint_initialInputCore (state : List StateDecl)
+theorem expectedEntrypoint_initialInputCore (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (expected : Expected)
     (accepted : expectedEntrypoint state entry = .ok expected)
     (requirement : InputRequirement)
@@ -1628,7 +1632,7 @@ accepted expected input list. The projection omits activityGuard because the
 expected constructor fills that field for guarded reads after making the
 descriptor from its binding. -/
 theorem expectedEntrypoint_scalarReadDescriptor
-    (state : List StateDecl) (entry : Entrypoint) (expected : Expected)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (expected : Expected)
     (accepted : expectedEntrypoint state entry = .ok expected)
     (plan : Backend.Impact.Plan)
     (planAccepted : Backend.Impact.lower state entry = .ok plan)
@@ -1668,7 +1672,7 @@ theorem expectedEntrypoint_scalarReadDescriptor
   simpa [target, inputRequirementCore] using coreEq
 
 /-- The checked native call header comes from the source argument order. -/
-theorem expectedEntrypoint_rawInputs (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_rawInputs (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Expected) (accepted : expectedEntrypoint state entry = .ok expected) :
     expected.rawInputs = entry.callArguments.flatMap Input.callArgumentRequirements := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -1694,7 +1698,8 @@ private theorem mapM_indexed {α β ε : Type} {f : α → Except ε β}
 
 /-- The expected Impact guard at every ordinal comes from normalization of
 the source condition at that same field-group ordinal in the actual plan. -/
-theorem expectedEntrypoint_activityGuard_at (state : List StateDecl) (entry : Entrypoint)
+theorem expectedEntrypoint_activityGuard_at (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (expected : Expected) (accepted : expectedEntrypoint state entry = .ok expected) :
     ∃ plan aliases, Backend.Impact.lower state entry = .ok plan ∧
       ∀ index : Nat,

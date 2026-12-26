@@ -1,12 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check, create_state, prepare_with_context, zkir::IrSource, Instruction, Plan,
-    PreparationCursor, PreparationStep,
+    Instruction, Plan, PreparationCursor, PreparationStep, check, create_state,
+    prepare_with_context, zkir::IrSource,
 };
 use onchain_runtime::context::QueryContext;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -101,7 +102,7 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
     let mut forged = prepare(&plan, 17, true, true)?.preimage;
     let different_amount = prepare(&plan, 18, true, true)?.preimage;
     forged.public_transcript_inputs = different_amount.public_transcript_inputs.clone();
-    assert!(forged.check(&circuit).is_err());
+    refused(forged.check(&circuit), "Public transcript input mismatch");
     let mut wrong_namespace = plan.clone();
     let mint = wrong_namespace
         .operations
@@ -122,8 +123,16 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
         domain: domain.clone(),
         amount: amount.clone(),
     };
-    assert!(check(&prepare(&wrong_namespace, 17, true, true)?, &circuit).is_err());
-    assert!(prepare(&plan, u64::MAX, true, true).is_err());
+    refused(
+        prepare(&wrong_namespace, 17, true, true)?
+            .preimage
+            .check(&circuit),
+        "Public transcript input mismatch",
+    );
+    refused(
+        prepare(&plan, u64::MAX, true, true),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     Ok(())
 }
 

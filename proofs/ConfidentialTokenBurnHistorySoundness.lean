@@ -30,7 +30,7 @@ def source (ctx : EvalContext) (state : LedgerState) (s : SourceState.Snapshot)
       burnEntry.run ctx (Admission.environment addr v i) state = .ok (out,next) ∧
       SourceState.prepare next = some t ∧
       source ctx next t (Reads.trace reads addr v.keyFields v.balance ++
-        [.scalar (NativeState.field (scalar s.roots.supply.val))]) rest last
+        [.scalar (NativeState.sized 16 (scalar s.roots.supply.val))]) rest last
 
 private theorem split {hash : Hash} {m : Machine} {tape : InputStreams}
     {rest : List InputStreams} :

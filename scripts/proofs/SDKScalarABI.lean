@@ -94,11 +94,12 @@ def main (args : List String) : IO Unit := do
   IO.ofExcept do
     let parsedControl ← Json.parse control
     let parsedPlan ← Json.parse plan
-    let generated ← TypeScriptBinding.generate "midnight-ledger-9-zkir-3.2.1" parsedPlan (some parsedControl)
+    let generated ← TypeScriptBinding.generate "midnight-ledger-10-zkir-4.0.0-rc.2" parsedPlan
+      (some parsedControl)
     unless generated ++ "\n" == ts && SDKScalarControl.checked parsedControl &&
         (← parsedControl.getObjValAs? String "binding") == binding &&
         (← (← Json.parse binding).getObjVal? "nativeRelation") == (← Json.parse call) &&
-        Verification.ImpactScheduleComparison.«matches» 4 parsedPlan SDKScalarImpact.referencePlan do
+        SDKScalarImpact.matchesPlan parsedPlan do
       throw "mismatched production binding or relation"
     discard (replay 0 255)
     discard (replay 255 0)

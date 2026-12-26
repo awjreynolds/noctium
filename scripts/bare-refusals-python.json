@@ -1,0 +1,66 @@
+{
+ "sdk/typescript/test/check-replay-evidence.py": {
+  "count": 24,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/private-claim-deployment-controller.py": {
+  "count": 1,
+  "reason": "validate_execution in the checked script asserts without a text, so there is no text to name"
+ },
+ "tests/test_confidential_token_full_bundles.py": {
+  "count": 2,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_confidential_token_funded_public.py": {
+  "count": 6,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_confidential_token_mint_case.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_eligibility_receipt_reference.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_event_receipts.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_host_recovery_record.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_native_k7_audit.py": {
+  "count": 11,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_private_claim_handoff.py": {
+  "count": 17,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_proof_source_closure.py": {
+  "count": 4,
+  "reason": "the facts change also edits this file; name the texts after it is merged"
+ },
+ "tests/test_replay_live_receipts.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_run_native_checks.py": {
+  "count": 1,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_rust_test_inventory.py": {
+  "count": 2,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_sdk_counter_finality.py": {
+  "count": 10,
+  "reason": "the refused texts are not named yet"
+ },
+ "tests/test_sdk_pair_results.py": {
+  "count": 6,
+  "reason": "the refused texts are not named yet"
+ }
+}

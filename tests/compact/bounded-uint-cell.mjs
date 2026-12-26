@@ -8,11 +8,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/bounded-uint-cell.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/bounded-uint-cell.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimePath);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -30,7 +30,7 @@ function narrowCell(source, original, replacement, filename) {
 try {
   const compactSource = join(root, 'tests/compact/BoundedUintCell.compact');
   const generated = join(scratch, 'compact');
-  const compactCompile = spawnSync(compactc, ['--skip-zk', compactSource, generated], { encoding: 'utf8' });
+  const compactCompile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', compactSource, generated], { encoding: 'utf8' });
   assert.ifError(compactCompile.error);
   assert.equal(compactCompile.status, 0, compactCompile.stderr || compactCompile.stdout);
 
@@ -45,7 +45,7 @@ try {
   assert.deepEqual(store['result-type'], sumType);
   assert.deepEqual(read['result-type'], sumType);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -89,7 +89,7 @@ try {
   const narrowCompact = narrowCell(compactSource, 'ledger total: Uint<0..511>',
     'ledger total: Uint<0..510>', 'NarrowedBoundedUintCell.compact');
   const rejectCompactPath = join(scratch, 'rejected-compact');
-  const rejectCompact = spawnSync(compactc, ['--skip-zk', narrowCompact, rejectCompactPath],
+  const rejectCompact = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowCompact, rejectCompactPath],
     { encoding: 'utf8' });
   assert.ifError(rejectCompact.error);
   const compactDiagnostic = rejectCompact.stderr + rejectCompact.stdout;
@@ -102,7 +102,7 @@ try {
     'cell total : UIntRange 510', 'NarrowedBoundedUintCell.lean');
   const rejectLeanPath = join(scratch, 'rejected-native');
   const rejectLean = spawnSync('lake', ['env', 'lean', '--run', 'NoctiumMain.lean', 'compile', narrowLean,
-    '--target', 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
+    '--target', 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json',
     '--emit', 'ledger', '--output', rejectLeanPath], { cwd: root, encoding: 'utf8' });
   assert.ifError(rejectLean.error);
   const leanDiagnostic = rejectLean.stdout + rejectLean.stderr;

@@ -11,24 +11,21 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 BOUNDED = runpy.run_path(str(Path(__file__).with_name("replay-bounded-scalars-finality.py")))
 ESCROW = runpy.run_path(str(Path(__file__).with_name("replay-eligibility-escrow-funded.py")))
 strict_json = runpy.run_path(str(Path(__file__).with_name("check-source-operation-artifacts.py")))["strict_json"]
 MARKER = "NOCTIUM_GUARDED_FINALITY="
 CASE = "guarded::guarded_claim_finality"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline",
-         "--manifest-path", "runtime/Cargo.toml", "--no-default-features",
-         "--features", "localnet,zkir-321", "--test", "typed_witness_localnet"]
+         "--manifest-path", "runtime/Cargo.toml",
+         "--features", "localnet", "--test", "typed_witness_localnet"]
 
 
 def prepare(work, env):
     # Share the pinned funding and dust files through scratch-only links.
     ESCROW["prepare_parameters"](work)
     params = work / "params"
-    srs = BOUNDED["CACHE"] / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
-    if ESCROW["digest"](srs) != BOUNDED["PINS"]["srsSha256"]:
-        raise RuntimeError("guarded witness K7 parameter digest mismatch")
-    (params / srs.name).symlink_to(srs.resolve(strict=True))
 
     bundle = work / "bundle"
     journal = work / "journal"
@@ -119,7 +116,7 @@ def receipt(output, manifest):
 
 def main():
     env = os.environ.copy()
-    env.setdefault("CARGO_TARGET_DIR", str(BOUNDED["CACHE"] / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT, env)
     env["CARGO_NET_OFFLINE"] = "true"
     base = ROOT / "build/experiments"
     base.mkdir(parents=True, exist_ok=True)
@@ -130,6 +127,8 @@ def main():
             result = subprocess.run([*CARGO, CASE, "--", "--exact", "--ignored", "--nocapture"],
                                     cwd=ROOT, env=env, text=True, check=True,
                                     stdout=subprocess.PIPE, timeout=1200)
+            if result.stdout.splitlines().count(f"test {CASE} ... ok") != 1:
+                raise RuntimeError(f"{CASE} did not pass")
             report = receipt(result.stdout, env["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"])
     print(MARKER + json.dumps(report, separators=(",", ":"), sort_keys=True, allow_nan=False))
 

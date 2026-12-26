@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Join exact Foundation pilot ZKIR bytes to pinned historical opcode evidence.
+"""Join exact Foundation pilot ZKIR bytes to the opcode evidence of the pinned matrix.
 
 This offline check reads a retained Foundation report and two generated artifact
 directories. It verifies each selected raw ZKIR digest and the pinned target,
 then joins each observed instruction to one row in the pinned opcode matrix.
-The pinned matrix comes from local Git history. Its workload stages and evidence
+The matrix describes the current target. Its workload stages and evidence
 IDs describe prior workloads only. They do not establish stage execution for
 either Foundation pilot artifact.
 """
@@ -16,17 +16,22 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILE_PATH = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+TARGETS = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))
+CURRENT = TARGETS["CURRENT"]
+MATRIX_TARGET = CURRENT
+HISTORY_TARGET = TARGETS["LEDGER_9_RUNS"]
+PROFILE_PATH = ROOT / CURRENT.profile_path
 MATRIX_PATH = ROOT / "docs/compatibility/zkir-feature-matrix.json"
-MATRIX_REVISION = "e8acb036757c87a840386f9aa934cf9df9546dff"
+RAW_FIXTURE_REVISION = "e8acb036757c87a840386f9aa934cf9df9546dff"
 HISTORY_PATH = ROOT / "tests/zkir321/qualification-evidence.json"
-PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-MATRIX_SHA256 = "445b30297dc6d4181b9c49d57c03cb24e448b8dcb861351a10fac3649a6c3d9e"
+PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+MATRIX_SHA256 = "eb8c5aeadce8b9da6a850d0d29804dfc0bbde3fe4080904a5b0529cdb5c0ab8b"
 HISTORY_SHA256 = "80ab92eb45777b6c0c6880d7b908bc4e6c3b82c11459f2d237b3bc6c36716293"
 PROFILE_NAME = "foundation-source-v1"
 OPERATIONS = ("PrivateClaim.claim", "BoundedScalars.apply")
@@ -90,28 +95,21 @@ def load_pinned(path: Path, expected_sha256: str, subject: str) -> tuple[bytes, 
     return contents, strict_json_object(contents, subject)
 
 
-def load_historical_matrix() -> tuple[bytes, dict[str, Any]]:
-    path = MATRIX_PATH.relative_to(ROOT).as_posix()
+def historical_file(path: Path, subject: str) -> bytes:
+    relative = path.relative_to(ROOT).as_posix()
     result = subprocess.run(
-        ["git", "--no-replace-objects", "--no-lazy-fetch", "show", f"{MATRIX_REVISION}:{path}"],
+        ["git", "--no-replace-objects", "--no-lazy-fetch", "show", f"{RAW_FIXTURE_REVISION}:{relative}"],
         cwd=ROOT, capture_output=True, check=False,
     )
     require(result.returncode == 0,
-            f"native_feature_matrix_history_unavailable: {MATRIX_REVISION}:{path}. "
-            f"Run `git fetch origin {MATRIX_REVISION}` and retry.")
-    contents = result.stdout
-    require(digest(contents) == MATRIX_SHA256, "native_feature_matrix_pin_mismatch")
-    return contents, strict_json_object(contents, "native_feature_matrix")
+            f"{subject}_history_unavailable: {RAW_FIXTURE_REVISION}:{relative}. "
+            f"Run `git fetch origin {RAW_FIXTURE_REVISION}` and retry.")
+    return result.stdout
 
 
 def target_identity(profile: dict[str, Any]) -> dict[str, Any]:
-    native_source = profile.get("nativeSource")
-    require(isinstance(native_source, dict), "target_profile_native_source_missing")
-    require(profile.get("name") == "midnight-ledger-9-zkir-3.2.1"
-            and profile.get("ledger") == "9.1.0.1"
-            and profile.get("zkir") == "3.2.1"
-            and native_source.get("revision") == "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-            "target_profile_identity_mismatch")
+    require(isinstance(profile.get("nativeSource"), dict), "target_profile_native_source_missing")
+    require(CURRENT.names_profile(profile), "target_profile_identity_mismatch")
     return {
         "ledger": profile["ledger"],
         "name": profile["name"],
@@ -120,12 +118,12 @@ def target_identity(profile: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def validate_matrix_target(matrix: dict[str, Any], profile: dict[str, Any]) -> None:
+def validate_matrix_target(matrix: dict[str, Any]) -> None:
     target = matrix.get("target")
     require(isinstance(target, dict)
-            and target.get("zkirRelease") == profile.get("zkir")
-            and target.get("zkirRevision") == profile.get("nativeSource", {}).get("revision")
-            and target.get("ledgerRelease") == profile.get("ledger"),
+            and target.get("zkirRelease") == MATRIX_TARGET.zkir
+            and target.get("zkirRevision") == MATRIX_TARGET.zkir_commit
+            and target.get("ledgerRelease") == MATRIX_TARGET.ledger,
             "matrix_target_profile_mismatch")
 
 
@@ -168,13 +166,14 @@ def matrix_opcode_rows(matrix: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return by_opcode
 
 
-def pinned_matrix(profile: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    matrix_bytes, matrix = load_historical_matrix()
+def pinned_matrix() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    matrix_bytes, matrix = load_pinned(MATRIX_PATH, MATRIX_SHA256, "native_feature_matrix")
     history_bytes, _history = load_pinned(HISTORY_PATH, HISTORY_SHA256, "native_feature_history")
-    validate_matrix_target(matrix, profile)
+    validate_matrix_target(matrix)
     return matrix_opcode_rows(matrix), {
         "matrixContentSha256": digest(matrix_bytes),
         "matrixHistoryContentSha256": digest(history_bytes),
+        "matrixTarget": MATRIX_TARGET.name,
     }
 
 
@@ -261,8 +260,7 @@ def reported_zkir(operation: str, artifact_directory: Path,
     require(len(contents) == zkir_row["bytes"] and digest(contents) == zkir_row["sha256"],
             f"foundation_zkir_digest_mismatch: {operation}")
     zkir = strict_json_object(contents, f"{operation}_zkir")
-    version = zkir.get("version")
-    require(isinstance(version, dict) and version.get("major") == 3 and version.get("minor") == 2,
+    require(zkir.get("version") == CURRENT.ir_version,
             f"foundation_zkir_version_mismatch: {operation}")
     instructions = zkir.get("instructions")
     require(isinstance(instructions, list), f"foundation_zkir_instructions_missing: {operation}")
@@ -293,7 +291,7 @@ def opcode_histogram(operation: str, zkir: dict[str, Any],
             "workloadStages": stages,
             "observedStages": [stage for stage in STAGES if stages[stage]],
             "unobservedStages": [stage for stage in STAGES if not stages[stage]],
-            "stageEvidenceScope": "historical matrix workload observations only",
+            "stageEvidenceScope": "matrix workload observations only",
         })
     return result
 
@@ -304,7 +302,7 @@ def build_evidence(foundation_bytes: bytes, artifact_directories: dict[str, Path
     foundation = strict_json_object(foundation_bytes, "foundation_report")
     foundation_by_operation, gaps = foundation_operations(foundation, target)
     require(set(artifact_directories) == set(OPERATIONS), "operation_artifact_directory_set_mismatch")
-    matrix_rows, matrix_pins = pinned_matrix(profile)
+    matrix_rows, matrix_pins = pinned_matrix()
 
     operations = []
     for operation in OPERATIONS:

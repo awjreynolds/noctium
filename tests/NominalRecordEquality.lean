@@ -79,7 +79,7 @@ private def compares (inputs : List (String × Value)) (expected : Nat) : _root_
 #guard compares (comparisonInputs 9 17 Bool.true 9 18 Bool.true) 0
 #guard compares (comparisonInputs 9 17 Bool.true 9 17 Bool.false) 0
 
-/- error: eq record operands must have the same nominal type -/
+/-- error: eq record operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMixedIdentity using pairedReadingWire, otherReadingWire where
   public left : Payload pairedReadingWire
@@ -87,7 +87,7 @@ noctium_witness_circuit rejectsMixedIdentity using pairedReadingWire, otherReadi
   output comparison : Bool := eq(left, right)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'left.reading' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsPrivateEquality using pairedReadingWire where
   private left : Payload pairedReadingWire

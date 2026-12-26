@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -74,8 +75,8 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
     let oracle: Json = serde_json::from_slice(&fs::read(std::env::var(
         "NOCTIUM_NESTED_MAYBE_INPUT_COMPACT",
     )?)?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let name = "NestedMaybeInput.echo";
     let control: Json = serde_json::from_slice(&fs::read(
         directory.join(format!("{name}.witness.control.json")),
@@ -140,9 +141,10 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
                 .last_mut()
                 .expect("public payload binding");
             *result = Fr::from(254u64);
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "altered public echo must fail the native relation"
+            refused_in(
+                "altered public echo must fail the native relation",
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
             );
         }
     }

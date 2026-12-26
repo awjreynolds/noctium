@@ -404,7 +404,7 @@ private theorem lowerLedgerRead_shape (descriptor : Impact.Read)
         ("output", toJson ("%input_" ++ descriptor.name))]
       Zkir.constrainType descriptor.ty ("%input_" ++ descriptor.name)
       Zkir.lowerConstraints descriptor.inactiveDefaultConstraints) := by
-  obtain ⟨name, ty, components, schema, guard, rootCellRead⟩ := descriptor
+  obtain ⟨name, ty, components, schema, guard⟩ := descriptor
   change components = [] at plain
   subst plain
   cases guard <;> cases scalarType <;> rfl

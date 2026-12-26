@@ -48,14 +48,14 @@ def fragment : Program :=
     .assert (.reference "%v250")] ++
     Arguments.emit words ++ echo "%input_balanceC1X" ++ echo "%input_balanceC1Y" ++
     echo "%input_balanceC2X" ++ echo "%input_balanceC2Y" ++
-    [dup, impact [imm 80, imm 1, marker, imm 5], impact [imm 12, imm 1, marker, .reference init],
-     dup, impact [imm 80, imm 1, marker, imm 0], impact ([imm 16, imm 1] ++ words),
+    [dup, impact [imm 80, imm 1, imm 1, imm 5], impact [imm 12, imm 1, imm 1, .reference init],
+     dup, impact [imm 80, imm 1, imm 1, imm 0], impact ([imm 16, imm 1] ++ words),
      impact [imm 24], .select (.reference regFlag) (imm 1) (imm 0) "%v251",
      impact [imm 12, imm 1, imm 1, .reference "%v251"],
-     dup, impact ([imm 81, imm 1, marker, imm 0] ++ words),
+     dup, impact ([imm 81, imm 1, imm 1, imm 0] ++ words),
      impact [imm 12, imm 2, marker, marker, .reference "%input_senderKey_x",
        .reference "%input_senderKey_y"],
-     dup, impact ([imm 81, imm 1, marker, imm 1] ++ words),
+     dup, impact ([imm 81, imm 1, imm 1, imm 1] ++ words),
      impact [imm 12, imm 4, marker, marker, marker, marker,
        .reference "%input_oldBalance_c1x", .reference "%input_oldBalance_c1y",
        .reference "%input_oldBalance_c2x", .reference "%input_oldBalance_c2y"]], 0, Bool.false⟩
@@ -160,7 +160,7 @@ theorem execute_iff {ctx : EvalContext} {r : Frame} {keys balances : Accounts}
       Reads.Ready r keys balances account (stored w).keyFields (stored w).balance ∧
       final = Settlement.start r (Settlement.replace balances account (successor w))
         (w "%v252") (Reads.trace reads account (stored w).keyFields (stored w).balance ++
-          [.scalar (NativeState.field (w "%input_oldSupply"))]) := by
+          [.scalar (NativeState.sized 16 (w "%input_oldSupply"))]) := by
   have coord (x : Scalar) : scalar x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
   have readsBound : Reads.Bound (prepare w account) Bool.true Bool.true (supplied w)
       (supplied w) := by constructor <;> rfl

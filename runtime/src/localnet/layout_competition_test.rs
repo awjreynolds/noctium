@@ -36,8 +36,11 @@ fn copied_update(owned: &BoundTransaction, ttl: u64) -> anyhow::Result<ProvedNat
 /// Where a finalized transaction landed and what the node reported about it.
 fn landing(node: &Node, after: u64, transaction_id: &str) -> anyhow::Result<Option<Json>> {
     for height in after + 1..=node.sync()?.height {
-        let hash = hash_text(&node.rpc.call("chain_getBlockHash", json!([height]))?)?;
-        let block = node.rpc.call("chain_getBlock", json!([format!("0x{hash}")]))?;
+        let ScannedBlock {
+            hash,
+            block,
+            events,
+        } = node.scan_blocks(&[height])?.remove(0)?;
         let extrinsics = block["block"]["extrinsics"].as_array().context("extrinsics")?;
         for (index, encoded) in extrinsics.iter().enumerate() {
             let (_, native) = node.transactions(std::slice::from_ref(encoded), None, false)?;
@@ -52,7 +55,7 @@ fn landing(node: &Node, after: u64, transaction_id: &str) -> anyhow::Result<Opti
             let raw = hex_bytes(encoded)?;
             let digest = blake2::Blake2b::<blake2::digest::consts::U32>::digest(&raw);
             let mut names = Vec::new();
-            for event in midnight_events(&node.block_events(&hash)?, index)? {
+            for event in midnight_events(&node.metadata.events(&hex_bytes(&events)?)?, index)? {
                 names.push(variant(event)?.0.to_owned());
             }
             return Ok(Some(json!({
@@ -176,7 +179,7 @@ impl Rivals {
             registrations: vec![].into(),
             ctime: now,
         }));
-        let prover = builtin_zkir::LocalProvingProvider {
+        let prover = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
             rng: StdRng::from_entropy(),
             resolver: &self.stranger.dust,
             params: &self.stranger.dust_parameters,
@@ -193,7 +196,9 @@ impl Rivals {
         key: &SigningKey,
     ) -> anyhow::Result<(CurrentStateContext, CurrentStateContext, Json)> {
         let ttl = self.owner.ttl;
-        let proposal = self.migration.propose_upgrade(stored, ttl)?;
+        let parameters = self.owner.funded.node.sync()?.state.parameters.clone();
+        let proposal =
+            self.migration.propose_upgrade(stored, ttl, &parameters, &mut StdRng::from_entropy())?;
         let signed = owner_signed(&self.migration, &proposal, key)?;
         let own = prepare_staged_transaction(&self.owner.funded, &signed).await?;
         let copy =
@@ -258,7 +263,7 @@ impl Rivals {
     ) -> anyhow::Result<(CurrentStateContext, Json)> {
         let ttl = self.now()? + SHORT_TTL;
         let host = &self.owner;
-        let target = self.migration.next().operation("increase", &host.k7, ttl)?;
+        let target = self.migration.next().operation("increase", &host.k9, ttl)?;
         let amount = &[("amount", "50")];
         let (own, _) = host.proved(&self.migration, &target, &mut Some(current), amount).await?;
         let own = prepare_staged_transaction(&host.funded, own.native()).await?;
@@ -293,7 +298,7 @@ impl Rivals {
 }
 
 #[test]
-#[ignore = "requires pinned K7 and K9 bundles and a fresh disposable development node"]
+#[ignore = "requires pinned K9 bundles and a fresh disposable development node"]
 fn an_owner_finishes_a_migration_that_a_stranger_races() -> anyhow::Result<()> {
     block_on(async {
         let (rivals, key) = Rivals::connect().await?;

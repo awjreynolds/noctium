@@ -7,8 +7,8 @@ const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory, 'pass the compiler output and set NOCTIUM_COMPACT_RUNTIME_DIR');
 const runtimePackage = JSON.parse(readFileSync(resolve(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
@@ -55,7 +55,7 @@ for (const [label, time, cutoff] of cases) {
   }
 }
 console.log(JSON.stringify({
-  compiler: 'Compact 0.36.1',
+  compiler: 'Compact 0.38.0',
   runtime: runtimePackage.version,
   circuit: 'checkTime',
   outputOrder: ['blockTimeLt', 'blockTimeGt', 'blockTimeGte', 'blockTimeLte'],

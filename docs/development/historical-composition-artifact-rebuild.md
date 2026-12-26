@@ -57,8 +57,8 @@ mark both native relations unqualified, and list four artifacts with role
 
 ## Exact artifact hashes
 
-The hashes below match the corresponding caller and callee hashes in both
-`independent-composition-receipt.json` and `composition-transport-receipt.json`.
+The hashes below match the corresponding caller and callee hashes in
+`independent-composition-receipt.json`.
 The complete output directories from the two compiler builds were byte-identical.
 
 | Artifact | SHA-256 |
@@ -85,14 +85,9 @@ I also appended one newline byte to a copy of the caller relation. Strict JSON
 parsing still succeeded, but its digest no longer matched the receipt pin. This
 confirms the byte check rejects a semantically harmless file change.
 
-The focused selection check accepts the pinned output directory and rejects a
-wrong caller pair, crossed caller/callee relations, and an output copy missing
-the callee relation:
-
-```sh
-python3 scripts/proofs/check-historical-composition-selection.py \
-  build/experiments/469-selection-check/output
-```
-
-The command uses the existing strict JSON parser and hash helpers. It does not
-build artifacts, generate keys or proofs, or contact a node.
+At the time of this rebuild, a selection script accepted the pinned output
+directory. It rejected a wrong caller pair, crossed caller/callee relations and
+an output copy without the callee relation. The script was removed later because
+no job ran it. Commit 3a3d513a still holds it as
+`scripts/proofs/check-historical-composition-selection.py`. The two receipts are
+dated records, and no current check repeats this selection.

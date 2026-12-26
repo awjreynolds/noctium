@@ -98,51 +98,38 @@
     "type": "Native",
     "name": "result",
     "expression":
-    {"value": {"tag": "reference", "name": "enabled"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "value"},
-      "tag": "let",
-      "name": "$helper1",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper1"},
-       "tag": "let",
-       "name": "$helper2",
+     {"yes":
+      {"tag": "assertThen",
+       "condition":
+       {"yes":
+        {"tag": "eq",
+         "right": {"value": "7", "tag": "constant"},
+         "left": {"tag": "reference", "name": "$helper1"}},
+        "tag": "select",
+        "no": {"value": true, "tag": "bool"},
+        "condition": {"tag": "reference", "name": "$helper3"}},
        "body":
-       {"value": {"tag": "reference", "name": "$helper0"},
+       {"value":
+        {"value":
+         {"yes": {"tag": "reference", "name": "$helper1"},
+          "tag": "select",
+          "no": {"value": "0", "tag": "constant"},
+          "condition": {"tag": "reference", "name": "$helper3"}},
+         "type": "UIntRange<8>",
+         "tag": "cast"},
         "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"yes":
-         {"value": {"value": "99", "tag": "constant"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"tag": "assertThen",
-           "condition":
-           {"yes":
-            {"tag": "eq",
-             "right": {"value": "7", "tag": "constant"},
-             "left": {"tag": "reference", "name": "$helper1"}},
-            "tag": "select",
-            "no": {"value": true, "tag": "bool"},
-            "condition": {"tag": "reference", "name": "$helper3"}},
-           "body":
-           {"value":
-            {"value":
-             {"yes": {"tag": "reference", "name": "$helper1"},
-              "tag": "select",
-              "no": {"value": "0", "tag": "constant"},
-              "condition": {"tag": "reference", "name": "$helper3"}},
-             "type": "UIntRange<8>",
-             "tag": "cast"},
-            "tag": "let",
-            "name": "$helper5",
-            "body": {"tag": "reference", "name": "$helper2"}}}},
-         "tag": "select",
-         "no": {"tag": "reference", "name": "$helper2"},
-         "condition": {"tag": "reference", "name": "$helper3"}}}}}}}],
+        "name": "$helper5",
+        "body": {"tag": "reference", "name": "$helper2"}}},
+      "tag": "select",
+      "no": {"tag": "reference", "name": "$helper2"},
+      "condition": {"tag": "reference", "name": "$helper3"}},
+     "bindings":
+     [["$helper0", {"tag": "reference", "name": "enabled"}],
+      ["$helper1", {"tag": "reference", "name": "value"}],
+      ["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper0"}]]}}],
   "name": "nativeBranchValues",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

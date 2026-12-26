@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
@@ -12,15 +10,15 @@ const PLAN: &[u8] =
     include_bytes!("fixtures/field-zero-range-cast/321/FieldZeroRangeCast.narrow.impact.json");
 const RELATION: &[u8] =
     include_bytes!("fixtures/field-zero-range-cast/321/FieldZeroRangeCast.narrow.zkir");
-const ORACLE: &str = include_str!("fixtures/field-zero-range-cast/compact-0.36.1.json");
+const ORACLE: &str = include_str!("fixtures/field-zero-range-cast/compact.json");
 const LEAN_SOURCE: &[u8] = include_bytes!("../../tests/FieldZeroRangeCast.lean");
 const COMPACT_SOURCE: &[u8] = include_bytes!("../../tests/compact/FieldZeroRangeCast.compact");
 
 #[test]
 fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     let oracle: Json = serde_json::from_str(ORACLE)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["sourceSha256"], artifacts::digest(COMPACT_SOURCE));
     assert_eq!(oracle["inputType"], "Field");
     assert_eq!(oracle["outputType"], "Uint<0..1>");
@@ -49,9 +47,9 @@ fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;
-    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
-    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
-    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].name, "value");

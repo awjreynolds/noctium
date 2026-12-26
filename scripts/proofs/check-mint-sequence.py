@@ -6,22 +6,24 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_ROOT = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 local_cargo = CACHE_ROOT / "build/toolchains/cargo"
 local_rustup = CACHE_ROOT / "build/toolchains/rustup"
 if local_cargo.is_dir() and local_rustup.is_dir():
     os.environ.setdefault("CARGO_HOME", str(local_cargo))
     os.environ.setdefault("RUSTUP_HOME", str(local_rustup))
     os.environ["PATH"] = str(local_cargo / "bin") + os.pathsep + os.environ.get("PATH", "")
-    os.environ.setdefault("CARGO_TARGET_DIR", str(CACHE_ROOT / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT)
     os.environ.setdefault("CARGO_NET_OFFLINE", "true")
 POLICY = ROOT / "tests/fixtures/mint-sequence.json"
 PIN = "0fd23ca7f2ece7f6160fb10e6059c3960f074fc91f34696f3e61ac9a69f793d5"
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 TEST = "confidential_token_mint_public_sequence"
 FIELDS = ("amount", "requestedEpoch", "accepted", "supply", "epoch", "memos")
 

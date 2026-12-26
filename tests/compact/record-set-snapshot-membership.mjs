@@ -8,10 +8,10 @@ const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory,
   'pass generated Compact directory and set NOCTIUM_COMPACT_RUNTIME_DIR');
 const runtimePackage = JSON.parse(readFileSync(resolve(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 const runtime = await import(pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 const { Contract, ledger } = await import(
   pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href,
 );

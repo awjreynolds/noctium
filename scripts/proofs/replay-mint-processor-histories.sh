@@ -32,7 +32,7 @@ check_token_rewrites() {
 check_token_rewrites
 mkdir "$scratch/cases"
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --dedup-range-checks --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
 # Mint has one comparison. Exercise both real replacements in BoundedScalars.
@@ -40,7 +40,7 @@ emit_scalars() {
   local mode=$1
   shift
   isolated_lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger "$@" --output "$scratch/$mode"
 }
 emit_scalars baseline
@@ -136,9 +136,10 @@ NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_CASE_DIR="$scratch/cases" \
   NOCTIUM_MINT_SOURCE_SHA256="$(shasum -a 256 examples/openzeppelin/ConfidentialToken.lean | cut -d ' ' -f 1)" \
   python3 -B scripts/proofs/run-native-assurance.py confidential_token \
-  confidential_token_mint_upstream_history_matrix -- --ignored --exact --nocapture
+  confidential_token_mint_upstream_history_matrix -- --ignored --exact --nocapture | tee "$scratch/matrix.log"
+grep -Fxq "test confidential_token_mint_upstream_history_matrix ... ok" "$scratch/matrix.log"
 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --example mint_processor_oracle
+  --example mint_processor_oracle
 python3 -B - "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" <<'PY'
 import hashlib
 import json

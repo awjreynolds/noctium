@@ -1,8 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{
+    Db, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -111,9 +114,9 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     assert!(
         oracle["compactVersion"]
             .as_str()
-            .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c"))
+            .is_some_and(|pin| pin.starts_with("0.38.0 (d542da7d7"))
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let fixture = |name| load_entrypoint(&directory, &format!("NestedMapSize.{name}"));
     let initialize = fixture("initializeOwner")?;
     let put = fixture("put")?;
@@ -198,7 +201,16 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     assert_eq!(inactive.returns_json()["innerSize"], "0");
     assert_eq!(oracle["inactive"], "0");
     assert_eq!(inactive.after.state, empty_after_remove);
-    assert!(prepare(&count.0, &query(missing, true), &empty_after_remove, params, address).is_err());
+    assert!(
+        prepare(
+            &count.0,
+            &query(missing, true),
+            &empty_after_remove,
+            params,
+            address
+        )
+        .is_err()
+    );
     assert_eq!(oracle["missingRejected"], true);
 
     let mut changed = count.0.clone();
@@ -208,9 +220,18 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
         ty: output.ty.clone(),
         value: Box::new(Expr::Constant { value: "9".into() }),
     };
-    let altered = prepare(&changed, &query(selected, true), &empty_after_remove, params, address)?;
+    let altered = prepare(
+        &changed,
+        &query(selected, true),
+        &empty_after_remove,
+        params,
+        address,
+    )?;
     assert_eq!(altered.returns_json()["innerSize"], "9");
-    assert!(check(&altered, &count.1).is_err());
+    refused(
+        altered.preimage.check(&count.1),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -245,20 +266,17 @@ fn guarded_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow:
             ("enabled".into(), json!(enabled)),
         ])
     };
-    let run = |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-        let execution = prepare(&operation.0, args, state, parameters, address)?;
-        assert_eq!(
-            check(&execution, &operation.1)?,
-            execution.activity_schedule
-        );
-        Ok::<_, anyhow::Error>(execution)
-    };
+    let run =
+        |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
+            let execution = prepare(&operation.0, args, state, parameters, address)?;
+            assert_eq!(
+                check(&execution, &operation.1)?,
+                execution.activity_schedule
+            );
+            Ok::<_, anyhow::Error>(execution)
+        };
 
-    let sibling = run(
-        &seed,
-        &seed_args(false, 513, 22, false, 42),
-        &initial,
-    )?;
+    let sibling = run(&seed, &seed_args(false, 513, 22, false, 42), &initial)?;
 
     let expected = run(
         &seed,
@@ -270,7 +288,10 @@ fn guarded_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow:
         &default_args(true, 513, true),
         &sibling.after.state,
     )?;
-    assert_eq!(inserted.after.state.get_ref(), expected.after.state.get_ref());
+    assert_eq!(
+        inserted.after.state.get_ref(),
+        expected.after.state.get_ref()
+    );
 
     let replaced = run(
         &seed,
@@ -663,9 +684,8 @@ fn nested_record_key_map_reads_inserts_and_guarded_removes() -> anyhow::Result<(
 #[test]
 #[ignore = "requires fresh artifacts in NOCTIUM_NESTED_RECORD_MAP_RECORDS_DIR"]
 fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Result<()> {
-    let directory = std::path::PathBuf::from(std::env::var(
-        "NOCTIUM_NESTED_RECORD_MAP_RECORDS_DIR",
-    )?);
+    let directory =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_NESTED_RECORD_MAP_RECORDS_DIR")?);
     let load = |entry| load_entrypoint(&directory, &format!("NestedRecordMapRecords.{entry}"));
     let (initialize, initialize_relation) = load("initializeOwner")?;
     let upsert = load("upsert")?;
@@ -696,11 +716,15 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
             ("amount".into(), json!(amount.to_string())),
         ])
     };
-    let run = |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-        let execution = prepare(&operation.0, args, state, parameters, address)?;
-        assert_eq!(check(&execution, &operation.1)?, execution.activity_schedule);
-        Ok::<_, anyhow::Error>(execution)
-    };
+    let run =
+        |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
+            let execution = prepare(&operation.0, args, state, parameters, address)?;
+            assert_eq!(
+                check(&execution, &operation.1)?,
+                execution.activity_schedule
+            );
+            Ok::<_, anyhow::Error>(execution)
+        };
 
     for (owner_byte, active, accepted, code) in [
         (1, true, false, 7u16),
@@ -744,11 +768,7 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
         (1, false, false, 22),
         (2, true, true, 99),
     ] {
-        let step = run(
-            &lookup,
-            &lookup_args(owner_byte, active, 513, true),
-            &state,
-        )?;
+        let step = run(&lookup, &lookup_args(owner_byte, active, 513, true), &state)?;
         assert_eq!(step.returns_json()["present"], json!(true));
         assert_eq!(step.returns_json()["storedAccepted"], json!(accepted));
         assert_eq!(step.returns_json()["storedCode"], json!(code.to_string()));
@@ -761,23 +781,18 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
     assert_eq!(removed.returns_json()["presentBefore"], json!(true));
     assert_eq!(removed.returns_json()["presentAfter"], json!(false));
     state = removed.after.state;
-    let absent = run(
-        &lookup,
-        &lookup_args(1, false, 513, false),
-        &state,
-    )?;
+    let absent = run(&lookup, &lookup_args(1, false, 513, false), &state)?;
     assert_eq!(absent.returns_json()["present"], json!(false));
     assert_eq!(absent.returns_json()["storedAccepted"], json!(false));
     assert_eq!(absent.returns_json()["storedCode"], json!("0"));
     for (owner_byte, accepted, code) in [(1, true, 41u16), (2, true, 99)] {
-        let retained = run(
-            &lookup,
-            &lookup_args(owner_byte, true, 513, true),
-            &state,
-        )?;
+        let retained = run(&lookup, &lookup_args(owner_byte, true, 513, true), &state)?;
         assert_eq!(retained.returns_json()["present"], json!(true));
         assert_eq!(retained.returns_json()["storedAccepted"], json!(accepted));
-        assert_eq!(retained.returns_json()["storedCode"], json!(code.to_string()));
+        assert_eq!(
+            retained.returns_json()["storedCode"],
+            json!(code.to_string())
+        );
     }
 
     let miss = lookup_args(1, true, 514, false);
@@ -789,15 +804,20 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
     invalid_miss.insert("shouldRead".into(), json!(true));
     assert!(prepare(&lookup.0, &invalid_miss, &state, parameters, address).is_err());
 
-    let inactive_default = run(
-        &default,
-        &default_args(1, true, 513, false),
-        &default_state,
-    )?;
-    assert_eq!(inactive_default.after.state.get_ref(), default_state.get_ref());
-    assert_eq!(inactive_default.returns_json()["presentBefore"], json!(true));
+    let inactive_default = run(&default, &default_args(1, true, 513, false), &default_state)?;
+    assert_eq!(
+        inactive_default.after.state.get_ref(),
+        default_state.get_ref()
+    );
+    assert_eq!(
+        inactive_default.returns_json()["presentBefore"],
+        json!(true)
+    );
     assert_eq!(inactive_default.returns_json()["presentAfter"], json!(true));
-    assert_eq!(inactive_default.returns_json()["storedAccepted"], json!(true));
+    assert_eq!(
+        inactive_default.returns_json()["storedAccepted"],
+        json!(true)
+    );
     assert_eq!(inactive_default.returns_json()["storedCode"], json!("41"));
     assert_eq!(inactive_default.returns_json()["bucketSize"], json!("2"));
 
@@ -872,7 +892,10 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
         )?;
         assert_eq!(retained.returns_json()["present"], json!(true));
         assert_eq!(retained.returns_json()["storedAccepted"], json!(accepted));
-        assert_eq!(retained.returns_json()["storedCode"], json!(code.to_string()));
+        assert_eq!(
+            retained.returns_json()["storedCode"],
+            json!(code.to_string())
+        );
     }
     Ok(())
 }
@@ -931,27 +954,33 @@ fn structured_helper_binds_guarded_bytes32_map_effects_and_returns() {
     assert_balance(&disabled_existing.after.state, &account, Some("9"), 1);
     assert_result(&disabled_existing, 9);
 
-    if let Ok(invalid_active) = prepare(
-        &plan,
-        &inputs(true, &account, 8),
-        &second.after.state,
-        params,
-        address,
-    ) {
-        assert!(check(&invalid_active, &circuit).is_err());
-    }
+    refused(
+        prepare(
+            &plan,
+            &inputs(true, &account, 8),
+            &second.after.state,
+            params,
+            address,
+        ),
+        "unsigned value outside declared type",
+    );
 
-    let mut altered_guard = prepare(
-        &plan,
-        &inputs(false, &account, 8),
-        &second.after.state,
-        params,
-        address,
-    )
-    .expect("disabled call prepares for guard tampering");
-    assert_eq!(altered_guard.preimage.private_transcript.len(), 1);
-    altered_guard.preimage.private_transcript[0] = Fr::from(1u64);
-    assert!(check(&altered_guard, &circuit).is_err());
+    // Only the guard and the reads of the active branch differ from the disabled call.
+    let [active, disabled] = [true, false].map(|enabled| {
+        let inputs = inputs(enabled, &account, 7);
+        let call = prepare(&plan, &inputs, &second.after.state, params, address)
+            .expect("call prepares for guard tampering");
+        check(&call, &circuit).expect("call relation checks");
+        call.preimage
+    });
+    assert_eq!(active.private_transcript, [Fr::from(1u64)]);
+    let mut altered_guard = disabled;
+    altered_guard.private_transcript = active.private_transcript.clone();
+    altered_guard.public_transcript_outputs = active.public_transcript_outputs.clone();
+    refused(
+        altered_guard.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }
 
 #[test]
@@ -983,13 +1012,17 @@ fn nested_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow::
         inputs.insert("enabled".into(), json!(enabled));
         inputs
     };
-    let run = |entry: &(Plan, IrSource), inputs: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-        let execution = prepare(&entry.0, inputs, state, parameters, address)?;
-        assert_eq!(check(&execution, &entry.1)?, execution.activity_schedule);
-        Ok::<_, anyhow::Error>(execution)
-    };
+    let run =
+        |entry: &(Plan, IrSource), inputs: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
+            let execution = prepare(&entry.0, inputs, state, parameters, address)?;
+            assert_eq!(check(&execution, &entry.1)?, execution.activity_schedule);
+            Ok::<_, anyhow::Error>(execution)
+        };
 
-    let mut state = create_state(&initialize.0, &BTreeMap::from([("memos".into(), json!([]))]))?;
+    let mut state = create_state(
+        &initialize.0,
+        &BTreeMap::from([("memos".into(), json!([]))]),
+    )?;
     for owner_byte in [1, 2] {
         let inputs = BTreeMap::from([("owner".into(), owner(owner_byte))]);
         state = run(&initialize, &inputs, &state)?.after.state;
@@ -1015,7 +1048,11 @@ fn nested_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow::
     assert_eq!(inserted.returns_json()["chosenValue"], json!("0"));
     assert_eq!(inserted.returns_json()["bucketSize"], json!("3"));
 
-    let replaced = run(&default, &default_args(1, true, 513, true), &inserted.after.state)?;
+    let replaced = run(
+        &default,
+        &default_args(1, true, 513, true),
+        &inserted.after.state,
+    )?;
     let expected_replaced = run(&seed, &seed_args(1, true, 513, 0), &inserted.after.state)?;
     assert_eq!(
         replaced.after.state.get_ref(),

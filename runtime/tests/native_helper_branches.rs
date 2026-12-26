@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -67,8 +68,11 @@ fn helper_branch_restores_outer_binding_and_guards_partial_evaluation() {
         BTreeMap::from([("observed".into(), json!("8"))])
     );
 
-    assert!(prepare(&plan, &inputs(true, 8), &initial, params, address).is_err());
+    refused(
+        prepare(&plan, &inputs(true, 8), &initial, params, address),
+        "helper assertion failed",
+    );
 
     inactive.preimage.private_transcript[0] = Fr::from(1u64);
-    assert!(check(&inactive, &circuit).is_err());
+    refused(inactive.preimage.check(&circuit), "Failed direct assertion");
 }

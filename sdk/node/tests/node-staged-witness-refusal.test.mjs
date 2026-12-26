@@ -16,7 +16,7 @@ await loadTransactionAdapter({worker: true});
 
 async function loadDriver() {
   const mocks = new Map([
-    ['./k7.mjs', 'export const planSha256 = null, receiptIdentity = null'],
+    ['./scalar-fixture.mjs', 'export const changedParameters = null, planSha256 = null, receiptIdentity = null, scalarFixture = {}'],
     ['node:child_process', `
       import {EventEmitter} from 'node:events';
       import {PassThrough} from 'node:stream';
@@ -395,7 +395,7 @@ for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe ch
 
       let taken = false, probeId, active = true, cancelled = false, detached = false, run, status;
       const commands = [];
-      let detachAttempts = 0;
+      let detachAttempts = 0, begun = 0, asked = 0;
       const recovered = {active() { if (!active) throw Error('closed or consumed'); }};
       const handedBack = {close() {}};
       const client = {
@@ -406,7 +406,8 @@ for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe ch
         },
       };
       const Witness = {
-        begin(_target, state, _descriptor, inputs, contextBytes) {
+        begin(_target, state, _descriptor, inputs, contextBytes, parameters) {
+          assert.deepEqual(parameters, Buffer.from([++begun]));
           const context = JSON.parse(contextBytes);
           assert.equal(context.baseRevision, 'r2');
           assert.equal(context.namespace, namespace);
@@ -441,7 +442,7 @@ for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe ch
               const phase = {prepare: 'Prepared', submit: 'Submitted', observe: 'AwaitingCas', commit: 'Committed'}[name];
               const {attemptId} = context;
               status = {abiVersion: 1, status: 'step_done', phase, attemptId, contractAddress, transactionId,
-                event: 'Call', profile: 'midnight-ledger-9-zkir-3.2.1', durableAcknowledged: true};
+                event: 'Call', profile: 'midnight-ledger-10-zkir-4.0.0-rc.2', durableAcknowledged: true};
               if (name === 'observe' || name === 'commit') status.receipt = receipt;
               if (name === 'observe') {
                 const journal = readJournal();
@@ -479,7 +480,7 @@ for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe ch
       };
       const result = runRecoveredContinuation({
         Witness, SdkError, client, publicInfo: {namespace, contractAddress, deploymentAttemptId},
-        localnet: {privateValue: () => json(readJournal().namespaces[namespace].values[key])},
+        localnet: {context: () => json({chainParameters: `0${++asked}`}), privateValue: () => json(readJournal().namespaces[namespace].values[key])},
         scratch, journalPath, journalAfterRetry: initial, firstReceipt: original, interruptBeforeCas,
         async runContinuation(worker, attemptId, options) {
           const attempt = await worker.openCall({public: {expected: '18'}, private: {seed: '9'},
@@ -583,7 +584,7 @@ for (const scenario of ['twice', 'crossed inclusion', 'wrong total', 'journal re
           const pass = events.filter(event => event === 'open').length;
           const receipt = {...followupReceipt, finalizedHeight: String(21 + pass), finalizedHash: String(4 + pass).repeat(64),
             ...(fault === 'crossed inclusion' ? {extrinsicIndex: 1} : {})};
-          const profile = 'midnight-ledger-9-zkir-3.2.1';
+          const profile = 'midnight-ledger-10-zkir-4.0.0-rc.2';
           const reply = phase => json({abiVersion: 1, status: 'step_done', profile, phase, attemptId, transactionId,
             contractAddress, event: 'Call', durableAcknowledged: true, receipt,
             privateCommitted: true, privateAcknowledged: true, privateRevision: 'r3'});
@@ -801,7 +802,7 @@ test('Node cancels native preparation during the signing probe without approving
   const scratch = await mkdtemp(join(tmpdir(), 'noctium-node-signing-cancel.'));
   const controller = new AbortController();
   const statePath = join(scratch, 'state.json');
-  const profile = 'midnight-ledger-9-zkir-3.2.1';
+  const profile = 'midnight-ledger-10-zkir-4.0.0-rc.2';
   const contractAddress = 'c'.repeat(64);
   const commands = [];
   try {
@@ -854,6 +855,8 @@ test('second recovery reopens only the exact journal left by another process', (
 test('second recovery waits for exit and preserves inclusion across a new head', async () => {
   const receipt = {transactionId: 'tx', height: '7', blockHash: 'included', finalizedHeight: '8', finalizedHash: 'h8'};
   const later = {...receipt, finalizedHeight: '9', finalizedHash: 'h9'};
+  const claims = {crossedIdRefused: true, noRecordRefused: true, staleStateRefused: true,
+    changedParametersRefused: true, followupCommitted: true};
   const modes = [];
   let closed = false;
   const result = await spawnRecovery('work', async (dir, mode) => {
@@ -865,14 +868,16 @@ test('second recovery waits for exit and preserves inclusion across a new head',
       return {followupReceipt: receipt, recoveredInFreshProcess: true};
     }
     assert.equal(closed, true);
-    return {followupReceipt: later, followupCommitted: true, other: 'omitted'};
+    return {followupReceipt: later, ...claims, other: 'omitted'};
   });
   assert.deepEqual(modes, ['--recover', '--recover-followup']);
-  assert.deepEqual(result, {followupReceipt: later, followupCommitted: true, recoveredInFreshProcess: true});
-  for (const bad of [{followupCommitted: false}, {followupReceipt: {...later, height: '8'}},
+  assert.deepEqual(result, {followupReceipt: later, ...claims, recoveredInFreshProcess: true});
+  const missing = Object.keys(claims).flatMap(claim => [{[claim]: false}, {[claim]: undefined}]);
+  assert.equal(missing.length, 10);
+  for (const bad of [...missing, {followupReceipt: {...later, height: '8'}},
     {followupReceipt: {...later, transactionId: 'other'}}]) {
     await assert.rejects(spawnRecovery('work', async (_, mode) => mode === '--recover' ?
-      {followupReceipt: receipt} : {followupReceipt: later, followupCommitted: true, ...bad}));
+      {followupReceipt: receipt} : {followupReceipt: later, ...claims, ...bad}), {code: 'ERR_ASSERTION'}, JSON.stringify(bad));
   }
   let starts = 0;
   await assert.rejects(spawnRecovery('work', async () => { starts++; throw Error('exit'); }), /exit/);

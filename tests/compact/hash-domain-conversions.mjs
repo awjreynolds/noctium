@@ -6,14 +6,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/hash-domain-conversions.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/hash-domain-conversions.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -23,9 +23,9 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'hash-domain-conversions-'));
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -48,7 +48,7 @@ try {
   const malformedDigest = new Uint8Array(31);
   assert.throws(() => runtime.degradeToTransient(malformedDigest));
   assert.throws(() => pureCircuits.degrade(malformedDigest));
-  console.log(`Pinned Compact ${compilerVersion} conversion circuits match Compact runtime 0.21.0`);
+  console.log(`Pinned Compact ${compilerVersion} conversion circuits match Compact runtime 0.23.0`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

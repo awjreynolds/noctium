@@ -1,5 +1,6 @@
 //! Explicit development-host capability adapter. No default endpoint, seed or filesystem path.
 use crate::{
+    abi_guard::guard,
     client::{ChainAdapter, FundingAdapter, JournalStore, NetworkPolicy, SigningAdapter},
     funding::FeePolicy,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
@@ -14,11 +15,11 @@ use serde_json::json;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
 const DEVELOPMENT_GENESIS: &str =
-    "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d";
+    "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Configuration {
@@ -51,8 +52,8 @@ struct Registry {
     services: BTreeMap<u64, Arc<Mutex<Services>>>,
 }
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    let mut r = REGISTRY
+fn lock() -> LockResult<MutexGuard<'static, Registry>> {
+    REGISTRY
         .get_or_init(|| {
             Mutex::new(Registry {
                 next: 1 << 61,
@@ -60,8 +61,13 @@ fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32
             })
         })
         .lock()
-        .map_err(|_| INTERNAL)?;
-    f(&mut r)
+}
+fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().map_err(|_| INTERNAL)?)
+}
+/// Release a handle even after a panic poisoned the registry, so that its private bytes go too.
+fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
 }
 fn services(token: u64) -> Result<Arc<Mutex<Services>>, i32> {
     registry(|r| r.services.get(&token).cloned().ok_or(INVALID_HANDLE))
@@ -76,7 +82,7 @@ pub unsafe extern "C" fn noctium_localnet_open(
     seed_len: usize,
     out_adapter: *mut u64,
 ) -> i32 {
-    ffi::guard(|| {
+    guard(|| {
         unsafe { ffi::output(out_adapter)? };
         let config: Configuration =
             serde_json::from_slice(unsafe { ffi::input(config, config_len, 65536)? })
@@ -118,18 +124,9 @@ pub unsafe extern "C" fn noctium_localnet_open(
                 .parse()
                 .map_err(|_| INVALID_ARGUMENT)?;
             let cache = ProofCache::new(directory, source).map_err(|_| INVALID_ARGUMENT)?;
-            // The pinned cache reader has a 1 MiB stack buffer. Mobile host threads may be smaller.
-            let (material, parameters) = std::thread::Builder::new()
-                .stack_size(4 * 1024 * 1024)
-                .spawn(move || -> Result<_, i32> {
-                    let material = block_on(cache.dust()).map_err(|_| INVALID_ARGUMENT)?;
-                    let parameters =
-                        block_on(cache.parameters(material.k())).map_err(|_| INVALID_ARGUMENT)?;
-                    Ok((material, parameters))
-                })
-                .map_err(|_| INTERNAL)?
-                .join()
-                .map_err(|_| INTERNAL)??;
+            let material = block_on(cache.dust()).map_err(|_| INVALID_ARGUMENT)?;
+            let parameters =
+                block_on(cache.parameters(material.k())).map_err(|_| INVALID_ARGUMENT)?;
             if Some(parameters.sha256()) != config.dust_srs_sha256.as_deref() {
                 return Err(INVALID_ARGUMENT);
             }
@@ -176,7 +173,7 @@ pub unsafe extern "C" fn noctium_localnet_open(
 /// out_result must reference writable memory. Returns public context for explicit TTL selection.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn noctium_localnet_context(adapter: u64, out_result: *mut u64) -> i32 {
-    ffi::guard(|| {
+    guard(|| {
         unsafe { ffi::output(out_result)? };
         let _work = Work::reserve()?;
         let service = services(adapter)?;
@@ -185,7 +182,7 @@ pub unsafe extern "C" fn noctium_localnet_context(adapter: u64, out_result: *mut
         let mut parameters = Vec::new();
         serialize::tagged_serialize(&*snapshot.state.parameters, &mut parameters)
             .map_err(|_| INTERNAL)?;
-        let bytes=serde_json::to_vec(&json!({"abiVersion":1,"profile":crate::profile::NAME,"networkId":snapshot.chain.network_id,"genesis":snapshot.chain.genesis,"height":snapshot.height.to_string(),"finalizedHash":snapshot.finalized_hash,"blockTime":snapshot.block.tblock.to_secs().to_string(),"ledgerParametersSha256":crate::artifacts::digest(&parameters)})).map_err(|_|INTERNAL)?;
+        let bytes=serde_json::to_vec(&json!({"abiVersion":1,"profile":crate::profile::NAME,"networkId":snapshot.chain.network_id,"genesis":snapshot.chain.genesis,"height":snapshot.height.to_string(),"finalizedHash":snapshot.finalized_hash,"blockTime":snapshot.block.tblock.to_secs().to_string(),"chainParameters":hex::encode(&parameters)})).map_err(|_|INTERNAL)?;
         let token = ffi::service_public_bytes(bytes)?;
         unsafe { out_result.write(token) }
         Ok(())
@@ -202,13 +199,17 @@ pub unsafe extern "C" fn noctium_localnet_resolve(
     coins_len: usize,
     out_reply: *mut u64,
 ) -> i32 {
-    ffi::guard(|| {
+    guard(|| {
         unsafe { ffi::output(out_reply)? };
         if approve > 1 {
             return Err(INVALID_ARGUMENT);
         }
         let _work = Work::reserve()?;
-        let q = ffi::service_request(request)?;
+        let (slot, pending) = ffi::ReplySlot::reserve(request)?;
+        let Some(q) = pending else {
+            unsafe { out_reply.write(slot.token()) }
+            return Ok(());
+        };
         let service = services(adapter)?;
         let s = service.lock().map_err(|_| INTERNAL)?;
         let expected = match &q.request.data {
@@ -273,7 +274,13 @@ pub unsafe extern "C" fn noctium_localnet_resolve(
                     .map(ServiceReply::Signed)
                 }
             }
-            RequestData::Load(id) => block_on(s.store.load(id)).map(ServiceReply::Loaded),
+            RequestData::Load(id) => block_on(async {
+                match s.store.load(id).await {
+                    Ok(stored) => Ok(ServiceReply::Loaded(stored)),
+                    Err(_) if s.store.is_absent(id).await => Ok(ServiceReply::Absent),
+                    Err(failure) => Err(failure),
+                }
+            }),
             RequestData::Persist {
                 record,
                 expected_revision,
@@ -284,15 +291,15 @@ pub unsafe extern "C" fn noctium_localnet_resolve(
         }
         .unwrap_or(ServiceReply::Failure);
         drop(s);
-        let token = ffi::service_reply(request, value)?;
-        unsafe { out_reply.write(token) }
+        slot.commit(&q, value)?;
+        unsafe { out_reply.write(slot.token()) }
         Ok(())
     })
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn noctium_localnet_free(adapter: u64) -> i32 {
-    ffi::guard(|| {
-        registry(|r| {
+    guard(|| {
+        release(|r| {
             r.services.remove(&adapter).ok_or(INVALID_HANDLE)?;
             ffi::service_private_revoke(adapter);
             Ok(())
@@ -314,7 +321,7 @@ pub unsafe extern "C" fn noctium_localnet_private_value(
         namespace: String,
         key: String,
     }
-    ffi::guard(|| {
+    guard(|| {
         unsafe { ffi::output(out_private)? };
         let r: Read = serde_json::from_slice(unsafe { ffi::input(request, request_len, 65536)? })
             .map_err(|_| INVALID_ARGUMENT)?;
@@ -333,4 +340,76 @@ pub unsafe extern "C" fn noctium_localnet_private_value(
         unsafe { out_private.write(token) }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        localnet::stub_node::{Chain, serve},
+        native_ffi::{
+            noctium_native_private_free,
+            tests::{in_child, poison},
+        },
+    };
+    use zeroize::Zeroizing;
+
+    fn open(journal: &std::path::Path) -> u64 {
+        let chain = Chain {
+            genesis: DEVELOPMENT_GENESIS.into(),
+            ..Chain::default()
+        };
+        let config = serde_json::to_vec(&serde_json::json!({
+            "abiVersion": 1,
+            "policy": {"networkId": "undeployed", "genesis": DEVELOPMENT_GENESIS,
+                "specVersion": 3_000_000, "transactionVersion": 4,
+                "profile": crate::profile::NAME, "maxDust": "1"},
+            "capabilities": {"chain": "chain", "funding": "wallet", "signing": "signer",
+                "journal": "store"},
+            "endpoint": serve(Arc::new(Mutex::new(chain))),
+            "timeoutMillis": 10_000,
+            "maxResponseBytes": 1_048_576,
+            "maxReplayBlocks": "10",
+            "journalDirectory": journal,
+            "publicDevelopmentGenesis": true,
+        }))
+        .unwrap();
+        let mut adapter = 0;
+        let status = unsafe {
+            noctium_localnet_open(
+                config.as_ptr(),
+                config.len(),
+                std::ptr::null(),
+                0,
+                &mut adapter,
+            )
+        };
+        assert_eq!(status, 0);
+        adapter
+    }
+
+    #[test]
+    fn a_poisoned_registry_still_frees_an_adapter_and_its_private_values() {
+        if !in_child(
+            "localnet_ffi::tests::a_poisoned_registry_still_frees_an_adapter_and_its_private_values",
+        ) {
+            return;
+        }
+        let name = format!("noctium-localnet-free-{}", rand::random::<u64>());
+        let journal = std::env::temp_dir().join(name);
+        let private = |adapter| {
+            ffi::service_private_bytes(adapter, Zeroizing::new(b"secret".to_vec())).unwrap()
+        };
+        let (first, second) = (open(&journal), open(&journal));
+        let (first_value, second_value) = (private(first), private(second));
+        // A panic elsewhere in the runtime, then one in the adapter registry itself.
+        poison();
+        assert_eq!(noctium_localnet_free(first), 0);
+        assert_eq!(noctium_native_private_free(first_value), INVALID_HANDLE);
+        assert_eq!(guard(|| registry(|_| panic!("poison"))), INTERNAL);
+        assert_eq!(noctium_localnet_free(second), 0);
+        assert_eq!(noctium_native_private_free(second_value), INVALID_HANDLE);
+        assert_eq!(noctium_localnet_free(second), INVALID_HANDLE);
+        std::fs::remove_dir_all(journal).unwrap();
+    }
 }

@@ -34,7 +34,7 @@ emit_mint() {
   local output=$1
   shift
   isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness "$@" --output "$output"
   python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$output"
 }

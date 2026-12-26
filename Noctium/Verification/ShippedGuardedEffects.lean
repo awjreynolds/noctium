@@ -55,11 +55,29 @@ private theorem stored_operand (ctx : EvalContext) (env : EvalEnv)
   | uint maximum bound =>
     exact native_cast ctx env modulus (.uint maximum bound) evaluated canonical
 
+/-- An operand whose values fit its byte width evaluates once its expression does. -/
+private theorem evaluates_stored {ctx : EvalContext} {env : EvalEnv} (ty : Ty)
+    {expression : Expr .native}
+    (fits : GenericStateOps.OperandFits ctx env (Impact.storedAligned ty expression))
+    (evaluated : ∃ value, expression.eval ctx env = .ok value) :
+    ∃ stored, GenericStateOps.evalAligned ctx env (Impact.storedAligned ty expression) =
+      .ok stored := by
+  obtain ⟨value, evaluated⟩ := evaluated
+  refine ⟨_, GenericStateOps.evalAligned_stored ctx env _ value ?_ evaluated⟩
+  unfold Impact.storedAligned at fits
+  unfold NativeState.storedAlignment
+  cases width : ty.storedWidth with
+  | none => trivial
+  | some count => rw [width] at fits; exact fits value evaluated
+
 private theorem read_operand (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus) {ty : Ty} (kind : ScalarCellType ty)
     {types : TypeEnv} (covers : Covers types env) {destination : String}
     (declared : types.lookup destination = some ty) :
-    ∃ value, (scalarCellReadExpression kind destination).eval ctx env = .ok value := by
+    ∃ stored, GenericStateOps.evalAligned ctx env
+      (Impact.storedAligned ty (scalarCellReadExpression kind destination)) = .ok stored := by
+  apply evaluates_stored ty (ScalarCellOperationAdmission.read_operand_fits kind destination ctx
+    env modulus)
   obtain ⟨value, lookup, canonical⟩ := covers [destination] destination (by simp) ty declared
     ⟨scalarType kind⟩
   have evaluated := GenericStateReadCellEvaluation.canonical_ref_eval ctx env destination ty value
@@ -70,36 +88,35 @@ private theorem read_operand (ctx : EvalContext) (env : EvalEnv)
   | uint maximum bound =>
     exact native_cast ctx env modulus (.uint maximum bound) evaluated canonical
 
-private theorem evaluates_push {ctx : EvalContext} {env : EvalEnv} {expression : Expr .native}
-    (storage : _root_.Bool) (evaluated : ∃ value, expression.eval ctx env = .ok value) :
-    Evaluates ctx env (.push (.field expression) storage) := by
+private theorem evaluates_push {ctx : EvalContext} {env : EvalEnv} {aligned : Impact.Aligned}
+    (storage : _root_.Bool)
+    (evaluated : ∃ stored, GenericStateOps.evalAligned ctx env aligned = .ok stored) :
+    Evaluates ctx env (.push aligned storage) := by
   obtain ⟨_, evaluated⟩ := evaluated
-  exact ⟨_, by simp only [evalOp, GenericStateOps.evalAligned, evaluated]; rfl⟩
+  exact ⟨_, by simp only [evalOp, evaluated]; rfl⟩
 
-private theorem evaluates_popeq {ctx : EvalContext} {env : EvalEnv} {expression : Expr .native}
-    (evaluated : ∃ value, expression.eval ctx env = .ok value) :
-    Evaluates ctx env (.popeq (.field expression)) := by
+private theorem evaluates_popeq {ctx : EvalContext} {env : EvalEnv} {aligned : Impact.Aligned}
+    (evaluated : ∃ stored, GenericStateOps.evalAligned ctx env aligned = .ok stored) :
+    Evaluates ctx env (.popeq aligned) := by
   obtain ⟨_, evaluated⟩ := evaluated
-  exact ⟨_, by simp only [evalOp, GenericStateOps.evalAligned, evaluated]; rfl⟩
+  exact ⟨_, by simp only [evalOp, evaluated]; rfl⟩
 
-private theorem evaluates_mapIndex {ctx : EvalContext} {env : EvalEnv} {expression : Expr .native}
-    (slot : Nat) (evaluated : ∃ value, expression.eval ctx env = .ok value) :
-    Evaluates ctx env (.mapIndex slot (.field expression)) := by
+private theorem evaluates_mapIndex {ctx : EvalContext} {env : EvalEnv} {aligned : Impact.Aligned}
+    (slot : Nat) (evaluated : ∃ stored, GenericStateOps.evalAligned ctx env aligned = .ok stored) :
+    Evaluates ctx env (.mapIndex slot aligned) := by
   obtain ⟨_, evaluated⟩ := evaluated
-  exact ⟨_, by simp only [evalOp, GenericStateOps.evalAligned, evaluated]; rfl⟩
+  exact ⟨_, by simp only [evalOp, evaluated]; rfl⟩
 
 /-- The operations that a guarded effect appends still evaluate when its guard
 is false. `covers` says that every declared name holds a canonical value. -/
-private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash : Hash)
-    (implementation : HashAgreement ctx hash) (env : EvalEnv) (types next : TypeEnv)
+private theorem skipped_chunk (state : List StateDecl) [FlatRoot state] (ctx : EvalContext)
+    (hash : Hash) (implementation : HashAgreement ctx hash) (env : EvalEnv) (types next : TypeEnv)
     (effect : Effect) (guard : Expr .bool) (before after : Impact.Plan) (chunk : List Impact.Op)
-    (slotBound : ∀ slot, Impact.Op.push (.field (.native slot)) ∈ after.operations →
-      slot < Field.modulus)
     (admitted : ScalarEffect state effect) (guardAdmitted : ScalarExpression guard)
     (scope : GuardedScalarReadEffect (some guard) effect)
     (validated : EffectValidation state types effect next)
     (coversTypes : Covers types env) (coversNext : Covers next env)
-    (inactive : guard.eval ctx env = .ok _root_.Bool.false) (noBindings : before.pagedBindings = [])
+    (inactive : guard.eval ctx env = .ok _root_.Bool.false)
     (supported : ∀ operation ∈ before.operations, GenericStateOps.ScalarOperation operation)
     (appended : Impact.appendEffectWithActivity state effect (some guard) before = .ok after)
     (shape : after.operations = before.operations ++ chunk) :
@@ -109,13 +126,18 @@ private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash
       (scalar : ScalarExpression expression)
       (valid : expression.validate stateEffectCaps types = .ok ())
       {binder : String} (fresh : binder ∉ Impact.expressionNames expression) :
-      ∃ value, (scalarCellWriteExpression kind (.letE binder guard
-        (GuardedExpression.totalize (.ref binder) expression))).eval ctx env = .ok value :=
-    stored_operand ctx env modulus kind
-      (.letE binder guard _ .bool guardAdmitted
+      ∃ stored, GenericStateOps.evalAligned ctx env (Impact.storedAligned ty
+        (scalarCellWriteExpression kind (.letE binder guard
+          (GuardedExpression.totalize (.ref binder) expression)))) = .ok stored := by
+    have totalized : ScalarExpression (.letE binder guard
+        (GuardedExpression.totalize (.ref binder) expression)) :=
+      .letE binder guard _ .bool guardAdmitted
         (GuardedScalarExpressionAdmission.totalize_scalarExpression (.ref binder)
-          (.ref binder .bool) expression scalar))
-      (eval_skipped_operand scalar ctx hash implementation coversTypes valid inactive fresh)
+          (.ref binder .bool) expression scalar)
+    exact evaluates_stored ty
+      (ScalarCellOperationAdmission.write_operand_fits kind totalized ctx env modulus)
+      (stored_operand ctx env modulus kind totalized
+        (eval_skipped_operand scalar ctx hash implementation coversTypes valid inactive fresh))
   cases validated with
   | @readCell name destination ty declared fresh =>
     cases admitted with
@@ -129,8 +151,8 @@ private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash
         rw [same, rawShape] at shape
         rw [← List.append_cancel_left shape]
         simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-        exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩, evaluates_popeq (read_operand ctx env modulus kind coversNext
-          (by simp [List.lookup_append, fresh]))⟩
+        exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩, evaluates_popeq
+          (read_operand ctx env modulus kind coversNext (by simp [List.lookup_append, fresh]))⟩
   | @readMap name destination keyTy valueTy key declared keyValid fresh =>
     cases admitted with
     | «cell» _ source _ => cases source
@@ -143,9 +165,10 @@ private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash
       rw [same, rawShape] at shape
       rw [← List.append_cancel_left shape]
       simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-      exact ⟨⟨_, rfl⟩, evaluates_mapIndex slot (operand keyCell keyScalar keyValid unused),
-        evaluates_popeq (read_operand ctx env modulus valueCell coversNext
-          (by simp [List.lookup_append, fresh]))⟩
+      exact ⟨⟨_, rfl⟩, evaluates_mapIndex slot
+          (operand keyCell keyScalar keyValid unused),
+        evaluates_popeq (read_operand ctx env modulus valueCell
+          coversNext (by simp [List.lookup_append, fresh]))⟩
   | @«require» required valid =>
     rw [Impact.appendEffectWithActivity_require] at appended
     cases appended
@@ -160,13 +183,14 @@ private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash
             appended
         obtain ⟨slot, rawShape, _⟩ := append_write_cell_scalar_supported state before raw name ty
           _ kind declaration accepted supported
-        have bound := slotBound slot (by rw [same, rawShape]; simp)
+        have small := FlatRoot.slot_small
+          (GenericStateWriteEvaluation.written_slot_lt accepted rawShape)
         rw [same, rawShape] at shape
         rw [← List.append_cancel_left shape]
         simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-        exact ⟨evaluates_push _ ⟨slot, by
-            simp only [Expr.eval, modulus]; exact ite_eq_left bound⟩,
-          evaluates_push _ (operand kind scalar valueValid unused), ⟨_, rfl⟩⟩
+        exact ⟨evaluates_push _ ⟨_, GenericStateOps.evalAligned_slotKey ctx env slot modulus small⟩,
+          evaluates_push _ (operand kind scalar valueValid unused),
+          ⟨_, rfl⟩⟩
   | @writeMap name keyTy valueTy key value declared keyValid valueValid =>
     cases admitted with
     | «cell» _ source _ => cases source
@@ -175,13 +199,16 @@ private theorem skipped_chunk (state : List StateDecl) (ctx : EvalContext) (hash
         Impact.appendEffectWithActivity_writeMap_key_value state name keyTy valueTy key value guard
           before after (by cases keyCell <;> simp) appended
       obtain ⟨slot, rawShape, _⟩ := GenericStateMapOperations.append_write_map_scalar_supported
-        state before raw name keyTy valueTy _ _ keyCell valueCell (by simp [noBindings]) accepted
+        state before raw name keyTy valueTy _ _ keyCell valueCell accepted
         supported
       rw [same, rawShape] at shape
       rw [← List.append_cancel_left shape]
       simp only [List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true, and_true]
-      exact ⟨⟨_, rfl⟩, evaluates_push _ (operand keyCell keyScalar keyValid keyUnused),
-        evaluates_push _ (operand valueCell valueScalar valueValid valueUnused), ⟨_, rfl⟩⟩
+      exact ⟨⟨_, rfl⟩, evaluates_push _
+          (operand keyCell keyScalar keyValid keyUnused),
+        evaluates_push _
+          (operand valueCell valueScalar valueValid valueUnused),
+        ⟨_, rfl⟩⟩
   | requireAbsent => cases scope
 
 private theorem mapM_member {α β : Type} {evaluate : α → Except String β}
@@ -219,8 +246,8 @@ private theorem Covers.of_lookup {small large : TypeEnv} {env : EvalEnv}
 
 /-- Every operation in the effect chunks of a plan evaluates once the active
 chunks do. -/
-private theorem chunk_operations (state : List StateDecl) (ctx : EvalContext) (hash : Hash)
-    (implementation : HashAgreement ctx hash) (env : EvalEnv) (ep : Entrypoint)
+private theorem chunk_operations (state : List StateDecl) [FlatRoot state] (ctx : EvalContext)
+    (hash : Hash) (implementation : HashAgreement ctx hash) (env : EvalEnv) (ep : Entrypoint)
     (items : List (Effect × Nat)) (types final : TypeEnv) (before after : Impact.Plan)
     (offsets : List Nat) (chunks : List (List Impact.Op))
     (groups : List (Option _root_.Bool × List NativeState.Op))
@@ -231,10 +258,7 @@ private theorem chunk_operations (state : List StateDecl) (ctx : EvalContext) (h
     (admitted : ∀ item ∈ items, ScalarEffect state item.1)
     (guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition)
     (scope : GuardedScalarReadEffects ep.effectGuards items)
-    (noBindings : before.pagedBindings = [])
     (supported : ∀ operation ∈ after.operations, GenericStateOps.ScalarOperation operation)
-    (slotBound : ∀ slot, Impact.Op.push (.field (.native slot)) ∈ after.operations →
-      slot < Field.modulus)
     (evaluated : (items.zip chunks).mapM (fun (item, chunk) =>
       GuardedPlanExecution.evalChunk ctx env (ep.effectGuardAt item.2) chunk) = .ok groups) :
     ∀ operation ∈ chunks.flatten, Evaluates ctx env operation := by
@@ -253,11 +277,6 @@ private theorem chunk_operations (state : List StateDecl) (ctx : EvalContext) (h
         | error message => simp [first, remaining, Bind.bind, Except.bind] at evaluated
         | ok groups =>
           have headScope := scope item (by simp)
-          have middleBindings : middle.pagedBindings = [] := by
-            rw [GuardedEffectPrefix.appendEffectWithActivity_pagedBindings state item.1 _ start
-              middle (guardedScalarReadEffect_prefixScope headScope)
-              (by cases item.1 <;>
-                simp [GuardedEffectPrefix.ReadTraceNoPagedMapWrite, noBindings]) step, noBindings]
           rw [List.flatten_cons]
           intro operation inside
           rcases List.mem_append.mp inside with here | after
@@ -296,12 +315,9 @@ private theorem chunk_operations (state : List StateDecl) (ctx : EvalContext) (h
                 have coversNext := Covers.of_lookup covers
                   (fun _ _ found => lookup_final later found)
                 exact skipped_chunk state ctx hash implementation env types _ item.1 guard start
-                  middle chunk
-                  (fun slot pushed => slotBound slot (by
-                    rw [included]; exact List.mem_append_left _ pushed))
-                  (admitted item (by simp)) (guardScope guard present) headScope head
+                  middle chunk (admitted item (by simp)) (guardScope guard present) headScope head
                   (Covers.of_lookup coversNext (fun _ _ found => lookup_next head found))
-                  coversNext inactive noBindings
+                  coversNext inactive
                   (fun operation old => supported operation (by
                     rw [included, shape]
                     exact List.mem_append_left _ (List.mem_append_left _ old)))
@@ -309,7 +325,7 @@ private theorem chunk_operations (state : List StateDecl) (ctx : EvalContext) (h
           · exact ih _ _ groups later covers
               (fun item present => admitted item (List.mem_cons_of_mem _ present))
               (fun item present => scope item (List.mem_cons_of_mem _ present))
-              middleBindings supported slotBound remaining operation after
+              supported remaining operation after
 
 /-- The assertion chunk of one successful source step holds. An active
 requirement holds because the source checked it. A skipped one holds because
@@ -375,13 +391,6 @@ private theorem assertion_chunk (state : List StateDecl) (ctx : EvalContext) (ha
             (guardValid condition rfl)).trans value
           exact (GuardedRequireSemantics.run_guarded_require ctx before.1 before.2 condition
             required _root_.Bool.true source).symm.trans stepped
-
-private theorem no_paged_markers (effect : Effect) (ordinal : Nat) :
-    ScalarSourceReadTape.effectReadChunkWithPagedMarkers [] effect ordinal =
-      effectReadChunk effect ordinal := by
-  cases effect <;> simp [ScalarSourceReadTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk, readMetadata]
 
 /-- What a successful source run says about the guard of one effect: it
 validates in the final type environment and evaluates on the recorded reads.
@@ -475,15 +484,14 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
     (admitted : ∀ item ∈ items, ScalarEffect state item.1)
     (guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition)
     (scope : GuardedScalarReadEffects ep.effectGuards items)
-    (contextBindings : ctx.pagedBindings = []) (noBindings : beforePlan.pagedBindings = [])
     (ordinalMatches : ordinal = beforePlan.reads.length)
-    (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers ctx ep.effectGuards []
+    (recorded : ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards
       items ordinal before = .ok (entries, after))
     (candidates : ScalarCellEffectEvaluation.ReadCandidates env entries)
     (agrees : AgreesOnTypes types before.1 env)
     (encoded : GenericStateEncoding.encodeState state before.2 = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (assertions : ∀ assertion ∈ beforePlan.guards,
       assertion.eval ctx env = .ok _root_.Bool.true) :
     (∀ assertion ∈ afterPlan.guards, assertion.eval ctx env = .ok _root_.Bool.true) ∧
@@ -499,35 +507,24 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
     | cons head guardValid later =>
       obtain ⟨middle, headEntries, remainder, _, stepped, count, recordedTail, entryShape,
         headMetadata, _, headValue⟩ :=
-        ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_cons_inversion ctx ep.effectGuards
-          [] item rest ordinal before after entries recorded
+        ScalarSourceReadTape.sourceReadInputs_cons_inversion ctx ep.effectGuards
+          item rest ordinal before after entries recorded
       have matched := GenericStateConverseSource.source_head_candidate_agreement item.1 middle
         headEntries env headValue fun pair inside =>
           candidates pair (entryShape ▸ List.mem_append_left _ inside)
       have headScope := scope item (by simp)
-      have middleBindings : middlePlan.pagedBindings = [] := by
-        rw [GuardedEffectPrefix.appendEffectWithActivity_pagedBindings state item.1 _ start
-          middlePlan (guardedScalarReadEffect_prefixScope headScope)
-          (by cases item.1 <;>
-            simp [GuardedEffectPrefix.ReadTraceNoPagedMapWrite, noBindings]) step, noBindings]
       obtain ⟨activity, segment, nextSlots, _, evaluated, _, nextEncoded, nextAgrees⟩ :=
         GenericStateConverseEffectStep.source_effect_native ctx state types _ item.1 _ before.1
           env before.2 middle slots [] start middlePlan head guardValid
           (admitted item (by simp)) headScope stepped agrees matched step
-          (noBindings.trans contextBindings.symm)
-          (by rw [contextBindings]; cases item.1 <;>
-            simp [GenericStateConverseEffectStep.PagedMarkerAgrees])
           encoded distinct stateBound implementation.modulus
       obtain ⟨guardEval, _⟩ :=
         GuardedPlanExecution.evalChunk_success ctx env _ _ activity segment evaluated
-      have disjoint : MapWriteTargetDisjoint start.pagedBindings item.1 := by
-        cases item.1 <;> simp [MapWriteTargetDisjoint,
-          GuardedEffectPrefix.ReadTraceNoPagedMapWrite, noBindings]
       have readCount := congrArg List.length (appendEffectWithActivity_guarded_read_chunk state
-        item.1 _ headScope start middlePlan disjoint step)
+        item.1 _ headScope start middlePlan step)
       have chunkMetadata : (headEntries.map Prod.fst).map readMetadata =
           effectReadChunk item.1 start.reads.length := by
-        rw [headMetadata, no_paged_markers, ordinalMatches]
+        rw [headMetadata, ordinalMatches]
       have headMeaning : GuardMeaning ctx env stateEffectCaps final entries
           (ep.effectGuardAt item.2) (effectReadChunk item.1 start.reads.length) := by
         intro condition selected
@@ -552,10 +549,10 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
               record listed⟩
       obtain ⟨added, addedReads, addedFacts⟩ :=
         GuardedReadDescriptorTrace.appendEffectWithActivity_guarded_reads_append state item.1 _
-          headScope start middlePlan disjoint step
+          headScope start middlePlan step
       have addedMetadata : added.map readMetadata = effectReadChunk item.1 start.reads.length := by
         have chunk := appendEffectWithActivity_guarded_read_chunk state item.1 _ headScope start
-          middlePlan disjoint step
+          middlePlan step
         rw [planReadMetadata, addedReads, List.map_append] at chunk
         exact List.append_cancel_left chunk
       have inRemainder : ∀ record ∈ remainder, record ∈ entries :=
@@ -565,11 +562,10 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
         obtain ⟨restAssertions, restGuards, restAdded, restReads, restFacts⟩ :=
           ih _ _ middle _ remainder nextSlots later covers
             (fun item present => admitted item (List.mem_cons_of_mem _ present))
-            (fun item present => scope item (List.mem_cons_of_mem _ present)) middleBindings
+            (fun item present => scope item (List.mem_cons_of_mem _ present))
             (by
               have headCount := congrArg List.length headMetadata
               simp only [planReadMetadata, List.length_append, List.length_map] at readCount
-              rw [no_paged_markers] at headCount
               simp only [List.length_map] at headCount
               rw [ordinalMatches] at headCount count
               omega)
@@ -596,7 +592,7 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
             exact List.mem_map_of_mem inside
           · exact (restFacts descriptor inside).later inRemainder
       rw [GuardedPlanAssertions.appendEffectWithActivity_guarded_assertion_chunk state item.1 _
-        headScope start middlePlan disjoint step]
+        headScope start middlePlan step]
       intro assertion inside
       rcases List.mem_append.mp inside with old | added
       · exact assertions assertion old
@@ -613,8 +609,8 @@ private theorem effect_facts (state : List StateDecl) (ctx : EvalContext) (hash 
           cases headScope
           rfl
         obtain ⟨support, lookup⟩ := candidates _
-          (ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_cons_absence ctx ep.effectGuards
-            [] name keyTy key index ordinal rest before after entries unguarded recorded)
+          (ScalarSourceReadTape.sourceReadInputs_cons_absence ctx ep.effectGuards
+            name keyTy key index ordinal rest before after entries unguarded recorded)
         rw [← ordinalMatches]
         cases support
         simpa [GenericStateInputValues.sourceValue, NativeRelation.zero] using lookup
@@ -728,25 +724,6 @@ private theorem mapM_total {α β : Type} {evaluate : α → Except String β} {
     obtain ⟨tail, rest⟩ := ih fun item inside => each item (List.mem_cons_of_mem _ inside)
     exact ⟨head :: tail, by rw [List.mapM_cons, first, rest]; rfl⟩
 
-/-- A cell slot that a compiled plan pushes as a literal is a field element. -/
-private theorem slot_bound (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
-    (planAccepted : Impact.lower state ep = .ok plan) (slot : Nat)
-    (pushed : Impact.Op.push (.field (.native slot)) ∈ plan.operations) :
-    slot < Field.modulus := by
-  have literal : (Expr.native slot : Impact.Scalar) ∈
-      (Impact.Op.push (.field (.native slot))).fields := by
-    simp [Impact.Op.fields, Impact.Aligned.fields]
-  rw [← ScalarWitnessConstruction.Op.fieldGroups_flatten_eq_fields] at literal
-  obtain ⟨group, listed, inside⟩ := List.mem_flatten.mp literal
-  have checked := ScalarWitnessConstruction.lower_operation_group_members_validated state ep plan
-    planAccepted _ pushed group listed _ inside
-  simp only [Expr.validate] at checked
-  change (if slot < Field.modulus then Except.ok () else
-    Except.error "noncanonical native constant") = (Except.ok () : Except String Unit) at checked
-  by_cases fits : slot < Field.modulus
-  · exact fits
-  · simp [fits] at checked
-
 /-- The compiled plan of a successful source run is total on the recorded read
 values: every assertion it emits is true, and every operation evaluates,
 including the operations of effects that the run skipped. -/
@@ -760,11 +737,10 @@ theorem guarded_plan_total (state : List StateDecl) (ctx : EvalContext) (hash : 
     (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
     (guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition)
     (circuitScope : ScalarCircuitAdmission ep.circuit)
-    (contextBindings : ctx.pagedBindings = [])
     (admittedInputs : CanonicalInputs ep.circuit values inputs)
     (admittedState : GenericStateEncoding.AdmittedState state initial slots)
     (circuit : ep.circuit.run ctx values = .ok outputs)
-    (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers ctx ep.effectGuards []
+    (recorded : ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards
       ep.effects.zipIdx (Impact.publicInputReadCount ep.circuit.inputs)
       (outputs ++ values, initial) = .ok (records, after))
     (metadata : (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).map
@@ -785,19 +761,14 @@ theorem guarded_plan_total (state : List StateDecl) (ctx : EvalContext) (hash : 
     ∀ descriptor ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       GuardMeaning ctx ((outputs ++ values) ++ readValues) Capabilities.crypto
         (plan.typeEnvironment ep) records descriptor.guard [readMetadata descriptor] := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let env := (outputs ++ values) ++ readValues
-  have noBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings state ep plan
-    planAccepted
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
     planAccepted effects
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible ep.circuit values
     inputs admittedInputs
-  have disjoint : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
-    rw [noBindings]
-    intro effect _
-    cases effect <;> simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-  have canonical := (ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_sound ctx
-    ep.effectGuards [] ep.effects.zipIdx _ _ after records recorded).2.2
+  have canonical := (ScalarSourceReadTape.sourceReadInputs_sound ctx
+    ep.effectGuards ep.effects.zipIdx _ _ after records recorded).2.2
   have circuitValid := lower_circuit_validated_source state ep plan planAccepted
   rw [GenericStateCaps.circuit_validate_source_crypto] at circuitValid
   obtain ⟨planNames, fresh⟩ := GenericStateNativeReadNames.lower_native_read_names state ep plan
@@ -820,13 +791,10 @@ theorem guarded_plan_total (state : List StateDecl) (ctx : EvalContext) (hash : 
     exact List.mem_map_of_mem present
   obtain ⟨_, inputPlan, chunks, _, inputAccepted, compiled, _⟩ :=
     GuardedPlanActivity.lower_field_guards state ep plan planAccepted scope
-  have inputBindings : inputPlan.pagedBindings = [] :=
-    (Impact.publicInputPlan_pagedBindings ep.circuit.inputs _ inputPlan inputAccepted).trans
-      noBindings
   obtain ⟨assertions, effectMeanings, added, addedReads, readMeanings⟩ :=
     effect_facts state ctx hash implementation env ep ep.effects.zipIdx _
     final _ after _ records slots inputPlan plan _ chunks compiled validated covers admittedItems
-    guardScope scope contextBindings inputBindings
+    guardScope scope
     (GenericStateAdmissionPrefix.publicInputPlan_readCount_from ep.circuit.inputs _ inputPlan rfl
       inputAccepted).symm recorded candidates agrees admittedState.encoded
     admittedState.distinctDeclarations admittedState.slotBound
@@ -848,25 +816,20 @@ theorem guarded_plan_total (state : List StateDecl) (ctx : EvalContext) (hash : 
   rotate_left
   · intro descriptor inside
     refine inPlan (GuardedReadDescriptorTrace.lower_post_public_read_guard_mem state ep plan
-      planAccepted scope (fun candidate accepted => ?_) descriptor inside)
+      planAccepted scope descriptor inside)
       (readMeanings descriptor ?_)
-    · rw [(Impact.publicInputPlan_pagedBindings ep.circuit.inputs _ candidate accepted).trans
-        noBindings]
-      intro effect _
-      cases effect <;> simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-    · rwa [addedReads, ← GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-        ep.circuit.inputs _ inputPlan rfl inputAccepted, List.drop_left] at inside
-  obtain ⟨_, inputPlan', chunks', publicNative, groups, _, _, inputAccepted', _, compiled',
+    rwa [addedReads, ← GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+      ep.circuit.inputs _ inputPlan rfl inputAccepted, List.drop_left] at inside
+  obtain ⟨_, inputPlan', chunks', publicNative, groups, _, _, inputAccepted', compiled',
     publicEvaluated, effectsEvaluated, _⟩ :=
     GuardedPlanTrace.lower_checked_effect_chunks state ep plan ctx env operations slots _
-      planAccepted scope disjoint compatible evaluated assertions checked
+      planAccepted scope compatible evaluated assertions checked
   cases Except.ok.inj (inputAccepted'.symm.trans inputAccepted)
   have total := chunk_operations state ctx hash implementation env ep ep.effects.zipIdx _ final
     inputPlan plan _ chunks' groups compiled' validated covers admittedItems guardScope scope
-    inputBindings
     (fun operation inside => (ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan
       planAccepted compatible effects guardScope operation inside).1)
-    (slot_bound state ep plan planAccepted) effectsEvaluated
+    effectsEvaluated
   intro operation inside
   rw [GuardedEffectEvaluation.guarded_chunks_plan_operations compiled'] at inside
   rcases List.mem_append.mp inside with public_ | effect

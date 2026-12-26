@@ -138,28 +138,26 @@
     "op": "push",
     "expression":
     {"value":
-     {"value": {"tag": "reference", "name": "enabled"},
-      "tag": "let",
-      "name": "_noctium_activity_guard_xxxxxxxx",
+     {"tag": "lets",
       "body":
-      {"value": {"value": true, "tag": "bool"},
-       "tag": "let",
-       "name": "enabled",
-       "body":
-       {"tag": "usub",
-        "right":
-        {"yes": {"tag": "reference", "name": "right"},
-         "tag": "select",
-         "no": {"value": "0", "tag": "uint", "maximum": "255"},
-         "condition":
-         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}},
-        "maximum": "255",
-        "left":
-        {"yes": {"tag": "reference", "name": "left"},
-         "tag": "select",
-         "no": {"value": "0", "tag": "uint", "maximum": "255"},
-         "condition":
-         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}}}},
+      {"tag": "usub",
+       "right":
+       {"yes": {"tag": "reference", "name": "right"},
+        "tag": "select",
+        "no": {"value": "0", "tag": "uint", "maximum": "255"},
+        "condition":
+        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}},
+       "maximum": "255",
+       "left":
+       {"yes": {"tag": "reference", "name": "left"},
+        "tag": "select",
+        "no": {"value": "0", "tag": "uint", "maximum": "255"},
+        "condition":
+        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxx"}}},
+      "bindings":
+      [["_noctium_activity_guard_xxxxxxxx",
+        {"tag": "reference", "name": "enabled"}],
+       ["enabled", {"value": true, "tag": "bool"}]]},
      "type": "Native",
      "tag": "cast"},
     "alignment": "field"},

@@ -1,5 +1,8 @@
 # Anonymous operators, map and fold
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 `Noctium.Helpers.Iteration` constructs ordinary checked Helpers declarations and call terms at compile time. The implementation is Lean. Its output follows the existing direct ZKIR, native ledger and host-neutral witness paths.
 
 An operator names an existing helper or supplies an anonymous statement body. Missing parameter annotations come from actual argument types. A missing result annotation comes from the body returns. The compiler captures referenced outer values as typed arguments. Parameter and block bindings retain their lexical scopes. Generated declarations still pass ordinary helper checks. Frontend source references use Lean name resolution, including private definitions.
@@ -11,7 +14,7 @@ noctium_witness_circuit sumBytes where
   public values : Bytes 2
   public offset : Native
   let adjusted := map([values], fun value => add(value, offset))
-  output sum : Native := fold(0, [adjusted], fun acc value => add(acc, value))
+  output sum : Native := fold(cast(Native, 0), [adjusted], fun acc value => add(acc, value))
 end
 ```
 
@@ -51,42 +54,42 @@ nonempty or annotated sequence keeps its declared element type. When neither
 the declaration nor a unique inferred type is available, use the item in a
 typed position. [Container loop and empty tuple fixture](../../tests/ReadableContainerLoop.lean)
 
-The mixed-type empty tuple case returns seed 11 with zero operator callbacks
-in the native Rust SDK, browser WASM, and Compact 0.36.1. Rust and WASM use the
-same generated host plan.
+In the mixed-type empty tuple case the fixture checks that the compiled circuit calls
+the tuple provider and the seed provider, and no operator callback.
 
-For bytes `[4, 5]`, the native Rust witness executor, the browser WASM control
-session and the Compact 0.36.1 oracle all request the sequence once, read and
+For bytes `[4, 5]`, the native Rust witness executor, the WebAssembly control
+session and the Compact 0.38.0 oracle all request the sequence once, read and
 update the private accumulator in order, evaluate the empty sequence once, and
-return 9. The Rust checker accepts the emitted ZKIR 3.2.1 relation and verifies
-ledger total 9. An incorrect second provider reply rejects before the empty
-sequence is evaluated. [Compact oracle](../../tests/compact/ReadableContainerLoop.compact) · [Browser runner](../../sdk/web/tests/readable-container-loop.mjs)
+return 9. An incorrect second provider reply rejects before the empty
+sequence is evaluated. The [Rust case](../../runtime/tests/witness_control.rs) also
+checks the emitted relation and the ledger total 9. [Compact oracle](../../tests/compact/ReadableContainerLoop.compact) · [WebAssembly runner](../../sdk/web/tests/readable-container-loop.mjs)
 
-To rerun the browser case, build the web package as described in the
-[web witness SDK guide](web-witness-sdk.md). Emit the host plan, then serve the
-package on loopback as in that guide.
+The Rust run of this case needs evidence on ZKIR 4.
+
+To rerun the WebAssembly case, build the web package as described in the
+[web witness SDK guide](web-witness-sdk.md), then run its session in Node.
 
 ```sh
 .lake/build/bin/noctium compile tests/ReadableContainerLoop.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit control --output build/container-loop-control
-cp build/container-loop-control/readableContainerLoopHost.control.json build/noctium-web/plan.json
-cp sdk/web/tests/readable-container-loop.mjs build/noctium-web/
-printf '%s\n' '<!doctype html><body><script type="module" src="./readable-container-loop.mjs"></script></body>' \
-  > build/noctium-web/container-loop.html
+node sdk/web/tests/readable-container-loop.mjs build/noctium-web \
+  build/container-loop-control/readableContainerLoopHost.control.json
 ```
 
-Open `/container-loop.html` on that server. The page reports both the valid
-result and the rejection.
+The program also checks that a wrong step reply is refused before the empty loop.
 
 The [hosted fixture](../../tests/ReadableIteration.lean) uses a private seed and
 two-byte witness, maps a provider over the bytes, then folds the results with a
 public offset. Its [Compact oracle](../../tests/compact/ReadableIteration.compact)
 with [runner](../../tests/compact/readable-iteration.mjs) uses the same inputs,
-disclosure and ledger write. The Rust host and Compact 0.36.1 agree on seed,
+disclosure and ledger write. The Rust host and Compact 0.38.0 agree on seed,
 byte-vector, visit 4, visit 5, followed by result and ledger total 31. The
-pinned ZKIR 3.2.1 checker accepts the Noctium entrypoint. The Lean fixture also
+[Rust case](../../runtime/tests/readable_iteration.rs) also checks the emitted
+Noctium entrypoint. The Lean fixture also
 checks that omitting disclosure rejects a private fold at a public output.
+
+The Rust run of this case needs evidence on ZKIR 4.
 
 ## Source construction
 
@@ -163,8 +166,8 @@ The [empty-tuple fixture](../../tests/EmptyTupleIteration.lean) folds over the r
 of an empty map and another empty tuple, with omitted callback parameter types.
 The Rust host asks for the seed first,
 then for tuple inputs 1, 2 and 3. The result and the ledger cell both equal the
-seed. Both operator callbacks remain uncalled. The [Compact 0.36.1 oracle](../../tests/compact/EmptyTupleIteration.compact)
-with [Compact runtime 0.21.0](../../tests/compact/empty-tuple-iteration.mjs) produces the same
+seed. Both operator callbacks remain uncalled. The [Compact 0.38.0 oracle](../../tests/compact/EmptyTupleIteration.compact)
+with [Compact runtime 0.23.0](../../tests/compact/empty-tuple-iteration.mjs) produces the same
 call order, result and ledger value for seed 9.
 
 ```sh
@@ -173,19 +176,19 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/empty-tuple.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 .lake/build/bin/noctium compile tests/EmptyTupleIteration.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/contract"
 NOCTIUM_EMPTY_TUPLE_ARTIFACTS="$scratch/contract" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --lib \
+    --lib \
     empty_tuple_iteration_evaluates_arguments_without_invoking_operators -- --ignored
 ```
 
-To run the oracle in the same scratch directory, use Compact 0.36.1 and make
-`@midnight-ntwrk/compact-runtime` 0.21.0 available to Node.
+To run the oracle in the same scratch directory, use Compact 0.38.0 and make
+`@midnightntwrk/compact-runtime-v2` 0.23.0 available to Node.
 
 ```sh
-compactc --skip-zk tests/compact/EmptyTupleIteration.compact "$scratch/compact"
+compactc --feature-ledger-10 --skip-zk tests/compact/EmptyTupleIteration.compact "$scratch/compact"
 cp tests/compact/empty-tuple-iteration.mjs "$scratch/"
 node "$scratch/empty-tuple-iteration.mjs"
 ```

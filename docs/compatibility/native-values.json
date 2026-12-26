@@ -1,43 +1,42 @@
 {
-  "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
+  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
-    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
-    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
-    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
-    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
-    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
+    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
+    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
+    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
+    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
     "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
-    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
-    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
-    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
-    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
-    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
+    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
+    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
+    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
+    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
     "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
     "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "a1b418090e9976789902353fc7adb68547a05094150b53fa3d4f29a4a206a8df",
+    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
     "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
-    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
-    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
-    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
-    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
-    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
-    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
-    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
-    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
-    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
-    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
-    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
-    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
-    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
+    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
+    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
+    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
+    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
+    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
+    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
+    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
+    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
+    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
+    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
+    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
     "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
     "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
   },
@@ -45,7 +44,7 @@
     "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
       "subjectSha256": "3f19aa543da77f6bcaa35cd467f88db44431a7384c954e8dd037292568676d95",
       "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y. A K6 construction proof verifies.",
-      "negative": "Off-curve (0,0), order two (0,p−1) and changed proof commitment reject. Off-domain behavior is undefined in the reference.",
+      "negative": "Off-curve (0,0), order two (0,p−1) and changed proof commitment reject. Off-domain behavior is undefined in the reference. The refusal of (0,0) and (0,p−1) is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -87,7 +86,7 @@
     "C-STDLIB-CURVE25519BASE": {
       "subjectSha256": "1317b685ddbbf1a23d92c92f753cac12ed6bd2c55ecc46641f02c2ee10cfdcae",
       "positive": "The fresh identity matches the receipt and admits 5. Base arithmetic returns 7/5 modulo p. The codec checks canonical limbs.",
-      "negative": "The first noncanonical value p and tampered communication fail. Zero inverse rejects.",
+      "negative": "The first noncanonical value p and tampered communication fail. Zero inverse rejects. The refusal of a zero inverse is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -95,7 +94,6 @@
         "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
         "direct_curve25519_typed_admission_matches_compact_and_binds_results"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519)",
       "fixtures": [
         "ForeignCurveGenericIdentity",
         "Curve25519"
@@ -104,15 +102,16 @@
     "C-STDLIB-CURVE25519POINT": {
       "subjectSha256": "0a2c3b1f7f11e6ff29df2fc1a4e19f5b5f2f16da22865678d12cedc0b3269ca4",
       "positive": "The pinned typed identity admits G. Fresh curve arithmetic reconstructs 6G, preserves typed point storage and checks compressed decoding.",
-      "negative": "Order-two input, malformed encoding, altered commitment and active invalid decoding fail.",
+      "negative": "Order-two input, malformed and noncanonical encodings, altered commitment and active invalid decoding fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
         "fresh_curve25519_operations_storage_and_guard_match_native",
         "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
-        "direct_curve25519_typed_admission_matches_compact_and_binds_results"
+        "direct_curve25519_typed_admission_matches_compact_and_binds_results",
+        "curve25519_point_decoding_accepts_the_identity_and_refuses_its_noncanonical_encoding",
+        "each_curve25519_input_constraint_is_noticed_or_repeated_by_another_instruction"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519)",
       "fixtures": [
         "ForeignCurveGenericIdentity",
         "Curve25519"
@@ -120,32 +119,32 @@
     },
     "C-STDLIB-CURVE25519POINTX": {
       "subjectSha256": "76008f2da5e1946eb0d3431397df0b038bc5c627ebf4b0b239fa2154dd7f61bc",
-      "positive": "The typed x return matches the generator coordinate and identity value 0. The K11 proof verifies.",
-      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K11 verification.",
+      "positive": "The typed x return matches the generator coordinate and identity value 0. The K10 proof verifies.",
+      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K10 verification.",
       "passed": true,
       "suite": "curves",
       "checks": [
         "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
         "curve25519_point_projection_generates_and_binds_a_native_proof",
-        "curve25519_point_projection_matches_compact_coordinates"
+        "curve25519_point_projection_matches_compact_coordinates",
+        "curve25519_point_decoding_accepts_the_identity_and_refuses_its_noncanonical_encoding"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/Curve25519ProjectionParity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/Curve25519ProjectionParity\" && NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS=\"${K11_SRS:?official K11 parameters}\" NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS_SHA256=9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1 NOCTIUM_CURVE25519_PROJECTION_DIR=\"$d/Curve25519ProjectionParity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_projection -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec)",
       "fixtures": [
         "Curve25519ProjectionParity"
       ]
     },
     "C-STDLIB-CURVE25519POINTY": {
       "subjectSha256": "3da6590ca66297e8ca5e53ee56ae0856ab05433145da1e5e2eb93bca66ee4365",
-      "positive": "The typed y return matches the generator coordinate and identity value 1. The K11 proof verifies.",
-      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K11 verification.",
+      "positive": "The typed y return matches the generator coordinate and identity value 1. The K10 proof verifies.",
+      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K10 verification.",
       "passed": true,
       "suite": "curves",
       "checks": [
         "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
         "curve25519_point_projection_generates_and_binds_a_native_proof",
-        "curve25519_point_projection_matches_compact_coordinates"
+        "curve25519_point_projection_matches_compact_coordinates",
+        "curve25519_point_decoding_accepts_the_identity_and_refuses_its_noncanonical_encoding"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/Curve25519ProjectionParity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/Curve25519ProjectionParity\" && NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS=\"${K11_SRS:?official K11 parameters}\" NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS_SHA256=9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1 NOCTIUM_CURVE25519_PROJECTION_DIR=\"$d/Curve25519ProjectionParity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_projection -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec)",
       "fixtures": [
         "Curve25519ProjectionParity"
       ]
@@ -153,7 +152,7 @@
     "C-STDLIB-CURVE25519SCALAR": {
       "subjectSha256": "299bc9def79f76caa308d5642c87b6a861ade5d849a0cf32482245fc5cce257c",
       "positive": "Identity admits 6. (q−1)+1 gives zero and (q−1)² gives one. Each byte position in a 64-byte input contributes 256^i mod q.",
-      "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject.",
+      "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject. The refusal of 31 bytes is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -162,7 +161,6 @@
         "curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
         "direct_curve25519_typed_admission_matches_compact_and_binds_results"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519 && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_scalar_arithmetic --test curve25519_reduce_64)",
       "fixtures": [
         "ForeignCurveGenericIdentity",
         "Curve25519ScalarArithmetic",
@@ -181,7 +179,7 @@
     },
     "C-STDLIB-DESERIALIZE": {
       "subjectSha256": "987e53d40ffa9a57c8a201444c49cfb1f35f3e61f2d6f8fa444a8e45111cb704",
-      "positive": "The absent frame [0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 and P256 base versus scalar reduction at q and q+1 match the retained observations.",
+      "positive": "The absent frame [0,0,0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 and P256 base versus scalar reduction at q and q+1 match Compact 0.38.0.",
       "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame reject. Substitution of 18 for 17 fails the original relation.",
       "passed": true,
       "suite": "hashes",
@@ -201,7 +199,9 @@
       "passed": true,
       "suite": "curves",
       "checks": [
-        "curve_group_results_bind_independent_boundary_vectors"
+        "curve_group_results_bind_independent_boundary_vectors",
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "jubjub_group_point_construction_checks_subgroup_membership"
       ],
       "fixtures": [
         "CurveGroupParity"
@@ -256,7 +256,7 @@
     "C-STDLIB-ED25519SIGNATURE": {
       "subjectSha256": "7f037e26c5fe7ed4fa513ca63f7f258540350bf0e2405927c76d2411367d7247",
       "positive": "Ed25519Signature echoes the named Curve25519 point and scalar unchanged. Explicit foreignToBytes on the ordered members yields the exact 32-byte compressed point followed by 32-byte little-endian S.",
-      "negative": "A different declaration, wrong-curve point, missing scalar, scalar equal to q and modified return commitment each fail.",
+      "negative": "A different declaration, wrong-curve point, missing scalar, scalar equal to q and modified return commitment each fail. The refusal of another declaration, a point of another curve, a missing scalar and the scalar q is tested, its reason is not.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -308,8 +308,8 @@
     },
     "C-STDLIB-INV": {
       "subjectSha256": "ceb80b63737a3073da03ef40df16a9dfa23a52a72aa0181117250b1689700af6",
-      "positive": "For all six roles, inverse equals x^(m−2) modulo m and m−1 is self-inverse. The K14 proof verifies.",
-      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification.",
+      "positive": "For all six roles, inverse equals x^(m−2) modulo m and m−1 is self-inverse. The K12 proof verifies.",
+      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification. The refusal of the modulus, a value of another role and a point is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -378,7 +378,7 @@
     "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
       "subjectSha256": "a5e1850a32284c867a62698592edbcdd06d63c980dcaf411e4651a1c9f3aed5a",
       "positive": "JubjubSchnorrSignature transports the named announcement and Native response for nonce five and the identity announcement. Both typed results match the exact input.",
-      "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail.",
+      "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail. The refusal of another declaration, a foreign point and a missing response is tested, its reason is not.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -400,7 +400,6 @@
         "fresh_signature_helpers_bind_known_vectors_and_key_preconditions",
         "signature_helpers_match_known_vectors_and_reject_invalid_preconditions"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/JubjubSchnorr1020.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/JubjubSchnorr1020/native\" && NOCTIUM_SCHNORR_1020_DIR=\"$d/JubjubSchnorr1020\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test jubjub_schnorr_1020 -- --ignored && lake env lean --run NoctiumMain.lean compile tests/ReadableSignatures.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/ReadableSignatures\" && NOCTIUM_READABLE_SIGNATURES_DIR=\"$d/ReadableSignatures\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test signature_helpers readable_schnorr_and_ed25519_callbacks_match_vectors -- --ignored --exact)",
       "leanAssertions": [
         "tests/SignatureBounds.lean:105",
         "tests/SignatureBounds.lean:122",
@@ -433,7 +432,7 @@
     "C-STDLIB-MERKLETREEDIGEST": {
       "subjectSha256": "92f3efcced8c441173a28f1cd99b2bcb3fdaec3d402845650b53504c4fac48c1",
       "positive": "Depth two returns the pinned digest 23615363679718302500648733510038242834016166715802047945282536128750549339216 with nominal MerkleTreeDigest.",
-      "negative": "A wrong digest type, the modulus, noncanonical 017 and a substituted root commitment reject. The K9 proof verifies only against the original statement.",
+      "negative": "A wrong digest type, the modulus, noncanonical 017 and a substituted root commitment reject. The K9 proof verifies only against the original statement. The refusal of another digest type, the modulus and \"017\" is tested, its reason is not.",
       "passed": true,
       "suite": "hashes",
       "checks": [
@@ -446,7 +445,7 @@
     "C-STDLIB-MERKLETREEPATH": {
       "subjectSha256": "e7b09eedecfd6055c9e5e218d7f253d46e31c1a39ca0a20df58f82c12b96863f",
       "positive": "The ordered private input starts 01 80 00 ff, then sibling 17 and direction, then 29 and the opposite direction. Reversing directions gives the other pinned root. The shielded role fixture validates an independent private depth-20 path.",
-      "negative": "Short leaves, a missing path entry, a nonempty depth-zero path and a substituted path ID reject. The depth-20 case rejects invalid authorization.",
+      "negative": "Short leaves, a missing path entry, a nonempty depth-zero path and a substituted path ID reject. The depth-20 case rejects invalid authorization. The refusal of a short leaf, a missing entry and an entry at depth zero is tested, its reason is not.",
       "passed": true,
       "suite": "hashes",
       "checks": [
@@ -497,8 +496,8 @@
     },
     "C-STDLIB-NEG": {
       "subjectSha256": "71c1f58d7f031857b0a59e78ad6b81756b4dacf4afedcbed21f5601d407a013e",
-      "positive": "For each Base and Scalar role across the three foreign curves, x maps to m−x, zero maps to zero and m−1 maps to one. The K14 proof verifies.",
-      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification.",
+      "positive": "For each Base and Scalar role across the three foreign curves, x maps to m−x, zero maps to zero and m−1 maps to one. The K12 proof verifies.",
+      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification. The refusal of the modulus and a value of another role is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -553,7 +552,7 @@
     "C-STDLIB-SECP256K1BASE": {
       "subjectSha256": "9f97ebac81c873329a6662d288400e7a0caffd3ef29a17d5b92245c8b8c9574e",
       "positive": "Zero and p−1 round-trip. G and 2G match the exact kX and kY little-endian Base bytes.",
-      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -570,7 +569,7 @@
     "C-STDLIB-SECP256K1ECDSASIGNATURE": {
       "subjectSha256": "c2992fe9344225839a62c1acfab0d86fed948d185372c52b6269b8b877cccce6",
       "positive": "Secp256k1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
-      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation.",
+      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation. The refusal of another declaration, a foreign scalar, a missing s and s equal to the group order is tested, its reason is not.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -661,7 +660,7 @@
     "C-STDLIB-SECP256K1SCALAR": {
       "subjectSha256": "474c4b05cd96538df5c58dd67049716211970e77a00aa0a7b308a0c5700ac23d",
       "positive": "Zero and n−1 round-trip. The kScalarResult return matches 5 and n−1.",
-      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -678,7 +677,7 @@
     "C-STDLIB-SECP256R1BASE": {
       "subjectSha256": "720fdfc9594fe92ae43b4e8a634f4c2754b0f67de36383b256e84601aad5adbd",
       "positive": "Zero and p−1 round-trip. G and −2G match the exact rX and rY little-endian Base bytes.",
-      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -695,7 +694,7 @@
     "C-STDLIB-SECP256R1ECDSASIGNATURE": {
       "subjectSha256": "823617b97ca320ce9b3e61ea8333af5924f556a47a5fe49fde2535e83b6e7a63",
       "positive": "Secp256r1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
-      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation.",
+      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation. The refusal of another declaration, a foreign scalar, a missing s and s equal to the group order is tested, its reason is not.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -772,7 +771,7 @@
     "C-STDLIB-SECP256R1SCALAR": {
       "subjectSha256": "18f499c70d020c112cf42ee0585c2c9e41117b8223af8a58ce8939d00bbe7fdd",
       "positive": "Zero and n−1 round-trip. The rScalarResult return matches 7 and n−1.",
-      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -883,12 +882,12 @@
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
       "subjectSha256": "31434f231a56449bd8234a4fd5d180bb3272e2d6758c395cc03695ef6cb37749",
-      "positive": "The receipt’s two distinct nominal 32-byte keys echo unmodified. Wallet witness values also fill separate private transcripts and the expected post-state.",
+      "positive": "Two distinct nominal 32-byte keys echo unmodified in Compact 0.38.0 and Noctium. Wallet witness values also fill separate private transcripts and the expected post-state.",
       "negative": "Crossed private and public transcripts fail native checking. The wallet rejects null, a short key and a wrong ID before accepting correction. Echo admission rejects a contract identity and a short key.",
       "passed": true,
       "suite": "address",
       "checks": [
-        "nominal_wallet_echo_matches_the_retained_artifacts_and_keys",
+        "zswap_coin_public_key_echo_preserves_nominal_bytes",
         "named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes"
       ],
       "fixtures": [
@@ -914,8 +913,7 @@
             "NativeTokenColors.derive.zkir": "a0f1be371592052c7f4054d404e72707aec0c497316430efa5744ffe19ada476",
             "NativeTokenColors.deriveFor.impact.json": "a031b135903b7a182ca166606fb124ab07102b33542c3dcdf42df72e593eb047",
             "NativeTokenColors.deriveFor.zkir": "5f6c09dda1a7c10ac708261f6bf54c6847aed57ed59ffaa9fd8b8baad8ca97dc",
-            "noctium.json": "916932e1799d659d9446c88d12fa44f49f98f89e452771dfe4ad64eed294e50d",
-            "NativeTokenColors.deriveFor.bzkir": "1764afd4e7cbc51d7200f5ade153083f180ed1248048e9504228e8ce146c7933"
+            "noctium.json": "916932e1799d659d9446c88d12fa44f49f98f89e452771dfe4ad64eed294e50d"
           }
         },
         "OwnPublicKeyWitness": {
@@ -940,6 +938,7 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
+            "noctium.json": "db29d6bc3b150a7deb51ed0d95e121c6c45a034e69111eb61779fe0b6ecd8d8b",
             "publicAddressProviderHost.control.json": "de389a56c8bb6288db3fb495f94b217ae374ca98bfd68ec7ecaca2f28e82466d"
           }
         },
@@ -1025,7 +1024,7 @@
     },
     "curves": {
       "investigationBase": "5b10941d4d83ef7886ce2c4b5c745c9f6d9f43bc",
-      "distinctChecks": 21,
+      "distinctChecks": 23,
       "fixtures": {
         "Curve25519": {
           "source": "tests/Curve25519.lean",

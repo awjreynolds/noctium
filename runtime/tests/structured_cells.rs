@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
-use transient_crypto::{curve::Fr, fab::AlignedValueExt};
+use transient_crypto::fab::AlignedValueExt;
 
 const PLAN: &str = include_str!("fixtures/structured-cells/321/StructuredCells.update.impact.json");
 const CIRCUIT: &[u8] = include_bytes!("fixtures/structured-cells/321/StructuredCells.update.zkir");
@@ -74,11 +75,20 @@ fn helper_body_reads_and_writes_guarded_native_cell_state() {
         BTreeMap::from([("result".into(), json!("3"))])
     );
 
-    if let Ok(invalid_active) = prepare(&plan, &inputs(true, 8), &initial, params, address) {
-        assert!(check(&invalid_active, &circuit).is_err());
-    }
+    refused(
+        prepare(&plan, &inputs(true, 8), &initial, params, address),
+        "unsigned value outside declared type",
+    );
 
-    let mut altered_guard = inactive;
-    altered_guard.preimage.private_transcript[0] = Fr::from(1u64);
-    assert!(check(&altered_guard, &circuit).is_err());
+    // Only the guard and the reads of the active branch differ from the disabled call.
+    let disabled = prepare(&plan, &inputs(false, 7), &initial, params, address)
+        .expect("disabled call prepares");
+    check(&disabled, &circuit).expect("disabled call relation checks");
+    let mut altered_guard = disabled.preimage;
+    altered_guard.private_transcript = active.preimage.private_transcript.clone();
+    altered_guard.public_transcript_outputs = active.preimage.public_transcript_outputs.clone();
+    refused(
+        altered_guard.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }

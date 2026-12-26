@@ -1,13 +1,15 @@
 {
-  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-  "runtime": "0.21.0",
-  "sourceSha256": "38e7ee2ef11a63ed2b6c39cf23e456bb46799330e2aa2c070692f67245f2508d",
-  "contractInfoSha256": "5be505b354ce26d6a4c6e667c7352a819a1338ba15182fa27103b2b07ac543fa",
+  "compiler": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
+  "sourceSha256": "e33074b0f9723054750f54c434044d450eda5a1fc079c86627f5be977997def7",
+  "contractInfoSha256": "74fa5d72e7a828e83bdd4c7a2500c15ca0b7793c1c72a2cde0669aa3298087e5",
   "outputType": "Uint<0..257>",
   "accepted": [
     {
       "input": "255",
       "wire": [
+        0,
+        0,
         255,
         0
       ],
@@ -17,6 +19,8 @@
       "input": "256",
       "wire": [
         0,
+        0,
+        0,
         1
       ],
       "decoded": "256"
@@ -24,16 +28,32 @@
   ],
   "invalidBytes": [
     [
+      0,
+      0,
       1,
       1
     ],
     [
+      0,
+      0,
       255,
       1
+    ],
+    [
+      1,
+      0,
+      255,
+      0
+    ],
+    [
+      0,
+      1,
+      255,
+      0
     ]
   ],
   "numeric257Rejected": true,
-  "oneByteCompileStatus": 255,
-  "oneByteDiagnostic": "actual serialized size 2 exceeds specified length 1",
-  "oneByteTargetOutputs": 0
+  "shortCompileStatus": 255,
+  "shortDiagnostic": "actual serialized size 4 exceeds specified length 3",
+  "shortTargetOutputs": 0
 }

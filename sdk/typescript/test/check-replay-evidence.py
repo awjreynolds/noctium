@@ -10,8 +10,13 @@ import unittest
 from unittest.mock import patch
 
 import replay_corpus as corpus
+import replay_evidence
 from replay_evidence import PROFILE, STATE, check_live_host, check_node_interruption, evidence, shared_graph
-from replay_host import replay
+from replay_host import journal_passed, replay
+import synthetic_run as synthetic
+
+REFUSALS = ("signingRefused", "crossedIdRefused", "noRecordRefused", "staleStateRefused",
+            "changedParametersRefused")
 
 
 class HostDiagnostics(unittest.TestCase):
@@ -52,8 +57,26 @@ print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
             ("browser", '{"passed":true,"call":{"height":"1","height":"2"}}', sentinel, 0,
              "replay unavailable or malformed"),
             ("node", sentinel, "node_signing_failed", 1, "signing failed"),
+            ("node", sentinel, "node_crossed_id_failed", 1, "crossed_id failed"),
+            ("node", sentinel, "node_no_record_failed", 1, "no_record failed"),
+            ("node", sentinel, "node_stale_state_failed", 1, "stale_state failed"),
+            ("node", sentinel, "node_changed_parameters_failed", 1, "changed_parameters failed"),
             ("browser", sentinel, "browser_retry_failed", 1, "retry failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_crossed_id_failed")), sentinel, 1,
+             "crossed_id failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_no_record_failed")), sentinel, 1,
+             "no_record failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_stale_state_failed")), sentinel, 1,
+             "stale_state failed"),
+            ("browser", json.dumps(dict(failure_record, error="browser_changed_parameters_failed")), sentinel, 1,
+             "changed_parameters failed"),
             ("node", sentinel, "node_retry_failed\n" + sentinel, 1, "worker failed"),
+            ("node", sentinel, "node_recovery_failed\ncause: SdkError uncertain at native.mjs:1:2, recover.js:3:4\n",
+             1, "recovery failed: SdkError uncertain at native.mjs:1:2, recover.js:3:4"),
+            ("node", sentinel, "node_recovery_failed\ncause: PublicMismatch finalized_state_bytes expected 1482 got 1486",
+             1, "recovery failed: PublicMismatch finalized_state_bytes expected 1482 got 1486"),
+            ("node", sentinel, "node_recovery_failed\ncause: Error " + sentinel, 1, "worker failed"),
+            ("node", sentinel, "node_recovery_failed\ncause: Error at native.mjs:1:2 " + sentinel, 1, "worker failed"),
             ("browser", sentinel, sentinel, 1, "worker failed"),
             ("browser", sentinel, "node_witness_failed", 1, "worker failed"),
             ("node", witness_failure, sentinel, 1, "worker failed"),
@@ -93,11 +116,30 @@ print(replay([sys.executable, "-c", sys.argv[2]], **options)["passed"])
         self.assertTrue(error.exception.__suppress_context__)
 
 
+class BrowserJournalVerdict(unittest.TestCase):
+    def test_requires_every_observed_counter_and_no_extra_fields(self):
+        result = {
+            "passed": True, "submittedWriters": 1, "firstPersistRetries": 3, "revisionRefusals": 17,
+            "retained": 2, "crossedRejected": 6, "competingRetries": 4,
+            "competingRefusals": 6, "terminalRefusals": 12, "workerRecoveries": 2,
+        }
+        self.assertTrue(journal_passed(result))
+        for bad in [None, [], {"passed": True}, dict(result, extra="private")]:
+            self.assertFalse(journal_passed(bad))
+        for key, value in result.items():
+            with self.subTest(key=key):
+                self.assertFalse(journal_passed({k: v for k, v in result.items() if k != key}))
+                for wrong in [value - 1, value + 1, float(value), str(value), None, False]:
+                    self.assertFalse(journal_passed({**result, key: wrong}))
+        self.assertFalse(journal_passed(dict(result, passed=1)))
+
+
 class Projection(unittest.TestCase):
     def setUp(self):
         op = json.loads(raw)
         self.node = {
             "stagedWitnessRefused": True, "stagedWitnessCancelled": True, "recoveredTargetReused": True, "followupCommitted": True,
+            **dict.fromkeys(REFUSALS, True),
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False, "followupPrivateCommitInterrupted": False,
@@ -112,6 +154,7 @@ class Projection(unittest.TestCase):
         }
         self.browser = {
             "stagedWitnessRefused": True, "stagedWitnessCancelled": True, "recoveredTargetReused": True, "followupCommitted": True,
+            **dict.fromkeys(REFUSALS, True),
             "crossedApprovalsRefused": True, "preparedCancellationDurable": True,
             "preparedProgressInterrupted": True, "committedProgressInterrupted": True,
             "lostPrivateCommitAcknowledgementRecovered": False, "followupPrivateCommitInterrupted": False,
@@ -129,7 +172,7 @@ class Projection(unittest.TestCase):
     def test_worker_checks_before_chain_audit(self):
         root = Path(__file__).resolve().parents[3]
         validate = runpy.run_path(str(root / "scripts/proofs/check-sdk-scalar-finality.py"))["validate"]
-        record = json.loads((root / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json").read_bytes())
+        record = synthetic.summary()
         pins = record["buildSha256"]
         for name, host in (("node", self.node), ("browser", self.browser)):
             pair = record["publicReceipts"]["normal"][name]
@@ -216,7 +259,7 @@ class Projection(unittest.TestCase):
             if drop:
                 self.dropped()
             for name, host in (("node", self.node), ("browser", self.browser)):
-                for key in ("stagedWitnessCancelled", "recoveredTargetReused", "followupCommitted"):
+                for key in ("stagedWitnessCancelled", "recoveredTargetReused", "followupCommitted", *REFUSALS):
                     with self.subTest(drop=drop, host=name, missing=key):
                         host.pop(key)
                         with self.assertRaises(ValueError):
@@ -324,21 +367,18 @@ class Projection(unittest.TestCase):
         followup_claim = "followupCommittedOnBothHosts"
         self.assertIs(normal[followup_claim], True)
         self.assertIs(dropped[followup_claim], True)
-        self.assertEqual(normal.keys() & dropped.keys(), {reuse_claim, followup_claim})
-        record = corpus.ROOT / "docs/development/sdk-scalar-recovery-dispatch-2026-12-18.json"
-        expected = {k: v for k, v in json.loads(record.read_bytes()).items() if k.endswith("OnBothHosts")}
-        self.assertNotIn("stagedWitnessRefusedOnBothHosts", expected)
-        self.assertEqual(normal | dropped, dict(expected, stagedWitnessRefusedOnBothHosts=True,
-                                                stagedWitnessCancelledOnBothHosts=True, recoveredTargetReusedOnBothHosts=True,
-                                                followupCommittedOnBothHosts=True))
+        refusals = {key + "OnBothHosts": True for key in REFUSALS}
+        self.assertEqual(normal.keys() & dropped.keys(), {reuse_claim, followup_claim, *refusals})
+        controls = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))["CONTROLS"]
+        self.assertEqual(normal | dropped, {control + "OnBothHosts": True for control in controls})
         for host in (self.node, self.browser):
             with self.subTest(dropped="staged refusal"), self.assertRaises(ValueError):
                 host["stagedWitnessRefused"] = False
                 corpus.live_scenario(raw, self.node, self.browser, True, pins)
             host["stagedWitnessRefused"] = True
         with self.assertRaisesRegex(ValueError, "unexpected SDK replay worker"):
-            corpus.verify_terminal_workers(corpus.RETAINED_TRANSACTION_HOST_WORKERS)
-        for key in pins:
+            corpus.verify_terminal_workers({**pins, "nodeRunner": "0" * 64})
+        for key in corpus.TERMINAL_WORKERS:
             changed = {**pins, key: "1" * 64}
             with self.subTest(worker=key), patch.dict(corpus.REPLAY_WORKERS, changed):
                 corpus.verify_replay_workers(changed)
@@ -420,10 +460,9 @@ class Projection(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    source = sys.argv.pop(1)
-    if source == "--retained":
-        record = Path(__file__).resolve().parents[3] / "docs/development/sdk-scalar-localnet-2026-12-17.json"
-        raw = json.dumps(json.loads(record.read_bytes())[0]["operationProfile"], separators=(",", ":")).encode()
+    if len(sys.argv) > 1:
+        raw = Path(sys.argv.pop(1)).read_bytes()
     else:
-        raw = Path(source).read_bytes()
+        raw = synthetic.operation_raw()
+        replay_evidence.OPERATION_SHA256 = hashlib.sha256(raw).hexdigest()
     unittest.main()

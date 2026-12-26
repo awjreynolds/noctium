@@ -45,13 +45,14 @@ static char *read_file(const char *path) {
   return bytes;
 }
 
-static char *wire(size_t width, unsigned first) {
+static char *wire(size_t width, unsigned version, unsigned first) {
   char *bytes = malloc(width * 4 + 3);
   assert(bytes != NULL);
   size_t used = 0;
   for (size_t index = 0; index < width; ++index) {
     int count = snprintf(bytes + used, width * 4 + 3 - used,
-                         "%s%u", index == 0 ? "[" : ",", index == 0 ? first : 0);
+                         "%s%u", index == 0 ? "[" : ",",
+                         index == 1 ? version : index == 2 ? first : 0);
     assert(count > 0);
     used += (size_t)count;
   }
@@ -116,8 +117,8 @@ static void run_rejected(const char *plan, const char *commitment, const char *q
 int main(int argc, char **argv) {
   assert(argc == 2);
   char *plan = read_file(argv[1]);
-  char *commitment = wire(32, 42);
-  char *quantity = wire(1, 42);
+  char *commitment = wire(34, 0, 42);
+  char *quantity = wire(3, 0, 42);
   char *expected = format(
       "{\"abiVersion\":1,\"result\":{\"fields\":["
       "{\"name\":\"commitmentEncoding\",\"value\":{\"kind\":\"bytes\",\"values\":%s}},"
@@ -126,12 +127,16 @@ int main(int argc, char **argv) {
       "\"kind\":\"struct\"},\"status\":\"completed\"}", commitment, quantity);
   run_accepted(plan, commitment, quantity, expected);
 
-  char *too_large = wire(1, 128);
+  char *too_large = wire(3, 0, 128);
   run_accepted(plan, commitment, too_large,
                "{\"abiVersion\":1,\"error\":{\"code\":\"execution_rejected\"},"
                "\"status\":\"failed\"}");
-  char *short_commitment = wire(31, 42);
-  char *long_quantity = wire(2, 42);
+  char *other_version = wire(3, 1, 42);
+  run_accepted(plan, commitment, other_version,
+               "{\"abiVersion\":1,\"error\":{\"code\":\"execution_rejected\"},"
+               "\"status\":\"failed\"}");
+  char *short_commitment = wire(33, 0, 42);
+  char *long_quantity = wire(4, 0, 42);
   run_rejected(plan, short_commitment, quantity);
   run_rejected(plan, commitment, long_quantity);
 
@@ -140,10 +145,12 @@ int main(int argc, char **argv) {
   free(quantity);
   free(expected);
   free(too_large);
+  free(other_version);
   free(short_commitment);
   free(long_quantity);
   puts("{\"adapter\":\"C control ABI\",\"roundTrip\":42,"
        "\"orderedEncodingsUnchanged\":true,\"uint7At128RejectedAt\":\"advance\","
+       "\"otherVersionRejectedAt\":\"advance\","
        "\"shortCommitmentRejectedAt\":\"begin\",\"longQuantityRejectedAt\":\"begin\","
        "\"rejectedSessionTokensZeroed\":true,\"successfulHandlesFreed\":true}");
   return 0;

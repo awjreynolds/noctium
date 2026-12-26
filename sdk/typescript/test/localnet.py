@@ -114,7 +114,8 @@ summary.update(protocolVersions=protocols, toolVersions=versions, startHeads=sta
                followupReceipts=followups, sdkSupplementSha256=supplement, **controls)
 if crash_mode == "1":
     summary["nodeTerminatedAfterAcceptance"] = True
-checker["check_publication"](work / "scalar-profile", summary, results, terminated=crash_mode == "1")
+if json.dumps(checker["check_publication"](work / "scalar-profile", summary, terminated=crash_mode == "1")) != json.dumps(results):
+    raise ValueError("scenario differs from audited receipts")
 # Keep stdout limited to the two public scenario records.
 print(json.dumps(summary, sort_keys=True), file=sys.stderr)
 for result in results:

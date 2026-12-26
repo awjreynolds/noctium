@@ -20,11 +20,18 @@ function pinned(path, digest) {
   return data
 }
 
-let native, target, control, proof, descriptor, srs, pending, signatures
+const INVALID_CHAIN_PARAMETERS = 8
+
+let native, target, control, proof, descriptor, chainParameters, srs, pending, signatures
 let failure = "unavailable_capability"
 function start() {
   native = createRequire(import.meta.url)(config.addonPath)
   native.loadRuntime(config.runtimePath)
+  try { native.checkChainParameters(chainParameters) }
+  catch (error) {
+    if (error.status === INVALID_CHAIN_PARAMETERS) failure = "invalid_value"
+    throw error
+  }
   failure = "artifact_mismatch"
   const {bundleDirectory, trustedManifestSha256, proofParametersSha256, k, ttl, binding} = config
   const manifest = parse(pinned(join(bundleDirectory, "manifest.json"), trustedManifestSha256))
@@ -92,7 +99,8 @@ function advance() {
 function prove() {
   failure = "proof_failed"
   const details = {...descriptor, proofServiceCapability: "host.prover", maxResponseBytes: 1048576}
-  proof = secret(randomBytes(32), coins => native.proofBegin(json(details), target, control, srs, coins))
+  proof = secret(randomBytes(32), coins =>
+    native.proofBegin(json(details), target, control, chainParameters, srs, coins))
   target = control = undefined
   // Rust request IDs span uint64. Preserve the original decimal JSON token.
   const step = JSON.parse(native.proofAdvance(proof).toString("utf8"),
@@ -122,6 +130,11 @@ function finish(message) {
 port.on("message", reply => {
   try {
     if (reply.kind === "cancel") return finish({kind: "error", code: "cancelled"})
+    if (reply.kind === "start") {
+      check(!chainParameters)
+      chainParameters = Buffer.from(reply.chainParameters)
+      return start()
+    }
     check(pending && reply.kind === "reply" && reply.requestId === pending.requestId &&
       reply.attemptId === pending.attemptId)
     const bytes = json({...pending, protocolVersion: 2, outcome: "value", value: reply.value})
@@ -130,5 +143,3 @@ port.on("message", reply => {
     advance()
   } catch { finish({kind: "error", code: failure}) }
 })
-try { start() }
-catch { finish({kind: "error", code: failure}) }

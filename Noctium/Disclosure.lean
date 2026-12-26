@@ -37,7 +37,9 @@ def checkSink (sink : Sink) (payload : Origins) (control : Origins := []) : Exce
 
 mutual
 /-- Every scalar/native constructor has an explicit rule. Hashing propagates
-origins. Missing references fail closed instead of becoming public values. -/
+origins. Missing references fail closed instead of becoming public values. A binder
+whose name is already in scope is refused, because a reference that was lowered
+before it would silently get the new value. -/
 def origins (env : Environment) : Expr ty → Except String Origins
   | .native _ | .bool _ | .uint _ _ | .opaqueBytesEmpty | .opaqueStringEmpty => pure []
   | .bytesField value _ | .bytesAt value _ => origins env value
@@ -99,15 +101,14 @@ def origins (env : Environment) : Expr ty → Except String Origins
   | .add a b | .sub a b | .mul a b | .uadd a b | .usub a b | .umul a b
   | .eq a b | .poseidon2 _ a b => do
     pure (merge (← origins env a) (← origins env b))
-  | .poseidonPermutationLane _ a b c => do
-    pure (merge (← origins env a) (merge (← origins env b) (← origins env c)))
   | .inv value => origins env value
   | .copyValue value | .cast _ value => origins env value
   | .select condition yes no => do
     pure (merge (← origins env condition) (merge (← origins env yes) (← origins env no)))
   | .letE name value body => do
     let value ← origins env value
-    origins ((name, value) :: env) body
+    if (env.lookup name).isSome then throw s!"binder '{name}' is already in scope"
+    else origins ((name, value) :: env) body
   | .assertE condition body => do
     discard (origins env condition)
     origins env body
@@ -227,9 +228,6 @@ def describeEffect : Effect → LedgerEffectDescriptor
   | .readCell state destination _ =>
     .publicEffect "readCell" .stateRead .publicActivity s!"public state read guard '{state}'"
       [] [destination]
-  | .readPublishedOpaque root _ destination =>
-    .publicEffect "readPublishedOpaque" .stateRead .publicActivity
-      s!"public paged OpaqueBytes read guard '{root}'" [] [destination]
   | .readMap state destination _ _ key =>
     .publicEffect "readMap" .stateRead .publicActivity s!"public map read guard '{state}'"
       [.selector "key" s!"public map read path '{state}'" key] [destination]
@@ -243,37 +241,6 @@ def describeEffect : Effect → LedgerEffectDescriptor
   | .writeCell state _ value =>
     let sink := s!"public cell write '{state}'"
     .publicEffect "writeCell" .stateWrite .publicActivity sink [.payload "value" sink value] []
-  | .publishPagedOpaque root _ raw rootField =>
-    let sink := s!"public paged OpaqueBytes publication '{root}'"
-    .publicEffect "publishPagedOpaque" .stateWrite .publicActivity sink
-      [.payload "raw" sink raw, .payload "root" sink rootField] []
-  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
-    let sink := "public paged OpaqueBytes V2 begin"
-    .publicEffect "beginPagedOpaqueV2" .stateWrite .publicActivity sink
-      [.payload "owner" sink owner, .payload "session" sink session,
-       .payload "logicalLength" sink logicalLength,
-       .payload "expectedRoot" sink expectedRoot] []
-  | .stagePagedOpaqueV2 root _ chunk0 chunk1 chunk2 chunk3 owner session
-      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
-      rawCarry carryLength expectedRoot =>
-    let sink := s!"public paged OpaqueBytes V2 staging '{root}'"
-    .publicEffect "stagePagedOpaqueV2" .stateWrite .publicActivity sink
-      [.payload "chunk0" sink chunk0, .payload "chunk1" sink chunk1,
-       .payload "chunk2" sink chunk2, .payload "chunk3" sink chunk3,
-       .payload "owner" sink owner, .payload "session" sink session,
-       .payload "cursor" sink cursor, .payload "logicalLength" sink logicalLength,
-       .payload "lane0" sink lane0, .payload "lane1" sink lane1,
-       .payload "lane2" sink lane2,
-       .payload "pendingRatePresent" sink pendingRatePresent,
-       .payload "pendingRateField" sink pendingRateField,
-       .payload "rawCarry" sink rawCarry, .payload "carryLength" sink carryLength,
-       .payload "expectedRoot" sink expectedRoot] []
-  | .finalizePagedOpaqueV2 root _ chunk0 chunk1 chunk2 chunk3 computedRoot =>
-    let sink := s!"public paged OpaqueBytes V2 finalization '{root}'"
-    .publicEffect "finalizePagedOpaqueV2" .stateWrite .publicActivity sink
-      [.payload "chunk0" sink chunk0, .payload "chunk1" sink chunk1,
-       .payload "chunk2" sink chunk2, .payload "chunk3" sink chunk3,
-       .payload "computedRoot" sink computedRoot] []
   | .writeMap state _ _ key value =>
     let sink := s!"public map write key '{state}'"
     .publicEffect "writeMap" .stateWrite .publicActivity sink
@@ -289,8 +256,7 @@ def describeEffect : Effect → LedgerEffectDescriptor
   | .shielded action nonce color amount address =>
     let sink := s!"public shielded {action.kind.name} claim"
     let extra : List LedgerOperand := match action with
-      | .receive => []
-      | .input index _ => [.selector "mtIndex" sink index]
+      | .receive | .input => []
       | .output tag => [.selector "isContract" sink tag]
     .publicEffect action.name .asset .publicActivity sink
       ([.selector "nonce" sink nonce, .selector "color" sink color,
@@ -303,83 +269,6 @@ def describeEffect : Effect → LedgerEffectDescriptor
     let sink := "public shielded mint"
     .publicEffect "mintShielded" .asset .publicActivity sink
       [.selector "domain" sink domain, .payload "amount" sink amount] []
-  | .receiveShieldedToMap _ nonce color amount selfAddress keys =>
-    let sink := "public shielded coin receive"
-    .publicEffect "receiveShieldedToMap" .asset .publicActivity sink
-      ((if keys.isEmpty then [] else [.path sink keys]) ++
-        [.selector "nonce" sink nonce, .selector "color" sink color,
-         .payload "amount" sink amount, .selector "contractAddress" sink selfAddress]) []
-  | .insertShieldedCoinMap _ key nonce color amount isContract recipient keys =>
-    let sink := "public qualified shielded coin Map insertion"
-    .publicEffect "insertShieldedCoinMap" .stateWrite .publicActivity sink
-      [.path sink keys, .selector "key" sink key, .selector "nonce" sink nonce,
-       .selector "color" sink color, .payload "amount" sink amount, .selector "isContract" sink isContract,
-       .selector "recipient" sink recipient] []
-  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys =>
-    let sink := "public qualified shielded coin Map insertion"
-    .publicEffect "insertShieldedCoinMap" .stateWrite .publicActivity sink
-      ([.path sink keys] ++ recordKeyOperands sink state fields ++
-        [.selector "nonce" sink nonce, .selector "color" sink color, .payload "amount" sink amount,
-         .selector "isContract" sink isContract, .selector "recipient" sink recipient]) []
-  | .insertShieldedCoinSet _ nonce color amount selfAddress keys =>
-    let sink := "public qualified shielded coin Set insertion"
-    .publicEffect "insertShieldedCoinSet" .stateWrite .publicActivity sink
-      [.path sink keys, .selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "contractAddress" sink selfAddress] []
-  | .insertShieldedCoinSetTo _ nonce color amount isContract recipient keys =>
-    let sink := "public qualified shielded coin Set insertion"
-    .publicEffect "insertShieldedCoinSetTo" .stateWrite .publicActivity sink
-      [.path sink keys, .selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "isContract" sink isContract,
-       .selector "recipient" sink recipient] []
-  | .writeShieldedCoinCell _ nonce color amount selfAddress =>
-    let sink := "public qualified shielded coin Cell write"
-    .publicEffect "writeShieldedCoinCell" .stateWrite .publicActivity sink
-      [.selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "contractAddress" sink selfAddress] []
-  | .writeShieldedCoinCellTo _ nonce color amount isContract recipient =>
-    let sink := "public qualified shielded coin Cell write"
-    .publicEffect "writeShieldedCoinCellTo" .stateWrite .publicActivity sink
-      [.selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "isContract" sink isContract,
-       .selector "recipient" sink recipient] []
-  | .pushFrontCoin _ nonce color amount selfAddress keys =>
-    let sink := "public qualified shielded coin List write"
-    .publicEffect "pushFrontCoin" .stateWrite .publicActivity sink
-      [.path sink keys, .selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "contractAddress" sink selfAddress] []
-  | .pushFrontCoinTo _ nonce color amount isContract recipient keys =>
-    let sink := "public qualified shielded coin List write"
-    .publicEffect "pushFrontCoinTo" .stateWrite .publicActivity sink
-      [.path sink keys, .selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "isContract" sink isContract,
-       .selector "recipient" sink recipient] []
-  | .spendShieldedFromMap _ nonce color amount recipient selfAddress =>
-    let sink := "public shielded coin spend"
-    .publicEffect "spendShieldedFromMap" .asset .publicActivity sink
-      [.selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "recipient" sink recipient,
-       .selector "contractAddress" sink selfAddress] []
-  | .mergeShieldedFromMap _ nonceA colorA amountA nonceB colorB amountB selfAddress _staged =>
-    let sink := "public shielded coin merge"
-    .publicEffect "mergeShieldedFromMap" .asset .publicActivity sink
-      [.selector "nonceA" sink nonceA, .selector "colorA" sink colorA,
-       .payload "amountA" sink amountA, .selector "nonceB" sink nonceB,
-       .selector "colorB" sink colorB, .payload "amountB" sink amountB,
-       .selector "contractAddress" sink selfAddress] []
-  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress _ =>
-    let sink := "public partial shielded coin send"
-    .publicEffect "sendShieldedFromMap" .asset .publicActivity sink
-      [.selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "inputAmount" sink inputAmount, .payload "sendAmount" sink sendAmount,
-       .selector "recipient" sink recipient,
-       .selector "contractAddress" sink selfAddress] []
-  | .relayShieldedImmediate nonce color amount recipient selfAddress =>
-    let sink := "public immediate shielded contract relay"
-    .publicEffect "relayShieldedImmediate" .asset .publicActivity sink
-      [.selector "nonce" sink nonce, .selector "color" sink color,
-       .payload "amount" sink amount, .selector "recipient" sink recipient,
-       .selector "contractAddress" sink selfAddress] []
   | .mintUnshielded domain amount =>
     let sink := "public unshielded mint"
     .publicEffect "mintUnshielded" .asset .publicActivity sink

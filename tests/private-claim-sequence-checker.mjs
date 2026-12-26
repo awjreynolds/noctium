@@ -11,8 +11,8 @@ const ledger = await import(ledgerUrl.href);
 
 const atom = {tag: 'atom', value: {tag: 'field'}};
 const field = n => ({value: ledger.bigIntToValue(n), alignment: [atom]});
-const bit = value => ({value: [value ? Uint8Array.of(1) : new Uint8Array()],
-  alignment: [{tag: 'atom', value: {tag: 'bytes', length: 1}}]});
+const bytes = (n, length) => ({value: ledger.bigIntToValue(n),
+  alignment: [{tag: 'atom', value: {tag: 'bytes', length}}]});
 const empty = {value: [], alignment: []};
 const hash = values => ledger.valueToBigInt(
   ledger.transientHash(values.map(() => atom), values.flatMap(ledger.bigIntToValue)));
@@ -35,7 +35,7 @@ if (mode === 'prepare') {
   process.exit(0);
 }
 if (mode !== 'compare' || process.argv.length !== 8)
-  throw Error('usage: compare LEDGER_MODULE OFFICIAL_321_CHECKER PLAN CALL FIXTURE');
+  throw Error('usage: compare LEDGER_MODULE OFFICIAL_CHECKER PLAN CALL FIXTURE');
 
 const checkerPath = resolve(process.argv[4]);
 const planPath = resolve(process.argv[5]);
@@ -148,9 +148,13 @@ function expression(e) {
   }
   fail('candidate-difference', redact('impact-expression', 1, 'unsupported-expression'));
 }
-const aligned = op => op.alignment === 'field' ? field(expression(op.expression)) :
-  op.alignment === 'bit' ? bit(Boolean(expression(op.expression))) :
-  fail('candidate-difference', redact('impact-alignment', 1, 'alignment'));
+function aligned(op) {
+  const value = expression(op.expression);
+  if (op.alignment === 'field') return field(value);
+  const size = op.alignment === 'bit' ? 1 : Number(/^bytes:(\d+)$/.exec(op.alignment)?.[1]);
+  if (!(size > 0)) fail('candidate-difference', redact('impact-alignment', 1, 'alignment'));
+  return bytes(value, size);
+}
 let operations;
 try {
   operations = plan.operations.map(op => {
@@ -159,7 +163,7 @@ try {
       case 'popeq': return {popeq: {cached: false, result: aligned(op)}};
       case 'dup': return {dup: {n: 0}};
       case 'index': return {idx: {cached: false, pushPath: op.pushPath,
-        path: [{tag: 'value', value: field(BigInt(op.slot))}]}};
+        path: [{tag: 'value', value: bytes(BigInt(op.slot), 1)}]}};
       case 'member': return 'member';
       case 'insert': return {ins: {cached: false, n: op.n}};
       default: fail('candidate-difference', redact('impact-plan', 1, 'unsupported-operation'));
@@ -197,7 +201,7 @@ const cost = ledger.CostModel.initialCostModel();
 function context(entries = []) {
   let map = new ledger.StateMap();
   for (const [key, value] of entries)
-    map = map.insert(field(key), ledger.StateValue.newCell(field(value)));
+    map = map.insert(field(key), ledger.StateValue.newCell(bytes(value, 1)));
   let state = ledger.StateValue.newArray();
   state = state.arrayPush(ledger.StateValue.newCell(field(n.root)));
   state = state.arrayPush(ledger.StateValue.newCell(field(n.campaign)));

@@ -33,7 +33,7 @@ def paid : Snapshot LedgerState LedgerState :=
 
 private theorem scope : Scope context fixtureHash request funded :=
   ⟨⟨⟨rfl, fun d c b => by simp [context, fixtureHash, Nat.add_comm, Nat.add_left_comm]⟩,
-    rfl, rfl, rfl⟩, by decide, by decide⟩
+    rfl⟩, by decide, by decide⟩
 
 private theorem funded_enabled : Enabled fixtureHash request funded fundedChild :=
   ⟨⟨rfl, rfl, rfl, rfl, by decide, by decide⟩, rfl⟩

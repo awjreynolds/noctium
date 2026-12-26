@@ -60,7 +60,7 @@ private def recordMapRun (keyAmount memoAmount : Nat) (state : LedgerState) :=
 #guard match RecordMap.state with
   | [{kind := .tree (.recordMapComposite keyEnvironment keyType valueEnvironment valueType), ..}] =>
       match LedgerValueType.recordMapKeyFields keyEnvironment keyType,
-          LedgerValueType.mapRecordWriteFields valueEnvironment valueType with
+          LedgerValueType.mapRecordFields valueEnvironment valueType with
       | .ok keyFields, .ok valueFields =>
           keyFields == [("amount", .native)] && valueFields == [("amount", .native)]
       | _, _ => _root_.Bool.false
@@ -75,7 +75,7 @@ private def recordMapRun (keyAmount memoAmount : Nat) (state : LedgerState) :=
           .composite (.structure "NominalFieldRecordMap.RecordMap.Memo") [.native 42])])
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRecordKeyAlias where
   tree records : struct Key {
@@ -89,7 +89,7 @@ noctium_contract RejectWrongRecordKeyAlias where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRecordValueAlias where
   tree records : struct Key {

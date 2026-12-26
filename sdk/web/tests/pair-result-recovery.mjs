@@ -1,6 +1,6 @@
 import init, {BrowserContractTarget} from "./noctium_witness.js"
-import {Journal, providerReply} from "./browser-localnet.js"
-import {browserAttempt, proveRetainedNamedTransaction} from "./transaction.mjs"
+import {chainParameters, Journal, providerReply} from "./browser-localnet.js"
+import {browserAttempt, proveTransaction} from "./transaction.mjs"
 import {pairBinding as binding, deployPair, submitPair, recoverPair} from "./pair.js"
 import {pairConfig, pairHostContext, pairKey, pairNamespace} from "./pair-config.mjs"
 
@@ -12,6 +12,10 @@ const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0"
 const id = () => hex(crypto.getRandomValues(new Uint8Array(32)))
 const digest = async bytes => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
 const casOperation = "private_state.compare_exchange.v1"
+const spending = descriptor => {
+  const {networkId, maxDust} = decode(descriptor).policy
+  return {networkId, maxDust}
+}
 const approve = async request => ["funding.native.v1", "approval.sign.v1"].includes(request.operation)
 const metadata = contractAddress => ({sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, binding, contractAddress})
 const query = new URLSearchParams(location.search)
@@ -81,7 +85,7 @@ function finality(status, expectedEvent, receipt) {
     extrinsicHash, extrinsicIndex, contractStateBytes, contractStateSha256}
 }
 
-async function deploy({descriptor}, journal, target) {
+async function deploy({config, descriptor}, journal, target) {
   const contractAddress = target.contractAddress()
   const attemptId = id()
   let state, inclusion
@@ -98,10 +102,11 @@ async function deploy({descriptor}, journal, target) {
           operations: [], providers: [], commitCapability: "setup"
         }, stages: []})
         let client
+        target.checkKeys(config.srs, config.k, config.proofParametersSha256)
         try { client = target.startDeployment(binding.entrypoint, descriptor, setup) }
         finally { setup.fill(0) }
         const attempt = browserAttempt({client, event: "Deploy", attemptId, contractAddress,
-          profile: binding.profile, approve, provider: providerReply, journal,
+          profile: binding.profile, ...spending(descriptor), approve, provider: providerReply, journal,
           checkpoint: record => journal.saveTransaction("deployment", record)})
         return {
           attemptId,
@@ -152,19 +157,19 @@ async function submit({config, descriptor}, journal, target, state, previous, ke
       const begin = encode({abiVersion: 1, hostContext: invocation.hostContext, inputs: {...input.public, ...input.private}})
       let witness, proved, client
       try {
-        witness = target.beginWitness(state, witnessDescriptor, config.srs, begin)
-        const named = await proveRetainedNamedTransaction(witness, invocation, {
+        witness = target.beginWitness(state, witnessDescriptor, await chainParameters(), config.srs, begin)
+        const call = await proveTransaction(witness, invocation, {
           respond: (name, args, request) => {
             check(name === "pair")
             checkPair(args.request)
             return input.respond(name, args, request)
           }
         }, signal)
-        proved = named.proved
-        check(Object.keys(named.result).length === 1 && named.result.amount === "14")
+        proved = call.proved
+        check(Object.keys(call.result).length === 1 && call.result.amount === "14")
         client = proved.startCallClient(descriptor)
         const attempt = browserAttempt({client, event: "Call", attemptId, contractAddress,
-          profile: binding.profile, approve, dropSubmitAcknowledgement: true,
+          profile: binding.profile, entrypoint: binding.entrypoint, ...spending(descriptor), approve,
           async checkpoint(record) {
             check(!transactionId && record.attemptId === attemptId && record.contractAddress === contractAddress &&
               record.event === "Call" && record.transactionId !== previousReceipt.transactionId &&
@@ -180,7 +185,8 @@ async function submit({config, descriptor}, journal, target, state, previous, ke
               check(!await journal.read("cas/" + attemptId))
               const reply = await providerReply(operation, ...args)
               check(reply.kind === "submitted" && reply.status === "broadcast")
-              return reply
+              // The node has the transaction. Rust learns only that its host failed.
+              return {kind: "failure"}
             }
             check(operation !== "chain.observe.v1")
             return providerReply(operation, ...args)
@@ -190,7 +196,7 @@ async function submit({config, descriptor}, journal, target, state, previous, ke
             return journal.reply(request, bytes)
           }}})
         return {
-          attemptId, result: named.result,
+          attemptId, result: call.result,
           transaction: {async submit(options) {
             try { return await attempt.submit(options) }
             catch (error) {

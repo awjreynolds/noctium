@@ -124,7 +124,7 @@ private def update (amount : Nat) (adding removing : _root_.Bool) (state : Ledge
 #guard (Noctium.Backend.Zkir.lowerEntrypoint NestedRecordSet.state
   (getEntry "update")).isOk
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongAlias where
   tree buckets : Bytes32 => Set struct Key {
@@ -135,7 +135,7 @@ noctium_contract RejectWrongAlias where
   end
 end
 
-/- error: nominal Field effects require a direct scalar Cell write -/
+/-- error: nominal Field effects require a direct scalar Cell write -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalOwner where
   tree buckets : Bytes32 => Set struct Key {
@@ -146,7 +146,7 @@ noctium_contract RejectNominalOwner where
   end
 end
 
-/- error: nominal Field effects require a direct scalar Cell write -/
+/-- error: nominal Field effects require a direct scalar Cell write -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalGuard where
   tree buckets : Bytes32 => Set struct Key {

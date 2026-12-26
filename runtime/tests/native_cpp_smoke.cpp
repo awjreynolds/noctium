@@ -1,4 +1,5 @@
 #include "../include/noctium_native.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <fstream>
@@ -17,7 +18,8 @@ static void wipe(Bytes& bytes) { for(volatile auto& byte:bytes)byte=0; }
 static Bytes coins() { Bytes bytes(32);assert(getentropy(bytes.data(),bytes.size())==0);return bytes; }
 static std::string text(const Bytes& bytes) { return std::string(bytes.begin(),bytes.end()); }
 static std::string field(const std::string& json,const std::string& name) {
-  auto start=json.find("\""+name+"\":\"");assert(start!=std::string::npos);start+=name.size()+4;
+  auto start=json.find("\""+name+"\":");assert(start!=std::string::npos);
+  start=json.find_first_not_of(' ',start+name.size()+3);assert(start!=std::string::npos&&json[start]=='"');++start;
   auto end=json.find('"',start);assert(end!=std::string::npos);return json.substr(start,end-start);
 }
 static std::string number(const std::string& json,const std::string& name) {
@@ -31,9 +33,9 @@ static Bytes take(uint64_t token,bool secret=false,bool release=true) {
   if(release)assert((secret?noctium_native_private_free(token):noctium_native_result_free(token))==NOCTIUM_NATIVE_OK);
   return bytes;
 }
-static uint64_t begin(const Bytes& descriptor,const Bytes& config,const Bytes& params) {
+static uint64_t begin(const Bytes& descriptor,const Bytes& config,const Bytes& chain,const Bytes& params) {
   auto entropy=coins();uint64_t session=99;
-  assert(noctium_native_begin(descriptor.data(),descriptor.size(),config.data(),config.size(),params.data(),params.size(),entropy.data(),entropy.size(),&session)==NOCTIUM_NATIVE_OK);
+  assert(noctium_native_begin(descriptor.data(),descriptor.size(),config.data(),config.size(),chain.data(),chain.size(),params.data(),params.size(),entropy.data(),entropy.size(),&session)==NOCTIUM_NATIVE_OK);
   wipe(entropy);assert(session);return session;
 }
 static std::string advance(uint64_t session) {uint64_t t=0;assert(noctium_native_advance(session,&t)==NOCTIUM_NATIVE_OK);return text(take(t));}
@@ -44,13 +46,16 @@ static int32_t resume(uint64_t session,const std::string& meta,const Bytes& proo
   out=99;return noctium_native_resume(session,reinterpret_cast<const uint8_t*>(meta.data()),meta.size(),proof.data(),proof.size(),&out);
 }
 int main(int argc,char** argv) {
-  assert(argc==4);auto descriptor=read(argv[1]),config=read(argv[2]),params=read(argv[3]);
+  assert(argc==5);auto descriptor=read(argv[1]),config=read(argv[2]),chain=read(argv[3]),params=read(argv[4]);
   uint64_t out=99;assert(noctium_native_advance(42,&out)==NOCTIUM_NATIVE_INVALID_HANDLE&&out==0);
-  const auto a=begin(descriptor,config,params),b=begin(descriptor,config,params);
+  const auto a=begin(descriptor,config,chain,params),b=begin(descriptor,config,chain,params);
   const auto req=advance(a),other=advance(b);assert(req==advance(a));assert(number(req,"requestId")!=number(other,"requestId"));assert(field(req,"operation")=="native.prove.v1");
   uint64_t payload=0;assert(noctium_native_private_request(a,&payload)==NOCTIUM_NATIVE_OK);
   size_t n=99,w=99;assert(noctium_native_result_length(payload,&n)==NOCTIUM_NATIVE_INVALID_HANDLE&&n==0);
-  auto private_payload=take(payload,true,false);assert(private_payload.size()>400000&&private_payload.size()<1048576);
+  auto private_payload=take(payload,true,false);
+  const auto prover_key=read((field(text(descriptor),"bundleDirectory")+"/keys/entrypoint.prover").c_str());
+  assert(!prover_key.empty()&&private_payload.size()>prover_key.size()&&private_payload.size()<1048576);
+  assert(std::search(private_payload.begin(),private_payload.end(),prover_key.begin(),prover_key.end())!=private_payload.end());
   uint8_t small=7;assert(noctium_native_private_copy(payload,&small,1,&w)==NOCTIUM_NATIVE_BUFFER_TOO_SMALL&&w==0&&small==7);
   auto entropy=coins();uint64_t response_token=0;
   assert(noctium_native_local_prove(payload,entropy.data(),entropy.size(),&response_token)==NOCTIUM_NATIVE_OK);wipe(entropy);
@@ -69,7 +74,7 @@ int main(int argc,char** argv) {
   assert(resume(a,meta,proof,out)==NOCTIUM_NATIVE_INVALID_STATE&&out==0);assert(noctium_native_cancel(a)==NOCTIUM_NATIVE_INVALID_STATE);
   assert(noctium_native_private_length(payload,&n)==NOCTIUM_NATIVE_INVALID_HANDLE);assert(noctium_native_private_free(payload)==NOCTIUM_NATIVE_INVALID_HANDLE);
   uint64_t revoked=0;assert(noctium_native_private_request(b,&revoked)==NOCTIUM_NATIVE_OK);assert(noctium_native_cancel(b)==NOCTIUM_NATIVE_OK);assert(noctium_native_private_length(revoked,&n)==NOCTIUM_NATIVE_INVALID_HANDLE);assert(resume(b,metadata(other),proof,out)==NOCTIUM_NATIVE_INVALID_STATE&&out==0);assert(noctium_native_cancel(b)==NOCTIUM_NATIVE_INVALID_STATE);
-  const auto c=begin(descriptor,config,params);assert(noctium_native_cancel(c)==NOCTIUM_NATIVE_OK);assert(noctium_native_private_request(c,&out)==NOCTIUM_NATIVE_INVALID_STATE&&out==0);assert(noctium_native_free(c)==NOCTIUM_NATIVE_OK);
+  const auto c=begin(descriptor,config,chain,params);assert(noctium_native_cancel(c)==NOCTIUM_NATIVE_OK);assert(noctium_native_private_request(c,&out)==NOCTIUM_NATIVE_INVALID_STATE&&out==0);assert(noctium_native_free(c)==NOCTIUM_NATIVE_OK);
   assert(noctium_native_free(a)==NOCTIUM_NATIVE_OK);assert(noctium_native_free(a)==NOCTIUM_NATIVE_INVALID_HANDLE);assert(noctium_native_free(b)==NOCTIUM_NATIVE_OK);
   std::cout<<"{\"adapter\":\"linked C++ native proof ABI phase A\",\"profile\":\""<<field(req,"profile")<<"\",\"privatePayloadBytes\":"<<private_payload.size()<<",\"responseBytes\":"<<proof.size()<<",\"publicIntentSha256\":\""<<field(result,"publicIntentSha256")<<"\",\"positiveAndAdversarialReplies\":true,\"fundingSubmissionJournalAbiDelivered\":false}"<<std::endl;
   wipe(private_payload);wipe(config);wipe(descriptor);return 0;

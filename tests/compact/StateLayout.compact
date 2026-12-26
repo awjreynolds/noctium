@@ -1,0 +1,72 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+// Seventeen ledger fields, one for each stored form, so that the root is nested.
+struct Key { ready: Boolean; count: Uint<16>; }
+struct Entry { open: Boolean; share: Uint<0..1000>; link: JubjubPoint; }
+
+export ledger flag: Boolean;
+export ledger small: Uint<16>;
+export ledger share: Uint<0..1000>;
+export ledger amount: Uint<128>;
+export ledger plain: Field;
+export ledger digest: Bytes<32>;
+export ledger base: Secp256k1Base;
+export ledger scalar: Curve25519Scalar;
+export ledger point: Secp256k1Point;
+export ledger edwards: Curve25519Point;
+export ledger embedded: JubjubPoint;
+export ledger record: Entry;
+export ledger byKey: Map<Key, Field>;
+export ledger byFlag: Map<Boolean, Map<Uint<64>, Secp256r1Scalar>>;
+export ledger members: Set<Uint<16>>;
+export ledger queue: List<Uint<0..1000>>;
+export ledger total: Counter;
+
+export circuit put(
+  ready: Boolean, count: Uint<16>, index: Uint<64>, part: Uint<0..1000>, large: Uint<128>, tag: Field,
+  hash: Bytes<32>, b: Secp256k1Base, c: Curve25519Scalar, r: Secp256r1Scalar,
+  p: Secp256k1Point, e: Curve25519Point, j: JubjubPoint
+): [] {
+  flag = disclose(ready);
+  small = disclose(count);
+  share = disclose(part);
+  amount = disclose(large);
+  plain = disclose(tag);
+  digest = disclose(hash);
+  base = disclose(b);
+  scalar = disclose(c);
+  point = disclose(p);
+  edwards = disclose(e);
+  embedded = disclose(j);
+  record = Entry { open: disclose(ready), share: disclose(part), link: disclose(j) };
+  byKey.insert(Key { ready: disclose(ready), count: disclose(count) }, disclose(tag));
+  byFlag.insert(disclose(ready), default<Map<Uint<64>, Secp256r1Scalar>>);
+  byFlag.lookup(disclose(ready)).insert(disclose(index), disclose(r));
+  members.insert(disclose(count));
+  queue.pushFront(disclose(part));
+  total.increment(disclose(count));
+}
+
+export circuit get(ready: Boolean, count: Uint<16>, index: Uint<64>): [
+  Boolean, Uint<16>, Uint<0..1000>, Uint<128>, Field, Bytes<32>, Secp256k1Base, Curve25519Scalar,
+  Secp256k1Point, Curve25519Point, JubjubPoint, Entry, Field, Secp256r1Scalar, Boolean,
+  Maybe<Uint<0..1000>>, Uint<64>
+] {
+  return [
+    flag, small, share, amount, plain, digest, base, scalar, point, edwards, embedded, record,
+    byKey.lookup(Key { ready: disclose(ready), count: disclose(count) }),
+    byFlag.lookup(disclose(ready)).lookup(disclose(index)),
+    members.member(disclose(count)), queue.head(), total
+  ];
+}
+
+export circuit clear(ready: Boolean, count: Uint<16>, index: Uint<64>): [] {
+  byFlag.lookup(disclose(ready)).remove(disclose(index));
+  byKey.remove(Key { ready: disclose(ready), count: disclose(count) });
+  members.remove(disclose(count));
+  queue.popFront();
+  total.decrement(disclose(count));
+  flag.resetToDefault();
+  digest.resetToDefault();
+}

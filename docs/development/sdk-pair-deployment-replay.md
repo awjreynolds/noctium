@@ -1,26 +1,25 @@
 # SDK Pair deployment replay
 
 Run these commands from the repository root. The bundle replay uses the
-existing Lean compiler for source revision
-`6aa2e53fa40eeca70a112cafb236d306c88c4362`, the locked Rust 1.100.0 bundle
-tool with `zkir-321`, and the cached Darwin ARM64 ZKIR build under
-`build/experiments/1608-zkir` in the shared checkout. The ZKIR build manifest
-records native revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`. The builder
+Lean compiler of this checkout, the locked Rust 1.100.0 bundle
+tool, and the cached Darwin ARM64 ZKIR build under
+`build/zkir` in the shared checkout. The ZKIR build manifest
+records native revision `57039d9cb4648424f563197b07be89dd198df704`. The builder
 checks the manifest digest, binary digest, and reported CLI version. The
-compiler revision argument records the source revision, and the separate
+manifest names the compiler of this checkout by its
+[content digest](portable-artifacts.md#which-compiler-a-bundle-names), and the separate
 registry check verifies the compiler output bytes.
 
 ## Generate the bundles offline
 
 Use the shared caches selected by `scripts/noctium-dev-env.sh`. Install the
-toolchain and populate those caches before running the replay. The existing
-`noctium-bundle` executable must support the `zkir-321` target. If it needs
-rebuilding from the local Cargo cache, run the following after sourcing the
-environment script.
+toolchain and populate those caches before running the replay. Build
+`noctium-bundle` from the local Cargo cache after sourcing the environment
+script.
 
 ```sh
 cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --bin noctium-bundle
+  --bin noctium-bundle
 ```
 
 The commands below create a fresh output directory per run and retain the
@@ -33,7 +32,7 @@ w=$(mktemp -d "$(pwd -P)/build/experiments/sdk-pair-deployment.XXXXXX")
 mkdir -p "$w/scalar-conformance" "$w/constructor-conformance/full"
 
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript \
   --output "$w/scalar-conformance/first"
 
@@ -43,10 +42,9 @@ bash scripts/proofs/check-sdk-inventory.sh "$w/constructor-conformance/full" \
 python3 -B scripts/proofs/build-sdk-pair-deployments.py \
   --registry "$w/constructor-conformance/full/sdk-registry.json" \
   --artifacts "$w/scalar-conformance/first" \
-  --parameters "$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321" \
-  --zkir "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir/bin/zkir" \
+  --parameters "$NOCTIUM_CHECKOUT/build/verified-params" \
+  --zkir "$NOCTIUM_CHECKOUT/build/zkir/bin/zkir" \
   --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle" \
-  --compiler-revision 6aa2e53fa40eeca70a112cafb236d306c88c4362 \
   --output "$w/pair-deploy-bundles"
 ```
 
@@ -58,17 +56,17 @@ SHA-256 is
 The builder checks the source, full compiler metadata, operation Impact
 plan, ZKIR and TypeScript bytes against the registry. It also checks the
 witness binding and witness control bytes for each claim. All three bundles
-retain the original `noctium.json`. The builder checks the target profile,
-runtime header, and `tests/deployment57-public/ledger.params` separately.
+retain the original `noctium.json`. The builder checks the target profile
+and runtime header separately.
 
-| Operation | Bundle directory | Circuit size |
-| --- | --- | --- |
-| `TypedWitness.PairWitness.claim` | `pair-witness` | K7, 86 rows |
-| `TypedWitness.PairCallArguments.claim` | `pair-arguments` | K7, 108 rows |
-| `TypedWitness.PairCaller.forward` | `pair-caller` | K8, 234 rows |
+| Operation | Bundle directory |
+| --- | --- |
+| `TypedWitness.PairWitness.claim` | `pair-witness` |
+| `TypedWitness.PairCallArguments.claim` | `pair-arguments` |
+| `TypedWitness.PairCaller.forward` | `pair-caller` |
 
-Key generation uses copies of only the checked `bls_midnight_2p7` and
-`bls_midnight_2p8` files in an isolated `MIDNIGHT_PP` directory. The Rust
+Key generation uses copies of only the checked
+`bls_midnight_2p9` file in an isolated `MIDNIGHT_PP` directory. The Rust
 bundle CLI assembles each bundle and verifies it against its manifest digest.
 The final `deployments.json` maps each qualified operation to its absolute
 bundle directory and `manifestSha256`. The finality runner checks those
@@ -103,7 +101,7 @@ python3 -B scripts/proofs/replay-sdk-pair-finality.py \
 
 The live run additionally requires the pinned node and relay Docker images
 in the local image cache, an available Docker daemon, and a free loopback
-port 39944. The runner creates a disposable Ledger 9 development node and
+port 39944. The runner creates a disposable Ledger 10 development node and
 its relay. A successful run writes the validated deployment report to stdout.
 
 ```sh
@@ -113,7 +111,7 @@ python3 -B scripts/proofs/replay-sdk-pair-finality.py \
 ```
 
 The runner verifies three ordered deployment receipts, the
-installed V3 verifier bytes, initial totals of zero, and the caller route
+installed verifier bytes, initial totals of zero, and the caller route
 pointing to the deployed PairCallArguments contract. Two independent builds produced identical bundle files. Three fresh
 ledgers finalized all three deployments, first at heights 12, 15 and 18
 then at 5, 8 and 11, and finally at 5, 8, 11. Each run used three new
@@ -134,7 +132,7 @@ comparison does not reuse the plan-driven state constructor.
 ## Funded PairWitness call
 
 Use the bundles built above. Run each funded replay separately so the
-disposable Ledger 9 node owns port 39944 for the duration of its run.
+disposable Ledger 10 node owns port 39944 for the duration of its run.
 
 ```sh
 python3 -B scripts/proofs/replay-sdk-pair-witness-call.py \
@@ -164,18 +162,18 @@ python3 -B scripts/proofs/replay-sdk-pair-finality.py \
   --composed > "$w/pair-composed.json"
 ```
 
-The [retained run](sdk-pair-composed-call.json) deployed PairCallArguments
-at block 4 and PairCaller at block 7 on a separate ledger. One intent
-called forward and claim in order at block 10. Rust checked the transaction
+The [retained run](sdk-pair-callee-recovery.json) deployed PairCallArguments
+at block 10 and PairCaller at block 13 on a separate Ledger 9 network. One
+intent called forward and claim in order at block 16. Rust checked the transaction
 binding and one event per contract. The caller kept its route. The callee
 total rose from 0 to 14. Both installed verifier keys matched their bundles.
 
 Python checked the canonical extrinsic hash and both contract snapshots
 at the same inclusion. Rust supplies the transaction and intent IDs.
 The offline check pins the report bytes. This fixture uses direct witness
-execution. Private journal recovery belongs to the separate PairWitness
-run above. General caller authorization and crash recovery across both
-contracts need separate evidence.
+execution. The same run [recovers the callee journal](#callee-journal-recovery).
+General caller authorization and crash recovery across both contracts need
+separate evidence.
 
 The expanded offline preflight also verifies four mismatches before
 dispatch. Both offers pass individually. The join rejects a changed
@@ -185,17 +183,27 @@ also fail the join.
 
 ## Independent inclusion check
 
-A [second funded replay](sdk-pair-cold-audit.json) deployed the same
-artifacts at blocks 5 and 8 and settled at block 11. A separate Rust
-process opened a read-only connection. It decoded each included extrinsic,
-re-encoded the envelope with the node metadata and reconstructed the
-transaction and intent IDs from the native bytes. The observer checked
-the ordered forward and claim actions, events and both state snapshots.
-The original and second runs share no transaction IDs, intent IDs,
-contract addresses or extrinsic hashes.
+After the call settles, a separate Rust process opens a read-only
+connection. It decodes each included extrinsic, re-encodes the envelope
+with the node metadata and reconstructs the transaction and intent IDs from
+the native bytes. The observer checks the ordered forward and claim actions,
+events and both state snapshots. A new record names this observer and the
+SHA-256 of the evidence that it confirmed. A record whose call differs from
+that evidence is refused.
 
-The observer checks inclusion. The submitting Rust test checks the link
-between the two calls, installed keys and decoded total. Both processes
+The observer then decodes the states of both contracts after their deployments
+and after the call. It opens the pinned bundles for the plan and the verifier
+key. The called contract must hold total 0 before the call and 14 after it, in
+the one byte that the plan gives a `UInt 8`. The caller must hold the address
+of the called contract as its route both times. The verifier key must be the
+one in the bundle, and the call may change nothing else in either contract. The
+result in the evidence must be equal to these decoded values. All four records,
+with one private writer and with two, name this observer.
+
+The runs with and without a killed writer share no transaction IDs, intent
+IDs, contract addresses or extrinsic hashes.
+
+The submitting Rust test checks the link between the two calls. Both processes
 trust the local development node for finality.
 
 ## Independent PairWitness receipt and proof audit
@@ -209,17 +217,17 @@ separately and confirmed rejection. The deployed identity section of the
 to PairWitness. A fresh replay produces new transaction identities.
 
 Build the standalone Rust auditor from the locked toolchain and offline Cargo
-cache. The command requires the localnet and zkir-321 features.
+cache. The command requires the localnet feature.
 
 ```sh
 cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
-  --no-default-features --features localnet,zkir-321 \
+  --features localnet \
   --example sdk_pair_witness_receipt_audit
 ```
 
 Use the PairWitness bundle and registry generated above. The script runs its
 bundle, registry, parameter and Rust selector preflight before starting a
-fresh disposable Ledger 9 node. `--preflight` stops after those checks and
+fresh disposable Ledger 10 node. `--preflight` stops after those checks and
 prints nothing.
 
 ```sh
@@ -234,7 +242,7 @@ Run the full replay without `--preflight`. It needs the local node and relay
 images, a working Docker daemon, and loopback port 39944. The Python runner
 sends the deployment and call receipt projection to the separate Rust auditor
 while the disposable node is available. The auditor receives the node endpoint
-and K7 parameter path as arguments. It checks the PairWitness key, pinned state
+and K9 parameter path as arguments. It checks the PairWitness key, pinned state
 hashes, the total transition from 0 to 14, and the call proof public statement.
 It also checks fresh finalized chain, block and extrinsic identities, the full
 success receipt, and cold state. Its JSON response must match the input
@@ -263,7 +271,7 @@ finality.
 
 ## Callee journal recovery
 
-The current composed command runs a [third schedule](sdk-pair-callee-recovery.json).
+The composed command also recovers the journal of the callee in the [same run](sdk-pair-callee-recovery.json).
 The caller owns the public transaction. Only the callee stages a private
 write. Rust binds the completed invocation to the second of two ordered,
 linked actions and persists a version 2 record. A fresh process needs the
@@ -362,8 +370,8 @@ in `$w`, as generated above. The private caller imports
 `tests/WitnessSource.lean` and uses the same ordered claim ABI as
 `TypedWitness.PairCaller.forward`. The caller authenticates the amount
 with a typed provider, stages one write to its own namespace and reads
-the callee address from route slot 0. The K8 caller relation uses 241
-rows. The replay uses the existing K7 `TypedWitness.PairCallArguments.claim`
+the callee address from route slot 0. The replay uses the existing
+`TypedWitness.PairCallArguments.claim`
 bundle. The private caller bundle has its own config and manifest pin
 outside the six-operation SDK registry.
 
@@ -382,10 +390,9 @@ bash tests/pair-private-caller.sh "$private_run/emitted"
 
 python3 -B scripts/proofs/build-private-pair-caller.py \
   --artifacts "$private_run/emitted/caller" \
-  --parameters "$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321" \
-  --zkir "$NOCTIUM_CHECKOUT/build/experiments/1608-zkir/bin/zkir" \
+  --parameters "$NOCTIUM_CHECKOUT/build/verified-params" \
+  --zkir "$NOCTIUM_CHECKOUT/build/zkir/bin/zkir" \
   --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle" \
-  --compiler-revision 1b9e9e3e8d8e0986dabdb279459957ae4e08db4d \
   --output "$private_run/private-caller-bundle"
 
 NOCTIUM_PRIVATE_CALLER_ARTIFACTS="$private_run/emitted/caller" \
@@ -396,8 +403,8 @@ python3 -B tests/test_private_pair_caller_bundle.py -v
 The replay pins both bundles and verifies the installed verifier bytes
 against them. The private manifest covers both Lean sources, compiler
 metadata, ZKIR, Impact plan, witness binding, witness control, target,
-runtime ABI, ledger parameters, toolchain and keys. The builder checks
-the pinned K8 parameters before generating keys.
+runtime ABI, toolchain and keys. The builder checks
+the pinned K9 parameters before generating keys.
 
 | Artifact | SHA-256 |
 | --- | --- |

@@ -97,7 +97,7 @@ private theorem lowerEntrypoint_rootJson {state : List StateDecl}
   obtain ⟨⟨resultPlan, relation⟩, prunedAccepted, result⟩ := lowered
   cases result
   simp only [Zkir.lowerPrunedEntrypoint, bind_ok] at prunedAccepted
-  rcases prunedAccepted with ⟨plan, planAccepted, gate⟩
+  rcases prunedAccepted with ⟨_, _, plan, _, gate⟩
   cases produced : (Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {} with
   | mk value result =>
     simp only [produced] at gate

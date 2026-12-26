@@ -1,6 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
+use input::input_path;
 use noctium_runtime::{
     Db, artifacts, canonical_field,
     collection_ffi::noctium_ledger_collection_page,
@@ -11,12 +14,14 @@ use noctium_runtime::{
     },
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{
     env, fs,
     path::PathBuf,
     process::Command,
+    sync::{Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 use storage::arena::Sp;
@@ -31,8 +36,11 @@ struct CppHost {
 }
 
 impl CppHost {
-    fn from_env() -> Option<Self> {
-        let binary = env::var_os("NOCTIUM_COLLECTION_CPP").map(PathBuf::from)?;
+    fn from_env() -> Self {
+        let binary = input_path(
+            "NOCTIUM_COLLECTION_CPP",
+            "the host program of tests/collection-cpp.sh",
+        );
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -42,7 +50,7 @@ impl CppHost {
             std::process::id()
         ));
         fs::create_dir_all(&directory).unwrap();
-        Some(Self { binary, directory })
+        Self { binary, directory }
     }
 
     fn compare(&self, request: &[u8], plan: &[u8], snapshot: &[u8], status: i32, output: &[u8]) {
@@ -72,14 +80,16 @@ impl Drop for CppHost {
     }
 }
 
-struct Snapshot {
+static ONE_READ_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+struct Snapshot<'a> {
     plan: Vec<u8>,
     state: Vec<u8>,
-    cpp: Option<CppHost>,
+    cpp: Option<&'a CppHost>,
 }
 
-impl Snapshot {
-    fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
+impl<'a> Snapshot<'a> {
+    fn new(plan: Vec<u8>, state: ChargedState<Db>, cpp: Option<&'a CppHost>) -> Self {
         let mut contract = ContractState::<Db>::default();
         contract.data = state;
         let mut state_bytes = Vec::new();
@@ -87,7 +97,7 @@ impl Snapshot {
         Self {
             plan,
             state: state_bytes,
-            cpp: CppHost::from_env(),
+            cpp,
         }
     }
 
@@ -108,6 +118,9 @@ impl Snapshot {
     }
 
     fn query(&self, request: &Value, expected_status: i32) -> Value {
+        let _turn = ONE_READ_AT_A_TIME
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let request = serde_json::to_vec(request).unwrap();
         let mut token = 99;
         let output = unsafe {
@@ -158,14 +171,11 @@ impl Snapshot {
 }
 
 fn plan(state: Vec<Value>) -> Vec<u8> {
-    let provenance: Value = serde_json::from_str(include_str!(
-        "fixtures/issue65/PrivateClaim.claim-321.impact.json"
-    ))
-    .unwrap();
     serde_json::to_vec(&json!({
         "schemaVersion": 1,
-        "target": provenance["target"],
-        "targetProfile": provenance["targetProfile"],
+        "target": noctium_runtime::profile::NAME,
+        "targetProfile": noctium_runtime::profile::target_json(),
+        "stateLayout": noctium_runtime::state_layout::supported_json(),
         "state": state,
         "operations": [{"op":"merkleTreeInsertHash"}],
     }))
@@ -232,13 +242,18 @@ fn nested_keys() -> Value {
 
 #[test]
 fn merkle_reads_match_compact_vectors_and_nested_native_snapshots() {
-    let vectors: Vec<Value> = serde_json::from_str(include_str!(
-        "fixtures/merkle-curve-leaves/compact-0.36.1.json"
+    check_compact_vectors_and_nested_snapshots(None);
+}
+
+fn check_compact_vectors_and_nested_snapshots(cpp: Option<&CppHost>) {
+    let record: Value = serde_json::from_str(include_str!(
+        "fixtures/merkle-curve-leaves/compact-0.38.0.json"
     ))
     .unwrap();
+    let vectors = record["vectors"].as_array().unwrap();
     assert_eq!(vectors.len(), 23);
 
-    for vector in &vectors {
+    for vector in vectors {
         let digest: [u8; 32] = hex::decode(vector["leafHash"].as_str().unwrap())
             .unwrap()
             .try_into()
@@ -256,6 +271,7 @@ fn merkle_reads_match_compact_vectors_and_nested_native_snapshots() {
                     1,
                     historic.then_some(&history),
                 )),
+                cpp,
             );
             let found = snapshot.query(
                 &snapshot.path_request("claims", json!([]), leaf.clone(), None),
@@ -299,6 +315,7 @@ fn merkle_reads_match_compact_vectors_and_nested_native_snapshots() {
                 ]),
             ),
         ),
+        cpp,
     );
     let keys = nested_keys();
     let page = nested.query(&nested.page_request("ordinary", keys.clone(), 0, 1), OK);
@@ -452,7 +469,43 @@ fn merkle_reads_match_compact_vectors_and_nested_native_snapshots() {
 }
 
 #[test]
+fn merkle_reads_refuse_a_plan_without_its_state_layout() {
+    check_a_plan_without_its_state_layout(None);
+}
+
+fn check_a_plan_without_its_state_layout(cpp: Option<&CppHost>) {
+    let state = root_tree_state(merkle_state(
+        tree(&[(0, leaf_hash(&Fr::from(7u64)).0)]),
+        1,
+        None,
+    ));
+    let marked = plan(vec![json!({"name":"claims","kind":{"merkleTree":2}})]);
+    let mut unmarked: Value = serde_json::from_slice(&marked).unwrap();
+    unmarked
+        .as_object_mut()
+        .unwrap()
+        .remove("stateLayout")
+        .unwrap();
+    for (plan, status) in [
+        (marked, OK),
+        (serde_json::to_vec(&unmarked).unwrap(), INVALID_ARGUMENT),
+    ] {
+        let snapshot = Snapshot::new(plan, state.clone(), cpp);
+        snapshot.query(&snapshot.page_request("claims", json!([]), 0, 1), status);
+        let leaf = json!({"kind":"field","value":"7"});
+        snapshot.query(
+            &snapshot.path_request("claims", json!([]), leaf, None),
+            status,
+        );
+    }
+}
+
+#[test]
 fn collapsed_branches_and_substitutions_preserve_nested_snapshot_identity() {
+    check_collapsed_branches_and_substitutions(None);
+}
+
+fn check_collapsed_branches_and_substitutions(cpp: Option<&CppHost>) {
     use noctium_runtime::{Value as Key, field_decimal, merkle::merkle_tree_at};
     use transient_crypto::hash::{degrade_to_transient, transient_hash};
 
@@ -470,14 +523,17 @@ fn collapsed_branches_and_substitutions_preserve_nested_snapshot_identity() {
         json!({"name":"archives","kind":{"tree":{"map":["Bytes<32>",{"map":["Native",{"merkleTree":2,"historic":true}]}]}}}),
     ];
     let declarations: Vec<_> = serde_json::from_value(json!(schema)).unwrap();
-    let snapshot = Snapshot::new(plan(schema), state.clone());
+    let snapshot = Snapshot::new(plan(schema), state.clone(), cpp);
     let original = snapshot.state.clone();
     let keys = [Key::Bytes(vec![7; 32]), Key::Native(Fr::from(1u64))];
     for name in ["ordinary", "archives"] {
         let typed = merkle_tree_at(&declarations, &state, name, &keys).unwrap();
         let changed = leaf_hash(&Fr::from(8u64));
         assert_eq!(typed.prehashed_path(2, digest.0).unwrap().root(), root);
-        assert!(typed.prehashed_path(2, changed.0).is_err());
+        refused(
+            typed.prehashed_path(2, changed.0),
+            "no matching hash at the MerkleTree index",
+        );
         let candidate = typed.indexed_prehashed_path(2, changed.0).unwrap();
         assert_ne!(candidate.candidate_root, root);
         let page = snapshot.page_request(name, nested_keys(), 0, 1);
@@ -527,4 +583,13 @@ fn collapsed_branches_and_substitutions_preserve_nested_snapshot_identity() {
         }
         assert_eq!(snapshot.state, original);
     }
+}
+
+#[test]
+#[ignore = "needs the C++ client of tests/collection-cpp.sh"]
+fn the_cpp_client_gives_the_same_merkle_reads_as_the_c_abi() {
+    let cpp = CppHost::from_env();
+    check_compact_vectors_and_nested_snapshots(Some(&cpp));
+    check_a_plan_without_its_state_layout(Some(&cpp));
+    check_collapsed_branches_and_substitutions(Some(&cpp));
 }

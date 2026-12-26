@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::ChargedState;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -105,18 +106,15 @@ fn run<'a>(
 #[test]
 fn nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets() -> Result<()> {
     let compact: Json = serde_json::from_str(include_str!(
-        "fixtures/nested-fixed-byte-record-map/compact-0.36.1.json"
+        "fixtures/nested-fixed-byte-record-map/compact.json"
     ))?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let (initialize_plan, initialize_circuit) = load("initializeOwner")?;
     let (exercise_plan, exercise_circuit) = load("exercise")?;
     let (inspect_plan, inspect_circuit) = load("inspect")?;
-    let config = BTreeMap::from([
-        ("scalars".into(), json!([])),
-        ("records".into(), json!([])),
-    ]);
+    let config = BTreeMap::from([("scalars".into(), json!([])), ("records".into(), json!([]))]);
     let mut state = create_state(&exercise_plan, &config)?;
 
     for owner_byte in [1, 2] {
@@ -151,20 +149,22 @@ fn nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets() -> R
 
     let mut malformed = exercise_inputs(1, false);
     malformed.insert("firstId".into(), bytes_value(&id(3)[..32]));
-    assert!(prepare(
-        &exercise_plan,
-        &malformed,
-        &state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &exercise_plan,
+            &malformed,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'firstId': byte input length mismatch",
+    );
 
     let mut fixed_byte_value_json: Json = serde_json::from_str(include_str!(
         "fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.impact.json"
     ))?;
-    fixed_byte_value_json["state"][1]["kind"]["tree"]["map"][1]["map"][1]["composite"]["fields"][0]
-        ["type"] = json!("Bytes<1>");
+    fixed_byte_value_json["state"][1]["kind"]["tree"]["map"][1]["map"][1]["composite"]["fields"]
+        [0]["type"] = json!("Bytes<1>");
     let fixed_byte_value: Plan = serde_json::from_value(fixed_byte_value_json.clone())?;
     assert!(create_state(&fixed_byte_value, &config).is_ok());
 

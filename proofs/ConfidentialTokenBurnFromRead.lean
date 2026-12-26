@@ -155,7 +155,7 @@ private theorem escrow_checks_match {ctx : EvalContext} {env : EvalEnv} {state :
     (checks : runEffectsWithEnv ctx escrowChecks env state = .ok after) :
     (∃ coords, StoredRecord state owner spender coords) ∧ CheckedInputs state owner spender env := by
   unfold escrowChecks checkCoordinate at checks
-  obtain ⟨_, _, record, checks⟩ := next_input (by rfl) checks
+  obtain ⟨_, _, record, checks⟩ := next_input checks
   obtain ⟨owners, spenders, coords, root, account, selected, count, rfl⟩ :=
     read_escrow ownerInput spenderInput record
   refine ⟨⟨coords, owners, spenders, root, account, selected, count⟩, ?_⟩
@@ -198,7 +198,7 @@ private theorem checked_inputs {ctx : EvalContext} {env outputs : EvalEnv}
   rw [checks_shape] at checks
   obtain ⟨middle, ledger, before, tail⟩ := split_checks checks
   have priorFrame := fun name ok =>
-    reads_preserve name (mintEffectContext ctx) rfl rfl prior _ middle _ ledger ok before
+    reads_preserve name ctx prior _ middle _ ledger ok before
   obtain ⟨rfl, _⟩ := priorFrame "fromAddress" (by with_unfolding_all rfl)
   have input (name : String) {v : Value} (atInput : env.lookup name = some v)
       (ok : prior.all (readOnly name) = _root_.Bool.true) : middle.lookup name = some v :=

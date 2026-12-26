@@ -53,6 +53,6 @@ private def narrowParameterProgram : Program :=
         outer :: {helper with parameters := [⟨"value", .uint 509⟩]} :: rest}
   | _ => boundedUintHelperProgram
 
-/- error: :1:1: no compatible helper overload 'acceptBoundedSum' -/
+/-- error: :1:1: no compatible helper overload 'acceptBoundedSum' -/
 #guard_msgs (substring := true) in
 noctium_helper_circuit rejectsNarrowHelperArgument from narrowParameterProgram entry "addViaHelper"

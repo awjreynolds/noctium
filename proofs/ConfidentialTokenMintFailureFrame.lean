@@ -33,7 +33,7 @@ snapshot, including the previous pending ciphertext, the single memo,
 epoch 5 and the unchanged caller and spent list. -/
 theorem overflow_discards_staged_frame :
     mintEntry.circuit.run ctx inputs.source = .ok expectedOutputs ∧
-    (runMintPrefix (mintEffectContext ctx) (expectedOutputs ++ inputs.source)
+    (runMintPrefix ctx (expectedOutputs ++ inputs.source)
       (mintInitial fullSupply.callee)).map Prod.snd = .ok stagedAtCap ∧
     ConfidentialTokenMintCaller.run ctx (fun _ => .ok ()) request fullSupply.caller =
       .ok (claim, after.caller) ∧
@@ -60,7 +60,7 @@ private def settled (a : Attempt) : State :=
   applyReviewed a.review a.id a.accepted a.ctx a.intent a.req a.inputs a.start
 
 private def effectsThrough (count : Nat) :=
-  runEffectsWithGuardsAndEnv (mintEffectContext ctx) (mintEntry.effects.take count)
+  runEffectsWithGuardsAndEnv ctx (mintEntry.effects.take count)
     (mintEntry.effectGuards.take count) (expectedOutputs ++ inputs.source)
     (mintInitial winnerState.callee)
 
@@ -140,16 +140,16 @@ theorem fully_refreshed_offer_commits :
     with_unfolding_all rfl
 
 open NativeRelation
-open ConfidentialTokenMintImpactMachine (encode fieldCell bitCell runPlan)
+open ConfidentialTokenMintImpactMachine (encode fieldCell uint128Cell bitCell runPlan)
 
 private def refreshedTape : List Scalar :=
   [5, 7, 3, 9, 14, 20, 7, 1, 1, 5, 7, 3, 9, 14, 20, 1, 1, 7, 17].map scalar
 
 private def refreshedReads : List ConfidentialTokenMintImpactMachine.Cell :=
-  [5, 7, 3, 9, 14, 20, 7, 1].map fieldCell ++
-    [bitCell Bool.true, .record .jubjubKey ([5, 7].map scalar),
+  [5, 7, 3, 9, 14, 20, 7].map fieldCell ++
+    [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey ([5, 7].map scalar),
      .record .pending ([3, 9, 14, 20].map scalar), bitCell Bool.true, bitCell Bool.true,
-     .u64 7, fieldCell 17]
+     .u64 7, uint128Cell 17]
 
 set_option maxRecDepth 6000 in
 set_option maxHeartbeats 1200000 in

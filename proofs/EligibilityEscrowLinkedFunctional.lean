@@ -7,8 +7,8 @@ open EligibilityEscrowCompositionProof (attempt observedCredit vault vault_canno
 
 /-- A funded four-cell vault and its registry are interpreted through the
 canonical state constructors in `State.before`. The agreement concerns the
-two hash calls and the unpaged source context. Child identification and
-atomicity are the modeled host boundary. -/
+two hash calls. Child identification and atomicity are the modeled host
+boundary. -/
 structure Scope (ctx : EvalContext) (h : Hash) (q : Request) (s : State) : Prop where
   agreement : Agreement ctx h q
   positive : 0 < s.locked.val
@@ -112,7 +112,7 @@ private def fixtureRequest : Request := ⟨scalar 11, scalar 7, scalar 33, scala
 
 private theorem fixture_scope : Scope fixtureContext fixtureHash fixtureRequest fixtureState :=
   ⟨⟨⟨rfl, fun d c b => by simp [fixtureContext, fixtureHash, Nat.add_comm, Nat.add_left_comm]⟩,
-    rfl, rfl, rfl⟩, by decide, by decide⟩
+    rfl⟩, by decide, by decide⟩
 
 /-- The fixture exercises the linked source evaluator, with 42 units and an
 unused registration. The oracle is a deterministic field-sum test double. -/

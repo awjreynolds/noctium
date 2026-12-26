@@ -6,8 +6,6 @@ noctium_circuit increaseInputs where
   public amount : UInt 8
 end
 
-/- Version 2 with a checkpoint. A layout migration refuses it, even though everything else about
-it is valid. -/
 noctium_contract ByteTotal where
   cell sum : UInt 16
   sealed cell layout : UInt 16

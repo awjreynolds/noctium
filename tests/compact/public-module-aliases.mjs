@@ -6,13 +6,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node public-module-aliases.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node public-module-aliases.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'PublicModuleAliases.compact');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,7 +22,7 @@ const scratch = mkdtempSync(join(experiments, 'public-module-aliases-'));
 const output = join(scratch, 'output');
 
 try {
-  execFileSync(compactc, ['--skip-zk', fixture, output], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', fixture, output], {encoding: 'utf8'});
 
   const info = JSON.parse(readFileSync(join(output, 'compiler/contract-info.json'), 'utf8'));
   const inspect = info.circuits.find(({name}) => name === 'inspect');
@@ -50,9 +50,9 @@ try {
   assert.match(declarations, /echoCount\(count_0: bigint\): bigint;/);
   assert.doesNotMatch(declarations, /Local(?:Hidden|Unselected)/);
 
-  mkdirSync(join(scratch, 'node_modules', '@midnight-ntwrk'), {recursive: true});
+  mkdirSync(join(scratch, 'node_modules', '@midnightntwrk'), {recursive: true});
   symlinkSync(runtimeDirectory,
-    join(scratch, 'node_modules', '@midnight-ntwrk', 'compact-runtime'), 'dir');
+    join(scratch, 'node_modules', '@midnightntwrk', 'compact-runtime-v2'), 'dir');
   writeFileSync(join(output, 'package.json'), '{"type":"module"}');
   const generated = await import(pathToFileURL(join(output, 'contract/index.js')).href);
   assert.equal(generated.pureCircuits.inspect({value: 19n, valid: true}), true);

@@ -1,0 +1,121 @@
+{
+  "format": "noctium-sdk-host-conformance",
+  "schemaVersion": 1,
+  "host": "swift-ios-simulator",
+  "evidence": "simulator",
+  "platform": "iOS 27.1 simulator arm64",
+  "source": {
+    "files": 622,
+    "sha256": "2e9e79ff7beb0b1a6a0458de0ba8781d52f11da381a3a797b1c05cdb29276f02"
+  },
+  "artifacts": {
+    "runtime": "647f10875e615cf33a31c8d3c4a4c3aa9642fe7651ea892d541c26bfaed5052f",
+    "tests": "19f632a0820afc663f76ad1cb94243ef8136182b745be66b6a7e24af70fda4ed",
+    "verifier": "d5501a26bd61ec5c39be402c78d120a382832d18d9dc0d75ed7f9f2e59a0d1a8",
+    "auditor": "27e94bf2ac38a959052edbcdb6ba473bfafb207052cd8e3d1644af3148722052"
+  },
+  "operation": {
+    "entrypoint": "TypedWitness.ScalarWitness.claim",
+    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "k": 7,
+    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0"
+  },
+  "statement": {
+    "proofVerified": true,
+    "callbacks": [
+      "cache",
+      "cache",
+      "lookup",
+      "cache",
+      "lookup"
+    ],
+    "alteredFieldsRejected": 22,
+    "fieldCount": 22,
+    "sharedFields": [
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "0c00000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "1000000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "1100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "0100000000000000000000000000000000000000000000000000000000000000",
+      "fffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+      "0e00000000000000000000000000000000000000000000000000000000000000",
+      "9100000000000000000000000000000000000000000000000000000000000000"
+    ]
+  },
+  "encoding": {
+    "canonical": true,
+    "bytes": 4126,
+    "publicIntentSha256": "5a3621253f0e4483eb3fc138312eb04e07be5573c42b9a7c361f0bbb72a388c5"
+  },
+  "callData": {
+    "entrypoint": "claim",
+    "fallibleTranscript": false,
+    "guaranteedTranscriptSha256": "e543e4d2f914656283b235358fa61c7cf76cd5e63b7faef972ce441dc3aa4683"
+  },
+  "finalizedState": {
+    "stateBytes": 1482,
+    "receiptAudit": "rust",
+    "deployment": {
+      "contractAddress": "0591b262b582727353d3129b846b79cf8841279c48b6bdff222fccdc63c64ee7",
+      "height": "7",
+      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+      "extrinsicIndex": 4,
+      "finalizedHash": "5a196a5cea3ade841f8d24715cfa1b9f52d161b0e011979d610007c9fe1c84db",
+      "transactionId": "c91648f531fd069900e603069434f1e6f7214388ba5beeb84cbbc4cd0c4fb0fd",
+      "event": "Deploy",
+      "extrinsicHash": "57dcb1d5138bfdc9cc46cfb596ee78b99b5ed535761949aab044bde0a82a2fbe",
+      "finalizedHeight": "7",
+      "blockHash": "5a196a5cea3ade841f8d24715cfa1b9f52d161b0e011979d610007c9fe1c84db"
+    },
+    "call": {
+      "contractAddress": "0591b262b582727353d3129b846b79cf8841279c48b6bdff222fccdc63c64ee7",
+      "height": "10",
+      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+      "extrinsicIndex": 4,
+      "finalizedHash": "fa5617d89d53a089339cceaf6d26a1dffc683b471519c9bf801c7bf80ac8ba06",
+      "transactionId": "759bd0c22b7519ed87ad389b8d8437bc2580cfc636bb587511af37023d18924e",
+      "event": "Call",
+      "extrinsicHash": "9b356eb5992a87c99bffe15b6644a554c3a8a42acb9988a9c08c40cf45bbe31c",
+      "finalizedHeight": "10",
+      "blockHash": "fa5617d89d53a089339cceaf6d26a1dffc683b471519c9bf801c7bf80ac8ba06"
+    }
+  },
+  "refusals": {
+    "wrongArtifact": {
+      "refused": true,
+      "check": "NoctiumTests.WitnessSessionTests/testAuthenticatedWitnessProvesLocally"
+    },
+    "staleRequest": {
+      "refused": true,
+      "check": "NoctiumTests.WitnessSessionTests/testAuthenticatedWitnessProvesLocally"
+    },
+    "crossedRequest": {
+      "refused": true,
+      "check": "NoctiumTests.WitnessSessionTests/testAuthenticatedWitnessProvesLocally"
+    },
+    "cancellation": {
+      "refused": true,
+      "check": "NoctiumTests.WitnessHandoffTests/testAuthenticatedWitnessHandoffAndProofCancellation"
+    }
+  },
+  "submission": {
+    "outcome": "uncertain",
+    "broadcasts": 1,
+    "recoveredTransactionId": "759bd0c22b7519ed87ad389b8d8437bc2580cfc636bb587511af37023d18924e",
+    "check": "NoctiumTests.WitnessSessionTests/testDevelopmentTransactionRecoversLostSubmitReply"
+  }
+}

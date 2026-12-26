@@ -27,6 +27,7 @@ class EvidenceJoinTest(unittest.TestCase):
         self.proofs = PROOF["synthetic"]()
         self.deployment_raw = (ROOT / "tests/private-claim-current.json").read_bytes()
         self.deployment = json.loads(self.deployment_raw)
+        self.compare()
 
     def compare(self, *, receipts=None, proofs=None, deployment=None, **overrides):
         receipt_bytes = json.dumps(self.receipts if receipts is None else receipts).encode()
@@ -71,7 +72,12 @@ class EvidenceJoinTest(unittest.TestCase):
 
     def test_requires_independent_input_pins(self):
         for field in ("receipt_pin", "proof_pin", "deployment_pin"):
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(
+                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                ),
+            ):
                 self.compare(**{field: sha256(field.encode()).hexdigest()})
 
     def test_rejects_archived_address_and_receipts_even_with_new_receipt_pin(self):
@@ -85,7 +91,9 @@ class EvidenceJoinTest(unittest.TestCase):
                         row[field] = archive["address"]
                 else:
                     pair["call"][field] = archive["observations"][1][field]
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(
+                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                ):
                     self.compare(receipts=report)
 
     def test_rejects_identity_reuse_across_hosts_and_events(self):
@@ -100,7 +108,7 @@ class EvidenceJoinTest(unittest.TestCase):
                     single = report | {"hosts": {host: row}}
                     reviewed = self.compare(receipts=single, receipt_mode=host, binary_pins=row["binaries"])
                     self.assertEqual(reviewed["checkedReceipts"], 2)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
                     self.compare(receipts=report)
 
     def test_rejects_nonoverlap_and_crossed_evidence_scope(self):
@@ -108,7 +116,11 @@ class EvidenceJoinTest(unittest.TestCase):
         del receipts["hosts"]["swift"]
         offline = deepcopy(self.proofs)
         offline["hosts"] = {"swift": offline["hosts"]["swift"]}
-        with self.assertRaises(ValueError):
+        self.compare(receipts=receipts, receipt_mode="android",
+                     binary_pins=receipts["hosts"]["android"]["binaries"])
+        with self.assertRaisesRegex(
+            ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+        ):
             self.compare(receipts=receipts, proofs=offline, receipt_mode="android", proof_mode="swift",
                          binary_pins=receipts["hosts"]["android"]["binaries"], proof_android_pin=None)
         for field, value in (("profile", "other-profile"), ("newFinalityVerified", True),
@@ -116,11 +128,15 @@ class EvidenceJoinTest(unittest.TestCase):
             with self.subTest(field=field):
                 changed = deepcopy(self.proofs)
                 changed[field] = value
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(
+                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                ):
                     self.compare(proofs=changed)
         changed = deepcopy(self.deployment)
         changed["audit"]["consensusLightClient"] = True
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+        ):
             self.compare(deployment=json.dumps(changed).encode())
 
 

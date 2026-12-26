@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit echo(schnorr: JubjubSchnorrSignature, k1: Secp256k1EcdsaSignature,

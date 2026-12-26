@@ -6,16 +6,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/unshielded-mint-amounts.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
-const sourceRevision = '7fa3a117c5e7efe9d2c51da04263e5f0b3509144';
+  'usage: node tests/compact/unshielded-mint-amounts.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
+const sourceRevision = 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56';
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-const version = /^0\.36\.1 \(([a-f0-9]{9,40}) \d{4}-\d{2}-\d{2}\)$/.exec(compilerVersion);
+const version = /^0\.38\.0 \(([a-f0-9]{9,40}) \d{4}-\d{2}-\d{2}\)$/.exec(compilerVersion);
 assert.ok(version && sourceRevision.startsWith(version[1]),
   `unexpected Compact compiler: ${compilerVersion}`);
 const runtimeRoot = resolve(runtimeDirectory);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeRoot, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = join(here, 'UnshieldedMintAmounts.compact');
@@ -30,8 +30,8 @@ function entries(map) {
 
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeRoot, runtimeLink, 'dir');
 
@@ -82,7 +82,7 @@ try {
   });
   console.log(JSON.stringify({
     ...expected,
-    reference: { compiler: '0.36.1', sourceRevision, runtime: runtimePackage.version },
+    reference: { compiler: '0.38.0', sourceRevision, runtime: runtimePackage.version },
     cases,
     admissionRejections,
   }, null, 2));

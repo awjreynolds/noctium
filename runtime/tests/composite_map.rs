@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Instruction, MODULUS, Plan, check, create_state, field_value, prepare, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -126,15 +127,15 @@ fn checked_records_remain_one_aligned_cell_and_bind_each_leaf() {
         })
         .unwrap();
     fields.pop();
-    assert!(
+    refused(
         prepare(
             &malformed,
             &inputs(&zero, [11, 22, 33, 44]),
             &initial,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record expression count mismatch",
     );
 
     *second_key
@@ -142,5 +143,8 @@ fn checked_records_remain_one_aligned_cell_and_bind_each_leaf() {
         .public_transcript_outputs
         .last_mut()
         .unwrap() = Fr::from(9999u64);
-    assert!(check(&second_key, &circuit).is_err());
+    refused(
+        second_key.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
 }

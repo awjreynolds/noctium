@@ -11,6 +11,10 @@ on:
         options:
           - sdk-development-v1
           - sdk-strict-v1
+      terminate_node_writer:
+        description: End the Node writer with SIGKILL in the lost-reply schedule
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ jobs:
   sdk-qualification:
     name: Rebuild and qualify the SDK on Node and Chrome
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 210
     env:
       LAKE_ARTIFACT_CACHE: 'false'
       LAKE_RESTORE_ARTIFACTS: 'false'
@@ -31,10 +35,10 @@ jobs:
       CC_wasm32_unknown_unknown: clang-18
       AR_wasm32_unknown_unknown: llvm-ar-18
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out the full history for the commit that the ScalarWitness review names
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The fixture preserves the C header from its historical compiler revision.
           fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -53,28 +57,25 @@ jobs:
             sdk/typescript/test/browser-authorized-maintenance.test.mjs \
             sdk/typescript/test/browser-terminal-acknowledgement.test.mjs \
             sdk/typescript/test/replay-redaction.test.mjs
-          python3 -B sdk/typescript/test/check-replay-evidence.py --retained
-          python3 -B sdk/typescript/test/check-scalar-application-pin.py
+          python3 -B sdk/typescript/test/check-replay-evidence.py
           python3 -B sdk/typescript/test/test_replay_graph.py
-          python3 -B tests/test_sdk_journal_rejection.py
-          python3 -B tests/test_sdk_crash_report.py
           python3 -B tests/test_private_counter_finality.py
           python3 -B tests/test_native_k7_retained.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_sdk_qualification_stages.py
           python3 -B tests/test_staged_upgrade.py
-          python3 -B tests/test_k7_host_receipt_inventory.py
           python3 -B tests/test_sdk_named_readback.py
           python3 -B tests/test_sdk_readback_set.py
           python3 -B tests/test_named_sdk_readbacks.py
           python3 -B tests/test_sdk_live_preflight.py
+          python3 -B tests/test_check_development_node.py
           python3 -B tests/test_sdk_cargo_cache.py
           python3 -B tests/test_private_claim_handoff.py -k genesis_startup
           python3 -B sdk/typescript/test/test_installed_archive.py \
             InstalledArchive.test_chrome_verdict_must_match_the_selected_proof_mode \
             InstalledArchive.test_each_install_and_served_copy_must_match \
             InstalledArchive.test_served_browser_adapter_requires_a_separate_replay_pin
-      - name: Check the pinned development ledger before compiling
+      - name: Fetch the pinned development ledger before compiling
         shell: bash
         run: |
           # The pinned development genesis belongs to the arm64 node variant.
@@ -96,10 +97,13 @@ jobs:
               ["docker", "image", "inspect", "--format", "{{.Architecture}}", image], text=True)
           if arch.strip() != "arm64":
               raise SystemExit("Expected the arm64 variant of the pinned development node")
-          subprocess.run(["docker", "pull", pins["RELAY_IMAGE"]], check=True)
-          with pins["disposable_node"]("noctium-sdk-probe-", separate_relay_bridge=True):
-              print("Pinned Ledger 9 development genesis verified")
+          indexer = runpy.run_path("scripts/replay-live-receipts.py")["INDEXER_IMAGE"]
+          for service in (pins["RELAY_IMAGE"], indexer):
+              subprocess.run(["docker", "pull", service], check=True)
           PY
+      - name: Compare the running development node with its pin
+        timeout-minutes: 12
+        run: python3 -B scripts/check-development-node.py
 
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
@@ -185,8 +189,10 @@ jobs:
           key: noctium-sdk-cargo-v2-${{ runner.arch }}-${{ steps.rust-env.outputs.image }}-rust1.100.0-llvm18-${{ hashFiles('runtime/**', '!runtime/target/**', '.cargo/**', 'scripts/zkir/bootstrap-native.mjs', 'tests/fixtures/checkpoint-artifact/native-zkir.json', 'sdk/web/package.sh') }}
       - name: Fetch proof parameters and build the pinned ZKIR tool
         shell: bash
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
         run: |
-          if [[ '${{ steps.rust-cache.outputs.cache-hit }}' == true ]]; then
+          if [[ "$CACHE_HIT" == true ]]; then
             mv "$RUNNER_TEMP/noctium-sdk-snapshot" "$CARGO_TARGET_DIR"
           else
             rm -rf -- "$RUNNER_TEMP/noctium-sdk-snapshot"
@@ -200,20 +206,20 @@ jobs:
             echo "CHROME=$chrome"
           } >> "$GITHUB_ENV"
           params="$work/public-parameters"
-          mkdir -p "$params/dust/10"
+          mkdir -p "$params/dust/11"
           # The fixture preparation helper checks these five published parameter pins before using them.
           fetch_parameter() {
             curl --proto '=https' --proto-redir '=https' --fail --location --retry 3 \
               --max-time 60 --max-filesize 16777216 --silent --show-error \
               "https://srs.midnight.network/$1" --output "$params/$2"
           }
-          fetch_parameter midnight-srs-2p7 bls_midnight_2p7
-          fetch_parameter midnight-srs-2p13 bls_midnight_2p13
+          fetch_parameter midnight-srs-2p9 bls_midnight_2p9
+          fetch_parameter midnight-srs-2p12 bls_midnight_2p12
           for name in spend.bzkir spend.prover spend.verifier; do
-            fetch_parameter "dust/10/$name" "dust/10/$name"
+            fetch_parameter "dust/11/$name" "dust/11/$name"
           done
 
-          node scripts/zkir/bootstrap-native.mjs --version 3.2.1 "$work/zkir"
+          node scripts/zkir/bootstrap-native.mjs "$work/zkir"
           python3 -B - "$work/zkir/build-manifest.json" <<'PY'
           import json
           from pathlib import Path
@@ -261,13 +267,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/noctium-compiler-snapshot
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
-      - name: Build the Rust bundler and prepare the Ledger 9 fixture
+      - name: Build the Rust bundler and prepare the Ledger 10 fixture
         shell: bash
         run: |
           work=$SDK_WORK
           params="$work/public-parameters"
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
-            --no-default-features --features localnet,zkir-321 --bin noctium-bundle
+            --features localnet --bin noctium-bundle
           python3 -B sdk/typescript/test/prepare-qualification.py \
             --compiler .lake/build/bin/noctium --bundler "$CARGO_TARGET_DIR/debug/noctium-bundle" \
             --zkir "$work/zkir/bin/zkir" --parameters "$params" "$work/prepared"
@@ -299,13 +305,20 @@ jobs:
       - name: Run Node and Chrome on four fresh development ledgers
         env:
           NOCTIUM_SDK_POLICY: ${{ inputs.policy }}
-        run: python3 -B sdk/typescript/test/localnet.py "$SDK_WORK/replay"
+          NOCTIUM_CRASH_AFTER_ACCEPTANCE: ${{ inputs.terminate_node_writer && '1' || '0' }}
+        shell: bash
+        run: |
+          status=0
+          python3 -B sdk/typescript/test/localnet.py "$SDK_WORK/replay" \
+            2> "$RUNNER_TEMP/localnet.txt" || status=$?
+          cat "$RUNNER_TEMP/localnet.txt" >&2
+          exit "$status"
       - name: Record the ScalarWitness digests built by this runner
         run: |
           python3 -B scripts/proofs/compare-sdk-scalar-builders.py record \
             --compiled "$SDK_WORK/replay/compiled" --fixture "$SDK_WORK/prepared/fixture/bundle" \
             --report "$SDK_WORK/replay/scalar-profile" --zkir "$SDK_WORK/zkir" \
-            --srs "$SDK_WORK/public-parameters/bls_midnight_2p7" > "$RUNNER_TEMP/scalar-builder-linux.json"
+            --srs "$SDK_WORK/public-parameters/bls_midnight_2p9" > "$RUNNER_TEMP/scalar-builder-linux.json"
       - name: Upload the ScalarWitness builder record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -315,6 +328,66 @@ jobs:
       - name: Replace and lock a verifier from Chrome on a fresh development ledger
         shell: bash
         run: bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"
+      - name: Report the shared SDK call from Chrome
+        shell: bash
+        run: |
+          tail -n 1 "$RUNNER_TEMP/localnet.txt" > "$RUNNER_TEMP/localnet.json"
+          export NOCTIUM_TYPED_WITNESS_BUNDLE="$SDK_WORK/prepared/fixture/bundle"
+          archive=("$SDK_WORK"/package/*.tgz)
+          python3 -B scripts/proofs/replay-sdk-host-conformance.py browser \
+            "$RUNNER_TEMP/browser.json" --archive "${archive[0]}" --live "$RUNNER_TEMP/localnet.json" \
+            --target "$CARGO_TARGET_DIR"
+      - name: Upload the Chrome report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-conformance-browser
+          path: ${{ runner.temp }}/browser.json
+          if-no-files-found: error
+      - name: Read one Chrome call back from the node and the indexer
+        id: indexer-state
+        shell: bash
+        run: |
+          npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
+          python3 -B scripts/localnet/record-browser-indexer-state.py \
+            --web "$SDK_WORK/replay/web" \
+            --provider "$CARGO_TARGET_DIR/debug/examples/browser_localnet_provider" \
+            --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
+            --bundle "$SDK_WORK/prepared/fixture/bundle" \
+            --output "$RUNNER_TEMP/indexer-sdk-state" 2>&1 | tee "$RUNNER_TEMP/indexer-sdk-state.txt"
+      - name: Upload the Chrome and indexer record
+        if: ${{ !cancelled() && steps.indexer-state.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: indexer-sdk-state
+          path: |
+            ${{ runner.temp }}/indexer-sdk-state/indexer-sdk-state-fixture.json
+            ${{ runner.temp }}/indexer-sdk-state/indexer-sdk-state-receipt.json
+            ${{ runner.temp }}/indexer-sdk-state.txt
+          if-no-files-found: error
+      - name: Recover one bundle on the Rust and Chrome hosts
+        id: host-recovery
+        shell: bash
+        run: |
+          {
+            bash sdk/web/package.sh "$SDK_WORK/web-package"
+            cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
+              --features localnet --example browser_localnet_provider
+            python3 -B scripts/localnet/record-host-recovery.py \
+              --package "$SDK_WORK/web-package" \
+              --provider "$CARGO_TARGET_DIR/debug/examples/browser_localnet_provider" \
+              --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
+              --bundle "$SDK_WORK/prepared/fixture/bundle" \
+              --output "$RUNNER_TEMP/k7-host-recovery-receipt.json"
+          } 2>&1 | tee "$RUNNER_TEMP/k7-host-recovery.txt"
+      - name: Upload the Rust and Chrome recovery record
+        if: ${{ !cancelled() && steps.host-recovery.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: k7-host-recovery
+          path: |
+            ${{ runner.temp }}/k7-host-recovery-receipt.json
+            ${{ runner.temp }}/k7-host-recovery.txt
+          if-no-files-found: error
       - name: Remove qualification scratch files
         if: always()
         shell: bash

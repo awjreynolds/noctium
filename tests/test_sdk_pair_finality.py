@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-pair-finality.py"))
 GLOBALS = CHECK["run"].__globals__
+COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
 OPS = (
     "TypedWitness.PairWitness.claim",
     "TypedWitness.PairCallArguments.claim",
@@ -54,18 +55,19 @@ def sample(pins=None):
                 "intentId": digest(150 + index),
             },
         })
-    report = {**CHECK["HEADER"], "start": dict(START), "deployments": rows,
+    report = {**CHECK["HEADER"], "start": dict(START), "compilerDigest": COMPILER, "deployments": rows,
               "registrySha256": CHECK["SDK"]["registry_pin"]}
     return report, source
 
 
-def synthetic_config(root):
+def synthetic_config(root, compilers=None):
     config = {}
     pins = {}
     for index, op in enumerate(OPS):
         bundle = root / f"bundle-{index}"
         (bundle / "keys").mkdir(parents=True)
-        manifest = json.dumps({"operation": op}).encode()
+        manifest = json.dumps({
+            "operation": op, "compiler": {"sourceDigest": (compilers or {}).get(op, COMPILER)}}).encode()
         verifier = f"test verifier {index}".encode()
         (bundle / "manifest.json").write_bytes(manifest)
         (bundle / "keys/entrypoint.verifier").write_bytes(verifier)
@@ -77,10 +79,11 @@ def synthetic_config(root):
 
 
 class PairFinalityReport(unittest.TestCase):
-    def reject(self, edit):
+    def reject(self, edit, text):
         report, source = sample()
+        CHECK["validate"](report, source)
         edit(report)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, text):
             CHECK["validate"](report, source)
 
     def test_ordered_deployments(self):
@@ -98,41 +101,89 @@ class PairFinalityReport(unittest.TestCase):
             ("journal", {}),
         ):
             with self.subTest(key=key, value=value):
-                self.reject(lambda report: report.update({key: value}))
+                self.reject(
+                    lambda report: report.update({key: value}),
+                    "wrong pair deployment network or profile",
+                )
+
+    def test_a_record_without_a_compiler_is_refused(self):
+        for edit in (lambda report: report.pop("compilerDigest"),
+                     lambda report: report.update(compilerDigest="A" * 64)):
+            self.reject(edit, "the record names no compiler digest")
 
     def test_operation_and_state_controls(self):
-        self.reject(lambda report: report["deployments"].pop())
-        self.reject(lambda report: report["deployments"].append(report["deployments"][0]))
-        self.reject(lambda report: report["deployments"].reverse())
+        self.reject(
+            lambda report: report["deployments"].pop(),
+            r"zip\(\) argument 2 is shorter than argument 1",
+        )
+        self.reject(
+            lambda report: report["deployments"].append(report["deployments"][0]),
+            r"zip\(\) argument 2 is longer than argument 1",
+        )
+        self.reject(
+            lambda report: report["deployments"].reverse(),
+            r"wrong deployed operation, state or key for TypedWitness\.PairWitness\.claim",
+        )
         for key in ("operation", "contractName", "manifestSha256", "circuitSha256",
                     "planSha256", "verifierKeySha256", "installedVerifierSha256"):
             with self.subTest(key=key):
-                self.reject(lambda report: report["deployments"][0].update(
-                    {key: report["deployments"][1][key]}))
+                self.reject(
+                    lambda report: report["deployments"][0].update(
+                        {key: report["deployments"][1][key]}
+                    ),
+                    r"wrong deployed operation, state or key for TypedWitness\.PairWitness\.claim",
+                )
         for key, value in (
             ("entrypoint", "forward"), ("sourceSha256", digest(7)),
             ("compilerManifestSha256", digest(8)), ("state", {"total": 0}), ("extra", {}),
         ):
             with self.subTest(key=key):
-                self.reject(lambda report: report["deployments"][0].update({key: value}))
-        self.reject(lambda report: report["deployments"][2].update(state={"route": digest(100)}))
+                self.reject(
+                    lambda report: report["deployments"][0].update({key: value}),
+                    r"wrong deployed operation, state or key for TypedWitness\.PairWitness\.claim",
+                )
+        self.reject(
+            lambda report: report["deployments"][2].update(state={"route": digest(100)}),
+            r"wrong deployed operation, state or key for TypedWitness\.PairCaller\.forward",
+        )
 
     def test_receipt_order_and_identity_controls(self):
-        for key, value in (
-            ("event", "Call"), ("contractStateBytes", 0), ("contractStateBytes", True),
-            ("contractStateSha256", "unknown"), ("intentId", "0x" + digest(5)),
-            ("height", "04"), ("height", "2"), ("finalizedHeight", "3"),
-            ("extrinsicIndex", True), ("body", []),
+        shared = "invalid ScalarWitness finality evidence"
+        for key, value, text in (
+            ("event", "Call", shared),
+            ("contractStateBytes", 0, "unexpected deployment receipt"),
+            ("contractStateBytes", True, "unexpected deployment receipt"),
+            ("contractStateSha256", "unknown", shared),
+            ("intentId", "0x" + digest(5), "unexpected deployment receipt"),
+            ("height", "04", shared), ("height", "2", "deployment order"),
+            ("finalizedHeight", "3", shared), ("extrinsicIndex", True, shared),
+            ("body", [], "unexpected deployment receipt"),
         ):
             with self.subTest(key=key, value=value):
-                self.reject(lambda report: report["deployments"][1]["receipt"].update({key: value}))
-        for key in ("contractAddress", "intentId", "transactionId", "extrinsicHash", "blockHash", "finalizedHash"):
+                self.reject(
+                    lambda report: report["deployments"][1]["receipt"].update({key: value}), text
+                )
+        for key, text in (
+            ("contractAddress",
+             r"wrong deployed operation, state or key for TypedWitness\.PairCaller\.forward"),
+            ("intentId", "reused deployment address or intent"), ("transactionId", shared),
+            ("extrinsicHash", shared), ("blockHash", shared), ("finalizedHash", shared),
+        ):
             with self.subTest(reused=key):
                 self.reject(lambda report: report["deployments"][1]["receipt"].update(
-                    {key: report["deployments"][0]["receipt"][key]}))
-        self.reject(lambda report: report["start"].update(blockHash=digest(9)))
-        self.reject(lambda report: report["start"].update(height="1", blockHash=digest(120)))
-        self.reject(lambda report: report["deployments"][1]["receipt"].update(blockHash=GENESIS))
+                    {key: report["deployments"][0]["receipt"][key]}), text)
+        self.reject(
+            lambda report: report["start"].update(blockHash=digest(9)),
+            "invalid ScalarWitness finality evidence",
+        )
+        self.reject(
+            lambda report: report["start"].update(height="1", blockHash=digest(120)),
+            "deployment order",
+        )
+        self.reject(
+            lambda report: report["deployments"][1]["receipt"].update(blockHash=GENESIS),
+            "deployment order",
+        )
 
 
 class PairFinalityReplay(unittest.TestCase):
@@ -173,11 +224,11 @@ class PairFinalityReplay(unittest.TestCase):
         registry.write_bytes(raw)
         registry_pin = sha256(raw).hexdigest()
         report["registrySha256"] = registry_pin
-        rust = {key: value for key, value in report.items() if key not in {"start", "registrySha256"}}
+        rust = {key: value for key, value in report.items() if key not in {"start", "compilerDigest", "registrySha256"}}
         events = []
         witness = "localnet::tests::sdk_pair_deployment::sdk_pair_funded_witness_preflight"
         if composed:
-            k7 = self.root / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+            k7 = self.root / "build/verified-params/bls_midnight_2p9"
             k7.parent.mkdir(parents=True)
             k7.write_bytes(b"fixture")
             (work / "params").mkdir()
@@ -192,7 +243,12 @@ class PairFinalityReplay(unittest.TestCase):
             finally:
                 events.append("exit")
 
-        def run(command, *, cwd, env, check, stdout, text, timeout):
+        external = subprocess.run
+
+        def run(command, **options):
+            return external(command, **options) if command[0] == "git" else cargo(command, **options)
+
+        def cargo(command, *, cwd, env, check, stdout, text, timeout):
             case = CHECK["PREFLIGHT"] if not events else CHECK["CASE"]
             if composed and events == ["preflight"]:
                 case = witness
@@ -202,7 +258,7 @@ class PairFinalityReplay(unittest.TestCase):
             self.assertEqual((check, stdout, text, timeout), (True, subprocess.PIPE, True, 1200))
             staged = Path(env["NOCTIUM_SDK_PAIR_DEPLOY_CONFIG"])
             self.assertEqual(json.loads(staged.read_bytes()), self.settings)
-            self.assertEqual(env["CARGO_TARGET_DIR"], str(self.root / "runtime/target"))
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(ROOT / "runtime/target"))
             if case in (CHECK["PREFLIGHT"], witness):
                 events.append("witness" if case == witness else "preflight")
                 self.assertNotIn("NOCTIUM_SDK_PAIR_DEPLOY_NODE", env)
@@ -281,6 +337,22 @@ class PairFinalityReplay(unittest.TestCase):
             if fault not in {"selection", "report"}:
                 expected.append("audit")
             self.assertEqual(events, [*expected, "exit"])
+
+    def test_a_run_refuses_bundles_of_another_compiler(self):
+        for compilers, text in (
+            ({OPS[1]: "6" * 64}, "name different compilers"),
+            (dict.fromkeys(OPS, "6" * 64), "the bundles name compiler 6+, but commit "),
+        ):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                config, _, pins = synthetic_config(Path(directory).resolve(), compilers)
+                registry = Path(directory) / "registry.json"
+                registry.write_text(json.dumps({"sources": [sample(pins)[1]]}))
+                with (
+                    patch.dict(GLOBALS, PINS=pins, run_case=Mock()),
+                    patch.dict(CHECK["SDK"], registry_pin=CHECK["digest"](registry.read_bytes())),
+                    self.assertRaisesRegex(ValueError, text),
+                ):
+                    CHECK["run"](Path(directory), config, registry, {}, True)
 
     def test_preflight_never_starts_node(self):
         self.replay(preflight=True)

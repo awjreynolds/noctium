@@ -1,0 +1,344 @@
+"""Exercise the host recovery recorder without Chrome, a ledger or a funded test."""
+from contextlib import contextmanager, nullcontext, redirect_stdout
+import copy
+import hashlib
+import io
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+record = runpy.run_path(str(ROOT / "scripts/localnet/record-host-recovery.py"))
+live, SCOPE = record["live"], record["main"].__globals__
+ReplayError = live["ReplayError"]
+RUN = subprocess.run
+recovery = record["recovery"]
+STATES = {"Deploy": bytes(1486), "Call": bytes([1]) * 1486}
+KEY = recovery["KEY_TAG"].ljust(53, b"\0") + bytes([9, 0, 0, 0, 0, 3, 9])
+ROLES = {"circuit": b"circuit", "plan": b"plan", "witnessControl": b"control",
+         "verifierKey": KEY}
+
+
+def sha256(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def receipt(host, event):
+    extrinsic = f"{host} {event}".encode()
+    height = {"Deploy": "9", "Call": "10"}[event]
+    return {"event": event, "height": height, "finalizedHeight": height,
+            "blockHash": sha256(extrinsic), "finalizedHash": sha256(extrinsic),
+            "transactionId": sha256(b"transaction " + extrinsic), "extrinsicIndex": 0,
+            "contractAddress": sha256(host.encode()),
+            "extrinsicHash": hashlib.blake2b(extrinsic, digest_size=32).hexdigest(),
+            "contractStateBytes": 1486, "contractStateSha256": sha256(STATES[event])}
+
+
+RECORDED = {"stateBytes": 1486, "circuitSha256": sha256(b"circuit"),
+            "verifierKeySha256": sha256(KEY), "deploymentSha256": sha256(STATES["Deploy"]),
+            "callSha256": sha256(STATES["Call"])}
+
+
+def page_report(shared):
+    """Run the real recovery page in Node, with a stand-in for the native client and the node."""
+    given = {"deployment": receipt("browser", "Deploy"), "receipt": receipt("browser", "Call"),
+             "state": STATES["Call"].hex(), "maxDust": record["MAX_DUST"],
+             "proof": shared | {"entrypoint": "claim", "proofMs": 1, "publicIntentBytes": 1}}
+    result = subprocess.run(["node", ROOT / "sdk/typescript/test/browser-recovery-report.mjs"],
+                            input=json.dumps(given), capture_output=True, text=True, check=True,
+                            timeout=60)
+    return json.loads(result.stdout)
+
+
+def another(value):
+    """Give a wrong value, of another type where Python would compare the two as equal."""
+    return {bool: 1, list: []}.get(type(value), value == 1 or "other")
+
+
+class Node:
+    """Answer the node queries for the four transactions of the two hosts."""
+
+    def __init__(self):
+        self.blocks = {f"0x{receipt(host, event)['blockHash']}": (host, event)
+                       for host in ("rust", "browser") for event in STATES}
+        self.states = dict(STATES)
+        self.height = None
+
+    def rpc(self, _endpoint, method, *parameters):
+        if method == "chain_getBlock":
+            self.height = parameters[0]
+            return {"block": {"extrinsics": [
+                "0x" + " ".join(self.blocks[parameters[0]]).encode().hex()]}}
+        if method == "chain_getBlockHash":
+            return self.height
+        return "0x" + self.states[self.blocks[parameters[1]][1]].hex()
+
+
+class HostRecovery(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.bundle, parameters = self.root / "bundle", self.root / "parameters"
+        for path in (self.bundle, parameters, self.root / "package"):
+            path.mkdir()
+        for role, value in ROLES.items():
+            (self.bundle / role).write_bytes(value)
+        self.manifest(live["PROFILE"])
+        (parameters / "bls_midnight_2p9").write_bytes(b"srs")
+        (self.root / "package" / record["WASM"]).write_bytes(b"wasm")
+        (self.root / "provider").write_bytes(b"provider")
+        manifest = sha256((self.bundle / "manifest.json").read_bytes())
+        shared = {"k": 9, "profile": live["PROFILE"], "manifestSha256": manifest,
+                  "parametersSha256": sha256(b"srs")}
+        self.rust = shared | {
+            "entrypoint": "TypedWitness.ScalarWitness.claim", "approvalDenied": True,
+            "privateCommits": 1, "maxDust": record["MAX_DUST"], "privateRevision": "r2",
+            "privateCommitAfterFinality": True,
+            "providerCalls": ["cache", "cache", "lookup", "cache", "lookup"],
+            "exactState": {"bytes": 1486, "sha256": RECORDED["callSha256"]},
+            "recovery": {"boundary": "clientDroppedBeforeSubmitAck", "journalReloaded": True,
+                         "submittedSha256": "4" * 64, "recoveredSha256": "4" * 64,
+                         "broadcasts": 1},
+            "genesis": live["GENESIS"], "compilerDigest": "1" * 64,
+            "circuitSha256": sha256(b"circuit"), "impactSha256": sha256(b"plan"),
+            "witnessControlSha256": sha256(b"control"),
+            "sourceResult": "14", "privateValue": "14",
+            "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
+        self.browser = page_report(shared)
+        self.raced, self.races = subprocess.CompletedProcess([], 0, ""), []
+        self.node, self.states = Node(), self.root / "states.json"
+        self.states.write_text(json.dumps(RECORDED))
+
+    def manifest(self, profile):
+        entries = [{"role": role, "path": role, "sha256": sha256(value)}
+                   for role, value in ROLES.items()]
+        (self.bundle / "manifest.json").write_text(json.dumps({
+            "profile": profile, "entries": entries, "compiler": {"sourceDigest": "1" * 64}}))
+
+    def start(self, command, **options):
+        if command[0] == "cargo":
+            return None
+        if "--race" in command:
+            self.races.append(command)
+            return self.raced
+        return RUN(command, **options)
+
+    @contextmanager
+    def patched(self):
+        revisions = iter(self.revisions)
+        words = [word for name in ("package", "provider", "parameters", "bundle")
+                 for word in (f"--{name}", str(self.root / name))]
+        words += ["--chrome", sys.executable, "--output", str(self.output)]
+        tools = {**live["replay"], "committed_revision": lambda: next(revisions)}
+        with patch.dict(live, replay=tools, rpc=self.node.rpc,
+                        disposable_ledger=lambda *_: nullcontext(("http://n", "container"))), \
+                patch.dict(record["indexed"], browser_call=lambda *_: self.browser), \
+                patch.dict(recovery["check"].__globals__, STATES=self.states), \
+                patch.dict(SCOPE, rust_call=lambda *_: self.rust,
+                           web_directory=lambda *_: None), \
+                patch.object(subprocess, "run", self.start), \
+                patch.object(sys, "argv", ["record", *words]):
+            yield
+
+    def record(self, revisions=("2" * 40, "2" * 40)):
+        self.output, self.revisions = self.root / "record.json", revisions
+        with self.patched(), redirect_stdout(io.StringIO()):
+            record["main"]()
+        return json.loads(self.output.read_text())
+
+    def refuse(self, message, **options):
+        with self.assertRaisesRegex((ReplayError, recovery["RecoveryError"]), message):
+            self.record(**options)
+        self.assertFalse(self.output.exists())
+
+    def test_the_record_holds_both_halves_and_measured_digests(self):
+        value = self.record()
+        self.assertEqual((value["rust"], value["browserResult"]), (self.rust, self.browser))
+        self.assertEqual((value["k"], value["revision"]), (9, "2" * 40))
+        self.assertEqual(value["browserWasmSha256"], sha256(b"wasm"))
+        self.assertEqual(value["providerSha256"], sha256(b"provider"))
+        self.assertEqual(value["bundleManifestSha256"], self.rust["manifestSha256"])
+        self.assertEqual(value["proofParametersSha256"], sha256(b"srs"))
+        self.assertEqual(value["bundleVerifierKeySha256"], sha256(KEY))
+        self.assertEqual(value["nodeStates"]["browser"]["call"],
+                         {"bytes": 1486, "sha256": RECORDED["callSha256"]})
+        self.assertIn("Python", value["browser"])
+
+    def test_a_failed_race_of_two_workers_leaves_no_record(self):
+        self.record()
+        [command] = self.races
+        self.assertEqual(command[command.index("--endpoint") + 1], "http://n")
+        self.output.unlink()
+        reason = "Competing worker did not load the same attempt"
+        self.raced = subprocess.CompletedProcess([], 1, json.dumps({"error": f"Error: {reason}"}))
+        self.refuse(f"race of two Chrome workers failed: {reason}")
+
+    def test_a_half_of_another_bundle_or_chain_is_refused(self):
+        for host, names in (("rust", ("manifestSha256", "circuitSha256", "impactSha256", "genesis",
+                                      "witnessControlSha256", "compilerDigest", "profile",
+                                      "parametersSha256", "sourceResult", "privateValue",
+                                      "k")),
+                            ("browser", ("manifestSha256", "profile", "parametersSha256", "k",
+                                         "result"))):
+            for name in names:
+                report = getattr(self, host)
+                with self.subTest(host=host, name=name):
+                    setattr(self, host, {**report, name: "another"})
+                    self.refuse(f"(?i){host} host used another {name}")
+                setattr(self, host, report)
+
+    def test_a_receipt_that_the_node_does_not_confirm_is_refused(self):
+        for host in ("rust", "browser"):
+            for event in ("deployment", "receipt"):
+                for name, message in (("extrinsicHash", "does not contain"),
+                                      ("contractStateSha256", "another state")):
+                    report = getattr(self, host)
+                    changed = copy.deepcopy(report)
+                    changed.get("localnet", changed)[event][name] = "0"
+                    with self.subTest(host=host, event=event, name=name):
+                        setattr(self, host, changed)
+                        self.refuse(message)
+                    setattr(self, host, report)
+
+    def test_an_altered_or_foreign_bundle_is_refused(self):
+        (self.bundle / "circuit").write_bytes(b"altered")
+        self.refuse("circuit differs from its manifest")
+        (self.bundle / "circuit").write_bytes(ROLES["circuit"])
+        self.manifest("midnight-ledger-9-zkir-3.2.1")
+        self.refuse("the bundle is for midnight-ledger-9")
+
+    def test_a_changed_checkout_or_another_state_leaves_no_record(self):
+        self.refuse("checkout changed", revisions=("2" * 40, "3" * 40))
+        for name, message in (("stateBytes", "state size"), ("callSha256", "call state"),
+                              ("deploymentSha256", "deployment state"),
+                              ("circuitSha256", "circuit"), ("verifierKeySha256", "verifier key")):
+            with self.subTest(name=name):
+                self.states.write_text(json.dumps(RECORDED | {name: 1}))
+                self.refuse(message)
+
+    def test_a_key_with_an_unknown_header_is_refused(self):
+        for key in (b"", KEY[:59], KEY[:59] + b"\x08", b"x" + KEY[1:]):
+            with self.subTest(key=key[-8:]), \
+                    self.assertRaisesRegex(recovery["RecoveryError"], "unknown header"):
+                recovery["key_size"](key)
+
+    def test_every_field_of_the_record_is_required(self):
+        value = self.record()
+        unread = {"qualification", "compilerDigest", "revision", "browser", "limits",
+                  "proofMs", "publicIntentBytes", "height", "extrinsicHash", "extrinsicIndex",
+                  "contractStateBytes", "witnessControlSha256"}
+
+        def paths(item, path=()):
+            for name, inner in item.items():
+                if name not in unread:
+                    yield (*path, name)
+                    if type(inner) is dict:
+                        yield from paths(inner, (*path, name))
+
+        for path in paths(value):
+            for change in ("absent", "other"):
+                changed = copy.deepcopy(value)
+                holder = changed
+                for name in path[:-1]:
+                    holder = holder[name]
+                if change == "other" and type(holder[path[-1]]) is dict:
+                    continue
+                if change == "absent":
+                    del holder[path[-1]]
+                else:
+                    holder[path[-1]] = another(holder[path[-1]])
+                with self.subTest(path=path, change=change), \
+                        self.assertRaises(recovery["RecoveryError"]):
+                    recovery["check"](changed, RECORDED)
+
+    def test_shared_or_disordered_transactions_are_refused(self):
+        value = self.record()
+        recovery["check"](value, RECORDED)
+        rust, browser = value["rust"], value["browserResult"]["localnet"]
+        for name in ("transactionId", "contractAddress"):
+            changed = copy.deepcopy(value)
+            for event in ("deployment", "receipt"):
+                changed["rust"][event][name] = browser[event][name]
+            with self.subTest(name=name), \
+                    self.assertRaisesRegex(recovery["RecoveryError"], "both hosts name one"):
+                recovery["check"](changed, RECORDED)
+        changed = copy.deepcopy(value)
+        changed["rust"]["receipt"]["finalizedHeight"] = rust["deployment"]["finalizedHeight"]
+        with self.assertRaisesRegex(recovery["RecoveryError"], "another order"):
+            recovery["check"](changed, RECORDED)
+        changed = copy.deepcopy(value)
+        changed["rust"]["receipt"]["contractAddress"] = "5" * 64
+        with self.assertRaisesRegex(recovery["RecoveryError"], "another Rust contract"):
+            recovery["check"](changed, RECORDED)
+        changed = copy.deepcopy(value)
+        changed["rust"]["recovery"] |= {"submittedSha256": None, "recoveredSha256": None}
+        with self.assertRaisesRegex(recovery["RecoveryError"], "submitted Rust transaction"):
+            recovery["check"](changed, RECORDED)
+
+    def test_the_recorded_ledger_9_run_is_refused(self):
+        command = [sys.executable, "-B", ROOT / "scripts/localnet/check-host-recovery.py"]
+        for arguments in ([], [recovery["RECORD"]]):
+            result = subprocess.run([*command, *arguments], capture_output=True, text=True,
+                                    check=False, timeout=60)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (1, "", "the record has another ledger\n"))
+
+    def test_only_the_synthetic_result_and_public_fields_are_admitted(self):
+        admit = record["indexed"]["require_public"]
+        rust, browser = record["expected_words"]("Rust"), record["expected_words"]("browser")
+        admit("Rust", self.rust | {"providerCalls": ["cache", "lookup"], "recovery": {
+            "boundary": "clientDroppedBeforeSubmitAck", "broadcasts": 1},
+            "maxDust": record["MAX_DUST"]}, rust)
+        admit("browser", self.browser, browser | record["indexed"]["EVENTS"])
+        for host, words, name, value in (
+                ("Rust", rust, "privateValue", "15"), ("Rust", rust, "privateValue", 14),
+                ("Rust", rust, "sourceResult", "15"), ("Rust", rust, "providerCalls", ["other"]),
+                ("browser", browser, "result", 15), ("browser", browser, "result", "14"),
+                ("browser", browser, "result", 14.0), ("browser", browser, "profile", "other"),
+                ("browser", browser, "maxDust", "4711"), ("Rust", rust, "maxDust", "4711"),
+                ("Rust", rust, "circuitSha256", "4711"), ("Rust", rust, "k", "nine"),
+                ("Rust", rust, "note", "4711" * 16), ("Rust", rust, "note", 4711),
+                ("Rust", rust, "recovery", {"deep": [{"journal": "4711"}]})):
+            with self.subTest(host=host, name=name, value=value):
+                with self.assertRaisesRegex(ReplayError, f"{host} host .* not public") as refusal:
+                    admit(host, {name: value}, words)
+                self.assertNotIn("4711", str(refusal.exception))
+
+    def test_the_rust_host_must_run_one_test_and_print_one_report(self):
+        arguments = type("Arguments", (), {"bundle": self.bundle, "parameters": self.root})()
+        passed = "test result: ok. 1 passed\n"
+        secret = "private result 4711"
+        failed = (f'thread panicked at tests/typed_witness_localnet.rs:7:9:\nwrong call receipt: {secret}'
+                  "\n\nCaused by:\n    0: private commit missing\n")
+        cases = ((0, '{"k": 9}\n' + passed, None), (1, '{"k": 9}\n' + passed, "no known cause"),
+                 (101, failed, "rs:7:9; wrong call receipt; private commit missing$"),
+                 (0, f'{{"privateValue": "{secret}"}}\n' + passed, "not public in privateValue$"),
+                 (0, f'{{"{secret}": "{secret}"}}\n' + passed, "not public in a field$"),
+                 (0, '{"k": 9}\ntest result: ok. 0 passed\n', "host failed"),
+                 (0, passed, "0 reports"), (0, '{"k": 9}\n{"k": 9}\n' + passed, "2 reports"))
+        for index, (code, output, message) in enumerate(cases):
+            scratch = self.root / str(index)
+            scratch.mkdir()
+            result = subprocess.CompletedProcess([], code, output)
+            with self.subTest(index=index), \
+                    patch.object(subprocess, "run", return_value=result) as run:
+                call = (arguments, "http://n", {"manifestSha256": "pin"}, scratch)
+                if message:
+                    with self.assertRaisesRegex(ReplayError, message) as refusal:
+                        record["rust_call"](*call)
+                    self.assertNotIn(secret, str(refusal.exception))
+                    continue
+                self.assertEqual(record["rust_call"](*call), {"k": 9})
+                settings = run.call_args.kwargs["env"]
+                self.assertEqual(settings["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"], "pin")
+                self.assertEqual((scratch / "journal").stat().st_mode & 0o777, 0o700)
+
+
+if __name__ == "__main__":
+    unittest.main()

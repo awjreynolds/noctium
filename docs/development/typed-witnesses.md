@@ -1,6 +1,9 @@
 # Typed source witnesses
 
-The exact source revision and qualification scope are recorded in [typed-witness qualification](typed-witness-qualification.md), including bounded native evidence for profiles 3.2.0 and 3.2.1.
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
+[Typed-witness qualification](typed-witness-qualification.md) says which hosts and proofs are checked and what still needs evidence on Ledger 10.
 
 Noctium compiles finite Lean helper programs into a native circuit and an ordered private execution plan. Rust executes the plan. A C++ application drives the same interpreter through the C ABI. Neither path requires Node.
 
@@ -27,7 +30,7 @@ form keeps its generic failure. These messages stay in the portable control plan
 they do not enter ZKIR or change the circuit relation. Native checking still
 rejects a false assertion through the circuit constraints.
 
-On the ZKIR 3.2.1 profile, a provider can return a private `Secp256k1Point`
+A provider can return a private `Secp256k1Point`
 to a readable circuit. `keccak256(point)` executes inside the Rust witness
 session. The native checker binds the same digest to the entrypoint return.
 A reply tagged with a different curve leaves the request pending for a
@@ -55,11 +58,10 @@ is cancelled before submission, a changed native transcript rejected before
 submission, and one funded accepted call. The host keeps all six proposed
 private writes out of durable state until the exact call finalizes, then
 commits them with one compare-and-swap. Replaying the same CAS record returns
-the same receipt and revision. A failing source invocation after the accepted
-call also leaves both private and ledger state intact. The initial record is a
-synthetic provider response; the pre-call durable seed covers the scalar
-`amount` cell. The Compact check covers the tentative read, while the native
-fixture covers finality and host persistence.
+the same receipt and revision. The initial record is a synthetic provider
+response; the pre-call durable seed covers the scalar `amount` cell. The Compact
+check covers the tentative read, while the native fixture covers finality and
+host persistence.
 [Funded host fixture](../../runtime/tests/private_record_stage_localnet.rs) ·
 [Exact receipt](private-record-stage-localnet-receipt.json)
 
@@ -87,13 +89,11 @@ freeze. The general `issued_after_freeze` theorem covers every later
 event sequence. If the host issues a compare-and-swap request, the
 request carries the original ordered writes and digest.
 
-The [Rust ABI test](../../scripts/proofs/native/journal.rs) stages different
-values and exercises two private sums, 255 + 255 and 1 + 2. Both miss
-the expected result of 509. The public JSON responses match through
-`execution_rejected`, including a run with a different attempt ID.
-The failed session refuses another write, transaction notices and access
-to private requests or the journal. This fixture checks the host protocol
-separately from the [mint failure observer](mint-proof.md).
+The [Rust journal tests](../../runtime/src/client/host_journal.rs) show that
+a failed execution refuses another write, transaction notices and access to
+the journal, and that its public status does not depend on the staged value.
+They check the host protocol separately from the
+[mint failure observer](mint-proof.md).
 
 For a submitted or uncertain transaction, a matching partial acceptance
 changes only the phase. The frozen writes and digest stay available for
@@ -123,18 +123,18 @@ authenticate the journal digest and retain receipts. A conflicting store
 result alone does not establish a valid host reply. Acknowledgment requires
 the pending identity and a valid revision distinct from its base.
 
-The [isolated ABI assurance test](../../scripts/proofs/native/journal.rs) loses the first
-acknowledgment at r1, commits another value at r2, then crosses the second
+The [Rust journal tests](../../runtime/src/client/host_journal.rs) lose the first
+acknowledgment at r1, commit another value at r2, then cross the second
 reply into the first request. The pending journal survives the mismatch.
 The correct retry receives r1 and leaves r2 and its value intact.
-The test uses a simulated store. Run these checks locally.
+The tests use a simulated store. Run these checks locally.
 
 ```sh
 lake build Noctium.Witness.HostCasCorrelation
 lake env lean proofs/JournalLifecycle.lean
 lake env lean proofs/JournalReplay.lean
 lake env lean --run tests/HostCasCorrelation.lean
-python3 -B scripts/proofs/run-native-assurance.py host_protocol
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib client::tests::host_journal
 ```
 
 Declarations describe access requests. The host still grants storage permissions.
@@ -194,9 +194,9 @@ its tag to a Bool cell. [Lean fixture](../../tests/CompositeEitherInput.lean) ·
 
 The CI artifact check runs the native Maybe and Either input tests against
 fresh ledger and witness output, including the nested Either case below.
-The optional Compact comparison uses compiler 0.36.1 at source commit
-`7fa3a117c5e7efe9d2c51da04263e5f0b3509144` and
-`@midnight-ntwrk/compact-runtime` 0.21.0. Set the two variables
+The optional Compact comparison uses compiler 0.38.0 at source commit
+`d542da7d7b9ea109ecf73f44eca43e7bdeedcc56` and
+`@midnightntwrk/compact-runtime-v2` 0.23.0. Set the two variables
 to absolute paths for those installed tools. The Maybe command uses a
 temporary output directory. The Either runner creates and removes its own.
 
@@ -204,16 +204,16 @@ temporary output directory. The Either runner creates and removes its own.
 set -eu
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-: "${COMPACTC_0361:?set the absolute path to Compact 0.36.1}"
-: "${COMPACT_RUNTIME_0210:?set the absolute path to compact-runtime 0.21.0}"
-"$COMPACTC_0361" --version | grep -E '^0\.36\.1 \(7fa3a117c'
-test "$(node -p 'require(process.argv[1]).version' "$COMPACT_RUNTIME_0210/package.json")" = '0.21.0'
-"$COMPACTC_0361" --skip-zk tests/compact/CompositeMaybeInput.compact "$scratch/maybe"
-mkdir -p "$scratch/maybe/node_modules/@midnight-ntwrk"
-ln -s "$COMPACT_RUNTIME_0210" "$scratch/maybe/node_modules/@midnight-ntwrk/compact-runtime"
-NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME_0210" \
+: "${COMPACTC:?set the absolute path to Compact 0.38.0}"
+: "${COMPACT_RUNTIME:?set the absolute path to compact-runtime 0.23.0}"
+"$COMPACTC" --version | grep -E '^0\.38\.0 \(d542da7d7'
+test "$(node -p 'require(process.argv[1]).version' "$COMPACT_RUNTIME/package.json")" = '0.23.0'
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/CompositeMaybeInput.compact "$scratch/maybe"
+mkdir -p "$scratch/maybe/node_modules/@midnightntwrk"
+ln -s "$COMPACT_RUNTIME" "$scratch/maybe/node_modules/@midnightntwrk/compact-runtime-v2"
+NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME" \
   node tests/compact/composite-maybe-input.mjs "$scratch/maybe"
-node tests/compact/composite-either-input.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+node tests/compact/composite-either-input.mjs "$COMPACTC" "$COMPACT_RUNTIME"
 ```
 
 ## Either arguments with a nested Maybe
@@ -236,7 +236,7 @@ string in place of the nested Bool tag and a UInt8 payload of 256 both
 reject at the host boundary before native preparation.
 
 The same [shared cases](../../tests/compact/composite-either-nested-maybe-cases.json)
-run against Compact 0.36.1 (`7fa3a117c`) / Runtime 0.21.0 and the native
+run against Compact 0.38.0 (`d542da7d7`) / Runtime 0.23.0 and the native
 Ledger 9.1.0.1 / ZKIR 3.2.1 checker. The Compact runner compares generated
 contract behavior with `--skip-zk`. The native run checks the emitted
 relation, ordered arguments, typed echo, and ledger Bool update.
@@ -248,13 +248,13 @@ scratch=$(mktemp -d "$PWD/build/experiments/either-nested-maybe.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/composite-either-input.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+  "$COMPACTC" "$COMPACT_RUNTIME"
 lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/native"
 NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test composite_either_input -- --ignored
+  --test composite_either_input -- --ignored
 ```
 
 ## Nested Either returns through C++
@@ -270,8 +270,7 @@ an inactive left None. A three-byte memo and UInt8 `256` each reject at
 `noctium_control_begin` with a zero session token.
 
 [Emitter](../../tests/NestedEitherCppControl.lean) ·
-[C++ test](../../runtime/tests/nested_either_control_cpp.cpp) ·
-[Pinned comparison and exact commands](nested-either-cpp-control-receipt.json)
+[C++ test](../../runtime/tests/nested_either_control_cpp.cpp)
 
 ## Nested Maybe returns
 
@@ -290,8 +289,8 @@ inner value of zero stays distinct from either absent case.
 The native return binds these three fields in order and reconstructs a
 typed `result`. Replacing the prepared payload of 255 with 254 changes
 the call commitment and fails the emitted ZKIR relation check. The test
-uses Ledger 9.1.0.1 / ZKIR 3.2.1 and compares generated Compact 0.36.1
-(`7fa3a117c`) contract behavior under Runtime 0.21.0. Compact compiles
+uses Ledger 9.1.0.1 / ZKIR 3.2.1 and compares generated Compact 0.38.0
+(`d542da7d7`) contract behavior under Runtime 0.23.0. Compact compiles
 `inspect` as a pure entrypoint and emits no proving relation for this case.
 [Lean fixture](../../tests/NestedMaybeUInt.lean) ·
 [Compact reference](../../tests/compact/nested-maybe-uint.mjs) ·
@@ -304,14 +303,14 @@ scratch=$(mktemp -d "$PWD/build/experiments/nested-maybe-uint.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 node tests/compact/nested-maybe-uint.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+  "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/compact.json"
 lake env lean --run NoctiumMain.lean compile tests/NestedMaybeUInt.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/native"
 NOCTIUM_NESTED_MAYBE_UINT_DIR="$scratch/native" \
 NOCTIUM_NESTED_MAYBE_UINT_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test composite_maybe \
+  --test composite_maybe \
   nested_maybe_uint_preserves_tags_defaults_and_result_binding -- --ignored --exact
 ```
 
@@ -324,8 +323,8 @@ returns two true tags and the exact input bytes.
 
 The native checker reads two tags and four byte fields. It rejects a
 substituted inner tag on Some(None) and a change from 255 to 254 in the
-present payload. The comparison uses Lean 4.35.0, Compact 0.36.1
-(`7fa3a117c`), Runtime 0.21.0 and the Rust 1.100.0 checker with
+present payload. The comparison uses Lean 4.35.0, Compact 0.38.0
+(`d542da7d7`), Runtime 0.23.0 and the Rust 1.100.0 checker with
 Ledger 9.1.0.1 and ZKIR 3.2.1.
 [Lean fixture](../../tests/NestedMaybeBytes4.lean) ·
 [Compact runner](../../tests/compact/nested-maybe-bytes4.mjs) ·
@@ -337,18 +336,18 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/nested-maybe-bytes4.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 lake build noctium Noctium:shared
-"$COMPACTC_0361" --skip-zk tests/compact/NestedMaybeBytes4.compact "$scratch/compact"
-mkdir -p "$scratch/node_modules/@midnight-ntwrk"
-ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/NestedMaybeBytes4.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnightntwrk"
+ln -s "$COMPACT_RUNTIME" "$scratch/node_modules/@midnightntwrk/compact-runtime-v2"
 cp tests/compact/nested-maybe-bytes4.mjs "$scratch/"
-node "$scratch/nested-maybe-bytes4.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+node "$scratch/nested-maybe-bytes4.mjs" "$("$COMPACTC" --version)" > "$scratch/compact.json"
 .lake/build/bin/noctium compile tests/NestedMaybeBytes4.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/native"
 NOCTIUM_NESTED_MAYBE_BYTES4_DIR="$scratch/native" \
 NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test composite_maybe \
+  --test composite_maybe \
   nested_maybe_bytes4_matches_compact_and_binds_the_result -- --ignored --exact
 ```
 
@@ -357,38 +356,28 @@ NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT="$scratch/compact.json" \
 `Some(generator)`, `Some(identity)`, and `None` share one
 `Maybe<Secp256r1Point>` layout. The last two carry the same canonical
 identity point, `x = 0`, `y = 0`, `identity = true`. Their tags differ:
-Some(identity) is true and None is false. The pinned Compact 0.36.1 / Runtime
-0.21.0 oracle and the Ledger 9.1.0.1 / ZKIR 3.2.1 native relation agree on
+Some(identity) is true and None is false. The pinned Compact 0.38.0 / Runtime
+0.23.0 oracle and the Ledger 9.1.0.1 / ZKIR 3.2.1 native relation agree on
 the generator encoding and all three returns. The native host rejects a
 Secp256k1 point or invalid P-256 encoding at admission. The checker rejects
 an altered tag or generator payload lane.
-[Scoped receipt](p256-maybe-identity-receipt.json)
 
 ```sh
 set -eu
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/p256-maybe.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-node tests/compact/maybe-bytes-curves.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
-node tests/compact/p256-maybe-identity.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/oracle.json"
+node tests/compact/maybe-bytes-curves.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+node tests/compact/p256-maybe-identity.mjs "$COMPACTC" "$COMPACT_RUNTIME" > "$scratch/oracle.json"
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 lake env lean --run NoctiumMain.lean compile tests/P256MaybeIdentity.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/native"
 NOCTIUM_P256_MAYBE_DIR="$scratch/native" NOCTIUM_P256_MAYBE_ORACLE="$scratch/oracle.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test p256_maybe_identity \
+    --test p256_maybe_identity \
     some_identity_and_none_keep_distinct_bound_tags -- --ignored --exact
 ```
-
-## Pass a qualified shielded coin
-
-Use `Noctium.Midnight.QualifiedShieldedCoinInfo.codec` with a `Payload`
-parameter. The record carries `nonce` and `color` as `Bytes 32`, a `UInt 128`
-`value`, and a `UInt 64` commitment-tree `mt_index`. The fixture checks the
-named public input and return through the native relation. Coin membership
-and assignment of the index belong to the ledger receive flow.
-[Lean fixture](../../tests/QualifiedShieldedCoinInfo.lean) · [Compact fixture](../../tests/compact/shielded-coin-info.mjs) · [Ledger receive flow](compact-shielded-coin-map.md)
 
 ## Pass a record to a witness
 
@@ -449,7 +438,7 @@ inputs and retains exact coordinate roundtrip constraints. Scalars retain their
 reduce/encode equality bridge. Runtime binding checks require these bridges and
 reject a typed curve input relabeled as Native.
 
-The focused selected-3.2.1 check drives both callbacks, rejects a malformed point
+The focused ZKIR 3.2.1 check drives both callbacks, rejects a malformed point
 reply, retries the pending request, and passes the completed private input map to
 the native checker. This extends callback transport and equality constraints.
 Additional helper cryptography, composite curve schemas and curve-valued contract
@@ -471,7 +460,7 @@ coordinates. Multiple trailing scalar outputs use an existing checked record
 result. Single scalar outputs retain their format. These are source circuit
 outputs, not typed native CALL returns, which remain separate work.
 
-One selected-3.2.1 source-to-host-to-native example checks the resulting ciphertext
+One ZKIR 3.2.1 source-to-host-to-native example checks the resulting ciphertext
 and rejects a wrong secret key. Test randomness is deterministic. Production
 randomness remains a wallet obligation. The old scalar diagnostic trace evaluator
 rejects curve expressions explicitly. The native control runtime executes them.
@@ -499,7 +488,7 @@ public account comparison intentionally makes the match observable through
 acceptance. The staged seed stays on the private channel and remains tentative
 until the existing journal lifecycle commits it.
 
-One selected-3.2.1 source/host/native example checks independent hash preimages,
+One ZKIR 3.2.1 source/host/native example checks independent hash preimages,
 ciphertext and memo values, reads two private byte cells, stages one update and
 rejects a changed account high byte. Deterministic test seeds establish no
 production freshness property. The scalar diagnostic trace still rejects byte
@@ -528,7 +517,7 @@ A source-bound execution accepts journal writes only from its compiled stage sta
 
 Prepare the native target before running source callbacks. The target context authenticates the bundle and proving parameters, retains the initial native contract state and creates the deployment nonce once. Its address and entrypoint stay fixed throughout private execution.
 
-Rust applications use the opaque owners in [`witness_execution`](../../runtime/src/witness_execution.rs). Prepare a real `proof::WitnessTarget`, then pass it to `WitnessExecution::from_target`. The host has the frozen address before choosing its private-state namespace. `WitnessExecution::begin` combines those steps when a namespace is already available.
+Rust applications use the opaque owners in [`witness_execution`](../../runtime/src/witness_execution.rs). Prepare a real `proof::WitnessTarget`, then pass it to `WitnessExecution::from_target` with the ledger parameters that the chain reports now. The host has the frozen address before choosing its private-state namespace. `WitnessExecution::begin` combines those steps when a namespace is already available.
 
 Drive `advance`, `private_request` and `resume_typed` until source execution completes. `prepare_proof` preserves the invocation on a rejected preparation, then transfers ownership to `WitnessProof`. After verified proving, `WitnessProvedCall` starts the separate deployment client and the source-bound CALL client through the existing driver. These types expose no mutable Runtime or replacement private-input map. The pinned proving-parameter digest also follows the invocation through proof preparation and verification.
 
@@ -538,11 +527,11 @@ Drive `advance`, `private_request` and `resume_typed` until source execution com
 
 ```sh
 lake exe noctium compile examples/PrivateStateCounter.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings rust --output build/private-counter
 ```
 
-Include `bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs` as a module in a crate using `noctium-runtime` and `serde_json`. Keep the module with its artifact directory so Rust resolves the embedded control file. The generated `Inputs { arg_expected: 1 }` holds original source arguments. `Inputs::from_target` starts a frozen deployment target. `Inputs::begin_contract_operation` uses an admitted current-state token. Both check the exact control bytes in the authenticated bundle before calling the SDK. The packager verifies the binding embedded in those bytes.
+Include `bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs` as a module in a crate using `noctium-runtime` and `serde_json`. Keep the module with its artifact directory so Rust resolves the embedded control file. The generated `Inputs { arg_expected: 1 }` holds original source arguments. `Inputs::from_target` starts a frozen deployment target. `Inputs::begin_contract_operation` uses an admitted current-state token. Both take the ledger parameters that the chain reports now, which set the gas of the call. Both check the exact control bytes in the authenticated bundle before calling the SDK. The packager verifies the binding embedded in those bytes.
 
 Provider helpers such as `reply_NoctiumExamples_dnextValue` take the current request, attempt ID and Rust result value. They check the declared provider, operation, capability and result schema. The SDK still validates the pending request, attempt, argument and result values. The host supplies its own capabilities and storage services.
 
@@ -605,6 +594,8 @@ checks the installed package and compiles one [TypeScript application](../../sdk
 against the Lean-generated binding. It compares the circuit, plan, witness
 files and metadata with the authenticated bundle. The additional TypeScript
 inventory row must match the generated file and ABI version.
+A Node host can today complete a client attempt only on the local development net,
+with a library built with the `localnet` feature.
 
 Both hosts deploy at zero, advance to one and use the recovered count for
 the next call. Each host drops two submission acknowledgements. The
@@ -616,8 +607,8 @@ Chrome. The two wallet revisions therefore end at r3 and r2 respectively.
 The drivers check one private exchange per call after acceptance and no
 further exchange on a second recovery. The values are public.
 
-The [retained receipts](sdk-counter-finality.json) include the archive,
-client, configuration, driver and manifest digests. The Python check reads
+This run needs new evidence on Ledger 10. No record of it exists. Its report
+includes the archive, client, configuration, driver and manifest digests. The Python check reads
 canonical blocks from each disposable ledger, locates the extrinsic by
 hash and index, and checks all 1,484 state bytes by length and digest at
 inclusion and finality. Rust supplies transaction IDs and event labels.
@@ -625,7 +616,7 @@ The independent check does not decode transactions or reverify the proof.
 This exercise covers orderly client and worker recovery on macOS.
 
 Use the [local SDK replay prerequisites](typescript-sdk-replay.md#run-the-check).
-The first command checks retained evidence offline. Preflight builds the
+The first command tests the report checks offline. Preflight builds the
 bundle, validates the installed SDK and tests the generated client without
 starting a ledger. Omit `--archive` to build a new package.
 
@@ -638,24 +629,23 @@ python3 -B scripts/proofs/replay-sdk-counter-finality.py --archive "$archive"
 
 ### Recovering a map on two hosts
 
+This run needs new evidence on Ledger 10. No record of it exists.
+
 Run the same command with `--map` and a current SDK archive, or omit
 `--archive` to build one. The [map fixture](../../tests/MapCounter.lean)
-inserts each new count as a Native key with value true. The proof uses
-K8 parameters and 125 rows. The earlier counter uses K7 and 109 rows.
+inserts each new count as a Native key with value true. This circuit and the
+earlier counter use the K9 parameters.
 
-The [map receipts](sdk-map-counter-finality.json) record independent
-deployments at block 5 on Node and block 4 on Chrome. After losing the
-submission replies, Node recovered at blocks 8 and 11 and Chrome at
-blocks 7 and 10. Both read key 1
-as true. Key 2 was absent after the first call and true after the second.
-Key 0 stayed absent. The second recovery checked the same keys again
-without another private exchange.
+Each host deploys its own contract and loses the submission replies. Both
+must read key 1 as true. Key 2 must be absent after the first call and true
+after the second. Key 0 must stay absent. The second recovery checks the same
+keys again without another private exchange.
 
-The SDK used the Rust client's finalized state through the Node addon and
-WebAssembly. The driver independently compared the canonical ledger bytes
+The SDK uses the Rust client's finalized state through the Node addon and
+WebAssembly. The driver independently compares the canonical ledger bytes
 at inclusion and finality against three pinned state digests and lengths
 of 1,523, 1,630 and 1,838 bytes. The [offline tests](../../tests/test_sdk_counter_finality.py)
-reject crossed snapshots and the earlier cell-only report. This evidence
+reject crossed snapshots and a cell-only report. This check
 covers a local development fixture and grants no release credit.
 
 ## Native C/C++ handoff
@@ -663,11 +653,12 @@ covers a local development fixture and grants no release credit.
 The additive C entrypoints live in [`noctium_native.h`](../../runtime/include/noctium_native.h) and [`noctium_control.h`](../../runtime/include/noctium_control.h):
 
 1. `noctium_native_witness_target_begin` creates the bounded target context from authenticated artifacts, state-only configuration and explicit entropy.
-2. `noctium_control_begin_from_native_target` loads the retained plan and freezes the context identity, address and entrypoint before any provider call or stage.
-3. Advance the Control session and answer typed requests. Replies carry protocol version, process-unique decimal request ID, attempt ID, operation, capability and schema. Invalid replies retain suspension. Explicit provider failure aborts the invocation.
-4. `noctium_native_begin_from_witness` obtains the complete canonical input map from the completed Control session. It accepts no caller-supplied replacement input map or arbitrary journal. Artifact, context, target and input checks precede consumption.
-5. Verify and attach the proof through the existing native proof API. The completed proof session retains the actual source Runtime.
-6. Deploy through the existing kind-0 client path using a separate deployment namespace. Deployment leaves source CALL writes untouched. `noctium_client_start_from_witness` consumes the source Runtime for the proved CALL and follows the existing funding, approval, submission, finality and private CAS lifecycle.
+2. `noctium_native_check_chain_parameters` checks the encoding of the chain's current ledger parameters. Call it before the first provider call, because step 5 takes them only after all providers have answered.
+3. `noctium_control_begin_from_native_target` loads the retained plan and freezes the context identity, address and entrypoint before any provider call or stage.
+4. Advance the Control session and answer typed requests. Replies carry protocol version, process-unique decimal request ID, attempt ID, operation, capability and schema. Invalid replies retain suspension. Explicit provider failure aborts the invocation.
+5. `noctium_native_begin_from_witness` obtains the complete canonical input map from the completed Control session. It takes the chain's current ledger parameters as a required argument. It accepts no caller-supplied replacement input map or arbitrary journal. Artifact, context, target and input checks precede consumption.
+6. Verify and attach the proof through the existing native proof API. The completed proof session retains the actual source Runtime.
+7. Deploy through the existing kind-0 client path using a separate deployment namespace. Deployment leaves source CALL writes untouched. `noctium_client_start_from_witness` consumes the source Runtime for the proved CALL and follows the existing funding, approval, submission, finality and private CAS lifecycle.
 
 A rejected handoff preserves a completed invocation for corrected retry. After successful consumption, cancellation belongs to the native proof or client owner. It discards that owned invocation. It does not restore the old Control session or interrupt arbitrary native CPU work.
 
@@ -833,6 +824,9 @@ npm ci --prefix sdk/typescript --ignore-scripts
 sdk/typescript/test/journal.sh build/packages/noctium-sdk-0.1.0.tgz
 ```
 
+`sdk/typescript/test/journal.sh --without-browser` runs the Lean and Rust part. It needs
+neither Chrome nor the package.
+
 ## ScalarWitness.claim circuit and ledger checks
 
 Run `bash tests/typescript-bindings.sh` after building `noctium` and installing
@@ -849,18 +843,24 @@ constructs an assignment for every such pair. The ledger CALL has no circuit
 return fields. The public transcript carries the write.
 
 [SDKScalarImpact.accepted_iff](../../proofs/SDKScalarImpact.lean) assumes the
-checked relation and matching plan, a single prior field cell, and UInt8
-operands for the public input and proposed result. The two operands start
-independent. Agreement on the five transcript groups forces both to equal x.
-The decoded plan replaces the cell with x and records the read. All five
-operations are active.
+checked relation and matching plan and a single prior cell. The public input
+and the proposed result of the plan are any two field values. The plan
+evaluator refuses a UInt8 operand above 255, so a successful evaluation bounds
+both. `wide_operand_refused` states the refusal: no witness makes the model
+accept an operand of 256 or more. Agreement on the five transcript groups
+forces both operands to equal x. The decoded plan replaces the cell with x and
+records the read. All five operations are active.
+
+[Soundness](../../proofs/SDKScalarBridge.lean) takes the same two operands as
+field values. The prior total stays a UInt8 there because the source ledger
+declares the cell as UInt8 and the source run needs a typed prior state. The
+write replaces the cell without reading it, so `accepted_iff` holds for any
+prior value and no check of the native model bounds it.
 
 The [reconstruction proof](../../proofs/SDKScalarReconstruction.lean)
-derives the operand bounds from successful evaluation. For any accepted
-list of private fields, the public input and the list determine a unique
-typed request. The source run produces the same value and successor.
-The prior cell still needs a UInt8 invariant because the write overwrites
-the old value without validating its width. Run the [SDK proof replay](proof-profiles.md#scalarwitnessclaim-development-profile)
+starts from any accepted list of private fields. The public input and the list
+determine a unique typed request. The source run produces the same value and
+successor. Run the [SDK proof replay](proof-profiles.md#scalarwitnessclaim-development-profile)
 to check three accepted inputs and eleven refusals, including a non-byte
 operand and missing or extra private fields.
 

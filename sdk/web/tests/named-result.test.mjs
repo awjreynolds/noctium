@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {protocolVersions, SdkError} from "../../typescript/dist/index.js"
-import {proveRetainedNamedTransaction, proveRetainedTransaction} from "../transaction.mjs"
+import {proveTransaction} from "../transaction.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -40,11 +40,13 @@ async function rejectsCode(promise, code) {
   await assert.rejects(promise, error => error instanceof SdkError && error.code === code)
 }
 
-test("the established retained transaction path remains closed to named results", async () => {
+test("a call without declared returns has the wire result null and reads no private result", async () => {
   const counts = {}
-  const witness = completedWitness({privateCallResult() { throw Error("must not read result") }}, counts)
-  await rejectsCode(proveRetainedTransaction(witness, config(), {respond() {}}), "unavailable_capability")
-  assert.deepEqual(counts, {})
+  const proved = {privateCallResult() { throw Error("must not read result") }, free() { throw Error("freed") }}
+  const output = await proveTransaction(completedWitness(proved, counts), config([]), {respond() {}})
+  assert.equal(output.proved, proved)
+  assert.equal(output.result, null)
+  assert.deepEqual(counts, {advances: 1, prepares: 1, proofFrees: 1})
 })
 
 test("composite return views replace their physical fields in the result shape", async () => {
@@ -52,22 +54,24 @@ test("composite return views replace their physical fields in the result shape",
   const proved = {privateCallResult: () => resultBytes, free() { throw Error("successful proof was freed") }}
   const settings = config([{name: "x", type: "string"}, {name: "y", type: "string"}], [],
     [{name: "point", fields: ["x", "y"]}])
-  const output = await proveRetainedNamedTransaction(completedWitness(proved), settings, {respond() {}})
+  const output = await proveTransaction(completedWitness(proved), settings, {respond() {}})
   assert.equal(output.proved, proved)
   assert.deepEqual(output.result, {point: {x: "1", y: "2"}})
   assert.ok(resultBytes.every(byte => byte === 0))
 })
 
-test("empty, duplicate, and malformed return declarations fail before witness advancement", async t => {
+test("unnamed, duplicate, and malformed return declarations fail before witness advancement", async t => {
   for (const [name, returns, views] of [
-    ["empty names", [], undefined],
+    ["empty name", [{name: "", type: "string"}], undefined],
+    ["missing name", [{type: "string"}], undefined],
+    ["returns that are not a list", {answer: "string"}, undefined],
     ["duplicate names", [{name: "answer", type: "string"}, {name: "answer", type: "string"}], undefined],
     ["unknown view field", [{name: "answer", type: "string"}], [{name: "answerView", fields: ["missing"]}]]
   ]) {
     await t.test(name, async () => {
       const counts = {}
       const witness = completedWitness({}, counts)
-      await rejectsCode(proveRetainedNamedTransaction(witness, config(returns, [], views), {respond() {}}),
+      await rejectsCode(proveTransaction(witness, config(returns, [], views), {respond() {}}),
         "artifact_mismatch")
       assert.deepEqual(counts, {})
     })
@@ -81,7 +85,7 @@ test("named result returns the proved call and exact result object, then wipes r
     privateCallResult() { return resultBytes },
     free() { counts.provedFrees = (counts.provedFrees ?? 0) + 1 }
   }
-  const output = await proveRetainedNamedTransaction(completedWitness(proved, counts), config(), {respond() {}})
+  const output = await proveTransaction(completedWitness(proved, counts), config(), {respond() {}})
   assert.equal(output.proved, proved)
   assert.deepEqual(output.result, {answer: "14"})
   assert.ok(resultBytes.every(byte => byte === 0), "private result bytes were not wiped")
@@ -102,7 +106,7 @@ test("malformed result JSON, missing fields, and extra fields fail and free the 
         privateCallResult() { return resultBytes },
         free() { counts.provedFrees = (counts.provedFrees ?? 0) + 1 }
       }
-      await rejectsCode(proveRetainedNamedTransaction(completedWitness(proved, counts), config(), {respond() {}}),
+      await rejectsCode(proveTransaction(completedWitness(proved, counts), config(), {respond() {}}),
         "invalid_reply")
       assert.ok(resultBytes.every(byte => byte === 0), "malformed result bytes were not wiped")
       assert.equal(counts.proofFrees, 1)
@@ -118,7 +122,7 @@ test("result accessor errors free the proved call and proof", async () => {
     privateCallResult() { throw failure },
     free() { counts.provedFrees = (counts.provedFrees ?? 0) + 1 }
   }
-  await assert.rejects(proveRetainedNamedTransaction(completedWitness(proved, counts), config(), {respond() {}}),
+  await assert.rejects(proveTransaction(completedWitness(proved, counts), config(), {respond() {}}),
     error => error === failure)
   assert.equal(counts.proofFrees, 1)
   assert.equal(counts.provedFrees, 1)
@@ -152,9 +156,17 @@ test("provider refusal resumes the witness as failed and never prepares a proof"
     },
     prepareProof() { counts.prepares = (counts.prepares ?? 0) + 1; throw Error("must not prepare proof") }
   }
-  const providerFailure = new SdkError("provider_failed")
-  await assert.rejects(proveRetainedNamedTransaction(witness, settings,
-    {respond: async () => { throw providerFailure }}), error => error === providerFailure)
+  // The provider's own error can hold private text, so the caller must get a new one.
+  const providerFailure = Object.assign(new SdkError("provider_failed"), {detail: "private text"})
+  await assert.rejects(proveTransaction(witness, settings,
+    {respond: async () => { throw providerFailure }}), error => {
+    assert.ok(error instanceof SdkError)
+    assert.notEqual(error, providerFailure)
+    assert.equal(error.code, "provider_failed")
+    assert.equal(error.message, "provider_failed")
+    assert.equal(Object.hasOwn(error, "detail"), false)
+    return true
+  })
   assert.equal(counts.refused, true)
   assert.equal(counts.prepares ?? 0, 0)
   assert.ok(hidden.every(byte => byte === 0), "private witness arguments were not wiped")
@@ -167,9 +179,9 @@ test("abort during proof frees both owners without requesting private results", 
     privateCallResult() { counts.read = true; return encode({answer: "14"}) },
     free() { counts.provedFrees = (counts.provedFrees ?? 0) + 1 }
   }
-  const pending = proveRetainedNamedTransaction(completedWitness(proved, counts), config(), {}, controller.signal)
-  assert.equal(counts.prepares, 1)
-  controller.abort()
-  await rejectsCode(pending, "cancelled")
+  const witness = completedWitness(proved, counts)
+  const prepareProof = witness.prepareProof
+  witness.prepareProof = () => ({...prepareProof(), async proveLocally() { controller.abort(); return proved }})
+  await rejectsCode(proveTransaction(witness, config(), {}, controller.signal), "cancelled")
   assert.deepEqual(counts, {advances: 1, prepares: 1, proofFrees: 1, provedFrees: 1})
 })

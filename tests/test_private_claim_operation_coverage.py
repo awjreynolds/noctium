@@ -124,41 +124,90 @@ class PrivateClaimOperationCoverageTests(unittest.TestCase):
                          ["PrivateClaim.claim", "PrivateClaim.verify"])
 
     def test_rejects_inconsistent_or_malformed_coverage(self):
+        report = "invalid_source_proof_coverage_report"
+        index = "source_proof_coverage_index_mismatch"
+        incomplete = "source_proof_coverage_incomplete"
+        pair = "source_policy_pair_mismatch"
+        role = "source_proof_role_not_unique_and_covered"
+        registration = "invalid_source_registration"
+        AUDIT.validate_source_coverage(self.operations, self.coverage)
         cases = [
-            ("schema", lambda c, r, f: c.update(schemaVersion=True)),
-            ("float schema", lambda c, r, f: c.update(schemaVersion=1.0)),
-            ("index", lambda c, r, f: r.update(index=False)),
-            ("float index", lambda c, r, f: r.update(index=0.0)),
-            ("invalid registration", lambda c, r, f: c.update(invalidRegistrations=[{"error": "forbidden_axiom"}])),
-            ("binding omitted", lambda c, r, f: c.pop("binding")),
-            ("binding changed", lambda c, r, f: c["binding"].update(policyContract="name-only")),
-            ("native", lambda c, r, f: c.update(nativeVerification=True)),
-            ("deployed", lambda c, r, f: c.update(deployedVerification=0)),
-            ("missing", lambda c, r, f: r.update(missingRoles=["privacy"])),
-            ("ambiguous", lambda c, r, f: r.update(ambiguousRoles=["functional"])),
-            ("mismatched", lambda c, r, f: r.update(mismatchedPolicyPairs=r["compatiblePolicyPairs"])),
-            ("no pair", lambda c, r, f: r.update(compatiblePolicyPairs=[])),
-            ("two pairs", lambda c, r, f: r["compatiblePolicyPairs"].extend(r["compatiblePolicyPairs"])),
-            ("crossed pair", lambda c, r, f: r["compatiblePolicyPairs"][0].update(functionalPolicy="Other.policy")),
-            ("boolean duplicate count", lambda c, r, f: f.update(duplicateRegistrationCount=False)),
-            ("null registration", lambda c, r, f: f.update(registrations=[None])),
-            ("blank policy", lambda c, r, f: f["registrations"][0].update(policy=" ")),
-            ("blank proof", lambda c, r, f: f["registrations"][0].update(proof=" ")),
-            ("missing proof", lambda c, r, f: f["registrations"][0].pop("proof")),
-            ("proof type", lambda c, r, f: f["registrations"][0].update(proof=[])),
-            ("other role proof", lambda c, r, f: f["registrations"][0].update(proof="Fixture.claim.privacy")),
-            ("other export proof", lambda c, r, f: f["registrations"][0].update(proof="Fixture.verify.functional")),
-            ("extra report field", lambda c, r, f: c.update(approved=True)),
-            ("extra row field", lambda c, r, f: r.update(approved=True)),
-            ("extra role field", lambda c, r, f: f.update(approved=True)),
-            ("extra registration field", lambda c, r, f: f["registrations"][0].update(approved=True)),
+            ("schema", lambda c, r, f: c.update(schemaVersion=True), report),
+            ("float schema", lambda c, r, f: c.update(schemaVersion=1.0), report),
+            ("index", lambda c, r, f: r.update(index=False), index),
+            ("float index", lambda c, r, f: r.update(index=0.0), index),
+            (
+                "invalid registration",
+                lambda c, r, f: c.update(invalidRegistrations=[{"error": "forbidden_axiom"}]),
+                report,
+            ),
+            ("binding omitted", lambda c, r, f: c.pop("binding"), report),
+            (
+                "binding changed",
+                lambda c, r, f: c["binding"].update(policyContract="name-only"),
+                report,
+            ),
+            ("native", lambda c, r, f: c.update(nativeVerification=True), report),
+            ("deployed", lambda c, r, f: c.update(deployedVerification=0), report),
+            ("missing", lambda c, r, f: r.update(missingRoles=["privacy"]), incomplete),
+            ("ambiguous", lambda c, r, f: r.update(ambiguousRoles=["functional"]), incomplete),
+            (
+                "mismatched",
+                lambda c, r, f: r.update(mismatchedPolicyPairs=r["compatiblePolicyPairs"]),
+                incomplete,
+            ),
+            ("no pair", lambda c, r, f: r.update(compatiblePolicyPairs=[]), pair),
+            (
+                "two pairs",
+                lambda c, r, f: r["compatiblePolicyPairs"].extend(r["compatiblePolicyPairs"]),
+                pair,
+            ),
+            (
+                "crossed pair",
+                lambda c, r, f: r["compatiblePolicyPairs"][0].update(
+                    functionalPolicy="Other.policy"
+                ),
+                pair,
+            ),
+            (
+                "boolean duplicate count",
+                lambda c, r, f: f.update(duplicateRegistrationCount=False),
+                role,
+            ),
+            ("null registration", lambda c, r, f: f.update(registrations=[None]), registration),
+            (
+                "blank policy",
+                lambda c, r, f: f["registrations"][0].update(policy=" "),
+                registration,
+            ),
+            ("blank proof", lambda c, r, f: f["registrations"][0].update(proof=" "), registration),
+            ("missing proof", lambda c, r, f: f["registrations"][0].pop("proof"), registration),
+            ("proof type", lambda c, r, f: f["registrations"][0].update(proof=[]), registration),
+            (
+                "other role proof",
+                lambda c, r, f: f["registrations"][0].update(proof="Fixture.claim.privacy"),
+                "reused_source_proof: PrivateClaim.claim.privacy",
+            ),
+            (
+                "other export proof",
+                lambda c, r, f: f["registrations"][0].update(proof="Fixture.verify.functional"),
+                "reused_source_proof: PrivateClaim.verify.functional",
+            ),
+            ("extra report field", lambda c, r, f: c.update(approved=True), report),
+            ("extra row field", lambda c, r, f: r.update(approved=True), incomplete),
+            ("extra role field", lambda c, r, f: f.update(approved=True), role),
+            (
+                "extra registration field",
+                lambda c, r, f: f["registrations"][0].update(approved=True),
+                registration,
+            ),
         ]
-        for name, mutate in cases:
+        for name, mutate, text in cases:
             with self.subTest(name=name):
                 changed = copy.deepcopy(self.coverage)
                 claim = changed[0]["entrypoints"][0]
                 mutate(changed[0], claim, claim["roles"][0])
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     AUDIT.validate_source_coverage(self.operations, changed)
 
     def test_selected_registration_requires_exact_proofs_policy_and_operation(self):

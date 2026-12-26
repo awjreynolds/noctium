@@ -14,7 +14,7 @@ noctium_circuit hashCurveInputs where
   let emptyComputed : JubjubPoint := assertThen(enabled, hashToCurve([]))
   let oneComputed : JubjubPoint := hashToCurve([left])
   let domainComputed : JubjubPoint := hashToCurve([17, left, right])
-  let scalarComputed : JubjubScalar := jubjubScalarFromNative(right)
+  let scalarComputed : JubjubScalar := reduceToJubjubScalar(right)
   let composedComputed : JubjubPoint := jubjubAdd(domainComputed,
     jubjubMulGenerator(scalarComputed))
   let encodedComputed : Bytes32 := toBytes32(composedComputed)

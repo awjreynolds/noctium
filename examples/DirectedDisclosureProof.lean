@@ -1,5 +1,5 @@
 import DirectedDisclosure
-import Noctium.Semantics
+import Noctium.Verification.SourceEffects
 
 namespace DirectedDisclosure
 
@@ -68,13 +68,15 @@ theorem successful_publish (ctx : EvalContext) (recipient registered pastEphemer
       ephemeralExpr.eval ctx (inputs recipient value nonce) = .ok e ∧
       ciphertextExpr.eval ctx (inputs recipient value nonce) = .ok c ∧
       observed = packet e c ∧ next = state registered e c := by
-  have noReturn : publish.returns = [] := rfl
+  have noReturn (ctx : EvalContext) (env : EvalEnv) : publish.evalReturns ctx env = .ok [] := rfl
   unfold Entrypoint.run at success
   split at success
   · change Except.error _ = _ at success
     cases success
-  · simp only [noReturn, List.mapM_nil, pure_bind, List.append_nil, bind_success] at success
-    obtain ⟨result, run, final, effects, equal⟩ := success
+  · simp only [noReturn, bind_success] at success
+    obtain ⟨result, run, final, effects, returned, empty, equal⟩ := success
+    obtain rfl := Except.ok.inj empty
+    rw [List.append_nil] at equal
     have ran : encrypt.run ctx (inputs recipient value nonce) = .ok result := run
     have observedEq := congrArg Prod.fst (Except.ok.inj equal)
     have nextEq := congrArg Prod.snd (Except.ok.inj equal)
@@ -88,9 +90,12 @@ theorem successful_publish (ctx : EvalContext) (recipient registered pastEphemer
     rcases pastCiphertext with ⟨cx, cy⟩
     rcases e with ⟨ex, ey⟩
     rcases c with ⟨tx, ty⟩
-    simp [publish, Inbox, inputs, packet, state, Value.pack, Value.as,
-      runEffectsWithGuardsAndEnv,
-      List.forIn_cons, List.forIn_nil, List.lookup, canonical_eq, Expr.eval, bind_assoc, pure_bind] at effects
+    have finished (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
+        runEffectsWithEnv ctx [] env state = .ok (env, state) := rfl
+    simp [finished, publish, Inbox, inputs, packet, state, Value.pack, Value.as,
+      runEffectsWithGuardsAndEnv, Verification.SourceEffects.runEffectsWithEnv_cons_step,
+      runEffectWithEnv,
+      List.lookup, canonical_eq, Expr.eval, bind_assoc, pure_bind] at effects
     repeat first
       | (simp +failIfUnchanged [List.lookup, updateAssoc, pure_bind,
           throw_error, map_error, bind_error] at effects)
@@ -101,6 +106,6 @@ theorem successful_publish (ctx : EvalContext) (recipient registered pastEphemer
       cases compared : (((rx, ry) : Nat × Nat) == (kx, ky)) <;>
         first | rfl | exact False.elim (admitted compared)
     refine ⟨sameRecipient, (ex, ey), (tx, ty), he, hc, rfl, ?_⟩
-    exact (congrArg Prod.snd (Except.ok.inj effects)).symm
+    exact (congrArg Prod.snd effects).symm
 
 end DirectedDisclosure

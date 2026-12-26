@@ -21,7 +21,7 @@ noctium_witness_circuit revealFromPrivateInputs where
   output released : UInt 8 := disclose(byteAt(returned, 2))
 end
 
-/- error: undisclosed private parameter 'secret' -/
+/-- undisclosed private parameter 'secret' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitRelease where
   public amount : UInt 8
@@ -29,7 +29,7 @@ noctium_witness_circuit rejectsImplicitRelease where
   output leaked : UInt 8 := byteAt(secret, 2)
 end
 
-/- error: undisclosed private provider result 'WitnessVisibility.selectBytes' -/
+/-- undisclosed private provider result 'WitnessVisibility.selectBytes' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsProviderRelease where
   public amount : UInt 8

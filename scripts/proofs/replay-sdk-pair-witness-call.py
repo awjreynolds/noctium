@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay a funded PairWitness claim on an isolated Ledger 9 development node."""
+"""Replay a funded PairWitness claim on an isolated Ledger 10 development node."""
 import argparse
 import json
 import os
@@ -11,6 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 PAIR = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
 COUNTER, AUDIT, SDK = PAIR["COUNTER"], PAIR["AUDIT"], PAIR["SDK"]
 FUNDS = COUNTER["FUNDS"]
@@ -21,7 +22,6 @@ CASE = "pair::pair_witness_funded_finality"
 PREFLIGHT = "pair::pair_witness_preflight"
 MARKER = "NOCTIUM_PAIR_WITNESS_FINALITY="
 CARGO = [*PAIR["INIT"]["CARGO"][:-2], "--test", "typed_witness_localnet"]
-SRS_NAME = "bls_midnight_2p7"
 
 
 def bundle_inputs(bundle, registry):
@@ -51,16 +51,13 @@ def bundle_inputs(bundle, registry):
                 "profile": data["targetSha256"], "verifierKey": VERIFIER}
     require(all(entries[role]["sha256"] == pin for role, pin in expected.items()),
             "PairWitness bundle does not match the SDK artifacts")
-    return {**expected, "compilerRevision": manifest_data["compiler"]["sourceRevision"]}
+    return {**expected, "compilerDigest": manifest_data["compiler"]["sourceDigest"]}
 
 
 def prepare(work, bundle, env):
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
-    env.setdefault("CARGO_TARGET_DIR", str(cache / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT, env)
     FUNDS["prepare_parameters"](work, cache=cache)
-    srs = cache / "build/verified-params/ledger-9-zkir-321" / SRS_NAME
-    require(FUNDS["digest"](srs) == AUDIT["SRS"], "wrong PairWitness K7 parameters")
-    (work / "params" / SRS_NAME).symlink_to(srs.resolve(strict=True))
     journal = work / "journal"
     journal.mkdir(mode=0o700)
     env.pop("NOCTIUM_TYPED_WITNESS_NODE", None)
@@ -88,14 +85,14 @@ def run_case(case, env):
 
 def expected_report(inputs):
     return {
-        "entrypoint": OPERATION, "compilerRevision": inputs["compilerRevision"],
+        "entrypoint": OPERATION, "compilerDigest": inputs["compilerDigest"],
         "profile": PAIR["HEADER"]["profile"], "genesis": AUDIT["GENESIS"],
         "runtimeCodeFingerprint": PAIR["HEADER"]["runtimeCodeFingerprint"],
         "runtimeMetadataFingerprint": PAIR["HEADER"]["runtimeMetadataFingerprint"],
         "manifestSha256": MANIFEST, "compilerManifestSha256": inputs["metadata"],
         "sourceSha256": inputs["source"], "circuitSha256": inputs["circuit"], "impactSha256": inputs["plan"],
         "witnessBindingSha256": inputs["witnessBinding"], "witnessControlSha256": inputs["witnessControl"],
-        "verifierKeySha256": VERIFIER, "parametersSha256": AUDIT["SRS"], "k": 7,
+        "verifierKeySha256": VERIFIER, "parametersSha256": AUDIT["SRS"], "k": 9,
         "providerCalls": ["pair"], "total": "14", "privateValueMatchesTotal": True,
         "privateCommits": 1, "privateCommitAfterFinality": True,
     }
@@ -168,7 +165,7 @@ def check_retained(source, *, root=ROOT):
     start = report.pop("start")
     files = source["files"]
     validate_report(report, {
-        "compilerRevision": "6aa2e53fa40eeca70a112cafb236d306c88c4362",
+        "compilerDigest": "8d3d63107564a363cbacdc29966e0b0188310fc20356fef716c8f8c516e95b93",
         "source": source["sourceSha256"], "metadata": source["manifestSha256"],
         "plan": files[OPERATION + ".impact.json"], "circuit": files[OPERATION + ".zkir"],
         "witnessBinding": files[OPERATION + ".witness.json"],

@@ -76,32 +76,66 @@ structure Plan where
   items : List Item
   deriving Repr, DecidableEq
 
-/-- Check the plan's identity and its public return, then decode every operand. -/
-def decodePlan (entrypoint caller : String) (raw : Json) : Except String Plan := do
-  exactFields raw ["schemaVersion", "target", "targetProfile", "contractName", "entrypoint",
-    "nativeCircuitFile", "reads", "guards", "operations", "state", "constructor", "circuit",
-    "returns"]
+/-- The emitted form of a returned expression. A disclosure has no form of its own. -/
+def returnedJson : {ty : Ty} → Expr ty → Option Json
+  | _, .ref name => some (.mkObj [("tag", .str "reference"), ("name", .str name)])
+  | _, .disclose _ value => returnedJson value
+  | _, .native n => some (.mkObj [("tag", .str "constant"), ("value", .str (toString n))])
+  | _, .select condition yes no => do
+    return .mkObj [("tag", .str "select"), ("condition", ← returnedJson condition),
+      ("yes", ← returnedJson yes), ("no", ← returnedJson no)]
+  | _, .jubjubFromCoordinates x y => do
+    return .mkObj [("tag", .str "jubjubFromCoordinates"), ("x", ← returnedJson x),
+      ("y", ← returnedJson y)]
+  | _, .persistentHash32 value => do
+    return .mkObj [("tag", .str "persistentHash32"), ("value", ← returnedJson value)]
+  | _, _ => none
+
+def returnedType : Ty → Option String
+  | .native => some "Native"
+  | .bool => some "Bool"
+  | .uint maximum => some s!"UIntRange<{maximum + 1}>"
+  | .bytes 32 => some "Bytes<32>"
+  | .jubjubPoint => some "JubjubPoint"
+  | _ => none
+
+/-- The declarations that the plan must make for the source returns. -/
+def declaredReturns (returns : List Output) : Option (List Json) :=
+  returns.mapM fun out => do
+    return .mkObj [("name", .str out.name), ("type", .str (← returnedType out.ty)),
+      ("visibility", .str "public"), ("expression", ← returnedJson out.value)]
+
+/-- Check the plan's identity and its declared returns, then decode every operand. A plan
+without returns omits the field. Schema 2 differs only in the shared bindings that the
+plan's copy of the circuit may have. -/
+def decodePlan (call : Entrypoint) (raw : Json) : Except String Plan := do
+  exactFields raw (["schemaVersion", "target", "targetProfile", "contractName", "entrypoint",
+    "nativeCircuitFile", "reads", "guards", "operations", "stateLayout", "state", "constructor",
+    "circuit"] ++
+    if call.returns.isEmpty then [] else ["returns"])
   let profile ← (← raw.getObjValAs? TargetProfile "targetProfile").validate
-  ensure (profile.name == "midnight-ledger-9-zkir-3.2.1" &&
+  let shared := ((← raw.getObjVal? "circuit").getObjVal? "sharedBindings").isOk
+  ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name &&
     (← raw.getObjVal? "targetProfile") == toJson profile &&
-    (← naturalField raw "schemaVersion") == 2 &&
+    NativeRelationJson.currentLayout raw &&
+    (← naturalField raw "schemaVersion") == (if shared then 2 else 1) &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
-    (← stringField raw "entrypoint") == entrypoint &&
+    (← stringField raw "entrypoint") == call.name &&
     (← stringField raw "nativeCircuitFile") ==
-      s!"OpenZeppelinPort.ConfidentialToken.{entrypoint}.zkir")
+      s!"OpenZeppelinPort.ConfidentialToken.{call.name}.zkir")
     "incorrect plan identity"
-  ensure ((← arrayField raw "returns") == #[Json.mkObj [("expression", Json.mkObj
-    [("tag", .str "reference"), ("name", .str caller)]), ("name", .str "caller"),
-    ("type", .str "Bytes<32>"), ("visibility", .str "public")]]) "incorrect caller return"
+  let some returns := declaredReturns call.returns | throw "unsupported source return"
+  unless call.returns.isEmpty do
+    ensure ((← arrayField raw "returns") == returns.toArray) "incorrect returns"
   return ⟨← (← arrayField raw "reads").toList.mapM decodeRead,
     ← (← arrayField raw "guards").toList.mapM decodeTest,
     ← (← arrayField raw "operations").toList.mapM decodeItem⟩
 
 /-- The emitted plans exceed the default 64 KiB limit. The largest, for `transferFrom`, has
 143 KiB. The limit bounds the parser and does not change what it returns. -/
-def planBytes (entrypoint caller : String) (bytes : ArtifactBytes.Bytes) : Except String Plan :=
-  (ArtifactBytes.parseWithLimit (160 * 1024) bytes).bind (decodePlan entrypoint caller)
+def planBytes (call : Entrypoint) (bytes : ArtifactBytes.Bytes) : Except String Plan :=
+  (ArtifactBytes.parseWithLimit (160 * 1024) bytes).bind (decodePlan call)
 
 /-! ### Execution
 
@@ -116,7 +150,7 @@ def removeKey : Stack → Option Stack
 /-- Index the parent map, remove the last key and rebuild each parent. -/
 def removeOp (m : Machine) (slot : Nat) (keys : List (List Nat)) : Option Machine := do
   let last ← keys.getLast?
-  let path := fieldCell slot :: keys.dropLast.map Cell.bytes32
+  let path := slotCell slot :: keys.dropLast.map Cell.bytes32
   let stack ← index Bool.true path m.stack
   let removed ← removeKey (⟨Bool.false, .cell (.bytes32 last)⟩ :: stack)
   return { m with stack := ← insertPath keys.length removed }
@@ -175,6 +209,8 @@ def termOf (scope : List String) : {ty : Ty} → Expr ty → Option Term
       (termOf scope c).bind fun x => (termOf scope a).bind fun y =>
         (termOf scope b).map (.select x y)
     | _ => none
+  | _, .usub (m := maximum) a b =>
+    (termOf scope a).bind fun x => (termOf scope b).map (.usub maximum x)
   | _, _ => none
 
 def testOf (scope : List String) : Expr .bool → Option Test
@@ -257,6 +293,33 @@ private theorem select_yields {c a b : Term} {x y : Value} {pick : _root_.Bool}
       simp_all [ImpactScalarPrimitives.select, ImpactScalarPrimitives.scalarType?, guard,
         ImpactScalarPrimitives.canonical, uint_self] <;> cases pick <;> rfl
   · rfl
+
+private theorem difference_yields {a b : Term} {m n p q r : Nat}
+    (modulus : ctx.modulus = Field.modulus)
+    (left : Yields ctx host a (.uint m p)) (right : Yields ctx host b (.uint n q))
+    (ok : (if p < q then Except.error "unsigned subtraction underflow" else
+      ((mint_semantics_helper% scalarCast) ctx (.uint m) (p - q) : Except String Nat)) = .ok r) :
+    Yields ctx host (.usub m a b) (.uint m r) := by
+  have cp : ImpactScalarPrimitives.canonical ctx.modulus (.uint m p) = Bool.true := left.2
+  have cq : ImpactScalarPrimitives.canonical ctx.modulus (.uint n q) = Bool.true := right.2
+  split at ok
+  · cases ok
+  rename_i ordered
+  have eq : p - q = r := by
+    revert ok
+    mint_unfold_semantics scalarCast
+    dsimp only
+    split <;> intro ok <;> cases ok
+    rfl
+  subst eq
+  simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq] at cp cq
+  have top : p - q ≤ m := Nat.le_trans (Nat.sub_le p q) cp.1.2
+  have small : p - q < ctx.modulus := Nat.lt_of_le_of_lt (Nat.sub_le p q) cp.2
+  refine ⟨?_, by simp [valid, ImpactScalarPrimitives.canonical, cp.1.1, top, small]⟩
+  have positive : 0 < ctx.modulus := by rw [modulus]; decide
+  rw [evaluate, left.1, right.1]
+  simp [ImpactScalarPrimitives.unsignedBinary, ImpactScalarPrimitives.canonical, cp, cq, guard,
+    positive, ordered, small, show p ≤ m + q by omega]
 
 /-- A host term evaluates to the value of its source expression. -/
 theorem term_sound (modulus : ctx.modulus = Field.modulus) (scope : List String) {ty : Ty}
@@ -386,6 +449,13 @@ theorem term_sound (modulus : ctx.modulus = Field.modulus) (scope : List String)
         | exact .inr ⟨p, q, rfl, rfl⟩
         | exact .inl ⟨rfl, by simp [Value.pack, ImpactScalarPrimitives.scalarType?]⟩)
     cases r <;> exact result
+  | case24 scope maximum _ a b ih2 ih1 =>
+    obtain ⟨x, one, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨y, two, rfl⟩ := Option.map_eq_some_iff.mp found
+    rw [Expr.eval] at ok
+    obtain ⟨p, left, ok⟩ := peel ok
+    obtain ⟨q, right, ok⟩ := peel ok
+    exact difference_yields modulus (ih2 one same left) (ih1 two same right) ok
   | _ => contradiction
 
 /-- The host term of an address keeps the address. -/

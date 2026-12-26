@@ -20,15 +20,14 @@ variable {layout : String → Json} {inputs : List String} {clean : Prop}
 theorem keeps_plainRow {name stem : String} {operands : List String} {number : Option Nat}
     {row : String → Json} (named : family name = stem)
     (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
-      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"])
     (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = row out)
     (names : ∀ out, ∀ text ∈ mentions (row out),
       text = out ∨ text ∈ inputs ∨ ∀ next, Below next text)
-    (real : ∀ out, row out ≠ Json.null := by exact fun _ => instruction_real _ _) :
+    (built : ∀ out, Built (row out) := by exact fun _ => ⟨_, _, rfl⟩) :
     Keeps clean layout inputs (cachedRow (name, operands, number) row) :=
   have single := single_key (key := (name, operands, number)) named ordinary
-  keeps_keyRow single.1 single.2 reads names real
+  keeps_keyRow single.1 single.2 reads names built
 
 /-- Names of a row whose inputs are one list. -/
 macro "list_names" : tactic => `(tactic| (

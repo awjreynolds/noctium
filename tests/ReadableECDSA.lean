@@ -34,8 +34,8 @@ noctium_contract ReadableECDSA where
   end
 end
 
+/-- undisclosed private provider result 'keySignatureK1' -/
 #guard_msgs (substring := true) in
-/- error: undisclosed private -/
 noctium_witness_circuit leaksK1SignatureCheck using k1Wire where
   public digest : Bytes32
   public key : Secp256k1Point

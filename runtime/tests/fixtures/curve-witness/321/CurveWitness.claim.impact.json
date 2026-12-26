@@ -32,53 +32,28 @@
     "type": "Bool",
     "name": "scalarMatches",
     "expression":
-    {"value": {"tag": "reference", "name": "scalar"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "point"},
-      "tag": "let",
-      "name": "$helper1",
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "eq",
+       "right": {"tag": "reference", "name": "$helper2"},
+       "left": {"tag": "reference", "name": "$helper6"}},
       "body":
-      {"value": {"tag": "reference", "name": "expectedScalar"},
-       "tag": "let",
-       "name": "$helper2",
+      {"tag": "assertThen",
+       "condition":
+       {"tag": "eq",
+        "right": {"tag": "reference", "name": "$helper3"},
+        "left": {"tag": "reference", "name": "$helper9"}},
        "body":
-       {"value": {"tag": "reference", "name": "expectedPoint"},
-        "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"value":
-         {"value": {"tag": "reference", "name": "$helper0"},
-          "tag": "let",
-          "name": "$helper4",
-          "body": {"tag": "reference", "name": "$helper5"}},
-         "tag": "let",
-         "name": "$helper6",
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper1"},
-           "tag": "let",
-           "name": "$helper7",
-           "body": {"tag": "reference", "name": "$helper8"}},
-          "tag": "let",
-          "name": "$helper9",
-          "body":
-          {"tag": "assertThen",
-           "condition":
-           {"tag": "eq",
-            "right": {"tag": "reference", "name": "$helper2"},
-            "left": {"tag": "reference", "name": "$helper6"}},
-           "body":
-           {"tag": "assertThen",
-            "condition":
-            {"tag": "eq",
-             "right": {"tag": "reference", "name": "$helper3"},
-             "left": {"tag": "reference", "name": "$helper9"}},
-            "body":
-            {"tag": "eq",
-             "right": {"tag": "reference", "name": "$helper2"},
-             "left": {"tag": "reference", "name": "$helper6"}}}}}}}}}}}],
+       {"tag": "eq",
+        "right": {"tag": "reference", "name": "$helper2"},
+        "left": {"tag": "reference", "name": "$helper6"}}}},
+     "bindings":
+     [["$helper2", {"tag": "reference", "name": "expectedScalar"}],
+      ["$helper3", {"tag": "reference", "name": "expectedPoint"}],
+      ["$helper6", {"tag": "reference", "name": "$helper5"}],
+      ["$helper9", {"tag": "reference", "name": "$helper8"}]]}}],
   "name": "curveCheck",
   "inputs":
   [{"visibility": "private", "type": "JubjubScalar", "name": "scalar"},

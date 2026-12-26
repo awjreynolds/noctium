@@ -26,11 +26,13 @@ SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 OFFICIAL_K15_SRS_SHA256 = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de"
 PROOF_SRS_ENV = "NOCTIUM_MINT_PROOF_SRS"
 PROOF_SRS_RELATIVE = Path(
-    "build/verified-params/ledger-9-zkir-321/bls_midnight_2p15")
+    "build/verified-params/bls_midnight_2p15")
 FUNDED_ADAPTER = "scripts/proofs/replay-confidential-token-funded-public.py"
 FUNDED_MARKER = "NOCTIUM_MINT_FUNDED_PUBLIC="
-FUNDED_GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-FUNDED_PROFILE = "midnight-ledger-9-zkir-3.2.1"
+compiler_digest = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["compiler_digest"]
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
+FUNDED_GENESIS = CHAIN["GENESIS"]
+FUNDED_PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 FUNDED_OPERATION_ENTRYPOINTS = ("claimMint", "registerWithKey", "mint")
 FUNDED_OPERATION_K = (9, 13, 15)
 # Call slot order differs from deployment order. Pin the verifier independently
@@ -42,7 +44,7 @@ FUNDED_DEPLOYMENTS = (
 FUNDED_RECEIPTS = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
 FUNDED_EVENTS = ("Deploy", "Deploy", "Call", "Call")
 FUNDED_OPERATION_FIELDS = {
-    "entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+    "entrypoint", "compilerDigest", "manifestSha256", "circuitSha256",
     "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256",
 }
 FUNDED_RECEIPT_FIELDS = {
@@ -53,7 +55,7 @@ FUNDED_RECEIPT_FIELDS = {
 }
 FUNDED_CHAIN_FIELDS = {
     "networkId": "undeployed", "genesis": FUNDED_GENESIS,
-    "profile": FUNDED_PROFILE, "specVersion": 2_001_100,
+    "profile": FUNDED_PROFILE, "specVersion": CHAIN["SPEC_VERSION"],
     "transactionVersion": 4,
 }
 HISTORY_ARTIFACTS = {
@@ -153,7 +155,7 @@ def _fresh_artifact_hashes(artifacts: Path,
     return actual
 
 
-def validate_funded_public(stdout: str, revision: str, artifacts: Path,
+def validate_funded_public(stdout: str, revision: str, compiler: str, artifacts: Path,
                            checker_pins: dict[str, str],
                            artifact_pins: dict[str, str],
                            root: Path = ROOT) -> dict[str, Any]:
@@ -195,10 +197,10 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
         raise ReplayError("funded_public_canonical_digest_mismatch")
 
     fresh_hashes = _fresh_artifact_hashes(artifacts, artifact_pins)
-    profile_sha = checker_pins["profiles/midnight-ledger-9-zkir-3.2.1-target.json"]
+    profile_sha = checker_pins["profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"]
     if not isinstance(profile_sha, str) or SHA256.fullmatch(profile_sha) is None:
         raise ReplayError("mint_profile_pin_malformed")
-    profile_file = root / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+    profile_file = root / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
     if (profile_file.is_symlink() or not profile_file.is_file()
             or file_sha256(profile_file) != profile_sha):
         raise ReplayError("mint_profile_bytes_do_not_match_current_pin")
@@ -212,7 +214,7 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
             raise ReplayError(f"funded_public_operation_schema_mismatch:{index}")
         actual_degree = _public_integer(operation["k"], f"operation[{index}].k")
         if (operation["entrypoint"] != entrypoint
-                or operation["compilerRevision"] != revision
+                or operation["compilerDigest"] != compiler
                 or actual_degree != degree
                 or operation["profileSha256"] != profile_sha):
             raise ReplayError(f"funded_public_operation_identity_mismatch:{index}")
@@ -550,7 +552,7 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
                 command_runner,
                 ["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile",
                  "examples/openzeppelin/ConfidentialToken.lean", "--target",
-                 "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
+                 "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
                  "--emit", "witness", "--output", str(artifacts)],
                 root, revision, "freshArtifacts", evidence["runs"],
             )
@@ -597,7 +599,8 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
                     root, revision, "fundedObserver", evidence["runs"],
                 )
                 funded_result = validate_funded_public(
-                    funded.stdout, revision, artifacts, checker_pins, artifact_pins, root)
+                    funded.stdout, revision, compiler_digest(root, revision), artifacts,
+                    checker_pins, artifact_pins, root)
                 if _fresh_artifact_hashes(artifacts, artifact_pins) != actual_hashes:
                     raise ReplayError("fresh_artifact_bytes_changed_during_funded_replay")
                 evidence["fundedPublicReport"] = funded_result["fundedPublicReport"]

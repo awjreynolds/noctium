@@ -9,8 +9,8 @@ def main():
         raise SystemExit("usage: python3 contract-interfaces.py [compactc]")
     compiler = sys.argv[1] if len(sys.argv) == 2 else "compactc"
     version = subprocess.check_output([compiler, "--version"], text=True).strip()
-    if version.split()[0] != "0.36.1":
-        raise SystemExit(f"expected Compact 0.36.1, got {version}")
+    if version.split()[0] != "0.38.0":
+        raise SystemExit(f"expected Compact 0.38.0, got {version}")
 
     fixture = Path(__file__).resolve().with_name("NamedInterface.compact")
     source = fixture.read_text()
@@ -36,7 +36,7 @@ def main():
     with TemporaryDirectory(prefix="compact-interfaces-", dir=experiments) as scratch:
         scratch = Path(scratch)
         output = scratch / "positive"
-        subprocess.run([compiler, "--skip-zk", fixture, output], check=True)
+        subprocess.run([compiler, "--feature-ledger-10", "--skip-zk", fixture, output], check=True)
         expected = {"readAmount.zkir", "readPair.zkir"}
         actual = {path.name for path in (output / "zkir").glob("*.zkir")}
         if actual != expected:
@@ -48,7 +48,7 @@ def main():
             candidate = scratch / f"case-{i}.compact"
             candidate.write_text(source.replace(original, replacement))
             result = subprocess.run(
-                [compiler, "--skip-zk", candidate, scratch / f"negative-{i}"],
+                [compiler, "--feature-ledger-10", "--skip-zk", candidate, scratch / f"negative-{i}"],
                 capture_output=True, text=True,
             )
             if result.returncode == 0 or diagnostic not in result.stderr:

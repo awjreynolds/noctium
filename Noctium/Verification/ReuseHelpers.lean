@@ -4,13 +4,14 @@ import Noctium.Verification.ReuseTactic
 whose key gives its row back, so the proof is that equation plus its names. -/
 namespace Noctium.Verification.ReuseHelpers
 
-open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
+open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
+  ReuseTrace
   ReuseTactic
 
 open_lowering rejectLowering encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
   lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
   lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
-  poseidonPermutationOutputs encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
+  encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
   lowerForeignBinary lowerTypedBoolConstant selectOperands lowerNativeToBool lowerBoolGate
   scalePackedBytes packBytesRecAux packBytesRec packBytes encodeBytes32Fresh
   lowerPersistentHashFresh encodeBytes32 lowerPersistentHash encodeByte lowerToBytes32Bytes
@@ -27,15 +28,14 @@ attribute [keep_rule] keeps_reject
 
 theorem single_key {key : Zkir.ExpressionKey} {stem : String} (named : family key.1 = stem)
     (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
-      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"]) :
     compound key = false ∧ position key = 0 := by
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at ordinary
   simp [compound, position, named, ordinary]
 
 theorem group_key {key : Zkir.ExpressionKey} {stem : String} {index : Nat}
-    (named : family key.1 = stem) (grouped : stem ∈ ["poseidon_permutation_v1", "encode_foreign",
-      "encode_bytes32", "encode_bytes"]) (slot : key.2.2 = some index) :
+    (named : family key.1 = stem) (grouped : stem ∈ ["encode_foreign", "encode_bytes32",
+      "encode_bytes"]) (slot : key.2.2 = some index) :
     compound key = false ∧ position key = index := by
   have simple : stem ≠ "native_to_bool" ∧ stem ≠ "typed_bool" ∧
       stem ≠ "from_coordinates_jubjub" := by
@@ -62,9 +62,9 @@ theorem keeps_single {key : Zkir.ExpressionKey} {row : String → Json}
     (reads : clean → ∀ out, keyRow layout key [out] = row out)
     (names : ∀ out, ∀ name ∈ mentions (row out),
       name = out ∨ name ∈ inputs ∨ ∀ next, Below next name)
-    (real : ∀ out, row out ≠ Json.null := by exact fun _ => instruction_real _ _) :
+    (built : ∀ out, Built (row out) := by exact fun _ => ⟨_, _, rfl⟩) :
     Keeps clean layout inputs operation :=
-  shape ▸ keeps_keyRow single.1 single.2 reads names real
+  shape ▸ keeps_keyRow single.1 single.2 reads names built
 
 @[keep_rule] theorem keeps_binary (op a b : String) (known : op ∈ ["add", "mul", "test_eq"]) :
     Keeps clean layout [a, b] (binary op a b) := by
@@ -97,11 +97,12 @@ theorem keeps_single {key : Zkir.ExpressionKey} {row : String → Json}
 /-- A fresh name used by later rows but never cached. -/
 @[keep_rule] theorem keeps_fresh : Keeps clean layout inputs fresh := by
   unfold Keeps
+  refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced _ _
   have le : state.next ≤ state.next + 1 := Nat.le_succ _
   have grows : Grows state {state with next := state.next + 1} :=
     ⟨le, ⟨[], by simp⟩, fun _ member => member⟩
-  refine ⟨⟨?_, ?_, ?_, traced.coordinates, ?_, ?_, ?_⟩, grows, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, traced.coordinates, ?_, ?_, ?_, traced.built⟩, grows, ?_⟩
   · exact fun raw member name shown => (traced.rows raw member name shown).mono le
   · exact traced.cache.imp (·.grows grows) fun cached key out member =>
       (cached key out member).grows grows
@@ -235,17 +236,16 @@ theorem keeps_fixedRow {stem rest : String} {name : String} (spelled : name = st
       "foreign_to_bytes", "slice", "from_bytes", "foreign_from_bytes", "bytes32-vector",
       "native-field-vector", "fab", "fab-commit", "typed_bool"])
     (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
-      "poseidon_permutation_v1",
       "encode_foreign", "encode_bytes32", "encode_bytes"])
     {operands : List String} {number : Option Nat} {row : String → Json}
     (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = row out)
     (names : ∀ out, ∀ text ∈ mentions (row out),
       text = out ∨ text ∈ inputs ∨ ∀ next, Below next text)
-    (real : ∀ out, row out ≠ Json.null := by exact fun _ => instruction_real _ _) :
+    (built : ∀ out, Built (row out) := by exact fun _ => ⟨_, _, rfl⟩) :
     Keeps clean layout inputs (cachedRow (name, operands, number) row) := by
   have single := single_key (key := (name, operands, number)) (stem := stem)
     (by rw [spelled]; exact (tagged rest stem known).1) ordinary
-  exact keeps_keyRow single.1 single.2 reads names real
+  exact keeps_keyRow single.1 single.2 reads names built
 
 theorem foreignConstant_shape (kind : Foreign.Kind) (values : List Nat) :
     lowerForeignConstant kind (.ok values) =
@@ -280,9 +280,33 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
           ("output", toJson out)]) := by
   rfl
 
+private theorem coordinates_shape (point : String) : lowerPointCoordinates point = (do
+    match (← get).pointCoordinates.lookup point with
+    | some outputs => pure outputs
+    | none => do
+      let x ← fresh
+      let y ← fresh
+      emit "into_coordinates" [("point", toJson point), ("outputs", toJson [x, y])]
+      modify fun state => {state with pointCoordinates := (point, (x, y)) :: state.pointCoordinates}
+      pure (x, y)) := by
+  funext state
+  cases hit : state.pointCoordinates.lookup point <;>
+    simp only [lowerPointCoordinates, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
+      pure, StateT.pure, hit]
+
 @[keep_rule] theorem keeps_coordinates (point : String) :
     Keeps clean layout [point] (lowerPointCoordinates point) := by
-  unfold Keeps
+  suffices moves : Advances clean layout [point] (lowerPointCoordinates point) by
+    unfold Keeps
+    refine ⟨moves, ?_⟩
+    have grows := fun state traced sound below => (moves state traced sound below).2.1
+    rw [coordinates_shape] at grows ⊢
+    refine Covers.point (next := fun found => match found with
+      | some outputs => pure outputs
+      | none => _) (fun found => ?_) grows
+    cases found with
+    | some _ => exact .blind (blind_pure _)
+    | none => exact .blind fun _ => rfl
   intro state traced _ below
   cases hit : state.pointCoordinates.lookup point with
   | some outputs =>
@@ -321,7 +345,7 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
       · exact (below _ (by simp)).mono le
       · exact first
       · exact second
-    have base := traced.extend raw le known [] (by simp)
+    have base := traced.extend raw ⟨_, _, rfl⟩ le known [] (by simp)
     have grows : Grows {state with
         next := state.next + 2
         instructions := state.instructions.push raw} {state with
@@ -337,7 +361,8 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
       coordinates := ?_
       coordinateNames := ?_
       aliases := base.aliases
-      byteAliases := base.byteAliases}, grows_push _ le fun _ member => member, ?_⟩
+      byteAliases := base.byteAliases
+      built := base.built}, grows_push _ le fun _ member => member, ?_⟩
     · intro found x y member
       rcases List.mem_cons.mp member with same | old
       · cases same
@@ -354,6 +379,17 @@ theorem foreignMul_shape (curve : Foreign.Curve) (left right : String) :
       · exact first
       · exact second
 
+theorem fresh_run (opcode inputField : String) (value : Json)
+    (keys : List Zkir.ExpressionKey) (state : LowerState) :
+    let outs := (List.range keys.length).map fun index => freshName (state.next + index)
+    (encodeFreshOutputs opcode inputField value keys).run state = (outs, {state with
+      next := state.next + keys.length
+      instructions := state.instructions.push
+        (instruction opcode [(inputField, value), ("outputs", toJson outs)])
+      expressions := keys.zip outs ++ state.expressions}) := by
+  simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
+  rfl
+
 /-- A multi-output row records one key per output. All keys read back to it. -/
 theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zkir.ExpressionKey)
     (each : ∀ index (inside : index < keys.length), compound keys[index] = false ∧
@@ -361,7 +397,22 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
         instruction opcode [(inputField, value), ("outputs", toJson outs)])
     (names : ∀ text ∈ fieldTexts [(inputField, value)], text ∈ inputs) :
     Keeps clean layout inputs (encodeCachedOutputs opcode inputField value keys) := by
-  unfold Keeps
+  suffices moves : Advances clean layout inputs
+      (encodeCachedOutputs opcode inputField value keys) by
+    unfold Keeps
+    refine ⟨moves, Covers.rows (keys := keys) (next := fun cached =>
+      if cached.all Option.isSome then pure (cached.filterMap id)
+      else encodeFreshOutputs opcode inputField value keys) (fun found => .blind ?_) ?_⟩
+    · split
+      · exact blind_pure _
+      · intro state
+        rw [fresh_run, fresh_run]
+        simp [forget]
+    · intro found state _ _ _
+      split
+      · exact Grows.refl _
+      · rw [fresh_run]
+        exact grows_push _ (by omega) fun _ member => List.mem_append_right _ member
   intro state traced _ below
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
   · have run : (encodeCachedOutputs opcode inputField value keys).run state =
@@ -382,9 +433,7 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
         instructions := state.instructions.push raw
         expressions := keys.zip outs ++ state.expressions}) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
-      change (encodeFreshOutputs opcode inputField value keys).run state = _
-      simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
-      rfl
+      exact fresh_run opcode inputField value keys state
     rw [run]
     have le : state.next ≤ state.next + keys.length := by omega
     have allocated : ∀ text ∈ outs, Allocated (state.next + keys.length) text := by
@@ -401,7 +450,7 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
       rcases List.mem_append.mp shown with given | new
       · exact (below name (names name given)).mono le
       · exact (allocated name new).below
-    refine ⟨traced.extend raw le known _ fun key out member => ?_,
+    refine ⟨traced.extend raw ⟨_, _, rfl⟩ le known _ fun key out member => ?_,
       grows_push _ le fun _ member => List.mem_append_right _ member,
       fun text member => (allocated text member).below⟩
     obtain ⟨index, inside, same⟩ := List.mem_iff_getElem.mp member
@@ -484,16 +533,6 @@ theorem tagged_group {stem rest name : String} {operands : List String} {index :
       change text ∈ [bytes] ++ [] at member
       simpa using member
 
-@[keep_rule] theorem keeps_permutation (a b c : String) :
-    Keeps clean layout [a, b, c] (poseidonPermutationOutputs a b c) := by
-  refine keeps_group _ _ _ _ ?_ (by simp [fieldTexts, texts_list])
-  intro index inside
-  simp only [List.getElem_map, List.getElem_range]
-  have group := group_key (key := ("poseidon_permutation_v1", [a, b, c], some index))
-    (stem := "poseidon_permutation_v1") (by show family "poseidon_permutation_v1" = _; decide)
-    (by decide) rfl
-  exact ⟨group.1, group.2, fun outs => permutation_row layout [a, b, c] outs index⟩
-
 private theorem constant_present (value : _root_.Bool) (state : LowerState)
     (traced : Traced layout ((lowerTypedBoolConstant value).run state).2) :
     Named ((lowerTypedBoolConstant value).run state).1 ∧
@@ -539,7 +578,7 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       decide)
   | boolGate =>
     have names := congrArg (fun key : Zkir.ExpressionKey => family key.1) shape
-    rename_i opcode _ _ _ _ _ _
+    rename_i opcode _ _ _ _ _ _ _
     have parts := tagged opcode "typed_bool" (by decide)
     have spelled : "typed_bool" ++ ":" = "typed_bool:" := by decide
     rw [spelled] at parts
@@ -552,7 +591,31 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
 
 @[keep_rule] theorem keeps_nativeToBool (value : String) :
     Keeps clean layout [value] (lowerNativeToBool value) := by
-  unfold Keeps
+  suffices moves : Advances clean layout [value] (lowerNativeToBool value) by
+    unfold Keeps
+    refine ⟨moves, .cached (key := ("native_to_bool", [value], none)) (found := id) (miss := do
+      let yes ← lowerTypedBoolConstant true
+      let no ← lowerTypedBoolConstant false
+      let output ← fresh
+      emit "cond_select" [("bit", toJson value), ("a", toJson yes),
+        ("b", toJson no), ("output", toJson output)]
+      modify fun state => {state with
+        expressions := (("native_to_bool", [value], none), output) :: state.expressions}
+      pure output) (by lookup_shape lowerNativeToBool ("native_to_bool", [value], none)) ?_ moves⟩
+    have constant := fun names value =>
+      (keeps_boolConstant (clean := clean) (layout := layout) (inputs := names) value)
+    have last : ∀ (yes no : String) state, Grows state ((do
+        let output ← fresh
+        emit "cond_select" [("bit", toJson value), ("a", toJson yes),
+          ("b", toJson no), ("output", toJson output)]
+        modify fun state => {state with
+          expressions := (("native_to_bool", [value], none), output) :: state.expressions}
+        pure output : StateM LowerState String).run state).2 := fun yes no state =>
+      grows_push _ (Nat.le_succ _) fun _ member => List.mem_cons_of_mem _ member
+    refine .bind (constant _ true) (fun yes => .bind (constant _ false)
+      (fun no => .blind fun _ => rfl) fun no state _ _ _ => last yes no state) ?_
+    intro yes state traced sound below
+    exact (((constant _ false).at state traced sound below).2.1).trans (last _ _ _)
   intro state traced sound below
   cases hit : state.expressions.lookup ("native_to_bool", [value], none) with
   | some output =>
@@ -566,11 +629,10 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
   | none =>
     have yesKeeps := keeps_boolConstant (clean := clean) (layout := layout) (inputs := []) true
     have noKeeps := keeps_boolConstant (clean := clean) (layout := layout) (inputs := []) false
-    unfold Keeps at yesKeeps noKeeps
-    obtain ⟨yesTraced, yesGrows, yesBelow⟩ := yesKeeps state traced sound (by simp)
+    obtain ⟨yesTraced, yesGrows, yesBelow⟩ := yesKeeps.at state traced sound (by simp)
     obtain ⟨yesNamed, yesHere⟩ := constant_present true state yesTraced
     let first := (lowerTypedBoolConstant true).run state
-    obtain ⟨noTraced, noGrows, noBelow⟩ := noKeeps first.2 yesTraced
+    obtain ⟨noTraced, noGrows, noBelow⟩ := noKeeps.at first.2 yesTraced
       (sound.imp (·.grows yesGrows) id) (by simp)
     obtain ⟨noNamed, noHere⟩ := constant_present false first.2 noTraced
     let second := (lowerTypedBoolConstant false).run first.2
@@ -584,7 +646,7 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       simp only [lowerNativeToBool, StateT.run_bind, StateT.run_get, pure_bind, hit]
       rfl
     rw [run]
-    refine ⟨noTraced.record ?_ ?_, (yesGrows.trans noGrows).trans
+    refine ⟨noTraced.record ⟨_, _, rfl⟩ ?_ ?_, (yesGrows.trans noGrows).trans
       (grows_push raw (Nat.le_succ _) fun _ member => List.mem_cons_of_mem _ member), ?_⟩
     · intro name member
       have shown := mentions_instruction member
@@ -610,7 +672,7 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       exact Below.fresh (Nat.lt_succ_self _)
 
 /-- The gate after both operands are converted. -/
-private def boolGateTail (opcode left right : String) : StateM LowerState String := do
+def boolGateTail (opcode left right : String) : StateM LowerState String := do
   let key : Zkir.ExpressionKey := ("typed_bool:" ++ opcode, [left, right], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let result ← fresh
@@ -620,9 +682,23 @@ private def boolGateTail (opcode left right : String) : StateM LowerState String
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
-private theorem keeps_boolGateTail (opcode left right : String) :
+theorem keeps_boolGateTail (opcode left right : String)
+    (known : opcode ∈ ["and", "or", "xor"]) :
     Keeps clean layout [left, right] (boolGateTail opcode left right) := by
-  unfold Keeps
+  suffices moves : Advances clean layout [left, right] (boolGateTail opcode left right) by
+    unfold Keeps
+    exact ⟨moves, .cached (key := ("typed_bool:" ++ opcode, [left, right], none)) (found := id)
+      (miss := do
+        let result ← fresh
+        emit opcode [("inputs", toJson [left, right]), ("output", toJson result)]
+        let output ← fresh
+        emit "encode" [("input", toJson result), ("outputs", toJson [output])]
+        modify fun state => {state with
+          expressions := (("typed_bool:" ++ opcode, [left, right], none), output) ::
+            state.expressions}
+        pure output)
+      (by lookup_shape boolGateTail ("typed_bool:" ++ opcode, [left, right], none))
+      (.blind fun _ => rfl) moves⟩
   intro state traced _ below
   cases hit : state.expressions.lookup ("typed_bool:" ++ opcode, [left, right], none) with
   | some output =>
@@ -659,10 +735,10 @@ private theorem keeps_boolGateTail (opcode left right : String) :
       · exact (below _ (by simp)).mono (Nat.le_succ _)
       · exact Below.fresh (Nat.lt_succ_self _)
     have middleTraced : Traced layout middle :=
-      traced.extend gate (Nat.le_succ _) gateBelow [] (by simp)
+      traced.extend gate ⟨_, _, rfl⟩ (Nat.le_succ _) gateBelow [] (by simp)
     have middleGrows : Grows state middle :=
       grows_push gate (Nat.le_succ _) fun _ member => member
-    refine ⟨middleTraced.record ?_ (.inr fun after grown here => ?_), middleGrows.trans
+    refine ⟨middleTraced.record ⟨_, _, rfl⟩ ?_ (.inr fun after grown here => ?_), middleGrows.trans
       (grows_push raw (Nat.le_succ _) fun _ member => List.mem_cons_of_mem _ member), ?_⟩
     · intro name member
       have shown := mentions_instruction member
@@ -671,7 +747,7 @@ private theorem keeps_boolGateTail (opcode left right : String) :
       rcases shown with rfl | rfl
       · exact Below.fresh (by simp only [middle]; omega)
       · exact Below.fresh (Nat.lt_succ_self _)
-    · refine .boolGate (result := freshName state.next) ⟨_, rfl⟩ (grown.member ?_) ?_
+    · refine .boolGate (result := freshName state.next) known ⟨_, rfl⟩ (grown.member ?_) ?_
       · simp [middle, gate]
       · rw [encodeByte_row]
         exact here
@@ -679,7 +755,8 @@ private theorem keeps_boolGateTail (opcode left right : String) :
       rw [List.mem_singleton.mp member]
       exact Below.fresh (Nat.lt_succ_self _)
 
-@[keep_rule] theorem keeps_boolGate (opcode left right : String) :
+@[keep_rule] theorem keeps_boolGate (opcode left right : String)
+    (known : opcode ∈ ["and", "or", "xor"] := by simp) :
     Keeps clean layout [left, right] (lowerBoolGate opcode left right) := by
   have shape : lowerBoolGate opcode left right = (do
       let left ← lowerNativeToBool left
@@ -687,7 +764,7 @@ private theorem keeps_boolGateTail (opcode left right : String) :
       boolGateTail opcode left right) := rfl
   rw [shape]
   refine Keeps.bind (by keep) fun first => Keeps.bind (by keep) fun second => ?_
-  refine (keeps_boolGateTail opcode first second).weaken ?_
+  refine (keeps_boolGateTail opcode first second known).weaken ?_
   held_names
 
 @[keep_rule] theorem keeps_scalePackedBytes (zeros : Nat) (value : String) :

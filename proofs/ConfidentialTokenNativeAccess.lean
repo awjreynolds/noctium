@@ -10,6 +10,7 @@ open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate key)
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
 open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
+open ConfidentialTokenMintSupply (uint128Max)
 open ConfidentialTokenBurnFrom.SourceEncoding (Encoder)
 
 /-- One active effect of the source interpreter. -/
@@ -28,8 +29,9 @@ def Wired (w : Witness) (name : String) (value : Value) : Prop :=
 
 /-- The machine observations of an effect that read these values. -/
 def cells : Effect → List Value → List Cell
-  | .readCell .., [.bool b] => [fieldCell (bit b).val]
+  | .readCell .., [.bool b] => [bitCell b]
   | .memberPath .., [.bool b] => [bitCell b]
+  | .readCell .., [.uint _ n] => [uint128Cell n]
   | .counterRead .., [.uint _ n] => [.u64 n]
   | .readCompositePath _ _ _ ty _, values => match kindOf ty with
     | some kind => [.record kind (values.map wireOf)]
@@ -190,7 +192,7 @@ def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (h
     (reads : List Cell) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
     ∃ m, runItems ctx host p.items (start xs reads) = some m) ∨
-  ∃ env' state', act ctx env state effect = .ok (env', state') ∧
+  Coordinates ctx ∧ ∃ env' state', act ctx env state effect = .ok (env', state') ∧
     ∀ b ∈ p.binds, ∀ v, env'.lookup b.1 = some v → Wired w b.1 v
 
 /-- What holds before each effect. -/
@@ -198,7 +200,6 @@ structure Ready (ctx : EvalContext) (w : Witness) (steps : List Step) (host : Ev
     (Γ : Symbols) (binds : Symbols) (env : EvalEnv) (state : LedgerState) (xs : Ledger) :
     Prop where
   modulus : ctx.modulus = Field.modulus
-  paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = []
   defined : ∀ step ∈ steps, Defines ctx w step
   bound : Bound ctx w Γ env
   hosts : Hosts host w Γ
@@ -244,7 +245,7 @@ private theorem read_ran {effect : Effect} {d : String} {ty : Ty} {f : Found} {i
     rcases kind with rfl | ⟨m, rfl⟩ <;> simp [inputWires, encode, Wired, wireOf, Value.pack]
   have result : ∃ v, r = .ok v ∧ Wired w d (Value.pack ty v) ∧ f.rep.Is ctx w ty v ∧
       f.Ok ctx hash w := by
-    rcases tried with ⟨all, m, ran⟩ | ⟨env', state', ran, wired⟩
+    rcases tried with ⟨all, m, ran⟩ | ⟨_, env', state', ran, wired⟩
     · obtain ⟨v, carries, is, fine⟩ := locateInput_sound (hash := hash) ready.modulus
         ready.defined located (.inl all)
       have at_ := ref_yields ready.modulus hosted_ is (ready.hosted _ (List.mem_singleton.mpr rfl))
@@ -308,16 +309,7 @@ private theorem member_source {root : LedgerValue} (parents : List (List Nat)) (
   | none => rfl
   | some parent => cases parent <;> rfl
 
-/-- The token has no paged values, so no effect is refused for writing to one. -/
-theorem unpaged (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
-    (effect : Effect) :
-    (mint_semantics_helper% protectPagedEffect) ctx state effect = .ok () := by
-  mint_unfold_semantics protectPagedEffect
-  mint_unfold_semantics protectPagedV2Effect
-  rw [paged.1, paged.2]
-  cases effect.writeTarget <;> rfl
-
-private theorem act_member (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
+private theorem act_member
     {name d : String} {path : List PathKey} {ks : List Value} {root : LedgerValue}
     (source : (mint_semantics_helper% evaluatePath) ctx env path = .ok ks)
     (stored : state.trees.lookup name = some root) :
@@ -325,7 +317,6 @@ private theorem act_member (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindings
       ((mint_semantics_helper% treeMember) root ks).map fun b => ((d, .bool b) :: env, state) := by
   unfold act
   mint_unfold_semantics runGuardedActiveEffect
-  rw [unpaged paged]
   simp only [source, stored, Bind.bind, Except.bind]
   cases (mint_semantics_helper% treeMember) root ks <;> rfl
 
@@ -349,7 +340,7 @@ theorem member_ran {name d : String} {path : List PathKey} {p : Piece}
       rw [List.length_append, List.length_singleton] at len; omega⟩
   rw [nested_nested] at child
   have agrees := get_agrees child
-  have run := act_member ready.paged (d := d) source stored
+  have run := act_member (d := d) source stored
   rw [member_source] at run
   refine read_ran (.inl rfl) located ready run (fun _ _ => rfl) (fun u value => ?_) tried
   have native := member_run (xs := xs) (reads := reads) (slot_small at_) parents k u
@@ -414,29 +405,30 @@ theorem cell_ran {d : String} {p : Piece}
     tried
   · unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
-    simp only [stored, ready.paged, Bind.bind, Except.bind, List.any_nil, Bool.or_self,
-      Bool.and_false, Bool.false_eq_true, ite_false, Value.as, canonical_eq]
+    simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true, ite_false, Value.as, canonical_eq]
     rfl
   · have cast_ : evaluate ctx host (.cast .native (.ref d)) = some (.native (bit u).val) := by
       rw [evaluate, value]
       cases u <;> simp [Value.pack, ImpactScalarPrimitives.cast, guard, ready.modulus,
         ImpactScalarPrimitives.canonical, ImpactScalarPrimitives.scalarNumber?,
         ImpactScalarPrimitives.nativeLiteral, bit] <;> decide
+    have made : ConfidentialTokenMintImpactExecution.aligned none (.bytes 1)
+        (.native (bit u).val) = some (.scalar (.popeq (NativeState.boolean u))) := by
+      cases u <;> rfl
     have items := unguarded_run (ctx := ctx) (host := host) (ops := [.dup, .index 5 Bool.false,
-        .popeq .field (.cast .native (.ref d))])
+        .popeq (.bytes 1) (.cast .native (.ref d))])
       (cs := [.scalar .dup, .scalar (.index 5 Bool.false),
-        .scalar (.popeq (NativeState.field (scalar (bit u).val)))])
+        .scalar (.popeq (NativeState.boolean u))])
       (by simp only [List.mapM_cons, List.mapM_nil, instantiate, cast_, Option.bind_eq_bind,
-            Option.bind_some, Option.pure_def, ConfidentialTokenMintImpactExecution.aligned])
+            Option.bind_some, Option.pure_def, made])
       (start xs reads)
     have native := read_run (xs := xs) (reads := reads) (i := 5) (by decide) []
-      (fieldCell (bit u).val) (.scalar (.popeq (NativeState.field (scalar (bit u).val))))
+      (bitCell u) (.scalar (.popeq (NativeState.boolean u)))
       (op_popeq · _)
     rw [slot, Option.bind_some, getPath] at native
     simp only [List.map_cons, List.map_nil] at items
     have same : performs [op (.scalar .dup), op (.scalar (.index 5 Bool.false)),
-        op (.scalar (.popeq (NativeState.field (scalar (bit u).val))))] (start xs reads) = _ :=
+        op (.scalar (.popeq (NativeState.boolean u)))] (start xs reads) = _ :=
       native
     rw [items, same]
     dsimp only
@@ -448,6 +440,85 @@ theorem cell_ran {d : String} {p : Piece}
       split at h
       · rename_i eq
         cases b <;> cases u <;> first | rfl | exact absurd eq (by decide)
+      · cases h
+
+/-- The host converts a bounded number to the field element that carries it. -/
+theorem cast_yields (modulus : ctx.modulus = Field.modulus) {t : Term} {maximum n : Nat}
+    (at_ : evaluate ctx host t = some (.uint maximum n))
+    (fine : ImpactScalarPrimitives.canonical ctx.modulus (.uint maximum n) = Bool.true) :
+    evaluate ctx host (.cast .native t) = some (.native n) := by
+  have small := fine
+  simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq] at small
+  rw [modulus] at fine small
+  rw [evaluate, at_]
+  simp only [ImpactScalarPrimitives.cast, guard, fine, modulus, small.2,
+    ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral,
+    Option.bind_eq_bind, Option.bind_some, ite_true]
+  rfl
+
+theorem amount_ran {d : String} {maximum : Nat} {p : Piece}
+    (compiled : effectPiece steps Γ (.readCell "totalSupply" d (.uint maximum)) = some p)
+    (ready : Ready ctx w steps host Γ p.binds env state xs)
+    (tried : Tried ctx hash w steps host p (.readCell "totalSupply" d (.uint maximum)) env state
+      xs reads) :
+    Ran ctx hash w host p (.readCell "totalSupply" d (.uint maximum)) env state xs reads := by
+  obtain ⟨_, same, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain rfl : maximum = uint128Max := by simpa [guard] using same
+  obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases compiled
+  obtain ⟨n, fits, stored, slot⟩ := amount_at ready.encoded
+  have wide : uint128Max ≤ ScalarPolicy.maxUint := by decide
+  have within : uint128Max < Field.modulus := by decide
+  have good : (mint_semantics_helper% canonical) ctx (.uint uint128Max) n = Bool.true := by
+    simp [canonical_eq, ready.modulus, fits, wide, Nat.lt_of_le_of_lt fits within]
+  refine read_ran (.inr ⟨_, rfl⟩) located ready (r := .ok n) ?_
+    (fun v eq => by cases eq; exact good) (fun u value => ?_) tried
+  · unfold act
+    mint_unfold_semantics runGuardedActiveEffect
+    simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true, ite_false, Value.as, beq_self_eq_true, ite_true, good]
+    rfl
+  · have fine : ImpactScalarPrimitives.canonical ctx.modulus (.uint uint128Max u) = Bool.true := by
+      rw [evaluate] at value
+      obtain ⟨v, _, value⟩ := Option.bind_eq_some_iff.mp value
+      unfold ConfidentialTokenMintImpactExecution.validated at value
+      split at value <;> cases value
+      rename_i ok
+      exact ok
+    have small : u < Field.modulus := by
+      simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq] at fine
+      exact ready.modulus ▸ fine.2
+    have cast_ := cast_yields ready.modulus value fine
+    have held : (NativeState.sized 16 (scalar u)).Fits :=
+      ConfidentialTokenMintImpactExecution.supply_fits u (by
+        simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq] at fine
+        exact fine.1.2)
+    have items := unguarded_run (ctx := ctx) (host := host) (ops := [.dup, .index 6 Bool.false,
+        .popeq (.bytes 16) (.cast .native (.ref d))])
+      (cs := [.scalar .dup, .scalar (.index 6 Bool.false),
+        .scalar (.popeq (NativeState.sized 16 (scalar u)))])
+      (by simp only [List.mapM_cons, List.mapM_nil, instantiate, cast_, Option.bind_eq_bind,
+            Option.bind_some, Option.pure_def, ConfidentialTokenMintImpactExecution.aligned, held,
+            ite_true])
+      (start xs reads)
+    have native := read_run (xs := xs) (reads := reads) (i := 6) (by decide) [] (uint128Cell u)
+      (.scalar (.popeq (NativeState.sized 16 (scalar u)))) (op_popeq · _)
+    rw [slot, Option.bind_some, getPath] at native
+    simp only [List.map_cons, List.map_nil] at items
+    have same : performs [op (.scalar .dup), op (.scalar (.index 6 Bool.false)),
+        op (.scalar (.popeq (NativeState.sized 16 (scalar u))))] (start xs reads) = _ := native
+    rw [items, same]
+    dsimp only
+    constructor
+    · intro h
+      cases h
+      simp [cells, Value.pack]
+    · intro m h
+      split at h
+      · rename_i eq
+        have eq : scalar n = scalar u := by simpa [uint128Cell, NativeState.sized] using eq
+        have eq := congrArg Fin.val eq
+        rw [scalar_no_wrap _ (Nat.lt_of_le_of_lt fits within), scalar_no_wrap _ small] at eq
+        rw [eq]
       · cases h
 
 theorem counter_value (modulus : ctx.modulus = Field.modulus) {root : LedgerValue}
@@ -502,7 +573,6 @@ theorem counter_ran {name d : String} {path : List PathKey} {p : Piece}
     (fun u value => ?_) tried
   · unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, Bind.bind, Except.bind]
     cases (mint_semantics_helper% counterValueAt) ctx root (keys ks) <;> rfl
   · rw [counter_value ready.modulus] at got
@@ -696,14 +766,13 @@ theorem composite_ran {name id : String} {path : List PathKey} {ty : Types.Compo
       pure (env ++ new, state)) := by
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, Bind.bind, Except.bind]
     rfl
   cases one : (mint_semantics_helper% treeLookup) root (keys ks) <;>
     cases two : getPath node ks <;> rw [one, two] at agrees <;> try contradiction
   · rw [one] at run
     rw [two] at items
-    rcases tried with ⟨_, m, done⟩ | ⟨_, _, done, _⟩
+    rcases tried with ⟨_, m, done⟩ | ⟨_, _, _, done, _⟩
     · rw [items] at done; cases done
     · rw [run] at done; cases done
   rename_i a b
@@ -718,7 +787,7 @@ theorem composite_ran {name id : String} {path : List PathKey} {ty : Types.Compo
     simp [shape]
     rfl
   have same : ns.map scalar = recordWires w destinations := by
-    rcases tried with ⟨_, m, done⟩ | ⟨_, _, done, wired⟩
+    rcases tried with ⟨_, m, done⟩ | ⟨_, _, _, done, wired⟩
     · rw [items] at done
       dsimp only at done
       split at done

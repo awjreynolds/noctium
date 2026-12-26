@@ -41,7 +41,10 @@ class VersionTests(unittest.TestCase):
         for changed in [{"extra": "unreviewed"}, {"node": "23.14.1"}, {"python": "3.10.9"},
                         {"chrome": "159.0.8154"}, {"npm": "11.011.0"}, {"node": "24.14.1\n"},
                         *[{key: "9.9.9"} for key in versions.PINNED]]:
-            with self.subTest(change=changed), self.assertRaises(ValueError):
+            with (
+                self.subTest(change=changed),
+                self.assertRaisesRegex(ValueError, "invalid SDK replay tool versions"),
+            ):
                 versions.validate_versions({**self.record, **changed})
 
     @patch.dict("os.environ", {"CHROME": "/private-marker/Google Chrome"})
@@ -71,7 +74,8 @@ class VersionTests(unittest.TestCase):
         marker = "private-marker"
         for failure in [OSError(marker), subprocess.TimeoutExpired(marker, 20),
                         subprocess.CalledProcessError(1, marker, stderr=marker)]:
-            with patch.object(subprocess, "run", side_effect=failure), self.assertRaises(ValueError) as error:
+            with patch.object(subprocess, "run", side_effect=failure), self.assertRaisesRegex(
+                    ValueError, "unavailable or invalid SDK replay tool: npm") as error:
                 versions._probe("npm", ["npm", "--version"], versions.VERSION)
             self.assertNotIn(marker, str(error.exception))
         for stdout in (b"11.11.0\nprivate-marker", b"\xff", b""):

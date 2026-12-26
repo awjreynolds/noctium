@@ -17,11 +17,11 @@ private theorem scalar_read_type_bindings (read : Impact.Read)
     (supported : (GenericStateInputValues.scalarType? read.ty).isSome = true) :
     read.typeBindings = [(read.name, read.ty)] := by
   cases read with
-  | mk name ty components schema guard rootCellRead =>
+  | mk name ty components schema guard =>
       change components = [] at plain
       subst components
       have bindings := GenericStateCheckedReadDecode.supported_plain_read_bindings
-        {name, ty, components := [], schema, guard, rootCellRead} rfl supported
+        {name, ty, components := [], schema, guard} rfl supported
       cases ty with
       | native => simp [Impact.Read.typeBindings, Impact.Read.scalarReads, bindings]
       | bool => simp [Impact.Read.typeBindings, Impact.Read.scalarReads, bindings]

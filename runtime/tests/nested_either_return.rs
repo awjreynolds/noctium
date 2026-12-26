@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -11,6 +11,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -144,9 +145,10 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
                 altered.preimage.communications_commitment.unwrap().0,
                 execution.preimage.communications_commitment.unwrap().0
             );
-            assert!(
-                check(&altered, &circuit).is_err(),
-                "accepted changed {field} when isLeft={is_left}, isSome={is_some}"
+            refused_in(
+                format_args!("accepted changed {field} when isLeft={is_left}, isSome={is_some}"),
+                altered.preimage.check(&circuit),
+                "Communications commitment mismatch",
             );
         }
     }
@@ -164,9 +166,6 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
         );
     }
     let malformed = wire_session(&control, inputs(true, true, "256", &[1, 2, 3, 4]));
-    match malformed {
-        Err(_) => {}
-        Ok(mut session) => assert_eq!(session.advance()?["status"], "failed"),
-    }
+    refused(malformed, "unsigned value outside declared type");
     Ok(())
 }

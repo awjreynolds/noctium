@@ -53,7 +53,13 @@ impl<'a> ObservedMint<'a> {
     fn register(
         directory: &'a std::path::Path,
     ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
-        let (plan, circuit, control) = load_pinned_mint(directory)?;
+        Self::register_with(directory, load_pinned_mint(directory)?)
+    }
+
+    fn register_with(
+        directory: &'a std::path::Path,
+        (plan, circuit, control): (Plan, IrSource, Json),
+    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
         let account_secret = [17u8; 32];
         let encryption_secret = [7u8; 32];
         let account = account_id(&account_secret);
@@ -105,7 +111,7 @@ impl<'a> ObservedMint<'a> {
         let amount = returns["supply"].as_str().unwrap().parse::<u128>()?;
         assert_eq!(
             state_cell(&self.plan, state, "totalSupply"),
-            &field_value(Fr::from_le_bytes(&amount.to_le_bytes()).unwrap())
+            &AlignedValue::from(amount)
         );
         Ok(amount)
     }
@@ -388,6 +394,8 @@ fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result
     );
     Ok(())
 }
+
+include!("sequences.rs");
 
 #[path = "mint_seed_owners.rs"]
 mod mint_seed_owners;

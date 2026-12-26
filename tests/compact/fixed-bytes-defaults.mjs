@@ -20,7 +20,7 @@ const result = await contract.circuits.defaults(createCircuitContext({
 for (const [index, length] of [0, 4, 32].entries()) {
   assert.deepEqual([...result.result[index]], Array(length).fill(0));
 }
-console.log('Compact 0.36.1 returned zero-filled defaults at widths 0, 4 and 32');
+console.log('Compact 0.38.0 returned zero-filled defaults at widths 0, 4 and 32');
 
 const { result: readable } = await contract.circuits.readableDefaults(createCircuitContext({
   circuitId: 'readableDefaults', contractAddress: dummyContractAddress(), contractState: currentContractState.data,

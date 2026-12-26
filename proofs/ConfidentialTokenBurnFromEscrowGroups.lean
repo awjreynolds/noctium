@@ -49,7 +49,7 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv} {hash : Hash}
     (recordValues : fields ctx env .escrow outputs = some (resultFields w))
     (root : xs[7]? = some (.map owners))
     (child : owners.lookup owner = some (.map spenders))
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     (reads : List Cell) :
     ∃ ops, evaluateOperations ctx env schedule = some ops ∧
       let suffix := ops ++ (NativeSupply.operations (w NativeSupply.current)
@@ -58,8 +58,8 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv} {hash : Hash}
       (w NativeSupply.debit).val ≤ (w NativeSupply.current).val ∧
       suffix.foldlM applyOp (start xs reads) = some (start
         ((xs.set 7 (updated owners spenders owner spender (resultFields w))).set 6
-          (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
-        (reads ++ [.scalar (NativeState.field (w NativeSupply.current))])) := by
+          (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+        (reads ++ [.scalar (NativeState.sized 16 (w NativeSupply.current))])) := by
   refine ⟨_, evaluate_write fromKey spenderKey recordValues, ?_,
     execute_suffix sat root child slot spender (resultFields w) reads⟩
   rw [List.flatMap_append, escrow_groups ownerWire spenderWire, NativeSupply.transcript sat]

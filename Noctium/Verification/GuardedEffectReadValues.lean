@@ -43,12 +43,9 @@ private theorem evalOp_readAlignment (ctx : EvalContext) (values : EvalEnv)
   all_goals try
     { cases evaluated }
   case mapIndex slot key =>
-    cases key
-    case field expression =>
-      obtain ⟨cell, cellEval, shape⟩ := except_bind_ok.mp evaluated
-      obtain rfl := Except.ok.inj shape
-      rfl
-    all_goals cases evaluated
+    obtain ⟨cell, cellEval, shape⟩ := except_bind_ok.mp evaluated
+    obtain rfl := Except.ok.inj shape
+    rfl
   case push alignment storage =>
     obtain ⟨cell, cellEval, shape⟩ := except_bind_ok.mp evaluated
     obtain rfl := Except.ok.inj shape
@@ -91,7 +88,7 @@ private theorem singleton_chunk_reads
     (alignment : Impact.Aligned)
     (comparison : chunk.filterMap popeqAlignment = [alignment])
     (alignmentValue : evalAligned ctx values alignment =
-      .ok (NativeState.field (assignment ("%input_" ++ descriptor.name)))) :
+      .ok ⟨NativeState.storedAlignment descriptor.ty, assignment ("%input_" ++ descriptor.name)⟩) :
     ∃ observations,
       evaluateReadObservations ctx assignment values [descriptor] = .ok observations ∧
       (NativeStateReadTape.expectedCells native).map NativeState.Cell.value =
@@ -151,8 +148,6 @@ private theorem appendEffect_readCell_empty_base
   let base : Impact.Plan :=
     {raw with
       operations := raw.operations.drop before.operations.length,
-      pagedBindings := [],
-      pagedBindingsV2 := [],
       activityGuards := [],
       reads := raw.reads.drop before.reads.length,
       guards := []}
@@ -238,7 +233,7 @@ private theorem read_cell_alignment
     (meaning : sourceScalar? ty value = some (assignment ("%input_" ++ destination))) :
     ∃ alignment, chunk.filterMap popeqAlignment = [alignment] ∧
       evalAligned ctx values alignment =
-        .ok (NativeState.field (assignment ("%input_" ++ destination))) := by
+        .ok ⟨NativeState.storedAlignment ty, assignment ("%input_" ++ destination)⟩ := by
   obtain ⟨base, baseAccepted, baseOperations⟩ := readCell_base
     state name destination ty guard before next accepted
   have chunkEq : chunk = base.operations :=
@@ -248,7 +243,8 @@ private theorem read_cell_alignment
     GenericStateCellAdmission.append_read_cell_scalar_supported
       state {} base name destination ty cellSupport declaration baseAccepted (by simp)
   let alignment : Impact.Aligned :=
-    .field (GenericStateCellAdmission.scalarCellReadExpression cellSupport destination)
+    Impact.storedAligned ty
+      (GenericStateCellAdmission.scalarCellReadExpression cellSupport destination)
   refine ⟨alignment, ?_, ?_⟩
   · rw [symbolicOperations]
     simp [alignment, popeqAlignment, List.filterMap]
@@ -264,9 +260,9 @@ private theorem read_cell_alignment
       exact Option.some.inj
         (meaning.symm.trans (GenericStateEncoding.sourceScalar_eq_field support value))
     dsimp only [alignment]
-    rw [sameExpression]
-    simp [GenericStateOps.evalAligned, expressionEval, assignmentValue,
-      Except.map, Functor.map]
+    rw [sameExpression, assignmentValue]
+    exact GenericStateOps.evalAligned_stored ctx values _ _
+      (GenericStateWriteEvaluation.storedCell_fits canonical) expressionEval
 
 /-- The actual active Map chunk compares the typed candidate's scalar value.
 The key remains the expression accepted by guarded production lowering. -/
@@ -286,7 +282,7 @@ private theorem read_map_alignment
     (meaning : sourceScalar? valueTy value = some (assignment ("%input_" ++ destination))) :
     ∃ alignment, chunk.filterMap popeqAlignment = [alignment] ∧
       evalAligned ctx values alignment =
-        .ok (NativeState.field (assignment ("%input_" ++ destination))) := by
+        .ok ⟨NativeState.storedAlignment valueTy, assignment ("%input_" ++ destination)⟩ := by
   obtain ⟨emittedKey, raw, rawAccepted, sameOperations⟩ :=
     readMap_raw state name destination keyTy valueTy key guard before next keySupport
       keyAdmission accepted
@@ -297,13 +293,15 @@ private theorem read_map_alignment
     state name destination keyTy valueTy emittedKey before raw (scalarTypeOfCell keySupport)
     (GenericStateReadCellEvaluation.scalarCellTypeOfCanonical canonical) rawAccepted
   have suffixShape : raw.operations.drop before.operations.length =
-      [.dup, .mapIndex slot (.field (GenericStateWriteEvaluation.scalarProjection
-        (scalarTypeOfCell keySupport) emittedKey)), .popeq (.field
+      [.dup, .mapIndex slot
+        (Impact.storedAligned keyTy (GenericStateWriteEvaluation.scalarProjection
+        (scalarTypeOfCell keySupport) emittedKey)), .popeq (Impact.storedAligned valueTy
         (GenericStateReadCellEvaluation.readExpression
           (GenericStateReadCellEvaluation.scalarCellTypeOfCanonical canonical) destination))] := by
     rw [operationsShape]
     simp
-  let alignment : Impact.Aligned := .field (GenericStateReadCellEvaluation.readExpression
+  let alignment : Impact.Aligned := Impact.storedAligned valueTy
+      (GenericStateReadCellEvaluation.readExpression
     (GenericStateReadCellEvaluation.scalarCellTypeOfCanonical canonical) destination)
   refine ⟨alignment, ?_, ?_⟩
   · rw [chunkEq, suffixShape]
@@ -317,8 +315,9 @@ private theorem read_map_alignment
       obtain ⟨support⟩ := GenericStateWriteEvaluation.scalarType_of_canonical canonical
       exact Option.some.inj
         (meaning.symm.trans (GenericStateEncoding.sourceScalar_eq_field support value))
-    simp [alignment, GenericStateOps.evalAligned, expressionEval, assignmentValue,
-      Except.map, Functor.map]
+    rw [assignmentValue]
+    exact GenericStateOps.evalAligned_stored ctx values _ _
+      (GenericStateWriteEvaluation.storedCell_fits canonical) expressionEval
 
 private theorem require_has_no_operations (state : List StateDecl)
     (condition : Expr .bool) (guard : Option (Expr .bool))
@@ -413,7 +412,7 @@ private theorem absence_chunk_reads (ctx : EvalContext) (assignment : Assignment
     · simp [evaluateReadObservations, evaluateReadObservation, descriptorGuard, zeroValue, bit,
         Pure.pure, Bind.bind, Except.bind, Except.pure]
     · rw [tape]
-      simp [activeReadValues, NativeState.boolean, bit]
+      simp [activeReadValues, NativeState.boolean, NativeState.sized, bit]
 
 
 private theorem singleton_descriptor
@@ -473,8 +472,6 @@ private theorem accepted_writeMap_chunk_no_popeq
     (key : Expr keyTy) (value : Expr valueTy)
     (guard : Option (Expr .bool)) (before after : Impact.Plan)
     (chunk : List Impact.Op) (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings
-      (.writeMap name keyTy valueTy key value))
     (accepted : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) guard before = .ok after)
     (chunkShape : after.operations = before.operations ++ chunk) :
@@ -497,12 +494,10 @@ private theorem accepted_writeMap_chunk_no_popeq
         raw, appended, operations⟩
   obtain ⟨emittedKey, emittedValue, raw, appended, operations⟩ := rawStep
   obtain ⟨base, baseAccepted, rawShape⟩ := GuardedEffectPrefix.appendEffect_writeMap_chunk
-    state name keyTy valueTy emittedKey emittedValue before raw (by
-      simpa [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-        using noPagedMapWrite) appended
+    state name keyTy valueTy emittedKey emittedValue before raw appended
   obtain ⟨_, baseShape, _⟩ := GenericStateMapOperations.append_write_map_scalar_supported
     state {} base name keyTy valueTy emittedKey emittedValue keyScalar valueScalar
-    (by simp) baseAccepted (by simp)
+    baseAccepted (by simp)
   have sameChunk := List.append_cancel_left (chunkShape.symm.trans (operations.trans rawShape))
   rw [sameChunk, baseShape]
   rfl
@@ -532,7 +527,6 @@ theorem evaluated_chunk_reads
     (descriptors : List Impact.Read) (activity : Option _root_.Bool)
     (native : List NativeState.Op)
     (source : ScalarEffect state effect)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after)
     (operations : after.operations = before.operations ++ chunk)
     (metadata : descriptors.map readMetadata = effectReadChunk effect before.reads.length)
@@ -561,7 +555,7 @@ theorem evaluated_chunk_reads
         candidate lookup canonical modulus meaning
       exact singleton_chunk_reads ctx assignment values guard chunk descriptor
         (guards descriptor (by simp)) activity native evaluated alignment comparisons
-        (by simpa only [descriptorName] using value)
+        (by simpa only [descriptorName, descriptorType] using value)
     | writeCell name ty value support declared =>
       have empty := empty_descriptors descriptors metadata
       subst descriptors
@@ -579,13 +573,13 @@ theorem evaluated_chunk_reads
       accepted operations candidate lookup canonical modulus meaning
     exact singleton_chunk_reads ctx assignment values guard chunk descriptor
       (guards descriptor (by simp)) activity native evaluated alignment comparisons
-      (by simpa only [descriptorName] using value)
+      (by simpa only [descriptorName, descriptorType] using value)
   | writeMap name keyTy valueTy key value keySupport valueSupport _ _ =>
     have empty := empty_descriptors descriptors metadata
     subst descriptors
     exact no_read_chunk_of_comparisons ctx assignment values guard chunk activity native
       evaluated (accepted_writeMap_chunk_no_popeq state name keyTy valueTy key value guard before after
-          chunk keySupport valueSupport noPagedMapWrite accepted operations)
+          chunk keySupport valueSupport accepted operations)
   | require condition _ =>
     have empty := empty_descriptors descriptors metadata
     subst descriptors

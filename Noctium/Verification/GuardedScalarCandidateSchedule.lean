@@ -14,7 +14,8 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 /-- Checked circuit and input requirements construct the complete source and
 candidate value frame using the accepted plan's exact read order and aliases. -/
 private theorem expected_candidate_frame_with_source_facts
-    (state : List StateDecl) (ep : Entrypoint) (expected : Native.Expected) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (ep : Entrypoint) (expected : Native.Expected)
+    (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
     (planAccepted : Impact.lower state ep = .ok plan)
@@ -70,7 +71,8 @@ private theorem expected_candidate_frame_with_source_facts
 /-- Checked circuit and input requirements construct the complete source and
 candidate value frame using the accepted plan's exact read order and aliases. -/
 theorem expected_candidate_frame
-    (state : List StateDecl) (ep : Entrypoint) (expected : Native.Expected) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (ep : Entrypoint) (expected : Native.Expected)
+    (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
     (planAccepted : Impact.lower state ep = .ok plan)
@@ -105,12 +107,35 @@ theorem expected_candidate_frame
         distinctReads assertions bounds inputBounds
   exact ⟨frame, result, candidates, normalized, executed, decoded, environment, readAliasFold⟩
 
+/-- With scalar circuit inputs, no native input of an accepted scalar plan is foreign. -/
+theorem lower_nonforeign_input_schema (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
+    (plan : Impact.Plan) (expected : Native.Expected)
+    (planAccepted : Impact.lower state ep = .ok plan)
+    (expectedAccepted : Native.expectedEntrypoint state ep = .ok expected)
+    (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
+    (inputScope : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty)) :
+    ∀ requirement ∈ expected.rawInputs ++ expected.inputs,
+      requirement.ty.isForeign = _root_.Bool.false := by
+  have plainReads :=
+    (ScalarGuardedReadAdmission.lower_read_admission state ep plan planAccepted effects).1
+  refine ScalarLedgerScalarSchema.accepted_nonforeign_input_schema state ep plan expected
+    planAccepted expectedAccepted inputScope ?_
+  intro readSpec present name ty binding
+  obtain ⟨plain, supported, _⟩ := plainReads readSpec present
+  rw [GenericStateCheckedReadDecode.supported_plain_read_bindings readSpec plain supported]
+    at binding
+  have sameType : ty = readSpec.ty := congrArg Prod.snd (List.mem_singleton.mp binding)
+  subst ty
+  cases decoded : scalarType? readSpec.ty with
+  | none => simp [decoded] at supported
+  | some support => exact ⟨support⟩
+
 /-- A checked guarded artifact and canonical source inputs establish the shared
 source frame used by both guarded plan execution and guarded effect execution.
 The frame keeps the actual normalized source outputs, while candidate reads
 remain exactly those decoded from the accepted plan suffix. -/
 theorem lower_checked_guarded_source_frame
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
@@ -159,19 +184,8 @@ theorem lower_checked_guarded_source_frame
     intro input present
     obtain ⟨_, _, canonical⟩ := inputs.complete input present
     exact GenericStateWriteEvaluation.scalarType_of_canonical canonical
-  have readScope : ∀ readSpec ∈ reads, ∀ name ty,
-      (name, ty) ∈ readSpec.bindings → Nonempty (ScalarType ty) := by
-    intro readSpec present name ty binding
-    obtain ⟨plain, supported, _⟩ := plainReads readSpec present
-    rw [GenericStateCheckedReadDecode.supported_plain_read_bindings readSpec plain supported]
-      at binding
-    have sameType : ty = readSpec.ty := congrArg Prod.snd (List.mem_singleton.mp binding)
-    subst ty
-    cases decoded : scalarType? readSpec.ty with
-    | none => simp [decoded] at supported
-    | some support => exact ⟨support⟩
-  have inputSchema := ScalarLedgerScalarSchema.accepted_nonforeign_input_schema
-    state ep plan expected planAccepted expectedAccepted inputScope readScope
+  have inputSchema := lower_nonforeign_input_schema state ep plan expected planAccepted
+    expectedAccepted effects inputScope
   have schemaFromExpected (other : Native.Expected)
       (accepted : Native.expectedEntrypoint state ep = .ok other) :
       ∀ requirement ∈ other.rawInputs ++ other.inputs,
@@ -212,7 +226,7 @@ theorem lower_checked_guarded_source_frame
 result, decoded candidate reads, and the exact active native groups. The
 accepted scalar lowering supplies the read admission and name facts. -/
 theorem lower_checked_guarded_candidate_schedule
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)

@@ -6,12 +6,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/boolean-negation.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/boolean-negation.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -20,9 +20,9 @@ const scratch = mkdtempSync(join(experiments, 'boolean-negation-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/BooleanNegation.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -70,12 +70,12 @@ try {
     await assert.rejects(async () => contract.circuits.lazy(context('lazy'), ...inputs));
   }
   const invalid = join(scratch, 'NonBooleanOperand.compact');
-  writeFileSync(invalid, `pragma language_version 0.28;
+  writeFileSync(invalid, `pragma language_version 0.30;
 export circuit wrong(left: Boolean, right: Field): Boolean {
   return left && right;
 }
 `);
-  const rejected = spawnSync(compactc, ['--skip-zk', invalid, join(scratch, 'rejected')], { encoding: 'utf8' });
+  const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, join(scratch, 'rejected')], { encoding: 'utf8' });
   assert.ok(rejected.status !== null && rejected.status !== 0, rejected.stderr || rejected.stdout);
   assert.match(rejected.stderr, /Boolean/);
   console.log(`Compact ${version} matched Boolean operators, conversions and short-circuit cases`);

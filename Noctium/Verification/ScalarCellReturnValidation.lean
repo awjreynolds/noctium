@@ -95,7 +95,7 @@ private theorem plan_read_signatures_after_public_prefix (state : List StateDecl
   have prefixCount : inputPlan.reads.length =
       Impact.publicInputReadCount entry.circuit.inputs := by
     exact GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-      entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl inputAccepted
+      entry.circuit.inputs {} inputPlan rfl inputAccepted
   have trace := Impact.appendEffectsGuardedWithBoundaries_trace state entry.effects []
     inputPlan plan boundaries effectsAccepted
   have complete := guarded_cell_trace_read_signatures state entry.effects 0
@@ -108,11 +108,11 @@ private theorem read_typeBindings_scalar_cell (read : Impact.Read)
     (supported : GenericStateCellAdmission.ScalarCellType read.ty) :
     read.typeBindings = [(read.name, read.ty)] := by
   cases read with
-  | mk name ty components schema guard rootCellRead =>
+  | mk name ty components schema guard =>
       simp only at plain
       subst components
       let directRead : Impact.Read :=
-        {name, ty, components := [], schema, guard, rootCellRead}
+        {name, ty, components := [], schema, guard}
       have supportedType : (GenericStateInputValues.scalarType? ty).isSome = true := by
         cases supported <;> rfl
       have directReadPlain : directRead.components = [] := by

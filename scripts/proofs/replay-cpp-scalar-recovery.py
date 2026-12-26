@@ -1,18 +1,23 @@
-#!/usr/bin/env python3
-"""Run the C++ K7 scalar witness against an isolated development node."""
+"""Build and run the C++ scalar witness host for the conformance replay and the native audit."""
 import json
 import os
 from pathlib import Path
+import re
 import runpy
-import signal
+import shutil
 import subprocess
-import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 BOUNDED = runpy.run_path(str(Path(__file__).with_name("replay-bounded-scalars-finality.py")))
 ESCROW = runpy.run_path(str(Path(__file__).with_name("replay-eligibility-escrow-funded.py")))
 CACHE = BOUNDED["CACHE"]
+FIXTURE = runpy.run_path(str(Path(__file__).with_name("stage_scalar_fixture.py")))
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
+PROFILE, MANIFEST, SRS = FIXTURE["PREPARE"]["PROFILE"], FIXTURE["MANIFEST"], FIXTURE["PARAMETERS"]
+BUNDLE = CACHE / "build/experiments/scalar-witness/fixture/bundle"
 DIGEST = ESCROW["digest"]
+LIBRARY = "libnoctium_runtime." + ("dylib" if sys.platform == "darwin" else "so")
 
 
 def write(path, value):
@@ -20,45 +25,67 @@ def write(path, value):
     return path
 
 
-def prepare(work, *, bundle=None, parameter_cache=None, target_dir=None):
+def stage_library(work, library):
+    """Copy the runtime for the C++ programs. They load this copy, so a report can digest it.
+
+    On macOS Cargo gives the library an absolute install name in its own build directory.
+    A program linked to that library loads the file there and ignores its rpath. The linker
+    stub names the copy instead, and the copy keeps the bytes that Cargo wrote.
+    """
+    staged = work / "runtime" / library.name
+    staged.parent.mkdir()
+    shutil.copyfile(library, staged)
+    if sys.platform == "darwin":
+        stub = staged.with_suffix(".tbd")
+        subprocess.run(["xcrun", "tapi", "stubify", "--filetype=tbd-v4", staged, "-o", stub],
+                       check=True, capture_output=True)
+        text, count = re.subn("^install-name:.*$", f'install-name: "@rpath/{staged.name}"',
+                              stub.read_text(), flags=re.MULTILINE)
+        if count != 1:
+            raise RuntimeError("expected one install name in the runtime library")
+        stub.write_text(text)
+    return staged
+
+
+def link(source, output, staged, *options):
+    """Compile one C++ program that loads the staged library."""
+    stub = staged.with_suffix(".tbd")
+    library = [stub] if stub.exists() else ["-L", staged.parent, "-lnoctium_runtime"]
+    subprocess.run(["clang++", "-std=c++17", "-Wall", "-Wextra", "-Werror", *options, source, *library,
+                    f"-Wl,-rpath,{staged.parent}", "-o", output], cwd=ROOT, check=True)
+
+
+def prepare(work, *, bundle, parameter_cache, target_dir):
     """Build before ledger startup. Return the host invocation for one disposable node."""
-    reference = json.loads((ROOT / "docs/development/k7-host-recovery-receipt.json").read_text())
-    bundle = bundle or Path(os.environ.get("NOCTIUM_TYPED_WITNESS_BUNDLE",
-                                          CACHE / "build/experiments/1657-k7/web/bundle")).resolve()
-    manifest = reference["bundleManifestSha256"]
-    params = parameter_cache or CACHE / "build/verified-params/ledger-9-zkir-321"
-    srs, alternate = (params / f"bls_midnight_2p{k}" for k in (7, 8))
-    if DIGEST(bundle / "manifest.json") != manifest or DIGEST(srs) != reference["proofParametersSha256"]:
-        raise RuntimeError("expected the shared K7 bundle and parameters")
-    if parameter_cache is None:
-        ESCROW["prepare_parameters"](work)
-        parameter_cache = work / "params"
-    target = write(work / "target.json", dict(abiVersion=1, profile=reference["rust"]["profile"],
-        bundleDirectory=str(bundle), trustedManifestSha256=manifest,
-        proofParametersSha256=DIGEST(srs), k=7, ttl=1))
+    srs, alternate = (parameter_cache / f"bls_midnight_2p{k}" for k in (9, 10))
+    if DIGEST(bundle / "manifest.json") != MANIFEST or DIGEST(srs) != SRS:
+        raise RuntimeError("expected the shared scalar bundle and parameters")
+    compiler = IDENTITY["bundled_compiler"](ROOT, {"scalar": bundle})
+    target = write(work / "target.json", dict(abiVersion=1, profile=PROFILE,
+        bundleDirectory=str(bundle), trustedManifestSha256=MANIFEST,
+        proofParametersSha256=DIGEST(srs), k=9, ttl=1))
     state = write(work / "state.json", {"state": {"total": "0"}})
     client = dict(abiVersion=1, policy=dict(networkId="undeployed", genesis=BOUNDED["GENESIS"],
-        specVersion=2001100, transactionVersion=4, profile=reference["rust"]["profile"],
+        specVersion=BOUNDED["CHAIN"]["SPEC_VERSION"], transactionVersion=4, profile=PROFILE,
         maxDust="10000000000000000000000"), capabilities=dict(chain="localnet",
         funding="development", signing="approval", journal="store"))
     descriptor = write(work / "client.json", client)
     journal = work / "journal"
     journal.mkdir(mode=0o700)
     public = work / "public.json"
-    lib = target_dir or Path(os.environ.get("CARGO_TARGET_DIR", CACHE / "runtime/target")).resolve()
-    env = dict(os.environ, CARGO_TARGET_DIR=str(lib))
+    lib = target_dir.resolve()
     subprocess.run(["cargo", "+1.100.0", "rustc", "--locked", "--offline", "--manifest-path",
-                    "runtime/Cargo.toml", "--lib", "--no-default-features", "--features",
-                    "localnet,zkir-321", "--crate-type", "cdylib"], cwd=ROOT, env=env, check=True)
+                    "runtime/Cargo.toml", "--lib", "--features",
+                    "localnet", "--crate-type", "cdylib"], cwd=ROOT,
+                   env=dict(os.environ, CARGO_TARGET_DIR=str(lib)), check=True)
     host = work / "host"
-    subprocess.run(["clang++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                    "runtime/tests/witness_cpp_smoke.cpp", "-L", lib / "debug",
-                    "-lnoctium_runtime", f"-Wl,-rpath,{lib / 'debug'}", "-o", host], cwd=ROOT, check=True)
+    link("runtime/tests/witness_cpp_smoke.cpp", host, stage_library(work, lib / "debug" / LIBRARY))
+
     def execute(url):
         config = write(work / "localnet.json", dict(client, endpoint=url, timeoutMillis=30000,
             maxResponseBytes=67108864, maxReplayBlocks="100000", journalDirectory=str(journal),
             parameterCache=str(parameter_cache), parameterSource="https://srs.midnight.network/",
-            dustSrsSha256="d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+            dustSrsSha256=ESCROW["SRS"][12],
             publicDevelopmentGenesis=True))
         subprocess.run([host, "native", target, state, srs, bundle / "witness/entrypoint.control.json",
                         descriptor, config, public, alternate, DIGEST(alternate)],
@@ -73,26 +100,12 @@ def prepare(work, *, bundle=None, parameter_cache=None, target_dir=None):
                 or report["sameTransactionBytes"] is not True or report["recoveredAfterLostAck"] is not True
                 or report["sourcePrivateValueMatched"] is not True or report["providerCallCount"] != 5):
             raise RuntimeError("incomplete scalar recovery evidence")
-        return dict(report, manifestSha256=manifest, parametersSha256=DIGEST(srs),
+        return dict(report, compilerDigest=compiler, manifestSha256=MANIFEST, parametersSha256=DIGEST(srs),
                     circuitSha256=DIGEST(bundle / "circuit/entrypoint.zkir"),
-                    entrypoint=reference["rust"]["entrypoint"], k=7)
+                    entrypoint=FIXTURE["PREPARE"]["SCALAR"].name, k=9)
 
     return execute
 
 
-def replay(work):
-    execute = prepare(work)
-    with BOUNDED["disposable_node"]("noctium-scalar-cpp-") as url:
-        return execute(url)
-
-
 def terminate(signum, _frame):
     raise SystemExit(128 + signum)
-
-
-if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, terminate)
-    base = ROOT / "build/experiments"
-    base.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=base, prefix="scalar-cpp.") as directory:
-        print(json.dumps(replay(Path(directory)), indent=2, sort_keys=True))

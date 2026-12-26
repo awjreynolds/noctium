@@ -12,9 +12,7 @@ SOURCE = "proofs/SDKScalarStagedRefusal.lean"
 SOURCE_SHA256 = "d24e74d1c9f9ab9b59e1ec186b12656c7514bb95fb047294dca6a55a718df063"
 FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
-EDITION = "docs/development/sdk-scalar-edition-cell-reply.json"
 SUPPORT = {
-    EDITION: "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed",
     "Noctium/Witness/Semantics.lean":
         "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
     "proofs/SDKScalarRecording.lean":

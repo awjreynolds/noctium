@@ -4,9 +4,9 @@ import proofs.ConfidentialTokenMintProcessorTyped
 
 /-!
 The model is scoped to `midnight-zkir` revision
-`7a51b3385bbf4bce3604df87a7c70867c9ab43c0`,
-`zkir/src/ir_vm.rs`: the Impact arm at lines 588-624 and terminal active-input
-exhaustion at lines 857-865. It models canonical Fr values as `Scalar`. The
+`57039d9cb4648424f563197b07be89dd198df704`,
+`zkir/src/ir_vm.rs`: the Impact arm at lines 619-655 and terminal active-input
+exhaustion at lines 947-955. It models canonical Fr values as `Scalar`. The
 mint decoder has already checked that every Impact input and guard reference
 is a field-typed SSA wire. A memory lookup represents a successful
 `IrValue::Native` to `Fr` conversion. This refines the Impact/transcript slice,

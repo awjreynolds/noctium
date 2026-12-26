@@ -1,6 +1,6 @@
 # Noctium PrivateClaim deployment audit
 
-This audit joins the selected PrivateClaim source certificate to native key generation and a particular finalized deployment. Its guarantee is `PrivateClaimDeploymentIdentity/v1`, for the selected ZKIR 3.2.1 profile and the existing `successfulClaimPublicTranscriptV1` observer. The result is a qualified identity statement under the recorded native, toolchain, SRS and trusted-node assumptions.
+This audit joins the selected PrivateClaim source certificate to native key generation and a particular finalized deployment. Its guarantee is `PrivateClaimDeploymentIdentity/v1`, for the ZKIR 4.0.0-rc.2 profile and the existing `successfulClaimPublicTranscriptV1` observer. The recorded deployments are of Ledger 9. A deployment on Ledger 10 needs evidence. The result is a qualified identity statement under the recorded native, toolchain, SRS and trusted-node assumptions.
 
 The controller starts by running the closed [exact-byte artifact audit](private-claim-artifact-certificates.md), using an independently supplied authority digest. It then generates and checks native keys, constructs an authenticated public bundle and checks the actual deployed operation and initialized state. A public auditor needs public artifacts and a trusted node endpoint. Witnesses, wallet seeds and private journals are excluded from the public verification interface.
 
@@ -71,16 +71,22 @@ Key generation consumes exactly `PrivateClaim.claim.zkir`, the audited 55-instru
 
 The selected Rust implementation independently calls `IrSource::keygen` with the same retained CALL bytes and checked SRS. Both serialized outputs must equal the CLI-produced proving and verifier keys. A manifest listing independent circuit and key hashes does not satisfy this step. Public verification re-executes CLI key generation and Rust regeneration, compares the actual key bytes and then verifies the observed call proof against the regenerated expected verifier key.
 
-The native tool pin is `midnight-zkir` source revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, Rust 1.100.0. The upstream native CLI still reports version `3.2.0`; the requested release, source revision, executable and lockfile identify the selected 3.2.1 build. The native ledger dependency keeps its existing exact git pin. The native CLI provenance describes the actual CLI invocation. Rust helper execution has a separate externally supplied executable digest.
+The native tool pin is `midnight-zkir` source revision `57039d9cb4648424f563197b07be89dd198df704`, Rust 1.100.0, as `midnight-releases.json` names it for release 4.0.0-rc.2. The requested release, source revision, executable and lockfile identify the selected build. The native ledger dependency keeps its existing exact git pin. The native CLI provenance describes the actual CLI invocation. Rust helper execution has a separate externally supplied executable digest.
 
-`artifacts::assemble` and `verify` retain the selected public payload bytes. The join requires the bundle's compiler revision to equal the external authority source commit, and compares its source, plan, CALL, profile and metadata with the audited identities. `PreparedProof` freezes the call, checks the real local proof with the retained verifier key and attaches the native ledger proof. SDK 60 funds, approves, seals, submits, observes finality and reconciles its private journal through the existing host interfaces.
+`artifacts::assemble` and `verify` retain the selected public payload bytes. The join requires the bundle's compiler digest to equal `compilerDigest` in the pinned specification, and compares its source, plan, CALL, profile and metadata with the audited identities. `PreparedProof` freezes the call, checks the real local proof with the retained verifier key and attaches the native ledger proof. SDK 60 funds, approves, seals, submits, observes finality and reconciles its private journal through the existing host interfaces.
+
+The manifest fixes the content of the compiler and names no commit. The controller compares `sourceCommit` in the specification with the audited authority. To tie the bundle to that commit, recompute the digest there and compare it with `compilerDigest`:
+
+```sh
+python3 scripts/compiler_identity.py at SOURCE_COMMIT
+```
 
 ## Initialization and revision
 
 The public specification independently selects `acceptedRoot`, `campaignId` and an explicitly empty `spent` map. Private invocation configuration does not define the expected deployment. Before execution, the helper compares its constructed state with the complete expected native `ContractState`:
 
 - The expected public root and campaign, with the native charged-state encoding and an empty map.
-- Exactly one `claim` operation with the regenerated key in `ContractOperation.v3`, no legacy `v2` key and no stored IR.
+- Exactly one `claim` operation with the regenerated key in `ContractOperation.v4`, no key of an earlier version and no stored IR.
 - Empty balances and maintenance authority with an empty committee, threshold 1 and counter 0.
 
 The native constructor derives the address from the full deployment state and nonce. Public verification requires the independently supplied expected address and deployment-record digest, derives native transaction and intent hashes from the sealed public bytes and checks the exact action, address and entrypoint.
@@ -107,7 +113,7 @@ Build the Rust helper from the intended reviewed SDK source:
 
 ```sh
 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet \
+  --features localnet \
   --example audit_claim_deployment
 ```
 
@@ -119,6 +125,7 @@ The public input set consists of the independently pinned issue 56 authority and
 schemaVersion: 1
 guaranteeVersion: PrivateClaimDeploymentIdentity/v1
 authoritySha256, sourceCommit, sourceTree
+compilerDigest
 entrypoint: claim
 initialization: acceptedRoot, campaignId, spent: []
 policy: ledger network ID, genesis, runtime spec/transaction versions,
@@ -150,7 +157,7 @@ For the current controller, independently review and retain the SHA-256 of the o
 
 Private invocation request files are temporary and private. Public outputs contain no witness, seed or private journal. Keep the host journal outside the public output directory. The example's Boolean host write is an SDK integration fixture, separate from source-program private-effect assurance.
 
-`verify` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--material-sha256 REVIEWED_MANIFEST_SHA`, `--endpoint TRUSTED_LOOPBACK_RPC`, `--record PUBLIC_DEPLOYMENT.json`, `--record-sha256 TRUSTED_RECORD_SHA` and `--expected-address EXPECTED_ADDRESS`. It accepts no private configuration, seed or journal argument. The record pin and address must come from the intended deployment reference, independently of candidate claims. A public audit replays the source audit, both key-generation paths, historical/full-state checks, actual call-proof verification and current operation-revision check.
+`verify` additionally takes `--deployment-bundle PUBLIC_BUILD`, `--material-sha256 REVIEWED_MANIFEST_SHA`, `--endpoint TRUSTED_LOOPBACK_RPC`, `--record PUBLIC_DEPLOYMENT.json`, `--record-sha256 TRUSTED_RECORD_SHA` and `--expected-address EXPECTED_ADDRESS`. It accepts no private configuration, seed or journal argument. The record pin and address must come from the intended deployment reference, independently of candidate claims. A public audit replays the source audit, both key-generation paths, historical/full-state checks, actual call-proof verification, a replay of the proved transcript that must give the whole recorded state after the call, and the current operation-revision check.
 
 The selected adapter deliberately targets an explicit loopback development node. A production host requires its own qualified endpoint/finality policy and wallet adapter. The controller does not deploy to production.
 
@@ -239,9 +246,7 @@ The retained `audit.json` records the parent's completed replay against that his
 
 ## Evidence and assumptions
 
-[tests/private-claim-deployment-evidence.json](../../tests/private-claim-deployment-evidence.json) records the source authority, guarantee/specification version, native and SRS identities, actual public deployment reference, observed initial V3 key/state, valid call, full quotes, public-only verification and negative results. Random deployment nonces and chain timing produce a new address/reference on a fresh run. The source and key-generation checks remain reproducible from the pinned public inputs.
-
-The implementation qualification uses published commit `c48fc4b7aa1a06926c15fb83026fb51ce80c203c`, tree `2f8a7feea3382eeb6ec74d8a7ce9d1faaf373ee3`. A fresh Git archive matched all 308 tracked blobs and file modes, then built the separately pinned Rust helper. That snapshot passed public bundle construction, funded native deployment and claim, a separate public-only verification, 15 material/revision negatives and seven file-replacement guards. Ordinary suites passed 111 tests for 3.2.0 and 115 for 3.2.1. The selected deployment and claim finalized at blocks 5764 and 5767. The evidence retains their complete public references and per-funding parameter quotes. This SDK implementation revision is separate from the source authority `925164d` above.
+A qualified deployment and claim need evidence on Ledger 10.
 
 The guarantee assumes qualified native key generation, the selected parser/VM/prover/verifier implementations and their cryptographic assumptions. SRS ceremony provenance and pairing relations remain externally trusted. The host supplies trusted toolchain and durable-store capabilities. Finality, canonical history, parameter/state reads and runtime-code identity rely on the selected trusted node; this adapter supplies no consensus light-client proof.
 

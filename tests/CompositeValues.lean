@@ -30,7 +30,10 @@ private def roundtrip (type : CompositeType) (value : AggregateValue) : Except S
   pure ((← decode compiled bytes) == value)
 
 private def accepted (value : Except String α) : Bool := match value with | .ok _ => true | _ => false
-private def rejected (value : Except String α) : Bool := !accepted value
+private def rejected (value : Except String α) (text : String) : Bool :=
+  match value with
+  | .error message => message == text
+  | .ok _ => false
 
 -- TYV-ROUNDTRIP, TYV-NESTED and TYV-EMPTY.
 #guard match roundtrip aggregateType aggregateValue with | .ok true => true | _ => false
@@ -52,23 +55,33 @@ private def compiledEnum : Except String CompiledType :=
 #guard match compiledRoot with | .ok type => type.checked.expandedLeaves == 9 | _ => false
 #guard accepted (do let type ← compiledRoot; discard (schemaJson type))
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [3, 0, 0]))
+  "aggregate enum tag out of range"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [0, 2, 0]))
+  "aggregate scalar is outside its type"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [0, 1, 16]))
+  "aggregate scalar is outside its type"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [1, 7, 1]))
+  "nonzero aggregate enum padding"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [2, 1, 0]))
+  "nonzero aggregate enum padding"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [2, 0]))
+  "aggregate leaf count mismatch"
 #guard rejected (do let type ← compiledEnum; discard (unflatten type [2, 0, 0, 0]))
+  "aggregate leaf count mismatch"
 #guard rejected (do let type ← compiledEnum; discard (flatten type (.enumeration "Wrong.Choice" "Empty" [])))
+  "aggregate nominal enum identity mismatch"
 #guard rejected (do let type ← compiledEnum; discard (flatten type (.enumeration "Demo.Choice" "Missing" [])))
+  "unknown aggregate enum variant"
 #guard rejected (do
   let type ← (compileType aggregateEnvironment (.structure "Demo.Note")).mapError (·.message)
   discard (flatten type (.structure "Other.Note" [("amount", .scalar (.uint 255) 1), ("flag", .scalar .bool 0)])))
+    "aggregate nominal struct identity mismatch"
 #guard rejected (do
   let type ← (compileType aggregateEnvironment (.scalar (.uint 255))).mapError (·.message)
-  discard (flatten type (.scalar (.uint 255) 256)))
+  discard (flatten type (.scalar (.uint 255) 256))) "aggregate scalar is outside its type"
 #guard rejected (do
   let type ← (compileType aggregateEnvironment (.bytes 1)).mapError (·.message)
-  discard (flatten type (.bytes [256])))
+  discard (flatten type (.bytes [256]))) "aggregate byte out of range"
 
 -- Checked projections and pattern decomposition retain their logical types.
 #guard accepted (do
@@ -81,15 +94,16 @@ private def compiledEnum : Except String CompiledType :=
 #guard rejected (do
   let type ← compiledRoot
   let value ← checkValue type aggregateValue
-  discard (project type value (.tupleIndex 6)))
+  discard (project type value (.tupleIndex 6))) "aggregate tuple projection out of bounds"
 #guard rejected (do
   let type ← (compileType aggregateEnvironment (.vector 0 (.scalar .bool))).mapError (·.message)
   let value ← checkValue type (.vector [])
-  discard (project type value (.vectorIndex 0)))
+  discard (project type value (.vectorIndex 0))) "aggregate vector index out of bounds"
 #guard rejected (do
   let type ← compiledEnum
   let value ← checkValue type (.enumeration "Demo.Choice" "Empty" [])
   discard (project type value (.enumField "Full" "flag")))
+    "aggregate enum pattern does not match active variant"
 
 private def indexOrigin : Disclosure.Origin := {name := "index", kind := .parameter, span := {file := "index.lean"}}
 #guard accepted (do
@@ -122,11 +136,11 @@ private def validateNativeEnum (leaves : List Nat) : Except String Unit := do
 #guard accepted (validateNativeEnum [0, 1, 15])
 #guard accepted (validateNativeEnum [1, Field.modulus - 1, 0])
 #guard accepted (validateNativeEnum [2, 0, 0])
-#guard rejected (validateNativeEnum [0, 2, 0])
-#guard rejected (validateNativeEnum [0, 1, 16])
-#guard rejected (validateNativeEnum [1, 7, 1])
-#guard rejected (validateNativeEnum [2, 1, 0])
-#guard rejected (validateNativeEnum [3, 0, 0])
+#guard rejected (validateNativeEnum [0, 2, 0]) "scalar conversion exceeds unsigned bound"
+#guard rejected (validateNativeEnum [0, 1, 16]) "scalar conversion exceeds unsigned bound"
+#guard rejected (validateNativeEnum [1, 7, 1]) "circuit constraint failed"
+#guard rejected (validateNativeEnum [2, 1, 0]) "circuit constraint failed"
+#guard rejected (validateNativeEnum [3, 0, 0]) "scalar conversion exceeds unsigned bound"
 
 private def indexedUnit (index : Nat) : Except String NativeSelection := do
   let type ← (compileType aggregateEnvironment (.vector 2 .unit)).mapError (·.message)
@@ -141,10 +155,12 @@ private def indexedUnit (index : Nat) : Except String NativeSelection := do
 #guard rejected (do
   let selected ← indexedUnit 2
   runConstraints evaluationContext [] selected.value.constraints)
+    "scalar conversion exceeds unsigned bound"
 #guard rejected (do
   let type ← (compileType aggregateEnvironment (.vector 0 .unit)).mapError (·.message)
   let expression ← checkNativeExpression type [] []
   discard (indexNativeVector type expression [] (.native 0) [] []))
+    "cannot dynamically index an empty aggregate vector"
 #guard accepted (do
   let type ← compiledRoot
   let value ← checkValue type aggregateValue
@@ -186,6 +202,7 @@ private def enumPayloadOrigins : Disclosure.Origins := [
   let forged := {raw with constraints := []}
   let selected ← indexNativeVector type forged [] (.native 1) [[], []] []
   runConstraints evaluationContext [] selected.value.constraints)
+    "scalar conversion exceeds unsigned bound"
 
 private def chainedIndex (element : CompositeType) (leaves : List Nat) (first second : Nat) :
     Except String Unit := do
@@ -199,9 +216,10 @@ private def chainedIndex (element : CompositeType) (leaves : List Nat) (first se
 
 -- An earlier failed index remains an obligation through a later selection.
 #guard accepted (chainedIndex .unit [] 1 0)
-#guard rejected (chainedIndex .unit [] 2 0)
+#guard rejected (chainedIndex .unit [] 2 0) "scalar conversion exceeds unsigned bound"
 #guard accepted (chainedIndex (.scalar (.uint 255)) [1, 2, 3, 4] 1 0)
 #guard rejected (chainedIndex (.scalar (.uint 255)) [1, 2, 3, 4] 2 0)
+  "scalar conversion exceeds unsigned bound"
 
 private def hex (bytes : ByteArray) : String :=
   String.join (bytes.data.toList.map fun byte =>

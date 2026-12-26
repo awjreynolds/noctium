@@ -11,13 +11,44 @@ ART = runpy.run_path(str(HERE / "check-source-operation-artifacts.py"))
 inventory = ART["named_inventory"]
 digest = ART["sha256"]
 require = ART["require"]
-target = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-target_pin = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-registry_pin = "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac"
+target = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+target_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+registry_pin = "854661dd25e973951e65bff49adc178dddd1cc526f9b51dbadeceafec19de11b"
 
 
 def encoded(value):
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def artifacts(source, op):
+    files = source["files"]
+    selected = {"noctium.json": source["manifestSha256"]}
+    if op["kind"] == "constructor":
+        entries = [entry for entry in source["operations"]
+                   if entry["kind"] == "entrypoint" and entry["declaration"] == op["declaration"]]
+        require(bool(entries), f"{op['operation']} has no embedding plan")
+        for entry in entries:
+            for key in ("plan", "binding"):
+                path = entry[key]
+                selected[path] = files[path]
+    else:
+        selected.update({op[key]: files[op[key]] for key in ("binding", "plan", "zkir")})
+        for suffix in (".witness.json", ".witness.control.json"):
+            path = op["operation"] + suffix
+            if path in files:
+                selected[path] = files[path]
+    return selected
+
+
+def emitted_operation(directory, name):
+    """Return an operation's index and artifact digests from the registry beside its emission."""
+    raw = ART["safe_artifact"](directory.parent, "sdk-registry.json", "SDK registry")[1]
+    require(digest(raw) == registry_pin, "unreviewed SDK registry")
+    found = [(source, op) for source in json.loads(raw)["sources"]
+             for op in source["operations"] if op["operation"] == name]
+    require(len(found) == 1, f"{name}: missing from the SDK registry")
+    (source, op), = found
+    return op["index"], artifacts(source, op)
 
 
 def group(source, declarations, directory):

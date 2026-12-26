@@ -13,8 +13,8 @@ const {outputFiles} = await build({
   stdin: {
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
     contents: `export {binding, schema, client} from "./TypedWitness.PairCallArguments.claim.js"
-export {protocolVersions, SdkError} from ${JSON.stringify(resolve(sdk, "index.js"))}
-export {openCallHost, openResultCallHost, openResultTransactionHost, openTransactionHost} from ${JSON.stringify(resolve(sdk, "transaction-host.js"))}
+export {noResult, protocolVersions, SdkError} from ${JSON.stringify(resolve(sdk, "index.js"))}
+export {openTransactionHost} from ${JSON.stringify(resolve(sdk, "transaction-host.js"))}
 `
   },
   alias: {
@@ -30,10 +30,11 @@ export {openCallHost, openResultCallHost, openResultTransactionHost, openTransac
   }],
   bundle: true, platform: "neutral", format: "esm", target: "es2022", write: false
 })
-const {binding, schema, client, protocolVersions, SdkError,
-  openCallHost, openResultCallHost, openResultTransactionHost, openTransactionHost} = await import(
+const {binding, schema, client, noResult, protocolVersions, SdkError,
+  openTransactionHost} = await import(
   "data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"))
 
+const generated = {binding, result: schema.result}
 const address = "a".repeat(64)
 const callId = "b".repeat(64)
 const deploymentId = "c".repeat(64)
@@ -87,7 +88,7 @@ function makeWorker({result, resultGetter, onSubmit, onOpen, onDeploy, counters 
 function connected(host) { return client(host.host, ["transact"], host.transport) }
 
 function openResult(worker = makeWorker()) {
-  const opened = openResultCallHost({binding, result: schema.result}, worker, callId)
+  const opened = openTransactionHost(generated, worker, {attemptId: callId})
   return {opened, app: connected(opened)}
 }
 
@@ -106,19 +107,20 @@ test("generated PairCallArguments named result decodes after a checked call rece
 test("result codec identity mismatch fails before call dispatch", async () => {
   const counters = {}
   const worker = makeWorker({counters})
-  const opened = openResultCallHost({binding, result: schema.result}, worker, callId)
+  const opened = openTransactionHost(generated, worker, {attemptId: callId})
   const wrongTransport = {...opened.transport, resultCodec: {encode: value => value, decode: value => value}}
   assert.throws(() => client(opened.host, ["transact"], wrongTransport), {code: "artifact_mismatch"})
   assert.equal(counters.opens, 0)
   await opened.close()
 })
 
-test("legacy unit call and deployment hosts still reject PairCallArguments before dispatch", async () => {
+test("hosts opened with the unit codec reject PairCallArguments before dispatch", async () => {
   const counters = {}
   const worker = makeWorker({counters})
-  const call = openCallHost(binding, worker, callId)
+  const unit = {binding, result: noResult}
+  const call = openTransactionHost(unit, worker, {attemptId: callId})
   assert.throws(() => connected(call), {code: "artifact_mismatch"})
-  const deploy = openTransactionHost(binding, worker)
+  const deploy = openTransactionHost(unit, worker)
   assert.throws(() => connected(deploy), {code: "artifact_mismatch"})
   assert.equal(counters.opens, 0)
   assert.equal(counters.deploys, 0)
@@ -129,7 +131,7 @@ test("legacy unit call and deployment hosts still reject PairCallArguments befor
 test("fresh result transaction host keeps deployment receipt behavior and supports named calls", async () => {
   const counters = {}
   const worker = makeWorker({counters})
-  const opened = openResultTransactionHost({binding, result: schema.result}, worker)
+  const opened = openTransactionHost(generated, worker)
   const app = connected(opened)
   const deployed = await app.deploy({})
   assert.deepEqual(deployed, receipt(deploymentId))

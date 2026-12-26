@@ -11,7 +11,7 @@ test("PairWitness config matches the authenticated funded fixture", () => {
   assert.equal(pairKey, "cache/last")
   assert.equal(pairNamespace, "noctium")
   assert.equal(pairSchema, "Aggregate:t0")
-  assert.equal(pairPlanSha256, "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048")
+  assert.equal(pairPlanSha256, "a291ec9c3a0aca6e8f8f9c233a1cd17ad6c7b7a169b5201b5da686e293fb7b72")
 
   const context = pairHostContext()
   assert.deepEqual(context, {
@@ -34,15 +34,15 @@ test("PairWitness config matches the authenticated funded fixture", () => {
   })
 })
 
-test("PairWitness config pins the bundle and K7 parameters with fresh state", () => {
+test("PairWitness config pins the bundle and proof parameters with fresh state", () => {
   const startedAt = Math.floor(Date.now() / 1000)
   const config = pairConfig(manifestPin)
   const endedAt = Math.floor(Date.now() / 1000)
 
   assert.equal(config.trustedManifestSha256, manifestPin)
   assert.equal(config.proofParametersSha256,
-    "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d")
-  assert.equal(config.k, 7)
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd")
+  assert.equal(config.k, 9)
   assert.ok(config.ttl >= startedAt + 1800 && config.ttl <= endedAt + 1800)
   assert.deepEqual(config.state, {total: "0"})
   assert.deepEqual(config.hostContext, pairHostContext())

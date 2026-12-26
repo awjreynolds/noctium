@@ -127,9 +127,10 @@ the lost acknowledgement can only be recovered from the original receipt. -/
 theorem native_commit_once (control plan call : Json)
     (ok : SDKScalarControl.checked control = Bool.true)
     (matched : Matches plan) (relation : SDKScalarRelation.checked call = Bool.true)
-    (hash : Hash) (r : Request) (old given proposed : Fin 256) (after : NativeState.Machine)
-    (accepted : Accepted plan call hash (embed r.expected) (embed old) (embed given)
-      (embed proposed) r.privateFields after)
+    (hash : Hash) (r : Request) (old : Fin 256) (given proposed : Scalar)
+    (after : NativeState.Machine)
+    (accepted : Accepted plan call hash (embed r.expected) (embed old) given proposed
+      r.privateFields after)
     (c : Candidate) (store : Store) (later : List SDKJournal.Request)
     (correlated : c.request.writes = project (SDKScalarControl.interpret r).invocationWrites)
     (authorized : precommitAuthorized c)
@@ -139,7 +140,7 @@ theorem native_commit_once (control plan call : Json)
     let first := handoff control r c store
     let lost := SDKFinality.dropAcknowledgement first
     let delayed := SDKJournal.run lost.store later
-    given = r.expected ∧ proposed = r.expected ∧ after = successor (embed r.expected) ∧
+    given = embed r.expected ∧ proposed = embed r.expected ∧ after = successor (embed r.expected) ∧
       lost.reply = none ∧ lost.appliedNow = Bool.true ∧
       lost.store.applied =
         (c.journalNamespace, [("cache/last", toString proposed.val)]) :: store.applied ∧

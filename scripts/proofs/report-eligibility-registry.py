@@ -143,7 +143,7 @@ def build(work: Path, pin: str) -> dict:
     result = subprocess.run(["bash", str(HERE / "check-eligibility-registry-native.sh"),
                              str(work.resolve())], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     require(result.returncode == 0 and result.stdout.splitlines() == [
-        b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected"
+        b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 12 mutations rejected"
     ], "registry_native_certificate_failed")
     proofs = [role["proofDeclaration"] for role in roles]
     assumptions = PROFILE["kernel_axiom_assumptions"](roles) + [

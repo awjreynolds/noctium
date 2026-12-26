@@ -8,8 +8,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 ART = runpy.run_path(str(ROOT / "scripts/proofs/check-source-operation-artifacts.py"))
 require, digest = ART["require"], ART["sha256"]
-TARGET = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-TARGET_PIN = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+TARGET = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+TARGET_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 SOURCE_PIN = "b5467e8460df83d50a8d9cecfe96e45240a18986171389deee8303ba0e9cc936"
 # The schema-3 manifest pins each named Impact plan. ZKIR needs separate pins.
 MANIFEST_PIN = "b47482de8586ef9a2b92d93309f0af38e31283b7cc5769f18614626ca7aa4d20"

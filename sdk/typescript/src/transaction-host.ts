@@ -20,19 +20,22 @@ type RestoreAttempt = Owned & {
   readCell: RecoverySource["readCell"]
   readMap?: NonNullable<RecoverySource["readMap"]>
 }
-type CallWorker = Owned & {
+/** Opens calls of one authenticated deployed target. */
+export type CallWorker = Owned & {
   readonly metadata: Metadata
   openCall(call: EncodedCall, options?: Options): Promise<Call>
 }
-type FreshWorker = CallWorker & {
+/** Deploys one authenticated target and opens calls of it. */
+export type TransactionWorker = CallWorker & {
   openDeployment(args: unknown, options?: Options): Promise<FreshAttempt>
 }
-type RestoreWorker = Owned & {
+/** Restores one attempt that a journal has recorded. */
+export type RecoveryWorker = Owned & {
   readonly metadata: Metadata
   readonly attemptId: string
   openRecovery(attemptId: string, options?: Options): Promise<RestoreAttempt>
 }
-type Generated = {readonly binding: Binding, readonly state: RecordCodec<unknown>}
+type StateGenerated = {readonly binding: Binding, readonly state: RecordCodec<unknown>}
 type ResultGenerated = {readonly binding: Binding, readonly result: Codec<unknown>}
 type Host<C extends "transact" | "recover" | "read"> = {
   readonly host: HostInfo
@@ -56,18 +59,32 @@ function bindTarget(expected: Binding, metadata: Metadata, capabilities: HostInf
 
 const publicCodes: ReadonlySet<ErrorCode> = new Set([
   "unavailable_capability", "invalid_value", "artifact_mismatch", "invalid_reply", "provider_failed",
-  "cancelled", "proof_failed", "signing_refused", "rejected", "uncertain", "conflicted"
+  "cancelled", "proof_failed", "signing_refused", "rejected", "uncertain", "conflicted",
+  "stale_state", "chain_parameters_changed", "no_record", "included_elsewhere", "state_superseded",
+  "failed_in_part", "reported_expired"
+])
+// These outcomes belong to one attempt that a journal or the chain has seen, or was asked for.
+const identified: ReadonlySet<ErrorCode> = new Set([
+  "uncertain", "rejected", "conflicted", "no_record", "included_elsewhere", "state_superseded", "failed_in_part",
+  "reported_expired"
+])
+// The chain may hold effects of the attempt, now or later, that no private write reflects.
+const unreconciled: ReadonlySet<ErrorCode> = new Set([
+  "uncertain", "conflicted", "included_elsewhere", "state_superseded", "failed_in_part", "reported_expired"
 ])
 function publicError(error: unknown, attemptId?: string, submitted = false) {
   try {
     // A private adapter may use a separately loaded copy of the SDK. Check
     // canonical own fields and rebuild the error in this client's module graph.
     if (error instanceof Error) {
-      const {name, message, code} = Object.getOwnPropertyDescriptors(error)
+      const {name, message, code, guaranteedPartApplied} = Object.getOwnPropertyDescriptors(error)
       const value = code?.value as ErrorCode
-      if (name?.value === "SdkError" && message?.value === value && publicCodes.has(value))
-        return new SdkError(value, value === "uncertain" || value === "rejected" || value === "conflicted" ?
-          attemptId : undefined)
+      if (name?.value === "SdkError" && message?.value === value && publicCodes.has(value)) {
+        const id = identified.has(value) ? attemptId : undefined
+        if (value !== "failed_in_part") return new SdkError(value, id)
+        const applied: unknown = guaranteedPartApplied?.value
+        if (typeof applied === "boolean") return new SdkError(value, id, applied)
+      }
     }
   } catch { /* A malformed exception has no authority. */ }
   return submitted ? new SdkError("uncertain", attemptId) : new SdkError("provider_failed")
@@ -103,10 +120,19 @@ function lifetime(dispose: Owned["close"]) {
       // Reentrant close from an awaited callback cannot wait for that callback.
       if (active) throw unavailable()
       closed = true
-      closing ??= Promise.resolve().then(dispose).catch(error => { throw publicError(error) })
+      // A refused release keeps its native handle. Allow another attempt to release it.
+      closing ??= Promise.resolve().then(dispose).catch(error => {
+        closing = undefined
+        throw error
+      })
       return closing
     }
   }
+}
+
+async function closeWorker(close: Owned["close"]) {
+  try { await close() }
+  catch (error) { throw publicError(error) }
 }
 
 function checkedReceipt(raw: Receipt, attemptId: string, contractAddress: string): Receipt {
@@ -164,41 +190,40 @@ function snapshotResult(raw: unknown): unknown {
 const transacting = Object.freeze(["transact"] as const)
 const restored = Object.freeze(["recover", "read"] as const)
 
-export function openTransactionHost(expected: Binding, worker: FreshWorker): Host<"transact"> {
-  if (typeof worker?.openDeployment !== "function") throw new SdkError("invalid_value")
-  return transactionHost(expected, worker, worker.openDeployment)
-}
-
-/** Submit one identified call through a worker for an authenticated deployed target. */
-export function openCallHost(expected: Binding, worker: CallWorker, attemptId: string): Host<"transact"> {
-  if (!digest(attemptId)) throw new SdkError("invalid_value")
-  return transactionHost(expected, worker, undefined, attemptId)
-}
-
-/** Opt in to checked named wire results from the authenticated generated schema. */
-export function openResultTransactionHost(generated: ResultGenerated, worker: FreshWorker): Host<"transact"> {
-  if (!generated?.result || typeof generated.result.decode !== "function" ||
-      typeof worker?.openDeployment !== "function") throw new SdkError("invalid_value")
-  return transactionHost(generated.binding, worker, worker.openDeployment, undefined, generated.result)
-}
-
-/** Submit one identified call with a checked named wire result. */
-export function openResultCallHost(generated: ResultGenerated, worker: CallWorker,
-    attemptId: string): Host<"transact"> {
-  if (!generated?.result || typeof generated.result.decode !== "function" || !digest(attemptId))
+/**
+ * Deploy and call through one worker, or submit one identified call to a deployed target.
+ *
+ * With `attemptId` the host refuses deployment and any attempt with another ID, and one
+ * submission retires the host. The result codec comes from the same generated module.
+ */
+export function openTransactionHost(generated: ResultGenerated, worker: TransactionWorker): Host<"transact">
+export function openTransactionHost(generated: ResultGenerated, worker: CallWorker,
+  options: {readonly attemptId: string}): Host<"transact">
+export function openTransactionHost(generated: ResultGenerated,
+    worker: CallWorker & Partial<Pick<TransactionWorker, "openDeployment">>,
+    options?: {readonly attemptId: string}): Host<"transact"> {
+  const resultCodec = generated?.result
+  const expectedAttemptId = options?.attemptId
+  const openDeployment = options ? undefined : worker?.openDeployment
+  if (typeof resultCodec?.decode !== "function" ||
+      (options ? !digest(expectedAttemptId) : typeof openDeployment !== "function"))
     throw new SdkError("invalid_value")
-  return transactionHost(generated.binding, worker, undefined, attemptId, generated.result)
-}
-
-function transactionHost(expected: Binding, worker: CallWorker,
-    openDeployment: FreshWorker["openDeployment"] | undefined, expectedAttemptId?: string,
-    resultCodec?: Codec<unknown>): Host<"transact"> {
   if (typeof worker?.openCall !== "function" || typeof worker.close !== "function")
     throw new SdkError("invalid_value")
-  const {host, contractAddress} = bindTarget(expected, worker.metadata, transacting)
+  const {host, contractAddress} = bindTarget(generated.binding, worker.metadata, transacting)
   const openDeploy = openDeployment?.bind(worker)
   const openCall = worker.openCall.bind(worker)
-  const life = lifetime(worker.close.bind(worker))
+  const closeOwner = worker.close.bind(worker)
+  let retained: {attempt: Owned, error: SdkError} | undefined
+  const life = lifetime(async () => {
+    // Release a refused attempt before its worker, which may own the runtime below it.
+    if (retained) {
+      try { await retained.attempt.close() }
+      catch { throw retained.error }
+      retained = undefined
+    }
+    await closeWorker(closeOwner)
+  })
   function submit<A extends FreshAttempt, R>(open: (scoped?: Options) => Promise<A>,
     project: (attempt: A) => R, options?: Options) {
     return life.use(async () => {
@@ -231,19 +256,24 @@ function transactionHost(expected: Binding, worker: CallWorker,
         }
       } catch (error) {
         failure = publicError(error, attemptId, submitted)
-        if (failure.code === "uncertain") life.poison()
+        // The application must read the contract state before it submits anything else.
+        if (unreconciled.has(failure.code)) life.poison()
         throw failure
       } finally {
-        try { await attempt?.close() }
-        catch {
-          life.poison()
-          if (!failure) throw new SdkError("uncertain", attemptId)
+        if (attempt) {
+          try { await attempt.close() }
+          catch {
+            life.poison()
+            const error = submitted ? new SdkError("uncertain", attemptId) : new SdkError("provider_failed")
+            retained = {attempt, error}
+            if (!failure) throw error
+          }
         }
       }
     })
   }
   const transport: Transport<"transact"> = {
-    ...(resultCodec ? {resultCodec} : {unitResultOnly: true as const}),
+    resultCodec,
     async deploy(args, options) {
       // The generated transaction client negotiates deploy and submit together.
       if (!openDeploy) throw new SdkError("unavailable_capability")
@@ -252,10 +282,6 @@ function transactionHost(expected: Binding, worker: CallWorker,
     submit: (call, options) => submit(scoped => openCall(call, scoped), attempt => {
       const descriptor = Object.getOwnPropertyDescriptor(attempt, "result")
       if (!descriptor || !Object.hasOwn(descriptor, "value")) throw new SdkError("invalid_reply")
-      if (!resultCodec) {
-        if (descriptor.value !== null) throw new SdkError("invalid_reply")
-        return null
-      }
       const wire = snapshotResult(descriptor.value)
       try { resultCodec.decode(wire) }
       catch { throw new SdkError("invalid_reply") }
@@ -265,7 +291,7 @@ function transactionHost(expected: Binding, worker: CallWorker,
   return Object.freeze({host, transport: Object.freeze(transport), close: life.close})
 }
 
-export function openRecoveryHost(generated: Generated, worker: RestoreWorker): Host<"recover" | "read"> {
+export function openRecoveryHost(generated: StateGenerated, worker: RecoveryWorker): Host<"recover" | "read"> {
   if (!generated?.state || !worker || typeof worker.openRecovery !== "function" ||
       typeof worker.close !== "function")
     throw new SdkError("invalid_value")
@@ -283,18 +309,18 @@ export function openRecoveryHost(generated: Generated, worker: RestoreWorker): H
     return epoch = Symbol()
   }
   async function clear() {
-    const current = attempt
-    attempt = undefined
-    try { await current?.close() }
+    try { await attempt?.close() }
     catch {
       life.poison()
       throw new SdkError("provider_failed")
     }
+    attempt = undefined
   }
+  const closeOwner = worker.close.bind(worker)
   const life = lifetime(async () => {
     revokeRead()
-    try { await clear() }
-    finally { await worker.close() }
+    await clear()
+    await closeWorker(closeOwner)
   })
   const transport: Transport<"recover" | "read"> = {
     recover(id, options) {

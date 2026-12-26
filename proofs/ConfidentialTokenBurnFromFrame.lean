@@ -102,7 +102,7 @@ theorem burnFrom_frame (ctx : EvalContext) (env outputs : EvalEnv) (state next :
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     next.trees.lookup "encryptionKeys" = state.trees.lookup "encryptionKeys" ∧
     next.trees.lookup "balances" = state.trees.lookup "balances" := by
-  obtain ⟨_, legacy, v2, aligned, guarded, _⟩ := burnFrom_operations
+  obtain ⟨_, aligned, guarded, _⟩ := burnFrom_operations
   unfold Entrypoint.run at run
   cases disclosure : Disclosure.entrypoint burnFromEntry with
   | error diagnostic => rw [disclosure] at run; contradiction
@@ -114,9 +114,7 @@ theorem burnFrom_frame (ctx : EvalContext) (env outputs : EvalEnv) (state next :
     obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
     obtain ⟨_, _, doneRun⟩ := bind_ok returned
     cases doneRun
-    rw [legacy, v2] at effects
-    have loop := entry_loop burnFromEntry {ctx with pagedBindings := [], pagedBindingsV2 := []}
-      (values ++ env) finalEnv
+    have loop := entry_loop burnFromEntry ctx (values ++ env) finalEnv
       (ConfidentialTokenBurn.initial state) finalState aligned guarded effects
     exact ⟨loop_keeps_tree _ _ "encryptionKeys" _ _ _ (by with_unfolding_all rfl) loop,
       loop_keeps_tree _ _ "balances" _ _ _ (by with_unfolding_all rfl) loop⟩

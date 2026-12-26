@@ -2,11 +2,19 @@
 """Check the composition inventory against the compiler, or regenerate it.
 
 tests/CompositionInventory.lean derives every row, diagnostic and theorem citation. The owner of
-each diagnostic is curated in the inventory itself and survives regeneration.
+each diagnostic, and of each family of rows without a proof in both directions, is curated in the
+inventory itself and survives regeneration. The library modules that the producer imports are
+built first, because Lean loads an old one without a message.
+
+The rows that cite the whole-call theorems about state effects and compiled helpers come from a
+second producer, which needs the modules in proofs/. scripts/proofs/replay-effect-calls.sh runs it
+and passes its output as --effect-calls. Without that option, those citations are carried over
+unchecked.
 """
 
 import argparse
 from collections import Counter
+from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
@@ -17,16 +25,25 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/compatibility/zkir-compositions.json"
+PAGE = ROOT / "docs/compatibility/compositions.md"
 PRODUCER = "tests/CompositionInventory.lean"
-KEY = ("surface", "op", "context", "target", "combination")
+# Claims of the second producer.
+WHOLE_CALL = ("effect-call", "effect-call-context", "helper-call")
+KEY = ("surface", "op", "context", "combination")
 TYPE = re.compile(
     r"\b(?:Native|Bool|UInt\d+|Bytes\d+|OpaqueBytes|OpaqueString|JubjubScalar|JubjubPoint"
     r"|(?:Secp256k1|Secp256r1|Curve25519)(?:Base|Scalar|Point))\b"
 )
+COIN_COUNTS = (
+    "{} admitted rows are about a container of coins",
+    "{} rows about stored coins have a proved effect call",
+    "{} rows with the fields of a coin as a Map key have one too",
+    "{} rows of `require` and `emitEvent` have a proved effect call",
+)
 KINDS = {
     "rule": "The program breaks a typing, schema or bound rule. Nothing is missing.",
     "disclosure": "The program releases private data without disclose(...).",
-    "target": "The selected 3.2.1 target lacks the operation.",
+    "target": "The target lacks the operation.",
     "gap": "The compiler does not support the composition.",
     "leak": "An internal invariant reports a composition that has no capability diagnostic.",
 }
@@ -55,18 +72,31 @@ def proof(cited, claims):
     return status
 
 
+def is_open(outcome):
+    """Whether an admitted outcome lacks a proof in either direction."""
+    return set(outcome.get("proof", {}).values()) - {"proved"} != set()
+
+
+def owning_families(families, row_id):
+    return [
+        family
+        for family in families
+        if any(fnmatchcase(row_id, pattern) for pattern in family["rows"])
+    ]
+
+
 def outcome_key(row):
     return row["diagnostic"], tuple(row["claims"]), row["shippedUnchanged"]
 
 
-def build(claim_list, rows, owners):
+def build(claim_list, rows, owners, open_proofs=()):
     """Group flat rows by operation, then by outcome, then by the contexts that share it."""
     claims = {claim["id"]: claim for claim in claim_list}
     triggers = {}
     grouped = {}
     for row in rows:
         operation = grouped.setdefault((row["surface"], row["op"]), {})
-        shared = operation.setdefault((row["target"], outcome_key(row)), {})
+        shared = operation.setdefault(outcome_key(row), {})
         shared.setdefault(row["combination"], []).append(row["context"])
         if row["diagnostic"] is not None:
             triggers.setdefault(row["diagnostic"], {name: row[name] for name in KEY})
@@ -75,7 +105,7 @@ def build(claim_list, rows, owners):
     for (surface, op), outcomes in grouped.items():
         entry = {"id": f"{surface}.{op}".replace(" ", "-"), "surface": surface, "op": op}
         entry["outcomes"] = []
-        for (target, (diagnostic, cited, unchanged)), combinations in outcomes.items():
+        for (diagnostic, cited, unchanged), combinations in outcomes.items():
             by_context = {}
             for combination, contexts in combinations.items():
                 pattern, varied = fold(combination)
@@ -84,7 +114,7 @@ def build(claim_list, rows, owners):
                 if varied:
                     patterns[pattern].append(varied)
             for contexts, patterns in by_context.items():
-                outcome = {"contexts": list(contexts), "target": target}
+                outcome = {"contexts": list(contexts)}
                 if diagnostic is None:
                     outcome["verdict"] = "admitted"
                     outcome["claims"] = list(cited)
@@ -109,6 +139,7 @@ def build(claim_list, rows, owners):
             {"message": message, **owners.get(message, UNOWNED), "trigger": trigger}
             for message, trigger in sorted(triggers.items())
         ],
+        "openProofs": list(open_proofs),
         "rows": sorted(entries, key=lambda entry: entry["id"]),
     }
 
@@ -149,7 +180,6 @@ def expand(document):
                             "surface": entry["surface"],
                             "op": entry["op"],
                             "context": context,
-                            "target": outcome["target"],
                             "combination": combination,
                             "diagnostic": outcome.get("diagnostic"),
                             "claims": outcome.get("claims", []),
@@ -203,6 +233,25 @@ def check_diagnostics(document, recorded, problems):
             problems.append(f"trigger does not report the diagnostic: {message}")
 
 
+def check_open_proofs(document, problems):
+    """Every row without a proof in both directions needs one owner and a stated reason."""
+    families = document["openProofs"]
+    unproved = [entry["id"] for entry in document["rows"] if any(map(is_open, entry["outcomes"]))]
+    for row_id in unproved:
+        owners = [family["id"] for family in owning_families(families, row_id)]
+        if len(owners) != 1:
+            problems.append(f"unproved operation needs one owner: {row_id}: {owners}")
+    for name, count in Counter(family["id"] for family in families).items():
+        if count > 1:
+            problems.append(f"duplicate proof family: {name}")
+    for family in families:
+        if type(family["issue"]) is not int or family["issue"] < 1 or not family["reason"]:
+            problems.append(f"proof family needs an issue and a reason: {family['id']}")
+        for pattern in family["rows"]:
+            if not any(fnmatchcase(row_id, pattern) for row_id in unproved):
+                problems.append(f"stale proof family: {family['id']}: {pattern}")
+
+
 def check_document(document):
     """Check what the inventory alone can show, without running Lean."""
     problems = []
@@ -217,6 +266,7 @@ def check_document(document):
     problems += [f"unknown claim: {name}" for name in sorted(unknown)]
     recorded = index(rows, "recorded", problems)
     check_diagnostics(document, recorded, problems)
+    check_open_proofs(document, problems)
     if not problems and document["summary"] != summarize(
         {claim["id"]: claim for claim in document["claims"]}, rows
     ):
@@ -234,8 +284,31 @@ def check(document, claim_list, rows):
     if document["claims"] != claim_list:
         problems.append("claims or theorem premises differ from the Lean statements")
     compare(recorded, index(rows, "derived", problems), problems)
-    if not problems and document != build(claim_list, rows, curated(document)):
+    if not problems and document != build(
+        claim_list, rows, curated(document), document["openProofs"]
+    ):
         problems.append("the inventory is not in generated form; run with --emit")
+    return problems
+
+
+def coin_sentences(rows):
+    """The counts of the coin rows, as the page must state them."""
+    admitted = [row for row in rows if row["surface"] == "effect" and row["diagnostic"] is None]
+    proved = [row for row in admitted if "effect-call" in row["claims"]]
+    coins = [row for row in admitted if re.search(r"\bcoin\b", row["combination"])]
+    proved_coins = [row for row in coins if "effect-call" in row["claims"]]
+    keys = sum("recordMapKey coin" in row["combination"] for row in proved_coins)
+    others = sum(row["op"] in ("require", "emitEvent") for row in proved)
+    counts = (len(coins), len(proved_coins) - keys, keys, others)
+    return [text.format(f"{count:,}") for text, count in zip(COIN_COUNTS, counts, strict=True)]
+
+
+def check_page(page, rows):
+    problems = []
+    for text, expected in zip(COIN_COUNTS, coin_sentences(rows), strict=True):
+        found = re.findall(re.escape(text).replace(r"\{\}", r"[\d,]+"), page)
+        if found != [expected]:
+            problems.append(f"{PAGE.name} must say {expected!r}, found {found}")
     return problems
 
 
@@ -245,9 +318,19 @@ def curated(document):
     }
 
 
+def build_library(environment):
+    modules = re.findall(r"^import (Noctium\.\S+)$", (ROOT / PRODUCER).read_text(), re.MULTILINE)
+    built = subprocess.run(
+        ["lake", "build", *modules], cwd=ROOT, env=environment, stdout=sys.stderr, check=False
+    )
+    if built.returncode:
+        raise ValueError(f"the library modules that {PRODUCER} imports do not build")
+
+
 def derive():
     environment = {**os.environ}
     environment.setdefault("LEAN_NUM_THREADS", os.environ.get("NOCTIUM_PROOF_JOBS", "3"))
+    build_library(environment)
     result = subprocess.run(
         ["lake", "env", "lean", "--run", PRODUCER],
         cwd=ROOT,
@@ -264,6 +347,34 @@ def derive():
 def parse(output):
     lines = output.splitlines()
     return json.loads(lines[0])["claims"], [json.loads(line) for line in lines[1:]]
+
+
+def recorded_effect_calls(document):
+    """The recorded whole-call theorems and citations, in producer form."""
+    if document is None:
+        return [], []
+    claims = [claim for claim in document["claims"] if claim["id"] in WHOLE_CALL]
+    cited = ((row, whole_call(row["claims"])) for row in expand(document))
+    return claims, [{**row, "claims": found} for row, found in cited if found]
+
+
+def whole_call(cited):
+    return [name for name in cited if name in WHOLE_CALL]
+
+
+def add_effect_calls(claims, rows, effect_calls):
+    """Cite a whole-call theorem on each row that its producer reports."""
+    extra, covered = effect_calls
+    found = {tuple(row[name] for name in KEY): whole_call(row["claims"]) for row in covered}
+    merged = []
+    for row in rows:
+        key = tuple(row[name] for name in KEY)
+        if key in found and row["diagnostic"] is None:
+            row = {**row, "claims": [*row["claims"], *found.pop(key)]}
+        merged.append(row)
+    if found:
+        raise ValueError(f"covered row is not admitted: {' | '.join(min(found))}")
+    return claims + extra, merged
 
 
 def render(document):
@@ -286,16 +397,31 @@ def main():
     parser.add_argument(
         "--derived", type=Path, help="read saved producer output instead of running Lean"
     )
+    parser.add_argument(
+        "--effect-calls", type=Path, help="output of tests/EffectCallInventory.lean to check"
+    )
     args = parser.parse_args()
     try:
         claims, rows = parse(args.derived.read_text() if args.derived else derive())
         document = json.loads(INVENTORY.read_text()) if INVENTORY.exists() else None
+        if args.effect_calls:
+            effect_calls = parse(args.effect_calls.read_text())
+        else:
+            effect_calls = recorded_effect_calls(document)
+            names = ", ".join(WHOLE_CALL)
+            print(f"{names} citations not checked: no --effect-calls", file=sys.stderr)
+        claims, rows = add_effect_calls(claims, rows, effect_calls)
         if args.emit:
-            document = build(claims, rows, curated(document) if document else {})
+            document = build(
+                claims,
+                rows,
+                curated(document) if document else {},
+                document.get("openProofs", []) if document else [],
+            )
             INVENTORY.write_text(render(document))
         elif document is None:
             raise ValueError(f"{INVENTORY.relative_to(ROOT)} is missing; run with --emit")
-        problems = check(document, claims, rows)
+        problems = check_page(PAGE.read_text(), rows) + check(document, claims, rows)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     for problem in problems[:40]:
@@ -303,6 +429,7 @@ def main():
     if problems:
         parser.exit(1, f"{parser.prog}: {len(problems)} problems\n")
     print(json.dumps(document["summary"], indent=1))
+    print("\n".join(coin_sentences(rows)), file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, TokenType, UserAddress},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused_in;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -25,19 +26,11 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
         directory.join("TaggedRecipientCollision.distribute.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
-    let receipt: serde_json::Value = serde_json::from_str(include_str!(
-        "../../docs/development/tagged-recipient-collision-localnet-receipt.json"
-    ))?;
-    let address = |role: &str| {
-        let raw = hex::decode(receipt[role]["address"].as_str().unwrap()).unwrap();
-        ContractAddress(HashOutput(raw.try_into().unwrap()))
-    };
-    let own = address("issuer");
-    let other_a = address("otherA");
-    let other_b = address("otherB");
+    let own = ContractAddress(HashOutput([9; 32]));
+    let other_a = ContractAddress(HashOutput([23; 32]));
+    let other_b = ContractAddress(HashOutput([41; 32]));
     let domain = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
     let color = own.custom_unshielded_token_type(domain);
-    assert_eq!(receipt["transaction"]["color"], hex::encode(color.0.0));
     let token = TokenType::Unshielded(color);
     let context = QueryContext::new(create_state(&plan, &BTreeMap::new())?, own);
     let bytes = |value: [u8; 32]| json!({"kind": "bytes", "values": value});
@@ -132,8 +125,8 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
             )?)?;
             let inputs = *effects.unshielded_inputs.get(&token).unwrap();
             let outputs = *effects.unshielded_outputs.get(&token).unwrap();
-            assert_eq!(receipt["issuer"]["finalBalance"], (inputs - outputs).to_string());
-            for (role, destination) in [("otherA", other_a), ("otherB", other_b)] {
+            assert_eq!(inputs, outputs);
+            for (expected, destination) in [(5, other_a), (2, other_b)] {
                 let key = ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(destination));
                 let amount = *effects.claimed_unshielded_spends.get(&key).unwrap();
                 let args = BTreeMap::from([
@@ -141,23 +134,30 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
                     ("amount".into(), json!(amount.to_string())),
                 ]);
                 let credited = prepare_with_context(
-                    &receive, &args,
-                    QueryContext::new(create_state(&receive, &BTreeMap::new())?, destination), params,
+                    &receive,
+                    &args,
+                    QueryContext::new(create_state(&receive, &BTreeMap::new())?, destination),
+                    params,
                 )?;
                 check(&credited, &relation)?;
-                let balance = *credited.after.effects.unshielded_inputs.get(&token).unwrap();
-                assert_eq!(receipt[role]["finalBalance"], balance.to_string());
+                let balance = *credited
+                    .after
+                    .effects
+                    .unshielded_inputs
+                    .get(&token)
+                    .unwrap();
+                assert_eq!(balance, expected);
             }
-            assert_eq!(receipt["userOutputConfirmed"], true);
             // This public field is the recipient type tag after the four Bytes32 and skip inputs.
             assert_eq!(
                 execution.preimage.public_transcript_outputs[9],
                 Fr::from(0u64)
             );
             execution.preimage.public_transcript_outputs[9] = Fr::from(1u64);
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "a substituted contract tag reused the user-tagged statement"
+            refused_in(
+                "a substituted contract tag reused the user-tagged statement",
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
             );
         }
     }

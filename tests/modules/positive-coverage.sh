@@ -7,7 +7,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/module-positive.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 imports="$scratch/imports/tests/modules"
 mkdir -p "$imports"
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 case "$#" in
   0)
     actual="$scratch/generated"

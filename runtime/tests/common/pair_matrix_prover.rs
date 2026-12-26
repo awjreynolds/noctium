@@ -16,7 +16,7 @@ use transient_crypto::{
     repr::FieldRepr,
 };
 
-const K7_SHA256: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 pub(super) struct MatrixProver {
     verified: usize,
@@ -31,7 +31,7 @@ pub(super) struct MatrixProver {
 
 impl MatrixProver {
     pub(super) fn new(circuit: &IrSource, path: &Path, has_call_arguments: bool) -> Result<Self> {
-        // Key digests come from the pinned 3.2.1 CLI for each emitted CALL circuit.
+        // Key digests come from the pinned ZKIR compiler for each emitted CALL circuit.
         let (contract, prover_digest, verifier_digest) = if has_call_arguments {
             (
                 "PairCallArguments",
@@ -46,10 +46,10 @@ impl MatrixProver {
             )
         };
         let k = circuit.k();
-        ensure!(k == 7, "expected the {contract} K7 circuit, got K{k}");
+        ensure!(k == 9, "expected the {contract} K9 circuit, got K{k}");
         let bytes =
-            fs::read(path).with_context(|| format!("read K7 parameters at {}", path.display()))?;
-        let parameters = TrustedParameters::from_bytes(&bytes, k, K7_SHA256)?;
+            fs::read(path).with_context(|| format!("read K9 parameters at {}", path.display()))?;
+        let parameters = TrustedParameters::from_bytes(&bytes, k, SRS_SHA256)?;
         let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
         let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
         let mut prover_bytes = Vec::new();
@@ -58,7 +58,7 @@ impl MatrixProver {
         tagged_serialize(&verifier_key, &mut verifier_bytes)?;
         ensure!(
             digest(&prover_bytes) == prover_digest && digest(&verifier_bytes) == verifier_digest,
-            "generated {contract} K7 keys differ from the pinned 3.2.1 CLI keys"
+            "generated {contract} K9 keys differ from the pinned ZKIR compiler keys"
         );
         Ok(Self {
             verified: 0,
@@ -164,9 +164,9 @@ impl MatrixProver {
         } = self;
         ensure!(
             (verified, rejected) == (32, 96),
-            "incomplete {contract} K7 coverage: verified {verified}, rejected {rejected}"
+            "incomplete {contract} K9 coverage: verified {verified}, rejected {rejected}"
         );
-        println!("\n{contract} K7 verified {verified} rejected {rejected}");
+        println!("\n{contract} K9 verified {verified} rejected {rejected}");
         Ok(())
     }
 }

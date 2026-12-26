@@ -5,6 +5,8 @@ import runpy
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+RELEASES = json.loads((ROOT / "midnight-releases.json").read_text())["releases"]
+COMMIT, = (row["commit"] for row in RELEASES if row["name"] == "zkir")
 MOD = runpy.run_path(str(ROOT / "scripts/proofs/private-claim-host-conformance.py"))
 
 
@@ -16,7 +18,7 @@ class PrivateClaimHostConformanceTests(unittest.TestCase):
     def test_retained_scope_has_open_requirements(self):
         result = MOD["project"](self.raw, self.files)
         self.assertEqual(result["subject"], {
-            "operation": "PrivateClaim.claim", "profile": "midnight-ledger-9-zkir-3.2.1", "k": 9,
+            "operation": "PrivateClaim.claim", "profile": "midnight-ledger-10-zkir-4.0.0-rc.2", "k": 9,
         })
         self.assertEqual(set(result["hostPlatforms"]), {"android", "cpp", "rust", "swift"})
         self.assertTrue(result["publicationInputMatches"][MOD["TARGET_PATH"]])
@@ -38,9 +40,9 @@ class PrivateClaimHostConformanceTests(unittest.TestCase):
             MOD["project"](json.dumps(changed).encode(), self.files)
         lock = "runtime/Cargo.lock"
         lock_bytes = self.files[lock]
-        changed_lock = lock_bytes.replace(b"7a51b3385bbf4bce3604df87a7c70867c9ab43c0", b"0" * 40)
+        changed_lock = lock_bytes.replace(COMMIT.encode(), b"0" * 40)
         self.assertNotEqual(changed_lock, lock_bytes)
-        with self.assertRaisesRegex(ValueError, "wrong zkir-321 lock"):
+        with self.assertRaisesRegex(ValueError, "wrong zkir lock"):
             MOD["project"](self.raw, self.files | {lock: changed_lock})
         with self.assertRaisesRegex(ValueError, "changed K9 target"):
             key = MOD["TARGET_PATH"]

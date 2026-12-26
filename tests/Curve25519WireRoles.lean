@@ -6,17 +6,17 @@ open scoped Noctium
 open Noctium
 
 noctium_circuit curve25519WireRolesInputs where
-  private frame : Bytes 32
+  private frame : Bytes 34
   let base : Curve25519Base := deserialize(Curve25519Base, frame)
   let scalar : Curve25519Scalar := deserialize(Curve25519Scalar, frame)
-  output baseWire : Bytes 32 := disclose(serialize(base, 32))
-  output scalarWire : Bytes 32 := disclose(serialize(scalar, 32))
+  output baseWire : Bytes 34 := disclose(serialize(base, 34))
+  output scalarWire : Bytes 34 := disclose(serialize(scalar, 34))
 end
 
 noctium_contract Curve25519WireRoles where
   entry roundTrip uses curve25519WireRolesInputs where
-    return baseBytes : Bytes 32 := baseWire
-    return scalarBytes : Bytes 32 := scalarWire
+    return baseBytes : Bytes 34 := baseWire
+    return scalarBytes : Bytes 34 := scalarWire
   end
 end
 

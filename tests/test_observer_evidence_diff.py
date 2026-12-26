@@ -58,7 +58,7 @@ class ObserverDiffTests(unittest.TestCase):
         for raw in (json.dumps(data).encode(), b'{"evidence":[],' + RAW[1:],
                     RAW.replace(b'"schemaVersion":1', b'"schemaVersion":true'),
                     RAW.replace(b'"axioms":[', b'"axioms":[1,', 1)):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid channel evidence"):
                 DIFF["compare"](PROFILE, raw)
 
     def test_cli_status_and_invalid_input_redaction(self):

@@ -1,10 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
+use input::input_path;
 use noctium_runtime::{
-    Expr, Plan, ScalarType, Value, check, create_state, field_value, prepare, witness::Registry,
-    zkir::IrSource,
+    Expr, Plan, ScalarType, Value, check, create_state, prepare, witness::Registry, zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -13,7 +17,10 @@ fn bytes(value: &[u8]) -> Json {
     json!({"kind":"bytes", "values":value})
 }
 
-fn wide_fixture(directory: &std::path::Path, entry: &str) -> anyhow::Result<(Plan, IrSource, Json)> {
+fn wide_fixture(
+    directory: &std::path::Path,
+    entry: &str,
+) -> anyhow::Result<(Plan, IrSource, Json)> {
     let stem = format!("WidePublicBytes.{entry}");
     let plan: Plan = serde_json::from_slice(&std::fs::read(
         directory.join(format!("{stem}.impact.json")),
@@ -43,7 +50,12 @@ fn expected_limbs(payload: &[u8]) -> Vec<Fr> {
         limbs.push(little_endian_limb(&payload[payload.len() - first_width..]));
     }
     let full_length = payload.len() - first_width;
-    limbs.extend(payload[..full_length].chunks_exact(31).rev().map(little_endian_limb));
+    limbs.extend(
+        payload[..full_length]
+            .chunks_exact(31)
+            .rev()
+            .map(little_endian_limb),
+    );
     limbs
 }
 
@@ -74,7 +86,10 @@ fn assert_wide_public_round_trip(
             .collect::<Vec<_>>()
     );
     let first_width = length % 31;
-    assert_ne!(first_width, 0, "fixture should exercise a partial first limb");
+    assert_ne!(
+        first_width, 0,
+        "fixture should exercise a partial first limb"
+    );
     assert!(instructions.iter().any(|item| {
         item["op"] == "constrain_bits"
             && item["val"] == "%input__noctium_bytes_payload_0"
@@ -100,10 +115,15 @@ fn assert_wide_public_round_trip(
     inputs.insert("payload".into(), bytes(&payload[..length - 1]));
     assert!(prepare(&plan, &inputs, &initial, params, address).is_err());
 
-    let (commitment, randomness) = execution.preimage.communications_commitment
+    let (commitment, randomness) = execution
+        .preimage
+        .communications_commitment
         .expect("prepared communication commitment");
     execution.preimage.communications_commitment = Some((commitment + Fr::from(1), randomness));
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -132,9 +152,16 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
         let mut prepared = prepare(&plan, &inputs, &state, params, address)?;
         check(&prepared, &circuit)?;
         assert_eq!(prepared.returns_json()["result"], bytes(&payload));
-        assert_eq!(prepared.preimage.private_transcript, expected_limbs(&payload));
-        prepared.preimage.private_transcript[0] = prepared.preimage.private_transcript[0] + Fr::from(1u64);
-        assert!(check(&prepared, &circuit).is_err());
+        assert_eq!(
+            prepared.preimage.private_transcript,
+            expected_limbs(&payload)
+        );
+        prepared.preimage.private_transcript[0] =
+            prepared.preimage.private_transcript[0] + Fr::from(1u64);
+        refused(
+            prepared.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
         inputs.insert("payload".into(), bytes(&payload[1..]));
         assert!(prepare(&plan, &inputs, &state, params, address).is_err());
     }
@@ -154,9 +181,15 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
     assert_eq!(execution.returns_json()["lastByte"], json!("90"));
     assert_eq!(execution.returns_json()["empty"], bytes(&[]));
 
-    let literal = Expr::BytesLiteral { length: 1055, values: vec![0; 1055] };
+    let literal = Expr::BytesLiteral {
+        length: 1055,
+        values: vec![0; 1055],
+    };
     assert!(noctium_runtime::evaluate(&literal, &BTreeMap::new()).is_ok());
-    let oversized_literal = Expr::BytesLiteral { length: 16_777_217, values: vec![] };
+    let oversized_literal = Expr::BytesLiteral {
+        length: 16_777_217,
+        values: vec![],
+    };
     assert!(noctium_runtime::evaluate(&oversized_literal, &BTreeMap::new()).is_err());
     Ok(())
 }
@@ -264,7 +297,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
             let StateValue::Cell(cell) = state.get(index).unwrap() else {
                 panic!("expected byte cell");
             };
-            assert_eq!(**cell, field_value(Fr::from(byte as u64)));
+            assert_eq!(**cell, AlignedValue::from(byte));
         }
         last_inputs = inputs;
     }
@@ -277,12 +310,20 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
         values: changed,
     };
     let forged = prepare(&forged, &last_inputs, &initial, params, address).unwrap();
-    assert!(check(&forged, &circuit).is_err());
+    refused(
+        forged.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     last_inputs.insert("payload".into(), bytes(&payload[..63]));
-    assert!(prepare(&plan, &last_inputs, &initial, params, address).is_err());
+    refused(
+        prepare(&plan, &last_inputs, &initial, params, address),
+        "invalid input 'payload': byte input length mismatch",
+    );
 
     let registry = Registry::default();
-    for length in [0, 1, 31, 32, 33, 62, 63, 64, 1024, 1025, 1054, 1055, 4096, 4097] {
+    for length in [
+        0, 1, 31, 32, 33, 62, 63, 64, 1024, 1025, 1054, 1055, 4096, 4097,
+    ] {
         let token = format!("Bytes<{length}>");
         let value = vec![255; length];
         assert_eq!(
@@ -291,18 +332,19 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
         );
         Value::Bytes(value.clone()).validate().unwrap();
         registry.validate(&token, &bytes(&value)).unwrap();
-        assert!(
-            registry
-                .validate(&token, &bytes(&vec![0; length + 1]))
-                .is_err()
+        refused(
+            registry.validate(&token, &bytes(&vec![0; length + 1])),
+            "byte input length mismatch",
         );
     }
     assert_eq!(ScalarType::parse("Bytes<32>").unwrap(), ScalarType::Bytes32);
-    assert_eq!(ScalarType::parse("Bytes<16777216>").unwrap(), ScalarType::Bytes(1 << 24));
+    assert_eq!(
+        ScalarType::parse("Bytes<16777216>").unwrap(),
+        ScalarType::Bytes(1 << 24)
+    );
     for token in ["Bytes<16777217>", "Bytes<01>", "Bytes<-1>", "Bytes<>"] {
         assert!(ScalarType::parse(token).is_err());
     }
-
 
     let empty_plan: Plan = serde_json::from_str(include_str!(
         "fixtures/native-bytes/321/NativeEmptyBytes.inspect.impact.json"
@@ -327,54 +369,58 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
     check(&empty_execution, &empty_circuit).unwrap();
     assert_eq!(empty_execution.preimage.private_transcript.len(), 1);
     empty_execution.preimage.private_transcript[0] = Fr::from(0u64);
-    assert!(check(&empty_execution, &empty_circuit).is_err());
+    refused(
+        empty_execution.preimage.check(&empty_circuit),
+        "Failed direct assertion",
+    );
 }
 
 #[test]
-#[ignore = "replay the pinned pair or use fresh NOCTIUM_ZERO_WIDTH_CONCAT_DIR artifacts"]
+#[ignore = "needs fresh NativeBytes output and the output of tests/compact/native-bytes-concat.mjs"]
 fn zero_width_concat_matches_compact_and_binds_nonempty_return() -> anyhow::Result<()> {
-    let receipt: Json = serde_json::from_str(include_str!(
-        "../../tests/native-bytes-concat-evidence.json"
-    ))?;
-    let expected = &receipt["compact"];
-    assert_eq!(expected["resultTypes"], json!(["Bytes<3>", "Bytes<3>", "Bytes<0>"]));
-    assert_eq!(expected["accepted"], json!([[0, 128, 255], [0, 128, 255], []]));
-    assert_eq!(expected["nonemptyBytes0Rejected"], true);
-
+    let directory = input_path(
+        "NOCTIUM_ZERO_WIDTH_CONCAT_DIR",
+        "the ledger output of tests/NativeBytes.lean with the Compact output in compact.json",
+    );
+    let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
+    assert_eq!(oracle["resultTypes"], json!([3, 3, 0]));
+    assert_eq!(
+        oracle["accepted"],
+        json!([[0, 128, 255], [0, 128, 255], []])
+    );
+    assert_eq!(oracle["nonemptyBytes0Rejected"], true);
     let stem = "NativeZeroWidthConcat.concatenate";
-    let (impact, zkir) = if let Some(path) = std::env::var_os("NOCTIUM_ZERO_WIDTH_CONCAT_DIR") {
-        let directory = std::path::PathBuf::from(path);
-        let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
-        assert_eq!(oracle["compiler"], receipt["toolchain"]["compactCompiler"]);
-        assert_eq!(oracle["runtime"], receipt["toolchain"]["compactRuntime"]);
-        assert_eq!(oracle["resultTypes"], json!([3, 3, 0]));
-        assert_eq!(oracle["accepted"], expected["accepted"]);
-        assert_eq!(oracle["nonemptyBytes0Rejected"], expected["nonemptyBytes0Rejected"]);
-        (
-            std::fs::read(directory.join(format!("{stem}.impact.json")))?,
-            std::fs::read(directory.join(format!("{stem}.zkir")))?,
-        )
-    } else {
-        (
-            include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.impact.json").to_vec(),
-            include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.zkir").to_vec(),
-        )
-    };
-    for (suffix, bytes) in [("impact.json", &impact), ("zkir", &zkir)] {
-        assert_eq!(
-            noctium_runtime::artifacts::digest(bytes),
-            receipt["noctium"]["selectedArtifactSha256"][format!("{stem}.{suffix}")]
-        );
-    }
-    let plan: Plan = serde_json::from_slice(&impact)?;
-    let relation = IrSource::load(zkir.as_slice())?;
+    check_zero_width_concat(
+        &std::fs::read(directory.join(format!("{stem}.impact.json")))?,
+        &std::fs::read(directory.join(format!("{stem}.zkir")))?,
+    )
+}
+
+#[test]
+fn zero_width_concat_binds_nonempty_return() -> anyhow::Result<()> {
+    check_zero_width_concat(
+        include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.impact.json"),
+        include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.zkir"),
+    )
+}
+
+fn check_zero_width_concat(impact: &[u8], zkir: &[u8]) -> anyhow::Result<()> {
+    let plan: Plan = serde_json::from_slice(impact)?;
+    let relation = IrSource::load(zkir)?;
     assert_eq!(plan.circuit.inputs.len(), 2);
     assert_eq!(plan.circuit.inputs[0].name, "empty0");
     assert_eq!(plan.circuit.inputs[0].ty, "Bytes<0>");
     assert_eq!(plan.circuit.inputs[1].name, "payload3");
     assert_eq!(plan.circuit.inputs[1].ty, "Bytes<3>");
-    assert_eq!(plan.returns.iter().map(|value| value.ty.as_str()).collect::<Vec<_>>(),
-        ["Bytes<3>", "Bytes<3>", "Bytes<0>"]);
+    assert_eq!(
+        plan.returns
+            .iter()
+            .map(|value| value.ty.as_str())
+            .collect::<Vec<_>>(),
+        ["Bytes<3>", "Bytes<3>", "Bytes<0>"]
+    );
 
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = BTreeMap::from([
@@ -388,21 +434,30 @@ fn zero_width_concat_matches_compact_and_binds_nonempty_return() -> anyhow::Resu
     };
     let execution = execute(&plan, &inputs)?;
     assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
-    assert_eq!(execution.returns_json(), BTreeMap::from([
-        ("leftResult".into(), bytes(&[0, 128, 255])),
-        ("rightResult".into(), bytes(&[0, 128, 255])),
-        ("emptyResult".into(), bytes(&[])),
-    ]));
+    assert_eq!(
+        execution.returns_json(),
+        BTreeMap::from([
+            ("leftResult".into(), bytes(&[0, 128, 255])),
+            ("rightResult".into(), bytes(&[0, 128, 255])),
+            ("emptyResult".into(), bytes(&[])),
+        ])
+    );
 
     let mut wrong_width = inputs.clone();
     wrong_width.insert("empty0".into(), bytes(&[1]));
-    assert!(execute(&plan, &wrong_width).is_err());
+    refused(
+        execute(&plan, &wrong_width),
+        "invalid input 'empty0': byte input length mismatch",
+    );
 
     let mut changed = plan.clone();
     changed.returns[0].expression = Expr::BytesLiteral {
         length: 3,
         values: vec![1, 128, 255],
     };
-    assert!(check(&execute(&changed, &inputs)?, &relation).is_err());
+    refused(
+        execute(&changed, &inputs)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

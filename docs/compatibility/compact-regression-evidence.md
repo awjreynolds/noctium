@@ -6,6 +6,10 @@ rows and 198 required evidence entries at the
 The counts are 60 SEM, 61 ZK, 25 LEDGER, 43 ABI and 9 HOST. The baseline
 verified rows have no required PROVENANCE entry.
 
+"Verified" is the word that the register used at that commit. The Compact side of these rows is mostly its
+generated JavaScript, compiled without keys. The current register says
+[how far each row was compared](compact-parity.md#what-the-register-says-about-each-row).
+
 Each group names the observed scope and identifies a test assertion,
 reproduction command or retained receipt field for each evidence kind.
 For shared fixtures, the index lists the rows exercised by that scope.

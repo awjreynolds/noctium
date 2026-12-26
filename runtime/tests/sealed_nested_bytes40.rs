@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -9,7 +7,6 @@ use noctium_runtime::{
 use onchain_runtime::state::StateValue;
 use serde_json::json;
 use serialize::Serializable;
-use sha2::Digest;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -68,7 +65,7 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
     assert_eq!(read.returns_json(), expected);
     assert_eq!(read.after.state, initial);
 
-    let mut changed = prepare(&touch, &inputs, &initial, params, address)?;
+    let changed = prepare(&touch, &inputs, &initial, params, address)?;
     assert_eq!(check(&changed, &touch_relation)?, changed.activity_schedule);
     let (StateValue::Array(before), StateValue::Array(after)) =
         (initial.get_ref(), changed.after.state.get_ref())
@@ -82,13 +79,6 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
     assert_eq!(
         after_bytes, before_bytes,
         "sealed nested slot bytes changed"
-    );
-    let receipt: serde_json::Value = serde_json::from_str(include_str!(
-        "../../docs/development/sealed-nested-bytes40-localnet-receipt.json"
-    ))?;
-    assert_eq!(
-        hex::encode(sha2::Sha256::digest(&after_bytes)),
-        receipt["sealedSlotSha256"]
     );
     let StateValue::Cell(neighbor_cell) = &*after.get(neighbor).unwrap() else {
         panic!("expected neighboring Cell");
@@ -113,7 +103,7 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
             expression: Expr::Constant {
                 value: record.to_string(),
             },
-            alignment: "field".into(),
+            alignment: "bytes:1".into(),
         },
         Instruction::PushFields {
             storage: true,

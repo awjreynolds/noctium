@@ -1,0 +1,261 @@
+"""Refuse a changed record of a run that shows no sign of a new run."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from code_rules.hits import Hit
+from code_rules.tools import output
+
+PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
+RECORD = re.compile(
+    r"^docs/development/(?!.*(?:policy|candidate|gate-records))|^docs/compatibility/native-(?!.*recipes)"
+    r"|^(?!docs/).*(?:evidence|receipt|readback|replay|comparison-|observation)"
+)
+DATE = re.compile(r"^20\d\d-\d\d-\d\d(?:[T ]|$)")
+RUN_KEY = re.compile(
+    r"(?:seconds|millis\w*|elapsed|duration)$|^(?:run|job|attempt)Ids?$"
+    r"|(?:transaction|tx|extrinsic|intent)(?:Ids?|Hash(?:es)?)$"
+    r"|(?:block|finalized|inclusion)(?:Block)?Hash$|height$|contractAddress$|^nonce$",
+    re.IGNORECASE,
+)
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
+COMMIT_KEY = re.compile(r"(?:commit|revision)$", re.IGNORECASE)
+OTHER_COMMIT = re.compile(
+    r"(?:ledger|zkir|lean|tool|zeppelin|original|historical|compact)\w*$|\bnative\w*\.\w+$",
+    re.IGNORECASE,
+)
+VERSION_KEY = re.compile(r"version|major|minor|patch|schema|format|edition", re.IGNORECASE)
+SIZE_KEY = re.compile(r"^(?:bytes|size|length|lines)$", re.IGNORECASE)
+DIGEST = re.compile(r"^(?:0x)?[0-9a-f]{64}$")
+COMMAND_KEY = re.compile(r"command|launcher|script|(?:^|replay)run$", re.IGNORECASE)
+LABELS = (
+    (re.compile(r"\b(?:0x)?[0-9a-f]{40,}\b"), "H"),
+    (re.compile(r"midnight-ledger-[\w.-]+|\b(?:zkir|ledger)[ -]?v?\d+(?:\.\d+)*", re.I), "V"),
+    (re.compile(r"\b\d+(?:\.\d+)+(?:-rc\.\d+)?\b"), "V"),
+)
+PROOF_SCRIPT = re.compile(r"^scripts/proofs/.*\.py$")
+WITHDRAWN = "needs evidence"
+MISSING = object()
+
+
+@dataclass(frozen=True)
+class Edit:
+    """A changed value that no program had to measure."""
+
+    path: str
+    label: bool
+    gone: bool = False
+
+
+@dataclass
+class Change:
+    """What differs below one JSON value: marks of a run, and the rest."""
+
+    marked: bool = False
+    ran: bool = False
+    renewed: bool = False
+    pending: list[Edit] = field(default_factory=list)
+    lost: list[Edit] = field(default_factory=list)
+    refused: list[Edit] = field(default_factory=list)
+
+    def add(self, below: Change) -> None:
+        """Take over what a child value found."""
+        self.marked |= below.marked
+        self.ran |= below.ran
+        self.renewed |= below.renewed
+        self.pending += below.pending
+        self.lost += below.lost
+        self.refused += below.refused
+
+    def settle(self) -> Change:
+        """Judge the changes in the smallest object that also has marks of a run."""
+        if self.marked:
+            self.refused += [
+                edit for edit in self.pending if not (self.renewed if edit.gone else self.ran)
+            ]
+            self.pending = []
+        return self
+
+    def judge_lost(self, siblings: list[Change]) -> None:
+        """Judge the removed list items by the marks beside their list."""
+        if any(beside.marked for beside in siblings):
+            if not any(beside.renewed for beside in siblings):
+                self.refused += self.lost
+            self.lost = []
+
+
+def is_mark(key: str, path: str, value: object) -> bool:
+    """Tell whether a value names the time, commit, transaction or length of a run."""
+    if isinstance(value, bool) or value is None or value is MISSING:
+        return False
+    if isinstance(value, str) and DATE.match(value):
+        return True
+    if isinstance(value, str) and COMMIT.match(value) and COMMIT_KEY.search(key):
+        return not OTHER_COMMIT.search(path)
+    return bool(RUN_KEY.search(key)) and not isinstance(value, dict | list)
+
+
+def is_result(key: str, old: object, new: object, siblings: dict) -> bool:
+    """Tell whether a changed number is a measured result and no version or file size."""
+    numbers = all(isinstance(value, int | float) for value in (old, new))
+    if not numbers or isinstance(old, bool) or isinstance(new, bool) or VERSION_KEY.search(key):
+        return False
+    pinned = any(isinstance(value, str) and DIGEST.match(value) for value in siblings.values())
+    return not (SIZE_KEY.match(key) and pinned)
+
+
+def is_label(key: str, old: object, new: object) -> bool:
+    """Tell whether only a name, a version, a digest or a command differs."""
+
+    def plain(value: object) -> str:
+        text = "" if value is MISSING else json.dumps(value)
+        for pattern, name in LABELS:
+            text = pattern.sub(name, text)
+        return text
+
+    if COMMAND_KEY.search(key) or VERSION_KEY.search(key):
+        return True
+    return plain(new) in (plain(old), '"H"', '"V"')
+
+
+def pairs(old: list, new: list) -> Iterator[tuple[object, object]]:
+    """Pair the list items that are not the same on both sides, and yield the same ones once.
+
+    An item without a partner is paired with MISSING.
+    """
+    left = list(old)
+    changed = []
+    for item in new:
+        if item in left:
+            left.remove(item)
+            yield item, item
+        else:
+            changed.append(item)
+    for number, item in enumerate(changed):
+        yield (left[number] if number < len(left) else MISSING), item
+    for item in left[len(changed):]:
+        yield item, MISSING
+
+
+def compare(old: object, new: object, key: str, path: str, siblings: dict) -> Change:
+    """Collect the changes below one value.
+
+    A new mark in one list item shows a new run of that item. It does not explain where another item
+    went, so a removed item also needs a new mark outside its list.
+    """
+    found = Change()
+    if new is MISSING:
+        found.pending.append(Edit(f"{path} is gone", label=False, gone=True))
+        return found
+    if isinstance(new, dict):
+        before = old if isinstance(old, dict) else {}
+        gone = [name for name in before if name not in new]
+        children = []
+        for name in [*new, *gone]:
+            below = f"{path}.{name}" if path else name
+            values = before.get(name, MISSING), new.get(name, MISSING)
+            children.append(compare(*values, name, below, new))
+        for child in children:
+            if child.lost:
+                child.judge_lost([other for other in children if other is not child])
+            found.add(child)
+        return Change() if new.get("status") == WITHDRAWN else found.settle()
+    if isinstance(new, list):
+        for before, value in pairs(old if isinstance(old, list) else [], new):
+            item = compare(before, value, key, f"{path}[]", siblings)
+            if value is MISSING:
+                item.lost, item.pending = item.pending, []
+            found.add(item)
+        if found.marked and not found.renewed:
+            found.refused += found.lost
+            found.lost = []
+        return found.settle()
+    found.marked = is_mark(key, path, new)
+    if old != new or type(old) is not type(new):
+        found.renewed = found.marked
+        found.ran = found.marked or is_result(key, old, new, siblings)
+        if not found.ran:
+            found.pending.append(Edit(path, is_label(key, old, new)))
+    return found
+
+
+def relabelled(old: object, new: object) -> list[str]:
+    """Return the changed places of a record that no mark of a new run explains.
+
+    A record without any mark is refused only when nothing but labels changed.
+    """
+    found = compare(old, new, "", "", {})
+    found.refused += found.lost
+    if not found.ran and not found.lost and all(edit.label for edit in found.pending):
+        found.refused += found.pending
+    else:
+        found.refused += [edit for edit in found.pending if edit.gone]
+    return [edit.path for edit in found.refused]
+
+
+def has_mark(value: object, key: str = "", path: str = "") -> bool:
+    """Tell whether a record holds any mark of its run."""
+    if isinstance(value, dict):
+        return any(has_mark(child, name, f"{path}.{name}") for name, child in value.items())
+    if isinstance(value, list):
+        return any(has_mark(child, key, path) for child in value)
+    return is_mark(key, path, value)
+
+
+def is_record(path: str) -> bool:
+    """Tell whether a JSON file records a run."""
+    return path.endswith(".json") and bool(PLACE.search(path) and RECORD.search(path))
+
+
+def names_axioms(value: object) -> bool:
+    """Tell whether a record lists the axioms of Lean declarations."""
+    if isinstance(value, dict):
+        return isinstance(value.get("axioms"), list) or any(map(names_axioms, value.values()))
+    return isinstance(value, list) and any(map(names_axioms, value))
+
+
+def is_repeated_proof(raw: bytes, scripts: str) -> bool:
+    """Tell whether a proof script pins this exact Lean report, so that a run repeats it."""
+    return hashlib.sha256(raw).hexdigest() in scripts and names_axioms(json.loads(raw))
+
+
+def unmarked_hits(root: Path, files: list[str]) -> Iterator[Hit]:
+    """Report each record that names no run, unless a proof script makes it again."""
+    scripts = "\n".join((root / path).read_text() for path in files if PROOF_SCRIPT.match(path))
+    for path in filter(is_record, files):
+        raw = (root / path).read_bytes()
+        if not has_mark(json.loads(raw)) and not is_repeated_proof(raw, scripts):
+            yield Hit("unmarked-record", path, 1, "no time, commit, run or transaction")
+
+
+def changed_files(root: Path, base: str) -> Iterator[tuple[str, str]]:
+    """Yield the old and new path of each changed, renamed or copied JSON file."""
+    command = ["git", "diff", "--find-renames", "--find-copies-harder", "-l0", "--name-status"]
+    fields = iter(output([*command, "-z", base, "--", "*.json"], root, (0,)).split("\0")[:-1])
+    for status in fields:
+        old = next(fields)
+        if status[0] in "RC":
+            yield old, next(fields)
+        elif status[0] == "M":
+            yield old, old
+
+
+def merge_base(root: Path, base: str) -> str:
+    """Return the commit where this branch left the given one."""
+    return output(["git", "merge-base", base, "HEAD"], root, (0,)).strip()
+
+
+def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
+    """Report each place that changed in a record since the merge base without a new run."""
+    start = merge_base(root, base)
+    for old, new in changed_files(root, start):
+        if is_record(new):
+            before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
+            for place in relabelled(before, json.loads((root / new).read_text())):
+                yield Hit("relabelled-record", new, 1, place)

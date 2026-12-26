@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/standard-helper-events.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/standard-helper-events.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimeArgument);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(sourceDirectory, '../..');
@@ -51,8 +51,8 @@ const checkEvents = (events, expected) => {
 
 try {
   const generated = join(scratch, 'compiled');
-  execFileSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -86,12 +86,12 @@ try {
   checkEvents(await invoke('logGuardedPause', false), []);
   for (const event of ['Paused', 'Unpaused']) {
     const invalid = join(scratch, `Invalid${event}.compact`);
-    writeFileSync(invalid, `pragma language_version 0.28;
+    writeFileSync(invalid, `pragma language_version 0.30;
 import CompactStandardLibrary;
 export circuit invalid(): [] { emit(${event} { reason: true }); }
 `);
     assert.throws(
-      () => execFileSync(compactc, ['--skip-zk', invalid, join(scratch, `invalid-${event}`)], {
+      () => execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, join(scratch, `invalid-${event}`)], {
         stdio: 'pipe',
       }),
       /reason/,

@@ -126,7 +126,7 @@ theorem packed {kind : RecordKind} {ns : List Nat}
 variable {state : LedgerState} {xs : Ledger} {keys accounts : Entries}
 
 theorem registration (root : xs[0]? = some (.map keys))
-    (init : xs[5]? = some (.cell (fieldCell 1)))
+    (init : xs[5]? = some (.cell (bitCell Bool.true)))
     (found : state.trees.lookup "encryptionKeys" = some (.map src))
     (ok : entries key src = some keys) : Registration.Encoded state xs keys := by
   refine ⟨root, fun _ => init, ?_⟩
@@ -171,7 +171,8 @@ structure Roots where
 
 def Roots.ledger (r : Roots) : Ledger :=
   [.map r.keys, .frozenTree r.balances, .frozenTree r.pending, .frozenTree r.memos,
-   .frozenTree r.credits, .cell (fieldCell 1), .cell (.scalar (NativeState.field (scalar r.supply.val))),
+   .frozenTree r.credits, .cell (bitCell Bool.true),
+   .cell (.scalar (NativeState.sized 16 (scalar r.supply.val))),
    .map r.accounts, .map r.epochs, .frozenCell r.name, .frozenCell r.symbol, .frozenCell r.decimals]
 
 def getMap (state : LedgerState) (name : String) (f : Encoder) : Option Entries := do

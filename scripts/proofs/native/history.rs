@@ -8,12 +8,13 @@ fn mint_vm_preimage(label: &'static str) -> transient_crypto::proofs::ProofPreim
         binding_input: Fr::from(0u64),
         communications_commitment: None,
         key_location: KeyLocation(label.into()),
+        inner_proofs: vec![],
     }
 }
 
 fn mint_vm_load(instructions: Json) -> anyhow::Result<IrSource> {
     let ir = json!({
-        "version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
+        "version": {"major": 4, "minor": 0}, "inputs": [], "outputs": [],
         "do_communications_commitment": false, "instructions": instructions
     });
     Ok(IrSource::load(ir.to_string().as_bytes())?)
@@ -292,7 +293,7 @@ fn confidential_token_mint_digest_controls() -> anyhow::Result<()> {
 fn check_mint_point_controls() -> anyhow::Result<()> {
     use num_bigint::BigUint;
 
-    // G and 2G match the Compact 0.36.1 group parity fixture. The higher
+    // G and 2G match the Compact group parity fixture. The higher
     // multiples use affine Edwards addition with d = -10240 / 10241, so
     // the expected coordinates do not depend on the VM's group operations.
     let fr = |decimal: &str| {

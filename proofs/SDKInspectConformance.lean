@@ -21,8 +21,8 @@ def resultRecord : List Scalar → Option Json
 theorem successor_readback (amount : Fin 65536) :
     stateRecord (successor (embed amount)) = some (encodeState amount Bool.true) ∧
     resultRecord (observed amount).returns = some (encodeResult amount) := by
-  simp [stateRecord, successor, SDKConstructorConformance.readback, NativeState.field,
-    one, observed, resultRecord, embed, amount.isLt]
+  simp [stateRecord, successor, SDKConstructorConformance.readback, stored, NativeState.sized,
+    NativeState.boolean, bit, one, observed, resultRecord, embed, amount.isLt]
 
 /-- No caller witness or hidden input. The native relation still quantifies
 a circuit assignment and checks the public read operands. -/
@@ -43,7 +43,8 @@ theorem native_readback (raw call : Json) (matched : Matches raw)
     (obs : Observation) (after : NativeState.Machine)
     (sat : Accepted raw call hash allow amount spent obs after) :
     obs.returns = [embed amount] ∧ after = successor (embed amount) ∧
-    after.reads = [NativeState.field one, NativeState.field (embed amount), NativeState.field zero] ∧
+    after.reads = [NativeState.field one, stored (embed amount),
+      NativeState.boolean Bool.false] ∧
     stateRecord after = some (encodeState amount Bool.true) ∧
     resultRecord obs.returns = some (encodeResult amount) ∧
     (stateRecord after >>= decodeState) = some (amount, Bool.true) ∧

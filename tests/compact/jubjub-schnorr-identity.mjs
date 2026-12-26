@@ -6,11 +6,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 
 const [compactc, runtimeDirectory, resultPath] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory && resultPath,
-  'usage: node tests/compact/jubjub-schnorr-identity.mjs <compactc-0.36.1> <runtime-0.21.0> <results.json>');
+  'usage: node tests/compact/jubjub-schnorr-identity.mjs <compactc-0.38.0> <runtime-0.23.0> <results.json>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -19,9 +19,9 @@ const scratch = mkdtempSync(join(experiments, '1630-schnorr-compact-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/JubjubSchnorrIdentity.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(resolve(runtimeDirectory), runtimeLink, 'dir');
 
@@ -48,10 +48,14 @@ try {
     const signature = signatureFor(nonce);
     assert.equal(pureCircuits.verify(messages, signature, key), true, id);
     assert.equal(pureCircuits.verify(changed, signature, key), false, id);
+    // This compiler reduces the response, so response + order is another encoding that verifies.
+    const reduced = { ...signature, response: signature.response + order };
+    assert.equal(pureCircuits.verify(messages, reduced, key), true, id);
     return {
       id, messages: messages.map(String), changed: changed.map(String),
       key: normalized(key), announcement: normalized(signature.announcement),
-      response: String(signature.response), valid: true, changedValid: false,
+      response: String(signature.response), reducedResponse: String(reduced.response),
+      valid: true, changedValid: false,
     };
   });
   const identityKey = runtime.jubjubSchnorrVerifyingKey(0n);
@@ -59,6 +63,7 @@ try {
   assert.throws(() => pureCircuits.verify(messages, signatureFor(5n), identityKey), /identity/i);
   writeFileSync(resultPath, JSON.stringify({
     compiler, runtime: runtimePackage.version, cases, identityPublicKeyRejected: true,
+    reducedResponseAccepted: true,
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

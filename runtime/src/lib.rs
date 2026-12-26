@@ -1,29 +1,21 @@
 //! Native execution of the bounded Noctium plan schema. No process or JavaScript API.
 use crate::aggregates::Schema;
-use crate::zkir::IrSource;
-#[cfg(feature = "zkir-330")]
-use crate::zkir::ir::IrMinorVersion;
-use anyhow::{Context, Result, anyhow, bail, ensure};
-use base_crypto::fab::{
-    AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom, ValueSlice,
+use crate::root_layout::{
+    MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
 };
+use crate::zkir::IrSource;
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use base_crypto::hash::HashOutput;
 use base_crypto::repr::BinaryHashRepr;
 use coin_structure::coin::{
-    Commitment, Info as ShieldedCoinInfo, Nonce, PublicAddress, PublicKey, QualifiedInfo,
-    ShieldedTokenType, TokenType, UnshieldedTokenType, UserAddress,
+    Info as ShieldedCoinInfo, Nonce, PublicAddress, PublicKey, ShieldedTokenType, TokenType,
+    UnshieldedTokenType, UserAddress,
 };
 use coin_structure::contract::ContractAddress;
 use coin_structure::transfer::{Recipient, SenderEvidence};
-use ledger::{
-    construct::{PreTranscript, partition_transcripts},
-    structure::LedgerParameters,
-};
+use ledger::{construct::PreTranscript, structure::LedgerParameters};
 use num_bigint::BigUint;
-#[cfg(feature = "zkir-330")]
-use midnight_circuits_continuation::hash::poseidon::{
-    permutation_cpu, round_skips::PreComputedRoundCPU,
-};
 use onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
 use onchain_runtime::{
     context::QueryContext,
@@ -39,8 +31,6 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
 };
-#[cfg(feature = "zkir-330")]
-use std::sync::OnceLock;
 use storage::{arena::Sp, db::InMemoryDB, storage::HashMap};
 use transient_crypto::{
     curve::{EmbeddedFr, EmbeddedGroupAffine, Fr},
@@ -51,7 +41,7 @@ use transient_crypto::{
     repr::FieldRepr,
 };
 
-pub const LEDGER_REVISION: &str = "a2b30128ca4b660b73a068e29b56b48ede8c9a74";
+pub const LEDGER_REVISION: &str = "e95ea686c5c586be7607af360b24f8e296cf6114";
 pub const ZKIR_REVISION: &str = profile::REVISION;
 pub const MAX_HASH_TO_CURVE_FIELDS: usize = 1024;
 pub const MAX_TRANSIENT_HASH_FIELDS: usize = 1024;
@@ -65,16 +55,12 @@ pub type Program = Vec<Op<ResultModeVerify, Db>>;
 pub enum Value {
     Native(Fr),
     Bool(bool),
-    UInt {
-        number: BigUint,
-        maximum: BigUint,
-    },
+    UInt { number: BigUint, maximum: BigUint },
     Bytes(Vec<u8>),
     OpaqueBytes(Vec<u8>),
     OpaqueString(String),
     JubjubScalar(EmbeddedFr),
     JubjubPoint(EmbeddedGroupAffine),
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign(foreign::ForeignValue),
 }
 impl Value {
@@ -190,53 +176,6 @@ fn explicit_shielded_recipient(
     })
 }
 
-fn booked_coin_recipient(
-    instruction: &Instruction,
-    context: &QueryContext<Db>,
-    env: &Environment,
-) -> Result<Recipient> {
-    match instruction {
-        Instruction::WriteShieldedCoinCellTo {
-            is_contract,
-            recipient,
-            ..
-        }
-        | Instruction::InsertShieldedCoinSetTo {
-            is_contract,
-            recipient,
-            ..
-        }
-        | Instruction::ListPushFrontCoinTo {
-            is_contract,
-            recipient,
-            ..
-        } => explicit_shielded_recipient(is_contract, recipient, env),
-        Instruction::InsertShieldedCoinMap {
-            is_contract,
-            recipient,
-            ..
-        } => explicit_shielded_recipient(is_contract, recipient, env),
-        Instruction::WriteShieldedCoinCell { .. }
-        | Instruction::InsertShieldedCoinSet { .. }
-        | Instruction::ListPushFrontCoin { .. } => {
-            Ok(Recipient::Contract(context.address))
-        }
-        _ => bail!("instruction does not select a booked coin recipient"),
-    }
-}
-
-fn qualify_booked_coin_for(
-    context: &QueryContext<Db>,
-    coin: &ShieldedCoinInfo,
-    recipient: &Recipient,
-) -> Option<QualifiedInfo> {
-    context
-        .call_context
-        .com_indices
-        .get(&coin.commitment(recipient))
-        .map(|index| coin.qualify(*index))
-}
-
 fn byte_alignment_length(alignment: &str) -> Result<Option<usize>> {
     if alignment == "bytes32" {
         return Ok(Some(32));
@@ -309,13 +248,31 @@ fn evaluated_operation_bytes(value: &Expr, length: usize, env: &Environment) -> 
     evaluated_bytes(value, length, env)
 }
 
+/// A Bool or UInt in the byte width of its type, little-endian.
+fn aligned_number(value: &Value, width: usize) -> Result<AlignedValue> {
+    let atom = ValueAtom(value.field_encoding()?.as_le_bytes()).normalize();
+    ensure!(
+        width > 0 && atom.0.len() <= width,
+        "value does not fit its byte width"
+    );
+    Ok(AlignedValue {
+        value: FabValue(vec![atom]),
+        alignment: Alignment::singleton(AlignmentAtom::Bytes {
+            length: width as u32,
+        }),
+    })
+}
+
 fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
     if let Some(length) = byte_alignment_length(alignment)? {
-        let Value::Bytes(bytes) = value else {
-            bail!("expected bytes value")
+        return match value {
+            Value::Bytes(bytes) => {
+                ensure!(bytes.len() == length, "byte alignment length mismatch");
+                aligned_bytes(value)
+            }
+            Value::Native(_) | Value::Bool(_) | Value::UInt { .. } => aligned_number(value, length),
+            _ => bail!("byte alignment requires bytes or a number"),
         };
-        ensure!(bytes.len() == length, "byte alignment length mismatch");
-        return aligned_bytes(value);
     }
     match alignment {
         "compress" => match value {
@@ -323,10 +280,10 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
             Value::OpaqueString(_) => aligned_opaque_string(value),
             _ => bail!("Compress alignment requires an opaque byte or string value"),
         },
-        "field" => match value {
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-            Value::Foreign(value) => Ok(aligned_fields(&value.encode()?)),
-            _ => Ok(field_value(value.field_encoding()?)),
+        "field" => Ok(field_value(value.field_encoding()?)),
+        "foreign" => match value {
+            Value::Foreign(_) => aligned_curve(value),
+            _ => bail!("foreign alignment requires a foreign value"),
         },
         "bit" => Ok(AlignedValue {
             value: FabValue(vec![ValueAtom(if value.boolean()? {
@@ -348,18 +305,6 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
                 u64::try_from(number.clone()).map_err(|_| anyhow!("counter value exceeds u64"))?;
             Ok(number.into())
         }
-        "u128" => {
-            let Value::UInt { number, maximum } = value else {
-                bail!("u128 alignment requires UInt128")
-            };
-            ensure!(
-                *maximum == BigUint::from(u128::MAX),
-                "u128 alignment requires UInt128"
-            );
-            let number =
-                u128::try_from(number.clone()).map_err(|_| anyhow!("value exceeds u128"))?;
-            Ok(number.into())
-        }
         _ => bail!("unsupported alignment"),
     }
 }
@@ -369,32 +314,27 @@ pub enum Expr {
     Constant {
         value: String,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignConstant")]
     ForeignConstant {
         #[serde(rename = "type")]
         ty: String,
         encoding: Vec<String>,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignUnary")]
     ForeignUnary {
         operation: String,
         value: Box<Expr>,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignBinary")]
     ForeignBinary {
         operation: String,
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignToBytes")]
     ForeignToBytes {
         value: Box<Expr>,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignFromBytes")]
     ForeignFromBytes {
         #[serde(rename = "type")]
@@ -532,7 +472,6 @@ pub enum Expr {
         value: Box<Expr>,
         index: usize,
     },
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignEncodedField")]
     ForeignEncodedField {
         value: Box<Expr>,
@@ -583,12 +522,6 @@ pub enum Expr {
     #[serde(rename = "transientHash")]
     TransientHash {
         values: Vec<TransientHashOperand>,
-    },
-    #[cfg(feature = "zkir-330")]
-    #[serde(rename = "poseidonPermutationV1Lane")]
-    PoseidonPermutationV1Lane {
-        lane: usize,
-        inputs: Vec<Expr>,
     },
     #[serde(rename = "hashToCurve")]
     HashToCurve {
@@ -780,45 +713,24 @@ fn aligned_fab_uint(value: &Value, maximum: &BigUint) -> Result<AlignedValue> {
     else {
         bail!("FAB unsigned field requires UInt")
     };
-    ensure!(actual_maximum == maximum, "FAB unsigned field type mismatch");
-    ensure!(number <= maximum, "FAB unsigned field outside declared type");
-    let length = usize::try_from(maximum.bits().div_ceil(8).max(1))?;
-    let bytes = ValueAtom(number.to_bytes_le()).normalize();
-    AlignedValue::new(
-        FabValue(vec![bytes]),
-        Alignment::singleton(AlignmentAtom::Bytes {
-            length: u32::try_from(length)?,
-        }),
-    )
-    .ok_or_else(|| anyhow!("invalid FAB unsigned alignment"))
+    ensure!(
+        actual_maximum == maximum,
+        "FAB unsigned field type mismatch"
+    );
+    ensure!(
+        number <= maximum,
+        "FAB unsigned field outside declared type"
+    );
+    aligned_number(value, scalars::unsigned_byte_width(maximum))
 }
 
-#[derive(Clone, Copy)]
-enum FabCurveAlignment {
-    Field,
-    Bytes(usize),
-}
-
-fn fab_curve_alignments(ty: &ScalarType) -> Result<Vec<FabCurveAlignment>> {
-    use FabCurveAlignment::{Bytes, Field};
-
+/// The ledger alignment of each field of a curve value: a byte width, or none for a Field.
+fn curve_field_widths(ty: &ScalarType) -> Result<Vec<Option<usize>>> {
     Ok(match ty {
-        ScalarType::JubjubScalar => vec![Field],
-        ScalarType::JubjubPoint => vec![Field, Field],
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-        ScalarType::Foreign(ty) => {
-            use crate::foreign::{ForeignFamily, ForeignRole};
-            match (ty.family(), ty.role()) {
-                (_, ForeignRole::Base) => vec![Bytes(24), Bytes(8)],
-                (ForeignFamily::Curve25519, ForeignRole::Scalar) => vec![Bytes(26), Bytes(7)],
-                (_, ForeignRole::Scalar) => vec![Bytes(24), Bytes(8)],
-                (ForeignFamily::Curve25519, ForeignRole::Point) => {
-                    vec![Bytes(24), Bytes(8), Bytes(24), Bytes(8)]
-                }
-                (_, ForeignRole::Point) => vec![Bytes(24), Bytes(8), Bytes(24), Bytes(8), Field],
-            }
-        }
-        _ => bail!("unsupported FAB curve alignment"),
+        ScalarType::JubjubScalar => vec![None],
+        ScalarType::JubjubPoint => vec![None, None],
+        ScalarType::Foreign(ty) => ty.field_widths(),
+        _ => bail!("unsupported curve alignment"),
     })
 }
 
@@ -837,24 +749,21 @@ fn aligned_fab_curve_bytes(value: Fr, width: usize) -> Result<AlignedValue> {
     .ok_or_else(|| anyhow!("invalid FAB curve byte alignment"))
 }
 
-fn aligned_fab_curve(value: &Value, expected: &ScalarType) -> Result<AlignedValue> {
+/// Encode a curve value as the ledger stores and hashes it.
+fn aligned_curve(value: &Value) -> Result<AlignedValue> {
     value.validate()?;
-    ensure!(
-        value.scalar_type() == *expected,
-        "FAB curve value type differs from schema"
-    );
     let fields = typed_scalar_fields(value)?;
-    let alignments = fab_curve_alignments(expected)?;
+    let widths = curve_field_widths(&value.scalar_type())?;
     ensure!(
-        fields.len() == alignments.len(),
-        "FAB curve alignment field count differs from native encoding"
+        fields.len() == widths.len(),
+        "curve alignment field count differs from native encoding"
     );
     let parts = fields
         .into_iter()
-        .zip(alignments)
-        .map(|(field, alignment)| match alignment {
-            FabCurveAlignment::Field => Ok(field_value(field)),
-            FabCurveAlignment::Bytes(width) => aligned_fab_curve_bytes(field, width),
+        .zip(widths)
+        .map(|(field, width)| match width {
+            None => Ok(field_value(field)),
+            Some(width) => aligned_fab_curve_bytes(field, width),
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(AlignedValue::concat(&parts))
@@ -928,7 +837,11 @@ fn aligned_fab_values(
                     let actual = ScalarType::parse(ty)?;
                     ensure!(actual == *expected, "FAB curve type differs from schema");
                     let value = evaluate(value, env)?;
-                    aligned_fab_curve(&value, &actual)
+                    ensure!(
+                        value.scalar_type() == actual,
+                        "FAB curve value type differs from schema"
+                    );
+                    aligned_curve(&value)
                 }
                 _ => bail!("FAB hash value type differs from schema"),
             }
@@ -998,12 +911,8 @@ fn persistent_commit_fab(
     env: &Environment,
 ) -> Result<Value> {
     let opening = claim_hash_output(evaluate(opening, env)?, "FAB persistent commitment opening")?;
-    let payload = aligned_fab_commit_payload(
-        schema_json,
-        values,
-        env,
-        aggregates::MAX_FAB_OPERANDS - 2,
-    )?;
+    let payload =
+        aligned_fab_commit_payload(schema_json, values, env, aggregates::MAX_FAB_OPERANDS - 2)?;
     let commitment = base_crypto::hash::persistent_commit(&ValueReprAlignedValue(payload), opening);
     Ok(Value::Bytes(commitment.0.to_vec()))
 }
@@ -1015,12 +924,8 @@ fn transient_commit_fab(
     env: &Environment,
 ) -> Result<Value> {
     let opening = evaluate(opening, env)?.field()?;
-    let payload = aligned_fab_commit_payload(
-        schema_json,
-        values,
-        env,
-        MAX_TRANSIENT_HASH_FIELDS - 1,
-    )?;
+    let payload =
+        aligned_fab_commit_payload(schema_json, values, env, MAX_TRANSIENT_HASH_FIELDS - 1)?;
     Ok(Value::Native(transient_crypto::hash::transient_commit(
         &ValueReprAlignedValue(payload),
         opening,
@@ -1119,7 +1024,6 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             Value::Native(evaluate(left, env)?.field()? - evaluate(right, env)?.field()?)
         }
         Expr::Constant { value } => Value::Native(canonical_field(value)?),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignConstant { ty, encoding } => {
             let ScalarType::Foreign(ty) = ScalarType::parse(ty)? else {
                 bail!("foreign constant requires a foreign source type")
@@ -1134,14 +1038,12 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Value::Foreign(foreign::ForeignValue::decode(ty, &encoded)?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignUnary { operation, value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign unary operation requires a foreign value")
             };
             Value::Foreign(value.unary(foreign::ForeignUnaryOp::parse(operation)?)?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignBinary {
             operation,
             left,
@@ -1155,14 +1057,12 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             };
             Value::Foreign(left.binary(foreign::ForeignBinaryOp::parse(operation)?, &right)?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignToBytes { value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign ToBytes requires a foreign value")
             };
             Value::Bytes(value.to_bytes()?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignFromBytes { ty, length, value } => {
             ensure!(
                 *length <= scalars::MAX_BYTE_OPERATION_LENGTH,
@@ -1216,7 +1116,6 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                     .ok_or_else(|| anyhow!("byte field index out of range"))?,
             )
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignEncodedField { value, index } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign encoded field projection requires a foreign value")
@@ -1292,9 +1191,9 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .iter()
                 .map(|operand| match operand {
                     TransientHashOperand::Expression(value) => evaluate(value, env)?.field(),
-                    TransientHashOperand::OpaqueProjection(OpaqueProjection::OpaqueProjection {
-                        value,
-                    }) => {
+                    TransientHashOperand::OpaqueProjection(
+                        OpaqueProjection::OpaqueProjection { value },
+                    ) => {
                         let value = evaluate(value, env)?;
                         let aligned = match &value {
                             Value::OpaqueBytes(_) => aligned_opaque_bytes(&value)?,
@@ -1312,26 +1211,6 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 })
                 .collect::<Result<Vec<_>>>()?;
             Value::Native(transient_hash(&fields))
-        }
-        #[cfg(feature = "zkir-330")]
-        Expr::PoseidonPermutationV1Lane { lane, inputs } => {
-            ensure!(*lane < 3 && inputs.len() == 3, "invalid Poseidon permutation lane");
-            let fields = inputs
-                .iter()
-                .map(|input| {
-                    let value = evaluate(input, env)?;
-                    ensure!(
-                        value.scalar_type() == ScalarType::Native,
-                        "Poseidon permutation requires Native inputs"
-                    );
-                    value.field()
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let mut state = [fields[0].0, fields[1].0, fields[2].0];
-            static ROUNDS: OnceLock<PreComputedRoundCPU<transient_crypto::curve::outer::Scalar>> =
-                OnceLock::new();
-            permutation_cpu(ROUNDS.get_or_init(PreComputedRoundCPU::init), &mut state);
-            Value::Native(Fr(state[*lane]))
         }
         Expr::HashToCurve { values } => {
             ensure!(
@@ -1381,11 +1260,9 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             let bytes = zeroize::Zeroizing::new(evaluated_operation_bytes(value, *length, env)?);
             Value::Bytes(Sha256::digest(bytes.as_slice()).to_vec())
         }
-        Expr::Sha512 { length, value } => {
-            Value::Bytes(
-                sha2::Sha512::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
-            )
-        }
+        Expr::Sha512 { length, value } => Value::Bytes(
+            sha2::Sha512::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
+        ),
         Expr::Sha512Fab { schema, values } => {
             let preimage = zeroize::Zeroizing::new(
                 ValueReprAlignedValue(aligned_fab_payload(
@@ -1411,12 +1288,9 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             Value::Bytes(sha3::Keccak256::digest(preimage.as_slice()).to_vec())
         }
         Expr::HashToCurveFab { schema, values } => hash_to_curve_fab(schema, values, env)?,
-        Expr::Keccak256 { length, value } => {
-            Value::Bytes(
-                sha3::Keccak256::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
-            )
-        }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+        Expr::Keccak256 { length, value } => Value::Bytes(
+            sha3::Keccak256::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
+        ),
         Expr::Keccak256Secp256k1Point { value } => {
             let Value::Foreign(point) = evaluate(value, env)? else {
                 bail!("keccak256Secp256k1Point requires a typed foreign point")
@@ -1448,10 +1322,6 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 "Secp256k1Point FAB preimage must be 96 bytes"
             );
             Value::Bytes(sha3::Keccak256::digest(preimage).to_vec())
-        }
-        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
-        Expr::Keccak256Secp256k1Point { .. } => {
-            bail!("keccak256Secp256k1Point requires the ZKIR 3.2.1 runtime")
         }
         Expr::SliceBytes {
             length,
@@ -1609,18 +1479,13 @@ pub struct Plan {
     pub target_profile: Option<Json>,
     #[serde(default)]
     pub opaque_bytes_codec: Option<String>,
-    #[serde(default)]
-    pub paged_opaque: Vec<PagedOpaqueBinding>,
-    #[serde(default)]
-    pub paged_opaque_v2: Vec<PagedOpaqueV2Binding>,
-    #[serde(default)]
-    pub publish_paged_opaque: Option<String>,
-    #[serde(default)]
-    pub native_relation: Option<Json>,
     pub schema_version: u32,
     pub entrypoint: String,
     pub circuit: Circuit,
     pub state: Vec<StateDecl>,
+    /// The cells that a migration reads. `state` then holds the cells that it writes.
+    #[serde(default)]
+    pub prior_state: Option<Vec<StateDecl>>,
     pub operations: Vec<Instruction>,
     pub reads: Vec<Read>,
     #[serde(default)]
@@ -1633,65 +1498,9 @@ pub struct Plan {
     pub constructor: Option<constructor::Constructor>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagedOpaqueBinding {
-    pub root: String,
-    pub pages: String,
-    pub marker: String,
-    pub layout: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PagedOpaqueV2Binding {
-    pub root: String,
-    pub pages: String,
-    pub marker: String,
-    pub owner: String,
-    pub owner_is_contract: String,
-    pub session: String,
-    pub cursor: String,
-    pub logical_length: String,
-    pub lane0: String,
-    pub lane1: String,
-    pub lane2: String,
-    pub pending_rate_present: String,
-    pub pending_rate_field: String,
-    pub raw_carry: String,
-    pub carry_length: String,
-    pub expected_root: String,
-    pub layout: String,
-}
-
-impl PagedOpaqueV2Binding {
-    pub(crate) fn state_names(&self) -> [&str; 16] {
-        [
-            &self.root,
-            &self.pages,
-            &self.marker,
-            &self.owner,
-            &self.owner_is_contract,
-            &self.session,
-            &self.cursor,
-            &self.logical_length,
-            &self.lane0,
-            &self.lane1,
-            &self.lane2,
-            &self.pending_rate_present,
-            &self.pending_rate_field,
-            &self.raw_carry,
-            &self.carry_length,
-            &self.expected_root,
-        ]
-    }
-}
-
 pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
-#[cfg(not(feature = "zkir-330"))]
 const OPAQUE_BYTES_STATE_MARKER: u64 = 0x4e4f435449554d01;
 
-#[cfg(not(feature = "zkir-330"))]
 fn opaque_bytes_marker_cell() -> StateValue<Db> {
     StateValue::Cell(Sp::new(field_value(Fr::from(OPAQUE_BYTES_STATE_MARKER))))
 }
@@ -1705,56 +1514,53 @@ pub(crate) fn validate_opaque_bytes_state(
     if !stored && marker.is_none() {
         return Ok(());
     }
-    ensure!(marker == Some(OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
+    ensure!(
+        marker == Some(OPAQUE_BYTES_CODEC),
+        "unsupported opaque byte codec"
+    );
+    if !stored {
+        split_root(state.get_ref(), declared_slots)
+            .context("opaque byte input-only state shape mismatch")?;
+        return Ok(());
+    }
     let StateValue::Array(root) = state.get_ref() else {
         bail!("opaque byte state requires a root array")
     };
-    if !stored {
-        ensure!(root.len() == declared_slots, "opaque byte input-only state shape mismatch");
-        return Ok(());
-    }
-    ensure!(declared_slots < 16, "opaque byte state exceeds native root limit");
-    ensure!(root.len() == declared_slots + 1, "opaque byte state lacks codec marker");
-    #[cfg(feature = "zkir-330")]
-    return opaque_paged::validate_sidecar(state, declared_slots);
-    #[cfg(not(feature = "zkir-330"))]
+    ensure!(
+        declared_slots < SEGMENT,
+        "opaque byte state exceeds its root limit"
+    );
+    ensure!(
+        root.len() == declared_slots + 1,
+        "opaque byte state lacks codec marker"
+    );
     {
-        ensure!(root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
-            "opaque byte state codec marker mismatch");
+        ensure!(
+            root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
+            "opaque byte state codec marker mismatch"
+        );
         Ok(())
     }
 }
 
 /// Validate OpaqueBytes state through the Plan that selected its layout.
-/// The V2 no-sidecar shape is admitted only after strict metadata validation.
 pub(crate) fn validate_declared_opaque_bytes_state(
     plan: &Plan,
     state: &ChargedState<Db>,
 ) -> Result<()> {
     validate_opaque_bytes_codec(plan)?;
-    if !plan.paged_opaque_v2.is_empty() {
-        #[cfg(feature = "zkir-330")]
-        {
-            ensure!(plan.state.len() == 16, "paged OpaqueBytes V2 requires 16 state slots");
-            let StateValue::Array(root) = state.get_ref() else {
-                bail!("paged OpaqueBytes V2 state requires a root array")
-            };
-            ensure!(root.len() == plan.state.len(),
-                "paged OpaqueBytes V2 state must not include a V1 sidecar");
-            return opaque_paged::validate_declared_state(plan, state);
-        }
-        #[cfg(not(feature = "zkir-330"))]
-        bail!("paged OpaqueBytes V2 requires target 330");
-    }
     validate_opaque_bytes_state(
         plan.opaque_bytes_codec.as_deref(),
         stored_opaque_bytes(&plan.state),
         plan.state.len(),
         state,
     )?;
-    #[cfg(feature = "zkir-330")]
-    opaque_paged::validate_declared_state(plan, state)?;
     Ok(())
+}
+
+/// The number of root entries: the declared fields and the sidecar of opaque bytes.
+pub(crate) fn root_entries(plan: &Plan) -> usize {
+    plan.state.len() + usize::from(stored_opaque_bytes(&plan.state))
 }
 
 pub(crate) fn stored_opaque_bytes(state: &[StateDecl]) -> bool {
@@ -1773,28 +1579,42 @@ pub(crate) fn json_uses_opaque_bytes(value: &Json) -> bool {
 }
 
 pub(crate) fn validate_opaque_bytes_codec_marker(marker: Option<&str>, uses: bool) -> Result<()> {
-    ensure!(marker.is_none_or(|value| value == OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
-    ensure!(!uses || marker == Some(OPAQUE_BYTES_CODEC), "opaque byte plan lacks codec marker");
+    ensure!(
+        marker.is_none_or(|value| value == OPAQUE_BYTES_CODEC),
+        "unsupported opaque byte codec"
+    );
+    ensure!(
+        !uses || marker == Some(OPAQUE_BYTES_CODEC),
+        "opaque byte plan lacks codec marker"
+    );
     Ok(())
 }
 
 pub(crate) fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
     let uses = stored_opaque_bytes(&plan.state)
-        || plan.circuit.inputs.iter().any(|input| input.ty == "OpaqueBytes")
-        || plan.circuit.outputs.iter().any(|output| output.ty == "OpaqueBytes")
+        || plan
+            .circuit
+            .inputs
+            .iter()
+            .any(|input| input.ty == "OpaqueBytes")
+        || plan
+            .circuit
+            .outputs
+            .iter()
+            .any(|output| output.ty == "OpaqueBytes")
         || plan.reads.iter().any(|read| {
             read.ty == "OpaqueBytes" || read.schema.as_ref().is_some_and(json_uses_opaque_bytes)
         })
         || plan.returns.iter().any(|output| output.ty == "OpaqueBytes")
-        || plan.return_views.iter().any(|view| json_uses_opaque_bytes(&view.schema));
+        || plan
+            .return_views
+            .iter()
+            .any(|view| json_uses_opaque_bytes(&view.schema));
     validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(), uses)?;
-    ensure!(uses == plan.opaque_bytes_codec.is_some(), "opaque byte codec marker mismatch");
-    #[cfg(feature = "zkir-330")]
-    opaque_paged::validate_declared_plan(plan)?;
-    #[cfg(not(feature = "zkir-330"))]
-    ensure!(plan.paged_opaque.is_empty() && plan.publish_paged_opaque.is_none()
-        && plan.paged_opaque_v2.is_empty() && plan.native_relation.is_none(),
-        "paged OpaqueBytes requires target 330");
+    ensure!(
+        uses == plan.opaque_bytes_codec.is_some(),
+        "opaque byte codec marker mismatch"
+    );
     Ok(())
 }
 #[derive(Clone, Debug, Deserialize)]
@@ -1851,33 +1671,6 @@ pub struct StateDecl {
     pub kind: Json,
     #[serde(default)]
     pub sealed: bool,
-    #[serde(default, rename = "cellAlignment")]
-    pub cell_alignment: Option<String>,
-}
-
-const U128_CELL_TYPE: &str = "UIntRange<340282366920938463463374607431768211456>";
-
-fn declared_cell_alignment(declaration: &StateDecl) -> Result<Option<&'static str>> {
-    match declaration.cell_alignment.as_deref() {
-        None => Ok(None),
-        Some("u128") => {
-            ensure!(
-                declaration.kind.as_object().is_some_and(|kind| kind.len() == 1)
-                    && declaration.kind.get("cell").and_then(Json::as_str)
-                        == Some(U128_CELL_TYPE),
-                "u128 cellAlignment requires an ordinary UInt128 Cell"
-            );
-            Ok(Some("u128"))
-        }
-        Some(_) => bail!("unsupported cellAlignment"),
-    }
-}
-
-fn validate_plan_cell_alignments(plan: &Plan) -> Result<()> {
-    for declaration in &plan.state {
-        declared_cell_alignment(declaration)?;
-    }
-    Ok(())
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1924,28 +1717,6 @@ pub struct PathPart {
     pub expression: Expr,
 }
 
-/// Scalar keys retain the bare expression wire format. A record carries
-/// the same schema and component expressions as an ordinary record Map key.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
-pub enum BookedCoinMapKey {
-    Scalar(Expr),
-    Record {
-        alignment: String,
-        schema: Json,
-        expressions: Vec<Expr>,
-    },
-}
-
-impl BookedCoinMapKey {
-    fn expressions(&self) -> &[Expr] {
-        match self {
-            Self::Scalar(expression) => std::slice::from_ref(expression),
-            Self::Record { expressions, .. } => expressions,
-        }
-    }
-}
-
 /// A native counter immediate is either the historical numeric opcode
 /// argument or a source-checked unsigned expression evaluated by the runtime.
 #[derive(Clone, Debug, Deserialize)]
@@ -1977,7 +1748,7 @@ pub enum Instruction {
         #[serde(rename = "pushPath")]
         push_path: bool,
         #[serde(default)]
-        key: Option<Expr>,
+        key: Option<PathPart>,
     },
     #[serde(rename = "indexPath")]
     IndexPath {
@@ -2102,16 +1873,6 @@ pub enum Instruction {
         schema: Json,
         expressions: Vec<Expr>,
     },
-    #[serde(rename = "listPushFrontCoin", rename_all = "camelCase")]
-    ListPushFrontCoin {
-        slot: u32,
-        keys: Vec<PathPart>,
-        schema: Json,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        commitment: Expr,
-    },
     #[serde(rename = "listPopFront")]
     ListPopFront {
         slot: u32,
@@ -2197,8 +1958,6 @@ pub enum Instruction {
         nonce: Expr,
         color: Expr,
         amount: Expr,
-        mt_index: Expr,
-        immediate: bool,
         nullifier: Expr,
     },
     #[serde(rename = "outputShielded", rename_all = "camelCase")]
@@ -2209,143 +1968,6 @@ pub enum Instruction {
         is_contract: Expr,
         recipient: Expr,
         commitment: Expr,
-    },
-    #[serde(rename = "receiveShieldedToMap", rename_all = "camelCase")]
-    ReceiveShieldedToMap {
-        slot: u32,
-        #[serde(default)]
-        keys: Vec<PathPart>,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "insertShieldedCoinMap", rename_all = "camelCase")]
-    InsertShieldedCoinMap {
-        slot: u32,
-        #[serde(default)]
-        keys: Vec<PathPart>,
-        key: BookedCoinMapKey,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        is_contract: Expr,
-        recipient: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "writeShieldedCoinCell", rename_all = "camelCase")]
-    WriteShieldedCoinCell {
-        slot: u32,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "writeShieldedCoinCellTo", rename_all = "camelCase")]
-    WriteShieldedCoinCellTo {
-        slot: u32,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        is_contract: Expr,
-        recipient: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "insertShieldedCoinSet", rename_all = "camelCase")]
-    InsertShieldedCoinSet {
-        slot: u32,
-        #[serde(default)]
-        keys: Vec<PathPart>,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "insertShieldedCoinSetTo", rename_all = "camelCase")]
-    InsertShieldedCoinSetTo {
-        slot: u32,
-        #[serde(default)]
-        keys: Vec<PathPart>,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        is_contract: Expr,
-        recipient: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "listPushFrontCoinTo", rename_all = "camelCase")]
-    ListPushFrontCoinTo {
-        slot: u32,
-        keys: Vec<PathPart>,
-        schema: Json,
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        is_contract: Expr,
-        recipient: Expr,
-        commitment: Expr,
-    },
-    #[serde(rename = "spendShieldedFromMap", rename_all = "camelCase")]
-    SpendShieldedFromMap {
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        recipient: Expr,
-        nullifier: Expr,
-        #[serde(rename = "outputCommitment")]
-        output_commitment: Expr,
-    },
-    #[serde(rename = "sendShieldedFromMap", rename_all = "camelCase")]
-    SendShieldedFromMap {
-        nonce: Expr,
-        color: Expr,
-        #[serde(rename = "inputAmount")]
-        input_amount: Expr,
-        #[serde(rename = "sendAmount")]
-        send_amount: Expr,
-        recipient: Expr,
-        #[serde(default)]
-        recipient_is_contract: bool,
-        nullifier: Expr,
-        #[serde(rename = "outputCommitment")]
-        output_commitment: Expr,
-        #[serde(rename = "changeCommitment")]
-        change_commitment: Expr,
-    },
-    #[serde(rename = "mergeShieldedFromMap", rename_all = "camelCase")]
-    MergeShieldedFromMap {
-        nonce_a: Expr,
-        color_a: Expr,
-        amount_a: Expr,
-        nonce_b: Expr,
-        color_b: Expr,
-        amount_b: Expr,
-        #[serde(rename = "outputNonce")]
-        output_nonce: Expr,
-        #[serde(rename = "outputColor")]
-        output_color: Expr,
-        #[serde(rename = "outputAmount")]
-        output_amount: Expr,
-        #[serde(rename = "nullifierA")]
-        nullifier_a: Expr,
-        #[serde(rename = "nullifierB")]
-        nullifier_b: Expr,
-        #[serde(rename = "outputCommitment")]
-        output_commitment: Expr,
-        #[serde(default, rename = "stagedCommitment")]
-        staged_commitment: Option<Expr>,
-    },
-    #[serde(rename = "relayShieldedImmediate", rename_all = "camelCase")]
-    RelayShieldedImmediate {
-        nonce: Expr,
-        color: Expr,
-        amount: Expr,
-        recipient: Expr,
-        #[serde(rename = "inputCommitment")]
-        input_commitment: Expr,
-        nullifier: Expr,
-        #[serde(rename = "outputCommitment")]
-        output_commitment: Expr,
     },
     #[serde(rename = "requireContractCaller")]
     RequireContractCaller {
@@ -2420,86 +2042,34 @@ fn event_payload_length(tag: u8) -> Result<usize> {
     }
 }
 
-fn path_field_count(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<usize> {
+/// The fields of each key of a path, from the root Array to the last map key.
+fn path_key_field_counts(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<Vec<usize>> {
     let types = map_path_key_types(plan, slot, keys.len())?;
-    let mut fields = 4;
+    let mut counts = vec![3; root_depth(plan.state.len())];
     for (part, ty) in keys.iter().zip(types) {
         ensure!(
-            part.alignment == key_alignment(&ty).as_ref(),
+            part.alignment == stored_alignment(&ty).as_ref(),
             "map path key alignment mismatch"
         );
-        fields += ledger_key_aligned_field_count(&ty);
+        counts.push(ledger_key_aligned_field_count(&ty));
     }
-    Ok(fields)
-}
-
-fn deep_booked_coin_map_field_counts(
-    plan: &Plan,
-    slot: u32,
-    parents: &[PathPart],
-    key_fields: usize,
-) -> Result<Vec<usize>> {
-    let mut counts = vec![1, 6, 5, 11, 1, 2];
-
-    // Qualify the booked coin, then insert it into the selected leaf Map.
-    counts.extend([
-        1,
-        path_field_count(plan, slot, parents)?,
-        key_fields,
-        1,
-        1,
-        1,
-    ]);
-
-    append_deep_booked_coin_rebuild_field_counts(&mut counts, plan, slot, parents)?;
     Ok(counts)
 }
 
-fn append_deep_booked_coin_rebuild_field_counts(
-    counts: &mut Vec<usize>,
-    plan: &Plan,
-    slot: u32,
-    parents: &[PathPart],
-) -> Result<()> {
-    // Rebuild each parent from the leaf toward the root. Prefix length one
-    // selects the state slot's root Map and inserts parent[0].
-    let types = map_path_key_types(plan, slot, parents.len())?;
-    for prefix_len in (1..=parents.len()).rev() {
-        counts.extend([
-            1,
-            path_field_count(plan, slot, &parents[..prefix_len - 1])?,
-            2 + ledger_key_aligned_field_count(&types[prefix_len - 1]),
-            1,
-            1,
-            1,
-        ]);
-    }
-
-    // Insert the rebuilt root Map back into the state array.
-    counts.extend([5, 1, 1]);
-    Ok(())
+fn path_field_count(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<usize> {
+    Ok(1 + path_key_field_counts(plan, slot, keys)?
+        .iter()
+        .sum::<usize>())
 }
 
-fn deep_booked_coin_set_field_counts(
-    plan: &Plan,
-    slot: u32,
-    parents: &[PathPart],
-) -> Result<Vec<usize>> {
-    let mut counts = vec![
-        1,
-        6,
-        5,
-        11,
-        1,
-        2,
-        1,
-        path_field_count(plan, slot, parents)?,
-        1,
-        2,
-        1,
-    ];
-    append_deep_booked_coin_rebuild_field_counts(&mut counts, plan, slot, parents)?;
-    Ok(counts)
+/// The groups that open the parents of a path and push its last key.
+fn last_key_field_counts(path: &[usize]) -> Vec<usize> {
+    let (last, parents) = path.split_last().expect("a path has a root key");
+    if parents.is_empty() {
+        vec![2 + last]
+    } else {
+        vec![1 + parents.iter().sum::<usize>(), 2 + last]
+    }
 }
 
 fn counter_path_field_count(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<usize> {
@@ -2540,42 +2110,10 @@ pub(crate) fn ledger_key_type(value: &Json) -> Result<ScalarType> {
     Ok(ty)
 }
 
-fn booked_scalar_key_type(key: &Json) -> Result<ScalarType> {
-    match key.as_str() {
-        Some("OpaqueBytes") => Ok(ScalarType::OpaqueBytes),
-        Some("OpaqueString") => Ok(ScalarType::OpaqueString),
-        _ => ledger_key_type(key),
-    }
-}
-
-// Compress keys are admitted here only on paths to booked collections.
-// Other Maps retain their existing key restrictions.
-fn tree_map_key_type(parts: &[Json]) -> Result<ScalarType> {
-    if matches!(parts[0].as_str(), Some("OpaqueBytes" | "OpaqueString")) {
-        let mut leaf = &parts[1];
-        while let Some(inner) = leaf
-            .get("map")
-            .and_then(Json::as_array)
-            .filter(|p| p.len() == 2)
-        {
-            leaf = &inner[1];
-        }
-        let element = leaf.get("list").or_else(|| leaf.get("set")).unwrap_or(leaf);
-        if element
-            .get("composite")
-            .is_some_and(is_shielded_coin_record_schema)
-        {
-            return booked_scalar_key_type(&parts[0]);
-        }
-    }
-    ledger_key_type(&parts[0])
-}
-
 fn ledger_key_aligned_field_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::Bytes32 => 4,
         ScalarType::Bytes(length) => 2 + length.div_ceil(31),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => 1 + 2 * ty.native_type().encoded_len(),
         _ => 3,
     }
@@ -2604,14 +2142,12 @@ fn validate_ledger_key_value(ty: &ScalarType, value: &Value) -> Result<()> {
         }
         _ => {}
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if matches!(ty, ScalarType::Foreign(_)) || matches!(value, Value::Foreign(_)) {
         ensure!(value.scalar_type() == *ty, "map key type mismatch");
     }
     Ok(())
 }
 
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Result<&'a Expr> {
     let ScalarType::Foreign(ty) = ty else {
         bail!("foreign key projections require a foreign type")
@@ -2641,7 +2177,6 @@ fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Resul
     source.ok_or_else(|| anyhow!("foreign key requires encoded fields"))
 }
 
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn validate_foreign_key_pushes(plan: &Plan) -> Result<()> {
     let mut previous_index = None;
     for operation in &plan.operations {
@@ -2707,44 +2242,6 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
             validate_map_size_path(plan, *slot, keys.len())?;
             vec![1, path_field_count(plan, *slot, keys)?, 1, 5, 1, 4]
         }
-        Instruction::ReceiveShieldedToMap { slot, keys, .. } => {
-            shielded_receive_to_map_field_counts(plan, *slot, keys)?
-        }
-        Instruction::InsertShieldedCoinMap { slot, keys, key, .. } => {
-            let (path_fields, layout) = booked_coin_map_layout(plan, *slot, keys, key)?;
-            let key_fields = layout.push_width();
-            if keys.len() <= 5 {
-                vec![path_fields, key_fields, 1, 6, 5, 11, 1, 2, 1, 1]
-            } else {
-                deep_booked_coin_map_field_counts(plan, *slot, keys, key_fields)?
-            }
-        }
-        Instruction::WriteShieldedCoinCell { .. } => WRITE_SHIELDED_COIN_CELL_FIELD_COUNTS.to_vec(),
-        Instruction::WriteShieldedCoinCellTo { .. } => {
-            WRITE_SHIELDED_COIN_CELL_FIELD_COUNTS.to_vec()
-        }
-        Instruction::ListPushFrontCoin { .. } => {
-            bail!("qualified coin List push must be unguarded")
-        }
-        Instruction::ListPushFrontCoinTo { .. } => {
-            bail!("qualified coin List push must be unguarded")
-        }
-        Instruction::InsertShieldedCoinSet { slot, keys, .. }
-        | Instruction::InsertShieldedCoinSetTo { slot, keys, .. } => {
-            shielded_coin_set_field_counts(plan, *slot, keys)?
-        }
-        Instruction::SpendShieldedFromMap { .. } => SPEND_SHIELDED_FROM_MAP_FIELD_COUNTS.to_vec(),
-        Instruction::SendShieldedFromMap { .. } => SEND_SHIELDED_FROM_MAP_FIELD_COUNTS.to_vec(),
-        Instruction::MergeShieldedFromMap { staged_commitment, .. } => {
-            let mut counts = MERGE_SHIELDED_FROM_MAP_FIELD_COUNTS.to_vec();
-            if staged_commitment.is_some() {
-                counts.extend_from_slice(&[1, 4, 6, 2, 1, 1]);
-            }
-            counts
-        }
-        Instruction::RelayShieldedImmediate { .. } => {
-            RELAY_SHIELDED_IMMEDIATE_FIELD_COUNTS.to_vec()
-        }
 
         Instruction::MerkleTreeIsFull {
             slot, keys, depth, ..
@@ -2796,14 +2293,9 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
                 ensure_merkle_tree_reset_mode(plan, *slot, keys, *depth, *empty_history)?;
             let default_fields =
                 1 + merkle_tree_default_state(*depth, historic, *empty_history).field_size();
-            if let Some((_, parents)) = keys.split_last() {
-                let full = path_field_count(plan, *slot, keys)?;
-                let parent = path_field_count(plan, *slot, parents)?;
-                // The final key is a Push, with two more header fields than a path key.
-                vec![parent, full - parent + 2, default_fields, 1]
-            } else {
-                vec![5, default_fields, 1]
-            }
+            let mut counts = last_key_field_counts(&path_key_field_counts(plan, *slot, keys)?);
+            counts.extend([default_fields, 1]);
+            counts
         }
         Instruction::MerkleTreeResetHistory { slot, keys, depth } => {
             ensure!(
@@ -2853,15 +2345,13 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
             }
         }
         Instruction::ListPopFront { slot, keys } => {
-            vec![path_field_count(plan, *slot, keys)?, 1, 4, 1, 4, 1]
+            vec![path_field_count(plan, *slot, keys)?, 1, 4, 1, 2, 4, 1]
         }
         Instruction::MapRemove { slot, keys } => {
-            let (_, parents) = keys
-                .split_last()
-                .ok_or_else(|| anyhow!("map removal requires a key"))?;
-            let full = path_field_count(plan, *slot, keys)?;
-            let parent = path_field_count(plan, *slot, parents)?;
-            vec![parent, 2 + full - parent, 1, 1]
+            ensure!(!keys.is_empty(), "map removal requires a key");
+            let mut counts = last_key_field_counts(&path_key_field_counts(plan, *slot, keys)?);
+            counts.extend([1, 1]);
+            counts
         }
         Instruction::MapRemoveRecord {
             slot,
@@ -2887,19 +2377,15 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
             ]
         }
         Instruction::ListReset { slot, keys } => {
-            if let Some((_, parents)) = keys.split_last() {
-                let full = path_field_count(plan, *slot, keys)?;
-                let parent = path_field_count(plan, *slot, parents)?;
-                vec![parent, 2 + full - parent, 8, 1]
-            } else {
-                vec![5, 8, 1]
-            }
+            let mut counts = last_key_field_counts(&path_key_field_counts(plan, *slot, keys)?);
+            counts.extend([8, 1]);
+            counts
         }
         Instruction::ClaimContractCall { .. } => vec![1, 4, 1, 1, 11, 2, 2, 1, 1],
         Instruction::ClaimShielded { .. }
         | Instruction::ReceiveShielded { .. }
         | Instruction::SpendShieldedInput { .. }
-        | Instruction::OutputShielded { .. } => vec![1, 4, 6, 2, 1, 1],
+        | Instruction::OutputShielded { .. } => shielded::CLAIM_FIELD_COUNTS.to_vec(),
         Instruction::MintShielded { .. } | Instruction::MintUnshielded { .. } => {
             MINT_FIELD_COUNTS.to_vec()
         }
@@ -2944,7 +2430,7 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
 fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
     let value_fields = |alignment: &str| -> Result<usize> {
         match alignment {
-            "field" | "bit" | "u64" | "u128" | "compress" => Ok(1),
+            "field" | "bit" | "u64" | "compress" => Ok(1),
             _ => match byte_alignment_length(alignment)? {
                 Some(length) => Ok(length.div_ceil(31)),
                 None => bail!("unsupported alignment"),
@@ -2957,43 +2443,7 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
         Instruction::ClaimShielded { .. }
         | Instruction::ReceiveShielded { .. }
         | Instruction::SpendShieldedInput { .. }
-        | Instruction::OutputShielded { .. } => 15,
-        Instruction::ReceiveShieldedToMap { .. } => {
-            bail!("shielded receive must be unguarded")
-        }
-        Instruction::InsertShieldedCoinMap { .. } => {
-            bail!("shielded coin Map insertion must be unguarded")
-        }
-        Instruction::WriteShieldedCoinCell { .. } => {
-            bail!("shielded coin Cell write must be unguarded")
-        }
-        Instruction::WriteShieldedCoinCellTo { .. } => {
-            bail!("shielded coin Cell write must be unguarded")
-        }
-        Instruction::ListPushFrontCoin { .. } => {
-            bail!("qualified coin List push must be unguarded")
-        }
-        Instruction::ListPushFrontCoinTo { .. } => {
-            bail!("qualified coin List push must be unguarded")
-        }
-        Instruction::InsertShieldedCoinSet { .. } => {
-            bail!("shielded coin Set insertion must be unguarded")
-        }
-        Instruction::InsertShieldedCoinSetTo { .. } => {
-            bail!("shielded coin Set insertion must be unguarded")
-        }
-        Instruction::SpendShieldedFromMap { .. } => {
-            bail!("shielded spend must be unguarded")
-        }
-        Instruction::SendShieldedFromMap { .. } => {
-            bail!("shielded send must be unguarded")
-        }
-        Instruction::MergeShieldedFromMap { .. } => {
-            bail!("shielded merge must be unguarded")
-        }
-        Instruction::RelayShieldedImmediate { .. } => {
-            bail!("immediate shielded relay must be unguarded")
-        }
+        | Instruction::OutputShielded { .. } => shielded::CLAIM_FIELD_COUNTS.iter().sum(),
         Instruction::MintShielded { .. } | Instruction::MintUnshielded { .. } => {
             impact_field_counts(instruction, plan)?.into_iter().sum()
         }
@@ -3018,12 +2468,20 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
         | Instruction::Member
         | Instruction::Insert { .. }
         | Instruction::New => 1,
-        Instruction::Index { key: None, .. } => 4,
         Instruction::Index {
-            slot, key: Some(_), ..
+            slot, key: None, ..
+        } => path_field_count(plan, *slot, &[])?,
+        Instruction::Index {
+            slot,
+            key: Some(key),
+            ..
         } => {
             let key_type = map_key_type(plan, *slot)?;
-            4 + ledger_key_aligned_field_count(&key_type)
+            ensure!(
+                key.alignment == stored_alignment(&key_type).as_ref(),
+                "map key alignment mismatch"
+            );
+            path_field_count(plan, *slot, &[])? + ledger_key_aligned_field_count(&key_type)
         }
         Instruction::IndexPath { slot, keys, .. } => path_field_count(plan, *slot, keys)?,
         Instruction::IndexRecordPath {
@@ -3114,40 +2572,16 @@ fn map_key_type(plan: &Plan, slot: u32) -> Result<ScalarType> {
 }
 
 const MINT_FIELD_COUNTS: [usize; 16] = [1, 4, 6, 1, 1, 1, 5, 1, 1, 2, 1, 1, 2, 1, 1, 1];
-const RECEIVE_SHIELDED_TO_MAP_FIELD_COUNTS: [usize; 16] =
-    [1, 4, 6, 2, 1, 1, 4, 6, 1, 6, 5, 11, 1, 2, 1, 1];
-const WRITE_SHIELDED_COIN_CELL_FIELD_COUNTS: [usize; 8] = [5, 1, 6, 5, 11, 1, 2, 1];
-const INSERT_SHIELDED_COIN_SET_FIELD_COUNTS: [usize; 10] = [4, 1, 6, 5, 11, 1, 2, 2, 1, 1];
-const SPEND_SHIELDED_FROM_MAP_FIELD_COUNTS: [usize; 12] = [1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1];
-const SEND_SHIELDED_FROM_MAP_FIELD_COUNTS: [usize; 18] =
-    [1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1];
-const MERGE_SHIELDED_FROM_MAP_FIELD_COUNTS: [usize; 18] =
-    [1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1];
-const RELAY_SHIELDED_IMMEDIATE_FIELD_COUNTS: [usize; 18] =
-    [1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1, 1, 4, 6, 2, 1, 1];
-
-fn shielded_coin_set_field_counts(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<Vec<usize>> {
-    validate_shielded_coin_set(plan, slot, keys)?;
-    if keys.len() > 5 {
-        return deep_booked_coin_set_field_counts(plan, slot, keys);
-    }
-    let mut counts = INSERT_SHIELDED_COIN_SET_FIELD_COUNTS.to_vec();
-    counts[0] = path_field_count(plan, slot, keys)?;
-    Ok(counts)
-}
 
 fn token_accumulation_fields(key_push: usize) -> [usize; 16] {
     [1, 4, key_push, 1, 1, 1, 5, 1, 1, 2, 1, 1, 2, 1, 1, 1]
 }
 
 fn reject_unqualified_foreign_storage(ty: &ScalarType) -> Result<()> {
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ensure!(
         !matches!(ty, ScalarType::Foreign(_)),
         "foreign ledger storage is unsupported"
     );
-    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
-    let _ = ty;
     Ok(())
 }
 
@@ -3222,70 +2656,57 @@ fn validate_scalar_storage_type(
     Ok(())
 }
 
-fn validate_cell_alignment_access(
-    plan: &Plan,
-    path: Option<(u32, usize)>,
-    ty: &ScalarType,
-    alignment: &str,
-) -> Result<()> {
-    let Some((slot, depth)) = path else {
-        ensure!(
-            alignment != "u128",
-            "u128 alignment requires a root Cell path"
-        );
-        return Ok(());
+/// The field that a pushed key selects for a write to the root. Such a write pushes its
+/// slot, then a value or an empty collection, and inserts one level.
+fn root_write_slot(plan: &Plan, operation_index: usize) -> Option<u32> {
+    let operation = |offset: usize| {
+        plan.operations
+            .get(operation_index + offset)
+            .map(|operation| unguarded_operation(operation).0)
     };
-    let declaration = plan
-        .state
-        .get(slot as usize)
-        .ok_or_else(|| anyhow!("state slot out of range"))?;
-    if declaration.cell_alignment.is_none() && alignment != "u128" {
-        return Ok(());
+    let Some(Instruction::Push {
+        storage: false,
+        expression: Expr::Constant { value },
+        alignment,
+    }) = operation(0)
+    else {
+        return None;
+    };
+    let inserted = match operation(2) {
+        Some(Instruction::New) => operation(3),
+        other => other,
+    };
+    if alignment != "bytes:1" || !matches!(inserted, Some(Instruction::Insert { n: 1 })) {
+        return None;
     }
-    match declared_cell_alignment(declaration)? {
-        Some("u128") => ensure!(
-            depth == 0
-                && *ty == ScalarType::UInt(BigUint::from(u128::MAX))
-                && alignment == "u128",
-            "u128 Cell access differs from its declared type or alignment"
-        ),
-        None => ensure!(
-            alignment != "u128",
-            "u128 alignment requires cellAlignment metadata"
-        ),
-        Some(_) => bail!("unsupported cellAlignment"),
-    }
-    Ok(())
+    value.parse().ok()
 }
 
-fn static_state_path_before(
-    plan: &Plan,
-    operation_index: usize,
-    guard: Option<&Expr>,
-) -> Result<Option<(u32, usize)>> {
-    let Some(previous) = operation_index
-        .checked_sub(1)
-        .and_then(|index| plan.operations.get(index))
-    else {
-        return Ok(None);
-    };
-    let (previous, previous_guard) = unguarded_operation(previous);
-    if previous_guard != guard {
-        return Ok(None);
-    }
-    match previous {
-        Instruction::Index {
-            slot,
-            push_path: false,
-            key,
-        } => Ok(Some((*slot, if key.is_some() { 1 } else { 0 }))),
-        Instruction::IndexPath {
-            slot,
-            push_path: false,
-            keys,
-        } => Ok(Some((*slot, keys.len()))),
-        _ => Ok(None),
-    }
+/// Whether an insertion of one level ends a write that names its field: a root write, or a
+/// change of a root Counter, which opens the path of its field.
+fn inserts_named_field(plan: &Plan, insert_index: usize) -> bool {
+    let start = |distance: usize| insert_index.checked_sub(distance);
+    let writes = [2, 3]
+        .into_iter()
+        .filter_map(start)
+        .any(|index| root_write_slot(plan, index).is_some());
+    let counter =
+        start(2).is_some_and(
+            |index| match unguarded_operation(&plan.operations[index]).0 {
+                Instruction::Index {
+                    push_path: true,
+                    key: None,
+                    ..
+                } => true,
+                Instruction::IndexPath {
+                    push_path: true,
+                    keys,
+                    ..
+                } => keys.is_empty(),
+                _ => false,
+            },
+        );
+    writes || counter
 }
 
 fn direct_root_storage_slot(
@@ -3322,7 +2743,7 @@ fn direct_root_storage_slot(
     else {
         return Ok(None);
     };
-    if alignment != "field" {
+    if alignment != "bytes:1" {
         return Ok(None);
     }
     ensure!(
@@ -3333,6 +2754,40 @@ fn direct_root_storage_slot(
         .parse::<u32>()
         .map_err(|_| anyhow!("root Cell index is not a canonical slot"))?;
     Ok(Some(slot))
+}
+
+/// The declared type of the root Cell that this operation writes, if it writes one.
+fn root_cell_type(
+    plan: &Plan,
+    operation_index: usize,
+    guard: Option<&Expr>,
+) -> Result<Option<ScalarType>> {
+    let Some(slot) = direct_root_storage_slot(plan, operation_index, guard)? else {
+        return Ok(None);
+    };
+    let declaration = plan
+        .state
+        .get(slot as usize)
+        .ok_or_else(|| anyhow!("state slot out of range"))?;
+    let name = declaration.kind.get("cell").and_then(Json::as_str);
+    name.map(ScalarType::parse).transpose()
+}
+
+/// Refuse a write whose stored form differs from the declared type of its root Cell.
+fn validate_root_cell_write(
+    plan: &Plan,
+    operation_index: usize,
+    guard: Option<&Expr>,
+    alignment: &str,
+) -> Result<()> {
+    if let Some(ty) = root_cell_type(plan, operation_index, guard)? {
+        ensure!(
+            alignment == stored_alignment(&ty)
+                || ty == ScalarType::OpaqueBytes && alignment == "field",
+            "Cell write alignment differs from the declared type"
+        );
+    }
+    Ok(())
 }
 
 fn opaque_compressed_storage_path(
@@ -3455,7 +2910,7 @@ fn map_path_key_types(plan: &Plan, slot: u32, count: usize) -> Result<Vec<Scalar
                 .and_then(Json::as_array)
                 .filter(|parts| parts.len() == 2)
                 .ok_or_else(|| anyhow!("map path exceeds declared schema"))?;
-            types.push(tree_map_key_type(parts)?);
+            types.push(ledger_key_type(&parts[0])?);
             schema = &parts[1];
         }
         return Ok(types);
@@ -3495,9 +2950,7 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
         if let Some(ty) = parts.get("scalar").and_then(Json::as_str) {
             let ty = validate_tree_scalar_type(ty)?;
             ensure!(
-                ty != ScalarType::OpaqueString
-                    || depth == 0
-                    || (depth <= 2 && bytes32_parents),
+                ty != ScalarType::OpaqueString || depth == 0 || (depth <= 2 && bytes32_parents),
                 "OpaqueString Lists require a root or up to two Bytes32 Map keys"
             );
             return Ok(());
@@ -3518,9 +2971,6 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
         return Ok(());
     }
     if let Some(schema) = fields.get("composite") {
-        if is_shielded_coin_record_schema(schema) {
-            return Ok(());
-        }
         if depth == 0 {
             checked_root_cell_record_schema(schema)?;
         } else if depth == 1 {
@@ -3540,15 +2990,11 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
             .filter(|object| object.len() == 1)
             .and_then(|object| object.get("composite"))
         {
-            if is_shielded_coin_record_schema(record) {
-                checked_record_schema(record)?;
-            } else {
-                ensure!(
-                    depth + 1 < 16,
-                    "record Set path exceeds native insertion depth"
-                );
-                checked_typed_record_schema(record)?;
-            }
+            ensure!(
+                depth + 1 < 16,
+                "record Set path exceeds native insertion depth"
+            );
+            checked_typed_record_schema(record)?;
         } else {
             ledger_key_type(key)?;
         }
@@ -3571,15 +3017,6 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
                 "opaque Map values require a Bytes32 key"
             );
         } else if let Some(value_record) = value.get("composite") {
-            if is_shielded_coin_record_schema(value_record) {
-                // Cached rebuilds avoid the ordinary record insertion's depth limit.
-                ensure!(
-                    depth <= 14,
-                    "shielded coin Map parent path exceeds native indexed path limit"
-                );
-                checked_typed_record_schema(record)?;
-                return Ok(());
-            }
             ensure!(
                 is_record_schema(value_record),
                 "record-key Maps require an ordinary typed record value"
@@ -3595,7 +3032,7 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
         checked_typed_record_schema(record)?;
         return validate_tree_schema(&parts[1], depth + 1, false);
     }
-    let key_type = tree_map_key_type(parts)?;
+    let key_type = ledger_key_type(&parts[0])?;
     validate_tree_schema(
         &parts[1],
         depth + 1,
@@ -3603,205 +3040,7 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
     )
 }
 
-fn is_shielded_coin_record_schema(schema: &Json) -> bool {
-    let Some(object) = schema.as_object() else {
-        return false;
-    };
-    if object.len() != 2 || !object.contains_key("id") || !object.contains_key("fields") {
-        return false;
-    }
-    let Some(id) = object.get("id").and_then(Json::as_str) else {
-        return false;
-    };
-    if !valid_record_identifier(id, true) {
-        return false;
-    }
-    let Some(fields) = object.get("fields").and_then(Json::as_array) else {
-        return false;
-    };
-    let expected = [
-        ("nonce", "Bytes<32>"),
-        ("color", "Bytes<32>"),
-        (
-            "value",
-            "UIntRange<340282366920938463463374607431768211456>",
-        ),
-        ("mtIndex", "UIntRange<18446744073709551616>"),
-    ];
-    fields.len() == expected.len()
-        && fields.iter().zip(expected).all(|(field, (name, ty))| {
-            field.as_object().is_some_and(|field| {
-                field.len() == 2
-                    && field.get("name").and_then(Json::as_str) == Some(name)
-                    && field.get("type").and_then(Json::as_str) == Some(ty)
-            })
-        })
-}
-
-fn validate_shielded_coin_map(plan: &Plan, slot: u32) -> Result<()> {
-    validate_shielded_coin_map_path(plan, slot, &[]).map(|_| ())
-}
-
-fn validate_shielded_receive_to_map_path(
-    plan: &Plan,
-    slot: u32,
-    keys: &[PathPart],
-) -> Result<usize> {
-    ensure!(
-        keys.len() <= 1,
-        "shielded receive supports at most one parent Map"
-    );
-    validate_shielded_coin_map_path(plan, slot, keys)
-}
-
-fn shielded_receive_to_map_field_counts(
-    plan: &Plan,
-    slot: u32,
-    keys: &[PathPart],
-) -> Result<Vec<usize>> {
-    let path_fields = validate_shielded_receive_to_map_path(plan, slot, keys)?;
-    let mut counts = RECEIVE_SHIELDED_TO_MAP_FIELD_COUNTS.to_vec();
-    counts[6] = path_fields;
-    Ok(counts)
-}
-
-// Receive, spend and merge index coins by nonce. Only an explicit booked
-// insertion takes a separate key with the layout declared by the destination.
-fn validate_shielded_coin_map_path(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<usize> {
-    let (fields, key) = shielded_coin_map_layout(plan, slot, keys)?;
-    ensure!(
-        ledger_key_type(key)? == ScalarType::Bytes32,
-        "shielded coin Map key must be Bytes32"
-    );
-    ensure!(
-        map_path_key_types(plan, slot, keys.len())?
-            .iter()
-            .all(|ty| ty == &ScalarType::Bytes32),
-        "shielded coin Map parent keys must be Bytes32"
-    );
-    Ok(fields)
-}
-
-enum BookedCoinKeyLayout<'a> {
-    Scalar(ScalarType, &'a Expr),
-    Record(CheckedRecordSchema, &'a [Expr]),
-}
-
-impl BookedCoinKeyLayout<'_> {
-    fn push_width(&self) -> usize {
-        match self {
-            Self::Scalar(ty, _) => 2 + ledger_key_aligned_field_count(ty),
-            Self::Record(schema, _) => schema.push_impact_width(),
-        }
-    }
-
-    fn aligned(&self, env: &Environment) -> Result<AlignedValue> {
-        match self {
-            Self::Scalar(ty, expression) => aligned_ledger_key(expression, ty, env),
-            Self::Record(schema, expressions) => {
-                let values = record_values_from_expressions(schema, expressions, env)?;
-                aligned_record_value(schema, &values)
-            }
-        }
-    }
-}
-
-fn booked_coin_map_layout<'a>(
-    plan: &Plan,
-    slot: u32,
-    keys: &[PathPart],
-    key: &'a BookedCoinMapKey,
-) -> Result<(usize, BookedCoinKeyLayout<'a>)> {
-    let (fields, declared) = shielded_coin_map_layout(plan, slot, keys)?;
-    ensure!(
-        !plan.state[slot as usize].sealed,
-        "shielded coin Map is sealed"
-    );
-    let layout = match key {
-        BookedCoinMapKey::Scalar(expression) => {
-            BookedCoinKeyLayout::Scalar(booked_scalar_key_type(declared)?, expression)
-        }
-        BookedCoinMapKey::Record {
-            alignment,
-            schema,
-            expressions,
-        } => {
-            ensure!(
-                alignment == "record" && ordinary_record_key_schema(declared) == Some(schema),
-                "booked coin record key differs from state schema"
-            );
-            let checked = checked_typed_record_schema(schema)?;
-            ensure!(
-                expressions.len() == checked.fields.len(),
-                "record expression count mismatch"
-            );
-            BookedCoinKeyLayout::Record(checked, expressions)
-        }
-    };
-    Ok((fields, layout))
-}
-
-fn shielded_coin_map_layout<'a>(
-    plan: &'a Plan,
-    slot: u32,
-    keys: &[PathPart],
-) -> Result<(usize, &'a Json)> {
-    ensure!(
-        slot < 16 && (slot as usize) < plan.state.len(),
-        "shielded coin Map slot exceeds the native state limit"
-    );
-    // Deep paths use one cached lookup per parent, while Idx paths still fit
-    // the VM's sixteen-key limit.
-    ensure!(
-        keys.len() <= 14,
-        "shielded coin Map parent path exceeds native indexed path limit"
-    );
-    let field_count = path_field_count(plan, slot, keys)?;
-    let schema = tree_schema_at_path(plan, slot, keys.len())?;
-    let object = schema
-        .as_object()
-        .ok_or_else(|| anyhow!("shielded coin storage requires a tree Map"))?;
-    ensure!(
-        object.len() == 1 && object.contains_key("map"),
-        "shielded coin storage requires a root tree Map"
-    );
-    let parts = schema
-        .get("map")
-        .and_then(Json::as_array)
-        .filter(|parts| parts.len() == 2)
-        .ok_or_else(|| anyhow!("shielded coin storage requires a Map"))?;
-    let value = parts[1]
-        .as_object()
-        .filter(|value| value.len() == 1)
-        .and_then(|value| value.get("composite"))
-        .ok_or_else(|| anyhow!("shielded coin Map value must be the coin record"))?;
-    ensure!(
-        is_shielded_coin_record_schema(value),
-        "shielded coin Map must use the fixed qualified coin record schema"
-    );
-    Ok((field_count, &parts[0]))
-}
-
-fn validate_shielded_coin_cell(plan: &Plan, slot: u32) -> Result<()> {
-    let schema = tree_schema_at_path(plan, slot, 0)?;
-    ensure!(
-        !plan.state[slot as usize].sealed,
-        "shielded coin Cell is sealed"
-    );
-    let record = schema
-        .as_object()
-        .filter(|object| object.len() == 1)
-        .and_then(|object| object.get("composite"))
-        .ok_or_else(|| anyhow!("shielded coin write requires a root composite Cell"))?;
-    ensure!(
-        is_shielded_coin_record_schema(record),
-        "shielded coin Cell must use the fixed qualified coin record schema"
-    );
-    Ok(())
-}
-
 fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Result<()> {
-    ensure!(slot < 16, "record Cell slot exceeds native state limit");
     let schema = tree_schema_at_path(plan, slot, 0)?;
     let record = schema
         .as_object()
@@ -3809,9 +3048,6 @@ fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Resu
         .and_then(|object| object.get("composite"))
         .ok_or_else(|| anyhow!("record write requires a root composite Cell"))?;
     if plan.state[slot as usize].sealed {
-        if is_shielded_coin_record_schema(record) {
-            bail!("shielded coin Cell is sealed");
-        }
         bail!("record Cell is sealed");
     }
     ensure!(
@@ -3822,86 +3058,12 @@ fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Resu
     Ok(())
 }
 
-fn validate_shielded_coin_list(
-    plan: &Plan,
-    slot: u32,
-    keys: &[PathPart],
-    operation_schema: &Json,
-) -> Result<()> {
-    ensure!(
-        slot < 16 && (slot as usize) < plan.state.len(),
-        "qualified coin List slot exceeds the native state limit"
-    );
-    ensure!(
-        keys.len() <= 13,
-        "qualified coin List supports at most thirteen parent keys"
-    );
-    path_field_count(plan, slot, keys)?;
-    ensure!(
-        !plan.state[slot as usize].sealed,
-        "qualified coin List is sealed"
-    );
-    let schema = list_element_schema_at_path(plan, slot, keys.len())?;
-    let record = schema
-        .as_object()
-        .filter(|object| object.len() == 1)
-        .and_then(|object| object.get("composite"))
-        .ok_or_else(|| anyhow!("qualified coin List must contain coin records"))?;
-    ensure!(
-        is_shielded_coin_record_schema(record),
-        "qualified coin List must use the fixed coin record schema"
-    );
-    ensure!(
-        operation_schema == record,
-        "qualified coin List operation differs from state schema"
-    );
-    checked_record_schema(operation_schema)?;
-    Ok(())
-}
-
-fn validate_shielded_coin_set(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<()> {
-    ensure!(
-        plan.state.len() <= 16 && slot < 16,
-        "shielded coin Set slot exceeds the native state limit"
-    );
-    ensure!(
-        keys.len() <= 14,
-        "shielded coin Set supports at most fourteen parent keys"
-    );
-    path_field_count(plan, slot, keys)?;
-    let declaration = plan
-        .state
-        .get(slot as usize)
-        .ok_or_else(|| anyhow!("shielded coin Set slot out of range"))?;
-    ensure!(!declaration.sealed, "shielded coin Set is sealed");
-    let schema = tree_schema_at_path(plan, slot, keys.len())?;
-    let set = schema
-        .as_object()
-        .filter(|object| object.len() == 1)
-        .and_then(|object| object.get("set"))
-        .ok_or_else(|| anyhow!("shielded coin insertion requires a root Set"))?;
-    let record = set
-        .as_object()
-        .filter(|object| object.len() == 1)
-        .and_then(|object| object.get("composite"))
-        .ok_or_else(|| anyhow!("shielded coin Set must store qualified coin records"))?;
-    ensure!(
-        is_shielded_coin_record_schema(record),
-        "shielded coin Set must use the fixed qualified coin record schema"
-    );
-    checked_record_schema(record)?;
-    Ok(())
-}
-
 fn validate_tree_scalar_type(ty: &str) -> Result<ScalarType> {
     let ty = ScalarType::parse(ty)?;
     validate_storage_scalar_type(&ty)?;
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if !matches!(&ty, ScalarType::Foreign(_)) {
         reject_unqualified_foreign_storage(&ty)?;
     }
-    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
-    reject_unqualified_foreign_storage(&ty)?;
     Ok(ty)
 }
 
@@ -3913,7 +3075,6 @@ struct RecordField {
 struct CheckedRecordSchema {
     fields: Vec<RecordField>,
     aggregate: Option<aggregates::Schema>,
-    shielded_coin: bool,
 }
 
 impl CheckedRecordSchema {
@@ -4068,9 +3229,7 @@ fn nested_list_aggregate_fields(json: &Json) -> Result<Vec<RecordField>> {
                     .ok_or_else(|| anyhow!("nested List UInt leaf has an invalid maximum"))?;
                 ScalarType::parse(&format!("UIntRange<{}>", maximum + 1u8))
             }
-            _ => bail!(
-                "nested List record fields must be Native, Bool, or bounded UInt scalars"
-            ),
+            _ => bail!("nested List record fields must be Native, Bool, or bounded UInt scalars"),
         }
     }
 
@@ -4144,11 +3303,7 @@ fn nested_root_cell_aggregate_fields(
         Ok(name)
     }
 
-    fn field_type(
-        layout: &Json,
-        leaf_types: &[String],
-        offset: &mut usize,
-    ) -> Result<ScalarType> {
+    fn field_type(layout: &Json, leaf_types: &[String], offset: &mut usize) -> Result<ScalarType> {
         match layout.get("kind").and_then(Json::as_str) {
             Some("scalar") => {
                 let leaf_type = leaf_types
@@ -4157,7 +3312,10 @@ fn nested_root_cell_aggregate_fields(
                 *offset += 1;
                 let ty = ScalarType::parse(leaf_type)?;
                 ensure!(
-                    matches!(ty, ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_)),
+                    matches!(
+                        ty,
+                        ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_)
+                    ),
                     "nested Cell records support only Native, bounded UInt, and Bool scalar leaves"
                 );
                 Ok(ty)
@@ -4269,14 +3427,6 @@ fn checked_typed_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
     checked_record_schema_fields(json, RecordScope::Typed)
 }
 
-fn checked_ordinary_map_value_schema(record: &Json) -> Result<CheckedRecordSchema> {
-    ensure!(
-        !is_shielded_coin_record_schema(record),
-        "qualified coin Map writes require a current booking"
-    );
-    checked_typed_record_schema(record)
-}
-
 fn checked_cell_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
     checked_record_schema_fields(json, RecordScope::Cell)
 }
@@ -4305,31 +3455,6 @@ fn checked_list_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
 }
 
 fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<CheckedRecordSchema> {
-    if is_shielded_coin_record_schema(json) {
-        let fields = [
-            ("nonce", "Bytes<32>"),
-            ("color", "Bytes<32>"),
-            (
-                "value",
-                "UIntRange<340282366920938463463374607431768211456>",
-            ),
-            ("mtIndex", "UIntRange<18446744073709551616>"),
-        ]
-        .into_iter()
-        .map(|(name, ty)| {
-            Ok(RecordField {
-                name: Some(name.to_owned()),
-                ty: ScalarType::parse(ty)?,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-        return Ok(CheckedRecordSchema {
-            fields,
-            aggregate: None,
-            shielded_coin: true,
-        });
-    }
-
     if json.get("schemaVersion").is_some() {
         let schema = aggregates::Schema::from_json(&serde_json::to_vec(json)?)?;
         ensure!(
@@ -4361,13 +3486,14 @@ fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<Check
                     fields
                 }
                 RecordScope::RootCell => nested_root_cell_aggregate_fields(json, &schema)?,
-                _ => bail!("record requires Native leaves or a nested Native/Bool/UInt List record"),
+                _ => {
+                    bail!("record requires Native leaves or a nested Native/Bool/UInt List record")
+                }
             }
         };
         return Ok(CheckedRecordSchema {
             fields,
             aggregate: Some(schema),
-            shielded_coin: false,
         });
     }
 
@@ -4438,7 +3564,6 @@ fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<Check
     Ok(CheckedRecordSchema {
         fields: checked,
         aggregate: None,
-        shielded_coin: false,
     })
 }
 
@@ -4459,9 +3584,7 @@ fn validate_record_values(schema: &CheckedRecordSchema, values: &[Value]) -> Res
         for value in values {
             match value {
                 Value::Bool(value) => leaves.push(Json::Bool(*value)),
-                Value::UInt { number, .. } => {
-                    leaves.push(Json::String(number.to_str_radix(10)))
-                }
+                Value::UInt { number, .. } => leaves.push(Json::String(number.to_str_radix(10))),
                 Value::Bytes(bytes) => leaves.extend(
                     bytes
                         .iter()
@@ -4486,422 +3609,6 @@ fn unguarded_operation(operation: &Instruction) -> (&Instruction, Option<&Expr>)
     }
 }
 
-fn mutates_contract_state(operation: &Instruction) -> bool {
-    let (operation, _) = unguarded_operation(operation);
-    matches!(
-        operation,
-        Instruction::Push { storage: true, .. }
-            | Instruction::PushFields { storage: true, .. }
-            | Instruction::Insert { .. }
-            | Instruction::MapRemove { .. }
-            | Instruction::MapRemoveRecord { .. }
-            | Instruction::ListPushFront { .. }
-            | Instruction::ListPushFrontCoin { .. }
-            | Instruction::ListPushFrontCoinTo { .. }
-            | Instruction::ListPopFront { .. }
-            | Instruction::ListReset { .. }
-            | Instruction::MerkleTreeInsertHash { .. }
-            | Instruction::MerkleTreeInsertHashIndex { .. }
-            | Instruction::MerkleTreeReset { .. }
-            | Instruction::MerkleTreeResetHistory { .. }
-            | Instruction::ReceiveShieldedToMap { .. }
-            | Instruction::InsertShieldedCoinMap { .. }
-            | Instruction::WriteShieldedCoinCell { .. }
-            | Instruction::WriteShieldedCoinCellTo { .. }
-            | Instruction::InsertShieldedCoinSet { .. }
-            | Instruction::InsertShieldedCoinSetTo { .. }
-    )
-}
-
-fn is_shielded_send_read_only(operation: &Instruction) -> bool {
-    let (operation, _) = unguarded_operation(operation);
-    matches!(
-        operation,
-        Instruction::Dup
-            | Instruction::Checkpoint
-            | Instruction::Index {
-                push_path: false,
-                ..
-            }
-            | Instruction::IndexPath {
-                push_path: false,
-                ..
-            }
-            | Instruction::IndexRecordPath { .. }
-            | Instruction::Push { storage: false, .. }
-            | Instruction::Popeq { .. }
-            | Instruction::PopeqFields { .. }
-            | Instruction::Member
-            | Instruction::ListLength { .. }
-            | Instruction::MapSize { .. }
-            | Instruction::MapIsEmpty { .. }
-            | Instruction::ListHead { .. }
-            | Instruction::MerkleTreeIsFull { .. }
-            | Instruction::MerkleTreeCheckRoot { .. }
-            | Instruction::ReadCaller { .. }
-            | Instruction::ReadTokenBalance { .. }
-            | Instruction::BlockTimeCompare { .. }
-            | Instruction::CounterLessThan { .. }
-    )
-}
-
-fn validate_shielded_spend_layout(
-    plan: &Plan,
-    operation_index: usize,
-    nonce: &Expr,
-    color: &Expr,
-    amount: &Expr,
-) -> Result<(u32, PathPart)> {
-    let removal = plan
-        .operations
-        .get(operation_index + 1)
-        .ok_or_else(|| anyhow!("shielded spend must be followed by Map removal"))?;
-    let (removal, removal_guard) = unguarded_operation(removal);
-    ensure!(
-        removal_guard.is_none(),
-        "shielded spend removal must be unguarded"
-    );
-    let Instruction::MapRemove { slot, keys } = removal else {
-        bail!("shielded spend must be followed by Map removal")
-    };
-    ensure!(keys.len() == 1, "shielded spend requires one Map key");
-    ensure!(
-        keys[0].alignment == "bytes32",
-        "shielded spend Map key must be Bytes32"
-    );
-    validate_shielded_coin_map(plan, *slot)?;
-
-    let (record_index, record_read) = (0..operation_index)
-        .rev()
-        .find_map(|index| {
-            let (candidate, guard) = unguarded_operation(&plan.operations[index]);
-            match candidate {
-                Instruction::PopeqFields { schema, .. }
-                    if is_shielded_coin_record_schema(schema) =>
-                {
-                    Some((index, (candidate, guard)))
-                }
-                _ => None,
-            }
-        })
-        .ok_or_else(|| anyhow!("shielded spend has no exact coin record read"))?;
-    let (record_read, record_guard) = record_read;
-    ensure!(
-        record_guard.is_none(),
-        "shielded coin read must be unguarded"
-    );
-    let Instruction::PopeqFields {
-        expressions,
-        schema,
-    } = record_read
-    else {
-        unreachable!("the selected operation is a record read")
-    };
-    ensure!(
-        expressions.len() == 4
-            && expressions[0] == *nonce
-            && expressions[1] == *color
-            && expressions[2] == *amount,
-        "shielded spend operands differ from the coin record read"
-    );
-
-    if let Instruction::SpendShieldedInput { mt_index, .. } = &plan.operations[operation_index] {
-        ensure!(expressions[3] == *mt_index, "shielded input index differs from the coin record read");
-    }
-
-    let path_operation = record_index
-        .checked_sub(1)
-        .and_then(|index| plan.operations.get(index))
-        .ok_or_else(|| anyhow!("shielded coin read has no indexed Map path"))?;
-    let (path_operation, path_guard) = unguarded_operation(path_operation);
-    ensure!(path_guard.is_none(), "shielded coin path must be unguarded");
-    let Instruction::IndexPath {
-        slot: read_slot,
-        push_path: false,
-        keys: read_keys,
-    } = path_operation
-    else {
-        bail!("shielded coin read has no indexed Map path")
-    };
-    ensure!(
-        *read_slot == *slot
-            && read_keys.len() == 1
-            && read_keys[0].alignment == "bytes32"
-            && read_keys[0].expression == keys[0].expression,
-        "shielded spend removal differs from the coin read path"
-    );
-    ensure!(
-        tree_schema_at_path(plan, *read_slot, read_keys.len())?.get("composite") == Some(schema),
-        "shielded spend read differs from the coin Map schema"
-    );
-    ensure!(
-        plan.operations[record_index + 1..operation_index]
-            .iter()
-            .any(|operation| {
-                let (operation, guard) = unguarded_operation(operation);
-                guard.is_none()
-                    && matches!(operation, Instruction::ReadContractAddress { .. })
-            }),
-        "shielded spend requires a current contract address read"
-    );
-    ensure!(
-        !plan.operations[record_index + 1..operation_index]
-            .iter()
-            .any(mutates_contract_state),
-        "shielded coin row changes between read and spend"
-    );
-    Ok((*slot, read_keys[0].clone()))
-}
-
-fn validate_shielded_merge_layout(
-    plan: &Plan,
-    operation_index: usize,
-    nonce_a: &Expr,
-    color_a: &Expr,
-    amount_a: &Expr,
-    nonce_b: &Expr,
-    color_b: &Expr,
-    amount_b: &Expr,
-    output_nonce: &Expr,
-    output_color: &Expr,
-    output_amount: &Expr,
-    output_commitment: &Expr,
-    staged: bool,
-) -> Result<(u32, PathPart, Option<PathPart>, usize)> {
-    let removal_a = plan
-        .operations
-        .get(operation_index + 1)
-        .ok_or_else(|| anyhow!("shielded merge must remove its first input"))?;
-    let (removal_a, guard_a) = unguarded_operation(removal_a);
-    let Instruction::MapRemove { slot: slot_a, keys: keys_a } = removal_a else {
-        bail!("shielded merge must be followed by a Map removal")
-    };
-    ensure!(guard_a.is_none(), "shielded merge removals must be unguarded");
-    ensure!(
-        keys_a.len() == 1 && keys_a[0].alignment == "bytes32",
-        "shielded merge requires root Bytes32 Map keys"
-    );
-    validate_shielded_coin_map(plan, *slot_a)?;
-
-    let second_key = if staged {
-        None
-    } else {
-        let removal = plan
-            .operations
-            .get(operation_index + 2)
-            .ok_or_else(|| anyhow!("shielded merge must remove its second input"))?;
-        let (removal, guard) = unguarded_operation(removal);
-        let Instruction::MapRemove {slot, keys} = removal else {
-            bail!("shielded merge must be followed by two Map removals")
-        };
-        ensure!(
-            guard.is_none() && slot == slot_a && keys.len() == 1
-                && keys[0].alignment == "bytes32" && keys[0].expression != keys_a[0].expression,
-            "shielded merge requires two distinct unguarded removals from the same Map"
-        );
-        Some(&keys[0])
-    };
-
-    let mut record_indices = (0..operation_index)
-        .rev()
-        .filter(|index| {
-            let (candidate, guard) = unguarded_operation(&plan.operations[*index]);
-            guard.is_none()
-                && matches!(candidate,
-                    Instruction::PopeqFields { schema, .. }
-                        if is_shielded_coin_record_schema(schema))
-        });
-
-    let validate_read = |record_index: usize,
-                         nonce: &Expr,
-                         color: &Expr,
-                         amount: &Expr,
-                         removal_key: &PathPart|
-     -> Result<PathPart> {
-        let (record, guard) = unguarded_operation(&plan.operations[record_index]);
-        ensure!(guard.is_none(), "shielded merge coin reads must be unguarded");
-        let Instruction::PopeqFields { expressions, schema } = record else {
-            bail!("shielded merge input has no exact coin record read")
-        };
-        ensure!(
-            expressions.len() == 4
-                && expressions[0] == *nonce
-                && expressions[1] == *color
-                && expressions[2] == *amount,
-            "shielded merge operands differ from the coin record read"
-        );
-        let path = record_index
-            .checked_sub(1)
-            .and_then(|index| plan.operations.get(index))
-            .ok_or_else(|| anyhow!("shielded merge coin read has no indexed Map path"))?;
-        let (path, path_guard) = unguarded_operation(path);
-        ensure!(path_guard.is_none(), "shielded merge coin paths must be unguarded");
-        let Instruction::IndexPath { slot, push_path: false, keys } = path else {
-            bail!("shielded merge coin read has no indexed Map path")
-        };
-        ensure!(
-            *slot == *slot_a
-                && keys.len() == 1
-                && keys[0].alignment == "bytes32"
-                && keys[0].alignment == removal_key.alignment
-                && keys[0].expression == removal_key.expression,
-            "shielded merge removal differs from the coin read path"
-        );
-        ensure!(
-            tree_schema_at_path(plan, *slot, keys.len())?.get("composite") == Some(schema),
-            "shielded merge read differs from its coin Map schema"
-        );
-        ensure!(
-            plan.operations[record_index + 1..operation_index]
-                .iter()
-                .any(|operation| {
-                    let (operation, guard) = unguarded_operation(operation);
-                    guard.is_none() && matches!(operation, Instruction::ReadContractAddress { .. })
-                }),
-            "shielded merge requires a current contract address read"
-        );
-        ensure!(
-            !plan.operations[record_index + 1..operation_index]
-                .iter()
-                .any(mutates_contract_state),
-            "shielded merge input changes between read and merge"
-        );
-        Ok(keys[0].clone())
-    };
-
-    let key_b = second_key
-        .map(|key| {
-            let index = record_indices.next()
-                .ok_or_else(|| anyhow!("shielded merge requires its second exact coin read"))?;
-            validate_read(index, nonce_b, color_b, amount_b, key)
-        })
-        .transpose()?;
-    let record_a_index = record_indices.next()
-        .ok_or_else(|| anyhow!("shielded merge requires its first exact coin read"))?;
-    let key_a = validate_read(record_a_index, nonce_a, color_a, amount_a, &keys_a[0])?;
-    let receive_index = operation_index + if staged { 2 } else { 3 };
-    let receive = plan
-        .operations
-        .get(receive_index)
-        .ok_or_else(|| anyhow!("shielded merge must receive its combined output"))?;
-    let (receive, receive_guard) = unguarded_operation(receive);
-    ensure!(receive_guard.is_none(), "shielded merge output receive must be unguarded");
-    let Instruction::ReceiveShieldedToMap {
-        slot: receive_slot,
-        keys: receive_keys,
-        nonce: receive_nonce,
-        color: receive_color,
-        amount: receive_amount,
-        commitment: receive_commitment,
-    } = receive
-    else {
-        bail!("shielded merge must be followed by its output receive")
-    };
-    ensure!(
-        *receive_slot == *slot_a
-            && receive_keys.is_empty()
-            && receive_nonce == output_nonce
-            && receive_color == output_color
-            && receive_amount == output_amount
-            && receive_commitment == output_commitment,
-        "shielded merge receive differs from the derived output"
-    );
-    Ok((*slot_a, key_a, key_b, receive_index))
-}
-
-fn validate_shielded_send_layout(
-    plan: &Plan,
-    operation_index: usize,
-    nonce: &Expr,
-    color: &Expr,
-    input_amount: &Expr,
-    change_commitment: &Expr,
-) -> Result<(u32, PathPart, usize)> {
-    let (slot, read_key) =
-        validate_shielded_spend_layout(plan, operation_index, nonce, color, input_amount)?;
-    let removal_index = operation_index + 1;
-    let mut receive_index = None;
-    for index in removal_index + 1..plan.operations.len() {
-        let operation = &plan.operations[index];
-        let (candidate, guard) = unguarded_operation(operation);
-        if matches!(candidate, Instruction::ReceiveShieldedToMap { .. }) {
-            ensure!(guard.is_none(), "shielded change receive must be unguarded");
-            receive_index = Some(index);
-            break;
-        }
-        ensure!(
-            !mutates_contract_state(operation) && is_shielded_send_read_only(operation),
-            "shielded change receive must be the next state mutation after removal"
-        );
-    }
-    let receive_index =
-        receive_index.ok_or_else(|| anyhow!("shielded send must be followed by change receive"))?;
-    let receive_operation = &plan.operations[receive_index];
-    let (receive_operation, receive_guard) = unguarded_operation(receive_operation);
-    ensure!(
-        receive_guard.is_none(),
-        "shielded change receive must be unguarded"
-    );
-    let Instruction::ReceiveShieldedToMap {
-        slot: receive_slot,
-        keys: receive_keys,
-        color: receive_color,
-        commitment: receive_commitment,
-        ..
-    } = receive_operation
-    else {
-        bail!("shielded send must be followed by change receive")
-    };
-    ensure!(
-        *receive_slot == slot && receive_keys.is_empty(),
-        "shielded change receive uses a different Map"
-    );
-    validate_shielded_coin_map(plan, *receive_slot)?;
-    ensure!(
-        receive_color == color && receive_commitment == change_commitment,
-        "shielded change receive differs from the send output"
-    );
-    Ok((slot, read_key, receive_index))
-}
-
-fn validate_relay_shielded_immediate_layout(
-    plan: &Plan,
-    operation_index: usize,
-    recipient: &Expr,
-) -> Result<()> {
-    let address_read_index = operation_index
-        .checked_sub(1)
-        .ok_or_else(|| anyhow!("immediate shielded relay requires a current address read"))?;
-    let address_read = &plan.operations[address_read_index];
-    let (address_read, address_guard) = unguarded_operation(address_read);
-    ensure!(
-        address_guard.is_none()
-            && matches!(address_read, Instruction::ReadContractAddress { .. }),
-        "immediate shielded relay requires an unguarded current address read"
-    );
-
-    let call_index = operation_index
-        .checked_add(1)
-        .ok_or_else(|| anyhow!("immediate shielded relay has no recipient call"))?;
-    let call = plan
-        .operations
-        .get(call_index)
-        .ok_or_else(|| anyhow!("immediate shielded relay has no recipient call"))?;
-    let (call, guard) = unguarded_operation(call);
-    ensure!(
-        guard.is_none(),
-        "immediate shielded recipient call must be unguarded"
-    );
-    let Instruction::ClaimContractCall { address, .. } = call else {
-        bail!("immediate shielded relay must be followed by its recipient call")
-    };
-    ensure!(
-        address == recipient,
-        "immediate shielded recipient call differs from the output owner"
-    );
-    Ok(())
-}
-
 fn is_record_schema(schema: &Json) -> bool {
     schema.get("schemaVersion").is_some()
         || schema
@@ -4911,8 +3618,7 @@ fn is_record_schema(schema: &Json) -> bool {
 
 fn ordinary_record_key_schema(key: &Json) -> Option<&Json> {
     let descriptor = key.as_object().filter(|object| object.len() == 1)?;
-    let record = descriptor.get("composite")?;
-    (!is_shielded_coin_record_schema(record)).then_some(record)
+    descriptor.get("composite")
 }
 
 fn ordinary_record_set_schema(plan: &Plan, slot: u32) -> Option<&Json> {
@@ -4975,14 +3681,14 @@ fn ordinary_record_map_schema_at_path<'a>(
     let Some(parts) = ordinary_record_map_parts_at_path(plan, slot, keys)? else {
         return Ok(None);
     };
-    let value = parts[1].as_object().filter(|descriptor| descriptor.len() == 1);
+    let value = parts[1]
+        .as_object()
+        .filter(|descriptor| descriptor.len() == 1);
     let Some(value) = value else {
         return Ok(None);
     };
     let scalar_value = value.get("scalar").and_then(Json::as_str).is_some();
-    let record_value = value
-        .get("composite")
-        .is_some_and(is_record_schema);
+    let record_value = value.get("composite").is_some_and(is_record_schema);
     if scalar_value || (!scalar_value_only && record_value) {
         Ok(ordinary_record_key_schema(&parts[0]))
     } else {
@@ -5008,7 +3714,10 @@ fn record_removal_key_schema<'a>(
     if keys.is_empty() {
         return Ok(record_collection_key_schema(plan, slot));
     }
-    if tree_schema_at_path(plan, slot, keys.len())?.get("map").is_some() {
+    if tree_schema_at_path(plan, slot, keys.len())?
+        .get("map")
+        .is_some()
+    {
         ordinary_record_map_schema_at_path(plan, slot, keys, false)
     } else {
         ordinary_record_set_schema_at_path(plan, slot, keys)
@@ -5024,8 +3733,9 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                 schema,
                 ..
             } if is_record_schema(schema) => {
-                let indexed_collection = if let Some(previous) =
-                    index.checked_sub(1).and_then(|previous| plan.operations.get(previous))
+                let indexed_collection = if let Some(previous) = index
+                    .checked_sub(1)
+                    .and_then(|previous| plan.operations.get(previous))
                 {
                     let (previous, path_guard) = unguarded_operation(previous);
                     if let Instruction::IndexPath { slot, keys, .. } = previous {
@@ -5053,8 +3763,10 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                                 && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
                                     == Some(schema)
                             {
-                                if let Some((Instruction::Push { storage: true, .. }, value_guard)) =
-                                    plan.operations.get(index + 1).map(unguarded_operation)
+                                if let Some((
+                                    Instruction::Push { storage: true, .. },
+                                    value_guard,
+                                )) = plan.operations.get(index + 1).map(unguarded_operation)
                                 {
                                     let (insert, insert_guard) = plan
                                         .operations
@@ -5078,10 +3790,7 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                 }
             }
             Instruction::MapRemoveRecord {
-                slot,
-                keys,
-                schema,
-                ..
+                slot, keys, schema, ..
             } => {
                 let expected = record_removal_key_schema(plan, *slot, keys)?;
                 ensure!(
@@ -5091,10 +3800,7 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                 checked_typed_record_schema(schema)?;
             }
             Instruction::IndexRecordPath {
-                slot,
-                schema,
-                keys,
-                ..
+                slot, schema, keys, ..
             } => {
                 ensure!(
                     ordinary_record_map_schema_at_path(plan, *slot, keys, false)? == Some(schema),
@@ -5106,8 +3812,10 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                     .map(unguarded_operation)
                     .ok_or_else(|| anyhow!("record Map index is missing its read"))?;
                 ensure!(
-                    matches!(read, Instruction::Popeq { .. } | Instruction::PopeqFields { .. })
-                        && read_guard == guard,
+                    matches!(
+                        read,
+                        Instruction::Popeq { .. } | Instruction::PopeqFields { .. }
+                    ) && read_guard == guard,
                     "record Map index and read guards differ"
                 );
                 checked_typed_record_schema(schema)?;
@@ -5164,13 +3872,13 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                         .parse::<u32>()
                         .map_err(|_| anyhow!("invalid record Cell slot"))?;
                     ensure!(
-                        alignment == "field" && value == &slot.to_string(),
-                        "record Cell slot must be a canonical field"
+                        alignment == "bytes:1" && value == &slot.to_string(),
+                        "record Cell slot must be a canonical byte"
                     );
                     validate_record_cell(plan, slot, schema)?;
                     continue;
                 }
-                checked_ordinary_map_value_schema(schema)?;
+                checked_typed_record_schema(schema)?;
                 let path_operation = index
                     .checked_sub(2)
                     .and_then(|index| plan.operations.get(index))
@@ -5247,12 +3955,8 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                         ..
                     } => {
                         ensure!(
-                            ordinary_record_map_schema_at_path(
-                                plan,
-                                *slot,
-                                keys,
-                                false,
-                            )? == Some(key_schema),
+                            ordinary_record_map_schema_at_path(plan, *slot, keys, false,)?
+                                == Some(key_schema),
                             "record Map read key differs from state schema"
                         );
                         ensure!(
@@ -5266,106 +3970,6 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                     }
                     _ => bail!("record read has no indexed path"),
                 }
-            }
-            Instruction::ReceiveShieldedToMap { slot, keys, .. } => {
-                ensure!(guard.is_none(), "shielded receive must be unguarded");
-                validate_shielded_receive_to_map_path(plan, *slot, keys)?;
-            }
-            Instruction::SpendShieldedInput { immediate: false, nonce, color, amount, .. }
-            | Instruction::SpendShieldedFromMap {
-                nonce,
-                color,
-                amount,
-                ..
-            } => {
-                ensure!(guard.is_none(), "shielded spend must be unguarded");
-                validate_shielded_spend_layout(plan, index, nonce, color, amount)?;
-            }
-            Instruction::InsertShieldedCoinMap { slot, keys, key, .. } => {
-                ensure!(
-                    guard.is_none(),
-                    "shielded coin Map insertion must be unguarded"
-                );
-                booked_coin_map_layout(plan, *slot, keys, key)?;
-            }
-            Instruction::SendShieldedFromMap {
-                nonce,
-                color,
-                input_amount,
-                change_commitment,
-                ..
-            } => {
-                ensure!(guard.is_none(), "shielded send must be unguarded");
-                validate_shielded_send_layout(
-                    plan,
-                    index,
-                    nonce,
-                    color,
-                    input_amount,
-                    change_commitment,
-                )?;
-            }
-            Instruction::MergeShieldedFromMap {
-                nonce_a,
-                color_a,
-                amount_a,
-                nonce_b,
-                color_b,
-                amount_b,
-                output_nonce,
-                output_color,
-                output_amount,
-                output_commitment,
-                staged_commitment,
-                ..
-            } => {
-                ensure!(guard.is_none(), "shielded merge must be unguarded");
-                validate_shielded_merge_layout(
-                    plan,
-                    index,
-                    nonce_a,
-                    color_a,
-                    amount_a,
-                    nonce_b,
-                    color_b,
-                    amount_b,
-                    output_nonce,
-                    output_color,
-                    output_amount,
-                    output_commitment,
-                    staged_commitment.is_some(),
-                )?;
-            }
-            Instruction::RelayShieldedImmediate { recipient, .. } => {
-                ensure!(guard.is_none(), "immediate shielded relay must be unguarded");
-                validate_relay_shielded_immediate_layout(plan, index, recipient)?;
-            }
-            Instruction::ListPushFrontCoin {
-                slot,
-                keys,
-                schema,
-                ..
-            } => {
-                ensure!(guard.is_none(), "qualified coin List push must be unguarded");
-                validate_shielded_coin_list(plan, *slot, keys, schema)?;
-            }
-            Instruction::ListPushFrontCoinTo {
-                slot,
-                keys,
-                schema,
-                ..
-            } => {
-                ensure!(guard.is_none(), "qualified coin List push must be unguarded");
-                validate_shielded_coin_list(plan, *slot, keys, schema)?;
-            }
-            Instruction::WriteShieldedCoinCellTo { slot, .. } => {
-                ensure!(guard.is_none(), "shielded coin Cell write must be unguarded");
-                validate_shielded_coin_cell(plan, *slot)?;
-            }
-            Instruction::InsertShieldedCoinSet { slot, keys, .. }
-            | Instruction::InsertShieldedCoinSetTo { slot, keys, .. } => {
-                ensure!(guard.is_none(), "shielded coin Set insertion must be unguarded");
-                validate_shielded_coin_set(plan, *slot, keys)?;
             }
             Instruction::ListHead {
                 slot,
@@ -5476,42 +4080,8 @@ fn record_values_from_expressions(
     Ok(values)
 }
 
-fn shielded_qualified_coin(values: &[Value]) -> Result<QualifiedInfo> {
-    ensure!(values.len() == 4, "qualified coin record field count mismatch");
-    let Value::UInt {
-        number: amount,
-        maximum: amount_maximum,
-    } = &values[2]
-    else {
-        bail!("qualified coin amount must be UInt128")
-    };
-    let Value::UInt {
-        number: mt_index,
-        maximum: mt_index_maximum,
-    } = &values[3]
-    else {
-        bail!("qualified coin index must be UInt64")
-    };
-    ensure!(
-        *amount_maximum == u128::MAX.into() && *mt_index_maximum == u64::MAX.into(),
-        "qualified coin integer widths differ from the ledger"
-    );
-    Ok(QualifiedInfo {
-        nonce: Nonce(claim_hash_output(values[0].clone(), "qualified coin nonce")?),
-        type_: ShieldedTokenType(claim_hash_output(
-            values[1].clone(),
-            "qualified coin color",
-        )?),
-        value: u128::try_from(amount.clone())?,
-        mt_index: u64::try_from(mt_index.clone())?,
-    })
-}
-
 fn aligned_record_value(schema: &CheckedRecordSchema, values: &[Value]) -> Result<AlignedValue> {
     validate_record_values(schema, values)?;
-    if schema.shielded_coin {
-        return Ok(AlignedValue::from(shielded_qualified_coin(values)?));
-    }
     let parts = values
         .iter()
         .map(aligned_storage_cell)
@@ -5520,35 +4090,6 @@ fn aligned_record_value(schema: &CheckedRecordSchema, values: &[Value]) -> Resul
 }
 
 fn decode_record_value(schema: &CheckedRecordSchema, value: &AlignedValue) -> Result<Vec<Value>> {
-    if schema.shielded_coin {
-        let empty = AlignedValue::from(QualifiedInfo::default());
-        ensure!(
-            value.alignment == empty.alignment && value.alignment.fits(&value.value),
-            "qualified coin record alignment mismatch"
-        );
-        let value_slice: &ValueSlice = &value.value;
-        let qualified = QualifiedInfo::try_from(value_slice)
-            .map_err(|_| anyhow!("qualified coin record encoding mismatch"))?;
-        ensure!(
-            AlignedValue::from(qualified) == *value,
-            "qualified coin record is not canonically encoded"
-        );
-        let values = vec![
-            Value::Bytes(qualified.nonce.0.0.to_vec()),
-            Value::Bytes(qualified.type_.0.0.to_vec()),
-            Value::UInt {
-                number: qualified.value.into(),
-                maximum: u128::MAX.into(),
-            },
-            Value::UInt {
-                number: qualified.mt_index.into(),
-                maximum: u64::MAX.into(),
-            },
-        ];
-        validate_record_values(schema, &values)?;
-        return Ok(values);
-    }
-
     let defaults = schema
         .fields
         .iter()
@@ -5581,7 +4122,7 @@ fn decode_record_value(schema: &CheckedRecordSchema, value: &AlignedValue) -> Re
         values.push(decode_state_cell(
             &part,
             record_type_name(&field.ty)?.as_ref(),
-            &scalar_storage_alignment(&field.ty),
+            &stored_alignment(&field.ty),
         )?);
     }
     ensure!(
@@ -5630,7 +4171,6 @@ fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
 fn is_typed_scalar(ty: &ScalarType) -> bool {
     match ty {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     }
@@ -5640,7 +4180,6 @@ fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
     Ok(match ty {
         ScalarType::JubjubScalar => 1,
         ScalarType::JubjubPoint => 2,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5650,7 +4189,6 @@ fn typed_scalar_fields(value: &Value) -> Result<Vec<Fr>> {
     Ok(match value {
         Value::JubjubScalar(value) => vec![jubjub::scalar_native(*value)?],
         Value::JubjubPoint(value) => jubjub::coordinates(*value)?.to_vec(),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(value) => value.encode()?,
         _ => bail!("expected typed storage scalar"),
     })
@@ -5666,7 +4204,6 @@ fn decode_typed_scalar(ty: &ScalarType, fields: &[Fr]) -> Result<Value> {
             ensure!(fields.len() == 2, "JubjubPoint storage requires two fields");
             Value::JubjubPoint(jubjub::point(fields[0], fields[1])?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::decode(*ty, fields)?),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5677,12 +4214,12 @@ fn aligned_storage_cell(value: &Value) -> Result<AlignedValue> {
         Value::Bytes(_) => aligned_bytes(value),
         Value::OpaqueBytes(_) => aligned_opaque_bytes(value),
         Value::OpaqueString(_) => aligned_opaque_string(value),
-        Value::JubjubScalar(_) | Value::JubjubPoint(_) => {
-            Ok(aligned_fields(&typed_scalar_fields(value)?))
-        }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-        Value::Foreign(_) => Ok(aligned_fields(&typed_scalar_fields(value)?)),
-        _ => aligned(value, "field"),
+        Value::JubjubScalar(_) | Value::JubjubPoint(_) => aligned_curve(value),
+        Value::Foreign(_) => aligned_curve(value),
+        _ => match value.scalar_type().stored_width() {
+            Some(width) => aligned_number(value, width),
+            None => aligned(value, "field"),
+        },
     }
 }
 
@@ -5870,12 +4407,17 @@ fn bind_list_scalar_read(
     Ok(read_event(read, active, env, produced))
 }
 
-pub(crate) fn key_alignment(ty: &ScalarType) -> Cow<'static, str> {
+/// The alignment of a scalar in a Cell, a Map key or value, a Set or a List.
+pub(crate) fn stored_alignment(ty: &ScalarType) -> Cow<'static, str> {
     match ty {
         ScalarType::Bytes32 => Cow::Borrowed("bytes32"),
         ScalarType::Bytes(length) => Cow::Owned(format!("bytes:{length}")),
         ScalarType::OpaqueBytes | ScalarType::OpaqueString => Cow::Borrowed("compress"),
-        _ => Cow::Borrowed("field"),
+        ScalarType::Foreign(_) => Cow::Borrowed("foreign"),
+        _ => match ty.stored_width() {
+            Some(width) => Cow::Owned(format!("bytes:{width}")),
+            None => Cow::Borrowed("field"),
+        },
     }
 }
 fn inactive_read_value(ty: &str) -> Result<Value> {
@@ -5896,7 +4438,6 @@ fn inactive_read_value(ty: &str) -> Result<Value> {
         ScalarType::JubjubPoint => {
             Value::JubjubPoint(jubjub::point(Fr::from(0u64), Fr::from(1u64))?)
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::zero(ty)?),
     })
 }
@@ -6135,7 +4676,6 @@ fn input_value(ty: &str, json: &Json) -> Result<Value> {
             )?;
             Ok(Value::JubjubPoint(jubjub::point(x, y)?))
         }
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let object = json
                 .as_object()
@@ -6185,8 +4725,15 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
     validate_opaque_bytes_codec(plan)?;
-    let expected_schema = if plan.circuit.shared_bindings.is_empty() { 1 } else { 2 };
-    ensure!(plan.schema_version == expected_schema, "unsupported plan schema");
+    let expected_schema = if plan.circuit.shared_bindings.is_empty() {
+        1
+    } else {
+        2
+    };
+    ensure!(
+        plan.schema_version == expected_schema,
+        "unsupported plan schema"
+    );
     ensure!(
         profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()),
         "plan target differs from linked native profile"
@@ -6207,7 +4754,6 @@ fn validate_environment_schema(plan: &Plan) -> Result<()> {
     }
     call_input_header(&plan.circuit.inputs, &plan.call_inputs)?;
     validate_record_operation_schemas(plan)?;
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     validate_foreign_key_pushes(plan)?;
     let mut output_names = BTreeSet::new();
     for output in &plan.circuit.outputs {
@@ -6289,7 +4835,6 @@ fn call_input_header(inputs: &[Input], call_inputs: &[String]) -> Result<Vec<(St
                         header.push((format!("%input_{name}_{axis}"), native.clone()));
                     }
                 }
-                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ScalarType::Foreign(ty) => {
                     header.push((
                         format!("%input_{name}"),
@@ -6429,8 +4974,7 @@ fn validate_return_views_specs<'a>(
                 "packed byte return range is outside its schema"
             );
             ensure!(
-                packed.byte_length <= leaf_types.len()
-                    && packed.leaf_offset <= leaf_types.len(),
+                packed.byte_length <= leaf_types.len() && packed.leaf_offset <= leaf_types.len(),
                 "packed byte return range is outside its schema"
             );
             let packed_end = packed
@@ -6461,7 +5005,10 @@ fn validate_return_views_specs<'a>(
             );
             previous_end = Some(packed_end);
             ensure!(
-                packed.fields.iter().all(|field| packed_names.insert(field.as_str())),
+                packed
+                    .fields
+                    .iter()
+                    .all(|field| packed_names.insert(field.as_str())),
                 "packed byte return field is repeated"
             );
             let position = view
@@ -6494,7 +5041,8 @@ fn validate_return_views_specs<'a>(
         while logical_index < leaf_types.len() {
             if let Some(field) = packed.get(&logical_index) {
                 ensure!(
-                    view.fields.get(physical_index..physical_index + field.fields.len())
+                    view.fields
+                        .get(physical_index..physical_index + field.fields.len())
                         == Some(field.fields.as_slice()),
                     "packed byte return fields do not follow logical schema order"
                 );
@@ -6523,7 +5071,10 @@ fn validate_return_views_specs<'a>(
         );
         let mut nominal_paths = BTreeSet::new();
         for nominal_field in &view.nominal_uint_fields {
-            ensure!(!nominal_field.name.is_empty(), "missing nominal UInt return identity");
+            ensure!(
+                !nominal_field.name.is_empty(),
+                "missing nominal UInt return identity"
+            );
             ensure!(
                 nominal_paths.insert(nominal_field.path.as_slice()),
                 "duplicate nominal UInt return field path"
@@ -6657,17 +5208,20 @@ pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Envir
 }
 pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
     validate_opaque_bytes_codec(plan)?;
-    ensure!(plan.state.len() <= 16, "state array exceeds native limit");
-    ensure!(!stored_opaque_bytes(&plan.state) || !plan.paged_opaque_v2.is_empty()
-        || plan.state.len() < 16,
-        "opaque byte state exceeds native root limit");
+    ensure!(
+        plan.state.len() <= MAX_FIELDS,
+        "contract state has too many fields"
+    );
+    ensure!(
+        !stored_opaque_bytes(&plan.state) || plan.state.len() < SEGMENT,
+        "opaque byte state exceeds native root limit"
+    );
     ensure!(
         config.len() == plan.state.len(),
         "initial state schema mismatch"
     );
     let mut values = Vec::new();
     for d in &plan.state {
-        let cell_alignment = declared_cell_alignment(d)?;
         let value = config
             .get(&d.name)
             .ok_or_else(|| anyhow!("missing initial state cell"))?;
@@ -6685,12 +5239,7 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         } else if let Some(ty) = d.kind.get("cell").and_then(Json::as_str) {
             validate_storage_scalar_type(&ScalarType::parse(ty)?)?;
             let value = input_value(ty, value)?;
-            let aligned = match cell_alignment {
-                Some("u128") => aligned(&value, "u128")?,
-                None => aligned_storage_cell(&value)?,
-                Some(_) => bail!("unsupported cellAlignment"),
-            };
-            values.push(StateValue::Cell(Sp::new(aligned)));
+            values.push(StateValue::Cell(Sp::new(aligned_storage_cell(&value)?)));
         } else if let Some(types) = d.kind.get("map").and_then(Json::as_array) {
             ensure!(
                 types.len() == 2
@@ -6743,17 +5292,10 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
             bail!("unsupported state kind");
         }
     }
-    if stored_opaque_bytes(&plan.state) && plan.paged_opaque_v2.is_empty() {
-        #[cfg(feature = "zkir-330")]
-        values.push(opaque_paged::initial_sidecar());
-        #[cfg(not(feature = "zkir-330"))]
+    if stored_opaque_bytes(&plan.state) {
         values.push(opaque_bytes_marker_cell());
     }
-    let state = ChargedState::new(StateValue::Array(
-        values.into_iter().collect(),
-    ));
-    #[cfg(feature = "zkir-330")]
-    opaque_paged::validate_declared_state(plan, &state)?;
+    let state = ChargedState::new(join_root(values));
     Ok(state)
 }
 
@@ -6875,8 +5417,7 @@ fn merkle_tree_parts(
             .get(&field_value(current))
             .is_some_and(|entry| matches!(*entry, StateValue::Null));
         ensure!(
-            has_current_root
-                || (history.is_empty() && count == 0 && current == Fr::from(0u64)),
+            has_current_root || (history.is_empty() && count == 0 && current == Fr::from(0u64)),
             "historic MerkleTree root map is missing its current root"
         );
         Some(history)
@@ -6887,19 +5428,12 @@ fn merkle_tree_parts(
 }
 
 fn read_state_value(
+    fields: usize,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
 ) -> Result<StateValue<Db>> {
-    let StateValue::Array(array) = context.state.get_ref() else {
-        bail!("expected array state")
-    };
-    let mut cell = Sp::new(
-        array
-            .get(slot as usize)
-            .ok_or_else(|| anyhow!("state slot out of range"))?
-            .clone(),
-    );
+    let mut cell = Sp::new(root_field(context.state.get_ref(), fields, slot as usize)?.clone());
     for key in keys {
         cell = match &*cell {
             StateValue::Map(map) => map
@@ -6912,38 +5446,26 @@ fn read_state_value(
 }
 
 fn read_state_aligned(
+    fields: usize,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
 ) -> Result<AlignedValue> {
-    let StateValue::Cell(ref value) = read_state_value(context, slot, keys)? else {
+    let StateValue::Cell(ref value) = read_state_value(fields, context, slot, keys)? else {
         bail!("expected state cell")
     };
     Ok((**value).clone())
 }
 
 fn read_state_cell(
-    plan: &Plan,
+    fields: usize,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
     ty: &str,
     alignment: &str,
 ) -> Result<Value> {
-    let stored = read_state_aligned(context, slot, keys)?;
-    #[cfg(feature = "zkir-330")]
-    if ty == "OpaqueBytes"
-        && keys.is_empty()
-        && stored.alignment == Alignment::singleton(AlignmentAtom::Field)
-    {
-        if let Some(value) = opaque_paged::read_declared(plan, &context.state, slot as usize)? {
-            ensure!(alignment == "field", "published OpaqueBytes requires explicit typed read");
-            return Ok(value);
-        }
-        ensure!(alignment == "compress", "opaque Field read has unsupported alignment");
-        return opaque_paged::read_uploaded(&context.state, slot as usize)?
-            .ok_or_else(|| anyhow!("paged opaque Field root lacks a finalized sidecar"));
-    }
+    let stored = read_state_aligned(fields, context, slot, keys)?;
     decode_state_cell(&stored, ty, alignment)
 }
 
@@ -6954,22 +5476,7 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
     );
     let parsed = ScalarType::parse(ty)?;
     validate_storage_scalar_type(&parsed)?;
-    let decoded = if alignment == "u128" {
-        ensure!(
-            parsed == ScalarType::UInt(BigUint::from(u128::MAX)),
-            "u128 state read requires UInt128"
-        );
-        ensure!(
-            value.alignment
-                == Alignment::singleton(AlignmentAtom::Bytes { length: 16 }),
-            "u128 state cell alignment mismatch"
-        );
-        ensure!(value.value.0.len() == 1, "invalid u128 atom count");
-        let mut fields = Vec::new();
-        value.value_only_field_repr(&mut fields);
-        ensure!(fields.len() == 1, "expected UInt128 state cell");
-        input_value(ty, &Json::String(field_decimal(fields[0])))?
-    } else if matches!(parsed, ScalarType::OpaqueBytes | ScalarType::OpaqueString) {
+    let decoded = if matches!(parsed, ScalarType::OpaqueBytes | ScalarType::OpaqueString) {
         ensure!(
             alignment == "compress",
             "opaque read requires Compress alignment"
@@ -7007,6 +5514,10 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
         bytes.resize(length, 0);
         Value::Bytes(bytes)
     } else {
+        ensure!(
+            matches!(alignment, "bit" | "u64") || alignment == stored_alignment(&parsed),
+            "state read alignment differs from its type"
+        );
         let mut fields = Vec::new();
         value.value_only_field_repr(&mut fields);
         match &parsed {
@@ -7033,13 +5544,11 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
                 decode_typed_scalar(&parsed, &fields)?
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
         }
     };
     let typed_scalar = match &parsed {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     };
@@ -7112,19 +5621,9 @@ fn list_operation_scalar_type(
     Ok(None)
 }
 
-fn scalar_storage_alignment(ty: &ScalarType) -> String {
-    match ty {
-        ScalarType::Bytes32 => "bytes32".to_owned(),
-        ScalarType::Bytes(length) => format!("bytes:{length}"),
-        ScalarType::OpaqueBytes | ScalarType::OpaqueString => "compress".to_owned(),
-        _ => "field".to_owned(),
-    }
-}
-
 fn list_scalar_atom_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::JubjubPoint => 2,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -7135,7 +5634,6 @@ fn scalar_payload_field_count(ty: &ScalarType) -> usize {
         ScalarType::Bytes32 => 2,
         ScalarType::Bytes(length) => length.div_ceil(31),
         ScalarType::JubjubPoint => 2,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -7192,12 +5690,13 @@ fn empty_native_list() -> StateValue<Db> {
 }
 
 fn native_list_value(
+    fields: usize,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
     schema: &Json,
 ) -> Result<(u64, Option<AlignedValue>)> {
-    let StateValue::Array(ref node) = read_state_value(context, slot, keys)? else {
+    let StateValue::Array(ref node) = read_state_value(fields, context, slot, keys)? else {
         bail!("expected native List array")
     };
     ensure!(node.len() == 3, "invalid native List node width");
@@ -7227,7 +5726,7 @@ fn native_list_value(
     };
     if let Some(ty_name) = schema.get("scalar").and_then(Json::as_str) {
         let ty = validate_tree_scalar_type(ty_name)?;
-        decode_state_cell(head, ty_name, &scalar_storage_alignment(&ty))?;
+        decode_state_cell(head, ty_name, &stored_alignment(&ty))?;
     } else {
         let checked = checked_list_record_schema(
             schema
@@ -7374,7 +5873,7 @@ fn aligned_ledger_key(
 ) -> Result<AlignedValue> {
     let key = evaluate(expression, env)?;
     validate_ledger_key_value(ty, &key)?;
-    aligned(&key, key_alignment(ty).as_ref())
+    aligned(&key, stored_alignment(ty).as_ref())
 }
 
 fn native_index(
@@ -7385,294 +5884,63 @@ fn native_index(
     env: &Environment,
 ) -> Result<(Op<ResultModeVerify, Db>, Vec<AlignedValue>)> {
     let types = map_path_key_types(plan, slot, keys.len())?;
-    let mut path = vec![Key::Value(
-        field_value(Fr::from(slot as u64))
-            .try_into()
-            .map_err(|_| anyhow!("invalid native index key"))?,
-    )];
     let mut values = Vec::with_capacity(keys.len());
     for (part, ty) in keys.iter().zip(types) {
         ensure!(
-            part.alignment == key_alignment(&ty).as_ref(),
+            part.alignment == stored_alignment(&ty).as_ref(),
             "map path key alignment mismatch"
         );
-        let value = aligned_ledger_key(&part.expression, &ty, env)?;
-        path.push(Key::Value(
-            value
-                .clone()
-                .try_into()
-                .map_err(|_| anyhow!("invalid native map key"))?,
-        ));
-        values.push(value);
+        values.push(aligned_ledger_key(&part.expression, &ty, env)?);
     }
     Ok((
-        Op::Idx {
-            cached: false,
-            push_path,
-            path: path.into_iter().collect(),
-        },
+        path_index(&state_path(plan, slot, &values)?, push_path)?,
         values,
     ))
 }
 
-fn native_index_from_aligned_values(
-    slot: u32,
-    keys: &[AlignedValue],
-    cached: bool,
-) -> Result<Op<ResultModeVerify, Db>> {
-    let mut path = vec![Key::Value(
-        AlignedValue::from(u8::try_from(slot)?)
-            .try_into()
-            .map_err(|_| anyhow!("invalid native index key"))?,
-    )];
-    for key in keys {
-        path.push(Key::Value(
+/// The keys from the root Array to a declared field, then its map keys.
+fn state_path(plan: &Plan, slot: u32, keys: &[AlignedValue]) -> Result<Vec<AlignedValue>> {
+    let mut path = root_keys(plan.state.len(), slot as usize)?;
+    path.extend_from_slice(keys);
+    Ok(path)
+}
+
+fn index_keys(path: &[AlignedValue]) -> Result<Vec<Key>> {
+    path.iter()
+        .map(|key| {
             key.clone()
                 .try_into()
-                .map_err(|_| anyhow!("invalid native map key"))?,
-        ));
-    }
+                .map(Key::Value)
+                .map_err(|_| anyhow!("invalid native index key"))
+        })
+        .collect()
+}
+
+fn path_index(path: &[AlignedValue], push_path: bool) -> Result<Op<ResultModeVerify, Db>> {
+    ensure!(
+        path.len() <= 16,
+        "state path exceeds the native index limit"
+    );
     Ok(Op::Idx {
-        cached,
-        push_path: false,
-        path: path.into_iter().collect(),
+        cached: false,
+        push_path,
+        path: index_keys(path)?.into_iter().collect(),
     })
 }
 
-fn append_deep_booked_coin_map_rebuild_ops(
-    ops: &mut Vec<Op<ResultModeVerify, Db>>,
-    slot: u32,
-    parent_keys: &[AlignedValue],
-) -> Result<()> {
-    for prefix_len in (1..=parent_keys.len()).rev() {
-        ops.extend([
-            Op::Dup { n: 1 },
-            native_index_from_aligned_values(slot, &parent_keys[..prefix_len - 1], true)?,
-            push_native_state(
-                StateValue::Cell(Sp::new(parent_keys[prefix_len - 1].clone())),
-                false,
-            )?,
-            Op::Swap { n: 0 },
-            Op::Swap { n: 1 },
-            Op::Ins {
-                cached: true,
-                n: 1,
-            },
-        ]);
+/// Open the parents of a path and push its last key.
+fn push_last_key(program: &mut Vec<Op<ResultModeVerify, Db>>, path: &[AlignedValue]) -> Result<()> {
+    let (last, parents) = path
+        .split_last()
+        .ok_or_else(|| anyhow!("empty state path"))?;
+    if !parents.is_empty() {
+        program.push(path_index(parents, true)?);
     }
-
-    ops.extend([
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(u8::try_from(slot)?))),
-            false,
-        )?,
-        Op::Swap { n: 0 },
-        Op::Ins {
-            cached: true,
-            n: 1,
-        },
-    ]);
+    program.push(push_native_state(
+        StateValue::Cell(Sp::new(last.clone())),
+        false,
+    )?);
     Ok(())
-}
-
-fn deep_booked_coin_qualification_ops(
-    coin: &ShieldedCoinInfo,
-    commitment: Commitment,
-) -> Result<Vec<Op<ResultModeVerify, Db>>> {
-    Ok(vec![
-        // QueryContext::to_vm_stack leaves call context, effects, then state.
-        // Qualify before path expansion so Dup2 stays shallow.
-        Op::Dup { n: 2 },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(commitment))),
-            false,
-        )?,
-        Op::Idx {
-            cached: true,
-            push_path: false,
-            path: vec![
-                Key::Value(
-                    AlignedValue::from(1u8)
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid booked coin index key"))?,
-                ),
-                Key::Stack,
-            ]
-            .into_iter()
-            .collect(),
-        },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(coin.clone()))),
-            false,
-        )?,
-        Op::Swap { n: 0 },
-        Op::Concat {
-            cached: true,
-            n: 91,
-        },
-    ])
-}
-
-fn deep_booked_coin_map_insert_ops(
-    slot: u32,
-    parent_keys: &[AlignedValue],
-    key: &AlignedValue,
-    coin: &ShieldedCoinInfo,
-    commitment: Commitment,
-) -> Result<Vec<Op<ResultModeVerify, Db>>> {
-    let mut ops = vec![
-        // QueryContext::to_vm_stack leaves call context, effects, then state.
-        // Dup2 copies the context containing the booked commitment index.
-        Op::Dup { n: 2 },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(commitment))),
-            false,
-        )?,
-        Op::Idx {
-            cached: true,
-            push_path: false,
-            path: vec![
-                Key::Value(
-                    AlignedValue::from(1u8)
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid booked coin index key"))?,
-                ),
-                Key::Stack,
-            ]
-            .into_iter()
-            .collect(),
-        },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(coin.clone()))),
-            false,
-        )?,
-        Op::Swap { n: 0 },
-        Op::Concat {
-            cached: true,
-            n: 91,
-        },
-        Op::Dup { n: 1 },
-        native_index_from_aligned_values(slot, parent_keys, false)?,
-        push_native_state(StateValue::Cell(Sp::new(key.clone())), false)?,
-        Op::Swap { n: 0 },
-        Op::Swap { n: 1 },
-        Op::Ins {
-            cached: false,
-            n: 1,
-        },
-    ];
-
-    append_deep_booked_coin_map_rebuild_ops(&mut ops, slot, parent_keys)?;
-    Ok(ops)
-}
-
-fn deep_booked_coin_set_insert_ops(
-    slot: u32,
-    parent_keys: &[AlignedValue],
-    coin: &ShieldedCoinInfo,
-    commitment: Commitment,
-) -> Result<Vec<Op<ResultModeVerify, Db>>> {
-    let mut ops = deep_booked_coin_qualification_ops(coin, commitment)?;
-    ops.extend([
-        Op::Dup { n: 1 },
-        native_index_from_aligned_values(slot, parent_keys, false)?,
-        Op::Swap { n: 0 },
-        push_native_state(StateValue::Null, true)?,
-        Op::Ins {
-            cached: false,
-            n: 1,
-        },
-    ]);
-    append_deep_booked_coin_map_rebuild_ops(&mut ops, slot, parent_keys)?;
-    Ok(ops)
-}
-
-fn deep_booked_coin_list_push_ops(
-    slot: u32,
-    parent_keys: &[AlignedValue],
-    coin: &ShieldedCoinInfo,
-    commitment: Commitment,
-) -> Result<Vec<Op<ResultModeVerify, Db>>> {
-    let mut ops = vec![
-        // Qualify the coin before path expansion keeps the context Dup shallow.
-        Op::Dup { n: 2 },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(commitment))),
-            false,
-        )?,
-        Op::Idx {
-            cached: true,
-            push_path: false,
-            path: vec![
-                Key::Value(
-                    AlignedValue::from(1u8)
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid booked coin index key"))?,
-                ),
-                Key::Stack,
-            ]
-            .into_iter()
-            .collect(),
-        },
-        push_native_state(
-            StateValue::Cell(Sp::new(AlignedValue::from(coin.clone()))),
-            false,
-        )?,
-        Op::Swap { n: 0 },
-        Op::Concat {
-            cached: true,
-            n: 91,
-        },
-        Op::Dup { n: 1 },
-        native_index_from_aligned_values(slot, parent_keys, false)?,
-        Op::Dup { n: 0 },
-        list_index(2),
-        Op::Addi { immediate: 1 },
-        push_native_state(
-            StateValue::Array(vec![StateValue::Null; 3].into()),
-            true,
-        )?,
-        Op::Swap { n: 0 },
-        push_native_state(StateValue::Cell(Sp::new(AlignedValue::from(2u8))), false)?,
-        Op::Swap { n: 0 },
-        Op::Ins {
-            cached: false,
-            n: 1,
-        },
-        Op::Swap { n: 0 },
-        push_native_state(StateValue::Cell(Sp::new(AlignedValue::from(1u8))), false)?,
-        Op::Swap { n: 0 },
-        Op::Ins {
-            cached: false,
-            n: 1,
-        },
-        Op::Swap { n: 0 },
-        push_native_state(StateValue::Cell(Sp::new(AlignedValue::from(0u8))), false)?,
-        Op::Swap { n: 0 },
-        Op::Ins {
-            cached: false,
-            n: 1,
-        },
-    ];
-
-    if let Some((key, map_parents)) = parent_keys.split_last() {
-        ops.extend([
-            Op::Dup { n: 1 },
-            native_index_from_aligned_values(slot, map_parents, true)?,
-            push_native_state(StateValue::Cell(Sp::new(key.clone())), false)?,
-            Op::Swap { n: 0 },
-            Op::Swap { n: 1 },
-            Op::Ins {
-                cached: true,
-                n: 1,
-            },
-        ]);
-        append_deep_booked_coin_map_rebuild_ops(&mut ops, slot, map_parents)?;
-    } else {
-        append_deep_booked_coin_map_rebuild_ops(&mut ops, slot, &[])?;
-    }
-
-    Ok(ops)
 }
 
 fn advance_native_state_prefix(
@@ -7758,7 +6026,6 @@ fn aligned_call_values<'a>(values: impl Iterator<Item = &'a Value>) -> Result<Al
             }
             Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
             Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Value::Foreign(value) => fields.extend(value.encode()?),
             _ => fields.push(value.field_encoding()?),
         }
@@ -7797,24 +6064,31 @@ fn reconstruct_return_views(
                         "packed return range does not select a checked Bytes field"
                     );
                     ensure!(
-                        view.fields.get(physical_index..physical_index + packed.fields.len())
+                        view.fields
+                            .get(physical_index..physical_index + packed.fields.len())
                             == Some(packed.fields.as_slice()),
                         "packed return fields do not follow logical schema order"
                     );
                     let mut high_first_chunks = Vec::with_capacity(packed.fields.len());
                     for (field_name, width) in packed.fields.iter().zip(&packed.chunk_widths) {
                         let value = match values.get(field_name.as_str()).copied() {
-                            Some(Value::Native(value)) => BigUint::parse_bytes(
-                                field_decimal(*value).as_bytes(), 10,
-                            )
-                            .ok_or_else(|| anyhow!("invalid packed Native return"))?,
+                            Some(Value::Native(value)) => {
+                                BigUint::parse_bytes(field_decimal(*value).as_bytes(), 10)
+                                    .ok_or_else(|| anyhow!("invalid packed Native return"))?
+                            }
                             Some(_) => bail!("packed composite return field is not Native"),
                             None => bail!("packed composite return field is missing"),
                         };
                         let exclusive = BigUint::from(1u8) << (width * 8);
-                        ensure!(value < exclusive, "packed byte return chunk exceeds its declared width");
+                        ensure!(
+                            value < exclusive,
+                            "packed byte return chunk exceeds its declared width"
+                        );
                         let mut bytes = value.to_bytes_le();
-                        ensure!(bytes.len() <= *width, "packed byte return chunk is too wide");
+                        ensure!(
+                            bytes.len() <= *width,
+                            "packed byte return chunk is too wide"
+                        );
                         bytes.resize(*width, 0);
                         high_first_chunks.push(bytes);
                     }
@@ -7848,8 +6122,14 @@ fn reconstruct_return_views(
                     logical_index += 1;
                 }
             }
-            ensure!(physical_index == view.fields.len(), "composite return fields were not consumed");
-            ensure!(leaves.len() == leaf_types.len(), "composite return expansion count mismatch");
+            ensure!(
+                physical_index == view.fields.len(),
+                "composite return fields were not consumed"
+            );
+            ensure!(
+                leaves.len() == leaf_types.len(),
+                "composite return expansion count mismatch"
+            );
             let encoded = schema.from_typed_return_leaves_json(&leaves)?;
             Ok((view.name.clone(), serde_json::from_slice(&encoded)?))
         })
@@ -7857,8 +6137,147 @@ fn reconstruct_return_views(
 }
 
 #[cfg(test)]
+mod stored_number_width_tests {
+    use super::*;
+    use crate::refusal::{refused, refused_in};
+    use serialize::{Deserializable, Serializable};
+
+    fn number(value: u32) -> Value {
+        Value::Native(Fr::from(u64::from(value)))
+    }
+
+    fn one_byte(value: &[u8]) -> (FabValue, Alignment) {
+        (
+            FabValue(vec![ValueAtom(value.to_vec())]),
+            Alignment::singleton(AlignmentAtom::Bytes { length: 1 }),
+        )
+    }
+
+    fn ledger_decodes(value: &FabValue, alignment: &Alignment) -> bool {
+        let mut bytes = Vec::new();
+        Serializable::serialize(value, &mut bytes).unwrap();
+        Serializable::serialize(alignment, &mut bytes).unwrap();
+        <AlignedValue as Deserializable>::deserialize(&mut &bytes[..], 0).is_ok()
+    }
+
+    /// The Lean model's `Cell.Fits`, the runtime and the ledger refuse the same one-byte cell.
+    #[test]
+    fn one_byte_cell_holds_255_and_refuses_256() {
+        let (value, alignment) = one_byte(&[255]);
+        let expected = AlignedValue::new(value.clone(), alignment.clone()).unwrap();
+        assert_eq!(aligned(&number(255), "bytes:1").unwrap(), expected);
+        assert!(ledger_decodes(&value, &alignment));
+
+        let (value, alignment) = one_byte(&[0, 1]);
+        refused(
+            aligned(&number(256), "bytes:1"),
+            "value does not fit its byte width",
+        );
+        assert!(AlignedValue::new(value.clone(), alignment.clone()).is_none());
+        assert!(!ledger_decodes(&value, &alignment));
+    }
+
+    const UINT64: &str = "UIntRange<18446744073709551616>";
+    const UINT128: &str = "UIntRange<340282366920938463463374607431768211456>";
+
+    /// No rule for a coin is needed: the widths of its field types give the ledger's coin bytes.
+    #[test]
+    fn coin_record_has_the_bytes_of_the_ledger_coin() {
+        let schema = checked_typed_record_schema(&serde_json::json!({
+            "id": "Example.Coin",
+            "fields": [
+                {"name": "nonce", "type": "Bytes<32>"},
+                {"name": "color", "type": "Bytes<32>"},
+                {"name": "value", "type": UINT128},
+            ]
+        }))
+        .unwrap();
+        let mut nonce = [7; 32];
+        nonce[31] = 0;
+        let coin = ShieldedCoinInfo {
+            nonce: Nonce(HashOutput(nonce)),
+            type_: ShieldedTokenType(HashOutput([9; 32])),
+            value: 1 << 72,
+        };
+        let expected = AlignedValue::from(coin);
+        let values = [
+            Value::Bytes(nonce.to_vec()),
+            Value::Bytes(vec![9; 32]),
+            Value::UInt {
+                number: (1u128 << 72).into(),
+                maximum: u128::MAX.into(),
+            },
+        ];
+        assert_eq!(aligned_record_value(&schema, &values).unwrap(), expected);
+        assert_eq!(decode_record_value(&schema, &expected).unwrap(), values);
+
+        let mut trailing_zero = expected.clone();
+        trailing_zero.value.0[0].0.push(0);
+        refused(
+            decode_record_value(&schema, &trailing_zero),
+            "record cell encoding mismatch",
+        );
+        let mut narrower = expected;
+        narrower.alignment = AlignedValue::concat(
+            [
+                AlignedValue::from([0u8; 32]),
+                AlignedValue::from([0u8; 32]),
+                AlignedValue::from(0u64),
+            ]
+            .iter(),
+        )
+        .alignment;
+        refused(
+            decode_record_value(&schema, &narrower),
+            "record cell alignment mismatch",
+        );
+    }
+
+    #[test]
+    fn root_cell_write_must_use_the_declared_width() {
+        let plan = |alignment: &str| -> Plan {
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion": 1,
+                "entrypoint": "set",
+                "circuit": {"name": "set", "inputs": [], "outputs": [], "constraints": []},
+                "reads": [], "state": [{"name": "total", "kind": {"cell": UINT64}}],
+                "operations": [
+                    {"op": "push", "storage": false, "alignment": "bytes:1",
+                     "expression": {"tag": "constant", "value": "0"}},
+                    {"op": "push", "storage": true, "alignment": alignment,
+                     "expression": {"tag": "constant", "value": "5"}},
+                    {"op": "insert", "n": 1}
+                ]
+            }))
+            .unwrap()
+        };
+        assert!(validate_root_cell_write(&plan("bytes:8"), 1, None, "bytes:8").is_ok());
+        for wrong in ["field", "bytes:1", "bytes:16"] {
+            refused_in(
+                wrong,
+                validate_root_cell_write(&plan(wrong), 1, None, wrong),
+                "Cell write alignment differs from the declared type",
+            );
+        }
+    }
+
+    #[test]
+    fn numbers_have_no_zero_width_alignment() {
+        refused(
+            aligned(&number(0), "bytes:0"),
+            "value does not fit its byte width",
+        );
+        refused(
+            aligned_number(&number(0), 0),
+            "value does not fit its byte width",
+        );
+    }
+}
+
+#[cfg(test)]
 mod packed_return_view_tests {
     use super::*;
+    use crate::refusal::refused;
     use serde_json::json;
 
     fn schema() -> Json {
@@ -7915,9 +6334,12 @@ mod packed_return_view_tests {
     }
 
     fn pack(bytes: &[u8]) -> BigUint {
-        bytes.iter().enumerate().fold(BigUint::from(0u8), |value, (index, byte)| {
-            value + (BigUint::from(*byte) << (index * 8))
-        })
+        bytes
+            .iter()
+            .enumerate()
+            .fold(BigUint::from(0u8), |value, (index, byte)| {
+                value + (BigUint::from(*byte) << (index * 8))
+            })
     }
 
     fn native(value: BigUint) -> Value {
@@ -7927,43 +6349,63 @@ mod packed_return_view_tests {
     #[test]
     fn packed_returns_expand_across_the_31_32_byte_boundary() {
         let view = return_view();
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
         validate_return_views_specs(std::slice::from_ref(&view), returns).unwrap();
 
-        let left = (0..32).map(|index| (index as u8).wrapping_mul(7)).collect::<Vec<_>>();
-        let right = (0..32).map(|index| (index as u8).wrapping_mul(11)).collect::<Vec<_>>();
+        let left = (0..32)
+            .map(|index| (index as u8).wrapping_mul(7))
+            .collect::<Vec<_>>();
+        let right = (0..32)
+            .map(|index| (index as u8).wrapping_mul(11))
+            .collect::<Vec<_>>();
         let values = vec![
-            ("result_0".into(), Value::Native(canonical_field("1").unwrap())),
+            (
+                "result_0".into(),
+                Value::Native(canonical_field("1").unwrap()),
+            ),
             ("result_1".into(), native(BigUint::from(left[31]))),
             ("result_2".into(), native(pack(&left[..31]))),
             ("result_3".into(), native(BigUint::from(right[31]))),
             ("result_4".into(), native(pack(&right[..31]))),
         ];
         let reconstructed = reconstruct_return_views(&[view], &values).unwrap();
-        let expected_bytes = |bytes: &[u8]| {
-            json!({"kind":"bytes", "values":bytes.iter().copied().map(u64::from).collect::<Vec<_>>()})
-        };
-        assert_eq!(reconstructed[0].1["fields"][0]["value"], json!({"kind":"bool", "value":true}));
-        assert_eq!(reconstructed[0].1["fields"][1]["value"]["fields"][0]["value"], expected_bytes(&left));
-        assert_eq!(reconstructed[0].1["fields"][2]["value"]["fields"][0]["value"], expected_bytes(&right));
+        let expected_bytes = |bytes: &[u8]| json!({"kind":"bytes", "values":bytes.iter().copied().map(u64::from).collect::<Vec<_>>()});
+        assert_eq!(
+            reconstructed[0].1["fields"][0]["value"],
+            json!({"kind":"bool", "value":true})
+        );
+        assert_eq!(
+            reconstructed[0].1["fields"][1]["value"]["fields"][0]["value"],
+            expected_bytes(&left)
+        );
+        assert_eq!(
+            reconstructed[0].1["fields"][2]["value"]["fields"][0]["value"],
+            expected_bytes(&right)
+        );
 
         let mut too_wide = values;
         too_wide[1].1 = native(BigUint::from(256u16));
-        assert!(reconstruct_return_views(&[return_view()], &too_wide)
-            .unwrap_err()
-            .to_string()
-            .contains("declared width"));
+        assert!(
+            reconstruct_return_views(&[return_view()], &too_wide)
+                .unwrap_err()
+                .to_string()
+                .contains("declared width")
+        );
     }
 
     #[test]
     fn packed_return_validation_rejects_non_byte_schema_ranges() {
         let mut view = return_view();
         view.packed_bytes_fields[0].leaf_offset = 0;
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
@@ -7975,7 +6417,9 @@ mod packed_return_view_tests {
     fn packed_return_validation_rejects_zero_length_ranges() {
         let mut view = return_view();
         view.packed_bytes_fields[0].byte_length = 0;
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
@@ -7987,7 +6431,9 @@ mod packed_return_view_tests {
     fn packed_return_validation_rejects_out_of_schema_ranges_before_width_allocation() {
         let mut view = return_view();
         view.packed_bytes_fields[0].leaf_offset = usize::MAX;
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
@@ -7996,7 +6442,9 @@ mod packed_return_view_tests {
 
         let mut view = return_view();
         view.packed_bytes_fields[0].byte_length = usize::MAX;
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
@@ -8013,12 +6461,22 @@ mod packed_return_view_tests {
             "element":{"kind":"scalar", "leaf":{"kind":"native"}}
         });
         view.schema["counts"]["layoutNodes"] = json!(7);
-        let names = (0..5).map(|index| format!("result_{index}")).collect::<Vec<_>>();
+        // The fingerprint describes the new layout. Only the declaration of the first field differs.
+        let key = "R35:Noctium.Midnight.ZswapCoinPublicKey1;f5:bytes";
+        let fingerprint = view.schema["typeFingerprint"].as_str().unwrap();
+        let fingerprint = fingerprint.replace(&format!("{key}b32;"), &format!("{key}v32;sN"));
+        view.schema["typeFingerprint"] = json!(fingerprint);
+        let names = (0..5)
+            .map(|index| format!("result_{index}"))
+            .collect::<Vec<_>>();
         let returns = names
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range does not select byte leaves",
+        );
     }
 
     #[test]
@@ -8107,15 +6565,22 @@ mod packed_return_view_tests {
                 assert_eq!(actual_fields.len(), 2);
             }
 
-            assert!(
-                schema
-                    .from_native_leaves_json(&[json!("0"), json!("0")])
-                    .is_err()
+            refused(
+                schema.from_native_leaves_json(&[json!("0"), json!("0")]),
+                "opaque aggregate values require typed leaf transport",
             );
-            assert!(schema
-                .encode_json_value(br#"{"kind":"tuple","items":[{"kind":"bool","value":false},{"kind":"opaqueBytes","values":[1]}]}"#)
-                .is_err());
-            assert!(schema.decode_wire(&[]).is_err());
+            refused(
+                schema.encode_json_value(
+                    br#"{"kind":"tuple","items":[
+                        {"kind":"bool","value":false},{"kind":"opaqueBytes","values":[1]}
+                    ]}"#,
+                ),
+                "opaque aggregate values require typed leaf transport",
+            );
+            refused(
+                schema.decode_wire(&[]),
+                "opaque aggregate values require typed leaf transport",
+            );
         }
     }
 
@@ -8172,8 +6637,9 @@ mod packed_return_view_tests {
     }
 }
 
+mod root_layout;
 mod shielded;
-pub use shielded::ShieldedAction;
+pub use shielded::{CallCoins, CoinOffers, ShieldedAction, WalletCoins, shielded_offers};
 
 pub struct Execution {
     shielded_actions: Vec<ShieldedAction>,
@@ -8191,17 +6657,22 @@ pub struct Execution {
     return_values: Vec<(String, Value)>,
     logical_return_views: Vec<(String, Json)>,
     grouped_return_fields: BTreeSet<String>,
-    #[cfg(feature = "zkir-330")]
-    paged_publish: bool,
-    #[cfg(feature = "zkir-330")]
-    native_relation: Option<Json>,
 }
 impl Execution {
-    /// Ordered descriptors staged by receiveShielded, sendShielded and
-    /// sendImmediateShielded. These are local inputs to offer construction.
+    /// Coins that the call spends and creates, in execution order.
     /// Check the execution before using them. Claims alone do not imply settlement.
     pub fn shielded_actions(&self) -> &[ShieldedAction] {
         &self.shielded_actions
+    }
+
+    /// The coins of the call and the part of the call that claims each, for `shielded_offers`.
+    pub fn coins(&self) -> CallCoins<'_> {
+        CallCoins {
+            address: self.after.address,
+            actions: &self.shielded_actions,
+            guaranteed: self.guaranteed.as_ref().map(|part| &part.effects),
+            fallible: self.fallible.as_ref().map(|part| &part.effects),
+        }
     }
 
     /// Typed source-declared results. Call `check` before treating them as checked.
@@ -8257,6 +6728,7 @@ pub struct PreparationCursor {
     context: QueryContext<Db>,
     has_block_time: bool,
     params: LedgerParameters,
+    user_offer: Option<transaction_shape::UserOffer>,
     prefix_context: QueryContext<Db>,
     materialized_prefix: usize,
     mutation_boundary: usize,
@@ -8511,7 +6983,7 @@ fn probe_instruction(
         Instruction::Guarded { .. } => bail!("nested guarded native operation is unsupported"),
         Instruction::Index { key, .. } => key
             .as_ref()
-            .map(|key| probe_expression(key, plan, env, deferred_outputs))
+            .map(|key| probe_expression(&key.expression, plan, env, deferred_outputs))
             .transpose()
             .map(Option::flatten),
         Instruction::IndexPath { keys, .. }
@@ -8559,46 +7031,6 @@ fn probe_instruction(
                 probe_expressions(expressions, plan, env, deferred_outputs)
             }
         }
-        Instruction::ListPushFrontCoin {
-            keys,
-            nonce,
-            color,
-            amount,
-            commitment,
-            ..
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(
-                    [nonce, color, amount, commitment],
-                    plan,
-                    env,
-                    deferred_outputs,
-                )
-            }
-        }
-        Instruction::ListPushFrontCoinTo {
-            keys,
-            nonce,
-            color,
-            amount,
-            is_contract,
-            recipient,
-            commitment,
-            ..
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(
-                    [nonce, color, amount, is_contract, recipient, commitment],
-                    plan,
-                    env,
-                    deferred_outputs,
-                )
-            }
-        }
         Instruction::Push { expression, .. } => {
             probe_expression(expression, plan, env, deferred_outputs)
         }
@@ -8617,16 +7049,14 @@ fn probe_instruction(
         ),
         Instruction::IndexRecordPath {
             expressions, keys, ..
-        } => {
-            probe_expressions(
-                keys.iter()
-                    .map(|part| &part.expression)
-                    .chain(expressions.iter()),
-                plan,
-                env,
-                deferred_outputs,
-            )
-        }
+        } => probe_expressions(
+            keys.iter()
+                .map(|part| &part.expression)
+                .chain(expressions.iter()),
+            plan,
+            env,
+            deferred_outputs,
+        ),
         Instruction::ClaimContractCall {
             address,
             entry_point_hash,
@@ -8637,8 +7067,18 @@ fn probe_instruction(
             env,
             deferred_outputs,
         ),
-        Instruction::SpendShieldedInput { nonce, color, amount, mt_index, nullifier, .. } =>
-            probe_expressions([nonce, color, amount, mt_index, nullifier], plan, env, deferred_outputs),
+        Instruction::SpendShieldedInput {
+            nonce,
+            color,
+            amount,
+            nullifier,
+            ..
+        } => probe_expressions(
+            [nonce, color, amount, nullifier],
+            plan,
+            env,
+            deferred_outputs,
+        ),
         Instruction::ClaimShielded { digest, .. } => {
             probe_expression(digest, plan, env, deferred_outputs)
         }
@@ -8668,208 +7108,26 @@ fn probe_instruction(
             env,
             deferred_outputs,
         ),
-        Instruction::ReceiveShieldedToMap {
-            keys,
+        Instruction::ReceiveShielded {
             nonce,
             color,
             amount,
             commitment,
-            ..
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(
-                    [nonce, color, amount, commitment],
-                    plan,
-                    env,
-                    deferred_outputs,
-                )
-            }
-        }
-        Instruction::ReceiveShielded { nonce, color, amount, commitment }
-        | Instruction::WriteShieldedCoinCell {
-            nonce,
-            color,
-            amount,
-            commitment,
-            ..
         } => probe_expressions(
             [nonce, color, amount, commitment],
             plan,
             env,
             deferred_outputs,
         ),
-        Instruction::InsertShieldedCoinMap {
-            keys,
-            key,
+        Instruction::OutputShielded {
             nonce,
             color,
             amount,
             is_contract,
             recipient,
             commitment,
-            ..
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(
-                    key.expressions().iter().chain([
-                        nonce, color, amount, is_contract, recipient, commitment,
-                    ]),
-                    plan,
-                    env,
-                    deferred_outputs,
-                )
-            }
-        }
-        Instruction::InsertShieldedCoinSet {
-            slot: _,
-            keys,
-            nonce,
-            color,
-            amount,
-            commitment,
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions([nonce, color, amount, commitment], plan, env, deferred_outputs)
-            }
-        }
-        Instruction::OutputShielded { nonce, color, amount, is_contract, recipient, commitment }
-        | Instruction::WriteShieldedCoinCellTo {
-            nonce,
-            color,
-            amount,
-            is_contract,
-            recipient,
-            commitment,
-            ..
         } => probe_expressions(
             [nonce, color, amount, is_contract, recipient, commitment],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::InsertShieldedCoinSetTo {
-            slot: _,
-            keys,
-            nonce,
-            color,
-            amount,
-            is_contract,
-            recipient,
-            commitment,
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(
-                    [nonce, color, amount, is_contract, recipient, commitment],
-                    plan,
-                    env,
-                    deferred_outputs,
-                )
-            }
-        }
-        Instruction::SpendShieldedFromMap {
-            nonce,
-            color,
-            amount,
-            recipient,
-            nullifier,
-            output_commitment,
-        } => probe_expressions(
-            [
-                nonce,
-                color,
-                amount,
-                recipient,
-                nullifier,
-                output_commitment,
-            ],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::SendShieldedFromMap {
-            nonce,
-            color,
-            input_amount,
-            send_amount,
-            recipient,
-            recipient_is_contract: _,
-            nullifier,
-            output_commitment,
-            change_commitment,
-        } => probe_expressions(
-            [
-                nonce,
-                color,
-                input_amount,
-                send_amount,
-                recipient,
-                nullifier,
-                output_commitment,
-                change_commitment,
-            ],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::MergeShieldedFromMap {
-            nonce_a,
-            color_a,
-            amount_a,
-            nonce_b,
-            color_b,
-            amount_b,
-            output_nonce,
-            output_color,
-            output_amount,
-            nullifier_a,
-            nullifier_b,
-            output_commitment,
-            staged_commitment,
-        } => probe_expressions(
-            [
-                nonce_a,
-                color_a,
-                amount_a,
-                nonce_b,
-                color_b,
-                amount_b,
-                output_nonce,
-                output_color,
-                output_amount,
-                nullifier_a,
-                nullifier_b,
-                output_commitment,
-            ].into_iter().chain(staged_commitment),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::RelayShieldedImmediate {
-            nonce,
-            color,
-            amount,
-            recipient,
-            input_commitment,
-            nullifier,
-            output_commitment,
-        } => probe_expressions(
-            [
-                nonce,
-                color,
-                amount,
-                recipient,
-                input_commitment,
-                nullifier,
-                output_commitment,
-            ],
             plan,
             env,
             deferred_outputs,
@@ -9249,6 +7507,7 @@ fn validate_guarded_shape(operation: &Instruction) -> Result<()> {
                 | Instruction::ClaimContractCall { .. }
                 | Instruction::ClaimShielded { .. }
                 | Instruction::ReceiveShielded { .. }
+                | Instruction::SpendShieldedInput { .. }
                 | Instruction::OutputShielded { .. }
                 | Instruction::MintShielded { .. }
                 | Instruction::MintUnshielded { .. }
@@ -9292,7 +7551,6 @@ impl PreparationCursor {
         params: &LedgerParameters,
         has_block_time: bool,
     ) -> Result<Self> {
-        validate_plan_cell_alignments(plan)?;
         validate_declared_opaque_bytes_state(plan, &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
         let supplied_inputs = inputs.keys().cloned().collect();
@@ -9306,6 +7564,7 @@ impl PreparationCursor {
             context,
             has_block_time,
             params: params.clone(),
+            user_offer: None,
             prefix_context,
             materialized_prefix: 0,
             mutation_boundary: 0,
@@ -9321,6 +7580,11 @@ impl PreparationCursor {
         };
         cursor.deferred_outputs = refresh_circuit_outputs(&cursor.plan, &mut cursor.env)?;
         Ok(cursor)
+    }
+
+    pub(crate) fn paid_by(mut self, user_offer: Option<transaction_shape::UserOffer>) -> Self {
+        self.user_offer = user_offer;
+        self
     }
 
     pub fn supply_inputs(&mut self, inputs: &BTreeMap<String, Json>) -> Result<()> {
@@ -9500,26 +7764,12 @@ pub fn prepare_with_context(
     context: QueryContext<Db>,
     params: &LedgerParameters,
 ) -> Result<Execution> {
-    prepare_with_context_and_block_time(plan, inputs, context, params, true)
-}
-
-pub(crate) fn prepare_with_context_and_block_time(
-    plan: &Plan,
-    inputs: &BTreeMap<String, Json>,
-    context: QueryContext<Db>,
-    params: &LedgerParameters,
-    has_block_time: bool,
-) -> Result<Execution> {
     finish_preparation(PreparationCursor::from_context(
-        plan,
-        inputs,
-        context,
-        params,
-        has_block_time,
+        plan, inputs, context, params, true,
     )?)
 }
 
-fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
+pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execution> {
     loop {
         match cursor.step()? {
             PreparationStep::PendingInputs(missing) => bail!(
@@ -9561,6 +7811,7 @@ impl PreparationCursor {
         let index = *stored_next_operation;
         let i = &plan.operations[index];
         let cost = &params.cost_model.runtime_cost_model;
+        let root_depth = root_depth(plan.state.len());
         let mut materialized_prefix = *stored_materialized_prefix;
         let mut mutation_boundary = *stored_mutation_boundary;
         let mut read_index = *stored_read_index;
@@ -9575,11 +7826,13 @@ impl PreparationCursor {
                 validate_guarded_shape(operation)?;
                 let active = evaluate(guard, &env)?.boolean()?;
                 if !active {
-                    activity_schedule.extend(
-                        impact_field_counts(operation.as_ref(), plan)?
-                            .into_iter()
-                            .map(Some),
-                    );
+                    let counts = match root_write_slot(plan, index) {
+                        Some(slot) => {
+                            last_key_field_counts(&path_key_field_counts(plan, slot, &[])?)
+                        }
+                        None => impact_field_counts(operation.as_ref(), plan)?,
+                    };
+                    activity_schedule.extend(counts.into_iter().map(Some));
                     if matches!(
                         operation.as_ref(),
                         Instruction::RequireContractCaller { .. }
@@ -9673,21 +7926,6 @@ impl PreparationCursor {
                             "inactive read result differs from the source read schema"
                         );
                         let read_type = ScalarType::parse(&read.ty)?;
-                        let access_path = static_state_path_before(plan, index, Some(guard))?;
-                        if alignment == "u128"
-                            || access_path.is_some_and(|(slot, _)| {
-                                plan.state
-                                    .get(slot as usize)
-                                    .is_some_and(|state| state.cell_alignment.is_some())
-                            })
-                        {
-                            validate_cell_alignment_access(
-                                plan,
-                                access_path,
-                                &read_type,
-                                alignment,
-                            )?;
-                        }
                         if read_type == ScalarType::OpaqueString {
                             ensure!(
                                 alignment == "compress",
@@ -9700,10 +7938,13 @@ impl PreparationCursor {
                         }
                         if let Some(length) = byte_alignment_length(alignment)? {
                             ensure!(
-                                read_type.bytes_length() == Some(length),
+                                read_type.bytes_length().or(read_type.stored_width())
+                                    == Some(length),
                                 "inactive byte read alignment mismatch"
                             );
-                            validate_byte_read_projections(read, &read_type)?;
+                            if read_type.bytes_length().is_some() {
+                                validate_byte_read_projections(read, &read_type)?;
+                            }
                         } else if alignment == "compress" {
                             ensure!(
                                 matches!(
@@ -9714,7 +7955,8 @@ impl PreparationCursor {
                             );
                         } else {
                             ensure!(
-                                matches!(alignment.as_str(), "field" | "bit" | "u64" | "u128"),
+                                matches!(alignment.as_str(), "bit" | "u64")
+                                    || alignment == "field" && read_type.stored_width().is_none(),
                                 "unsupported inactive read alignment"
                             );
                         }
@@ -9766,7 +8008,9 @@ impl PreparationCursor {
                             let defaults = checked
                                 .fields
                                 .iter()
-                                .map(|field| inactive_read_value(record_type_name(&field.ty)?.as_ref()))
+                                .map(|field| {
+                                    inactive_read_value(record_type_name(&field.ty)?.as_ref())
+                                })
                                 .collect::<Result<Vec<_>>>()?;
                             let produced = bind_record_values(read, &checked, &defaults, env)?;
                             event = Some(read_event(read, false, env, produced));
@@ -9860,7 +8104,9 @@ impl PreparationCursor {
                                 let defaults = checked
                                     .fields
                                     .iter()
-                                    .map(|field| inactive_read_value(record_type_name(&field.ty)?.as_ref()))
+                                    .map(|field| {
+                                        inactive_read_value(record_type_name(&field.ty)?.as_ref())
+                                    })
                                     .collect::<Result<Vec<_>>>()?;
                                 let produced = bind_record_values(read, &checked, &defaults, env)?;
                                 event = Some(read_event(read, false, env, produced));
@@ -9936,29 +8182,17 @@ impl PreparationCursor {
                     .as_ref()
                     .map(|key| {
                         let key_type = map_key_type(plan, *slot)?;
-                        let value = evaluate(key, &env)?;
-                        validate_ledger_key_value(&key_type, &value)?;
-                        aligned(&value, key_alignment(&key_type).as_ref())
+                        ensure!(
+                            key.alignment == stored_alignment(&key_type).as_ref(),
+                            "map key alignment mismatch"
+                        );
+                        aligned_ledger_key(&key.expression, &key_type, &env)
                     })
                     .transpose()?;
-                let mut path = vec![Key::Value(
-                    field_value(Fr::from(*slot as u64))
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid native index key"))?,
-                )];
-                if let Some(key) = map_key.as_ref() {
-                    path.push(Key::Value(
-                        key.clone()
-                            .try_into()
-                            .map_err(|_| anyhow!("invalid native map key"))?,
-                    ));
-                }
-                current_index = Some((*slot, map_key.into_iter().collect::<Vec<_>>()));
-                Op::Idx {
-                    cached: false,
-                    push_path: *push_path,
-                    path: path.into_iter().collect(),
-                }
+                let values = map_key.into_iter().collect::<Vec<_>>();
+                let index = path_index(&state_path(plan, *slot, &values)?, *push_path)?;
+                current_index = Some((*slot, values));
+                index
             }
             Instruction::IndexPath {
                 slot,
@@ -9979,30 +8213,10 @@ impl PreparationCursor {
                 let fields = record_values_from_expressions(&record, expressions, &env)?;
                 let key = aligned_record_value(&record, &fields)?;
                 let (_, mut values) = native_index(plan, *slot, keys, false, &env)?;
-                let mut path = vec![Key::Value(
-                    field_value(Fr::from(*slot as u64))
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid native index key"))?,
-                )];
-                path.extend(values.iter().map(|value| {
-                    value
-                        .clone()
-                        .try_into()
-                        .map(Key::Value)
-                        .map_err(|_| anyhow!("invalid native map key"))
-                }).collect::<Result<Vec<_>>>()?);
-                path.push(Key::Value(
-                    key.clone()
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid native record Map key"))?,
-                ));
                 values.push(key);
+                let index = path_index(&state_path(plan, *slot, &values)?, false)?;
                 current_index = Some((*slot, values));
-                Op::Idx {
-                    cached: false,
-                    push_path: false,
-                    path: path.into_iter().collect(),
-                }
+                index
             }
             Instruction::New => Op::New,
             Instruction::Push {
@@ -10013,43 +8227,26 @@ impl PreparationCursor {
                 let value = evaluate(expression, &env)?;
                 if *storage {
                     validate_storage_scalar_type(&value.scalar_type())?;
-                }
-                if *storage
-                    && (alignment == "u128"
-                        || plan
-                            .state
-                            .iter()
-                            .any(|state| state.cell_alignment.is_some()))
-                {
-                    let root_slot = direct_root_storage_slot(plan, index, instruction_guard)?;
-                    let has_declared_alignment = root_slot.is_some_and(|slot| {
-                        plan.state
-                            .get(slot as usize)
-                            .is_some_and(|state| state.cell_alignment.is_some())
-                    });
-                    if alignment == "u128" || has_declared_alignment {
-                        validate_cell_alignment_access(
-                            plan,
-                            root_slot.map(|slot| (slot, 0)),
-                            &value.scalar_type(),
-                            alignment,
-                        )?;
-                    }
+                    validate_root_cell_write(plan, index, instruction_guard, alignment)?;
                 }
                 if *storage && matches!(&value, Value::OpaqueBytes(_) | Value::OpaqueString(_)) {
                     let ty = value.scalar_type();
                     opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
                 }
-                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign pushes require a typed field schema"
                 );
-                Op::Push {
-                    storage: *storage,
-                    value: StateValue::Cell(Sp::new(aligned(&value, alignment)?))
-                        .try_into_checked()
-                        .map_err(|_| anyhow!("invalid native pushed value"))?,
+                if let Some(slot) = root_write_slot(plan, index) {
+                    push_last_key(program, &state_path(plan, slot, &[])?)?;
+                    program.pop().expect("a pushed root key")
+                } else {
+                    Op::Push {
+                        storage: *storage,
+                        value: StateValue::Cell(Sp::new(aligned(&value, alignment)?))
+                            .try_into_checked()
+                            .map_err(|_| anyhow!("invalid native pushed value"))?,
+                    }
                 }
             }
             Instruction::PushFields {
@@ -10057,36 +8254,25 @@ impl PreparationCursor {
                 expressions,
                 schema,
             } => {
-                if *storage && plan.state.iter().any(|state| state.cell_alignment.is_some()) {
-                    if let Some(slot) = direct_root_storage_slot(plan, index, instruction_guard)? {
-                        ensure!(
-                            !plan.state.get(slot as usize)
-                                .is_some_and(|state| state.cell_alignment.is_some()),
-                            "byte-aligned UInt128 Cell requires a scalar u128 push"
-                        );
-                    }
-                }
                 if let Some(name) = typed_scalar_schema_token(schema) {
                     let ty = ScalarType::parse(name)?;
+                    if *storage {
+                        let declared = root_cell_type(plan, index, instruction_guard)?;
+                        ensure!(
+                            declared.is_none_or(|declared| declared == ty),
+                            "Cell write type differs from the declared type"
+                        );
+                    }
                     ensure!(
                         expressions.len() == typed_scalar_field_count(&ty)?,
                         "typed storage field count mismatch"
                     );
                     let value = {
-                        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                         if !*storage && matches!(&ty, ScalarType::Foreign(_)) {
                             let value = evaluate(foreign_key_projection(expressions, &ty)?, &env)?;
                             validate_ledger_key_value(&ty, &value)?;
                             value
                         } else {
-                            let fields = expressions
-                                .iter()
-                                .map(|expression| evaluate(expression, &env)?.field())
-                                .collect::<Result<Vec<_>>>()?;
-                            decode_typed_scalar(&ty, &fields)?
-                        }
-                        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
-                        {
                             let fields = expressions
                                 .iter()
                                 .map(|expression| evaluate(expression, &env)?.field())
@@ -10129,19 +8315,6 @@ impl PreparationCursor {
                 );
                 read_index += 1;
                 let read_type = ScalarType::parse(&read.ty)?;
-                let access_path = previous_index
-                    .as_ref()
-                    .map(|(slot, keys)| (*slot, keys.len()))
-                    .or(static_state_path_before(plan, index, instruction_guard)?);
-                if alignment == "u128"
-                    || access_path.is_some_and(|(slot, _)| {
-                        plan.state
-                            .get(slot as usize)
-                            .is_some_and(|state| state.cell_alignment.is_some())
-                    })
-                {
-                    validate_cell_alignment_access(plan, access_path, &read_type, alignment)?;
-                }
                 let read_reference = match expression {
                     Expr::Reference { name } => Some(name),
                     Expr::Cast { ty, value } if ty == "Native" => match value.as_ref() {
@@ -10191,7 +8364,8 @@ impl PreparationCursor {
                             if read_type.bytes_length().is_some() {
                                 validate_byte_read_projections(read, &read_type)?;
                             }
-                            if (keys.len() == 1 && ordinary_record_map_schema(plan, *slot).is_some())
+                            if (keys.len() == 1
+                                && ordinary_record_map_schema(plan, *slot).is_some())
                                 || is_typed_scalar(&read_type)
                                 || read_type.bytes_length().is_some()
                                 || matches!(
@@ -10201,14 +8375,20 @@ impl PreparationCursor {
                             {
                                 validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
                             }
-                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
+                            read_state_cell(
+                                plan.state.len(),
+                                read_context,
+                                *slot,
+                                keys,
+                                &read.ty,
+                                alignment,
+                            )?
                         };
                         env.insert(name.clone(), value);
                         produced.push(name.clone());
                     }
                 }
                 let value = evaluate(expression, &env)?;
-                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign comparisons require a typed field schema"
@@ -10217,57 +8397,11 @@ impl PreparationCursor {
                     env.insert(read.name.clone(), value.clone());
                     produced.push(read.name.clone());
                 }
-                #[allow(unused_mut)]
-                let mut paged_comparison = None;
-                #[cfg(feature = "zkir-330")]
-                if read_type == ScalarType::OpaqueBytes && alignment == "field" {
-                    let Some((slot, keys)) = previous_index.as_ref() else {
-                        bail!("published OpaqueBytes read lacks root Cell path")
-                    };
-                    ensure!(keys.is_empty(), "published OpaqueBytes read requires a root Cell");
-                    let Value::OpaqueBytes(bytes) = &value else {
-                        bail!("published OpaqueBytes comparison requires bytes")
-                    };
-                    let read_state = if has_written { &prefix_context.state } else { &context.state };
-                    ensure!(opaque_paged::read_declared(plan, read_state, *slot as usize)?.is_some(),
-                        "published OpaqueBytes read lacks declared pages");
-                    paged_comparison = Some(field_value(opaque_paged::transcript(bytes)?));
-                }
-                #[cfg(feature = "zkir-330")]
-                if read_type == ScalarType::OpaqueBytes && alignment == "compress" {
-                    if let Some((slot, keys)) = previous_index.as_ref()
-                        && keys.is_empty()
-                    {
-                        if has_written {
-                            advance_native_state_prefix(
-                                prefix_context,
-                                &program,
-                                &mut materialized_prefix,
-                                mutation_boundary,
-                                cost,
-                            )?;
-                        }
-                        let read_context = if has_written { &prefix_context } else { &context };
-                        let stored = read_state_aligned(read_context, *slot, keys)?;
-                        if stored.alignment == Alignment::singleton(AlignmentAtom::Field) {
-                            ensure!(opaque_paged::read_uploaded(&read_context.state, *slot as usize)?.is_some(),
-                                "paged opaque Field root lacks a finalized sidecar");
-                            let Value::OpaqueBytes(bytes) = &value else {
-                                bail!("paged opaque comparison requires OpaqueBytes")
-                            };
-                            paged_comparison =
-                                Some(field_value(opaque_paged::transcript(bytes)?));
-                        }
-                    }
-                }
-                let comparison = match paged_comparison {
-                    Some(value) => value,
-                    None => aligned(&value, alignment)?,
-                };
+                let result = aligned(&value, alignment)?;
                 event = Some(read_event(read, true, env, produced));
                 Op::Popeq {
                     cached: false,
-                    result: comparison,
+                    result,
                 }
             }
             Instruction::PopeqFields {
@@ -10310,8 +8444,8 @@ impl PreparationCursor {
                     } else {
                         &context
                     };
-                    let value = read_state_aligned(read_context, *slot, keys)?;
-                    let decoded = decode_state_cell(&value, &read.ty, "field")?;
+                    let value = read_state_aligned(plan.state.len(), read_context, *slot, keys)?;
+                    let decoded = decode_state_cell(&value, &read.ty, &stored_alignment(&ty))?;
                     let fields = typed_scalar_fields(&decoded)?;
                     ensure!(
                         !env.contains_key(&read.name),
@@ -10354,7 +8488,7 @@ impl PreparationCursor {
                     } else {
                         &context
                     };
-                    let value = read_state_aligned(read_context, *slot, keys)?;
+                    let value = read_state_aligned(plan.state.len(), read_context, *slot, keys)?;
                     let values = decode_record_value(&checked, &value)?;
                     let produced = bind_record_values(read, &checked, &values, env)?;
                     event = Some(read_event(read, true, env, produced));
@@ -10386,6 +8520,7 @@ impl PreparationCursor {
                     "List length must bind its declared read"
                 );
                 let (length, _) = native_list_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10439,7 +8574,8 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let StateValue::Map(ref map) = read_state_value(read_context, *slot, &values)?
+                let StateValue::Map(ref map) =
+                    read_state_value(plan.state.len(), read_context, *slot, &values)?
                 else {
                     bail!("size path does not address a map")
                 };
@@ -10475,7 +8611,8 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let StateValue::Map(ref map) = read_state_value(read_context, *slot, &values)?
+                let StateValue::Map(ref map) =
+                    read_state_value(plan.state.len(), read_context, *slot, &values)?
                 else {
                     bail!("isEmpty path does not address a map")
                 };
@@ -10518,6 +8655,7 @@ impl PreparationCursor {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
                 let (index, values) = native_index(plan, *slot, keys, false, &env)?;
                 let tree_state = read_state_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10565,7 +8703,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
                 let (tree, _, history) = merkle_tree_parts(&tree_state, *depth, historic)?;
                 let expected_root = evaluate(expected, &env)?.field()?;
                 let expected_key = field_value(expected_root);
@@ -10620,6 +8758,7 @@ impl PreparationCursor {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
                 let (root_index, values) = native_index(plan, *slot, keys, true, &env)?;
                 let tree_state = read_state_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10661,7 +8800,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + 2).try_into()?,
+                    n: (keys.len() + root_depth + 1).try_into()?,
                 }
             }
             Instruction::MerkleTreeInsertHashIndex {
@@ -10678,7 +8817,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
                 merkle_tree_parts(&tree_state, *depth, historic)?;
                 let capacity = 1u64 << depth;
 
@@ -10737,7 +8876,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + 1 + usize::from(historic)).try_into()?,
+                    n: (keys.len() + root_depth + usize::from(historic)).try_into()?,
                 }
             }
             Instruction::ListHead {
@@ -10757,6 +8896,7 @@ impl PreparationCursor {
                     "List head guard mismatch"
                 );
                 let (_, head) = native_list_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10775,8 +8915,7 @@ impl PreparationCursor {
                     let ty_name = schema
                         .as_str()
                         .ok_or_else(|| anyhow!("invalid scalar List schema"))?;
-                    let value =
-                        decode_state_cell(&head, ty_name, &scalar_storage_alignment(&ty))?;
+                    let value = decode_state_cell(&head, ty_name, &stored_alignment(&ty))?;
                     event = Some(bind_list_scalar_read(
                         read,
                         &expressions[0],
@@ -10809,6 +8948,7 @@ impl PreparationCursor {
                 let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
                 let (index, values) = native_index(plan, *slot, keys, true, &env)?;
                 native_list_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10863,13 +9003,14 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + 2).try_into()?,
+                    n: (keys.len() + root_depth + 1).try_into()?,
                 }
             }
             Instruction::ListPopFront { slot, keys } => {
                 let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
                 let (index, values) = native_index(plan, *slot, keys, true, &env)?;
                 native_list_value(
+                    plan.state.len(),
                     if has_written {
                         &prefix_context
                     } else {
@@ -10879,32 +9020,30 @@ impl PreparationCursor {
                     &values,
                     schema,
                 )?;
-                // On an empty List the Ledger fragment replaces the node with its Null tail.
-                program.extend([index, Op::Dup { n: 0 }, list_index(2), Op::Pop, list_index(1)]);
-                has_written = true;
-                Op::Ins {
-                    cached: false,
-                    n: (keys.len() + 1).try_into()?,
-                }
-            }
-            Instruction::MapRemove { slot, keys } => {
-                let (_, parents) = keys
-                    .split_last()
-                    .ok_or_else(|| anyhow!("map removal requires a key"))?;
-                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
-                let (index, _) = native_index(plan, *slot, parents, true, &env)?;
+                // The head of an empty List is Null. The branch then skips the step to the tail.
                 program.extend([
                     index,
-                    push_native_state(
-                        StateValue::Cell(Sp::new(values.last().expect("nonempty path").clone())),
-                        false,
-                    )?,
-                    Op::Rem { cached: false },
+                    Op::Dup { n: 0 },
+                    list_index(0),
+                    Op::Type,
+                    Op::Branch { skip: 1 },
+                    list_index(1),
                 ]);
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: keys.len().try_into()?,
+                    n: (keys.len() + root_depth).try_into()?,
+                }
+            }
+            Instruction::MapRemove { slot, keys } => {
+                ensure!(!keys.is_empty(), "map removal requires a key");
+                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
+                program.push(Op::Rem { cached: false });
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: (keys.len() + root_depth - 1).try_into()?,
                 }
             }
             Instruction::MapRemoveRecord {
@@ -10925,30 +9064,18 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + 1).try_into()?,
+                    n: (keys.len() + root_depth).try_into()?,
                 }
             }
             Instruction::ListReset { slot, keys } => {
                 list_element_schema_at_path(plan, *slot, keys.len())?;
                 let (_, values) = native_index(plan, *slot, keys, false, &env)?;
-                if let Some((_, parents)) = keys.split_last() {
-                    let (index, _) = native_index(plan, *slot, parents, true, &env)?;
-                    program.push(index);
-                    program.push(push_native_state(
-                        StateValue::Cell(Sp::new(values.last().expect("nonempty path").clone())),
-                        false,
-                    )?);
-                } else {
-                    program.push(push_native_state(
-                        StateValue::Cell(Sp::new(field_value(Fr::from(*slot as u64)))),
-                        false,
-                    )?);
-                }
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
                 program.push(push_native_state(empty_native_list(), true)?);
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + 1).try_into()?,
+                    n: (keys.len() + root_depth).try_into()?,
                 }
             }
             Instruction::MerkleTreeReset {
@@ -10959,25 +9086,16 @@ impl PreparationCursor {
             } => {
                 let historic =
                     ensure_merkle_tree_reset_mode(plan, *slot, keys, *depth, *empty_history)?;
-                let key = if let Some((_, parents)) = keys.split_last() {
-                    let (_, mut values) = native_index(plan, *slot, keys, false, &env)?;
-                    let (parent, _) = native_index(plan, *slot, parents, true, &env)?;
-                    program.push(parent);
-                    values.pop().expect("nonempty MerkleTree path")
-                } else {
-                    field_value(Fr::from(*slot as u64))
-                };
-                program.extend([
-                    push_native_state(StateValue::Cell(Sp::new(key)), false)?,
-                    push_native_state(
-                        merkle_tree_default_state(*depth, historic, *empty_history),
-                        true,
-                    )?,
-                ]);
+                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
+                program.push(push_native_state(
+                    merkle_tree_default_state(*depth, historic, *empty_history),
+                    true,
+                )?);
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + 1).try_into()?,
+                    n: (keys.len() + root_depth).try_into()?,
                 }
             }
             Instruction::MerkleTreeResetHistory { slot, keys, depth } => {
@@ -10991,7 +9109,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
                 merkle_tree_parts(&tree_state, *depth, true)?;
                 program.extend([
                     root_index,
@@ -11005,7 +9123,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + 3).try_into()?,
+                    n: (keys.len() + root_depth + 2).try_into()?,
                 }
             }
             Instruction::ClaimContractCall {
@@ -11031,35 +9149,49 @@ impl PreparationCursor {
                 let digest = claim_hash_output(evaluate(digest, &env)?, "shielded claim digest")?;
                 shielded::append_claim(program, *kind, digest)
             }
-            Instruction::ReceiveShielded { nonce, color, amount, commitment }
-            | Instruction::OutputShielded { nonce, color, amount, commitment, .. } => {
+            Instruction::ReceiveShielded {
+                nonce,
+                color,
+                amount,
+                commitment,
+            }
+            | Instruction::OutputShielded {
+                nonce,
+                color,
+                amount,
+                commitment,
+                ..
+            } => {
                 let coin = shielded::coin(nonce, color, amount, env)?;
                 let (kind, recipient) = match instruction {
-                    Instruction::OutputShielded { is_contract, recipient, .. } => (
+                    Instruction::OutputShielded {
+                        is_contract,
+                        recipient,
+                        ..
+                    } => (
                         ShieldedClaimKind::Spend,
                         explicit_shielded_recipient(is_contract, recipient, env)?,
                     ),
-                    _ => (ShieldedClaimKind::Receive, Recipient::Contract(context.address)),
+                    _ => (
+                        ShieldedClaimKind::Receive,
+                        Recipient::Contract(context.address),
+                    ),
                 };
-                let digest = claim_hash_output(evaluate(commitment, env)?, "shielded output commitment")?;
-                shielded::stage_output(shielded_actions, context, coin, recipient, digest)?;
+                let digest =
+                    claim_hash_output(evaluate(commitment, env)?, "shielded output commitment")?;
+                shielded::stage_output(shielded_actions, coin, recipient, digest)?;
                 shielded::append_claim(program, kind, digest)
             }
-            Instruction::SpendShieldedInput { nonce, color, amount, mt_index, immediate, nullifier } => {
+            Instruction::SpendShieldedInput {
+                nonce,
+                color,
+                amount,
+                nullifier,
+            } => {
                 let coin = shielded::coin(nonce, color, amount, env)?;
-                if !immediate {
-                    let (_, key) = validate_shielded_spend_layout(plan, index, nonce, color, amount)?;
-                    ensure!(
-                        claim_hash_output(evaluate(&key.expression, env)?, "shielded input key")? == coin.nonce.0,
-                        "shielded input nonce differs from its Map key"
-                    );
-                }
-                let Value::UInt { number, maximum } = evaluate(mt_index, env)? else {
-                    bail!("shielded input index must be UInt64")
-                };
-                ensure!(maximum == u64::MAX.into(), "shielded input index must be UInt64");
-                let digest = claim_hash_output(evaluate(nullifier, env)?, "shielded input nullifier")?;
-                shielded::stage_input(shielded_actions, context, coin, number.try_into()?, *immediate, digest)?;
+                let digest =
+                    claim_hash_output(evaluate(nullifier, env)?, "shielded input nullifier")?;
+                shielded::stage_input(shielded_actions, context.address, coin, digest)?;
                 shielded::append_claim(program, ShieldedClaimKind::Nullifier, digest)
             }
             Instruction::MintShielded { domain, amount } => {
@@ -11122,1095 +9254,6 @@ impl PreparationCursor {
                     is_contract,
                     recipient,
                 )?
-            }
-            Instruction::InsertShieldedCoinMap {
-                slot,
-                keys,
-                key,
-                nonce,
-                color,
-                amount,
-                commitment,
-                ..
-            } => {
-                let (_, key_layout) = booked_coin_map_layout(plan, *slot, keys, key)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let recipient = booked_coin_recipient(i, &context, &env)?;
-                let key = key_layout.aligned(&env)?;
-                let expected_commitment =
-                    claim_hash_output(evaluate(commitment, &env)?, "shielded coin commitment")?;
-                let coin_commitment = coin.commitment(&recipient);
-                ensure!(
-                    coin_commitment.0 == expected_commitment,
-                    "shielded coin Map commitment mismatch"
-                );
-                let qualified =
-                    qualify_booked_coin_for(&context, &coin, &recipient).ok_or_else(|| {
-                        anyhow!(
-                            "shielded coin Map commitment is absent from the current transaction"
-                        )
-                    })?;
-                ensure!(
-                    context.call_context.com_indices.get(&coin_commitment)
-                        == Some(&qualified.mt_index),
-                    "shielded coin Map transaction index mismatch"
-                );
-
-                if has_written {
-                    advance_native_state_prefix(
-                        prefix_context,
-                        &program,
-                        &mut materialized_prefix,
-                        mutation_boundary,
-                        cost,
-                    )?;
-                }
-                let current = if has_written {
-                    &prefix_context
-                } else {
-                    &context
-                };
-                let (_, parent_keys) = native_index(plan, *slot, keys, false, &env)?;
-                if !parent_keys.is_empty() {
-                    ensure!(
-                        matches!(read_state_value(current, *slot, &parent_keys)?, StateValue::Map(_)),
-                        "shielded coin Map parent is not a Map"
-                    );
-                }
-                let insert_final = if keys.len() > 5 {
-                    let mut map_ops = deep_booked_coin_map_insert_ops(
-                        *slot,
-                        &parent_keys,
-                        &key,
-                        &coin,
-                        coin_commitment,
-                    )?;
-                    let insert_final = map_ops
-                        .pop()
-                        .ok_or_else(|| anyhow!("deep booked coin Map fragment is empty"))?;
-                    program.extend(map_ops);
-                    insert_final
-                } else {
-                    let mut path = vec![Key::Value(
-                        AlignedValue::from(u8::try_from(*slot)?)
-                            .try_into()
-                            .map_err(|_| anyhow!("invalid shielded coin Map slot"))?,
-                    )];
-                    for parent_key in &parent_keys {
-                        path.push(Key::Value(
-                            parent_key
-                                .clone()
-                                .try_into()
-                                .map_err(|_| anyhow!("invalid shielded coin Map parent key"))?,
-                        ));
-                    }
-                    let mut map_ops = onchain_runtime::program_fragments::Map_insert_coin!(
-                        path,
-                        false,
-                        AlignedValue,
-                        ShieldedCoinInfo,
-                        key,
-                        coin,
-                        recipient
-                    );
-                    ensure!(
-                        map_ops.len() == 10,
-                        "shielded coin Map fragment operation count changed"
-                    );
-                    let Some(Op::Dup { n }) = map_ops.get_mut(2) else {
-                        bail!("shielded coin Map fragment has no context lookup duplicate")
-                    };
-                    *n = u8::try_from(5 + 2 * keys.len())?;
-                    ensure!(
-                        matches!(map_ops.get(9), Some(Op::Ins { cached: true, n }) if usize::from(*n) == keys.len() + 1),
-                        "shielded coin Map fragment final insertion depth changed"
-                    );
-                    let insert_final = map_ops[9].clone();
-                    program.extend(map_ops.into_iter().take(9));
-                    insert_final
-                };
-                has_written = true;
-                insert_final
-            }
-            Instruction::ReceiveShieldedToMap {
-                slot,
-                keys,
-                nonce,
-                color,
-                amount,
-                commitment,
-            } => {
-                validate_shielded_receive_to_map_path(plan, *slot, keys)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let recipient = Recipient::Contract(context.address);
-                let source_commitment =
-                    claim_hash_output(evaluate(commitment, &env)?, "shielded receive commitment")?;
-                let coin_commitment = coin.commitment(&recipient);
-                ensure!(
-                    coin_commitment.0 == source_commitment,
-                    "shielded receive commitment mismatch"
-                );
-                context
-                    .qualify(&coin)
-                    .ok_or_else(|| anyhow!("shielded receive commitment is absent from context"))?;
-
-                if has_written {
-                    advance_native_state_prefix(
-                        prefix_context,
-                        &program,
-                        &mut materialized_prefix,
-                        mutation_boundary,
-                        cost,
-                    )?;
-                }
-                let read_context = if has_written {
-                    &prefix_context
-                } else {
-                    &context
-                };
-                let (_, parent_keys) = native_index(plan, *slot, keys, false, &env)?;
-                let coin_state = read_state_value(read_context, *slot, &parent_keys)?;
-                let StateValue::Map(coins) = &coin_state else {
-                    bail!("shielded receive parent is not a Map")
-                };
-                let key = AlignedValue::from(coin.nonce);
-                ensure!(
-                    coins.get(&key).is_none(),
-                    "shielded receive nonce already exists"
-                );
-
-                let mut path = vec![Key::Value(
-                    AlignedValue::from(u8::try_from(*slot)?)
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid shielded receive Map slot"))?,
-                )];
-                for parent_key in &parent_keys {
-                    path.push(Key::Value(
-                        parent_key
-                            .clone()
-                            .try_into()
-                            .map_err(|_| anyhow!("invalid shielded receive parent key"))?,
-                    ));
-                }
-                let mut map_ops = onchain_runtime::program_fragments::Map_insert_coin!(
-                    path,
-                    false,
-                    AlignedValue,
-                    ShieldedCoinInfo,
-                    key,
-                    coin,
-                    recipient
-                );
-                ensure!(
-                    map_ops.len() == 10,
-                    "shielded receive Map fragment operation count changed"
-                );
-                map_ops[2] = Op::Dup {
-                    n: u8::try_from(5 + 2 * keys.len())?,
-                };
-                ensure!(
-                    matches!(map_ops.get(9), Some(Op::Ins { cached: true, n }) if usize::from(*n) == keys.len() + 1),
-                    "shielded receive insertion depth changed"
-                );
-                let insert_final = map_ops[9].clone();
-                program.extend(
-                    onchain_runtime::program_fragments::kernel_claim_zswap_coin_receive!(
-                        (),
-                        (),
-                        coin_commitment
-                    ),
-                );
-                program.extend(map_ops.into_iter().take(9));
-                has_written = true;
-                insert_final
-            }
-            Instruction::WriteShieldedCoinCell {
-                slot,
-                nonce,
-                color,
-                amount,
-                commitment,
-            }
-            | Instruction::WriteShieldedCoinCellTo {
-                slot,
-                nonce,
-                color,
-                amount,
-                commitment,
-                ..
-            } => {
-                validate_shielded_coin_cell(plan, *slot)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let recipient = booked_coin_recipient(i, &context, &env)?;
-                let expected_commitment =
-                    claim_hash_output(evaluate(commitment, &env)?, "shielded coin commitment")?;
-                let coin_commitment = coin.commitment(&recipient);
-                ensure!(
-                    coin_commitment.0 == expected_commitment,
-                    "shielded coin Cell commitment mismatch"
-                );
-                let qualified = qualify_booked_coin_for(&context, &coin, &recipient).ok_or_else(
-                    || anyhow!("shielded coin Cell commitment is absent from the current transaction"),
-                )?;
-                ensure!(
-                    context.call_context.com_indices.get(&coin_commitment)
-                        == Some(&qualified.mt_index),
-                    "shielded coin Cell transaction index mismatch"
-                );
-
-                if has_written {
-                    advance_native_state_prefix(
-                        prefix_context,
-                        &program,
-                        &mut materialized_prefix,
-                        mutation_boundary,
-                        cost,
-                    )?;
-                }
-                let current = if has_written {
-                    &prefix_context
-                } else {
-                    &context
-                };
-                ensure!(
-                    matches!(read_state_value(current, *slot, &[])?, StateValue::Cell(_)),
-                    "shielded coin destination is not a Cell"
-                );
-                let path = vec![Key::Value(
-                    AlignedValue::from(u8::try_from(*slot)?)
-                        .try_into()
-                        .map_err(|_| anyhow!("invalid shielded coin Cell slot"))?,
-                )];
-                let [
-                    _,
-                    slot_push,
-                    duplicate,
-                    commitment_push,
-                    lookup,
-                    coin_push,
-                    swap,
-                    concatenate,
-                    insert,
-                    _,
-                ] = onchain_runtime::program_fragments::Cell_write_coin!(
-                    path,
-                    false,
-                    QualifiedInfo,
-                    coin,
-                    recipient
-                );
-                program.extend([
-                    slot_push,
-                    duplicate,
-                    commitment_push,
-                    lookup,
-                    coin_push,
-                    swap,
-                    concatenate,
-                ]);
-                has_written = true;
-                insert
-            }
-            Instruction::ListPushFrontCoin {
-                slot,
-                keys,
-                schema,
-                nonce,
-                color,
-                amount,
-                commitment,
-            }
-            | Instruction::ListPushFrontCoinTo {
-                slot,
-                keys,
-                schema,
-                nonce,
-                color,
-                amount,
-                commitment,
-                ..
-            } => {
-                validate_shielded_coin_list(plan, *slot, keys, schema)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "qualified coin List nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "qualified coin List color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let recipient = booked_coin_recipient(i, &context, &env)?;
-                let expected_commitment = claim_hash_output(
-                    evaluate(commitment, &env)?,
-                    "qualified coin List commitment",
-                )?;
-                let coin_commitment = coin.commitment(&recipient);
-                ensure!(
-                    coin_commitment.0 == expected_commitment,
-                    "qualified coin List commitment mismatch"
-                );
-                let qualified = qualify_booked_coin_for(&context, &coin, &recipient).ok_or_else(
-                    || anyhow!("qualified coin List commitment is absent from the current transaction"),
-                )?;
-                ensure!(
-                    context.call_context.com_indices.get(&coin_commitment)
-                        == Some(&qualified.mt_index),
-                    "qualified coin List transaction index mismatch"
-                );
-
-                if has_written {
-                    advance_native_state_prefix(
-                        prefix_context,
-                        &program,
-                        &mut materialized_prefix,
-                        mutation_boundary,
-                        cost,
-                    )?;
-                }
-                let current = if has_written {
-                    &prefix_context
-                } else {
-                    &context
-                };
-                let (_, parent_keys) = native_index(plan, *slot, keys, false, &env)?;
-                native_list_value(
-                    current,
-                    *slot,
-                    &parent_keys,
-                    list_element_schema_at_path(plan, *slot, keys.len())?,
-                )?;
-                let mut operations = if parent_keys.len() > 4 {
-                    // The pinned fragment's context Dup only fits four parent keys.
-                    deep_booked_coin_list_push_ops(
-                        *slot,
-                        &parent_keys,
-                        &coin,
-                        coin_commitment,
-                    )?
-                } else {
-                    let mut path = vec![Key::Value(
-                        AlignedValue::from(u8::try_from(*slot)?)
-                            .try_into()
-                            .map_err(|_| anyhow!("invalid qualified coin List slot"))?,
-                    )];
-                    path.extend(
-                        parent_keys
-                            .iter()
-                            .cloned()
-                            .map(|key| {
-                                key.try_into().map(Key::Value).map_err(|_| {
-                                    anyhow!("invalid qualified coin List parent key")
-                                })
-                            })
-                            .collect::<Result<Vec<_>>>()?,
-                    );
-                    let path_length = path.len();
-                    let mut operations = Vec::from(
-                        onchain_runtime::program_fragments::List_push_front_coin!(
-                            path,
-                            false,
-                            QualifiedInfo,
-                            coin,
-                            recipient
-                        ),
-                    );
-                    ensure!(
-                        matches!(
-                            operations.get(4),
-                            Some(Op::Push {
-                                storage: false,
-                                value: StateValue::Cell(_),
-                            })
-                        ) && matches!(
-                            operations.get(5),
-                            Some(Op::Push {
-                                storage: true,
-                                value: StateValue::Array(node),
-                            }) if node.len() == 3
-                        ),
-                        "qualified coin List fragment initial pushes changed"
-                    );
-                    // Compact pushes the empty node before the index key.
-                    operations.swap(4, 5);
-                    let Some(Op::Dup { n }) = operations.get_mut(6) else {
-                        bail!("qualified coin List fragment has no context lookup duplicate")
-                    };
-                    ensure!(
-                        *n == u8::try_from(4 + 2 * path_length)?,
-                        "qualified coin List fragment duplicate depth changed"
-                    );
-                    // This depth selects effects, while the commitment lookup needs context.
-                    *n = n
-                        .checked_add(1)
-                        .ok_or_else(|| anyhow!("qualified coin List duplicate depth overflow"))?;
-                    operations
-                };
-                let insert = operations
-                    .pop()
-                    .ok_or_else(|| anyhow!("qualified coin List operation is empty"))?;
-                program.extend(operations);
-                has_written = true;
-                insert
-            }
-            Instruction::InsertShieldedCoinSet {
-                slot,
-                keys,
-                nonce,
-                color,
-                amount,
-                commitment,
-            }
-            | Instruction::InsertShieldedCoinSetTo {
-                slot,
-                keys,
-                nonce,
-                color,
-                amount,
-                commitment,
-                ..
-            } => {
-                validate_shielded_coin_set(plan, *slot, keys)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded Set coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded Set coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let recipient = booked_coin_recipient(i, &context, &env)?;
-                let expected_commitment = claim_hash_output(
-                    evaluate(commitment, &env)?,
-                    "shielded Set coin commitment",
-                )?;
-                let coin_commitment = coin.commitment(&recipient);
-                ensure!(
-                    coin_commitment.0 == expected_commitment,
-                    "shielded coin Set commitment mismatch"
-                );
-                let qualified = qualify_booked_coin_for(&context, &coin, &recipient).ok_or_else(
-                    || anyhow!("shielded coin Set commitment is absent from the current transaction"),
-                )?;
-                let qualified_key = AlignedValue::from(qualified);
-                ensure!(
-                    qualified_key.alignment.fits(&qualified_key.value),
-                    "shielded coin Set record alignment mismatch"
-                );
-
-                if has_written {
-                    advance_native_state_prefix(
-                        prefix_context,
-                        &program,
-                        &mut materialized_prefix,
-                        mutation_boundary,
-                        cost,
-                    )?;
-                }
-                let current = if has_written {
-                    &prefix_context
-                } else {
-                    &context
-                };
-                let (_, parent_keys) = native_index(plan, *slot, keys, false, &env)?;
-                let set_state = read_state_value(current, *slot, &parent_keys)?;
-                let StateValue::Map(members) = &set_state else {
-                    bail!("shielded coin Set state is not a Map")
-                };
-                if let Some(marker) = members.get(&qualified_key) {
-                    ensure!(
-                        matches!(*marker, StateValue::Null),
-                        "shielded coin Set member marker is invalid"
-                    );
-                }
-
-                let insert_final = if keys.len() > 5 {
-                    let mut set_ops = deep_booked_coin_set_insert_ops(
-                        *slot,
-                        &parent_keys,
-                        &coin,
-                        coin_commitment,
-                    )?;
-                    let insert_final = set_ops
-                        .pop()
-                        .ok_or_else(|| anyhow!("deep booked coin Set fragment is empty"))?;
-                    program.extend(set_ops);
-                    insert_final
-                } else {
-                    let mut path = vec![Key::Value(
-                        AlignedValue::from(u8::try_from(*slot)?)
-                            .try_into()
-                            .map_err(|_| anyhow!("invalid shielded coin Set slot"))?,
-                    )];
-                    path.extend(
-                        parent_keys
-                            .iter()
-                            .cloned()
-                            .map(|key| {
-                                key.try_into()
-                                    .map(Key::Value)
-                                    .map_err(|_| anyhow!("invalid shielded coin Set parent key"))
-                            })
-                            .collect::<Result<Vec<_>>>()?,
-                    );
-                    let set_ops = onchain_runtime::program_fragments::Set_insert_coin!(
-                        path,
-                        false,
-                        QualifiedInfo,
-                        coin,
-                        recipient
-                    );
-                    program.extend([
-                        set_ops[0].clone(),
-                        set_ops[1].clone(),
-                        set_ops[2].clone(),
-                        set_ops[3].clone(),
-                        set_ops[5].clone(),
-                        set_ops[6].clone(),
-                        set_ops[4].clone(),
-                        set_ops[7].clone(),
-                        set_ops[8].clone(),
-                    ]);
-                    set_ops[9].clone()
-                };
-                has_written = true;
-                insert_final
-            }
-            Instruction::SpendShieldedFromMap {
-                nonce,
-                color,
-                amount,
-                recipient,
-                nullifier,
-                output_commitment,
-            } => {
-                let (_, read_key) =
-                    validate_shielded_spend_layout(plan, index, nonce, color, amount)?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded spend coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded spend coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                let key = claim_hash_output(
-                    evaluate(&read_key.expression, &env)?,
-                    "shielded spend Map key",
-                )?;
-                ensure!(
-                    coin.nonce.0 == key,
-                    "shielded spend coin nonce differs from its Map key"
-                );
-
-                let coin_nullifier = coin.nullifier(&SenderEvidence::Contract(context.address));
-                let source_nullifier =
-                    claim_hash_output(evaluate(nullifier, &env)?, "shielded spend nullifier")?;
-                ensure!(
-                    coin_nullifier.0 == source_nullifier,
-                    "shielded spend nullifier mismatch"
-                );
-
-                let recipient =
-                    claim_hash_output(evaluate(recipient, &env)?, "shielded spend recipient")?;
-                let output_coin =
-                    coin.evolve_from(b"midnight:kernel:nonce_evolve", coin.value, coin.type_);
-                let coin_commitment =
-                    output_coin.commitment(&Recipient::User(PublicKey(recipient)));
-                let source_commitment = claim_hash_output(
-                    evaluate(output_commitment, &env)?,
-                    "shielded spend output commitment",
-                )?;
-                ensure!(
-                    coin_commitment.0 == source_commitment,
-                    "shielded spend output commitment mismatch"
-                );
-
-                let nullifier_ops = onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                    (),
-                    (),
-                    coin_nullifier
-                );
-                let spend_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                    (),
-                    (),
-                    coin_commitment
-                );
-                program.extend(nullifier_ops);
-                program.extend(spend_ops[..5].iter().cloned());
-                spend_ops[5].clone()
-            }
-            Instruction::MergeShieldedFromMap {
-                nonce_a,
-                color_a,
-                amount_a,
-                nonce_b,
-                color_b,
-                amount_b,
-                output_nonce,
-                output_color,
-                output_amount,
-                nullifier_a: source_nullifier_a_expr,
-                nullifier_b: source_nullifier_b_expr,
-                output_commitment: source_output_commitment_expr,
-                staged_commitment,
-            } => {
-                let (_, read_key_a, read_key_b, receive_index) =
-                    validate_shielded_merge_layout(
-                        plan,
-                        index,
-                        nonce_a,
-                        color_a,
-                        amount_a,
-                        nonce_b,
-                        color_b,
-                        amount_b,
-                        output_nonce,
-                        output_color,
-                        output_amount,
-                        source_output_commitment_expr,
-                        staged_commitment.is_some(),
-                    )?;
-                let coin_a = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce_a, &env)?,
-                        "first shielded merge coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color_a, &env)?,
-                        "first shielded merge coin color",
-                    )?),
-                    value: unshielded_amount(amount_a, &env)?,
-                };
-                let coin_b = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce_b, &env)?,
-                        "second shielded merge coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color_b, &env)?,
-                        "second shielded merge coin color",
-                    )?),
-                    value: unshielded_amount(amount_b, &env)?,
-                };
-                let key_a = claim_hash_output(
-                    evaluate(&read_key_a.expression, &env)?,
-                    "first shielded merge Map key",
-                )?;
-                ensure!(coin_a.nonce.0 == key_a, "first merge coin nonce differs from its Map key");
-                if let Some(read_key_b) = read_key_b {
-                    let key_b = claim_hash_output(
-                        evaluate(&read_key_b.expression, &env)?,
-                        "second shielded merge Map key",
-                    )?;
-                    ensure!(coin_b.nonce.0 == key_b, "second merge coin nonce differs from its Map key");
-                }
-                ensure!(
-                    coin_a.nonce != coin_b.nonce,
-                    "shielded merge inputs must be distinct"
-                );
-                ensure!(
-                    coin_a.type_ == coin_b.type_,
-                    "shielded merge inputs must have the same color"
-                );
-                let merged_amount = coin_a
-                    .value
-                    .checked_add(coin_b.value)
-                    .ok_or_else(|| anyhow!("shielded merge amount overflows UInt128"))?;
-                ensure!(
-                    u64::try_from(merged_amount).is_ok(),
-                    "shielded merge exceeds UInt64 booking limit"
-                );
-                let merged_coin = coin_a.evolve_from(
-                    b"midnight:kernel:nonce_evolve",
-                    merged_amount,
-                    coin_a.type_,
-                );
-                ensure!(
-                    claim_hash_output(evaluate(output_nonce, &env)?, "shielded merge output nonce")?
-                        == merged_coin.nonce.0
-                        && claim_hash_output(
-                            evaluate(output_color, &env)?,
-                            "shielded merge output color",
-                        )? == merged_coin.type_.0
-                        && unshielded_amount(output_amount, &env)? == merged_amount,
-                    "shielded merge derived output fields mismatch"
-                );
-
-                let nullifier_a =
-                    coin_a.nullifier(&SenderEvidence::Contract(context.address));
-                let source_nullifier_a = claim_hash_output(
-                    evaluate(source_nullifier_a_expr, &env)?,
-                    "first shielded merge nullifier",
-                )?;
-                let nullifier_b =
-                    coin_b.nullifier(&SenderEvidence::Contract(context.address));
-                let source_nullifier_b = claim_hash_output(
-                    evaluate(source_nullifier_b_expr, &env)?,
-                    "second shielded merge nullifier",
-                )?;
-                ensure!(
-                    nullifier_a.0 == source_nullifier_a
-                        && nullifier_b.0 == source_nullifier_b,
-                    "shielded merge nullifier mismatch"
-                );
-
-                let output_commitment =
-                    merged_coin.commitment(&Recipient::Contract(context.address));
-                let source_output_commitment = claim_hash_output(
-                    evaluate(source_output_commitment_expr, &env)?,
-                    "shielded merge output commitment",
-                )?;
-                ensure!(
-                    output_commitment.0 == source_output_commitment,
-                    "shielded merge output commitment mismatch"
-                );
-
-                let receive = plan
-                    .operations
-                    .get(receive_index)
-                    .ok_or_else(|| anyhow!("shielded merge receive is missing"))?;
-                let (receive, receive_guard) = unguarded_operation(receive);
-                ensure!(receive_guard.is_none(), "shielded merge receive must be unguarded");
-                let Instruction::ReceiveShieldedToMap {
-                    nonce,
-                    color,
-                    amount,
-                    commitment,
-                    ..
-                } = receive
-                else {
-                    bail!("shielded merge receive is missing")
-                };
-                ensure!(
-                    claim_hash_output(evaluate(nonce, &env)?, "shielded merge receive nonce")?
-                        == merged_coin.nonce.0
-                        && claim_hash_output(evaluate(color, &env)?, "shielded merge receive color")?
-                            == merged_coin.type_.0
-                        && unshielded_amount(amount, &env)? == merged_amount
-                        && claim_hash_output(
-                            evaluate(commitment, &env)?,
-                            "shielded merge receive commitment",
-                        )? == source_output_commitment,
-                    "shielded merge receive differs from the derived output"
-                );
-
-                let nullifier_a_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                        (),
-                        (),
-                        nullifier_a
-                    );
-                let nullifier_b_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                        (),
-                        (),
-                        nullifier_b
-                    );
-                let output_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                        (),
-                        (),
-                        output_commitment
-                    );
-                if let Some(staged) = staged_commitment {
-                    let commitment = coin_b.commitment(&Recipient::Contract(context.address));
-                    ensure!(
-                        commitment.0 == claim_hash_output(evaluate(staged, &env)?, "staged merge commitment")?,
-                        "staged merge commitment mismatch"
-                    );
-                    let indices = &context.call_context.com_indices;
-                    let staged_index = indices.get(&commitment)
-                        .ok_or_else(|| anyhow!("staged merge coin is absent from context"))?;
-                    let output_index = indices.get(&output_commitment)
-                        .ok_or_else(|| anyhow!("staged merge output is absent from context"))?;
-                    ensure!(staged_index != output_index, "staged merge and output bookings overlap");
-                    program.extend(onchain_runtime::program_fragments::kernel_claim_zswap_coin_receive!(
-                        (), (), commitment
-                    ));
-                }
-                program.extend(nullifier_a_ops);
-                program.extend(nullifier_b_ops);
-                program.extend(output_ops[..5].iter().cloned());
-                output_ops[5].clone()
-            }
-            Instruction::SendShieldedFromMap {
-                nonce,
-                color,
-                input_amount,
-                send_amount,
-                recipient,
-                recipient_is_contract,
-                nullifier,
-                output_commitment,
-                change_commitment,
-            } => {
-                let (_, read_key, receive_index) = validate_shielded_send_layout(
-                    plan,
-                    index,
-                    nonce,
-                    color,
-                    input_amount,
-                    change_commitment,
-                )?;
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "shielded send coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "shielded send coin color",
-                    )?),
-                    value: unshielded_amount(input_amount, &env)?,
-                };
-                let key = claim_hash_output(
-                    evaluate(&read_key.expression, &env)?,
-                    "shielded send Map key",
-                )?;
-                ensure!(
-                    coin.nonce.0 == key,
-                    "shielded send coin nonce differs from its Map key"
-                );
-                let send_amount = unshielded_amount(send_amount, &env)?;
-                ensure!(
-                    send_amount > 0 && send_amount < coin.value,
-                    "shielded send amount must leave positive contract change"
-                );
-
-                let coin_nullifier = coin.nullifier(&SenderEvidence::Contract(context.address));
-                let source_nullifier =
-                    claim_hash_output(evaluate(nullifier, &env)?, "shielded send nullifier")?;
-                ensure!(
-                    coin_nullifier.0 == source_nullifier,
-                    "shielded send nullifier mismatch"
-                );
-
-                let recipient =
-                    claim_hash_output(evaluate(recipient, &env)?, "shielded send recipient")?;
-                if *recipient_is_contract {
-                    ensure!(
-                        recipient != context.address.0,
-                        "shielded send to this contract requires a self-send route"
-                    );
-                }
-                let send_coin =
-                    coin.evolve_from(b"midnight:kernel:nonce_evolve", send_amount, coin.type_);
-                let sent_recipient = if *recipient_is_contract {
-                    Recipient::Contract(ContractAddress(recipient))
-                } else {
-                    Recipient::User(PublicKey(recipient))
-                };
-                let send_commitment = send_coin.commitment(&sent_recipient);
-                let source_commitment = claim_hash_output(
-                    evaluate(output_commitment, &env)?,
-                    "shielded send output commitment",
-                )?;
-                ensure!(
-                    send_commitment.0 == source_commitment,
-                    "shielded send output commitment mismatch"
-                );
-
-                let change_amount = coin.value - send_amount;
-                let change_coin =
-                    coin.evolve_from(b"midnight:kernel:nonce_evolve/2", change_amount, coin.type_);
-                let source_change_commitment = claim_hash_output(
-                    evaluate(change_commitment, &env)?,
-                    "shielded change output commitment",
-                )?;
-                let change_commitment =
-                    change_coin.commitment(&Recipient::Contract(context.address));
-                ensure!(
-                    change_commitment.0 == source_change_commitment,
-                    "shielded change output commitment mismatch"
-                );
-
-                let receive = plan
-                    .operations
-                    .get(receive_index)
-                    .ok_or_else(|| anyhow!("shielded send change receive is missing"))?;
-                let (receive, receive_guard) = unguarded_operation(receive);
-                ensure!(
-                    receive_guard.is_none(),
-                    "shielded change receive must be unguarded"
-                );
-                let Instruction::ReceiveShieldedToMap {
-                    nonce,
-                    color,
-                    amount,
-                    commitment,
-                    ..
-                } = receive
-                else {
-                    bail!("shielded send change receive is missing")
-                };
-                ensure!(
-                    claim_hash_output(evaluate(nonce, &env)?, "shielded change nonce")?
-                        == change_coin.nonce.0
-                        && claim_hash_output(evaluate(color, &env)?, "shielded change color")?
-                            == change_coin.type_.0
-                        && unshielded_amount(amount, &env)? == change_amount
-                        && claim_hash_output(
-                            evaluate(commitment, &env)?,
-                            "shielded change receive commitment",
-                        )? == source_change_commitment,
-                    "shielded change receive differs from the derived change coin"
-                );
-
-                let nullifier_ops = onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                    (),
-                    (),
-                    coin_nullifier
-                );
-                let send_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                    (),
-                    (),
-                    send_commitment
-                );
-                let change_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                    (),
-                    (),
-                    change_commitment
-                );
-                program.extend(nullifier_ops);
-                program.extend(send_ops);
-                program.extend(change_ops[..5].iter().cloned());
-                change_ops[5].clone()
-            }
-            Instruction::RelayShieldedImmediate {
-                nonce,
-                color,
-                amount,
-                recipient,
-                input_commitment,
-                nullifier,
-                output_commitment,
-            } => {
-                let coin = ShieldedCoinInfo {
-                    nonce: Nonce(claim_hash_output(
-                        evaluate(nonce, &env)?,
-                        "immediate relay coin nonce",
-                    )?),
-                    type_: ShieldedTokenType(claim_hash_output(
-                        evaluate(color, &env)?,
-                        "immediate relay coin color",
-                    )?),
-                    value: unshielded_amount(amount, &env)?,
-                };
-                ensure!(
-                    coin.value > 0,
-                    "immediate shielded relay amount must be positive"
-                );
-
-                let source_commitment = claim_hash_output(
-                    evaluate(input_commitment, &env)?,
-                    "immediate relay input commitment",
-                )?;
-                let coin_commitment = coin.commitment(&Recipient::Contract(context.address));
-                ensure!(
-                    coin_commitment.0 == source_commitment,
-                    "immediate relay input commitment mismatch"
-                );
-                let qualified_coin = context
-                    .qualify(&coin)
-                    .ok_or_else(|| anyhow!("immediate relay transient is absent from context"))?;
-                ensure!(
-                    context.call_context.com_indices.get(&coin_commitment)
-                        == Some(&qualified_coin.mt_index),
-                    "immediate relay transient index mismatch"
-                );
-
-                let coin_nullifier = coin.nullifier(&SenderEvidence::Contract(context.address));
-                let source_nullifier =
-                    claim_hash_output(evaluate(nullifier, &env)?, "immediate relay nullifier")?;
-                ensure!(
-                    coin_nullifier.0 == source_nullifier,
-                    "immediate relay nullifier mismatch"
-                );
-
-                let target = ContractAddress(claim_hash_output(
-                    evaluate(recipient, &env)?,
-                    "immediate relay recipient contract",
-                )?);
-                let output_coin = coin.evolve_from(
-                    b"midnight:kernel:nonce_evolve",
-                    coin.value,
-                    coin.type_,
-                );
-                let destination = output_coin.commitment(&Recipient::Contract(target));
-                let source_output_commitment = claim_hash_output(
-                    evaluate(output_commitment, &env)?,
-                    "immediate relay output commitment",
-                )?;
-                ensure!(
-                    destination.0 == source_output_commitment,
-                    "immediate relay output commitment mismatch"
-                );
-                ensure!(
-                    context.call_context.com_indices.contains_key(&destination),
-                    "immediate relay output commitment is absent from context"
-                );
-
-                let receive_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_coin_receive!(
-                        (),
-                        (),
-                        coin_commitment
-                    );
-                let nullifier_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                        (),
-                        (),
-                        coin_nullifier
-                    );
-                let spend_ops =
-                    onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                        (),
-                        (),
-                        destination
-                    );
-                program.extend(receive_ops);
-                program.extend(nullifier_ops);
-                program.extend(spend_ops[..5].iter().cloned());
-                spend_ops[5].clone()
             }
             Instruction::ReadTokenBalance {
                 destination,
@@ -12399,7 +9442,7 @@ impl PreparationCursor {
                     number: counter_number,
                     ..
                 } = read_state_cell(
-                    plan,
+                    plan.state.len(),
                     read_context,
                     *slot,
                     &values,
@@ -12451,7 +9494,7 @@ impl PreparationCursor {
                     &context
                 };
                 read_state_cell(
-                    plan,
+                    plan.state.len(),
                     read_context,
                     *slot,
                     keys,
@@ -12466,10 +9509,15 @@ impl PreparationCursor {
             }
             Instruction::Insert { n } => {
                 has_written = true;
-                ensure!(*n > 0 && *n < 16, "unsupported insertion depth");
+                ensure!(
+                    *n != 1 || inserts_named_field(plan, index),
+                    "a root write does not start with its slot"
+                );
+                let levels = usize::from(*n) + root_depth - 1;
+                ensure!(*n > 0 && levels < 16, "unsupported insertion depth");
                 Op::Ins {
                     cached: false,
-                    n: *n,
+                    n: levels.try_into()?,
                 }
             }
         };
@@ -12485,18 +9533,10 @@ impl PreparationCursor {
                 | Instruction::MerkleTreeReset { .. }
                 | Instruction::MerkleTreeResetHistory { .. }
                 | Instruction::ListPushFront { .. }
-                | Instruction::ListPushFrontCoin { .. }
-                | Instruction::ListPushFrontCoinTo { .. }
                 | Instruction::ListPopFront { .. }
                 | Instruction::ListReset { .. }
                 | Instruction::MapRemove { .. }
                 | Instruction::MapRemoveRecord { .. }
-                | Instruction::ReceiveShieldedToMap { .. }
-                | Instruction::InsertShieldedCoinMap { .. }
-                | Instruction::WriteShieldedCoinCell { .. }
-                | Instruction::WriteShieldedCoinCellTo { .. }
-                | Instruction::InsertShieldedCoinSet { .. }
-                | Instruction::InsertShieldedCoinSetTo { .. }
         ) {
             mutation_boundary = program.len();
         }
@@ -12518,6 +9558,7 @@ impl PreparationCursor {
             env,
             context,
             params,
+            user_offer,
             program,
             shielded_actions,
             activity_schedule,
@@ -12538,8 +9579,6 @@ impl PreparationCursor {
             anyhow!("native state transcript rejected (spent nullifier or state mismatch)")
         })?;
         validate_declared_opaque_bytes_state(&plan, &queried.context.state)?;
-        #[cfg(feature = "zkir-330")]
-        opaque_paged::validate_declared_transition(&plan, &context.state, &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
         ensure!(plan.returns.len() <= 256, "too many call returns");
         let mut return_values = Vec::with_capacity(plan.returns.len());
@@ -12573,15 +9612,16 @@ impl PreparationCursor {
         let call_input = aligned_call_inputs(&plan, &env)?;
         let comm =
             onchain_runtime::communication_commitment(call_input.clone(), output, randomness);
-        let partition = partition_transcripts(
+        let partition = transaction_shape::split_calls(
             &[PreTranscript {
                 context: context.clone(),
                 program: program.clone(),
                 comm_comm: Some(comm),
             }],
+            user_offer.as_ref(),
             &params,
         )
-        .map_err(|_| anyhow!("native transcript partitioning failed"))?;
+        .context("native transcript partitioning failed")?;
         let (guaranteed, fallible) = partition
             .into_iter()
             .next()
@@ -12590,13 +9630,13 @@ impl PreparationCursor {
         if let Some(t) = &guaranteed {
             after = after
                 .run_transcript(t, cost)
-                .map_err(|_| anyhow!("guaranteed transcript failed"))?
+                .map_err(|error| anyhow!("{error}").context("guaranteed transcript failed"))?
                 .context;
         }
         if let Some(t) = &fallible {
             after = after
                 .run_transcript(t, cost)
-                .map_err(|_| anyhow!("fallible transcript failed"))?
+                .map_err(|error| anyhow!("{error}").context("fallible transcript failed"))?
                 .context;
         }
         let mut public_transcript_inputs = Vec::new();
@@ -12619,7 +9659,7 @@ impl PreparationCursor {
             })
         {
             match &env[&input.name] {
-                Value::Bytes(bytes) if bytes.len() > scalars::MAX_LEGACY_BYTE_INPUT_LENGTH => {
+                Value::Bytes(bytes) if bytes.len() > scalars::MAX_BYTEWISE_INPUT_LENGTH => {
                     aligned_bytes(&env[&input.name])?.value_only_field_repr(&mut private_transcript)
                 }
                 Value::Bytes(bytes) => {
@@ -12635,7 +9675,6 @@ impl PreparationCursor {
                 Value::JubjubPoint(value) => {
                     private_transcript.extend(jubjub::coordinates(*value)?)
                 }
-                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 Value::Foreign(value) => private_transcript.extend(value.encode()?),
                 value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
             }
@@ -12648,6 +9687,7 @@ impl PreparationCursor {
             binding_input: Fr::from(0u64),
             communications_commitment: Some((comm, randomness)),
             key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
+            inner_proofs: vec![],
         };
         Ok(Execution {
             shielded_actions,
@@ -12663,63 +9703,57 @@ impl PreparationCursor {
             return_values,
             logical_return_views,
             grouped_return_fields,
-            #[cfg(feature = "zkir-330")]
-            paged_publish: plan.publish_paged_opaque.is_some(),
-            #[cfg(feature = "zkir-330")]
-            native_relation: plan.native_relation.clone(),
         })
     }
 }
-#[cfg(feature = "zkir-330")]
-fn ensure_330_ir_version(circuit: &IrSource) -> Result<()> {
+#[cfg(test)]
+extern crate self as noctium_runtime;
+#[cfg(test)]
+#[path = "../tests/common/bundles.rs"]
+mod bundles;
+#[cfg(all(test, feature = "localnet"))]
+#[path = "../tests/common/recorded_receipt.rs"]
+mod recorded_receipt;
+#[cfg(test)]
+#[path = "../tests/common/refusal.rs"]
+mod refusal;
+
+/// Load a circuit file. This is the only way that the runtime reads one.
+pub fn load_circuit(bytes: &[u8]) -> Result<IrSource> {
+    let circuit = IrSource::load(bytes)?;
+    refuse_inner_proofs(&circuit)?;
+    Ok(circuit)
+}
+
+/// ZKIR 4 can check other proofs inside a circuit. This runtime does not pass such proofs on yet:
+/// every preimage has an empty `inner_proofs`, and verifier keys must expect no accumulator.
+fn refuse_inner_proofs(circuit: &IrSource) -> Result<()> {
+    use zkir::Instruction;
     ensure!(
-        circuit.version == IrMinorVersion::V3,
-        "native relation requires the selected IR 3.3 target"
+        circuit.inner_vks.is_empty()
+            && !circuit.instructions.iter().any(|instruction| matches!(
+                instruction,
+                Instruction::PrepareVerification { .. }
+                    | Instruction::InnerProof { .. }
+                    | Instruction::Accumulate { .. }
+                    | Instruction::VerifyAccumulator { .. }
+            )),
+        "this runtime does not support circuits that check other proofs"
     );
     Ok(())
 }
 
-#[cfg(all(test, feature = "zkir-330"))]
-mod ir_version_gate_tests {
-    use super::{IrSource, ensure_330_ir_version};
-    use serde_json::json;
-
-    #[test]
-    fn loaded_33_relation_passes_and_loaded_32_relation_fails() {
-        let relation = |minor| {
-            let source = json!({
-                "version": {"major": 3, "minor": minor},
-                "inputs": [],
-                "outputs": [],
-                "do_communications_commitment": true,
-                "instructions": []
-            });
-            IrSource::load(serde_json::to_vec(&source).unwrap().as_slice()).unwrap()
-        };
-        assert!(ensure_330_ir_version(&relation(3)).is_ok());
-        assert!(ensure_330_ir_version(&relation(2)).is_err());
-    }
-}
-
+/// Check one execution against one circuit and return its activity schedule.
+///
+/// This does not show that the circuit belongs to the execution's plan. A host obtains
+/// both from [`CompilerRecord::load`] or a verified bundle, which compare them first.
 pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usize>>> {
+    refuse_inner_proofs(circuit)?;
     let (commitment, randomness) = execution
         .preimage
         .communications_commitment
         .ok_or_else(|| anyhow!("missing call output commitment"))?;
     let circuit_json = serde_json::to_value(circuit)?;
-    #[cfg(feature = "zkir-330")]
-    ensure_330_ir_version(circuit)?;
-    #[cfg(feature = "zkir-330")]
-    if let Some(expected) = execution.native_relation.as_ref() {
-        ensure!(expected["version"] == serde_json::json!({"major": 3, "minor": 3}) &&
-            ["instructions", "inputs", "outputs", "do_communications_commitment"]
-                .iter().all(|key| expected[*key] == circuit_json[*key]),
-            "native relation differs from bound paged OpaqueBytes plan");
-    }
-    #[cfg(feature = "zkir-330")]
-    if execution.paged_publish {
-        opaque_paged::validate_declared_relation(&circuit_json)?;
-    }
     validate_call_input_header_json(&execution.call_input_header, &circuit_json)?;
     ensure!(
         onchain_runtime::communication_commitment(
@@ -12744,25 +9778,30 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
     Ok(active)
 }
 
-/// Versioned C ABI over the bounded provider/session runtime.
-pub mod ffi;
-
 mod jubjub;
 mod scalars;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 pub mod foreign;
+
+mod compiler_record;
+pub use compiler_record::{CompilerRecord, load_files};
+pub mod state_layout;
 
 /// Versioned portable artifact manifests.
 pub mod artifacts;
+/// Keys that this process makes from a circuit.
+pub mod circuit_keys;
 pub use artifacts::ContractBundleSet;
 
 /// Native private transaction artifact assembly.
 pub mod assembly;
-mod composition_wire;
 /// Bounded replies for an explicit browser transaction host.
 pub mod browser_transport;
+/// Admission of a deployed caller and callee as one certified pair.
+pub mod certified_pair;
+pub mod chain_parameters;
+mod composition_wire;
 
 /// Scoped host providers and private journal transport.
 pub mod host;
@@ -12772,20 +9811,8 @@ pub mod witness;
 /// Owned source witness execution, native proof and client handoff.
 pub mod witness_execution;
 
-#[cfg(all(feature = "zkir-320", feature = "zkir-321"))]
-compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
-#[cfg(all(feature = "zkir-320", feature = "zkir-330"))]
-compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
-#[cfg(all(feature = "zkir-321", feature = "zkir-330"))]
-compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
-#[cfg(not(any(feature = "zkir-320", feature = "zkir-321", feature = "zkir-330")))]
-compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
-#[cfg(feature = "zkir-320")]
-pub use zkir_320 as zkir;
-#[cfg(all(feature = "zkir-321", not(feature = "zkir-320")))]
-pub use zkir_321 as zkir;
-#[cfg(all(feature = "zkir-330", not(any(feature = "zkir-320", feature = "zkir-321"))))]
-pub use zkir_330 as zkir;
+pub use ::zkir;
+mod abi_guard;
 pub mod aggregates;
 pub mod collection_ffi;
 pub mod merkle;
@@ -12794,22 +9821,18 @@ pub mod profile;
 pub mod proof;
 // Reply constructors live in explicitly selected native host adapters.
 pub mod client;
-mod unshielded_caller;
-mod unshielded_mint;
 pub mod control;
 pub mod control_ffi;
-#[cfg(all(feature = "localnet", any(feature = "zkir-321", feature = "zkir-330")))]
+#[cfg(feature = "localnet")]
 pub mod deployment_audit;
 pub mod funding;
 #[cfg(feature = "localnet")]
 pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
-#[cfg_attr(not(feature = "localnet"), allow(dead_code))]
-#[cfg(feature = "zkir-330")]
-pub mod opaque_paged;
-#[cfg(feature = "zkir-330")]
-pub mod opaque_stream;
+mod transaction_shape;
+mod unshielded_caller;
+mod unshielded_mint;
 
 mod native_client;
 
@@ -12821,17 +9844,6 @@ mod opaque_bytes_codec_tests {
     use super::*;
     use ledger::structure::INITIAL_PARAMETERS;
     use serde_json::json;
-
-    #[cfg(feature = "zkir-330")]
-    fn native_relation() -> Json {
-        json!({
-            "version": {"major": 3, "minor": 3},
-            "do_communications_commitment": true,
-            "instructions": [],
-            "inputs": [],
-            "outputs": []
-        })
-    }
 
     fn plan() -> Plan {
         let plan = json!({
@@ -12845,101 +9857,20 @@ mod opaque_bytes_codec_tests {
             "operations":[],"reads":[],
             "constructor":{"parameters":[],"initializers":[]}
         });
-        #[cfg(feature = "zkir-330")]
-        let plan = {
-            let mut plan = plan;
-            plan["nativeRelation"] = native_relation();
-            plan
-        };
         serde_json::from_value(plan).unwrap()
     }
 
     fn input() -> BTreeMap<String, Json> {
-        BTreeMap::from([("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]}))])
-    }
-
-    #[cfg(feature = "zkir-330")]
-    fn paged_v2_plan_json() -> Json {
-        json!({
-            "schemaVersion":1,
-            "target":profile::NAME,
-            "targetProfile":profile::target_json(),
-            "opaqueBytesCodec":"suffix-01-v1",
-            "pagedOpaqueV2":[{
-                "root":"root",
-                "pages":"pages",
-                "marker":"published",
-                "owner":"owner",
-                "ownerIsContract":"ownerKind",
-                "session":"session",
-                "cursor":"cursor",
-                "logicalLength":"logicalLength",
-                "lane0":"lane0",
-                "lane1":"lane1",
-                "lane2":"lane2",
-                "pendingRatePresent":"pendingRatePresent",
-                "pendingRateField":"pendingRateField",
-                "rawCarry":"rawCarry",
-                "carryLength":"carryLength",
-                "expectedRoot":"expectedRoot",
-                "layout":"opaque-bytes-full-width-stream-v2"
-            }],
-            "entrypoint":"stream",
-            "circuit":{"inputs":[],"outputs":[]},
-            "state":[
-                {"name":"root","kind":{"cell":"OpaqueBytes"}},
-                {"name":"pages","kind":{"map":["Native","Bytes<1023>"]}},
-                {"name":"published","kind":{"cell":"Bool"}},
-                {"name":"owner","kind":{"cell":"Bytes<32>"}},
-                {"name":"ownerKind","kind":{"cell":"Bool"}},
-                {"name":"session","kind":{"cell":"Bytes<32>"}},
-                {"name":"cursor","kind":{"cell":"UIntRange<18446744073709551616>"}},
-                {"name":"logicalLength","kind":{"cell":"UIntRange<18446744073709551616>"}},
-                {"name":"lane0","kind":{"cell":"Native"}},
-                {"name":"lane1","kind":{"cell":"Native"}},
-                {"name":"lane2","kind":{"cell":"Native"}},
-                {"name":"pendingRatePresent","kind":{"cell":"Bool"}},
-                {"name":"pendingRateField","kind":{"cell":"Native"}},
-                {"name":"rawCarry","kind":{"cell":"Bytes<30>"}},
-                {"name":"carryLength","kind":{"cell":"UIntRange<256>"}},
-                {"name":"expectedRoot","kind":{"cell":"Native"}}
-            ],
-            "operations":[],"reads":[],
-            "nativeRelation":native_relation()
-        })
-    }
-
-    #[cfg(feature = "zkir-330")]
-    fn paged_v2_plan() -> Plan {
-        serde_json::from_value(paged_v2_plan_json()).unwrap()
-    }
-
-    #[cfg(feature = "zkir-330")]
-    fn paged_v2_config() -> BTreeMap<String, Json> {
-        let bytes = |length| json!({"kind":"bytes","values":vec![0u8; length]});
-        BTreeMap::from([
-            ("root".into(), json!({"kind":"opaqueBytes","values":[]})),
-            ("pages".into(), json!([])),
-            ("published".into(), json!(false)),
-            ("owner".into(), bytes(32)),
-            ("ownerKind".into(), json!(false)),
-            ("session".into(), bytes(32)),
-            ("cursor".into(), json!("0")),
-            ("logicalLength".into(), json!("0")),
-            ("lane0".into(), json!("0")),
-            ("lane1".into(), json!("0")),
-            ("lane2".into(), json!("0")),
-            ("pendingRatePresent".into(), json!(false)),
-            ("pendingRateField".into(), json!("0")),
-            ("rawCarry".into(), bytes(30)),
-            ("carryLength".into(), json!("0")),
-            ("expectedRoot".into(), json!("0")),
-        ])
+        BTreeMap::from([(
+            "bytes".into(),
+            json!({"kind":"opaqueBytes","values":[0,255,0]}),
+        )])
     }
 
     fn state_with_marker(marker: bool) -> ChargedState<Db> {
         let cell = StateValue::Cell(Sp::new(
-            aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap()));
+            aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap(),
+        ));
         let mut slots = vec![cell];
         if marker {
             slots.push(StateValue::Cell(Sp::new(field_value(Fr::from(2u64)))));
@@ -12953,7 +9884,8 @@ mod opaque_bytes_codec_tests {
         let state = create_state(&plan, &input()).unwrap();
         validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &state).unwrap();
         let constructed = construct_state(&plan, &BTreeMap::new()).unwrap();
-        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &constructed).unwrap();
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &constructed)
+            .unwrap();
         let mut old_plan = plan.clone();
         old_plan.opaque_bytes_codec = None;
         assert!(create_state(&old_plan, &input()).is_err());
@@ -12963,178 +9895,26 @@ mod opaque_bytes_codec_tests {
         assert!(create_state(&wrong_plan, &input()).is_err());
         for old_state in [state_with_marker(false), state_with_marker(true)] {
             let before = old_state.clone();
-            assert!(PreparationCursor::new(&plan, &BTreeMap::new(), &old_state,
-                &INITIAL_PARAMETERS, ContractAddress::default()).is_err());
+            assert!(
+                PreparationCursor::new(
+                    &plan,
+                    &BTreeMap::new(),
+                    &old_state,
+                    &INITIAL_PARAMETERS,
+                    ContractAddress::default()
+                )
+                .is_err()
+            );
             assert_eq!(old_state, before);
         }
-        PreparationCursor::new(&plan, &BTreeMap::new(), &state,
-            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
-    }
-
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn unpaged_target330_relation_is_checked_at_state_and_environment_boundaries() {
-        let plan = plan();
-        assert!(plan.paged_opaque.is_empty());
-        create_state(&plan, &input()).unwrap();
-        environment(&plan, &BTreeMap::new()).unwrap();
-
-        let mut missing = plan.clone();
-        missing.native_relation = None;
-        assert!(create_state(&missing, &input()).is_err());
-        assert!(environment(&missing, &BTreeMap::new()).is_err());
-
-        let mut malformed = plan.clone();
-        malformed.native_relation = Some(json!({"instructions": []}));
-        assert!(create_state(&malformed, &input()).is_err());
-        assert!(environment(&malformed, &BTreeMap::new()).is_err());
-
-        let mut wrong_profile = plan.clone();
-        wrong_profile.target_profile = Some(json!({"name":"unknown-profile"}));
-        assert!(create_state(&wrong_profile, &input()).is_err());
-        assert!(environment(&wrong_profile, &BTreeMap::new()).is_err());
-
-        let mut valid_paged = plan.clone();
-        valid_paged.state = serde_json::from_value(json!([
-            {"name":"bytes","kind":{"cell":"OpaqueBytes"}},
-            {"name":"pages","kind":{"map":["Native","Bytes<31>"]}},
-            {"name":"published","kind":{"cell":"Bool"}}
-        ])).unwrap();
-        valid_paged.paged_opaque = vec![PagedOpaqueBinding {
-            root: "bytes".into(),
-            pages: "pages".into(),
-            marker: "published".into(),
-            layout: "suffix-field-then-raw31-v1".into(),
-        }];
-        let paged_config = BTreeMap::from([
-            ("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]})),
-            ("pages".into(), json!([])),
-            ("published".into(), json!(false)),
-        ]);
-        let valid_paged_state = create_state(&valid_paged, &paged_config).unwrap();
-        let StateValue::Array(root) = valid_paged_state.get_ref() else {
-            panic!("V1 state must be a root Array")
-        };
-        let unexpected_page = StateValue::Cell(Sp::new(
-            aligned(&Value::Bytes(vec![9; 31]), "bytes:31").unwrap(),
-        ));
-        let malformed_pages = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
-            .insert(field_value(Fr::from(99u64)), unexpected_page);
-        let malformed_root = root.insert(1, StateValue::Map(malformed_pages)).unwrap();
-        let malformed_paged_state = ChargedState::new(StateValue::Array(malformed_root));
-        assert!(validate_opaque_bytes_state(
-            valid_paged.opaque_bytes_codec.as_deref(),
-            true,
-            valid_paged.state.len(),
-            &malformed_paged_state,
-        )
-        .is_ok());
-        assert!(validate_declared_opaque_bytes_state(&valid_paged, &malformed_paged_state).is_err());
-        assert!(PreparationCursor::new(
-            &valid_paged,
+        PreparationCursor::new(
+            &plan,
             &BTreeMap::new(),
-            &malformed_paged_state,
+            &state,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
         )
-        .is_err());
-
-        let mut unsupported_layout = valid_paged;
-        unsupported_layout.paged_opaque[0].layout = "legacy-layout".into();
-        assert!(create_state(&unsupported_layout, &paged_config).is_err());
-        assert!(environment(&unsupported_layout, &BTreeMap::new()).is_err());
-    }
-
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn paged_opaque_v2_requires_exact_metadata_and_no_sidecar_state() {
-        let plan = paged_v2_plan();
-        let state = create_state(&plan, &paged_v2_config()).unwrap();
-        let StateValue::Array(root) = state.get_ref() else {
-            panic!("V2 state must be a root Array")
-        };
-        assert_eq!(root.len(), 16);
-        validate_declared_opaque_bytes_state(&plan, &state).unwrap();
-        assert!(validate_opaque_bytes_state(
-            plan.opaque_bytes_codec.as_deref(),
-            true,
-            plan.state.len(),
-            &state,
-        )
-        .is_err());
-        assert_eq!(
-            opaque_paged::read_declared(&plan, &state, 0).unwrap(),
-            Some(Value::OpaqueBytes(Vec::new()))
-        );
-
-        let mut unsupported = plan.clone();
-        unsupported.paged_opaque_v2[0].layout = "suffix-field-then-raw31-v1".into();
-        assert!(create_state(&unsupported, &paged_v2_config()).is_err());
-
-        let mut wrong_owner_kind = plan.clone();
-        wrong_owner_kind.paged_opaque_v2[0].owner_is_contract = "owner".into();
-        assert!(create_state(&wrong_owner_kind, &paged_v2_config()).is_err());
-
-        let mut swapped_names = plan.clone();
-        swapped_names.paged_opaque_v2[0].root = "pages".into();
-        swapped_names.paged_opaque_v2[0].pages = "root".into();
-        assert!(create_state(&swapped_names, &paged_v2_config()).is_err());
-
-        let mut wrong_owner_kind_type = plan.clone();
-        wrong_owner_kind_type.state[4].kind = json!({"cell":"Native"});
-        assert!(create_state(&wrong_owner_kind_type, &paged_v2_config()).is_err());
-
-        let mut duplicate_name = plan.clone();
-        duplicate_name.paged_opaque_v2[0].lane1 = "lane0".into();
-        assert!(create_state(&duplicate_name, &paged_v2_config()).is_err());
-
-        let mut extra_state = plan.clone();
-        extra_state.state.push(StateDecl {
-            name: "extra".into(),
-            kind: json!({"cell":"Native"}),
-            sealed: false,
-            cell_alignment: None,
-        });
-        assert!(validate_opaque_bytes_codec(&extra_state).is_err());
-
-        let mut missing = paged_v2_plan_json();
-        missing["pagedOpaqueV2"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("expectedRoot");
-        assert!(serde_json::from_value::<Plan>(missing).is_err());
-    }
-
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn paged_opaque_v2_rejects_extra_map_keys_and_noncanonical_owner_kind() {
-        let plan = paged_v2_plan();
-        let state = create_state(&plan, &paged_v2_config()).unwrap();
-        let StateValue::Array(root) = state.get_ref() else {
-            panic!("V2 state must be a root Array")
-        };
-        let extra_page = StateValue::Cell(Sp::new(
-            aligned(&Value::Bytes(vec![9; 1023]), "bytes:1023").unwrap(),
-        ));
-        let map = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
-            .insert(field_value(Fr::from(5u64)), extra_page);
-        let extra_values = root.insert(1, StateValue::Map(map)).unwrap();
-        let extra_key_state = ChargedState::new(StateValue::Array(extra_values));
-        assert!(opaque_paged::validate_declared_state(&plan, &extra_key_state).is_err());
-
-        let wrong_kind = StateValue::Cell(Sp::new(field_value(Fr::from(2u64))));
-        let wrong_values = root.insert(4, wrong_kind).unwrap();
-        let wrong_kind_state = ChargedState::new(StateValue::Array(wrong_values));
-        assert!(opaque_paged::validate_declared_state(&plan, &wrong_kind_state).is_err());
-    }
-
-    #[cfg(not(feature = "zkir-330"))]
-    #[test]
-    fn old_profile_rejects_native_relation_metadata_at_state_and_environment_boundaries() {
-        let mut plan = plan();
-        plan.native_relation = Some(json!({"instructions": []}));
-        assert!(create_state(&plan, &input()).is_err());
-        assert!(environment(&plan, &BTreeMap::new()).is_err());
+        .unwrap();
     }
 
     #[test]
@@ -13148,12 +9928,6 @@ mod opaque_bytes_codec_tests {
             "state":[{"name":"counter","kind":{"cell":"Native"}}],
             "operations":[],"reads":[]
         });
-        #[cfg(feature = "zkir-330")]
-        let ordinary_json = {
-            let mut ordinary_json = ordinary_json;
-            ordinary_json["nativeRelation"] = native_relation();
-            ordinary_json
-        };
         let ordinary: Plan = serde_json::from_value(ordinary_json.clone()).unwrap();
         let mut typed_json = ordinary_json;
         typed_json["entrypoint"] = json!("typed");
@@ -13165,19 +9939,36 @@ mod opaque_bytes_codec_tests {
         let config = BTreeMap::from([("counter".into(), json!("0"))]);
         let state = create_state(&ordinary, &config).unwrap();
         assert_eq!(create_state(&typed, &config).unwrap(), state);
-        let StateValue::Array(root) = state.get_ref() else { panic!("root array") };
+        let StateValue::Array(root) = state.get_ref() else {
+            panic!("root array")
+        };
         assert_eq!(root.len(), 1);
-        PreparationCursor::new(&ordinary, &BTreeMap::new(), &state,
-            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
-        PreparationCursor::new(&typed, &BTreeMap::from([("bytes".into(),
-            json!({"kind":"opaqueBytes","values":[0,255,0]}))]), &state,
-            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+        PreparationCursor::new(
+            &ordinary,
+            &BTreeMap::new(),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .unwrap();
+        PreparationCursor::new(
+            &typed,
+            &BTreeMap::from([(
+                "bytes".into(),
+                json!({"kind":"opaqueBytes","values":[0,255,0]}),
+            )]),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .unwrap();
     }
 }
 
 #[cfg(test)]
 mod shared_binding_tests {
     use super::*;
+    use crate::refusal::refused;
     use serde_json::json;
 
     fn mk_plan(circuit: Json) -> Plan {
@@ -13261,11 +10052,11 @@ mod shared_binding_tests {
         assert_eq!(field_decimal(native(&env, "throughShared")), "5");
         assert!(!env.contains_key("_noctium_shared_0"));
 
-        assert!(
+        refused(
             serde_json::from_value::<Circuit>(json!({
                 "inputs": [], "outputs": [], "sharedBindings": [["_bad"]]
-            }))
-            .is_err()
+            })),
+            "invalid length 1, expected a tuple of size 2",
         );
 
         let output_dependency = mk_plan(json!({
@@ -13276,45 +10067,32 @@ mod shared_binding_tests {
                 {"name":"derived", "visibility":"public", "type":"Native", "expression":reference("_noctium_shared_0")}
             ]
         }));
-        assert!(environment(&output_dependency, &BTreeMap::new()).is_err());
+        refused(
+            environment(&output_dependency, &BTreeMap::new()),
+            "shared binding depends on a circuit output",
+        );
 
         let collision = mk_plan(json!({
             "inputs": [{"name":"x", "type":"Native", "visibility":"public"}],
             "sharedBindings": [["x", {"tag":"constant", "value":"1"}]],
             "outputs": []
         }));
-        assert!(environment(&collision, &BTreeMap::from([("x".into(), json!("2"))])).is_err());
+        refused(
+            environment(&collision, &BTreeMap::from([("x".into(), json!("2"))])),
+            "shared binding shadows an existing name",
+        );
     }
 }
 
 #[cfg(test)]
-mod shielded_spend_tests {
+mod shielded_claim_tests {
     use super::*;
-    use crate::proof::TrustedParameters;
+    use crate::refusal::refused;
     use coin_structure::coin::{Commitment, Nullifier};
-    use futures::executor::block_on;
-    use rand::rngs::OsRng;
     use serde_json::json;
-    use transient_crypto::{
-        curve::Fr,
-        proofs::{ParamsVerifier, Zkir},
-    };
+    use transient_crypto::curve::Fr;
 
-    const NONCE: [u8; 32] = [2; 32];
-    const COLOR: [u8; 32] = [1; 32];
-    const RECIPIENT: [u8; 32] = [3; 32];
     const ADDRESS: [u8; 32] = [0; 32];
-    const RELAY_TARGET: [u8; 32] = [4; 32];
-    const ENTRY_POINT: [u8; 32] = [5; 32];
-
-    fn hash_from_hex(value: &str) -> [u8; 32] {
-        assert_eq!(value.len(), 64);
-        let mut bytes = [0; 32];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16).unwrap();
-        }
-        bytes
-    }
 
     fn bytes_json(value: &[u8; 32]) -> Json {
         json!({"kind":"bytes", "values":value.iter().copied().map(u64::from).collect::<Vec<_>>()})
@@ -13322,81 +10100,6 @@ mod shielded_spend_tests {
 
     fn reference(name: &str) -> Json {
         json!({"tag":"reference", "name":name})
-    }
-
-    fn coin_schema() -> Json {
-        json!({
-            "id":"ShieldedSpend.Coin",
-            "fields":[
-                {"name":"nonce", "type":"Bytes<32>"},
-                {"name":"color", "type":"Bytes<32>"},
-                {"name":"value", "type":"UIntRange<340282366920938463463374607431768211456>"},
-                {"name":"mtIndex", "type":"UIntRange<18446744073709551616>"}
-            ]
-        })
-    }
-
-    fn spend_plan_json() -> Json {
-        let schema = coin_schema();
-        let address_projections = byte_projection_bindings("selfAddress", 32)
-            .unwrap()
-            .into_iter()
-            .map(|(name, ty)| json!({"name":name, "type":ty}))
-            .collect::<Vec<_>>();
-        json!({
-            "schemaVersion":1,
-            "entrypoint":"spend",
-            "circuit":{
-                "inputs":[
-                    {"name":"nonce", "type":"Bytes<32>", "visibility":"private"},
-                    {"name":"recipient", "type":"Bytes<32>", "visibility":"private"},
-                    {"name":"sourceNullifier", "type":"Bytes<32>", "visibility":"private"},
-                    {"name":"sourceCommitment", "type":"Bytes<32>", "visibility":"private"}
-                ],
-                "outputs":[]
-            },
-            "state":[{
-                "name":"pot",
-                "kind":{"tree":{"map":["Bytes<32>", {"composite":schema}]}}
-            }],
-            "operations":[
-                {"op":"dup"},
-                {"op":"indexPath", "slot":0, "pushPath":false,
-                    "keys":[{"alignment":"bytes32", "expression":reference("nonce")}]},
-                {"op":"popeqFields", "schema":schema, "expressions":[
-                    reference("coin_nonce"), reference("coin_color"),
-                    reference("coin_value"), reference("coin_mtIndex")
-                ]},
-                {"op":"readContractAddress", "destination":"selfAddress"},
-                {"op":"spendShieldedFromMap",
-                    "nonce":reference("coin_nonce"),
-                    "color":reference("coin_color"),
-                    "amount":reference("coin_value"),
-                    "recipient":reference("recipient"),
-                    "nullifier":reference("sourceNullifier"),
-                    "outputCommitment":reference("sourceCommitment")
-                },
-                {"op":"mapRemove", "slot":0,
-                    "keys":[{"alignment":"bytes32", "expression":reference("nonce")}]}
-            ],
-            "reads":[
-                {"name":"coin", "type":"Composite", "schema":schema,
-                    "components":[
-                        {"name":"coin_nonce", "type":"Bytes<32>"},
-                        {"name":"coin_color", "type":"Bytes<32>"},
-                        {"name":"coin_value", "type":"UIntRange<340282366920938463463374607431768211456>"},
-                        {"name":"coin_mtIndex", "type":"UIntRange<18446744073709551616>"}
-                    ]},
-                {"name":"selfAddress", "type":"Bytes<32>", "projections":address_projections}
-            ]
-        })
-    }
-
-    fn spend_plan() -> Plan {
-        let mut plan: Plan = serde_json::from_value(spend_plan_json()).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
     }
 
     fn raw_shielded_claim_plan(kind: &str, guarded: bool, duplicate: bool) -> Plan {
@@ -13438,697 +10141,8 @@ mod shielded_spend_tests {
         plan
     }
 
-    fn map_insert_plan() -> Plan {
-        let mut plan: Plan = serde_json::from_value(map_insert_plan_json()).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn map_insert_plan_json() -> Json {
-        let mut value = spend_plan_json();
-        value["entrypoint"] = json!("store");
-        value["circuit"]["inputs"] = json!([
-            {"name":"key", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"nonce", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"color", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"amount", "type":"UIntRange<340282366920938463463374607431768211456>", "visibility":"private"},
-            {"name":"isContract", "type":"Bool", "visibility":"private"},
-            {"name":"recipient", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"commitment", "type":"Bytes<32>", "visibility":"private"}
-        ]);
-        value["operations"] = json!([{
-            "op":"insertShieldedCoinMap",
-            "slot":0,
-            "key":reference("key"),
-            "nonce":reference("nonce"),
-            "color":reference("color"),
-            "amount":reference("amount"),
-            "isContract":reference("isContract"),
-            "recipient":reference("recipient"),
-            "commitment":reference("commitment")
-        }]);
-        value["reads"] = json!([]);
-        value
-    }
-
-    fn nested_map_insert_plan() -> Plan {
-        let mut value = map_insert_plan_json();
-        value["circuit"]["inputs"]
-            .as_array_mut()
-            .unwrap()
-            .insert(
-                0,
-                json!({"name":"owner", "type":"Bytes<32>", "visibility":"public"}),
-            );
-        value["state"][0]["kind"]["tree"]["map"][1] = json!({
-            "map":["Bytes<32>", {"composite":coin_schema()}]
-        });
-        value["operations"][0]["keys"] = json!([
-            {"alignment":"bytes32", "expression":reference("owner")}
-        ]);
-        let mut plan: Plan = serde_json::from_value(value).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn nested_map_context(
-        schema: &Json,
-        owner: Option<[u8; 32]>,
-    ) -> QueryContext<Db> {
-        let mut owners: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        let existing = context_with_schema(schema, NONCE, NONCE, 5);
-        let key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let record = read_state_value(&existing, 0, &[key.clone()]).unwrap();
-        let sibling_owner = AlignedValue::from(Nonce(HashOutput([8; 32])));
-        let mut sibling_coins: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        sibling_coins = sibling_coins.insert(key.clone(), record.clone());
-        owners = owners.insert(sibling_owner, StateValue::Map(sibling_coins));
-        if let Some(owner) = owner {
-            let mut coins: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-            coins = coins.insert(key, record);
-            owners = owners.insert(
-                AlignedValue::from(Nonce(HashOutput(owner))),
-                StateValue::Map(coins),
-            );
-        }
-        let state = ChargedState::new(StateValue::Array(vec![StateValue::Map(owners)].into()));
-        QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)))
-    }
-
-    fn two_parent_map_insert_plan() -> Plan {
-        let mut value = map_insert_plan_json();
-        let inputs = value["circuit"]["inputs"].as_array_mut().unwrap();
-        inputs.insert(
-            0,
-            json!({"name":"owner", "type":"Bytes<32>", "visibility":"public"}),
-        );
-        inputs.insert(
-            1,
-            json!({"name":"collection", "type":"Bytes<32>", "visibility":"public"}),
-        );
-        value["state"][0]["kind"]["tree"] = json!({
-            "map":["Bytes<32>", {
-                "map":["Bytes<32>", {
-                    "map":["Bytes<32>", {"composite":coin_schema()}]
-                }]
-            }]
-        });
-        value["operations"][0]["keys"] = json!([
-            {"alignment":"bytes32", "expression":reference("owner")},
-            {"alignment":"bytes32", "expression":reference("collection")}
-        ]);
-        let mut plan: Plan = serde_json::from_value(value).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn two_parent_map_context(
-        schema: &Json,
-        owner: Option<[u8; 32]>,
-        collection: Option<[u8; 32]>,
-        include_target_coin: bool,
-    ) -> QueryContext<Db> {
-        let existing = context_with_schema(schema, NONCE, NONCE, 5);
-        let key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let record = read_state_value(&existing, 0, &[key.clone()]).unwrap();
-        let sibling_owner = AlignedValue::from(Nonce(HashOutput([8; 32])));
-        let sibling_collection = AlignedValue::from(Nonce(HashOutput([7; 32])));
-        let sibling_coin = AlignedValue::from(Nonce(HashOutput([4; 32])));
-
-        let mut sibling_owner_coins: HashMap<AlignedValue, StateValue<Db>, Db> =
-            HashMap::default();
-        sibling_owner_coins = sibling_owner_coins.insert(key.clone(), record.clone());
-        let mut sibling_owner_collections: HashMap<AlignedValue, StateValue<Db>, Db> =
-            HashMap::default();
-        sibling_owner_collections = sibling_owner_collections.insert(
-            sibling_collection.clone(),
-            StateValue::Map(sibling_owner_coins),
-        );
-
-        let mut owners: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        owners = owners.insert(
-            sibling_owner,
-            StateValue::Map(sibling_owner_collections),
-        );
-        if let Some(owner) = owner {
-            let mut owner_collections: HashMap<AlignedValue, StateValue<Db>, Db> =
-                HashMap::default();
-            let mut sibling_collection_coins: HashMap<AlignedValue, StateValue<Db>, Db> =
-                HashMap::default();
-            sibling_collection_coins =
-                sibling_collection_coins.insert(key.clone(), record.clone());
-            owner_collections = owner_collections.insert(
-                sibling_collection.clone(),
-                StateValue::Map(sibling_collection_coins),
-            );
-            if let Some(collection) = collection {
-                let mut target_coins: HashMap<AlignedValue, StateValue<Db>, Db> =
-                    HashMap::default();
-                target_coins = target_coins.insert(sibling_coin, record.clone());
-                if include_target_coin {
-                    target_coins = target_coins.insert(key, record);
-                }
-                owner_collections = owner_collections.insert(
-                    AlignedValue::from(Nonce(HashOutput(collection))),
-                    StateValue::Map(target_coins),
-                );
-            }
-            owners = owners.insert(
-                AlignedValue::from(Nonce(HashOutput(owner))),
-                StateValue::Map(owner_collections),
-            );
-        }
-        let state = ChargedState::new(StateValue::Array(vec![StateValue::Map(owners)].into()));
-        QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)))
-    }
-
-    fn six_parent_map_insert_plan() -> Plan {
-        let mut value = map_insert_plan_json();
-        let inputs = value["circuit"]["inputs"].as_array_mut().unwrap();
-        inputs.insert(
-            0,
-            json!({"name":"owner", "type":"Bytes<32>", "visibility":"public"}),
-        );
-        inputs.insert(
-            1,
-            json!({"name":"group", "type":"Bytes<32>", "visibility":"public"}),
-        );
-
-        let mut schema = json!({"composite":coin_schema()});
-        for _ in 0..7 {
-            schema = json!({"map":["Bytes<32>", schema]});
-        }
-        value["state"][0]["kind"]["tree"] = schema;
-        value["operations"][0]["keys"] = Json::Array(
-            (0..6)
-                .map(|index| {
-                    json!({
-                        "alignment":"bytes32",
-                        "expression":reference(if index == 0 { "owner" } else { "group" })
-                    })
-                })
-                .collect(),
-        );
-
-        let mut plan: Plan = serde_json::from_value(value).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn six_parent_map_context(
-        owner: [u8; 32],
-        group: [u8; 32],
-        include_target_coin: bool,
-        missing_parent: Option<usize>,
-    ) -> QueryContext<Db> {
-        let base = context_with_schema(&coin_schema(), NONCE, NONCE, 5);
-        let target_coin_key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let record = read_state_value(&base, 0, &[target_coin_key.clone()]).unwrap();
-        let parent_keys: Vec<_> = std::iter::once(owner)
-            .chain(std::iter::repeat_n(group, 5))
-            .map(|bytes| AlignedValue::from(Nonce(HashOutput(bytes))))
-            .collect();
-
-        let sibling_coin_key = AlignedValue::from(Nonce(HashOutput([4; 32])));
-        let mut coins: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        coins = coins.insert(sibling_coin_key, record.clone());
-        if include_target_coin {
-            coins = coins.insert(target_coin_key, record.clone());
-        }
-        let mut child = StateValue::Map(coins);
-
-        for level in (0..parent_keys.len()).rev() {
-            let sibling_key = AlignedValue::from(Nonce(HashOutput([20 + level as u8; 32])));
-            let mut parents: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-            parents = parents.insert(
-                sibling_key,
-                StateValue::Map(HashMap::default()),
-            );
-            if missing_parent != Some(level) {
-                parents = parents.insert(parent_keys[level].clone(), child);
-            }
-            child = StateValue::Map(parents);
-        }
-
-        let state = ChargedState::new(StateValue::Array(vec![child].into()));
-        QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)))
-    }
-
-    fn deep_parent_map_insert_plan(parent_count: usize) -> Plan {
-        let mut value = map_insert_plan_json();
-        let inputs = value["circuit"]["inputs"].as_array_mut().unwrap();
-        inputs.insert(
-            0,
-            json!({"name":"owner", "type":"Bytes<32>", "visibility":"public"}),
-        );
-        inputs.insert(
-            1,
-            json!({"name":"group", "type":"Bytes<32>", "visibility":"public"}),
-        );
-
-        let mut schema = json!({"composite":coin_schema()});
-        for _ in 0..=parent_count {
-            schema = json!({"map":["Bytes<32>", schema]});
-        }
-        value["state"][0]["kind"]["tree"] = schema;
-        value["operations"][0]["keys"] = Json::Array(
-            (0..parent_count)
-                .map(|index| {
-                    json!({
-                        "alignment":"bytes32",
-                        "expression":reference(if index == 0 { "owner" } else { "group" })
-                    })
-                })
-                .collect(),
-        );
-
-        let mut plan: Plan = serde_json::from_value(value).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn deep_parent_map_context(
-        owner: [u8; 32],
-        group: [u8; 32],
-        parent_count: usize,
-        include_target_coin: bool,
-        missing_parent: Option<usize>,
-    ) -> QueryContext<Db> {
-        assert!(parent_count > 0);
-        let base = context_with_schema(&coin_schema(), NONCE, NONCE, 5);
-        let target_coin_key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let record = read_state_value(&base, 0, &[target_coin_key.clone()]).unwrap();
-        let parent_keys: Vec<_> = std::iter::once(owner)
-            .chain(std::iter::repeat_n(group, parent_count - 1))
-            .map(|bytes| AlignedValue::from(Nonce(HashOutput(bytes))))
-            .collect();
-
-        let sibling_coin_key = AlignedValue::from(Nonce(HashOutput([4; 32])));
-        let mut coins: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        coins = coins.insert(sibling_coin_key, record.clone());
-        if include_target_coin {
-            coins = coins.insert(target_coin_key, record.clone());
-        }
-        let mut child = StateValue::Map(coins);
-
-        for level in (0..parent_keys.len()).rev() {
-            let sibling_key = AlignedValue::from(Nonce(HashOutput([40 + level as u8; 32])));
-            let mut parents: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-            parents = parents.insert(sibling_key, StateValue::Map(HashMap::default()));
-            if missing_parent != Some(level) {
-                parents = parents.insert(parent_keys[level].clone(), child);
-            }
-            child = StateValue::Map(parents);
-        }
-
-        let state = ChargedState::new(StateValue::Array(vec![child].into()));
-        QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)))
-    }
-
-    fn map_insert_inputs(
-        key: [u8; 32],
-        coin: &ShieldedCoinInfo,
-        is_contract: bool,
-        recipient: [u8; 32],
-        commitment: Commitment,
-    ) -> BTreeMap<String, Json> {
-        BTreeMap::from([
-            ("key".into(), bytes_json(&key)),
-            ("nonce".into(), bytes_json(&coin.nonce.0.0)),
-            ("color".into(), bytes_json(&coin.type_.0.0)),
-            ("amount".into(), json!(coin.value.to_string())),
-            ("isContract".into(), json!(is_contract)),
-            ("recipient".into(), bytes_json(&recipient)),
-            ("commitment".into(), bytes_json(&commitment.0.0)),
-        ])
-    }
-
-    fn send_plan() -> Plan {
-        let mut value = spend_plan_json();
-        value["entrypoint"] = json!("send");
-        value["circuit"]["inputs"]
-            .as_array_mut()
-            .unwrap()
-            .extend([
-                json!({"name":"sendAmount", "type":"UIntRange<340282366920938463463374607431768211456>", "visibility":"private"}),
-                json!({"name":"changeNonce", "type":"Bytes<32>", "visibility":"private"}),
-                json!({"name":"changeAmount", "type":"UIntRange<340282366920938463463374607431768211456>", "visibility":"private"}),
-                json!({"name":"changeCommitment", "type":"Bytes<32>", "visibility":"private"})
-            ]);
-        value["operations"][4] = json!({
-            "op":"sendShieldedFromMap",
-            "nonce":reference("coin_nonce"),
-            "color":reference("coin_color"),
-            "inputAmount":reference("coin_value"),
-            "sendAmount":reference("sendAmount"),
-            "recipient":reference("recipient"),
-            "nullifier":reference("sourceNullifier"),
-            "outputCommitment":reference("sourceCommitment"),
-            "changeCommitment":reference("changeCommitment")
-        });
-        value["operations"].as_array_mut().unwrap().push(json!({
-            "op":"receiveShieldedToMap",
-            "slot":0,
-            "nonce":reference("changeNonce"),
-            "color":reference("coin_color"),
-            "amount":reference("changeAmount"),
-            "commitment":reference("changeCommitment")
-        }));
-        value["operations"]
-            .as_array_mut()
-            .unwrap()
-            .insert(6, json!({"op":"checkpoint"}));
-        let mut plan: Plan = serde_json::from_value(value).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn relay_plan_json() -> Json {
-        let mut value = spend_plan_json();
-        value["entrypoint"] = json!("relayShieldedImmediate");
-        value["circuit"]["inputs"] = json!([
-            {"name":"nonce", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"color", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"amount", "type":"UIntRange<340282366920938463463374607431768211456>", "visibility":"private"},
-            {"name":"recipient", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"inputCommitment", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"nullifier", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"outputCommitment", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"entryPoint", "type":"Bytes<32>", "visibility":"private"},
-            {"name":"callCommitment", "type":"Native", "visibility":"private"}
-        ]);
-        value["operations"] = json!([
-            {"op":"readContractAddress", "destination":"selfAddress"},
-            {
-                "op":"relayShieldedImmediate",
-                "nonce":reference("nonce"),
-                "color":reference("color"),
-                "amount":reference("amount"),
-                "recipient":reference("recipient"),
-                "inputCommitment":reference("inputCommitment"),
-                "nullifier":reference("nullifier"),
-                "outputCommitment":reference("outputCommitment")
-            },
-            {
-                "op":"claimcontractcall",
-                "address":reference("recipient"),
-                "entryPointHash":reference("entryPoint"),
-                "commitment":reference("callCommitment")
-            }
-        ]);
-        value["reads"] = json!([{
-            "name":"selfAddress",
-            "type":"Bytes<32>",
-            "projections":byte_projection_bindings("selfAddress", 32)
-                .unwrap()
-                .into_iter()
-                .map(|(name, ty)| json!({"name":name, "type":ty}))
-                .collect::<Vec<_>>()
-        }]);
-        value
-    }
-
-    fn relay_plan() -> Plan {
-        let mut plan: Plan = serde_json::from_value(relay_plan_json()).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn relay_inputs(
-        input_commitment: [u8; 32],
-        nullifier: [u8; 32],
-        output_commitment: [u8; 32],
-    ) -> BTreeMap<String, Json> {
-        BTreeMap::from([
-            ("nonce".into(), bytes_json(&NONCE)),
-            ("color".into(), bytes_json(&COLOR)),
-            ("amount".into(), json!("5")),
-            ("recipient".into(), bytes_json(&RELAY_TARGET)),
-            ("inputCommitment".into(), bytes_json(&input_commitment)),
-            ("nullifier".into(), bytes_json(&nullifier)),
-            ("outputCommitment".into(), bytes_json(&output_commitment)),
-            ("entryPoint".into(), bytes_json(&ENTRY_POINT)),
-            ("callCommitment".into(), json!("17")),
-        ])
-    }
-
-    fn spend_inputs(nullifier: [u8; 32], commitment: [u8; 32]) -> BTreeMap<String, Json> {
-        BTreeMap::from([
-            ("nonce".into(), bytes_json(&NONCE)),
-            ("recipient".into(), bytes_json(&RECIPIENT)),
-            ("sourceNullifier".into(), bytes_json(&nullifier)),
-            ("sourceCommitment".into(), bytes_json(&commitment)),
-        ])
-    }
-
-    fn send_inputs(
-        nullifier: [u8; 32],
-        send_commitment: [u8; 32],
-        send_amount: u128,
-        change_nonce: [u8; 32],
-        change_amount: u128,
-        change_commitment: [u8; 32],
-    ) -> BTreeMap<String, Json> {
-        let mut inputs = spend_inputs(nullifier, send_commitment);
-        inputs.insert("sendAmount".into(), json!(send_amount.to_string()));
-        inputs.insert("changeNonce".into(), bytes_json(&change_nonce));
-        inputs.insert("changeAmount".into(), json!(change_amount.to_string()));
-        inputs.insert("changeCommitment".into(), bytes_json(&change_commitment));
-        inputs
-    }
-
-    #[derive(Clone, Copy)]
-    enum BookedCollection {
-        Cell,
-        Set,
-        List,
-    }
-
-    fn booked_collection_context(
-        plan: &Plan,
-        commitment: Option<Commitment>,
-    ) -> QueryContext<Db> {
-        let config = plan
-            .state
-            .iter()
-            .map(|declaration| {
-                let tree = &declaration.kind["tree"];
-                let initial = if let Some(schema) = tree.get("composite") {
-                    default_record_value(schema).unwrap()
-                } else {
-                    json!([])
-                };
-                (declaration.name.clone(), initial)
-            })
-            .collect();
-        let state = create_state(plan, &config).unwrap();
-        let mut context = QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)));
-        if let Some(commitment) = commitment {
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-        }
-        context
-    }
-
-    fn booked_recipient_inputs(
-        coin: &ShieldedCoinInfo,
-        is_contract: bool,
-        recipient: [u8; 32],
-    ) -> BTreeMap<String, Json> {
-        BTreeMap::from([
-            ("nonce".into(), bytes_json(&coin.nonce.0.0)),
-            ("color".into(), bytes_json(&coin.type_.0.0)),
-            ("amount".into(), json!(coin.value.to_string())),
-            ("isContract".into(), json!(is_contract)),
-            ("recipient".into(), bytes_json(&recipient)),
-        ])
-    }
-
-    fn assert_booked_collection_record(
-        collection: BookedCollection,
-        plan: &Plan,
-        context: &QueryContext<Db>,
-        coin: &ShieldedCoinInfo,
-        index: u64,
-    ) {
-        let expected = AlignedValue::from(coin.qualify(index));
-        match collection {
-            BookedCollection::Cell => {
-                assert_eq!(read_state_aligned(context, 0, &[]).unwrap(), expected);
-            }
-            BookedCollection::Set => {
-                let set_state = read_state_value(context, 1, &[]).unwrap();
-                let StateValue::Map(members) = &set_state else {
-                    panic!("qualified coin Set is not a Map")
-                };
-                assert_eq!(members.size(), 1);
-                assert!(members.contains_key(&expected));
-            }
-            BookedCollection::List => {
-                let (length, head) = native_list_value(
-                    context,
-                    2,
-                    &[],
-                    list_element_schema_at_path(plan, 2, 0).unwrap(),
-                )
-                .unwrap();
-                assert_eq!(length, 1);
-                assert_eq!(head, Some(expected));
-            }
-        }
-    }
-
-    fn context(key_nonce: [u8; 32], record_nonce: [u8; 32]) -> QueryContext<Db> {
-        context_with_amount(key_nonce, record_nonce, 5)
-    }
-
-    fn context_with_amount(
-        key_nonce: [u8; 32],
-        record_nonce: [u8; 32],
-        amount: u128,
-    ) -> QueryContext<Db> {
-        context_with_schema(&coin_schema(), key_nonce, record_nonce, amount)
-    }
-
-    fn context_with_schema(
-        schema: &Json,
-        key_nonce: [u8; 32],
-        record_nonce: [u8; 32],
-        amount: u128,
-    ) -> QueryContext<Db> {
-        let coin_schema = checked_record_schema(schema).unwrap();
-        let record = aligned_record_value(
-            &coin_schema,
-            &[
-                Value::Bytes(record_nonce.to_vec()),
-                Value::Bytes(COLOR.to_vec()),
-                Value::UInt {
-                    number: amount.into(),
-                    maximum: u128::MAX.into(),
-                },
-                Value::UInt {
-                    number: 7u8.into(),
-                    maximum: u64::MAX.into(),
-                },
-            ],
-        )
-        .unwrap();
-        let mut coins: HashMap<AlignedValue, StateValue<Db>, Db> = HashMap::default();
-        coins = coins.insert(
-            AlignedValue::from(Nonce(HashOutput(key_nonce))),
-            StateValue::Cell(Sp::new(record)),
-        );
-        let state = ChargedState::new(StateValue::Array(
-            vec![StateValue::Map(coins)].into(),
-        ));
-        QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)))
-    }
-
-    fn context_with_send_outputs(
-        key_nonce: [u8; 32],
-        record_nonce: [u8; 32],
-        amount: u128,
-        send_commitment: Commitment,
-        send_index: u64,
-        change_commitment: Commitment,
-        change_index: u64,
-    ) -> QueryContext<Db> {
-        context_with_schema_send_outputs(
-            &coin_schema(),
-            key_nonce,
-            record_nonce,
-            amount,
-            send_commitment,
-            send_index,
-            change_commitment,
-            change_index,
-        )
-    }
-
-    fn context_with_relay_bookings(
-        input_commitment: Commitment,
-        input_index: u64,
-        output_commitment: Commitment,
-        output_index: u64,
-    ) -> QueryContext<Db> {
-        let mut context = context(NONCE, NONCE);
-        context.call_context.com_indices = context
-            .call_context
-            .com_indices
-            .insert(input_commitment, input_index)
-            .insert(output_commitment, output_index);
-        context
-    }
-
-    fn context_with_schema_send_outputs(
-        schema: &Json,
-        key_nonce: [u8; 32],
-        record_nonce: [u8; 32],
-        amount: u128,
-        send_commitment: Commitment,
-        send_index: u64,
-        change_commitment: Commitment,
-        change_index: u64,
-    ) -> QueryContext<Db> {
-        let mut context = context_with_schema(schema, key_nonce, record_nonce, amount);
-        context.call_context.com_indices =
-            context
-                .call_context
-                .com_indices
-                .insert(send_commitment, send_index)
-                .insert(change_commitment, change_index);
-        context
-    }
-
-    fn expected_relay_effects() -> (Commitment, Nullifier, Commitment) {
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let input_commitment = coin.commitment(&Recipient::Contract(ContractAddress(HashOutput(
-            ADDRESS,
-        ))));
-        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(
-            ADDRESS,
-        ))));
-        let output_coin = coin.evolve_from(
-            b"midnight:kernel:nonce_evolve",
-            coin.value,
-            coin.type_,
-        );
-        let output_commitment = output_coin
-            .commitment(&Recipient::Contract(ContractAddress(HashOutput(RELAY_TARGET))));
-        assert_eq!(
-            input_commitment.0,
-            HashOutput(hash_from_hex(
-                "84a93c4d7971bb71252e9b01a8cc75f4daffdcac90c25c3d3ea484a1b6eae3a0"
-            ))
-        );
-        assert_eq!(
-            nullifier.0,
-            HashOutput(hash_from_hex(
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
-            ))
-        );
-        assert_eq!(
-            output_commitment.0,
-            HashOutput(hash_from_hex(
-                "142498ccc64b0b945dbabf4804b879f555b3e1eefe9251b9d6e4abaad1ca5a0b"
-            ))
-        );
-        (input_commitment, nullifier, output_commitment)
-    }
-
     #[test]
-    fn raw_shielded_claims_use_the_matching_pinned_kernel_fragment() {
+    fn raw_shielded_claims_use_the_words_of_the_circuit() {
         for (kind, digest_byte) in [("nullifier", 6), ("receive", 7), ("spend", 8)] {
             let plan = raw_shielded_claim_plan(kind, false, false);
             let state = create_state(&plan, &BTreeMap::new()).unwrap();
@@ -14143,61 +10157,67 @@ mod shielded_spend_tests {
             )
             .unwrap();
 
-            let expected_fragment: Program = match kind {
-                "nullifier" => onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-                    (),
-                    (),
-                    Nullifier(HashOutput(digest))
-                )
-                .into_iter()
-                .collect(),
-                "receive" => onchain_runtime::program_fragments::kernel_claim_zswap_coin_receive!(
-                    (),
-                    (),
-                    Commitment(HashOutput(digest))
-                )
-                .into_iter()
-                .collect(),
-                "spend" => onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-                    (),
-                    (),
-                    Commitment(HashOutput(digest))
-                )
-                .into_iter()
-                .collect(),
+            // `tests/RawShieldedClaims.lean` pins the same words for the circuit.
+            let slot = match kind {
+                "nullifier" => 0,
+                "receive" => 1,
+                "spend" => 2,
                 _ => unreachable!(),
             };
-            assert!(execution
-                .program
-                .windows(expected_fragment.len())
-                .any(|operations| operations == expected_fragment));
+            let mut digest_words = vec![];
+            AlignedValue::from(HashOutput(digest)).value_only_field_repr(&mut digest_words);
+            let word = |value: u64| Fr::from(value);
+            let mut expected = [0x40, 0x80, 1, 1, slot, 0x10, 1, 1, 32].map(word).to_vec();
+            expected.extend(digest_words);
+            expected.extend([0x10, 0x13, 0, 0x32, 0x32, 0x18, 0x60].map(word));
+            expected.push(-word(1));
+            expected.extend([0xa2, 0x40].map(word));
+            let words = |operation: &Op<ResultModeVerify, Db>| {
+                let mut words = vec![];
+                operation.field_repr(&mut words);
+                words
+            };
+            let groups: Vec<_> = execution.program.iter().map(words).collect();
+            assert!(groups.concat().ends_with(&expected), "{kind}");
+            let claim = &groups[groups.len() - shielded::CLAIM_FIELD_COUNTS.len()..];
+            assert!(
+                claim.iter().map(Vec::len).eq(shielded::CLAIM_FIELD_COUNTS),
+                "{kind}"
+            );
 
             match kind {
-                "nullifier" => assert!(execution
-                    .after
-                    .effects
-                    .claimed_nullifiers
-                    .member(&Nullifier(HashOutput(digest)))),
-                "receive" => assert!(execution
-                    .after
-                    .effects
-                    .claimed_shielded_receives
-                    .member(&Commitment(HashOutput(digest)))),
-                "spend" => assert!(execution
-                    .after
-                    .effects
-                    .claimed_shielded_spends
-                    .member(&Commitment(HashOutput(digest)))),
+                "nullifier" => assert!(
+                    execution
+                        .after
+                        .effects
+                        .claimed_nullifiers
+                        .member(&Nullifier(HashOutput(digest)))
+                ),
+                "receive" => assert!(
+                    execution
+                        .after
+                        .effects
+                        .claimed_shielded_receives
+                        .member(&Commitment(HashOutput(digest)))
+                ),
+                "spend" => assert!(
+                    execution
+                        .after
+                        .effects
+                        .claimed_shielded_spends
+                        .member(&Commitment(HashOutput(digest)))
+                ),
                 _ => unreachable!(),
             }
         }
     }
 
     #[test]
-    fn raw_shielded_claims_honor_guards_and_deduplicate_repeated_digests() {
+    fn raw_shielded_claims_honor_guards_and_refuse_repeated_digests() {
         for (kind, digest_byte) in [("nullifier", 6), ("receive", 7), ("spend", 8)] {
-            let plan = raw_shielded_claim_plan(kind, true, true);
-            for enabled in [false, true] {
+            for (repeated, enabled) in [(false, false), (false, true), (true, false), (true, true)]
+            {
+                let plan = raw_shielded_claim_plan(kind, true, repeated);
                 let state = create_state(&plan, &BTreeMap::new()).unwrap();
                 let context = QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)));
                 let digest = [digest_byte; 32];
@@ -14205,2758 +10225,36 @@ mod shielded_spend_tests {
                     ("digest".into(), bytes_json(&digest)),
                     ("enabled".into(), json!(enabled)),
                 ]);
-                let execution = prepare_with_context(
+                let result = prepare_with_context(
                     &plan,
                     &inputs,
                     context,
                     &ledger::structure::INITIAL_PARAMETERS,
-                )
-                .unwrap();
+                );
+                if repeated && enabled {
+                    refused(
+                        result,
+                        "native state transcript rejected (spent nullifier or state mismatch)",
+                    );
+                    continue;
+                }
 
-                match kind {
-                    "nullifier" => assert_eq!(
-                        execution.after.effects.claimed_nullifiers.size(),
-                        usize::from(enabled)
-                    ),
-                    "receive" => assert_eq!(
-                        execution.after.effects.claimed_shielded_receives.size(),
-                        usize::from(enabled)
-                    ),
-                    "spend" => assert_eq!(
-                        execution.after.effects.claimed_shielded_spends.size(),
-                        usize::from(enabled)
-                    ),
+                let execution = result.unwrap();
+                if !enabled {
+                    // The circuit skips the fields of each group of a claim that does not run.
+                    let skipped = shielded::CLAIM_FIELD_COUNTS.map(Some);
+                    let schedule = &execution.activity_schedule;
+                    assert!(schedule.ends_with(&skipped), "{kind}: {schedule:?}");
+                }
+                let effects = execution.after.effects;
+                let claims = match kind {
+                    "nullifier" => effects.claimed_nullifiers.size(),
+                    "receive" => effects.claimed_shielded_receives.size(),
+                    "spend" => effects.claimed_shielded_spends.size(),
                     _ => unreachable!(),
-                }
-            }
-        }
-    }
-
-    #[test]
-    #[ignore = "requires fresh ZKIR 3.2.1 artifacts from tests/QualifiedCoinRecipient.lean"]
-    fn explicit_booked_recipient_collections_match_typed_ledger_bookings() {
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        let artifact_dir = std::path::PathBuf::from(
-            std::env::var_os("NOCTIUM_EXPLICIT_RECIPIENT_DIR")
-                .expect("set NOCTIUM_EXPLICIT_RECIPIENT_DIR to the emitted contract artifacts"),
-        );
-        for (collection, entrypoint) in [
-            (BookedCollection::Cell, "writeCellTo"),
-            (BookedCollection::Set, "insertSetTo"),
-            (BookedCollection::List, "pushListTo"),
-        ] {
-            let stem = format!("QualifiedCoinRecipient.{entrypoint}");
-            let plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join(format!("{stem}.impact.json"))).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes = std::fs::read(artifact_dir.join(format!("{stem}.zkir"))).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-
-            for (is_contract, recipient_bytes) in [(false, RECIPIENT), (true, RELAY_TARGET)] {
-                let recipient = if is_contract {
-                    Recipient::Contract(ContractAddress(HashOutput(recipient_bytes)))
-                } else {
-                    Recipient::User(PublicKey(HashOutput(recipient_bytes)))
                 };
-                let commitment = coin.commitment(&recipient);
-                let inputs = booked_recipient_inputs(&coin, is_contract, recipient_bytes);
-                let execution = prepare_with_context(
-                    &plan,
-                    &inputs,
-                    booked_collection_context(&plan, Some(commitment)),
-                    parameters,
-                )
-                .unwrap_or_else(|error| panic!("booked recipient was rejected: {error:#}"));
-                assert_booked_collection_record(collection, &plan, &execution.after, &coin, 41);
-                let checked_schedule = execution
-                    .preimage
-                    .check(&circuit)
-                    .unwrap_or_else(|error| panic!("compiled preimage check failed: {error:#}"));
-                assert_eq!(checked_schedule, execution.activity_schedule);
-                super::check(&execution, &circuit)
-                    .unwrap_or_else(|error| panic!("compiled relation check failed: {error:#}"));
-
-                let wrong_address = [7; 32];
-                assert!(prepare_with_context(
-                    &plan,
-                    &booked_recipient_inputs(&coin, is_contract, wrong_address),
-                    booked_collection_context(&plan, Some(commitment)),
-                    parameters,
-                )
-                .is_err());
-
-                assert!(prepare_with_context(
-                    &plan,
-                    &booked_recipient_inputs(&coin, !is_contract, recipient_bytes),
-                    booked_collection_context(&plan, Some(commitment)),
-                    parameters,
-                )
-                .is_err());
-
-                assert!(prepare_with_context(
-                    &plan,
-                    &inputs,
-                    booked_collection_context(&plan, None),
-                    parameters,
-                )
-                .is_err());
-            }
-
-            let wallet = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-            let contract = Recipient::Contract(ContractAddress(HashOutput(RECIPIENT)));
-            let wallet_commitment = coin.commitment(&wallet);
-            let contract_commitment = coin.commitment(&contract);
-            assert_ne!(wallet_commitment, contract_commitment);
-            for contract_first in [false, true] {
-                let (first, second) = if contract_first {
-                    (contract_commitment, wallet_commitment)
-                } else {
-                    (wallet_commitment, contract_commitment)
-                };
-                let mut context = booked_collection_context(&plan, None);
-                context.call_context.com_indices = context
-                    .call_context
-                    .com_indices
-                    .insert(first, 0)
-                    .insert(second, 1);
-                for is_contract in [false, true] {
-                    let inputs = booked_recipient_inputs(&coin, is_contract, RECIPIENT);
-                    let execution =
-                        prepare_with_context(&plan, &inputs, context.clone(), parameters)
-                            .unwrap_or_else(|error| {
-                                panic!("matching recipient tag was rejected: {error:#}")
-                            });
-                    let index = if is_contract == contract_first { 0 } else { 1 };
-                    assert_booked_collection_record(
-                        collection, &plan, &execution.after, &coin, index,
-                    );
-                    assert_eq!(
-                        execution.preimage.check(&circuit).unwrap(),
-                        execution.activity_schedule
-                    );
-                    assert_eq!(
-                        super::check(&execution, &circuit).unwrap(),
-                        execution.activity_schedule
-                    );
-
-                    let other_commitment = if is_contract {
-                        wallet_commitment
-                    } else {
-                        contract_commitment
-                    };
-                    let mut missing = execution.after.clone();
-                    missing.call_context.com_indices =
-                        booked_collection_context(&plan, Some(other_commitment))
-                            .call_context
-                            .com_indices;
-                    let (slot, coin_kind) = match collection {
-                        BookedCollection::Cell => (0, "shielded coin Cell"),
-                        BookedCollection::Set => (1, "shielded coin Set"),
-                        BookedCollection::List => (2, "qualified coin List"),
-                    };
-                    let before = read_state_value(&missing, slot, &[]).unwrap();
-                    let error = prepare_with_context(&plan, &inputs, missing.clone(), parameters)
-                        .err()
-                        .expect("booking for the other tag must not qualify the coin");
-                    let expected =
-                        format!("{coin_kind} commitment is absent from the current transaction");
-                    assert!(
-                        error.chain().any(|cause| cause.to_string() == expected),
-                        "{error:#}"
-                    );
-                    assert_eq!(read_state_value(&missing, slot, &[]).unwrap(), before);
-                }
+                assert_eq!(claims, usize::from(enabled));
             }
         }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_uses_independent_key_and_current_booking() {
-        let plan = map_insert_plan();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput([9; 32])),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-
-        for (is_contract, recipient_bytes) in [(false, RECIPIENT), (true, RELAY_TARGET)] {
-            let recipient = if is_contract {
-                Recipient::Contract(ContractAddress(HashOutput(recipient_bytes)))
-            } else {
-                Recipient::User(PublicKey(HashOutput(recipient_bytes)))
-            };
-            let commitment = coin.commitment(&recipient);
-            let mut context = context_with_schema(&coin_schema(), NONCE, NONCE, 5);
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let inputs = map_insert_inputs(NONCE, &coin, is_contract, recipient_bytes, commitment);
-            let execution = prepare_with_context(&plan, &inputs, context.clone(), parameters)
-                .unwrap_or_else(|error| panic!("booked coin Map insertion failed: {error:#}"));
-
-            let key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-            assert_ne!(key, AlignedValue::from(coin.nonce));
-            assert_eq!(
-                read_state_aligned(&execution.after, 0, &[key.clone()]).unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-
-            let original_record = read_state_aligned(&context, 0, &[key.clone()]).unwrap();
-            let mut no_booking = context.clone();
-            no_booking.call_context.com_indices = Default::default();
-            assert!(prepare_with_context(&plan, &inputs, no_booking, parameters).is_err());
-            assert_eq!(
-                read_state_aligned(&context, 0, &[key.clone()]).unwrap(),
-                original_record
-            );
-
-            for (wrong_kind, wrong_bytes) in [(is_contract, [7; 32]), (!is_contract, recipient_bytes)] {
-                let wrong_recipient = if wrong_kind {
-                    Recipient::Contract(ContractAddress(HashOutput(wrong_bytes)))
-                } else {
-                    Recipient::User(PublicKey(HashOutput(wrong_bytes)))
-                };
-                let wrong_inputs = map_insert_inputs(
-                    NONCE, &coin, wrong_kind, wrong_bytes, coin.commitment(&wrong_recipient),
-                );
-                let error =
-                    prepare_with_context(&plan, &wrong_inputs, context.clone(), parameters)
-                        .err()
-                        .expect("a booking for a different recipient must not qualify the coin");
-                assert!(error.to_string().contains("absent from the current transaction"));
-            }
-            assert_eq!(
-                read_state_aligned(&context, 0, &[key]).unwrap(),
-                original_record
-            );
-        }
-
-        if let Some(artifact_dir) = std::env::var_os("NOCTIUM_BOOKED_COIN_MAP_DIR") {
-            let artifact_dir = std::path::PathBuf::from(artifact_dir);
-            let artifact_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("BookedCoinMap.store.impact.json")).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("BookedCoinMap.store.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let recipient = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-            let commitment = coin.commitment(&recipient);
-            let mut context = context_with_schema(
-                &artifact_plan.state[0].kind["tree"]["map"][1]["composite"],
-                NONCE,
-                NONCE,
-                5,
-            );
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let artifact_inputs = BTreeMap::from([
-                ("key".into(), bytes_json(&NONCE)),
-                ("nonce".into(), bytes_json(&coin.nonce.0.0)),
-                ("color".into(), bytes_json(&coin.type_.0.0)),
-                ("amount".into(), json!(coin.value.to_string())),
-                ("isContract".into(), json!(false)),
-                ("recipient".into(), bytes_json(&RECIPIENT)),
-            ]);
-            let execution =
-                prepare_with_context(&artifact_plan, &artifact_inputs, context, parameters)
-                    .unwrap_or_else(|error| {
-                        panic!("emitted BookedCoinMap artifact failed: {error:#}")
-                    });
-            assert_eq!(
-                read_state_aligned(
-                    &execution.after,
-                    0,
-                    &[AlignedValue::from(Nonce(HashOutput(NONCE)))],
-                )
-                .unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(
-                check(&execution, &circuit).unwrap(),
-                execution.activity_schedule
-            );
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-        }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_supports_one_existing_owner_map() {
-        let plan = nested_map_insert_plan();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput([9; 32])),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let owner_bytes = [6; 32];
-        let owner = AlignedValue::from(Nonce(HashOutput(owner_bytes)));
-        let sibling_owner = AlignedValue::from(Nonce(HashOutput([8; 32])));
-        let key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-
-        for (is_contract, recipient_bytes) in [(false, RECIPIENT), (true, RELAY_TARGET)] {
-            let recipient = if is_contract {
-                Recipient::Contract(ContractAddress(HashOutput(recipient_bytes)))
-            } else {
-                Recipient::User(PublicKey(HashOutput(recipient_bytes)))
-            };
-            let commitment = coin.commitment(&recipient);
-            let mut context = nested_map_context(&coin_schema(), Some(owner_bytes));
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let mut inputs = map_insert_inputs(NONCE, &coin, is_contract, recipient_bytes, commitment);
-            inputs.insert("owner".into(), bytes_json(&owner_bytes));
-
-            let execution = prepare_with_context(&plan, &inputs, context.clone(), parameters)
-                .unwrap_or_else(|error| panic!("nested booked coin Map insertion failed: {error:#}"));
-            assert_ne!(key, AlignedValue::from(coin.nonce));
-            assert_eq!(
-                read_state_aligned(&execution.after, 0, &[owner.clone(), key.clone()]).unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(
-                read_state_aligned(&execution.after, 0, &[sibling_owner.clone(), key.clone()]).unwrap(),
-                read_state_aligned(&context, 0, &[sibling_owner.clone(), key.clone()]).unwrap(),
-                "inserting under one owner must preserve the sibling owner's entry"
-            );
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-
-            let original_record = read_state_aligned(&context, 0, &[owner.clone(), key.clone()]).unwrap();
-            let mut no_booking = context.clone();
-            no_booking.call_context.com_indices = Default::default();
-            assert!(prepare_with_context(&plan, &inputs, no_booking, parameters).is_err());
-            assert_eq!(
-                read_state_aligned(&context, 0, &[owner.clone(), key.clone()]).unwrap(),
-                original_record
-            );
-
-            let mut missing_parent = nested_map_context(&coin_schema(), None);
-            missing_parent.call_context.com_indices =
-                missing_parent.call_context.com_indices.insert(commitment, 41);
-            assert!(prepare_with_context(&plan, &inputs, missing_parent.clone(), parameters).is_err());
-            assert!(read_state_value(&missing_parent, 0, &[owner.clone(), key.clone()]).is_err());
-
-            for (wrong_kind, wrong_bytes) in [(is_contract, [7; 32]), (!is_contract, recipient_bytes)] {
-                let wrong_recipient = if wrong_kind {
-                    Recipient::Contract(ContractAddress(HashOutput(wrong_bytes)))
-                } else {
-                    Recipient::User(PublicKey(HashOutput(wrong_bytes)))
-                };
-                let mut wrong_inputs = inputs.clone();
-                wrong_inputs.insert("isContract".into(), json!(wrong_kind));
-                wrong_inputs.insert("recipient".into(), bytes_json(&wrong_bytes));
-                wrong_inputs.insert(
-                    "commitment".into(),
-                    bytes_json(&coin.commitment(&wrong_recipient).0.0),
-                );
-                assert!(prepare_with_context(
-                    &plan,
-                    &wrong_inputs,
-                    context.clone(),
-                    parameters,
-                )
-                .is_err());
-            }
-            assert_eq!(
-                read_state_aligned(&context, 0, &[owner.clone(), key.clone()]).unwrap(),
-                original_record
-            );
-        }
-
-        if let Some(artifact_dir) = std::env::var_os("NOCTIUM_NESTED_BOOKED_COIN_MAP_DIR") {
-            let artifact_dir = std::path::PathBuf::from(artifact_dir);
-            let artifact_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("NestedBookedCoinMap.store.impact.json")).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("NestedBookedCoinMap.store.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let recipient = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-            let commitment = coin.commitment(&recipient);
-            let mut context = nested_map_context(
-                &artifact_plan.state[0].kind["tree"]["map"][1]["map"][1]["composite"],
-                Some(owner_bytes),
-            );
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let mut artifact_inputs = map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-            artifact_inputs.insert("owner".into(), bytes_json(&owner_bytes));
-            artifact_inputs.remove("commitment");
-            let execution = prepare_with_context(
-                &artifact_plan,
-                &artifact_inputs,
-                context,
-                parameters,
-            )
-            .unwrap_or_else(|error| {
-                panic!("emitted NestedBookedCoinMap artifact failed: {error:#}")
-            });
-            assert_eq!(
-                read_state_aligned(&execution.after, 0, &[owner, key]).unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(check(&execution, &circuit).unwrap(), execution.activity_schedule);
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-        }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_supports_two_existing_parent_maps() {
-        let plan = two_parent_map_insert_plan();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput([9; 32])),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let owner_bytes = [6; 32];
-        let collection_bytes = [9; 32];
-        let owner = AlignedValue::from(Nonce(HashOutput(owner_bytes)));
-        let collection = AlignedValue::from(Nonce(HashOutput(collection_bytes)));
-        let key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let sibling_owner = AlignedValue::from(Nonce(HashOutput([8; 32])));
-        let sibling_collection = AlignedValue::from(Nonce(HashOutput([7; 32])));
-        let sibling_coin = AlignedValue::from(Nonce(HashOutput([4; 32])));
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-
-        for (is_contract, recipient_bytes) in [(false, RECIPIENT), (true, RELAY_TARGET)] {
-            let recipient = if is_contract {
-                Recipient::Contract(ContractAddress(HashOutput(recipient_bytes)))
-            } else {
-                Recipient::User(PublicKey(HashOutput(recipient_bytes)))
-            };
-            let commitment = coin.commitment(&recipient);
-            let mut inputs = map_insert_inputs(NONCE, &coin, is_contract, recipient_bytes, commitment);
-            inputs.insert("owner".into(), bytes_json(&owner_bytes));
-            inputs.insert("collection".into(), bytes_json(&collection_bytes));
-
-            for overwrite in [false, true] {
-                let mut context = two_parent_map_context(
-                    &coin_schema(),
-                    Some(owner_bytes),
-                    Some(collection_bytes),
-                    overwrite,
-                );
-                context.call_context.com_indices =
-                    context.call_context.com_indices.insert(commitment, 41);
-                let target_path = [owner.clone(), collection.clone(), key.clone()];
-                let original_record = read_state_aligned(&context, 0, &target_path).ok();
-                assert_eq!(original_record.is_some(), overwrite);
-
-                let execution = prepare_with_context(&plan, &inputs, context.clone(), parameters)
-                    .unwrap_or_else(|error| {
-                        panic!("two-parent booked coin Map insertion failed: {error:#}")
-                    });
-                assert_ne!(key, AlignedValue::from(coin.nonce));
-                let stored = read_state_aligned(&execution.after, 0, &target_path).unwrap();
-                assert_eq!(stored, AlignedValue::from(coin.qualify(41)));
-                if let Some(original_record) = &original_record {
-                    assert_ne!(
-                        stored,
-                        original_record.clone(),
-                        "existing coin Map entry must be overwritten"
-                    );
-                }
-
-                for sibling_path in [
-                    [sibling_owner.clone(), sibling_collection.clone(), key.clone()],
-                    [owner.clone(), sibling_collection.clone(), key.clone()],
-                    [owner.clone(), collection.clone(), sibling_coin.clone()],
-                ] {
-                    assert_eq!(
-                        read_state_value(&execution.after, 0, &sibling_path).unwrap(),
-                        read_state_value(&context, 0, &sibling_path).unwrap(),
-                        "inserting under one parent path must preserve sibling entries"
-                    );
-                }
-                assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-                assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-                assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-
-                let mut no_booking = context.clone();
-                no_booking.call_context.com_indices = Default::default();
-                let error = prepare_with_context(&plan, &inputs, no_booking, parameters)
-                    .err()
-                    .expect("a coin without a current booking must not be inserted");
-                assert!(error.to_string().contains("absent from the current transaction"));
-
-                for (wrong_kind, wrong_bytes) in
-                    [(is_contract, [7; 32]), (!is_contract, recipient_bytes)]
-                {
-                    let wrong_recipient = if wrong_kind {
-                        Recipient::Contract(ContractAddress(HashOutput(wrong_bytes)))
-                    } else {
-                        Recipient::User(PublicKey(HashOutput(wrong_bytes)))
-                    };
-                    let mut wrong_inputs = inputs.clone();
-                    wrong_inputs.insert("isContract".into(), json!(wrong_kind));
-                    wrong_inputs.insert("recipient".into(), bytes_json(&wrong_bytes));
-                    wrong_inputs.insert(
-                        "commitment".into(),
-                        bytes_json(&coin.commitment(&wrong_recipient).0.0),
-                    );
-                    let error = prepare_with_context(
-                        &plan,
-                        &wrong_inputs,
-                        context.clone(),
-                        parameters,
-                    )
-                    .err()
-                    .expect("a booking for a different recipient must not qualify the coin");
-                    assert!(error.to_string().contains("absent from the current transaction"));
-                }
-
-                assert_eq!(
-                    read_state_aligned(&context, 0, &target_path).ok(),
-                    original_record,
-                    "failed booking checks must leave the input context unchanged"
-                );
-            }
-
-            for (missing_owner, missing_collection) in
-                [(None, Some(collection_bytes)), (Some(owner_bytes), None)]
-            {
-                let mut missing_parent = two_parent_map_context(
-                    &coin_schema(),
-                    missing_owner,
-                    missing_collection,
-                    false,
-                );
-                missing_parent.call_context.com_indices =
-                    missing_parent.call_context.com_indices.insert(commitment, 41);
-                assert!(prepare_with_context(
-                    &plan,
-                    &inputs,
-                    missing_parent.clone(),
-                    parameters,
-                )
-                .is_err());
-                assert!(
-                    read_state_value(&missing_parent, 0, &[owner.clone(), collection.clone()])
-                        .is_err(),
-                    "insertion must reject a missing parent at either level"
-                );
-            }
-        }
-
-        if let Some(artifact_dir) = std::env::var_os("NOCTIUM_DEEP_BOOKED_COIN_MAP_DIR") {
-            let artifact_dir = std::path::PathBuf::from(artifact_dir);
-            let artifact_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("DeepBookedCoinMap.store.impact.json")).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("DeepBookedCoinMap.store.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let recipient = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-            let commitment = coin.commitment(&recipient);
-            let coin_schema = &artifact_plan.state[0].kind["tree"]["map"][1]["map"][1]["map"]
-                [1]["composite"];
-            let mut context = two_parent_map_context(
-                coin_schema,
-                Some(owner_bytes),
-                Some(collection_bytes),
-                false,
-            );
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let mut artifact_inputs =
-                map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-            artifact_inputs.insert("owner".into(), bytes_json(&owner_bytes));
-            artifact_inputs.insert("group".into(), bytes_json(&collection_bytes));
-            artifact_inputs.remove("commitment");
-            let execution = prepare_with_context(
-                &artifact_plan,
-                &artifact_inputs,
-                context,
-                parameters,
-            )
-            .unwrap_or_else(|error| panic!("emitted DeepBookedCoinMap artifact failed: {error:#}"));
-            assert_eq!(
-                read_state_aligned(
-                    &execution.after,
-                    0,
-                    &[owner.clone(), collection.clone(), key.clone()],
-                )
-                .unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(check(&execution, &circuit).unwrap(), execution.activity_schedule);
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-        }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_supports_six_parent_maps() {
-        let plan = six_parent_map_insert_plan();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput([9; 32])),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let owner_bytes = [6; 32];
-        let group_bytes = [9; 32];
-        let owner = AlignedValue::from(Nonce(HashOutput(owner_bytes)));
-        let group = AlignedValue::from(Nonce(HashOutput(group_bytes)));
-        let parent_keys: Vec<_> = std::iter::once(owner.clone())
-            .chain(std::iter::repeat_n(group.clone(), 5))
-            .collect();
-        let leaf_key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let recipient = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-        let commitment = coin.commitment(&recipient);
-        let mut inputs = map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-        inputs.insert("owner".into(), bytes_json(&owner_bytes));
-        inputs.insert("group".into(), bytes_json(&group_bytes));
-
-        let mut context = six_parent_map_context(owner_bytes, group_bytes, false, None);
-        context.call_context.com_indices =
-            context.call_context.com_indices.insert(commitment, 41);
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            context.clone(),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap_or_else(|error| panic!("six-parent booked coin Map insertion failed: {error:#}"));
-
-        let mut target_path = parent_keys.clone();
-        target_path.push(leaf_key.clone());
-        assert_eq!(
-            read_state_aligned(&execution.after, 0, &target_path).unwrap(),
-            AlignedValue::from(coin.qualify(41))
-        );
-        for level in 0..parent_keys.len() {
-            let mut sibling_path = parent_keys[..level].to_vec();
-            sibling_path.push(AlignedValue::from(Nonce(HashOutput([20 + level as u8; 32]))));
-            assert_eq!(
-                read_state_value(&execution.after, 0, &sibling_path).unwrap(),
-                read_state_value(&context, 0, &sibling_path).unwrap(),
-                "inserting under a deep path must preserve sibling Maps"
-            );
-        }
-        let mut sibling_coin_path = parent_keys.clone();
-        sibling_coin_path.push(AlignedValue::from(Nonce(HashOutput([4; 32]))));
-        assert_eq!(
-            read_state_value(&execution.after, 0, &sibling_coin_path).unwrap(),
-            read_state_value(&context, 0, &sibling_coin_path).unwrap(),
-            "deep insertion must preserve sibling coins"
-        );
-        let counts = impact_field_counts(&plan.operations[0], &plan).unwrap();
-        assert_eq!(counts.len(), 51);
-        assert_eq!(execution.activity_schedule.len(), execution.program.len());
-        assert_eq!(execution.activity_schedule.len(), counts.len());
-
-        let mut missing_parent = six_parent_map_context(owner_bytes, group_bytes, false, Some(3));
-        missing_parent.call_context.com_indices =
-            missing_parent.call_context.com_indices.insert(commitment, 41);
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            missing_parent.clone(),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-        assert!(read_state_value(&missing_parent, 0, &parent_keys[..4]).is_err());
-
-        if let Some(artifact_dir) = std::env::var_os("NOCTIUM_DEEP_BOOKED_COIN_MAP_SIX_DIR") {
-            let artifact_dir = std::path::PathBuf::from(artifact_dir);
-            let artifact_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("DeepBookedCoinMapSix.store.impact.json"))
-                    .unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("DeepBookedCoinMapSix.store.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let mut context = six_parent_map_context(owner_bytes, group_bytes, false, None);
-            context.call_context.com_indices =
-                context.call_context.com_indices.insert(commitment, 41);
-            let mut artifact_inputs =
-                map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-            artifact_inputs.insert("owner".into(), bytes_json(&owner_bytes));
-            artifact_inputs.insert("group".into(), bytes_json(&group_bytes));
-            artifact_inputs.remove("commitment");
-            let execution = prepare_with_context(
-                &artifact_plan,
-                &artifact_inputs,
-                context,
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap_or_else(|error| {
-                panic!("emitted DeepBookedCoinMapSix artifact failed: {error:#}")
-            });
-            assert_eq!(
-                read_state_aligned(&execution.after, 0, &target_path).unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(check(&execution, &circuit).unwrap(), execution.activity_schedule);
-            assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-            assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-        }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_supports_fourteen_parent_maps() {
-        let parent_count = 14;
-        let plan = deep_parent_map_insert_plan(parent_count);
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput([9; 32])),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let owner_bytes = [6; 32];
-        let group_bytes = [9; 32];
-        let owner = AlignedValue::from(Nonce(HashOutput(owner_bytes)));
-        let group = AlignedValue::from(Nonce(HashOutput(group_bytes)));
-        let parent_keys: Vec<_> = std::iter::once(owner.clone())
-            .chain(std::iter::repeat_n(group.clone(), parent_count - 1))
-            .collect();
-        let leaf_key = AlignedValue::from(Nonce(HashOutput(NONCE)));
-        let recipient = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
-        let commitment = coin.commitment(&recipient);
-        let mut inputs = map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-        inputs.insert("owner".into(), bytes_json(&owner_bytes));
-        inputs.insert("group".into(), bytes_json(&group_bytes));
-
-        let mut context = deep_parent_map_context(
-            owner_bytes,
-            group_bytes,
-            parent_count,
-            false,
-            None,
-        );
-        context.call_context.com_indices =
-            context.call_context.com_indices.insert(commitment, 41);
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            context.clone(),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap_or_else(|error| {
-            panic!("fourteen-parent booked coin Map insertion failed: {error:#}")
-        });
-
-        let mut target_path = parent_keys.clone();
-        target_path.push(leaf_key.clone());
-        assert_eq!(
-            read_state_aligned(&execution.after, 0, &target_path).unwrap(),
-            AlignedValue::from(coin.qualify(41))
-        );
-        for level in 0..parent_keys.len() {
-            let mut sibling_path = parent_keys[..level].to_vec();
-            sibling_path.push(AlignedValue::from(Nonce(HashOutput([40 + level as u8; 32]))));
-            assert_eq!(
-                read_state_value(&execution.after, 0, &sibling_path).unwrap(),
-                read_state_value(&context, 0, &sibling_path).unwrap(),
-                "inserting under a deep path must preserve sibling Maps"
-            );
-        }
-        let mut sibling_coin_path = parent_keys.clone();
-        sibling_coin_path.push(AlignedValue::from(Nonce(HashOutput([4; 32]))));
-        assert_eq!(
-            read_state_value(&execution.after, 0, &sibling_coin_path).unwrap(),
-            read_state_value(&context, 0, &sibling_coin_path).unwrap(),
-            "deep insertion must preserve sibling coins"
-        );
-        let counts = impact_field_counts(&plan.operations[0], &plan).unwrap();
-        assert_eq!(counts.len(), 99);
-        assert_eq!(execution.activity_schedule.len(), execution.program.len());
-        assert_eq!(execution.activity_schedule.len(), counts.len());
-        assert_eq!(execution.after.effects.claimed_nullifiers.size(), 0);
-        assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 0);
-        assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 0);
-
-        let mut missing_parent = deep_parent_map_context(
-            owner_bytes,
-            group_bytes,
-            parent_count,
-            false,
-            Some(8),
-        );
-        missing_parent.call_context.com_indices =
-            missing_parent.call_context.com_indices.insert(commitment, 41);
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            missing_parent.clone(),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-        assert!(read_state_value(&missing_parent, 0, &parent_keys[..9]).is_err());
-
-        let mut no_booking = context.clone();
-        no_booking.call_context.com_indices = Default::default();
-        let error = prepare_with_context(
-            &plan,
-            &inputs,
-            no_booking,
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .err()
-        .expect("a coin without a current booking must not be inserted");
-        assert!(error.to_string().contains("absent from the current transaction"));
-
-        if let Some(artifact_dir) = std::env::var_os("NOCTIUM_DEEP_BOOKED_COIN_MAP_FOURTEEN_DIR") {
-            let artifact_dir = std::path::PathBuf::from(artifact_dir);
-            let artifact_plan: Plan = serde_json::from_slice(
-                &std::fs::read(
-                    artifact_dir.join("DeepBookedCoinMapBoundary.store.impact.json"),
-                )
-                .unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("DeepBookedCoinMapBoundary.store.zkir"))
-                    .unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let artifact_insert = artifact_plan.operations.last().unwrap();
-            let Instruction::InsertShieldedCoinMap { keys, .. } = artifact_insert else {
-                panic!("fourteen-parent artifact is not a booked coin Map insert");
-            };
-            assert_eq!(keys.len(), parent_count);
-            let mut artifact_context = deep_parent_map_context(
-                owner_bytes,
-                group_bytes,
-                parent_count,
-                false,
-                None,
-            );
-            artifact_context.call_context.com_indices = artifact_context
-                .call_context
-                .com_indices
-                .insert(commitment, 41);
-            let mut artifact_inputs = map_insert_inputs(NONCE, &coin, false, RECIPIENT, commitment);
-            artifact_inputs.insert("owner".into(), bytes_json(&owner_bytes));
-            artifact_inputs.insert("group".into(), bytes_json(&group_bytes));
-            artifact_inputs.remove("commitment");
-            let artifact_execution = prepare_with_context(
-                &artifact_plan,
-                &artifact_inputs,
-                artifact_context,
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap_or_else(|error| {
-                panic!("emitted fourteen-parent booked coin artifact failed: {error:#}")
-            });
-            assert_eq!(
-                read_state_aligned(&artifact_execution.after, 0, &target_path).unwrap(),
-                AlignedValue::from(coin.qualify(41))
-            );
-            assert_eq!(
-                impact_field_counts(artifact_insert, &artifact_plan)
-                    .unwrap()
-                    .len(),
-                99
-            );
-            assert_eq!(
-                check(&artifact_execution, &circuit).unwrap(),
-                artifact_execution.activity_schedule
-            );
-            assert_eq!(artifact_execution.after.effects.claimed_nullifiers.size(), 0);
-            assert_eq!(
-                artifact_execution.after.effects.claimed_shielded_spends.size(),
-                0
-            );
-            assert_eq!(
-                artifact_execution.after.effects.claimed_shielded_receives.size(),
-                0
-            );
-        }
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_mixed_key_widths_match_native_rebuild() {
-        let mut plan = deep_parent_map_insert_plan(6);
-        let Instruction::InsertShieldedCoinMap { keys, key, .. } = &mut plan.operations[0] else {
-            unreachable!()
-        };
-        let mut schema = &mut plan.state[0].kind["tree"];
-        let mut parents = Vec::new();
-        for (index, part) in keys.iter_mut().enumerate() {
-            if index % 2 == 0 {
-                schema["map"][0] = json!("Bool");
-                part.alignment = "field".into();
-                parents.push(field_value(Fr::from(1u64)));
-            } else {
-                parents.push(AlignedValue::from([9u8; 32]));
-            }
-            schema = &mut schema["map"][1];
-        }
-        schema["map"][0] = json!("UIntRange<256>");
-        let BookedCoinMapKey::Scalar(key) = key else {
-            unreachable!()
-        };
-        *key = Expr::Constant {
-            value: "256".into(),
-        };
-        let ty = ledger_key_type(&schema["map"][0]).unwrap();
-        let env = Environment::new();
-        assert!(aligned_ledger_key(key, &ty, &env).is_err());
-        *key = Expr::Constant {
-            value: "255".into(),
-        };
-        let leaf = aligned_ledger_key(key, &ty, &env).unwrap();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let commitment = coin.commitment(&Recipient::User(PublicKey(HashOutput(RECIPIENT))));
-        let ops = deep_booked_coin_map_insert_ops(0, &parents, &leaf, &coin, commitment).unwrap();
-        let widths = ops
-            .iter()
-            .map(|op| {
-                let mut fields = Vec::new();
-                op.field_repr(&mut fields);
-                fields.len()
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            impact_field_counts(&plan.operations[0], &plan).unwrap(),
-            widths
-        );
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_record_limit_and_opaque_parent_layout() {
-        let record = json!({"id":"BookingKey","fields":[{"name":"group","type":"Native"}]});
-        let mut schema = json!({"map":[{"composite":record}, {"composite":coin_schema()}]});
-        for _ in 0..14 {
-            schema = json!({"map":["OpaqueBytes", schema]});
-        }
-        let mut plan = deep_parent_map_insert_plan(14);
-        plan.state[0].kind["tree"] = schema.clone();
-        let Instruction::InsertShieldedCoinMap { keys, key, .. } = &mut plan.operations[0] else {
-            unreachable!()
-        };
-        for part in keys {
-            part.alignment = "compress".into();
-            part.expression = Expr::Reference {
-                name: "owner".into(),
-            };
-        }
-        *key = BookedCoinMapKey::Record {
-            alignment: "record".into(),
-            schema: record,
-            expressions: vec![Expr::Constant { value: "6".into() }],
-        };
-        validate_tree_schema(&schema, 0, true).unwrap();
-        let counts = impact_field_counts(&plan.operations[0], &plan).unwrap();
-        assert_eq!(counts[7], 4 + 14 * 3);
-        assert_eq!(counts[8], 5);
-        let Instruction::InsertShieldedCoinMap { keys, .. } = &plan.operations[0] else {
-            unreachable!()
-        };
-        let owner = Value::OpaqueBytes(vec![0, 255]);
-        let expected = aligned_opaque_bytes(&owner).unwrap();
-        let env = Environment::from([("owner".into(), owner)]);
-        let (_, parents) = native_index(&plan, 0, keys, false, &env).unwrap();
-        assert_eq!(parents, vec![expected; 14]);
-        let outside = json!({"map":["Native",schema]});
-        assert!(validate_tree_schema(&outside, 0, true).is_err());
-        let ordinary = json!({"map":["OpaqueBytes",{"scalar":"Native"}]});
-        assert!(validate_tree_schema(&ordinary, 0, true).is_err());
-    }
-
-    #[test]
-    fn shielded_coin_map_insert_rejects_fifteen_parent_maps_for_index_limit() {
-        let plan = deep_parent_map_insert_plan(15);
-        let error = impact_field_counts(&plan.operations[0], &plan).unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "shielded coin Map parent path exceeds native indexed path limit"
-        );
-    }
-
-    fn expected_coin_effects() -> (Nullifier, Commitment) {
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let evolved = coin.evolve_from(
-            b"midnight:kernel:nonce_evolve",
-            coin.value,
-            coin.type_,
-        );
-        let output = evolved.commitment(&Recipient::User(PublicKey(HashOutput(RECIPIENT))));
-        assert_eq!(
-            nullifier.0,
-            HashOutput(hash_from_hex(
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
-            ))
-        );
-        assert_eq!(
-            output.0,
-            HashOutput(hash_from_hex(
-                "800f1c60e2b9e9da8e987cc2d31713904daa9920005e1490aeab9366f24eb149"
-            ))
-        );
-        (nullifier, output)
-    }
-
-    fn expected_split_effects() -> (
-        Nullifier,
-        ShieldedCoinInfo,
-        Commitment,
-        ShieldedCoinInfo,
-        Commitment,
-    ) {
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(
-            ADDRESS,
-        ))));
-        let send_coin = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
-        let send_commitment =
-            send_coin.commitment(&Recipient::User(PublicKey(HashOutput(RECIPIENT))));
-        let change_coin = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 3, coin.type_);
-        let change_commitment =
-            change_coin.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
-        assert_eq!(
-            nullifier.0,
-            HashOutput(hash_from_hex(
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
-            ))
-        );
-        assert_eq!(
-            send_commitment.0,
-            HashOutput(hash_from_hex(
-                "ed1aadafa7d1883bc63e45853fc4b51f21fb99c6ae68c8de9a256cbc3ac299c7"
-            ))
-        );
-        assert_eq!(
-            change_commitment.0,
-            HashOutput(hash_from_hex(
-                "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2"
-            ))
-        );
-        assert_eq!(
-            change_coin.nonce.0,
-            HashOutput(hash_from_hex(
-                "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00"
-            ))
-        );
-
-        let equal_send = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
-        let equal_change = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 2, coin.type_);
-        assert_ne!(equal_send.nonce, equal_change.nonce);
-
-        (
-            nullifier,
-            send_coin,
-            send_commitment,
-            change_coin,
-            change_commitment,
-        )
-    }
-
-    #[test]
-    fn shielded_spend_claims_the_compact_coin_and_removes_its_exact_row() {
-        let (nullifier, commitment) = expected_coin_effects();
-        let plan = spend_plan();
-        let inputs = spend_inputs(nullifier.0.0, commitment.0.0);
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            context(NONCE, NONCE),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
-
-        assert!(execution.after.effects.claimed_nullifiers.member(&nullifier));
-        assert!(execution
-            .after
-            .effects
-            .claimed_shielded_spends
-            .member(&commitment));
-        let key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
-        assert!(read_state_value(&execution.after, 0, &[key]).is_err());
-
-        // A repeated spend sees no row after the first call's atomic removal.
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            execution.after.clone(),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-
-        if std::env::var_os("NOCTIUM_CHECK_SHIELDED_SPEND_ARTIFACT").is_some() {
-            let artifact_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../build/experiments/210/lean-spend");
-            let compiled_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("ShieldedSpend.spend.impact.json")).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("ShieldedSpend.spend.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let compiled_inputs = BTreeMap::from([
-                ("nonce".into(), bytes_json(&NONCE)),
-                ("recipient".into(), bytes_json(&RECIPIENT)),
-            ]);
-            let compiled_execution = prepare_with_context(
-                &compiled_plan,
-                &compiled_inputs,
-                context(NONCE, NONCE),
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap();
-            let checked_schedule = compiled_execution
-                .preimage
-                .check(&circuit)
-                .unwrap_or_else(|error| panic!("compiled preimage check failed: {error:#}"));
-            assert_eq!(checked_schedule, compiled_execution.activity_schedule);
-            super::check(&compiled_execution, &circuit).unwrap();
-        }
-    }
-
-    #[test]
-    fn shielded_spend_rejects_missing_mismatched_and_unclaimed_coins() {
-        let (nullifier, commitment) = expected_coin_effects();
-        let plan = spend_plan();
-        let inputs = spend_inputs(nullifier.0.0, commitment.0.0);
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            context([8; 32], [8; 32]),
-            parameters,
-        )
-        .is_err());
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            context(NONCE, [9; 32]),
-            parameters,
-        )
-        .is_err());
-
-        let mut wrong_nullifier = inputs.clone();
-        wrong_nullifier.insert("sourceNullifier".into(), bytes_json(&[0; 32]));
-        assert!(prepare_with_context(
-            &plan,
-            &wrong_nullifier,
-            context(NONCE, NONCE),
-            parameters,
-        )
-        .is_err());
-
-        let mut wrong_commitment = inputs;
-        wrong_commitment.insert("sourceCommitment".into(), bytes_json(&[0; 32]));
-        assert!(prepare_with_context(
-            &plan,
-            &wrong_commitment,
-            context(NONCE, NONCE),
-            parameters,
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn shielded_send_matches_compact_split_claims_and_replaces_the_exact_row_with_change() {
-        let (nullifier, send_coin, send_commitment, change_coin, change_commitment) =
-            expected_split_effects();
-        let plan = send_plan();
-        let inputs = send_inputs(
-            nullifier.0.0,
-            send_commitment.0.0,
-            2,
-            change_coin.nonce.0.0,
-            3,
-            change_commitment.0.0,
-        );
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            context_with_send_outputs(
-                NONCE,
-                NONCE,
-                5,
-                send_commitment,
-                7,
-                change_commitment,
-                8,
-            ),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
-
-        let nullifier_ops =
-            onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!((), (), nullifier);
-        let send_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-            (),
-            (),
-            send_commitment
-        );
-        let change_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-            (),
-            (),
-            change_commitment
-        );
-        let mut expected_program: Program = nullifier_ops.into();
-        expected_program.extend(send_ops);
-        expected_program.extend(change_ops);
-        assert!(
-            execution
-                .program
-                .windows(expected_program.len())
-                .any(|operations| operations == expected_program)
-        );
-        assert_eq!(execution.after.effects.claimed_nullifiers.size(), 1);
-        assert!(
-            execution
-                .after
-                .effects
-                .claimed_nullifiers
-                .member(&nullifier)
-        );
-        assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 2);
-        assert!(
-            execution
-                .after
-                .effects
-                .claimed_shielded_spends
-                .member(&send_commitment)
-        );
-        assert!(
-            execution
-                .after
-                .effects
-                .claimed_shielded_spends
-                .member(&change_commitment)
-        );
-        assert!(
-            execution
-                .after
-                .effects
-                .claimed_shielded_receives
-                .iter()
-                .any(|entry| **entry == change_commitment)
-        );
-
-        let spent_key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
-        assert!(read_state_value(&execution.after, 0, &[spent_key]).is_err());
-        let change_key = AlignedValue::from(change_coin.nonce);
-        let StateValue::Array(slots) = execution.after.state.get_ref() else {
-            panic!("expected native state array")
-        };
-        let StateValue::Map(coins) = slots.get(0).unwrap() else {
-            panic!("expected shielded coin Map")
-        };
-        assert_eq!(
-            coins.get(&change_key).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(
-                change_coin.qualify(8)
-            ))))
-        );
-        assert_eq!(send_coin.value, 2);
-        assert_eq!(change_coin.value, 3);
-
-        if std::env::var_os("NOCTIUM_CHECK_SHIELDED_SEND_ARTIFACT").is_some() {
-            let artifact_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../build/experiments/214/lean-partial-spend-shared-address");
-            let compiled_plan: Plan = serde_json::from_slice(
-                &std::fs::read(artifact_dir.join("ShieldedMapPartialSpend.spend.impact.json"))
-                    .unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(artifact_dir.join("ShieldedMapPartialSpend.spend.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let compiled_inputs = BTreeMap::from([
-                ("nonce".into(), bytes_json(&NONCE)),
-                ("sendAmount".into(), json!("2")),
-                ("recipient".into(), bytes_json(&RECIPIENT)),
-            ]);
-            let mut schema = coin_schema();
-            schema["id"] = json!("ShieldedMapPartialSpend.Coin");
-            let compiled_execution = prepare_with_context(
-                &compiled_plan,
-                &compiled_inputs,
-                context_with_schema_send_outputs(
-                    &schema,
-                    NONCE,
-                    NONCE,
-                    5,
-                    send_commitment,
-                    7,
-                    change_commitment,
-                    8,
-                ),
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap();
-            let checked_schedule = compiled_execution
-                .preimage
-                .check(&circuit)
-                .unwrap_or_else(|error| panic!("compiled send preimage check failed: {error:#}"));
-            assert_eq!(checked_schedule, compiled_execution.activity_schedule);
-            super::check(&compiled_execution, &circuit).unwrap();
-        }
-
-        assert!(
-            prepare_with_context(
-                &plan,
-                &inputs,
-                execution.after,
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn shielded_send_to_foreign_contract_matches_pinned_claims() {
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let sent = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
-        let sent_commitment = sent.commitment(&Recipient::Contract(ContractAddress(HashOutput(RELAY_TARGET))));
-        let change = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 3, coin.type_);
-        let change_commitment = change.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let mut plan = send_plan();
-        let Instruction::SendShieldedFromMap { recipient_is_contract, .. } = &mut plan.operations[4] else {
-            unreachable!()
-        };
-        *recipient_is_contract = true;
-        let mut inputs = send_inputs(nullifier.0.0, sent_commitment.0.0, 2,
-            change.nonce.0.0, 3, change_commitment.0.0);
-        inputs.insert("recipient".into(), bytes_json(&RELAY_TARGET));
-        let context = || context_with_send_outputs(NONCE, NONCE, 5,
-            sent_commitment, 7, change_commitment, 8);
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        let execution = prepare_with_context(&plan, &inputs, context(), parameters).unwrap();
-        let effects = &execution.after.effects;
-        assert!(effects.claimed_nullifiers.member(&nullifier));
-        assert!(effects.claimed_shielded_spends.member(&sent_commitment));
-        assert!(effects.claimed_shielded_spends.member(&change_commitment));
-        assert_eq!(effects.claimed_shielded_receives.size(), 1);
-        assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
-        assert!(!effects.claimed_shielded_receives.iter().any(|claim| **claim == sent_commitment));
-        let spent_key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
-        assert!(read_state_value(&execution.after, 0, &[spent_key]).is_err());
-        let change_key = AlignedValue::from(change.nonce);
-        let StateValue::Array(slots) = execution.after.state.get_ref() else { panic!("expected state array") };
-        let StateValue::Map(coins) = slots.get(0).unwrap() else { panic!("expected coin Map") };
-        assert_eq!(coins.get(&change_key).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(change.qualify(8))))));
-        let oracle: Json = serde_json::from_slice(&std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../tests/fixtures/shielded-send-result/compact-0.36.1.json"),
-        ).unwrap()).unwrap();
-        let expected = oracle["cases"].as_array().unwrap().iter().find(|case|
-            case["recipient"] == "other" && case["amount"] == "2").unwrap();
-        let mut spends = vec![hex::encode(sent_commitment.0.0), hex::encode(change_commitment.0.0)];
-        spends.sort();
-        assert_eq!(expected["claimedNullifiers"], json!([hex::encode(nullifier.0.0)]));
-        assert_eq!(expected["claimedShieldedSpends"], json!(spends));
-        assert_eq!(expected["claimedShieldedReceives"], json!([hex::encode(change_commitment.0.0)]));
-        for (name, value) in [
-            ("sendAmount", json!("6")),
-            ("recipient", bytes_json(&[5; 32])),
-            ("recipient", bytes_json(&ADDRESS)),
-            ("sourceCommitment", bytes_json(&[9; 32])),
-        ] {
-            let mut wrong = inputs.clone();
-            wrong.insert(name.into(), value);
-            assert!(prepare_with_context(&plan, &wrong, context(), parameters).is_err());
-        }
-    }
-
-    #[test]
-    #[ignore = "requires fresh ShieldedMapForeignSend artifacts and official k15 parameters"]
-    fn foreign_send_source_relation_verifies_bound_recipient_and_output() {
-        let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_FOREIGN_SEND_ARTIFACT").unwrap());
-        let stem = "ShieldedMapForeignSend.send";
-        let plan: Plan = serde_json::from_slice(
-            &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
-        ).unwrap();
-        let relation = IrSource::load(
-            std::fs::read(directory.join(format!("{stem}.zkir"))).unwrap().as_slice(),
-        ).unwrap();
-        assert_eq!(plan.target.as_deref(), Some(profile::NAME));
-        assert_eq!(plan.circuit.inputs.len(), 34);
-        assert_eq!(plan.circuit.outputs.len(), 1);
-        assert_eq!(plan.circuit.outputs[0].name, "foreignRecipient");
-        assert!(plan.operations.iter().any(|operation| matches!(
-            operation,
-            Instruction::SendShieldedFromMap { recipient_is_contract: true, .. }
-        )));
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let sent = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
-        let change = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 3, coin.type_);
-        let output = |recipient: [u8; 32]| sent.commitment(
-            &Recipient::Contract(ContractAddress(HashOutput(recipient))));
-        let change_commitment = change.commitment(
-            &Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let mut schema = coin_schema();
-        schema["id"] = json!("ShieldedMapForeignSend.Coin");
-        let inputs = |recipient: u8, amount: u128| {
-            let mut values = BTreeMap::from([
-                ("nonce".into(), bytes_json(&NONCE)),
-                ("sendAmount".into(), json!(amount.to_string())),
-            ]);
-            for index in 0..32 {
-                values.insert(format!("target.bytes.{index}"), json!(recipient.to_string()));
-            }
-            values
-        };
-        let context = |recipient: [u8; 32], output_index: u64| {
-            context_with_schema_send_outputs(&schema, NONCE, NONCE, 5,
-                output(recipient), output_index, change_commitment, 8)
-        };
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        let execution = prepare_with_context(&plan, &inputs(4, 2), context(RELAY_TARGET, 7), parameters).unwrap();
-        assert!(execution.after.effects.claimed_nullifiers.member(&nullifier));
-        assert!(execution.after.effects.claimed_shielded_spends.member(&output(RELAY_TARGET)));
-        assert!(execution.after.effects.claimed_shielded_spends.member(&change_commitment));
-        assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
-        assert!(execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
-        assert!(!execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == output(RELAY_TARGET)));
-        let spent_key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
-        assert!(read_state_value(&execution.after, 0, &[spent_key]).is_err());
-        let change_key = AlignedValue::from(change.nonce);
-        let StateValue::Array(slots) = execution.after.state.get_ref() else { panic!("expected state array") };
-        let StateValue::Map(coins) = slots.get(0).unwrap() else { panic!("expected coin Map") };
-        assert_eq!(coins.get(&change_key).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(change.qualify(8))))));
-        assert_eq!(super::check(&execution, &relation).unwrap(), execution.activity_schedule);
-        let overspend = prepare_with_context(&plan, &inputs(4, 6), context(RELAY_TARGET, 7), parameters);
-        assert!(overspend.err().unwrap().to_string().contains(
-            "shielded send amount must leave positive contract change"));
-
-        let srs = std::fs::read(std::env::var("NOCTIUM_FOREIGN_SEND_K15_SRS").unwrap()).unwrap();
-        let trusted = TrustedParameters::from_bytes(&srs, 15,
-            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de").unwrap();
-        assert!(relation.k() <= 15);
-        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
-        let (prover_key, verifier_key) = block_on(relation.keygen(&trusted)).unwrap();
-        let (proof, statement, activity) = block_on(relation.prove(
-            OsRng, &trusted, prover_key, &execution.preimage,
-        )).unwrap();
-        assert_eq!(activity, execution.activity_schedule);
-        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()).unwrap();
-        let (binding, _) = execution.preimage.communications_commitment.as_ref().unwrap();
-        assert_eq!(statement.get(1), Some(binding));
-
-        let changed_recipient = prepare_with_context(&plan, &inputs(5, 2), context([5; 32], 7), parameters).unwrap();
-        let (recipient_binding, _) = changed_recipient.preimage.communications_commitment.as_ref().unwrap();
-        assert_ne!(binding, recipient_binding);
-        let mut altered = statement.clone();
-        altered[1] = *recipient_binding;
-        assert!(verifier_key.verify(&verifier_parameters, &proof, altered.iter().copied()).is_err());
-
-        let sent_three = coin.evolve_from(b"midnight:kernel:nonce_evolve", 3, coin.type_);
-        let change_two = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 2, coin.type_);
-        let changed_output_context = context_with_schema_send_outputs(&schema, NONCE, NONCE, 5,
-            sent_three.commitment(&Recipient::Contract(ContractAddress(HashOutput(RELAY_TARGET)))), 7,
-            change_two.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS)))), 8);
-        let changed_output = prepare_with_context(&plan, &inputs(4, 3), changed_output_context, parameters).unwrap();
-        let (output_binding, _) = changed_output.preimage.communications_commitment.as_ref().unwrap();
-        assert_ne!(binding, output_binding);
-        altered[1] = *output_binding;
-        assert!(verifier_key.verify(&verifier_parameters, &proof, altered.iter().copied()).is_err());
-    }
-
-    #[test]
-    fn shielded_send_rejects_changed_claims_amounts_and_receive_booking() {
-        let (nullifier, _, send_commitment, change_coin, change_commitment) =
-            expected_split_effects();
-        let plan = send_plan();
-        let inputs = send_inputs(
-            nullifier.0.0,
-            send_commitment.0.0,
-            2,
-            change_coin.nonce.0.0,
-            3,
-            change_commitment.0.0,
-        );
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-
-        for name in ["sourceNullifier", "sourceCommitment", "changeCommitment"] {
-            let mut wrong = inputs.clone();
-            wrong.insert(name.into(), bytes_json(&[0; 32]));
-            assert!(
-                prepare_with_context(
-                    &plan,
-                    &wrong,
-                    context_with_send_outputs(
-                        NONCE,
-                        NONCE,
-                        5,
-                        send_commitment,
-                        7,
-                        change_commitment,
-                        8,
-                    ),
-                    parameters,
-                )
-                .is_err()
-            );
-        }
-
-        for amount in [0, 5, 6] {
-            let mut wrong = inputs.clone();
-            wrong.insert("sendAmount".into(), json!(amount.to_string()));
-            assert!(
-                prepare_with_context(
-                    &plan,
-                    &wrong,
-                    context_with_send_outputs(
-                        NONCE,
-                        NONCE,
-                        5,
-                        send_commitment,
-                        7,
-                        change_commitment,
-                        8,
-                    ),
-                    parameters,
-                )
-                .is_err()
-            );
-        }
-
-        let mut wrong_nonce = inputs.clone();
-        wrong_nonce.insert("changeNonce".into(), bytes_json(&[9; 32]));
-        assert!(
-            prepare_with_context(
-                &plan,
-                &wrong_nonce,
-                context_with_send_outputs(
-                    NONCE,
-                    NONCE,
-                    5,
-                    send_commitment,
-                    7,
-                    change_commitment,
-                    8,
-                ),
-                parameters,
-            )
-            .is_err()
-        );
-        assert!(prepare_with_context(&plan, &inputs, context(NONCE, NONCE), parameters,).is_err());
-    }
-
-    #[test]
-    fn shielded_immediate_relay_matches_compact_claims_and_requires_booked_coins() {
-        let (input_commitment, nullifier, output_commitment) = expected_relay_effects();
-        let plan = relay_plan();
-        let inputs = relay_inputs(
-            input_commitment.0.0,
-            nullifier.0.0,
-            output_commitment.0.0,
-        );
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            context_with_relay_bookings(input_commitment, 7, output_commitment, 9),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
-
-        let receive_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_receive!(
-            (),
-            (),
-            input_commitment
-        );
-        let nullifier_ops = onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-            (),
-            (),
-            nullifier
-        );
-        let spend_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-            (),
-            (),
-            output_commitment
-        );
-        let mut expected_program: Program = receive_ops.into();
-        expected_program.extend(nullifier_ops);
-        expected_program.extend(spend_ops);
-        assert!(execution
-            .program
-            .windows(expected_program.len())
-            .any(|operations| operations == expected_program));
-        assert_eq!(execution.after.effects.claimed_nullifiers.size(), 1);
-        assert!(execution
-            .after
-            .effects
-            .claimed_nullifiers
-            .member(&nullifier));
-        assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
-        assert!(execution
-            .after
-            .effects
-            .claimed_shielded_receives
-            .iter()
-            .any(|entry| **entry == input_commitment));
-        assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 1);
-        assert!(execution
-            .after
-            .effects
-            .claimed_shielded_spends
-            .member(&output_commitment));
-
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        for (name, wrong) in [
-            ("inputCommitment", [0; 32]),
-            ("nullifier", [0; 32]),
-            ("outputCommitment", [0; 32]),
-        ] {
-            let mut changed = inputs.clone();
-            changed.insert(name.into(), bytes_json(&wrong));
-            assert!(prepare_with_context(
-                &plan,
-                &changed,
-                context_with_relay_bookings(input_commitment, 7, output_commitment, 9),
-                parameters,
-            )
-            .is_err());
-        }
-
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            context_with_relay_bookings(input_commitment, 7, Commitment(HashOutput([8; 32])), 9),
-            parameters,
-        )
-        .is_err());
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            context_with_relay_bookings(Commitment(HashOutput([8; 32])), 7, output_commitment, 9),
-            parameters,
-        )
-        .is_err());
-
-        let mut wrong_call_target = plan.clone();
-        let Instruction::ClaimContractCall { address, .. } = &mut wrong_call_target.operations[2]
-        else {
-            unreachable!("relay plan ends with its child call")
-        };
-        *address = serde_json::from_value(reference("entryPoint")).unwrap();
-        assert!(prepare_with_context(
-            &wrong_call_target,
-            &inputs,
-            context_with_relay_bookings(input_commitment, 7, output_commitment, 9),
-            parameters,
-        )
-        .is_err());
-    }
-
-    #[test]
-    #[ignore = "requires emitted immediate change and relay artifacts and the pinned k15 SRS"]
-    fn immediate_send_native_statements_bind_change_and_public_recipient() {
-        let change_directory = std::path::PathBuf::from(
-            std::env::var("NOCTIUM_IMMEDIATE_CHANGE_ARTIFACT").unwrap(),
-        );
-        let change_plan: Plan = serde_json::from_slice(
-            &std::fs::read(change_directory.join(
-                "ShieldedImmediateChange.splitImmediateShielded.impact.json",
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-        assert!(change_plan.circuit.outputs.is_empty());
-        let change_circuit = IrSource::load(
-            &std::fs::read(change_directory.join(
-                "ShieldedImmediateChange.splitImmediateShielded.zkir",
-            ))
-            .unwrap()[..],
-        )
-        .unwrap();
-        let coin = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(NONCE)),
-            type_: ShieldedTokenType(HashOutput(COLOR)),
-            value: 5,
-        };
-        let input_commitment = coin.commitment(&Recipient::Contract(
-            ContractAddress(HashOutput(ADDRESS)),
-        ));
-        let (nullifier, sent, sent_commitment, change, change_commitment) =
-            expected_split_effects();
-        assert_eq!(
-            hex::encode(sent.nonce.0.0),
-            "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500"
-        );
-        assert_eq!(
-            hex::encode(change.nonce.0.0),
-            "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00"
-        );
-        let change_inputs = BTreeMap::from([
-            ("domain".into(), bytes_json(&[0x40; 32])),
-            ("nonce".into(), bytes_json(&NONCE)),
-            ("color".into(), bytes_json(&COLOR)),
-            ("sendAmount".into(), json!("2")),
-            ("recipient".into(), bytes_json(&RECIPIENT)),
-        ]);
-        let mut change_context = QueryContext::new(
-            ChargedState::new(StateValue::Array(
-                vec![StateValue::Map(HashMap::default())].into(),
-            )),
-            ContractAddress(HashOutput(ADDRESS)),
-        );
-        change_context.call_context.com_indices = change_context
-            .call_context
-            .com_indices
-            .insert(input_commitment.clone(), 0)
-            .insert(sent_commitment.clone(), 1)
-            .insert(change_commitment.clone(), 2);
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        let change_execution = prepare_with_context(
-            &change_plan,
-            &change_inputs,
-            change_context.clone(),
-            parameters,
-        )
-        .unwrap();
-        let change_effects = &change_execution.after.effects;
-        assert!(change_effects.claimed_nullifiers.member(&nullifier));
-        assert!(change_effects.claimed_shielded_spends.member(&sent_commitment));
-        assert!(change_effects.claimed_shielded_spends.member(&change_commitment));
-        assert!(change_effects.claimed_shielded_receives.iter().any(|claim| **claim == input_commitment));
-        assert!(change_effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
-        assert_eq!(sent.value, 2);
-        assert_eq!(change.value, 3);
-        super::check(&change_execution, &change_circuit).unwrap();
-
-        let mut wrong_change_context = change_context;
-        wrong_change_context.call_context.com_indices = Default::default();
-        wrong_change_context.call_context.com_indices = wrong_change_context
-            .call_context
-            .com_indices
-            .insert(input_commitment.clone(), 0)
-            .insert(sent_commitment.clone(), 1)
-            .insert(Commitment(HashOutput([0x55; 32])), 2);
-        assert!(prepare_with_context(
-            &change_plan,
-            &change_inputs,
-            wrong_change_context,
-            parameters,
-        )
-        .is_err());
-
-        let relay_directory = std::path::PathBuf::from(
-            std::env::var("NOCTIUM_IMMEDIATE_RELAY_ARTIFACT").unwrap(),
-        );
-        let relay_plan: Plan = serde_json::from_slice(
-            &std::fs::read(relay_directory.join("ShieldedImmediateRelay.forward.impact.json"))
-                .unwrap(),
-        )
-        .unwrap();
-        assert!(relay_plan.circuit.outputs.is_empty());
-        let relay_circuit = IrSource::load(
-            &std::fs::read(relay_directory.join("ShieldedImmediateRelay.forward.zkir"))
-                .unwrap()[..],
-        )
-        .unwrap();
-        let (relay_input, relay_nullifier, relay_output) = expected_relay_effects();
-        let relay_inputs = BTreeMap::from([
-            ("domain".into(), bytes_json(&[0x40; 32])),
-            ("recipient".into(), bytes_json(&RELAY_TARGET)),
-            ("nonce".into(), bytes_json(&NONCE)),
-            ("color".into(), bytes_json(&COLOR)),
-            ("opening".into(), json!("17")),
-        ]);
-        let mut relay_context = QueryContext::new(
-            ChargedState::new(StateValue::Array(Vec::new().into())),
-            ContractAddress(HashOutput(ADDRESS)),
-        );
-        relay_context.call_context.com_indices = relay_context
-            .call_context
-            .com_indices
-            .insert(relay_input.clone(), 0)
-            .insert(relay_output.clone(), 1);
-        let relay_execution = prepare_with_context(
-            &relay_plan,
-            &relay_inputs,
-            relay_context.clone(),
-            parameters,
-        )
-        .unwrap();
-        assert!(relay_execution.after.effects.claimed_nullifiers.member(&relay_nullifier));
-        assert!(relay_execution.after.effects.claimed_shielded_spends.member(&relay_output));
-        assert!(relay_execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == relay_input));
-        super::check(&relay_execution, &relay_circuit).unwrap();
-        let mut wrong_recipient = relay_inputs.clone();
-        wrong_recipient.insert("recipient".into(), bytes_json(&[0x05; 32]));
-        assert!(prepare_with_context(&relay_plan, &wrong_recipient, relay_context, parameters).is_err());
-
-        let srs = std::fs::read(std::env::var("NOCTIUM_IMMEDIATE_SEND_K15_SRS").unwrap()).unwrap();
-        let trusted = TrustedParameters::from_bytes(
-            &srs,
-            15,
-            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
-        )
-        .unwrap();
-        assert!(change_circuit.k() <= 15);
-        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
-        let (prover_key, verifier_key) = block_on(change_circuit.keygen(&trusted)).unwrap();
-        let (proof, statement, activity) = block_on(change_circuit.prove(
-            OsRng,
-            &trusted,
-            prover_key,
-            &change_execution.preimage,
-        ))
-        .unwrap();
-        assert_eq!(activity, change_execution.activity_schedule);
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .unwrap();
-        let (binding, _) = change_execution.preimage.communications_commitment.as_ref().unwrap();
-        assert_eq!(statement.get(1), Some(binding));
-        let mut altered = statement;
-        altered[1] = *binding + Fr::from(1u64);
-        assert!(verifier_key
-            .verify(&verifier_parameters, &proof, altered.into_iter())
-            .is_err());
-
-        assert!(relay_circuit.k() <= 15);
-        let (relay_prover_key, relay_verifier_key) = block_on(relay_circuit.keygen(&trusted)).unwrap();
-        let (relay_proof, relay_statement, relay_activity) = block_on(relay_circuit.prove(
-            OsRng,
-            &trusted,
-            relay_prover_key,
-            &relay_execution.preimage,
-        ))
-        .unwrap();
-        assert_eq!(relay_activity, relay_execution.activity_schedule);
-        relay_verifier_key
-            .verify(&verifier_parameters, &relay_proof, relay_statement.iter().copied())
-            .unwrap();
-        let (relay_binding, _) = relay_execution.preimage.communications_commitment.as_ref().unwrap();
-        assert_eq!(relay_statement.get(1), Some(relay_binding));
-        let mut altered_relay = relay_statement;
-        altered_relay[1] = *relay_binding + Fr::from(1u64);
-        assert!(relay_verifier_key
-            .verify(&verifier_parameters, &relay_proof, altered_relay.into_iter())
-            .is_err());
-    }
-
-    #[test]
-    fn shielded_send_layout_allows_the_compiled_change_membership_reads() {
-        let mut plan = send_plan();
-        let read_only = [
-            json!({"op":"indexPath", "slot":0, "pushPath":false, "keys":[]}),
-            json!({
-                "op":"push", "storage":false, "alignment":"bytes32",
-                "expression":reference("changeNonce")
-            }),
-            json!({"op":"member"}),
-            json!({
-                "op":"popeq", "alignment":"bit", "expression":reference("changeMember")
-            }),
-        ]
-        .into_iter()
-        .map(serde_json::from_value::<Instruction>)
-        .collect::<std::result::Result<Vec<Instruction>, _>>()
-        .unwrap();
-        plan.operations.splice(6..7, read_only);
-        let Instruction::SendShieldedFromMap {
-            nonce,
-            color,
-            input_amount,
-            change_commitment,
-            ..
-        } = &plan.operations[4]
-        else {
-            unreachable!("send plan has a shielded send operation")
-        };
-
-        let (_, _, receive_index) = validate_shielded_send_layout(
-            &plan,
-            4,
-            nonce,
-            color,
-            input_amount,
-            change_commitment,
-        )
-        .unwrap();
-        assert_eq!(receive_index, 10);
-    }
-}
-
-#[cfg(test)]
-mod shielded_merge_tests {
-    use super::*;
-    use crate::proof::TrustedParameters;
-    use coin_structure::coin::{Commitment, Nullifier};
-    use futures::executor::block_on;
-    use rand::rngs::OsRng;
-    use serde_json::json;
-    use transient_crypto::{
-        curve::Fr,
-        proofs::{ParamsVerifier, Zkir},
-    };
-    use crate::zkir::IrSource;
-
-    const NONCE_A: [u8; 32] = [2; 32];
-    const NONCE_B: [u8; 32] = [7; 32];
-    const COLOR: [u8; 32] = [1; 32];
-    const OTHER_COLOR: [u8; 32] = [9; 32];
-    const ADDRESS: [u8; 32] = [0; 32];
-
-    fn bytes_json(value: &[u8; 32]) -> Json {
-        json!({"kind":"bytes", "values":value.iter().copied().map(u64::from).collect::<Vec<_>>()})
-    }
-
-    fn reference(name: &str) -> Json {
-        json!({"tag":"reference", "name":name})
-    }
-
-    fn coin_schema() -> Json {
-        json!({
-            "id":"ShieldedCoinMerge.Coin",
-            "fields":[
-                {"name":"nonce", "type":"Bytes<32>"},
-                {"name":"color", "type":"Bytes<32>"},
-                {"name":"value", "type":"UIntRange<340282366920938463463374607431768211456>"},
-                {"name":"mtIndex", "type":"UIntRange<18446744073709551616>"}
-            ]
-        })
-    }
-
-    fn merge_plan_json() -> Json {
-        let schema = coin_schema();
-        let components = |prefix: &str| json!([
-            {"name":format!("{prefix}_nonce"), "type":"Bytes<32>"},
-            {"name":format!("{prefix}_color"), "type":"Bytes<32>"},
-            {"name":format!("{prefix}_value"), "type":"UIntRange<340282366920938463463374607431768211456>"},
-            {"name":format!("{prefix}_mtIndex"), "type":"UIntRange<18446744073709551616>"}
-        ]);
-        json!({
-            "schemaVersion":1,
-            "entrypoint":"merge",
-            "circuit":{"inputs":[
-                {"name":"nonceA", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"nonceB", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"outputNonce", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"outputColor", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"outputAmount", "type":"UIntRange<340282366920938463463374607431768211456>", "visibility":"private"},
-                {"name":"nullifierA", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"nullifierB", "type":"Bytes<32>", "visibility":"private"},
-                {"name":"outputCommitment", "type":"Bytes<32>", "visibility":"private"}
-            ], "outputs":[]},
-            "state":[{"name":"pot", "kind":{"tree":{"map":["Bytes<32>", {"composite":schema}]}}}],
-            "operations":[
-                {"op":"dup"},
-                {"op":"indexPath", "slot":0, "pushPath":false, "keys":[{"alignment":"bytes32", "expression":reference("nonceA")}]},
-                {"op":"popeqFields", "schema":schema, "expressions":[reference("coinA_nonce"), reference("coinA_color"), reference("coinA_value"), reference("coinA_mtIndex")]},
-                {"op":"dup"},
-                {"op":"indexPath", "slot":0, "pushPath":false, "keys":[{"alignment":"bytes32", "expression":reference("nonceB")}]},
-                {"op":"popeqFields", "schema":schema, "expressions":[reference("coinB_nonce"), reference("coinB_color"), reference("coinB_value"), reference("coinB_mtIndex")]},
-                {"op":"readContractAddress", "destination":"selfAddress"},
-                {"op":"mergeShieldedFromMap",
-                    "nonceA":reference("coinA_nonce"), "colorA":reference("coinA_color"), "amountA":reference("coinA_value"),
-                    "nonceB":reference("coinB_nonce"), "colorB":reference("coinB_color"), "amountB":reference("coinB_value"),
-                    "outputNonce":reference("outputNonce"), "outputColor":reference("outputColor"), "outputAmount":reference("outputAmount"),
-                    "nullifierA":reference("nullifierA"), "nullifierB":reference("nullifierB"), "outputCommitment":reference("outputCommitment")},
-                {"op":"mapRemove", "slot":0, "keys":[{"alignment":"bytes32", "expression":reference("nonceA")}]},
-                {"op":"mapRemove", "slot":0, "keys":[{"alignment":"bytes32", "expression":reference("nonceB")}]},
-                {"op":"receiveShieldedToMap", "slot":0, "nonce":reference("outputNonce"), "color":reference("outputColor"), "amount":reference("outputAmount"), "commitment":reference("outputCommitment")}
-            ],
-            "reads":[
-                {"name":"coinA", "type":"Composite", "schema":schema, "components":components("coinA")},
-                {"name":"coinB", "type":"Composite", "schema":schema, "components":components("coinB")},
-                {"name":"selfAddress", "type":"Bytes<32>", "projections":byte_projection_bindings("selfAddress", 32).unwrap().into_iter().map(|(name, ty)| json!({"name":name, "type":ty})).collect::<Vec<_>>()}
-            ]
-        })
-    }
-
-    fn merge_plan() -> Plan {
-        let mut plan: Plan = serde_json::from_value(merge_plan_json()).unwrap();
-        plan.target = Some(profile::NAME.into());
-        plan.target_profile = Some(profile::target_json());
-        plan
-    }
-
-    fn merge_coins(
-        nonce_a: [u8; 32],
-        color_a: [u8; 32],
-        amount_a: u128,
-        nonce_b: [u8; 32],
-        color_b: [u8; 32],
-        amount_b: u128,
-    ) -> (ShieldedCoinInfo, ShieldedCoinInfo, ShieldedCoinInfo, Nullifier, Nullifier, Commitment) {
-        let coin_a = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(nonce_a)),
-            type_: ShieldedTokenType(HashOutput(color_a)),
-            value: amount_a,
-        };
-        let coin_b = ShieldedCoinInfo {
-            nonce: Nonce(HashOutput(nonce_b)),
-            type_: ShieldedTokenType(HashOutput(color_b)),
-            value: amount_b,
-        };
-        let amount = amount_a.checked_add(amount_b).unwrap();
-        let output = coin_a.evolve_from(b"midnight:kernel:nonce_evolve", amount, coin_a.type_);
-        let address = ContractAddress(HashOutput(ADDRESS));
-        let nullifier_a = coin_a.nullifier(&SenderEvidence::Contract(address));
-        let nullifier_b = coin_b.nullifier(&SenderEvidence::Contract(address));
-        let commitment = output.commitment(&Recipient::Contract(address));
-        (coin_a, coin_b, output, nullifier_a, nullifier_b, commitment)
-    }
-
-    fn merge_inputs(
-        output: &ShieldedCoinInfo,
-        nullifier_a: Nullifier,
-        nullifier_b: Nullifier,
-        commitment: Commitment,
-    ) -> BTreeMap<String, Json> {
-        BTreeMap::from([
-            ("nonceA".into(), bytes_json(&NONCE_A)),
-            ("nonceB".into(), bytes_json(&NONCE_B)),
-            ("outputNonce".into(), bytes_json(&output.nonce.0.0)),
-            ("outputColor".into(), bytes_json(&output.type_.0.0)),
-            ("outputAmount".into(), json!(output.value.to_string())),
-            ("nullifierA".into(), bytes_json(&nullifier_a.0.0)),
-            ("nullifierB".into(), bytes_json(&nullifier_b.0.0)),
-            ("outputCommitment".into(), bytes_json(&commitment.0.0)),
-        ])
-    }
-
-    fn merge_context(
-        schema: &Json,
-        coin_a: &ShieldedCoinInfo,
-        coin_b: Option<&ShieldedCoinInfo>,
-        commitment: Commitment,
-        output_index: u64,
-    ) -> QueryContext<Db> {
-        let checked = checked_record_schema(schema).unwrap();
-        let record = |coin: &ShieldedCoinInfo, index: u64| {
-            aligned_record_value(
-                &checked,
-                &[
-                    Value::Bytes(coin.nonce.0.0.to_vec()),
-                    Value::Bytes(coin.type_.0.0.to_vec()),
-                    Value::UInt {
-                        number: coin.value.into(),
-                        maximum: u128::MAX.into(),
-                    },
-                    Value::UInt {
-                        number: index.into(),
-                        maximum: u64::MAX.into(),
-                    },
-                ],
-            )
-            .unwrap()
-        };
-        let mut coins = HashMap::default().insert(
-            AlignedValue::from(coin_a.nonce),
-            StateValue::Cell(Sp::new(record(coin_a, 7))),
-        );
-        if let Some(coin_b) = coin_b {
-            coins = coins.insert(
-                AlignedValue::from(coin_b.nonce),
-                StateValue::Cell(Sp::new(record(coin_b, 8))),
-            );
-        }
-        let state = ChargedState::new(StateValue::Array(vec![StateValue::Map(coins)].into()));
-        let mut context = QueryContext::new(state, ContractAddress(HashOutput(ADDRESS)));
-        context.call_context.com_indices = context
-            .call_context
-            .com_indices
-            .insert(commitment, output_index);
-        context
-    }
-
-    #[test]
-    fn shielded_map_merge_consumes_two_same_color_inputs_and_books_one_sum_output() {
-        let plan = merge_plan();
-        let (coin_a, coin_b, output, nullifier_a, nullifier_b, commitment) = merge_coins(
-            NONCE_A, COLOR, 5, NONCE_B, COLOR, 7,
-        );
-        let inputs = merge_inputs(
-            &output,
-            nullifier_a.clone(),
-            nullifier_b.clone(),
-            commitment.clone(),
-        );
-        let execution = prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(&coin_schema(), &coin_a, Some(&coin_b), commitment.clone(), 11),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
-
-        assert_merge_claim_order(&execution, nullifier_a, nullifier_b, commitment);
-        assert_eq!(execution.after.effects.claimed_nullifiers.size(), 2);
-        assert!(execution.after.effects.claimed_nullifiers.member(&nullifier_a));
-        assert!(execution.after.effects.claimed_nullifiers.member(&nullifier_b));
-        assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 1);
-        assert!(execution.after.effects.claimed_shielded_spends.member(&commitment));
-        assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
-        assert!(execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == commitment));
-
-        let StateValue::Array(slots) = execution.after.state.get_ref() else {
-            panic!("expected shielded merge state array")
-        };
-        let StateValue::Map(coins) = slots.get(0).unwrap() else {
-            panic!("expected shielded coin Map")
-        };
-        assert_eq!(
-            coins.size(),
-            1
-        );
-        assert_eq!(
-            coins
-                .get(&AlignedValue::from(output.nonce))
-                .as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(output.qualify(11)))))
-        );
-
-        for (name, wrong) in [
-            ("nullifierA", [0; 32]),
-            ("nullifierB", [0; 32]),
-            ("outputCommitment", [0; 32]),
-        ] {
-            let mut changed = inputs.clone();
-            changed.insert(name.into(), bytes_json(&wrong));
-            assert!(prepare_with_context(
-                &plan,
-                &changed,
-                merge_context(&coin_schema(), &coin_a, Some(&coin_b), commitment.clone(), 11),
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .is_err());
-        }
-
-        let mut duplicate_input = inputs.clone();
-        duplicate_input.insert("nonceB".into(), bytes_json(&NONCE_A));
-        assert!(prepare_with_context(
-            &plan,
-            &duplicate_input,
-            merge_context(&coin_schema(), &coin_a, Some(&coin_b), commitment.clone(), 11),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-
-        let (_, wrong_color_coin_b, _, _, _, _) = merge_coins(
-            NONCE_A, COLOR, 5, NONCE_B, OTHER_COLOR, 7,
-        );
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(&coin_schema(), &coin_a, Some(&wrong_color_coin_b), commitment.clone(), 11),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-
-        let overflow_a = ShieldedCoinInfo { value: u128::MAX, ..coin_a.clone() };
-        let overflow_b = ShieldedCoinInfo { value: 1, ..coin_b.clone() };
-        assert!(prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(&coin_schema(), &overflow_a, Some(&overflow_b), commitment.clone(), 11),
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .is_err());
-
-        if let Ok(directory) = std::env::var("NOCTIUM_CHECK_SHIELDED_MERGE_ARTIFACT") {
-            let directory = std::path::Path::new(&directory);
-            let compiled_plan: Plan = serde_json::from_slice(
-                &std::fs::read(directory.join("ShieldedCoinMerge.merge.impact.json")).unwrap(),
-            )
-            .unwrap();
-            let circuit_bytes =
-                std::fs::read(directory.join("ShieldedCoinMerge.merge.zkir")).unwrap();
-            let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-            let compiled_inputs = BTreeMap::from([
-                ("nonceA".into(), bytes_json(&NONCE_A)),
-                ("nonceB".into(), bytes_json(&NONCE_B)),
-            ]);
-            let schema = &compiled_plan.state[0].kind["tree"]["map"][1]["composite"];
-            let compiled_execution = prepare_with_context(
-                &compiled_plan,
-                &compiled_inputs,
-                merge_context(schema, &coin_a, Some(&coin_b), commitment, 11),
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap();
-            let checked_schedule = compiled_execution
-                .preimage
-                .check(&circuit)
-                .unwrap_or_else(|error| panic!("compiled merge preimage check failed: {error:#}"));
-            assert_eq!(checked_schedule, compiled_execution.activity_schedule);
-            super::check(&compiled_execution, &circuit).unwrap();
-        }
-    }
-
-    fn assert_merge_claim_order(
-        execution: &Execution, nullifier_a: Nullifier, nullifier_b: Nullifier, commitment: Commitment,
-    ) {
-        let nullifier_a_ops = onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-            (), (), nullifier_a
-        );
-        let nullifier_b_ops = onchain_runtime::program_fragments::kernel_claim_zswap_nullifier!(
-            (), (), nullifier_b
-        );
-        let output_ops = onchain_runtime::program_fragments::kernel_claim_zswap_coin_spend!(
-            (), (), commitment
-        );
-        let mut expected_claims: Program = nullifier_a_ops.into();
-        expected_claims.extend(nullifier_b_ops);
-        expected_claims.extend(output_ops);
-        assert!(execution.program.windows(expected_claims.len()).any(|ops| ops == expected_claims));
-    }
-
-    // Reuse the finalized values and booking indices. The current test uses
-    // fresh operations and fixed nonces, not the historical deployment keys.
-    fn retained_merge_receipt(immediate: bool) -> Json {
-        let file = if immediate {
-            "shielded-map-immediate-merge-localnet-receipt.json"
-        } else {
-            "shielded-map-merge-localnet-receipt.json"
-        };
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/development")
-            .join(file);
-        let receipt: Json = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(receipt["target"], "midnight-ledger-9-zkir-3.2.1");
-        assert_eq!(receipt["inputValues"], json!([5, 7]));
-        assert_eq!(receipt["outputValue"], 12);
-        assert_eq!(receipt["inputNullifiersSpent"], true);
-        assert_eq!(receipt["mapReplacedTwoInputsWithOneOutput"], true);
-        if immediate {
-            assert_eq!(receipt["sameOperation"], true);
-            assert_eq!(receipt["transientOwnerAndCommitmentChecked"], true);
-        }
-        receipt
-    }
-
-    fn assert_merged_coin(execution: &Execution, coin: &ShieldedCoinInfo) {
-        let expected = json!({
-            "kind":"struct", "id":"Noctium.Midnight.ShieldedCoinInfo",
-            "fields":[
-                {"name":"nonce", "value":bytes_json(&coin.nonce.0.0)},
-                {"name":"color", "value":bytes_json(&coin.type_.0.0)},
-                {"name":"value", "value":{"kind":"uint", "maximum":u128::MAX.to_string(), "value":coin.value.to_string()}}
-            ]
-        });
-        assert_eq!(execution.returns_json(), BTreeMap::from([("result".into(), expected)]));
-    }
-
-    #[test]
-    #[ignore = "requires compiler-emitted merge artifacts and the pinned k15 SRS"]
-    fn finalized_merge_order_and_bounds_match_compact() {
-        let directory = std::env::var("NOCTIUM_CHECK_SHIELDED_MERGE_ARTIFACT").unwrap();
-        let directory = std::path::Path::new(&directory);
-        let plan: Plan = serde_json::from_slice(
-            &std::fs::read(directory.join("ShieldedCoinMerge.merge.impact.json")).unwrap(),
-        )
-        .unwrap();
-        let circuit = IrSource::load(
-            &std::fs::read(directory.join("ShieldedCoinMerge.merge.zkir")).unwrap()[..],
-        )
-        .unwrap();
-        let schema = &plan.state[0].kind["tree"]["map"][1]["composite"];
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        let receipt = retained_merge_receipt(false);
-        let booking = receipt["outputIndex"].as_u64().unwrap();
-        let mut first_execution = None;
-        for (
-            nonce_a,
-            amount_a,
-            nonce_b,
-            amount_b,
-            expected_nonce,
-            expected_output,
-            expected_nullifier_a,
-            expected_nullifier_b,
-        ) in [
-            (NONCE_A, 5, NONCE_B, 7,
-                "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
-                "54e30984c10454b1dd9077e45a0fadf79074373d4de8d5e58cca795864b6c9e5",
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24",
-                "c37e0e4fcb94a95c0ecb7e49b0c797f80e52c12cb0cd39c1ed2924749b1e3f08"),
-            (NONCE_B, 7, NONCE_A, 5,
-                "550d1bdb94818433b2e1e14bca4dbe3bd42c688e2c512f4e1427ccb0dc0f1400",
-                "cf80d4f2c81a38b97287b13d788a54d3b66893be95d3336192073a2045e0728b",
-                "c37e0e4fcb94a95c0ecb7e49b0c797f80e52c12cb0cd39c1ed2924749b1e3f08",
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"),
-            (NONCE_A, 5, NONCE_B, u128::from(u64::MAX) - 5,
-                "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
-                "c1331959f8b41e4acad7ecb3b7ef1dd2563699a37fcd1a2c19ca84f2379e49c0",
-                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24",
-                "2b2a34da4209560e7a9cb0aa4ac4c4893785b52fe270a04f0dab571a2cd51697"),
-        ] {
-            let (a, b, result, nullifier_a, nullifier_b, output) =
-                merge_coins(nonce_a, COLOR, amount_a, nonce_b, COLOR, amount_b);
-            assert_eq!(hex::encode(result.nonce.0.0), expected_nonce);
-            assert_eq!(hex::encode(output.0.0), expected_output);
-            assert_eq!(hex::encode(nullifier_a.0.0), expected_nullifier_a);
-            assert_eq!(hex::encode(nullifier_b.0.0), expected_nullifier_b);
-            assert_eq!(result.type_.0.0, COLOR);
-            assert_eq!(result.value, amount_a + amount_b);
-            let inputs = BTreeMap::from([
-                ("nonceA".into(), bytes_json(&nonce_a)),
-                ("nonceB".into(), bytes_json(&nonce_b)),
-            ]);
-            let execution = prepare_with_context(
-                &plan,
-                &inputs,
-                merge_context(schema, &a, Some(&b), output.clone(), booking),
-                parameters,
-            )
-            .unwrap();
-            assert_merged_coin(&execution, &result);
-            assert_merge_claim_order(&execution, nullifier_a, nullifier_b, output);
-            let effects = &execution.after.effects;
-            assert_eq!(effects.claimed_nullifiers.size(), 2);
-            assert!(effects.claimed_nullifiers.member(&nullifier_a));
-            assert!(effects.claimed_nullifiers.member(&nullifier_b));
-            assert_eq!(effects.claimed_shielded_spends.size(), 1);
-            assert!(effects.claimed_shielded_spends.member(&output));
-            assert_eq!(effects.claimed_shielded_receives.size(), 1);
-            assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == output));
-            let StateValue::Array(slots) = execution.after.state.get_ref() else {
-                panic!("expected finalized merge state array")
-            };
-            let StateValue::Map(coins) = slots.get(0).unwrap() else {
-                panic!("expected finalized coin Map")
-            };
-            assert_eq!(coins.size(), 1);
-            assert_eq!(
-                coins.get(&AlignedValue::from(result.nonce)).as_deref(),
-                Some(&StateValue::Cell(Sp::new(AlignedValue::from(result.qualify(booking)))))
-            );
-            super::check(&execution, &circuit).unwrap();
-            if first_execution.is_none() {
-                assert_eq!(receipt["inputValues"], json!([a.value, b.value]));
-                assert_eq!(receipt["outputValue"], json!(result.value));
-                first_execution = Some(execution);
-            }
-        }
-
-        let (a, b, max_result, _, _, max_output) =
-            merge_coins(NONCE_A, COLOR, 5, NONCE_B, COLOR, u128::MAX - 5);
-        assert_eq!(max_result.value, u128::MAX);
-        let inputs = BTreeMap::from([
-            ("nonceA".into(), bytes_json(&NONCE_A)),
-            ("nonceB".into(), bytes_json(&NONCE_B)),
-        ]);
-        let max_error = prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(schema, &a, Some(&b), max_output.clone(), 11),
-            parameters,
-        )
-        .err()
-        .expect("UInt128 boundary sum exceeds native ledger coin amount");
-        assert!(
-            format!("{max_error:#}").contains("shielded merge exceeds UInt64 booking limit"),
-            "{max_error:#}"
-        );
-        let overflow_b = ShieldedCoinInfo { value: u128::MAX - 4, ..b };
-        let overflow_error = prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(schema, &a, Some(&overflow_b), max_output.clone(), 11),
-            parameters,
-        )
-        .err()
-        .expect("first UInt128 overflow must fail");
-        assert!(format!("{overflow_error:#}").contains("shielded merge amount overflows UInt128"));
-
-        let (_, wrong_color_b, _, _, _, _) =
-            merge_coins(NONCE_A, COLOR, 5, NONCE_B, OTHER_COLOR, 7);
-        let wrong_color_error = prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(schema, &a, Some(&wrong_color_b), max_output, 11),
-            parameters,
-        )
-        .err()
-        .expect("unequal colors must fail");
-        assert!(format!("{wrong_color_error:#}").contains("shielded merge inputs must have the same color"));
-
-        let (_, ordinary_b, _, _, _, _) =
-            merge_coins(NONCE_A, COLOR, 5, NONCE_B, COLOR, 7);
-        let wrong_commitment = Commitment(HashOutput([0x55; 32]));
-        let wrong_output_error = prepare_with_context(
-            &plan,
-            &inputs,
-            merge_context(schema, &a, Some(&ordinary_b), wrong_commitment, 11),
-            parameters,
-        )
-        .err()
-        .expect("mismatched return commitment must fail");
-        assert!(
-            format!("{wrong_output_error:#}").contains("shielded receive commitment is absent from context"),
-            "{wrong_output_error:#}"
-        );
-
-        let (first, second, result, _, _, output) =
-            merge_coins(NONCE_A, COLOR, 5, NONCE_B, COLOR, 7);
-        let context = merge_context(schema, &first, Some(&second), output.clone(), 11);
-        let initial = context.state.clone();
-        let mut bad = inputs.clone();
-        bad.insert("nonceB".into(), bytes_json(&NONCE_A));
-        assert!(prepare_with_context(&plan, &bad, context.clone(), parameters).is_err());
-        assert_eq!(context.state, initial);
-        assert_eq!(context.effects.claimed_nullifiers.size(), 0);
-        assert_eq!(context.call_context.com_indices.get(&output), Some(&11));
-        let retried = prepare_with_context(&plan, &inputs, context.clone(), parameters).unwrap();
-        assert_merged_coin(&retried, &result);
-        super::check(&retried, &circuit).unwrap();
-
-        let accepted = first_execution.unwrap();
-        let srs = std::fs::read(std::env::var("NOCTIUM_MERGE_K15_SRS").unwrap()).unwrap();
-        let trusted = TrustedParameters::from_bytes(
-            &srs,
-            15,
-            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
-        )
-        .unwrap();
-        assert!(circuit.k() <= 15);
-        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
-        let (prover_key, verifier_key) = block_on(circuit.keygen(&trusted)).unwrap();
-        let (proof, statement, activity) =
-            block_on(circuit.prove(OsRng, &trusted, prover_key, &accepted.preimage)).unwrap();
-        assert_eq!(activity, accepted.activity_schedule);
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .unwrap();
-        let (original_binding, _) = accepted.preimage.communications_commitment.as_ref().unwrap();
-        assert_eq!(statement.get(1), Some(original_binding));
-        let mut wrong_statement = statement;
-        wrong_statement[1] = *original_binding + Fr::from(1u64);
-        assert!(verifier_key
-            .verify(&verifier_parameters, &proof, wrong_statement.into_iter())
-            .is_err());
-    }
-
-    #[test]
-    #[ignore = "requires compiler-emitted immediate merge artifacts"]
-    fn staged_shielded_merge_matches_compact_claims() {
-        let directory = std::env::var("NOCTIUM_CHECK_IMMEDIATE_MERGE_ARTIFACT").unwrap();
-        let directory = std::path::Path::new(&directory);
-        let plan: Plan = serde_json::from_slice(
-            &std::fs::read(directory.join("ShieldedCoinImmediateMerge.merge.impact.json")).unwrap(),
-        )
-        .unwrap();
-        let circuit = IrSource::load(
-            &std::fs::read(directory.join("ShieldedCoinImmediateMerge.merge.zkir")).unwrap()[..],
-        )
-        .unwrap();
-
-        let (a, b, result, nullifier_a, nullifier_b, output) =
-            merge_coins([0x42; 32], [0x41; 32], 5, [0x43; 32], [0x41; 32], 7);
-        let staged = b.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
-        assert_eq!(
-            hex::encode(result.nonce.0.0),
-            "008886c2deacb2bc58c16043752c6107ac13841d68ab515cf6d7ca9283255500"
-        );
-        assert_eq!(
-            hex::encode(output.0.0),
-            "22c1d942576b35bea2e506169770fcc5932e05173d69470c57a70d4d4e125ef5"
-        );
-        assert_eq!(
-            hex::encode(staged.0.0),
-            "dfb10c0f02bdda38262b6290bb6f612705f798c12143f36a73d17febdf2d1df2"
-        );
-        assert_eq!(
-            hex::encode(nullifier_a.0.0),
-            "ca83e7a3bd8c3a1d70258463efb2c83a44849adee2114324ccecdddc154d38ae"
-        );
-        assert_eq!(
-            hex::encode(nullifier_b.0.0),
-            "246570a69371f21f83a2da9aaf9f214198a29703c0721fb85de05888cc70b241"
-        );
-        let inputs = BTreeMap::from([
-            ("domain".into(), bytes_json(&[0x40; 32])),
-            ("nonceA".into(), bytes_json(&a.nonce.0.0)),
-            ("nonceB".into(), bytes_json(&b.nonce.0.0)),
-            ("colorB".into(), bytes_json(&b.type_.0.0)),
-        ]);
-        let schema = &plan.state[0].kind["tree"]["map"][1]["composite"];
-        let receipt = retained_merge_receipt(true);
-        assert_eq!(receipt["inputValues"], json!([a.value, b.value]));
-        assert_eq!(receipt["outputValue"], json!(result.value));
-        let booking = receipt["outputIndex"].as_u64().unwrap();
-        let transient = receipt["transientIndex"].as_u64().unwrap();
-        let mut context = merge_context(schema, &a, None, output, booking);
-        let parameters = &ledger::structure::INITIAL_PARAMETERS;
-        assert!(prepare_with_context(&plan, &inputs, context.clone(), parameters).is_err());
-        let wrong_owner = b.commitment(&Recipient::Contract(ContractAddress(HashOutput([1; 32]))));
-        let mut wrong = context.clone();
-        wrong.call_context.com_indices = wrong.call_context.com_indices.insert(wrong_owner, transient);
-        assert!(prepare_with_context(&plan, &inputs, wrong, parameters).is_err());
-        context.call_context.com_indices = context.call_context.com_indices.insert(staged.clone(), transient);
-
-        let execution = prepare_with_context(&plan, &inputs, context, parameters).unwrap();
-        assert_merged_coin(&execution, &result);
-        assert_merge_claim_order(&execution, nullifier_a, nullifier_b, output);
-        let effects = &execution.after.effects;
-        assert_eq!(effects.claimed_nullifiers.size(), 2);
-        assert!(effects.claimed_nullifiers.member(&nullifier_a));
-        assert!(effects.claimed_nullifiers.member(&nullifier_b));
-        assert_eq!(effects.claimed_shielded_spends.size(), 1);
-        assert!(effects.claimed_shielded_spends.member(&output));
-        assert_eq!(effects.claimed_shielded_receives.size(), 2);
-        assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == staged));
-        assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == output));
-        let StateValue::Array(slots) = execution.after.state.get_ref() else {
-            panic!("expected shielded merge state array")
-        };
-        let StateValue::Map(coins) = slots.get(0).unwrap() else {
-            panic!("expected shielded coin Map")
-        };
-        assert_eq!(coins.size(), 1);
-        assert_eq!(
-            coins.get(&AlignedValue::from(result.nonce)).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(result.qualify(booking)))))
-        );
-        super::check(&execution, &circuit).unwrap();
-        let changed_a = ShieldedCoinInfo { value: 6, ..a.clone() };
-        let mut changed_context = merge_context(schema, &changed_a, None, output, 10);
-        changed_context.call_context.com_indices = changed_context
-            .call_context
-            .com_indices
-            .insert(staged, 11);
-        let changed_error = prepare_with_context(&plan, &inputs, changed_context, parameters)
-            .err()
-            .expect("changed descriptor must fail native preparation");
-        assert!(
-            format!("{changed_error:#}").contains("staged merge output is absent from context"),
-            "{changed_error:#}"
-        );
-
-        let boundary_amount = u128::from(u64::MAX);
-        let (
-            boundary_a,
-            boundary_b,
-            boundary_result,
-            boundary_nullifier_a,
-            boundary_nullifier_b,
-            boundary_output,
-        ) = merge_coins(
-            [0x42; 32],
-            [0x41; 32],
-            boundary_amount - 7,
-            [0x43; 32],
-            [0x41; 32],
-            7,
-        );
-        let boundary_staged =
-            boundary_b.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
-        let boundary_inputs = BTreeMap::from([
-            ("domain".into(), bytes_json(&[0x40; 32])),
-            ("nonceA".into(), bytes_json(&boundary_a.nonce.0.0)),
-            ("nonceB".into(), bytes_json(&boundary_b.nonce.0.0)),
-            ("colorB".into(), bytes_json(&boundary_b.type_.0.0)),
-        ]);
-        let boundary_context = merge_context(schema, &boundary_a, None, boundary_output.clone(), 10);
-        let missing_staging = prepare_with_context(
-            &plan,
-            &boundary_inputs,
-            boundary_context.clone(),
-            parameters,
-        )
-        .err()
-        .expect("unstaged boundary input must fail");
-        assert!(
-            format!("{missing_staging:#}").contains("staged merge coin is absent from context"),
-            "{missing_staging:#}"
-        );
-        let mut wrong_color = boundary_inputs.clone();
-        wrong_color.insert("colorB".into(), bytes_json(&[0x44; 32]));
-        let wrong_color_error =
-            prepare_with_context(&plan, &wrong_color, boundary_context.clone(), parameters)
-                .err()
-                .expect("wrong boundary color must fail");
-        assert!(
-            format!("{wrong_color_error:#}").contains("shielded merge inputs must have the same color"),
-            "{wrong_color_error:#}"
-        );
-        let mut boundary_context = boundary_context;
-        boundary_context.call_context.com_indices = boundary_context
-            .call_context
-            .com_indices
-            .insert(boundary_staged.clone(), 11);
-        let boundary_execution =
-            prepare_with_context(&plan, &boundary_inputs, boundary_context, parameters).unwrap();
-        assert_eq!(boundary_result.value, boundary_amount);
-        assert_eq!(boundary_result.type_.0.0, [0x41; 32]);
-        assert_eq!(
-            hex::encode(boundary_result.nonce.0.0),
-            "008886c2deacb2bc58c16043752c6107ac13841d68ab515cf6d7ca9283255500"
-        );
-        assert_eq!(
-            hex::encode(boundary_nullifier_a.0.0),
-            "74bf1ad47fc2ed2e48d4ea53877d0940ed036ee2443ba9f0d741351bd7621222"
-        );
-        assert_eq!(
-            hex::encode(boundary_nullifier_b.0.0),
-            "246570a69371f21f83a2da9aaf9f214198a29703c0721fb85de05888cc70b241"
-        );
-        assert_eq!(
-            hex::encode(boundary_output.0.0),
-            "62ea8b15ce52188ac08ede9e9b084d8c1a10f1caf73bf50e96b1c443a8148d8b"
-        );
-        assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_a));
-        assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_b));
-        assert!(boundary_execution.after.effects.claimed_shielded_spends.member(&boundary_output));
-        let boundary_receives = &boundary_execution.after.effects.claimed_shielded_receives;
-        assert_eq!(boundary_receives.size(), 2);
-        assert!(boundary_receives.iter().any(|claim| **claim == boundary_staged));
-        assert!(boundary_receives.iter().any(|claim| **claim == boundary_output));
-        let StateValue::Array(boundary_slots) = boundary_execution.after.state.get_ref() else {
-            panic!("expected boundary merge state array")
-        };
-        let StateValue::Map(boundary_coins) = boundary_slots.get(0).unwrap() else {
-            panic!("expected boundary shielded coin Map")
-        };
-        assert_eq!(boundary_coins.size(), 1);
-        assert_eq!(
-            boundary_coins.get(&AlignedValue::from(boundary_result.nonce)).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(
-                boundary_result.qualify(10)
-            ))))
-        );
-        assert_merged_coin(&boundary_execution, &boundary_result);
-        super::check(&boundary_execution, &circuit).unwrap();
-
-        let unbookable_a = ShieldedCoinInfo {
-            value: boundary_amount - 6,
-            ..boundary_a.clone()
-        };
-        let (retry_a, _, retry_result, _, _, retry_output) = merge_coins(
-            [0x44; 32],
-            [0x41; 32],
-            boundary_amount - 7,
-            [0x43; 32],
-            [0x41; 32],
-            7,
-        );
-        let mut rejected_context = merge_context(
-            schema,
-            &unbookable_a,
-            Some(&retry_a),
-            boundary_staged.clone(),
-            11,
-        );
-        // A missing booking would mask rejection at the first unbookable amount.
-        let unbookable = unbookable_a.evolve_from(
-            b"midnight:kernel:nonce_evolve", boundary_amount + 1, unbookable_a.type_,
-        );
-        let unbookable_output = unbookable.commitment(&Recipient::Contract(rejected_context.address));
-        rejected_context.call_context.com_indices =
-            rejected_context.call_context.com_indices.insert(unbookable_output, 10);
-        let rejected_error = prepare_with_context(
-            &plan,
-            &boundary_inputs,
-            rejected_context.clone(),
-            parameters,
-        )
-        .err()
-        .expect("the first unbookable merged output must reject");
-        assert!(
-            format!("{rejected_error:#}").contains("shielded merge exceeds UInt64 booking limit"),
-            "{rejected_error:#}"
-        );
-        let StateValue::Array(initial_slots) = rejected_context.state.get_ref() else {
-            panic!("expected unchanged initial state array")
-        };
-        let StateValue::Map(initial_coins) = initial_slots.get(0).unwrap() else {
-            panic!("expected unchanged initial coin Map")
-        };
-        assert_eq!(initial_coins.size(), 2);
-        assert_eq!(
-            initial_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
-        );
-        assert_eq!(rejected_context.effects.claimed_nullifiers.size(), 0);
-        assert_eq!(rejected_context.effects.claimed_shielded_receives.size(), 0);
-        assert_eq!(rejected_context.effects.claimed_shielded_spends.size(), 0);
-
-        let mut retry_inputs = boundary_inputs.clone();
-        retry_inputs.insert("nonceA".into(), bytes_json(&retry_a.nonce.0.0));
-        let mut retry_context = rejected_context;
-        retry_context.call_context.com_indices = retry_context
-            .call_context
-            .com_indices
-            .insert(retry_output.clone(), 12);
-        let retry_execution =
-            prepare_with_context(&plan, &retry_inputs, retry_context, parameters).unwrap();
-        let StateValue::Array(retry_slots) = retry_execution.after.state.get_ref() else {
-            panic!("expected accepted retry state array")
-        };
-        let StateValue::Map(retry_coins) = retry_slots.get(0).unwrap() else {
-            panic!("expected accepted retry coin Map")
-        };
-        assert_eq!(retry_coins.size(), 2);
-        assert_eq!(
-            retry_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
-        );
-        assert_eq!(
-            retry_coins.get(&AlignedValue::from(retry_result.nonce)).as_deref(),
-            Some(&StateValue::Cell(Sp::new(AlignedValue::from(retry_result.qualify(12)))))
-        );
-        assert!(retry_execution.after.effects.claimed_shielded_spends.member(&retry_output));
-        assert_merged_coin(&retry_execution, &retry_result);
-        super::check(&retry_execution, &circuit).unwrap();
-
-        let srs_path = std::env::var("NOCTIUM_IMMEDIATE_MERGE_K15_SRS").unwrap();
-        let srs = std::fs::read(srs_path).unwrap();
-        let trusted = TrustedParameters::from_bytes(
-            &srs,
-            15,
-            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
-        )
-        .unwrap();
-        assert_eq!(circuit.k(), 15);
-        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
-        let (prover_key, verifier_key) = block_on(circuit.keygen(&trusted)).unwrap();
-        let (proof, statement, activity) =
-            block_on(circuit.prove(OsRng, &trusted, prover_key, &execution.preimage)).unwrap();
-        assert_eq!(activity, execution.activity_schedule);
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .unwrap();
-        let (original_binding, _) = execution.preimage.communications_commitment.as_ref().unwrap();
-        assert_eq!(statement.get(1), Some(original_binding));
-        let mut changed_statement = statement;
-        changed_statement[1] = *original_binding + Fr::from(1u64);
-        assert!(verifier_key
-            .verify(&verifier_parameters, &proof, changed_statement.into_iter())
-            .is_err());
     }
 }

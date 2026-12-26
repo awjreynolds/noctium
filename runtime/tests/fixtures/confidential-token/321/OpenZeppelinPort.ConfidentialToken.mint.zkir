@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"val": "%input_recipient_call_chunk_0", "op": "constrain_bits", "bits": 8},

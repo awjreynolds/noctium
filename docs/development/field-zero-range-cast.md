@@ -1,5 +1,9 @@
 # Field to zero-only unsigned cast
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue [#1878](https://github.com/awjreynolds/noctium/issues/1878) records one selected `C-LANG-CAST` case. The accepted source signature is `Field -> Uint<0..1>` in pinned Compact and `Native -> UInt 0` in Noctium. Both return typed zero for public Field input 0. Source compilation accepts the input 1 path, and runtime narrowing rejects 1. The exclusive upper bound is 1.
 
 Pinned Compact 0.36.1 (`7fa3a117c`, 2026-11-11) with Runtime 0.21.0 returned `0` from `narrow(0)`. `narrow(1)` raised `CompactError`: `FieldZeroRangeCast.compact line 4 char 10: cast from Field or Uint value to smaller Uint value failed: 1 is greater than 0`. The paired Compact source SHA-256 is `1abac8028942cd0b008fcae114792d3af2b591fffcc1ddf61485c0c5636e878d`.

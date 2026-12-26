@@ -124,7 +124,7 @@ private def maybeUInt8Schema : Except String Lean.Json := do
 private def headPlanJson : Except String Lean.Json := do
   let headEntrypoint := maybeEntry "head"
   let plan ← (Backend.Impact.lower NativeScalarListMaybe.state headEntrypoint).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `NativeScalarListMaybe
+  pure (Compiler.nativePlanJson TargetProfile.current `NativeScalarListMaybe
     NativeScalarListMaybe.state none headEntrypoint plan)
 
 -- Compact's pinned scalar Maybe ABI has `is_some` before `value`.

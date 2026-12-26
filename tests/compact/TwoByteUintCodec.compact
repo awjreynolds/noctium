@@ -1,11 +1,11 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
-export circuit encode(value: Uint<0..257>): [Bytes<2>, Uint<0..257>] {
-  const wire = serialize<Uint<0..257>, 2>(value);
-  return [wire, deserialize<Uint<0..257>, 2>(wire)];
+export circuit encode(value: Uint<0..257>): [Bytes<4>, Uint<0..257>] {
+  const wire = serialize<Uint<0..257>, 4>(value);
+  return [wire, deserialize<Uint<0..257>, 4>(wire)];
 }
 
-export circuit decode(wire: Bytes<2>): Uint<0..257> {
-  return deserialize<Uint<0..257>, 2>(wire);
+export circuit decode(wire: Bytes<4>): Uint<0..257> {
+  return deserialize<Uint<0..257>, 4>(wire);
 }

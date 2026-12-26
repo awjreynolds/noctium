@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   createCircuitContext, createConstructorContext, dummyContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const calls = [];
@@ -41,4 +41,4 @@ await assert.rejects(async () => contract.circuits.advance(
   context(currentContractState.data), true, true, 7n, 999n,
 ), /active balance assertion/);
 
-console.log('Compact 0.36.1 matched the three branch transitions, callback order and two active failures');
+console.log('Compact 0.38.0 matched the three branch transitions, callback order and two active failures');

@@ -247,13 +247,13 @@ private def scalarListContext : EvalContext := {
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "popRoot")
     (scalarListInputValues 0 (List.replicate 128 0)) scalarListState with
-  | .ok (outputs, state) => outputs.isEmpty && state.trees.lookup "values" == some .null
+  | .ok (outputs, state) => outputs.isEmpty && state.trees.lookup "values" == some (.list [])
   | .error _ => Bool.false
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "popNested")
     (scalarListInputValues 0 (List.replicate 128 0)) scalarListState with
   | .ok (outputs, state) => outputs.isEmpty &&
-      state.trees.lookup "memos" == some (.map [(scalarListOwner, .null)])
+      state.trees.lookup "memos" == some (.map [(scalarListOwner, .list [])])
   | .error _ => Bool.false
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "inspect")

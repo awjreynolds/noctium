@@ -7,7 +7,7 @@ open GenericStateEffectValidation GenericStateCheckedReadTrace
 
 /-- The accepted descriptor of a scalar ledger-read candidate validates at
 the source type and bounds the corresponding witness lane. -/
-theorem accepted_read_candidates (state : List StateDecl) (entry : Entrypoint)
+theorem accepted_read_candidates (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (relation : Program) (hash : Hash)
     (witness : Assignment) (streams : InputStreams)
     (publicGroups : List (List Scalar))

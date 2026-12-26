@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, check,
@@ -9,6 +9,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -194,7 +195,10 @@ fn scoped_generic_witness_calls_match_compact() -> anyhow::Result<()> {
         for (index, value) in observed.into_iter().enumerate() {
             // Change just one provider value, keeping its width and the accepted public statement.
             execution.preimage.private_transcript[index] = value - Fr::from(1u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Failed direct assertion",
+            );
             execution.preimage.private_transcript[index] = value;
         }
     }

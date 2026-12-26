@@ -6,7 +6,7 @@ import XCTest
 final class NestedFieldBoolMapPageTests: XCTestCase {
     private let planDigest = "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4"
     private let stateDigest = "683597d7aeedc136f832f83652a1295aa125d365c416eb996caeabfe88d12569"
-    private let compactDigest = "d79ac9c22f3dfb19e0c56f5abda3cb9e8e04d126c03d0e00277751a6b94a8704"
+    private let compactDigest = "b1134c99a1d26f81284788318582cc3d0e1fbaf26c2f8e2655ebf6a8f3f9c6d5"
 
     func testSelectedParentPagesMatchCompactAndRejectInvalidParents() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/NestedFieldBoolMap"))
@@ -14,8 +14,8 @@ final class NestedFieldBoolMapPageTests: XCTestCase {
         let state = try pinned("populated.state", digest: stateDigest, in: root)
         let oracle = try JSONDecoder().decode(
             CompactOracle.self, from: pinned("compact.json", digest: compactDigest, in: root))
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
 
         let first = try page(plan: plan, state: state, parent: bytesParent(7), offset: 0)
         XCTAssertEqual(first.entries.map { Entry(key: $0.key, value: $0.value) }, Array(oracle.selected.prefix(2)))

@@ -1,5 +1,6 @@
 use super::ledger_tests::{advance_native, complete_native_inputs, source_execution};
 use super::*;
+use crate::refusal::refused;
 use crate::{
     Environment, Expr, Plan, Value, evaluate,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
@@ -395,7 +396,10 @@ fn typed_ledger_metadata_binds_point_projections_and_foreign_input_types() {
             crate::profile::NAME,
         )
     };
-    assert!(check(&control_plan, WITNESS, &relation, &altered_plan).is_err());
+    refused(
+        check(&control_plan, WITNESS, &relation, &altered_plan),
+        "Impact read projection order or type mismatch",
+    );
 
     let foreign_input = relation["instructions"]
         .as_array_mut()
@@ -409,5 +413,8 @@ fn typed_ledger_metadata_binds_point_projections_and_foreign_input_types() {
     binding["nativeRelation"] = relation.clone();
     let binding_text = serde_json::to_string(&binding).unwrap() + "\n";
     control_plan["binding"] = json!(binding_text);
-    assert!(check(&control_plan, binding_text.as_bytes(), &relation, &impact).is_err());
+    refused(
+        check(&control_plan, binding_text.as_bytes(), &relation, &impact),
+        "native relation input type differs from its typed source",
+    );
 }

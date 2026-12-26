@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute K7 fixture root}"
-: "${NOCTIUM_RUNTIME:?Set the absolute ZKIR 3.2.1 runtime library path}"
+: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute ScalarWitness fixture root}"
+: "${NOCTIUM_RUNTIME:?Set the absolute ZKIR 4.0.0-rc.2 runtime library path}"
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/node-proof.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 npm test --prefix sdk/typescript
 npm test --prefix sdk/node
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings typescript --output "$scratch/compiled"
 mkdir -p "$scratch/node_modules/@noctium"
 ln -s "$PWD/sdk/typescript" "$scratch/node_modules/@noctium/sdk"

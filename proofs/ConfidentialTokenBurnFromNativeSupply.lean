@@ -12,7 +12,6 @@ def negative := "%v154"
 def result := "%v311"
 
 private def imm (n : Nat) : Operand := .immediate (scalar n)
-private def marker := imm (Field.modulus - 2)
 
 /-- Selected inputs, width checks and negation followed by the eight
 instructions immediately preceding the final caller output. This is
@@ -23,19 +22,19 @@ def fragment : Program := {
     .neg (.reference debit) negative,
     .input .public current, .bits (.reference current) 128,
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, marker, imm 6],
-    .impact (imm 1) [imm 12, imm 1, marker, .reference current],
-    .impact (imm 1) [imm 16, imm 1, imm 1, marker, imm 6],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 6],
+    .impact (imm 1) [imm 12, imm 1, imm 16, .reference current],
+    .impact (imm 1) [imm 16, imm 1, imm 1, imm 1, imm 6],
     .add (.reference current) (.reference negative) result,
     .bits (.reference result) 128,
-    .impact (imm 1) [imm 17, imm 1, imm 1, marker, .reference result],
+    .impact (imm 1) [imm 17, imm 1, imm 1, imm 16, .reference result],
     .impact (imm 1) [imm 145]]
   outputArity := 0
   communicationsCommitment := _root_.Bool.false
 }
 
 def operations (before after : Scalar) : List Op :=
-  readCellOps 6 (field before) ++ writeCellOps 6 (field after)
+  readCellOps 6 (sized 16 before) ++ writeCellOps 6 (sized 16 after)
 
 /-- A 128-bit input, debit and result exclude subtraction wrapping in the field. -/
 theorem bounded_debit {cost initialValue negValue after : Scalar}
@@ -88,9 +87,9 @@ theorem transcript {hash : Hash} {w : Assignment} {streams : InputStreams}
 /-- Once the supply suffix is reached, a successful read followed by
 the checked write updates only slot six and appends one read. -/
 theorem execute (items : List Slot) (reads : List Cell) (before after : Scalar)
-    (stored : items[6]? = some (.cell (field before))) :
+    (stored : items[6]? = some (.cell (sized 16 before))) :
     run (operations before after) ⟨[.vector items], reads⟩ =
-      some ⟨[.vector (items.set 6 (.cell (field after)))], reads ++ [field before]⟩ := by
+      some ⟨[.vector (items.set 6 (.cell (sized 16 after)))], reads ++ [sized 16 before]⟩ := by
   rw [operations, run_append, readCell_exact items 6 _ reads stored]
   exact writeCell_exact items 6 _ _ _ stored (by decide)
 
@@ -110,20 +109,21 @@ theorem preserves {ctx : EvalContext} {state next : LedgerState} {env out : Eval
     (sat : CircuitSatisfies hash fragment streams w observed)
     (executed : run (operations (w current) (w result)) ⟨[.vector items], reads⟩ = some afterVm) :
     let remaining := supply - (w debit).val
-    let updated := items.set 6 (.cell (field (scalar remaining)))
+    let updated := items.set 6 (.cell (sized 16 (scalar remaining)))
     (w debit).val ≤ supply ∧ w current = scalar supply ∧ w result = scalar remaining ∧
     observed = groups (operations (scalar supply) (scalar remaining)) ∧
-    afterVm = ⟨[.vector updated], reads ++ [field (scalar supply)]⟩ ∧
+    afterVm = ⟨[.vector updated], reads ++ [sized 16 (scalar supply)]⟩ ∧
     EncodesSupply next updated := by
   obtain ⟨_, decoded, slot6⟩ := encoded
   cases Option.some.inj (supplyCell.symm.trans decoded)
   have splitRun := executed
   rw [operations, run_append] at splitRun
-  cases readBack : run (readCellOps 6 (field (w current))) ⟨[.vector items], reads⟩ with
+  cases readBack : run (readCellOps 6 (sized 16 (w current))) ⟨[.vector items], reads⟩ with
   | none => rw [readBack] at splitRun; contradiction
   | some mid =>
     have found := (readCell_sound_prefix items 6 _ reads mid readBack).1
-    have same := (field_inj _ _).mp (Slot.cell.inj (Option.some.inj (found.symm.trans slot6)))
+    have same : w current = scalar supply := congrArg Cell.value
+      (Slot.cell.inj (Option.some.inj (found.symm.trans slot6)))
     obtain ⟨enough, _, resultEq⟩ := exact_debit sat
     have small := Nat.lt_of_le_of_lt bound (by decide : uint128Max < Field.modulus)
     rw [same, scalar_no_wrap _ small] at enough resultEq
@@ -148,10 +148,10 @@ private def selectRows (raw : Lean.Json) : Except String (List Instruction) := d
 private def expectedImpact : String := r#"[
   {"op":"dup"},
   {"op":"index","pushPath":false,"slot":6},
-  {"op":"popeq","alignment":"field","expression":{"tag":"cast","type":"Native",
+  {"op":"popeq","alignment":"bytes:16","expression":{"tag":"cast","type":"Native",
     "value":{"tag":"reference","name":"currentSupply"}}},
-  {"op":"push","storage":false,"alignment":"field","expression":{"tag":"constant","value":"6"}},
-  {"op":"push","storage":true,"alignment":"field","expression":{"tag":"cast","type":"Native",
+  {"op":"push","storage":false,"alignment":"bytes:1","expression":{"tag":"constant","value":"6"}},
+  {"op":"push","storage":true,"alignment":"bytes:16","expression":{"tag":"cast","type":"Native",
     "value":{"tag":"usub","maximum":"340282366920938463463374607431768211455",
       "left":{"tag":"reference","name":"currentSupply"},"right":{"tag":"reference","name":"value"}}}},
   {"op":"insert","n":1}
@@ -239,16 +239,16 @@ theorem source_complete {ctx : EvalContext} {state next : LedgerState} {env out 
     (encoded : EncodesSupply state items)
     (amount : env.lookup "value" = some (.uint uint128Max cost))
     (source : burnFromEntry.run ctx env state = .ok (out, next)) :
-    let updated := items.set 6 (.cell (field (scalar (supply - cost))))
+    let updated := items.set 6 (.cell (sized 16 (scalar (supply - cost))))
     let ops := operations (scalar supply) (scalar (supply - cost))
     cost ≤ supply ∧
     CircuitSatisfies hash fragment ⟨[scalar supply], [scalar cost]⟩ (assignment supply cost)
       (groups ops) ∧
     run ops ⟨[.vector items], reads⟩ =
-      some ⟨[.vector updated], reads ++ [field (scalar supply)]⟩ ∧
+      some ⟨[.vector updated], reads ++ [sized 16 (scalar supply)]⟩ ∧
     EncodesSupply next updated ∧
-    run (readCellOps 6 (field (scalar (supply - cost)))) ⟨[.vector updated], []⟩ =
-      some ⟨[.vector updated], [field (scalar (supply - cost))]⟩ := by
+    run (readCellOps 6 (sized 16 (scalar (supply - cost)))) ⟨[.vector updated], []⟩ =
+      some ⟨[.vector updated], [sized 16 (scalar (supply - cost))]⟩ := by
   obtain ⟨_, checked⟩ := circuit_success source
   obtain ⟨_, _, _, _, request, limit, fits, _⟩ := burnFrom_witness_limit ctx _ _ checked
   cases Option.some.inj (amount.symm.trans request)

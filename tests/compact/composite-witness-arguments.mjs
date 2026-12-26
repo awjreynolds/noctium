@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const [generatedDirectory, runtimeDirectory] = process.argv.slice(2);
 assert.ok(generatedDirectory && runtimeDirectory, 'pass generated output and Compact runtime directories');
 const runtime = await import(pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 const { createCircuitContext, createConstructorContext, dummyContractAddress } = runtime;
 const { Contract } = await import(pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href);
 
@@ -43,4 +43,4 @@ await assert.rejects(
   malformedContract.circuits.inspectLimits(context(), payload, amount),
 );
 
-console.log('Compact 0.36.1 passed composite witness argument, disclosure, and malformed Boolean result checks');
+console.log('Compact 0.38.0 passed composite witness argument, disclosure, and malformed Boolean result checks');

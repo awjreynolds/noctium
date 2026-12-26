@@ -12,7 +12,20 @@ def ScalarKeyWidths (keyWidth : Nat → Option Nat) : Impact.Op → Prop
 
 private def scalarAlignmentWidth : String → Option Nat
   | "field" | "bit" => some 1
-  | _ => none
+  | alignment => (byteAlignmentWidth alignment).map fun _ => 1
+
+private theorem scalarAlignmentWidth_projects {value : Impact.Aligned} {alignment : String}
+    {raw : Lean.Json} (aligned : ProjectsAligned value alignment raw) :
+    scalarAlignmentWidth alignment = some 1 ∧ value.fields.length = 3 := by
+  cases aligned with
+  | sized width value fits =>
+      refine ⟨?_, rfl⟩
+      unfold scalarAlignmentWidth
+      split
+      · rfl
+      · rfl
+      · rw [byteAlignmentWidth_render fits]; rfl
+  | _ => exact ⟨rfl, rfl⟩
 
 /-- Rust's skipped field count for one decoded scalar operation. A successful
 key lookup supplies the width declared for that slot's map key. -/
@@ -29,6 +42,8 @@ def operationWidth (keyWidth : Nat → Option Nat) : Operation → Option Nat
       (scalarAlignmentWidth alignment).map (fun width => 3 + width)
   | .insert depth => if depth < 2 ^ 8 then some 1 else none
 
+private theorem slotKey_width (slot : Nat) : (Impact.slotKey slot).fields.length = 3 := rfl
+
 /-- The modeled skip width equals the single emitted Impact field group for
 every operation recovered by `ImpactWireSoundness`, when keyed lookups use the
 declared scalar key width. -/
@@ -41,30 +56,18 @@ theorem operationWidth_projects {keyWidth : Nat → Option Nat}
   cases projects with
   | dup => simp [operationWidth, Impact.Op.fieldGroups, Impact.Op.fields, List.singleton]
   | index slot path fits =>
-      simp [operationWidth, fits, Impact.Op.fieldGroups, Impact.Op.fields,
+      simp [operationWidth, fits, Impact.Op.fieldGroups, Impact.Op.fields, Impact.slotKey,
         Impact.Aligned.fields, List.singleton]
-  | mapIndex slot key fits nonNull =>
+  | mapIndex slot fits aligned nonNull =>
       have width : keyWidth slot = some 3 := keyWidths
       simp [operationWidth, fits, width, Impact.Op.fieldGroups, Impact.Op.fields,
-        Impact.Aligned.fields, List.singleton]
-  | pushField value storage =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
-  | pushBit value storage =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
-  | pushBitExpr value storage =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
-  | popeqField value =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
-  | popeqBit value =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
-  | popeqBitExpr value =>
-      simp [operationWidth, scalarAlignmentWidth, Impact.Op.fieldGroups,
-        Impact.Op.fields, Impact.Aligned.fields, List.singleton]
+        slotKey_width, (scalarAlignmentWidth_projects aligned).2, List.singleton]
+  | push storage aligned =>
+      simp [operationWidth, scalarAlignmentWidth_projects aligned, Impact.Op.fieldGroups,
+        Impact.Op.fields, List.singleton]
+  | popeq aligned =>
+      simp [operationWidth, scalarAlignmentWidth_projects aligned, Impact.Op.fieldGroups,
+        Impact.Op.fields, List.singleton]
   | «member» => simp [operationWidth, Impact.Op.fieldGroups, Impact.Op.fields,
       List.singleton]
   | «insert» depth fits =>
@@ -86,8 +89,13 @@ theorem operationWidth_projects_bounds {keyWidth : Nat → Option Nat}
       have widthEq : width = (op.fieldGroups.map List.length).sum := by
         simpa [result, List.singleton] using widths
       refine ⟨width, rfl, ?_⟩
-      cases projects <;>
-        simp [Impact.Op.fieldGroups, Impact.Op.fields, Impact.Aligned.fields] at widthEq <;>
-        omega
+      cases projects with
+      | mapIndex _ _ aligned _ | push _ aligned | popeq aligned =>
+          have length := (scalarAlignmentWidth_projects aligned).2
+          simp [Impact.Op.fieldGroups, Impact.Op.fields, slotKey_width] at widthEq
+          omega
+      | _ =>
+          simp [Impact.Op.fieldGroups, Impact.Op.fields, Impact.Aligned.fields] at widthEq
+          omega
 
 end Noctium.Verification.ImpactTranscriptWidth

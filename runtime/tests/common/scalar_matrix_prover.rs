@@ -10,7 +10,7 @@ use transient_crypto::{
     repr::FieldRepr,
 };
 
-const K7_SHA256: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 pub(super) struct MatrixProver {
     verified: usize,
@@ -24,10 +24,10 @@ pub(super) struct MatrixProver {
 impl MatrixProver {
     pub(super) fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
         let k = circuit.k();
-        ensure!(k == 7, "expected the ScalarWitness K7 circuit, got K{k}");
+        ensure!(k == 9, "expected the ScalarWitness K9 circuit, got K{k}");
         let bytes =
-            fs::read(path).with_context(|| format!("read K7 parameters at {}", path.display()))?;
-        let parameters = TrustedParameters::from_bytes(&bytes, k, K7_SHA256)?;
+            fs::read(path).with_context(|| format!("read K9 parameters at {}", path.display()))?;
+        let parameters = TrustedParameters::from_bytes(&bytes, k, SRS_SHA256)?;
         let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
         let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
         Ok(Self {
@@ -95,7 +95,7 @@ impl MatrixProver {
             "incomplete upstream processor coverage"
         );
         println!(
-            "\nScalarWitness K7 verified {} rejected {}",
+            "\nScalarWitness K9 verified {} rejected {}",
             self.verified, self.rejected
         );
         Ok(())

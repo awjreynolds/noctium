@@ -6,12 +6,15 @@ open Lean NativeRelation NativeState
 open ImpactWireDecoder ImpactPlanAgreement ImpactScheduledAgreement
 open ImpactOperationAgreement ImpactExpressionEvaluation
 
-/-- The sole state slot holds the bounded total as one field. -/
+/-- A stored total. Its largest value, 510, takes two bytes. -/
+def stored (total : Nat) : Cell := sized 2 (scalar total)
+
+/-- The sole state slot holds the bounded total. -/
 def initial (total : Nat) : Machine :=
-  ⟨[.vector [.cell (field (scalar total))]], []⟩
+  ⟨[.vector [.cell (stored total)]], []⟩
 
 def reads (expected total : Nat) : List Cell :=
-  [field (scalar expected), field (scalar total)]
+  [field (scalar expected), stored total]
 
 def successor (expected total : Nat) : Machine :=
   {initial expected with reads := reads expected total}
@@ -20,19 +23,19 @@ def successor (expected total : Nat) : Machine :=
 slot. The last three instructions replace that slot with the circuit result. -/
 def operations (expected total : Nat) : List Op :=
   [.push (field (scalar expected)) Bool.false, .popeq (field (scalar expected)),
-   .dup, .index 0 Bool.false, .popeq (field (scalar total)),
-   .push (field (scalar 0)) Bool.false, .push (field (scalar expected)) Bool.true, .insert 1]
+   .dup, .index 0 Bool.false, .popeq (stored total),
+   .push (slotKey 0) Bool.false, .push (stored expected) Bool.true, .insert 1]
 
 /-- The VM comparisons append both actual values in order. The zero
 requirement belongs to the circuit assertions. -/
 private theorem runWithRead (expected observed total : Nat) :
     run (operations expected observed) (initial total) =
-      if field (scalar total) = field (scalar observed) then some (successor expected total)
+      if stored total = stored observed then some (successor expected total)
       else none := by
   unfold operations initial
   rw [run_push, run_popeq, ite_eq_left rfl, run_dup]
-  rw [run_index_vector _ _ _ (.cell (field (scalar total))) _ _ _ rfl]
-  change run (.popeq (field (scalar observed)) :: _) ⟨.cell (field (scalar total)) :: _, _⟩ = _
+  rw [run_index_vector _ _ _ (.cell (stored total)) _ _ _ rfl]
+  change run (.popeq (stored observed) :: _) ⟨.cell (stored total) :: _, _⟩ = _
   rw [run_popeq]
   rfl
 
@@ -47,7 +50,8 @@ theorem rejectChangedRead (expected observed total : Nat)
     run (operations expected observed) (initial total) = none := by
   rw [runWithRead, ite_eq_right]
   intro same
-  have values := congrArg Fin.val ((field_inj _ _).mp same)
+  have values := congrArg (fun item => item.value.val) same
+  simp only [stored, sized] at values
   rw [scalar_no_wrap total (Nat.lt_of_le_of_lt ht (by decide)),
       scalar_no_wrap observed (Nat.lt_of_le_of_lt ho (by decide))] at values
   exact changed values.symm
@@ -70,21 +74,22 @@ private def asField (name : String) : Json :=
 private def indexZero : Json :=
   Json.mkObj [("tag", .str "constant"), ("value", .str "0")]
 
-private def push (expr : Json) (storage : _root_.Bool) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr),
+private def push (alignment : String) (expr : Json) (storage : _root_.Bool) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr),
     ("op", .str "push"), ("storage", .bool storage)]
 
-private def popeq (name : String) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", asField name), ("op", .str "popeq")]
+private def popeq (alignment name : String) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", asField name), ("op", .str "popeq")]
 
 /-- Independent schedule used only for comparing decoded operations. The
 artifact certificate checks the rest of the plan and the exact bytes. -/
 def referencePlan : Json :=
   Json.mkObj [("operations", .arr #[
-    push (asField "expected") Bool.false, popeq "expected",
+    push "field" (asField "expected") Bool.false, popeq "field" "expected",
     Json.mkObj [("op", .str "dup")],
     Json.mkObj [("op", .str "index"), ("pushPath", .bool Bool.false), ("slot", toJson (0 : Nat))],
-    popeq "old", push indexZero Bool.false, push (asField "result") Bool.true,
+    popeq "bytes:2" "old", push "bytes:1" indexZero Bool.false,
+    push "bytes:2" (asField "result") Bool.true,
     Json.mkObj [("n", toJson (1 : Nat)), ("op", .str "insert")]])]
 
 def Matches (raw : Json) : Prop :=
@@ -94,9 +99,9 @@ private def schedule : List ScheduledOperation :=
   [⟨none, .push Bool.false "field" (asField "expected")⟩,
    ⟨none, .popeq "field" (asField "expected")⟩,
    ⟨none, .dup⟩, ⟨none, .index 0 Bool.false none⟩,
-   ⟨none, .popeq "field" (asField "old")⟩,
-   ⟨none, .push Bool.false "field" indexZero⟩,
-   ⟨none, .push Bool.true "field" (asField "result")⟩,
+   ⟨none, .popeq "bytes:2" (asField "old")⟩,
+   ⟨none, .push Bool.false "bytes:1" indexZero⟩,
+   ⟨none, .push Bool.true "bytes:2" (asField "result")⟩,
    ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
@@ -111,9 +116,9 @@ theorem activity (raw : Json) (matched : Matches raw) (env : EvalEnv) :
   rw [decoded]
   rfl
 
-private theorem castOperand (name : String) (env : EvalEnv) (n : Nat)
+private theorem castValue (name : String) (env : EvalEnv) (n : Nat)
     (lookup : env.lookup name = some (.uint 510 n)) (bounded : n ≤ 510) :
-    evaluateAligned 2 context env "field" (asField name) = some (field (scalar n)) := by
+    ImpactExpressionEvaluation.evaluate 2 context env (asField name) = some (.native n) := by
   have decodedCast : ImpactExpressionNode.decode (asField name) =
       .ok (.cast "Native" (reference name)) := by with_unfolding_all rfl
   have decodedName : ImpactExpressionNode.decode (reference name) =
@@ -126,20 +131,32 @@ private theorem castOperand (name : String) (env : EvalEnv) (n : Nat)
       some (.uint 510 n) := by
     rw [evaluate_decoded 0 context env decodedName]
     simp [evaluateNode, evaluateReference, lookup, valid]
-  have casted : ImpactExpressionEvaluation.evaluate 2 context env (asField name) =
-      some (.native n) := by
-    rw [evaluate_decoded 1 context env decodedCast]
-    have parsed : ImpactScalarType.parseScalarTypeName "Native" = some .native := by rfl
-    have fitsContext : n < context.modulus := fits
-    simp [evaluateNode, found, parsed, ImpactScalarPrimitives.cast, valid,
-      ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, fitsContext]
-    rfl
-  unfold evaluateAligned
-  rw [casted]
+  rw [evaluate_decoded 1 context env decodedCast]
+  have parsed : ImpactScalarType.parseScalarTypeName "Native" = some .native := by rfl
+  have fitsContext : n < context.modulus := fits
+  simp [evaluateNode, found, parsed, ImpactScalarPrimitives.cast, valid,
+    ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, fitsContext]
   rfl
 
+private theorem castOperand (name : String) (env : EvalEnv) (n : Nat)
+    (lookup : env.lookup name = some (.uint 510 n)) (bounded : n ≤ 510) :
+    evaluateAligned 2 context env "field" (asField name) = some (field (scalar n)) := by
+  unfold evaluateAligned
+  rw [castValue name env n lookup bounded]
+  rfl
+
+private theorem storedOperand (name : String) (env : EvalEnv) (n : Nat)
+    (lookup : env.lookup name = some (.uint 510 n)) (bounded : n ≤ 510) :
+    evaluateAligned 2 context env "bytes:2" (asField name) = some (stored n) := by
+  have fits : (stored n).Fits :=
+    ⟨by decide, by decide, Nat.lt_of_le_of_lt (Nat.mod_le _ _)
+      (Nat.lt_of_le_of_lt bounded (by decide))⟩
+  unfold evaluateAligned
+  rw [castValue name env n lookup bounded]
+  exact ite_eq_left fits
+
 private theorem zeroOperand (env : EvalEnv) :
-    evaluateAligned 2 context env "field" indexZero = some (field (scalar 0)) := by
+    evaluateAligned 2 context env "bytes:1" indexZero = some (slotKey 0) := by
   have decodedZero : ImpactExpressionNode.decode indexZero =
       .ok (.native (toString (0 : Nat))) := by with_unfolding_all rfl
   unfold evaluateAligned
@@ -153,8 +170,8 @@ theorem evaluate (raw : Json) (matched : Matches raw) (expected left right total
       some (operations expected total) := by
   let env := environment expected left right total
   have publicInput := castOperand "expected" env expected (by rfl) he
-  have oldCell := castOperand "old" env total (by rfl) ht
-  have result := castOperand "result" env expected (by rfl) he
+  have oldCell := storedOperand "old" env total (by rfl) ht
+  have result := storedOperand "result" env expected (by rfl) he
   rw [(ImpactScheduleComparison.evaluations_eq_of_matches matched 2 context env
     (fun _ => none)).1]
   unfold ImpactPlanAgreement.evaluatePlan

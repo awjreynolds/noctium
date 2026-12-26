@@ -30,7 +30,7 @@ export NOCTIUM_USE_LEAN_PATH=1
 lean -D Elab.async=false -D warningAsError=true \
   -o "$scratch/imports/tests/WitnessSource.olean" tests/WitnessSource.lean
 compiler=.lake/build/bin/noctium
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 "$compiler" compile tests/PairPrivateCaller.lean --target "$target" \
   --emit ledger --emit witness --output "$output/caller"
 "$compiler" compile tests/WitnessSource.lean --target "$target" \

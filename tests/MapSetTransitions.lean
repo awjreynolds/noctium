@@ -85,7 +85,7 @@ noctium_circuit privateSetGuard where
   private enabled : Bool
 end
 
-/- error: undisclosed private control -/
+/-- undisclosed private control from parameter 'enabled' -/
 #guard_msgs (substring := true) in
 noctium_contract UnreleasedSetActivity where
   tree tags : Native => Set Native

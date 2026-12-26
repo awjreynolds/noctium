@@ -6,10 +6,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/event-assertion-rollback.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
-assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
+  'usage: node tests/compact/event-assertion-rollback.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
+assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'))).version, '0.21.0');
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'))).version, '0.23.0');
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
 const projectRoot = fileURLToPath(new URL('../..', import.meta.url));
 const experiments = join(projectRoot, 'build/experiments');
@@ -18,8 +18,8 @@ const scratch = mkdtempSync(join(experiments, '1925-event-assertion-'));
 try {
   const source = fileURLToPath(new URL('./EventAssertionRollback.compact', import.meta.url));
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);

@@ -2,7 +2,7 @@
 
 The combined K7 audit checks the bundle payloads and funding parameters, starts the
 disposable node and verifies both receipts against that node before teardown.
-Only prepare_lost_submit enables the test-only submit-reply interception.
+Only prepare_lost_submit adds the submit-loss tests, which the package never ships.
 """
 import hashlib
 import json
@@ -11,13 +11,15 @@ from pathlib import Path
 import platform
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 FINALITY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-finality.py")))
-MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+MANIFEST = runpy.run_path(str(Path(__file__).with_name("stage_scalar_fixture.py")))["MANIFEST"]
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 SELECTOR = "NoctiumTests.WitnessSessionTests/testDevelopmentTransactionRecoversTypedPrivateCommit"
 LOSS_SELECTOR = "NoctiumTests.WitnessSessionTests/testDevelopmentTransactionRecoversLostSubmitReply"
 CASE = "Test Case '-[" + SELECTOR.replace("/", " ") + "]'"
@@ -53,7 +55,8 @@ def receipts(output, *, lost_submit=False):
     pair = {key: report[key] for key in ("deployment", "call")}
     for row in pair.values():
         require(type(row) is dict and set(row) == FINALITY["FIELDS"] | {"intentId", "contractStateBytes"})
-        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482)
+        require(type(row["contractStateBytes"]) is int
+                and row["contractStateBytes"] == FINALITY["STATE_BYTES"])
         require(type(row["intentId"]) is str and re.fullmatch("[a-f0-9]{64}", row["intentId"]))
     require(report["recoveredTransactionId"] == pair["call"]["transactionId"] and
             pair["deployment"]["intentId"] != pair["call"]["intentId"])
@@ -62,6 +65,11 @@ def receipts(output, *, lost_submit=False):
         pair.update(submitReplyDiscarded=report["submitReplyDiscarded"],
                     callSubmitDispatches=report["callSubmitDispatches"])
     return pair
+
+
+def add_submit_loss(package):
+    """Add the lost-reply tests to a package this replay built. They are never part of that package."""
+    shutil.copy(ROOT / "sdk/swift/SubmitLoss/SubmitLossTests.swift", package / "Tests/NoctiumTests")
 
 
 def build(work, *, lost_submit=False):
@@ -74,10 +82,10 @@ def build(work, *, lost_submit=False):
                XDG_CACHE_HOME=str(work / "cache"))
     options = ["--disable-sandbox", "--disable-automatic-resolution", "--skip-update", "--manifest-cache", "local",
                "--package-path", package, "--scratch-path", scratch, "--cache-path", work / "swift-cache"]
-    if lost_submit:
-        options.extend(["-Xswiftc", "-DNOCTIUM_TEST_SUBMIT_LOSS"])
     subprocess.run(["bash", "sdk/swift/package.sh", "--localnet", package, "aarch64-apple-darwin"],
                    cwd=ROOT, env=env, check=True, capture_output=True, timeout=1200)
+    if lost_submit:
+        add_submit_loss(package)
     subprocess.run(["swift", "build", *options, "--build-tests"], cwd=ROOT, env=env,
                    check=True, capture_output=True, timeout=600)
     listed = subprocess.run(["swift", "test", *options, "list", "--skip-build", "--disable-swift-testing"],
@@ -101,30 +109,41 @@ def prepare_lost_submit(work, bundle, params):
     return _prepare(work, bundle, params, lost_submit=True)
 
 
-def _prepare(work, bundle, params, *, lost_submit):
+def pinned_parameters(bundle, params):
     require(hashlib.sha256((bundle / "manifest.json").read_bytes()).hexdigest() == MANIFEST)
-    srs = (params / "bls_midnight_2p7").read_bytes()
+    srs = (params / "bls_midnight_2p9").read_bytes()
     require(hashlib.sha256(srs).hexdigest() == FINALITY["SRS"])
-    files = build(work, lost_submit=lost_submit)
+    return srs
+
+
+def development_fixture(work, bundle, params, endpoint):
+    """Write the public localnet fixture that the Swift development tests read."""
+    require(endpoint == FINALITY["ENDPOINT"])
+    srs = pinned_parameters(bundle, params)
     fixture = work / "fixture"
     fixture.mkdir(mode=0o700)
     (fixture / "srs").write_bytes(srs)
     target = dict(abiVersion=1, profile=PROFILE, trustedManifestSha256=MANIFEST,
-                  proofParametersSha256=FINALITY["SRS"], k=7, ttl=1, bundleDirectory=str(bundle))
+                  proofParametersSha256=FINALITY["SRS"], k=9, ttl=1, bundleDirectory=str(bundle))
     client = dict(abiVersion=1, policy=dict(networkId="undeployed", genesis=FINALITY["GENESIS"],
-                  specVersion=2001100, transactionVersion=4, profile=PROFILE, maxDust="10000000000000000000000"),
+                  specVersion=FINALITY["CHAIN"]["SPEC_VERSION"], transactionVersion=4, profile=PROFILE, maxDust="10000000000000000000000"),
                   capabilities=dict(chain="localnet", funding="development", signing="approval", journal="store"))
     (fixture / "target.json").write_text(json.dumps(target))
     (fixture / "client.json").write_text(json.dumps(client))
+    config = dict(client, endpoint=endpoint, timeoutMillis=30000, maxResponseBytes=67108864,
+                  maxReplayBlocks="100000", parameterCache=str(params), publicDevelopmentGenesis=True,
+                  parameterSource="https://srs.midnight.network/",
+                  dustSrsSha256=PARAMETERS["SRS"][12])
+    (fixture / "localnet.json").write_text(json.dumps(config))
+    return fixture
+
+
+def _prepare(work, bundle, params, *, lost_submit):
+    pinned_parameters(bundle, params)
+    files = build(work, lost_submit=lost_submit)
 
     def run(endpoint):
-        require(endpoint == FINALITY["ENDPOINT"])
-        config = dict(client, endpoint=endpoint, timeoutMillis=30000, maxResponseBytes=67108864,
-                      maxReplayBlocks="100000", parameterCache=str(params), publicDevelopmentGenesis=True,
-                      parameterSource="https://srs.midnight.network/",
-                      dustSrsSha256="d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803")
-        with (fixture / "localnet.json").open("x") as stream:
-            json.dump(config, stream)
+        fixture = development_fixture(work, bundle, params, endpoint)
         env = {k: os.environ[k] for k in ("PATH", "DEVELOPER_DIR", "HOME", "TMPDIR") if k in os.environ}
         env["NOCTIUM_SWIFT_LOCALNET_FIXTURE"] = str(fixture)
         suite = files["swiftLossTests" if lost_submit else "swiftTests"].parents[2]

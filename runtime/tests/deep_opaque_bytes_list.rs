@@ -1,5 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+#[path = "common/saved_files.rs"]
+mod saved_files;
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -15,6 +17,8 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused_in;
+use saved_files::{export_or_compare, swift_fixture};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
@@ -164,9 +168,9 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
         oracle["compact"]
             .as_str()
             .context("Compact compiler identity")?
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let directory = Path::new(&directory);
     let (clear, clear_circuit) = fixture(directory, "clear")?;
     let (push, push_circuit) = fixture(directory, "push")?;
@@ -241,23 +245,16 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     let first_pop = run(&pop, &pop_circuit, &selected_path, &binary.after.state);
     let final_pop = run(&pop, &pop_circuit, &selected_path, &first_pop.after.state);
 
-    if let Some(directory) = env::var_os("NOCTIUM_DEEP_OPAQUE_BYTES_LIST_SWIFT_EXPORT_DIR") {
-        let directory = Path::new(&directory);
-        assert!(
-            directory.is_absolute(),
-            "fixture export path must be absolute"
-        );
-        fs::create_dir_all(directory)?;
-        fs::write(directory.join("plan.impact.json"), &page_plan)?;
-        fs::write(
-            directory.join("afterBinaryPush.state"),
-            CPageSnapshot::new(page_plan.clone(), &binary.after.state).state,
-        )?;
-        fs::write(
-            directory.join("afterFinalPop.state"),
-            CPageSnapshot::new(page_plan.clone(), &final_pop.after.state).state,
-        )?;
-    }
+    let saved = |state| CPageSnapshot::new(page_plan.clone(), state).state;
+    export_or_compare(
+        "NOCTIUM_SWIFT_DEEP_OPAQUE_BYTES_LIST_FIXTURE",
+        &swift_fixture("DeepOpaqueBytesList"),
+        &[
+            ("plan.impact.json", &page_plan),
+            ("afterBinaryPush.state", &saved(&binary.after.state)),
+            ("afterFinalPop.state", &saved(&final_pop.after.state)),
+        ],
+    );
 
     let sibling_list = list_at(&seeded.after.state, owner, sibling);
     for (stage, state) in [
@@ -378,9 +375,10 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
         changed.returns_json()["bytesHead"]["fields"][1]["value"]["values"],
         json!([])
     );
-    assert!(
-        check(&changed, &inspect_circuit).is_err(),
-        "a substituted head payload must reject"
+    refused_in(
+        "a substituted head payload must reject",
+        changed.preimage.check(&inspect_circuit),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

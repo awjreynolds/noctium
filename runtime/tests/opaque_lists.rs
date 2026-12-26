@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
@@ -16,6 +16,7 @@ use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, ContractState, StateValue},
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
@@ -193,9 +194,9 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["initial"], json!([false, false]));
     assert_eq!(
         oracle["afterTwoPushes"],
@@ -217,7 +218,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
             "heads": [false, false], "lists": {"texts": [], "blobs": []}
         })
     );
-    assert_eq!(oracle["afterEmptyPop"], json!(["null", "null"]));
+    assert_eq!(oracle["afterEmptyPop"], json!(["array", "array"]));
 
     let (push, push_circuit) = fixture(&artifacts, "OpaqueLists", "push");
     let (inspect, inspect_circuit) = fixture(&artifacts, "OpaqueLists", "inspect");
@@ -282,7 +283,10 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
             .position(|field| *field == value)
             .expect("opaque List value is bound through Compress");
         second.preimage.public_transcript_inputs[index] = value + Fr::from(1u64);
-        assert!(check(&second, &push_circuit).is_err());
+        refused(
+            second.preimage.check(&push_circuit),
+            "Public transcript input mismatch",
+        );
         second.preimage.public_transcript_inputs[index] = value;
     }
 
@@ -302,7 +306,10 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     };
     let changed = prepare(&altered, &BTreeMap::new(), populated, parameters, address)
         .expect("altered host output prepares");
-    assert!(check(&changed, &inspect_circuit).is_err());
+    refused(
+        changed.preimage.check(&inspect_circuit),
+        "Communications commitment mismatch",
+    );
 
     let first_pop = drop_head(populated);
     assert_heads(
@@ -322,21 +329,9 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
             &parameters.cost_model.runtime_cost_model,
         )
         .unwrap();
-    let StateValue::Array(root) = result.context.state.get_ref() else {
-        panic!("expected native state slots");
-    };
-    assert!(matches!(root.get(0), Some(StateValue::Null)));
-    assert!(matches!(root.get(1), Some(StateValue::Null)));
-    assert!(
-        prepare(
-            &inspect,
-            &BTreeMap::new(),
-            &result.context.state,
-            parameters,
-            address,
-        )
-        .is_err()
-    );
+    assert_eq!(result.context.state, second_pop.after.state);
+    assert_eq!(empty_pop.after.state, second_pop.after.state);
+    assert_heads(&read(&result.context.state), [false, false], "", &[]);
 
     assert!(prepare(&push, &inputs("bad\0", &bytes), &state, parameters, address).is_err());
     let trailing = prepare(
@@ -366,9 +361,9 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     for (name, byte) in [("owner", 0x11), ("sibling", 0x22), ("missingOwner", 0x33)] {
         assert_eq!(oracle[name], hex::encode([byte; 32]));
     }

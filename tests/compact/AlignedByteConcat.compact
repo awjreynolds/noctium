@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit joinTail(front: Bytes<31>, sourceBytes: Bytes<2>): Bytes<32> {

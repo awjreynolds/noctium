@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Offline K7 comparison of the packed Node and Chrome proof hosts against Rust."""
+"""Offline K9 comparison of the packed Node and Chrome proof hosts against Rust."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -14,15 +15,15 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "sdk/typescript/test"))
 from installed.archive import FILES, WASM, verify_archive
+from replay_graph import LIVE_GRAPH_SOURCES
 from replay_host import unique
 
 ROOT = Path(__file__).resolve().parents[2]
+CHAIN_PARAMETERS = "runtime/tests/fixtures/ledger-parameters/development.params"
 TEST = ROOT / "sdk/typescript/test"
-MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
-PARAMETERS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-BINDING = "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"
-APP = "1d024b502d28df776c950c71b09b877b082af8b3eeddfbef5f854ca877e889a7"
-FIXTURE = "54382ee2ab36762a530c165f54ae9c5251b388566eb832ce58235fbc2dee426d"
+PINS = runpy.run_path(str(Path(__file__).with_name("stage_scalar_fixture.py")))
+MANIFEST, PARAMETERS = PINS["MANIFEST"], PINS["PARAMETERS"]
+APP, BINDING, FIXTURE = (LIVE_GRAPH_SOURCES[name] for name in ("application", "binding", "fixture"))
 SELECTOR = "packaged_typescript_and_rust_verify_one_scalar_witness_statement"
 CALLS = ["cache", "cache", "lookup", "cache", "lookup"]
 CAPTURE = "--capture-public-intent"
@@ -30,7 +31,7 @@ CAPTURE = "--capture-public-intent"
 
 def require(ok, stage):
     if not ok:
-        sys.exit(f"K7 comparison failed during {stage}")
+        sys.exit(f"K9 comparison failed during {stage}")
 
 
 def pinned_copy(source, target, expected):
@@ -42,12 +43,11 @@ def pinned_copy(source, target, expected):
 
 
 def run(stage, *command, cwd=ROOT, **env):
-    # Keep proof bodies and native diagnostics out of stdout and stderr.
     try:
         return subprocess.run(command, check=True, capture_output=True, cwd=cwd,
                               timeout=900, env={**os.environ, **env}).stdout
     except (OSError, subprocess.SubprocessError):
-        sys.exit(f"K7 comparison failed during {stage}")
+        sys.exit(f"K9 comparison failed during {stage}")
 
 
 def setup(work, args):
@@ -57,6 +57,9 @@ def setup(work, args):
     pinned_copy(args.archive, archive, args.archive_sha256)
     pinned_copy(args.runtime, work / "libnoctium_runtime.dylib", args.runtime_sha256)
     pinned_copy(args.fixture / "srs", web / "srs", PARAMETERS)
+    for target in (web / "chain.params", work / CHAIN_PARAMETERS):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / CHAIN_PARAMETERS, target)
     source = args.fixture / "bundle"
     manifest = pinned_copy(source / "manifest.json", web / "bundle/manifest.json", MANIFEST)
     for entry in json.loads(manifest)["entries"]:
@@ -78,7 +81,7 @@ def setup(work, args):
 
     compiled = work / "compiled"
     run("binding generation", ROOT / ".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean",
-        "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
+        "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
         "--emit", "witness", "--bindings", "typescript", "--output", compiled)
     binding = "TypedWitness.ScalarWitness.claim.ts"
     pinned_copy(compiled / "bindings/typescript" / binding, work / binding, BINDING)
@@ -89,7 +92,7 @@ def setup(work, args):
         "--target", "ES2022", "--lib", "ES2022", "--outDir", web, work / binding, work / "app.ts")
 
     # Both harnesses import the same generated application and fixture definition.
-    pinned_copy(TEST / "proof/k7.mjs", web / "k7.mjs", FIXTURE)
+    pinned_copy(TEST / "proof/scalar-fixture.mjs", web / "scalar-fixture.mjs", FIXTURE)
     shutil.copytree(package / "typescript/dist", web / "sdk")
     for name in ("proof.mjs", "proof-worker.mjs"):
         shutil.copyfile(package / "web" / name, web / name)
@@ -136,7 +139,7 @@ def compare(work, args):
     require(hosts["node"] != hosts["chrome"], "independent randomized intents")
     output = run("Rust proof verification", "bash", "-c",
                  'source scripts/noctium-dev-env.sh && exec cargo +1.100.0 test --locked --offline '
-                 '--manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 '
+                 '--manifest-path runtime/Cargo.toml '
                  '--test witness_execution_public "$1" -- --ignored --exact --nocapture --color never',
                  "replay", SELECTOR, CARGO_TARGET_DIR=str(work / "cargo"), RUSTUP_AUTO_INSTALL="0",
                  NOCTIUM_TYPESCRIPT_PROOFS=str(work), NOCTIUM_WITNESS_PUBLIC_BUNDLE=str(work / "web/bundle"),
@@ -172,7 +175,7 @@ def main():
     parser.add_argument("archive_sha256")
     parser.add_argument("runtime", type=Path)
     parser.add_argument("runtime_sha256")
-    parser.add_argument("fixture", type=Path, help="K7 web directory with bundle and srs")
+    parser.add_argument("fixture", type=Path, help="K9 web directory with bundle and srs")
     parser.add_argument("--chrome", default=os.environ.get("CHROME"), required="CHROME" not in os.environ)
     args = parser.parse_args()
     os.umask(0o077)
@@ -189,4 +192,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, TypeError, KeyError, tarfile.TarError):
-        sys.exit("Invalid K7 inputs or public proof report")
+        sys.exit("Invalid K9 inputs or public proof report")

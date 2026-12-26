@@ -9,7 +9,7 @@ open EscrowVaultGuards (Valid streams)
 /-- The Bytes32 route is outside the scalar machine. Its two limbs come
 from the entering registry cell. The claim supplies its own digest. -/
 def prefixGroups (hi lo selector commitment : Scalar) : List (List Scalar) :=
-  [[scalar 48], [scalar 80, one, scalar (Field.modulus - 2), zero],
+  [[scalar 48], [scalar 80, one, one, zero],
    [scalar 12, one, scalar 32, hi, lo], [scalar 64], [scalar 128, one, one, scalar 3],
    [scalar 48], [scalar 4],
    [scalar 16, one, scalar 3, scalar 32, scalar 32, scalar (Field.modulus - 2),

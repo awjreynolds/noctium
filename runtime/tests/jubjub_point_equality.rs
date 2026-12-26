@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};

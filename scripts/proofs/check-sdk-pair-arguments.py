@@ -48,7 +48,7 @@ def profile(data, inventory, native_roles, proof_pin):
         ("source-privacy", "Successful calls agree on source outputs and final ledger for the same public input, context and initial ledger. The observer excludes call arguments and commitments.", None),
         ("fixture-identity", "The registry identifies PairCallArguments.claim by declaration, entrypoint and artifact hashes.", None),
         ("policy-review", "Development model pin only.", "Review the admitted inputs, postcondition and observer independently."),
-        ("decoded-operation", "Both directions for the matched call and Impact plan with a typed request and reply, aligned argument header, UInt8 return and a single prior cell.", None),
+        ("decoded-operation", "Both directions for the matched call and Impact plan with a typed request and reply, aligned argument header, UInt8 return, any field value as plan operand and a single prior UInt8 cell.", None),
         ("processor", "The model checks decoded values and order.", "Check synthesis, encoding, commitment computation and caller linkage."),
         ("host", "Excludes provider traffic, failures, journals, timing and proofs.", "Check the pair provider and recovery behavior on both hosts."),
         ("deployment", "No settlement evidence.", "Authenticate the deployed operation and receipt."),

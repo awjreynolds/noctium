@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import stat
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARANTEE = "PrivateClaimDeploymentIdentity/v1"
-NATIVE_REVISION = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
+TARGET = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))["CURRENT"]
 CLAIM_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 MAX_JSON = 16 * 1024 * 1024
 
@@ -119,6 +120,16 @@ def run(
     return result.stdout
 
 
+def check_tool(tool: dict) -> None:
+    """Require the key generator that was built from the source of the current ZKIR release."""
+    assert (
+        tool["repository"] == "https://github.com/midnightntwrk/midnight-zkir"
+        and tool["revision"] == TARGET.zkir_commit
+        and tool["requestedVersion"] == TARGET.zkir
+        and tool["rust"] == "1.100.0"
+    ), "wrong_keygen_tool_revision"
+
+
 def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
     authority_bytes = retained(args.authority, args.authority_sha256)
     authority = json.loads(authority_bytes)
@@ -179,7 +190,7 @@ def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
     ), "external_source_authority_mismatch"
     assert (
         spec["entrypoint"] == "claim"
-        and spec["policy"]["profile"] == "midnight-ledger-9-zkir-3.2.1"
+        and spec["policy"]["profile"] == TARGET.name
     ), "wrong_selected_target"
     assert (
         set(spec["initialization"]) == {"acceptedRoot", "campaignId", "spent"}
@@ -187,12 +198,7 @@ def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
     ), "wrong_public_initialization"
     assert spec["srsSha256"] == CLAIM_SRS, "wrong_selected_srs"
     retained(args.srs, CLAIM_SRS, 128 * 1024 * 1024)
-    assert (
-        tool["repository"] == "https://github.com/midnightntwrk/midnight-zkir"
-        and tool["revision"] == NATIVE_REVISION
-        and tool["requestedVersion"] == "3.2.1"
-        and tool["rust"] == "1.100.0"
-    ), "wrong_keygen_tool_revision"
+    check_tool(tool)
     save(work / "source-audit.json", checked)
     return authority, spec, tool
 
@@ -368,7 +374,7 @@ def keygen(
 def prepare_material(
     args, spec: dict, work: Path, output: Path, ledger_parameters: Path
 ) -> dict:
-    """Assemble and independently qualify public material from audited inputs."""
+    """Assemble and independently qualify public material in output. Its log stays in work."""
     save(
         output / "native-abi.json",
         {"abiVersion": 1, "profile": spec["policy"]["profile"]},
@@ -378,12 +384,10 @@ def prepare_material(
         mode="prepare",
         auditedArtifacts=str(args.audit_bundle / "artifacts"),
         auditedSource=str(args.audit_bundle / "source"),
-        proverKey=str(work / "keygen/claim.prover"),
-        verifierKey=str(work / "keygen/claim.verifier"),
         ledgerParameters=str(ledger_parameters),
         abi=str(output / "native-abi.json"),
     )
-    material = helper(args, request, output, "material")
+    material = helper(args, request, work, "material")
     assert (
         material["status"] == "public-native-material-qualified"
         and material["privateInvocationInputsConsumed"] is False
@@ -399,6 +403,7 @@ def build(args) -> dict:
     assert sha(args.ledger_parameters) == spec["ledgerParametersSha256"], (
         "ledger_parameter_pin_mismatch"
     )
+    (args.output / "chain.params").write_bytes(args.ledger_parameters.read_bytes())
     artifact_dir = args.audit_bundle / "artifacts"
     keygen(
         args,
@@ -502,11 +507,11 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
     # The subsequent Rust mode independently checks the supplied native bundle
     # against this same manifest digest before contacting the node.
     with tempfile.TemporaryDirectory(prefix="noctium-material-replay-") as directory:
-        fresh = Path(directory)
+        fresh = Path(directory).resolve()
         ledger = fresh / "ledger.params"
         ledger.write_bytes(
             retained(
-                args.deployment_bundle / "native-bundle/parameters/ledger.params",
+                args.deployment_bundle / "chain.params",
                 spec["ledgerParametersSha256"],
             )
         )
@@ -536,6 +541,7 @@ def execute(args) -> dict:
     )
     request.update(
         mode="execute",
+        ledgerParameters=str(args.deployment_bundle / "chain.params"),
         endpoint=args.endpoint,
         privateConfig=str(args.private_config),
         journalDirectory=str(args.private_journal),
@@ -552,7 +558,7 @@ def execute(args) -> dict:
 def verify(args) -> dict:
     assert not args.output.exists(), "fresh_audit_output_required"
     args.output.mkdir(parents=True)
-    package, _ = check_package(args, args.output)
+    package, spec = check_package(args, args.output)
     load(args.record, args.record_sha256)
     request = common_request(
         args,
@@ -562,6 +568,7 @@ def verify(args) -> dict:
     )
     request.update(
         mode="verify",
+        ledgerParameters=str(args.deployment_bundle / "chain.params"),
         endpoint=args.endpoint,
         record=str(args.record),
         recordSha256=args.record_sha256,
@@ -570,6 +577,8 @@ def verify(args) -> dict:
     result = helper(args, request, args.output, "public-verification")
     result.update(
         auditorRustHelperSha256=args.rust_helper_sha256,
+        compilerDigest=spec["compilerDigest"],
+        deploymentRecordSha256=args.record_sha256,
         sourceAudit=load(args.output / "source-audit.json"),
         sourceAuthoritySha256=args.authority_sha256,
         sourceAndKeyDeploymentJoinChecked=True,

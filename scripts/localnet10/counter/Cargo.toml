@@ -1,0 +1,38 @@
+[package]
+name = "localnet10-counter"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+# ledger-10.1.0.0-rc.2, zkir-4.0.0-rc.2 and midnight-zk-stdlib-v3.0.0-rc.2, by commit. The version
+# numbers of these crates do not tell one release candidate from the next.
+[dependencies]
+anyhow = "=1.0.103"
+futures = "=0.3.32"
+rand = "=0.8.6"
+ledger = { package = "midnight-ledger-v10", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114", features = ["proving"] }
+onchain-runtime = { package = "midnight-onchain-runtime", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+base-crypto = { package = "midnight-base-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+transient-crypto = { package = "midnight-transient-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+serialize = { package = "midnight-serialize", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+storage = { package = "midnight-storage", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+# By tag, as the ledger names it, so that there is one copy. Cargo.lock holds commit 57039d9cb4648424f563197b07be89dd198df704.
+zkir = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", tag = "zkir-4.0.0-rc.2" }
+
+[patch.crates-io]
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+midnight-storage-core = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "e95ea686c5c586be7607af360b24f8e296cf6114" }
+midnight-zk-stdlib = { git = "https://github.com/midnightntwrk/midnight-zk", rev = "4575056ad96a2e70321f0bd8577dea2cd8d8b2e3" }
+midnight-circuits = { git = "https://github.com/midnightntwrk/midnight-zk", rev = "4575056ad96a2e70321f0bd8577dea2cd8d8b2e3" }
+midnight-proofs = { git = "https://github.com/midnightntwrk/midnight-zk", rev = "4575056ad96a2e70321f0bd8577dea2cd8d8b2e3" }
+midnight-curves = { git = "https://github.com/midnightntwrk/midnight-zk", rev = "4575056ad96a2e70321f0bd8577dea2cd8d8b2e3" }
+
+[profile.dev]
+opt-level = 1
+debug = 0
+incremental = false

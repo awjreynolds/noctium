@@ -1,38 +1,26 @@
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Execution, Expr, Plan, Value, canonical_field, check, create_state, evaluate,
-    field_decimal, field_value, prepare, zkir::IrSource,
+    field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::json;
 use std::collections::BTreeMap;
 use storage::arena::Sp;
 use transient_crypto::fab::AlignedValueExt;
 
-#[cfg(feature = "zkir-320")]
-const SEQUENTIAL_PLAN: &str =
-    include_str!("fixtures/issue65/OrderedState.sequential-320.impact.json");
-#[cfg(feature = "zkir-321")]
 const SEQUENTIAL_PLAN: &str =
     include_str!("fixtures/issue65/OrderedState.sequential-321.impact.json");
 const SEQUENTIAL_CIRCUIT: &[u8] = include_bytes!("fixtures/issue65/OrderedState.sequential.zkir");
-#[cfg(feature = "zkir-320")]
-const FAILING_GUARD_PLAN: &str =
-    include_str!("fixtures/issue65/OrderedState.failingGuard-320.impact.json");
-#[cfg(feature = "zkir-321")]
 const FAILING_GUARD_PLAN: &str =
     include_str!("fixtures/issue65/OrderedState.failingGuard-321.impact.json");
 const FAILING_GUARD_CIRCUIT: &[u8] =
     include_bytes!("fixtures/issue65/OrderedState.failingGuard.zkir");
-#[cfg(feature = "zkir-320")]
-const NONCANONICAL_PLAN: &str =
-    include_str!("fixtures/issue65/OrderedState.noncanonicalRead-320.impact.json");
-#[cfg(feature = "zkir-321")]
 const NONCANONICAL_PLAN: &str =
     include_str!("fixtures/issue65/OrderedState.noncanonicalRead-321.impact.json");
-#[cfg(feature = "zkir-320")]
-const PRIVATE_CLAIM_PLAN: &str =
-    include_str!("fixtures/issue65/PrivateClaim.claim-320.impact.json");
-#[cfg(feature = "zkir-321")]
 const PRIVATE_CLAIM_PLAN: &str =
     include_str!("fixtures/issue65/PrivateClaim.claim-321.impact.json");
 const PRIVATE_CLAIM_CIRCUIT: &[u8] = include_bytes!("fixtures/issue65/PrivateClaim.claim.zkir");
@@ -221,7 +209,10 @@ fn inconsistent_read_values_fail_native_check_without_mutating_input_state() {
     execution.preimage.public_transcript_outputs[1] = canonical_field("7").unwrap();
     let circuit = IrSource::load(SEQUENTIAL_CIRCUIT).unwrap();
 
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     assert_eq!(initial, before);
 }
 
@@ -233,7 +224,10 @@ fn failed_source_guard_fails_native_check_without_mutating_input_state() {
     let execution = prepare_plan(&plan, &initial);
     let circuit = IrSource::load(FAILING_GUARD_CIRCUIT).unwrap();
 
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     assert_eq!(initial, before);
 }
 
@@ -244,7 +238,7 @@ fn noncanonical_boolean_cell_read_after_write_rejects() {
     let StateValue::Array(array) = valid.get_ref() else {
         panic!("expected root state array")
     };
-    let invalid_bool = StateValue::Cell(Sp::new(field_value(canonical_field("2").unwrap())));
+    let invalid_bool = StateValue::Cell(Sp::new(AlignedValue::from(2u8)));
     let array = array.clone().insert(2, invalid_bool).unwrap();
     let malformed = ChargedState::new(StateValue::Array(array));
     let before = malformed.clone();
@@ -256,6 +250,6 @@ fn noncanonical_boolean_cell_read_after_write_rejects() {
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
     );
-    assert!(result.is_err());
+    refused(result, "noncanonical state bool");
     assert_eq!(malformed, before);
 }

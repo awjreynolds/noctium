@@ -1,4 +1,7 @@
-use super::{Operation, Pair, bytes32, checked_call, development_policy};
+use super::{
+    Operation, Pair, bytes32, checked_call, development_policy,
+    refusal::{Refusals, refused_in},
+};
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
@@ -9,7 +12,7 @@ use noctium_runtime::{
     field_decimal,
     localnet::Node,
     prepare,
-    proof::{CompositionDraft, Error, IndependentComposition, ProvedIntent},
+    proof::{CompositionDraft, IndependentComposition, ProvedIntent},
 };
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
@@ -117,6 +120,7 @@ impl Owners {
         pair: &Pair,
         snapshot: &LedgerState<Db>,
         ttl: u64,
+        refusals: &mut Refusals,
     ) -> (ProvedIntent, Json) {
         let callee_address = pair.callee.deploy.address();
         self.callee.send(json!({
@@ -135,15 +139,20 @@ impl Owners {
         let parent_bytes = payload(&self.parent.receive());
         let parent = CompositionOffer::from_public_bytes(&parent_bytes).unwrap();
         let offers = [parent, callee];
-        assert!(IndependentComposition::freeze(&offers[..1], snapshot, ttl, &mut OsRng).is_err());
+        refusals.add(
+            "an offer without its callee",
+            IndependentComposition::freeze(&offers[..1], snapshot, ttl, &mut OsRng),
+            "noctium_proof_InvalidIntent",
+        );
         let coordinator =
             IndependentComposition::freeze(&offers, snapshot, ttl, &mut OsRng).unwrap();
         let draft = coordinator.draft().public_bytes().unwrap();
         let mut corrupted = draft.clone();
         *corrupted.last_mut().unwrap() ^= 1;
-        assert_eq!(
-            CompositionDraft::from_public_bytes(&corrupted, snapshot).err(),
-            Some(Error::BindingMismatch)
+        refusals.add(
+            "a changed draft",
+            CompositionDraft::from_public_bytes(&corrupted, snapshot),
+            "noctium_proof_BindingMismatch",
         );
         let request = json!(hex::encode(&draft));
         self.parent.send(request.clone());
@@ -161,9 +170,10 @@ impl Owners {
 
         let selected = pair.materials();
         let other = IndependentComposition::freeze(&offers, snapshot, ttl, &mut OsRng).unwrap();
-        assert_eq!(
-            other.attach(&proofs, snapshot, &selected).err(),
-            Some(Error::InvalidProof)
+        refusals.add(
+            "proofs that bind another intent commitment",
+            other.attach(&proofs, snapshot, &selected),
+            "noctium_proof_InvalidProof",
         );
         let proved = coordinator.attach(&proofs, snapshot, &selected).unwrap();
         (
@@ -178,9 +188,6 @@ impl Owners {
                 "offerBytes": [parent_bytes.len(), callee_bytes.len()],
                 "draftBytes": draft.len(),
                 "proofBytes": [proofs[0].len(), proofs[1].len()],
-                "alteredDraftRejected": true,
-                "differentCommitmentRejected": true,
-                "wrongOwnerSlotRejected": true,
             }),
         )
     }
@@ -207,11 +214,11 @@ fn read_frame(reader: &mut impl Read, max_bytes: usize) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "internal child process for the funded independent-prover test"]
+#[ignore = "is the child process of independent_processes_compose_on_localnet"]
 fn owner_worker() {
-    let Ok(slot) = env::var(OWNER_SLOT) else {
-        return;
-    };
+    let slot = env::var(OWNER_SLOT).unwrap_or_else(|_| {
+        panic!("{OWNER_SLOT}: only independent_processes_compose_on_localnet starts this test")
+    });
     let (index, role, entry) = match slot.as_str() {
         "0" => (0, "caller", "claim"),
         "1" => (1, "callee", "advance"),
@@ -337,9 +344,10 @@ fn owner_worker() {
     let draft_bytes = payload(&serde_json::from_str(&read_line(&mut input).unwrap()).unwrap());
     let draft = CompositionDraft::from_public_bytes(&draft_bytes, &snapshot).unwrap();
     let material = operation.proof_selection();
-    assert_eq!(
-        block_on(draft.prove_call(1 - index, &call, &snapshot, &material, OsRng)).err(),
-        Some(Error::BindingMismatch)
+    refused_in(
+        "a proof for the slot of the other owner",
+        block_on(draft.prove_call(1 - index, &call, &snapshot, &material, OsRng)),
+        "noctium_proof_BindingMismatch",
     );
     let proof = block_on(draft.prove_call(index, &call, &snapshot, &material, OsRng)).unwrap();
     reply(json!(hex::encode(proof)));

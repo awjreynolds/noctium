@@ -6,7 +6,7 @@ import XCTest
 final class Bytes33MapPageTests: XCTestCase {
     private let planDigest = "a0f0247ad9bf67aae1dccff8b4ab0d88cc63cf826c5fdfb941ee465c2893ebb7"
     private let populatedDigest = "51da23c8f0b3b56539cc4287c96f32ec795c23861b29deb525e0bf42c3336d3b"
-    private let compactDigest = "c8f0ad8c6796a518cfcf33b21c74f8e84cf6ea7728e06bfefde8f03c196cbe57"
+    private let compactDigest = "e3d7741069f3658a3f63d1dbb1ba062f7efe0b13bb13320635b7227913e66afe"
     private let collectionName = "nlm_16288565938969572259_state_0"
 
     func testSharedPrefixPagesMatchCompactAfterOverwrite() throws {
@@ -14,8 +14,8 @@ final class Bytes33MapPageTests: XCTestCase {
         let plan = try pinned("plan.impact.json", digest: planDigest, in: root)
         let populated = try pinned("populated.state", digest: populatedDigest, in: root)
         let oracle = try JSONDecoder().decode(Oracle.self, from: pinned("compact.json", digest: compactDigest, in: root))
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
         let prefix = Array(UInt8(1)...UInt8(32))
         XCTAssertEqual(oracle.bytes33PageEntries.map(\.key), [prefix + [1], prefix + [128], prefix + [255]])
         XCTAssertEqual(oracle.bytes33PageEntries.map(\.value), ["11", "80", "255"])

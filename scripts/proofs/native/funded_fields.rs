@@ -9,9 +9,11 @@ fn check_funded_mint_fields(
 ) -> anyhow::Result<()> {
     use std::process::{Command, Stdio};
 
-    let Some(checker) = std::env::var_os("NOCTIUM_MINT_FIELD_CHECKER") else {
-        return Ok(());
-    };
+    let checker = std::env::var_os("NOCTIUM_MINT_FIELD_CHECKER").ok_or_else(|| {
+        anyhow::anyhow!(
+            "missing input: set NOCTIUM_MINT_FIELD_CHECKER to scripts/proofs/check-owner-mint-fields.py"
+        )
+    })?;
     let [caller, mint] = draft.calls() else {
         anyhow::bail!("expected a funded claimMint and mint pair");
     };

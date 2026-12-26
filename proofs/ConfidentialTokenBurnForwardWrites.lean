@@ -78,39 +78,37 @@ theorem finish (modulus : ctx.modulus = Field.modulus) (addr : List Nat)
     (y1 : pre.lookup "result.nextC1Y" = some (.native p.2))
     (x2 : pre.lookup "result.nextC2X" = some (.native q.1))
     (y2 : pre.lookup "result.nextC2Y" = some (.native q.2)) :
-    ∃ finalEnv next, runEffectsWithEnv (installed ctx) (burnEntry.effects.drop 12)
+    ∃ finalEnv next, runEffectsWithEnv ctx (burnEntry.effects.drop 12)
       pre (initial state) = .ok (finalEnv,next) ∧
       finalEnv.lookup "accountId" = some (.bytes 32 addr) := by
   obtain ⟨src,root⟩ := balances
   let e : EvalEnv := ("oldSupply", .uint uint128Max supply.val) :: pre
   have bound : supply.val ≤ uint128Max := Nat.le_sub_one_of_lt supply.isLt
   have small := Nat.lt_of_le_of_lt bound uint128_model_bounds.2.2
-  have readOk : runEffectWithEnv (installed ctx) mintSupplyRead pre (initial state) =
+  have readOk : runEffectWithEnv ctx mintSupplyRead pre (initial state) =
       .ok (e,initial state) := by
-    simp [runEffectWithEnv, mintSupplyRead, installed, initial, total, Value.as,
-      canonical_eq, modulus, bound, uint128_model_bounds.1, small, e, burn_operations.2.1, burn_operations.2.2.1]
+    simp [runEffectWithEnv, mintSupplyRead, initial, total, Value.as,
+      canonical_eq, modulus, bound, uint128_model_bounds.1, small, e]
     rfl
-  have mod : (installed ctx).modulus = Field.modulus := modulus
   have store := store_ok (env := e) (state := initial state) (es := src)
     (a := ⟨p.1,vp.1⟩) (b := ⟨p.2,vp.2.1⟩) (c := ⟨q.1,vq.1⟩) (d := ⟨q.2,vq.2.1⟩)
-    mod valid (by simpa [e,List.lookup_cons] using account) root
+    modulus valid (by simpa [e,List.lookup_cons] using account) root
     (by simpa [e,List.lookup_cons] using x1) (by simpa [e,List.lookup_cons] using y1)
     (by simpa [e,List.lookup_cons] using x2) (by simpa [e,List.lookup_cons] using y2)
-  have arithmetic := burn_subtract (installed ctx) e supply.val amount.val mod rfl
+  have arithmetic := burn_subtract ctx e supply.val amount.val modulus rfl
     (by simpa [e,List.lookup_cons] using value) bound (Nat.le_sub_one_of_lt amount.isLt)
   rw [ite_eq_right (Nat.not_lt.mpr enough)] at arithmetic
   have writeOk (st : LedgerState) (same : st.cells = state.cells) :
-      runEffectWithEnv (installed ctx) burnSupplyWrite e st =
+      runEffectWithEnv ctx burnSupplyWrite e st =
         .ok (e,supplyUpdatedState st (supply.val - amount.val)) := by
-    have legacy : (installed ctx).pagedBindings = [] := rfl
-    simp [runEffectWithEnv, burnSupplyWrite, legacy, same, total, Value.as, arithmetic,
+    simp [runEffectWithEnv, burnSupplyWrite, same, total, Value.as, arithmetic,
       supplyUpdatedState]
     rfl
-  rw [suffix, runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl, readOk]
+  rw [suffix, runEffectsWithEnv_cons_step ctx, readOk]
   simp only [Bind.bind, Except.bind]
-  rw [runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl, store]
+  rw [runEffectsWithEnv_cons_step ctx, store]
   simp only [Bind.bind, Except.bind]
-  rw [runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl, writeOk]
+  rw [runEffectsWithEnv_cons_step ctx, writeOk]
   · exact ⟨e,_,rfl,by simpa [e,List.lookup_cons] using account⟩
   rfl
 

@@ -4,7 +4,7 @@ import {test} from "node:test"
 import {browserAttempt} from "../../web/transaction.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", attemptId: "a".repeat(64),
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: "a".repeat(64),
   contractAddress: "c".repeat(64), event: "Call"}
 const persist = "journal.persist.v1"
 const identity = {attemptId: binding.attemptId, transactionId: "b".repeat(64),

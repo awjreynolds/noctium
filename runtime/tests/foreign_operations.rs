@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
@@ -7,6 +7,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use num_bigint::BigUint;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -163,7 +164,10 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
     assert_eq!(execution.after.state.get_ref(), initial.get_ref());
     assert_eq!(execution.preimage.private_transcript.len(), 87);
     execution.preimage.private_transcript[82] = Fr::from(0u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     execution.preimage.private_transcript[82] = Fr::from(1u64);
     for (index, flag) in [
         "guardInv",
@@ -175,7 +179,11 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
     .enumerate()
     {
         execution.preimage.private_transcript[83 + index] = Fr::from(1u64);
-        assert!(check(&execution, &circuit).is_err(), "native {flag}");
+        refused_in(
+            format_args!("native {flag}"),
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
         execution.preimage.private_transcript[83 + index] = Fr::from(0u64);
         let mut rejected = inputs.clone();
         rejected.insert(flag.into(), json!(true));

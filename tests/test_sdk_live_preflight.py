@@ -27,8 +27,7 @@ class LivePreflight(unittest.TestCase):
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
-                diagnostic = result.stderr.strip().split("\n")[-1]
-                self.assertIn(error, diagnostic, result.stderr)
+                self.assertIn(error, result.stderr.strip().split("\n")[-1], result.stderr)
                 self.assertEqual(list(work.iterdir()), [])
 
 

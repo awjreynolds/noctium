@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { Zkir, check, ledger } from '../../scripts/zkir/relation.mjs';
 
-const [circuitPath, checkerPath, ledgerPath, ...extra] = process.argv.slice(2);
-if (!circuitPath || !checkerPath || !ledgerPath || extra.length) {
-  throw Error('Usage: node check-scalar-cell-transcript.mjs CIRCUIT.zkir OFFICIAL_CHECKER_MODULE LEDGER_V9_MODULE');
+const [circuitPath, ...extra] = process.argv.slice(2);
+if (!circuitPath || extra.length) {
+  throw Error('Usage: node tests/scalars/check-scalar-cell-transcript.mjs CIRCUIT.zkir');
 }
 
-const { Zkir, check } = await import(pathToFileURL(resolve(checkerPath)).href);
-const ledger = await import(pathToFileURL(resolve(ledgerPath)).href);
 const relation = Zkir.fromJson(await readFile(circuitPath, 'utf8'));
 const material = { ir: relation.serialize(), proverKey: new Uint8Array(), verifierKey: new Uint8Array() };
 const provider = { lookupKey: async () => material };
@@ -19,23 +16,27 @@ const field = number => ({
   value: ledger.bigIntToValue(number),
   alignment: [{ tag: 'atom', value: { tag: 'field' } }],
 });
-const push = (number, storage = false) => ({
-  push: { storage, value: { tag: 'cell', content: field(number) } },
+const bytes = (number, length) => ({
+  value: ledger.bigIntToValue(number),
+  alignment: [{ tag: 'atom', value: { tag: 'bytes', length } }],
 });
-const read = number => ({ popeq: { cached: false, result: field(number) } });
+const push = (content, storage = false) => ({
+  push: { storage, value: { tag: 'cell', content } },
+});
+const read = result => ({ popeq: { cached: false, result } });
 const dup = { dup: { n: 0 } };
 const targetCell = {
-  idx: { cached: false, pushPath: false, path: [{ tag: 'value', value: field(0n) }] },
+  idx: { cached: false, pushPath: false, path: [{ tag: 'value', value: bytes(0n, 1) }] },
 };
 
 // Start with total 10 and add delta 3. The write and committed return
 // both carry 13. Change each read expectation without changing the write
 // operand, public delta, or committed return.
 const operations = (before, after) => [
-  push(3n), read(3n),
-  dup, targetCell, read(before),
-  push(0n), push(13n, true), { ins: { cached: false, n: 1 } },
-  dup, targetCell, read(after),
+  push(field(3n)), read(field(3n)),
+  dup, targetCell, read(bytes(before, 2)),
+  push(bytes(0n, 1)), push(bytes(13n, 2), true), { ins: { cached: false, n: 1 } },
+  dup, targetCell, read(bytes(after, 2)),
 ];
 const preimage = (before, after) => ledger.proofDataIntoSerializedPreimage(
   empty, field(13n), operations(before, after), [], 'noctium/scalar-cell-transcript',

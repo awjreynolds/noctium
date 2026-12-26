@@ -14,7 +14,7 @@ noctium_circuit sourceApiSupported where
 end
 LEAN
 source="$scratch/Supported.lean"
-selected=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+selected=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 "$cli" check "$source" --target "$selected"
 "$cli" compile "$source" --target "$selected" --emit standalone --output "$scratch/supported"
 test -s "$scratch/supported/sourceApiSupported.zkir"
@@ -30,14 +30,16 @@ cmp "$scratch/supported/$relation" "$scratch/unspecified/$relation"
 
 {
   cat "$source"
-  printf '%s\n' 'noctium_require_target "midnight-ledger-9-zkir-3.2.1"'
+  printf '%s\n' 'noctium_require_target "midnight-ledger-10-zkir-4.0.0-rc.2"'
 } > "$scratch/Independent.lean"
 "$cli" check "$scratch/Independent.lean" --target "$selected"
-if "$cli" check "$scratch/Independent.lean" > "$scratch/target-rejected" 2>&1; then
+sed 's/midnight-ledger-10-zkir-4.0.0-rc.2/unknown-profile/' "$scratch/Independent.lean" > "$scratch/Unknown.lean"
+if "$cli" check "$scratch/Unknown.lean" --target "$selected" > "$scratch/target-rejected" 2>&1; then
   echo 'matching source API requirement bypassed the native target requirement' >&2
   exit 1
 fi
-grep -F "requires target 'midnight-ledger-9-zkir-3.2.1'" "$scratch/target-rejected" > /dev/null
+grep -F "unknown Noctium source target requirement 'unknown-profile'" \
+  "$scratch/target-rejected" > /dev/null
 
 for operation in check compile; do
   args=()
@@ -96,3 +98,4 @@ fi
 grep -F "Noctium module 'Pinned' requires source API '>=0.2.0'" \
   "$scratch/imported-compile-mismatch" > /dev/null
 test ! -e "$scratch/imported-rejected"
+echo "Source API requirement checks passed"

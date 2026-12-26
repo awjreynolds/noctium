@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
 use serde_json::{Value as Json, json};
@@ -88,14 +86,8 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
             ("tag".into(), json!({"kind":"bytes","values":[7]})),
             ("id".into(), json!({"kind":"bytes","values":neighboring_id})),
         ]);
-        let neighboring = prepare(
-            &plan,
-            &neighboring_inputs,
-            &initial,
-            parameters,
-            address,
-        )
-        .unwrap();
+        let neighboring =
+            prepare(&plan, &neighboring_inputs, &initial, parameters, address).unwrap();
         check(&neighboring, &relation).unwrap();
         assert_eq!(
             neighboring.returns_json(),
@@ -129,8 +121,14 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
                 value.returns_json(),
                 BTreeMap::from([("stored".into(), json!("513"))])
             );
-            let record = prepare(&record_plan, &inspection_inputs, &initial, parameters, address)
-                .unwrap();
+            let record = prepare(
+                &record_plan,
+                &inspection_inputs,
+                &initial,
+                parameters,
+                address,
+            )
+            .unwrap();
             check(&record, &record_relation).unwrap();
             assert_eq!(
                 record.returns_json(),

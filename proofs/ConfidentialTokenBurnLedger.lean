@@ -37,13 +37,13 @@ private theorem binding_prefix (ctx : EvalContext) (effects : List Effect)
     (env env' : EvalEnv) (state next : LedgerState) (name : String) (value : Value)
     (ok : effects.all (keepsBinding name) = _root_.Bool.true)
     (bound : env.lookup name = some value)
-    (run : runEffectsWithEnv (installed ctx) effects env state = .ok (env', next)) :
+    (run : runEffectsWithEnv ctx effects env state = .ok (env', next)) :
     env'.lookup name = some value := by
   induction effects generalizing env state with
   | nil => cases run; exact bound
   | cons head tail ih =>
     rw [List.all_cons, _root_.Bool.and_eq_true] at ok
-    rw [runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl] at run
+    rw [runEffectsWithEnv_cons_step ctx] at run
     obtain ⟨⟨middle, ledger⟩, step, rest⟩ := bind_ok run
     exact ih middle ledger ok.2 (binding_step _ _ _ _ _ _ _ _ ok.1 bound step) rest
 
@@ -99,32 +99,32 @@ private theorem split_write {ctx : EvalContext} {env outputs : EvalEnv}
     (run : burnEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values preEnv writtenEnv writtenState,
       burnEntry.circuit.run ctx env = .ok values ∧
-      runEffectsWithEnv (installed ctx) (burnEntry.effects.take 13)
+      runEffectsWithEnv ctx (burnEntry.effects.take 13)
         (values ++ env) (initial state) = .ok (preEnv, initial state) ∧
-      runEffectWithEnv (installed ctx) balanceWrite preEnv (initial state) =
+      runEffectWithEnv ctx balanceWrite preEnv (initial state) =
         .ok (writtenEnv, writtenState) ∧ next.trees = writtenState.trees := by
   obtain ⟨values, finalEnv, circuit, effects⟩ := run_steps ctx env outputs state next run
-  obtain ⟨_, _, _, noGuards, aligned, _⟩ := burn_operations
+  obtain ⟨_, noGuards, aligned, _⟩ := burn_operations
   rw [runEffectsWithGuardsAndEnv, aligned, noGuards] at effects
-  have completed : runEffectsWithEnv (installed ctx) burnEntry.effects
+  have completed : runEffectsWithEnv ctx burnEntry.effects
       (values ++ env) (initial state) = .ok (finalEnv, next) := by
     repeat' first | exact effects | mint_peel_success effects
   rw [← List.take_append_drop 13 burnEntry.effects, write_suffix] at completed
   unfold runEffectsWithEnv at completed
   rw [List.foldlM_append] at completed
   obtain ⟨⟨preEnv, preState⟩, before, after⟩ := bind_ok completed
-  change runEffectsWithEnv (installed ctx) [balanceWrite, burnSupplyWrite]
+  change runEffectsWithEnv ctx [balanceWrite, burnSupplyWrite]
     preEnv preState = .ok (finalEnv, next) at after
-  rw [runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl] at after
+  rw [runEffectsWithEnv_cons_step ctx] at after
   obtain ⟨⟨writtenEnv, writtenState⟩, balanceRun, last⟩ := bind_ok after
-  change runEffectsWithEnv (installed ctx) [burnSupplyWrite]
+  change runEffectsWithEnv ctx [burnSupplyWrite]
     writtenEnv writtenState = .ok (finalEnv, next) at last
-  rw [runEffectsWithEnv_cons_unpaged (installed ctx) rfl rfl] at last
+  rw [runEffectsWithEnv_cons_step ctx] at last
   obtain ⟨⟨doneEnv, doneState⟩, supply, doneRun⟩ := bind_ok last
   change Except.ok (doneEnv, doneState) = Except.ok (ε := String) (finalEnv, next) at doneRun
   cases doneRun
   have trees := supply_preserves_trees _ _ _ _ _ supply
-  have unchanged := reads_preserve "accountId" (installed ctx) rfl rfl
+  have unchanged := reads_preserve "accountId" ctx
     (burnEntry.effects.take 13) (values ++ env) preEnv (initial state) preState
     (by unfold burnEntry; with_unfolding_all rfl) before
   rw [unchanged.1] at before balanceRun
@@ -176,7 +176,7 @@ theorem burn_tree_update {ctx : EvalContext} {env outputs : EvalEnv}
   dsimp only [balanceWrite, runEffectWithEnv] at balanceRun
   mint_peel_success balanceRun
   rename_i path evaluated
-  have pathEq := sender_path (installed ctx) preEnv _ account path key evaluated
+  have pathEq := sender_path ctx preEnv _ account path key evaluated
   subst path
   mint_peel_success balanceRun
   rename_i fields obtained

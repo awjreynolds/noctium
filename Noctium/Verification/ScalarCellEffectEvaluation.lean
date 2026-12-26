@@ -245,7 +245,7 @@ private def FieldsValid (types : TypeEnv) (operations : List Impact.Op) : Prop :
 /-- Follow the production operation chunks and the successful source steps
 together. The validator's scope at each step bounds references to source
 values already present at that point, including the step's own read. -/
-private theorem cell_fields_fold (ctx : EvalContext) (state : List StateDecl)
+private theorem cell_fields_fold (ctx : EvalContext) (state : List StateDecl) [FlatRoot state]
     (effects : List Effect) (start ordinal : Nat)
     (prePlan plan : Impact.Plan) (offsets : List Nat) (planTypes types finalTypes : TypeEnv)
     (before after : Frame) (entries : List (Impact.Read × Scalar)) (complete : EvalEnv)
@@ -339,7 +339,7 @@ theorem lower_cell_evaluation_scope (circuitCtx effectCtx : EvalContext) (state 
     let complete := (outputs ++ values) ++ readValues
     ∃ offsets inputPlan finalTypes,
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       Impact.GuardedEffectTrace state [] entry.effects.zipIdx inputPlan plan offsets ∧
       ValidatedEffects state (initialEffectTypeEnv (Passes.pruneEntrypoint entry))
         entry.effects finalTypes ∧
@@ -358,7 +358,7 @@ theorem lower_cell_evaluation_scope (circuitCtx effectCtx : EvalContext) (state 
   obtain ⟨offsets, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state ep plan accepted
   have inputAcceptedEntry : Impact.publicInputPlan entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} = .ok inputPlan := by
+      {} = .ok inputPlan := by
     simpa [ep, Passes.pruneEntrypoint, Passes.pruneCircuit] using inputAccepted
   have unconditional : Impact.GuardedEffectTrace state [] entry.effects.zipIdx inputPlan plan offsets := by
     simpa only [ep, Passes.pruneEntrypoint, unguarded] using trace
@@ -374,6 +374,7 @@ theorem lower_cell_evaluation_scope (circuitCtx effectCtx : EvalContext) (state 
 /-- Apply the source-step fold to the exact accepted plan and its scalar
 input prefix. The same complete environment feeds every emitted field. -/
 theorem lower_cell_fields_fold (circuitCtx effectCtx : EvalContext) (state : List StateDecl)
+    [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (values outputs readValues : EvalEnv)
     (inputs : Assignment) (before after : Frame) (entries : List (Impact.Read × Scalar))
     (baseShape : before.1 = outputs ++ values)
@@ -395,7 +396,7 @@ theorem lower_cell_fields_fold (circuitCtx effectCtx : EvalContext) (state : Lis
       (ScalarCellWitnessReadSeed.seedReadValues inputs entries) = .ok readValues)
     (prefixEvaluates : ∀ inputPlan,
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan →
+        {} = .ok inputPlan →
       (∀ input ∈ entry.circuit.inputs,
         ((outputs ++ values) ++ readValues).lookup input.name = values.lookup input.name) →
       FieldsEvaluate effectCtx ((outputs ++ values) ++ readValues) inputPlan.operations) :

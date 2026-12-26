@@ -11,34 +11,37 @@ open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (evaluate)
 open ConfidentialTokenMintNativeMeaning (Witness ValidPoint)
-open ConfidentialTokenMintCreditCompleteness (high low)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 /-! ### The check -/
 
-/-- The source validator accepts the circuit with and without the optional permutation. -/
+/-- The source validator accepts the circuit. -/
 def validates (call : Entrypoint) : _root_.Bool :=
-  [Bool.true, Bool.false].all fun raw => (call.circuit.validate (evaluationCapabilities {
+  (call.circuit.validate (evaluationCapabilities {
     modulus := Field.modulus
-    poseidon2 := fun _ _ _ => .error "unavailable"
-    enablePoseidonPermutationV1 := raw })).toOption.isSome
+    poseidon2 := fun _ _ _ => .error "unavailable" })).toOption.isSome
 
-/-- The call returns one address, on the wires of the circuit's return row. -/
-def returnsCaller (call : Entrypoint) (caller : String) (symbols : Symbols) : _root_.Bool :=
-  match call.returns with
-  | [⟨"caller", .bytes 32, value, _⟩] => refOf value = some caller &&
-    match symbols.lookup caller with
-    | some (.bytes 32, .bytes (.reference hi) (.reference lo)) => callerWires caller = [hi, lo]
-    | _ => Bool.false
-  | _ => Bool.false
+/-- Both operands of any disclosed difference that is written to a cell. When the first operand
+is a public read of that cell, the old and new values reveal the second, even if the circuit
+takes it as a private input. This definition does not check that the first operand is such a
+read. `scripts/proofs/TokenCallNative.lean` pins the private names that the plan's host may
+read for each of the 15 instances: `value` for `burn` and `burnFrom`, and none for the rest. -/
+def disclosed : Effect → List String
+  | .writeCell _ _ (.disclose _ (.usub (.ref a) (.ref b))) => [a, b]
+  | _ => []
 
-/-- The names that the host may read. Private inputs stay in the circuit. -/
-def published (inputs : List Input) (symbols : Symbols) : Symbols :=
-  symbols.filter fun s => !(inputs.any fun i => i.visibility = .«private» && i.name == s.1)
+/-- The private inputs that the source does not disclose. They stay in the circuit. -/
+def hidden (call : Entrypoint) : List String :=
+  ((call.circuit.inputs.filter fun i => i.visibility = .«private»).map (·.name)).filter
+    fun name => !(call.effects.flatMap disclosed).contains name
+
+/-- The names that the host may read. -/
+def published (hidden : List String) (symbols : Symbols) : Symbols :=
+  symbols.filter fun s => !hidden.contains s.1
 
 /-- The host environment of a plan. Each public value is read from the circuit's wires. -/
 def hostView (w : Witness) (call : Entrypoint) (c : Compiled) : EvalEnv :=
-  host w (published call.circuit.inputs c.symbols)
+  host w (published (hidden call) c.symbols)
 
 /-- The reads that the plan must declare, in transcript order. -/
 def declarations (call : Entrypoint) (c : Compiled) : Option (List Declared) := do
@@ -63,22 +66,21 @@ def declarations (call : Entrypoint) (c : Compiled) : Option (List Declared) := 
 
 /-- The plan has exactly the compiled reads, conditions and operations. -/
 def agrees (call : Entrypoint) (c : Compiled) (plan : Plan) : _root_.Bool :=
-  let names := (published call.circuit.inputs c.symbols).map Prod.fst
+  let names := (published (hidden call) c.symbols).map Prod.fst
   declarations call c = some plan.reads && plan.tests = c.tests &&
     plan.items.map Item.plain = c.items &&
     c.tests.all (·.refs.all names.contains) && c.items.all (·.refs.all names.contains)
 
 /-- The circuit's Impact rows carry the plan's operations, in order and without a remainder. -/
 def publishes (steps : List Step) (call : Entrypoint) (c : Compiled) : _root_.Bool :=
-  tied steps (published call.circuit.inputs c.symbols) c.items (steps.filterMap impactRow)
+  tied steps (published (hidden call) c.symbols) c.items (steps.filterMap impactRow)
 
-def check (call : Entrypoint) (caller : String) (circuit impact : ArtifactBytes.Bytes) :
-    _root_.Bool :=
-  match decodeBytes (callerWires caller) circuit, planBytes call.name caller impact with
+def check (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
+  match decodeBytes circuit, planBytes call impact with
   | .ok steps, .ok plan => match compileEntry steps call with
     | some c => observable call && validates call &&
-      uniqueNames (call.circuit.inputs.map (·.name)) && returnsCaller call caller c.symbols &&
-      agrees call c plan && publishes steps call c
+      uniqueNames (call.circuit.inputs.map (·.name)) && agrees call c plan &&
+      publishes steps call c
     | none => Bool.false
   | _, _ => Bool.false
 
@@ -90,88 +92,51 @@ def Plan.run (plan : Plan) (ctx : EvalContext) (view : EvalEnv) (m : Machine) :
   if plan.tests.all (·.passes ctx view) then runItems ctx view plan.items m else none
 
 /-- An accepted native call of these bytes for an entering ledger, transcript and trace. The
-circuit's public transcript groups are those of the plan's own instructions. -/
-def Accepted (call : Entrypoint) (caller : String) (circuit impact : ArtifactBytes.Bytes)
+circuit's public transcript groups are those of the plan's own instructions. The returned
+fields are the operands of the circuit's return row. -/
+def Accepted (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
     (ctx : EvalContext) (hash : Hash) (xs : Ledger) (streams : InputStreams)
     (prior : List Cell) (returned : List Scalar) (last : Machine) : Prop :=
-  ∃ steps c plan w, decodeBytes (callerWires caller) circuit = .ok steps ∧
-    compileEntry steps call = some c ∧ planBytes call.name caller impact = .ok plan ∧
+  ∃ steps c plan w, decodeBytes circuit = .ok steps ∧
+    compileEntry steps call = some c ∧ planBytes call impact = .ok plan ∧
     Satisfies ctx hash steps w streams ∧
     plan.run ctx (hostView w call c) (start xs prior) = some last ∧
     itemsGroups ctx (hostView w call c) plan.items = some (circuitGroups w steps) ∧
-    returned = (callerWires caller).map w.native
+    returned = (returnRow steps).map (·.read w.native)
 
 /-- A native transcript presents a point by the coordinates that it decodes from. -/
 def Presented (ctx : EvalContext) (env : EvalEnv) (inputs : List Input) : Prop :=
   ∀ input ∈ inputs, ∀ x y, env.lookup input.name = some (.jubjubPoint x y) →
     ctx.jubjub.fromCoordinates x y = .ok (x, y)
 
-/-- A successful source call with the transcript, observations and successor that it has. It
-mentions neither a witness nor a decoded artifact. -/
+/-- A successful source call with the transcript, observations, successor and returned values
+that it has. It mentions neither a witness nor a decoded artifact. -/
 def Called (call : Entrypoint) (ctx : EvalContext) (state : LedgerState)
     (streams : InputStreams) (prior : List Cell) (returned : List Scalar) (last : Machine) :
     Prop :=
-  ∃ (env outputs made final : EvalEnv) (next : LedgerState) (log : List Event)
-      (successor : Ledger) (address : List Nat),
+  ∃ (env outputs made values final : EvalEnv) (next : LedgerState) (log : List Event)
+      (successor : Ledger),
     Presented ctx env call.circuit.inputs ∧ call.run ctx env state = .ok (outputs, next) ∧
     call.circuit.run ctx env = .ok made ∧
-    observe (bare ctx) (guarded call) (made ++ env) (entering state) = .ok (final, next, log) ∧
+    observe ctx (guarded call) (made ++ env) (entering state) = .ok (final, next, log) ∧
     streams = ⟨argumentTape .«public» call.circuit.inputs env ++ log.flatMap Event.tape,
       argumentTape .«private» call.circuit.inputs env⟩ ∧
     encodeState next = some successor ∧
     last = start successor (prior ++ argumentCells call.circuit.inputs env ++
       log.flatMap Event.cells) ∧
-    outputs.getLast? = some ("caller", .bytes 32 address) ∧
-    returned = [scalar (high address), scalar (low address)]
+    outputs = made ++ values ∧ returned = returnTape values
 
 variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState} {xs : Ledger}
 
-/-! ### Contexts without paged values -/
-
-private theorem eval_bare {ty : Ty} (e : Expr ty) : e.eval (bare ctx) env = e.eval ctx env :=
-  Expr.eval_pagedBindingMaps ctx env [] [] e
-
-private theorem canonical_bare {ty : Ty} (v : ty.Denote) :
-    (mint_semantics_helper% canonical) (bare ctx) ty v =
-      (mint_semantics_helper% canonical) ctx ty v := by
-  rw [canonical_eq, canonical_eq]
-
-private theorem holds_bare (step : Step) :
-    Holds (bare ctx) hash w step = Holds ctx hash w step := by
-  rfl
-
-private theorem constraints_bare (conditions : List (Expr .bool)) :
-    runConstraints (bare ctx) env conditions = runConstraints ctx env conditions := by
-  induction conditions with
-  | nil => rfl
-  | cons condition conditions ih => rw [runConstraints, runConstraints, eval_bare, ih]
-
-private theorem evaluated_bare (outs : List Output) :
-    evaluated (bare ctx) env outs = evaluated ctx env outs := by
-  unfold evaluated
-  congr 1
-  funext out
-  rw [eval_bare]
-
-private theorem evaluate_bare {view : EvalEnv} (t : ConfidentialTokenMintImpactPlan.Term) :
-    evaluate (bare ctx) view t = evaluate ctx view t := by
-  induction t generalizing view with
-  | ref | field | bool | uint | bytes32 => rfl
-  | coordinate _ _ ih | cast _ _ ih => rw [evaluate, evaluate, ih]
-  | uadd _ _ _ iha ihb | usub _ _ _ iha ihb | eq _ _ iha ihb =>
-    rw [evaluate, evaluate, iha, ihb]
-  | bind _ _ _ iha ihb => simp only [evaluate, iha, ihb]
-  | select _ _ _ iha ihb ihc => rw [evaluate, evaluate, iha, ihb, ihc]
-
 /-! ### The plan -/
 
-private theorem view_same (w : Witness) (inputs : List Input) (Γ : Symbols) :
-    ∀ n ∈ (published inputs Γ).map Prod.fst,
-      (host w (published inputs Γ)).lookup n = (host w Γ).lookup n := by
-  let keep (n : String) := !(inputs.any fun i => i.visibility = .«private» && i.name == n)
+private theorem view_same (w : Witness) (hidden : List String) (Γ : Symbols) :
+    ∀ n ∈ (published hidden Γ).map Prod.fst,
+      (host w (published hidden Γ)).lookup n = (host w Γ).lookup n := by
+  let keep (n : String) := !hidden.contains n
   have all (n : String) (kept : keep n = Bool.true) :
-      (host w (published inputs Γ)).lookup n = (host w Γ).lookup n := by
+      (host w (published hidden Γ)).lookup n = (host w Γ).lookup n := by
     unfold published host
     induction Γ with
     | nil => rfl
@@ -184,8 +149,8 @@ private theorem view_same (w : Witness) (inputs : List Input) (Γ : Symbols) :
           exact ih
         · exact ih
       · have : keep s.1 = Bool.true := beq_iff_eq.mp same ▸ kept
-        rw [show (!(inputs.any fun i => i.visibility = .«private» && i.name == s.1)) = Bool.true
-          from this, ite_eq_left rfl, List.map_cons, List.lookup_cons, List.lookup_cons, same]
+        rw [show (!hidden.contains s.1) = Bool.true from this, ite_eq_left rfl,
+          List.map_cons, List.lookup_cons, List.lookup_cons, same]
   intro n inside
   obtain ⟨s, kept, rfl⟩ := List.mem_map.mp inside
   exact all s.1 (List.mem_filter.mp kept).2
@@ -193,20 +158,20 @@ private theorem view_same (w : Witness) (inputs : List Input) (Γ : Symbols) :
 private theorem plan_run {call : Entrypoint} {c : Compiled} {plan : Plan}
     (agree : agrees call c plan = Bool.true) {m last : Machine} :
     plan.run ctx (hostView w call c) m = some last ↔
-      (∀ t ∈ c.tests, t.passes (bare ctx) (host w c.symbols) = Bool.true) ∧
-        runItems (bare ctx) (host w c.symbols) c.items m = some last := by
+      (∀ t ∈ c.tests, t.passes ctx (host w c.symbols) = Bool.true) ∧
+        runItems ctx (host w c.symbols) c.items m = some last := by
   simp only [agrees, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.contains_iff_mem] at agree
   obtain ⟨⟨⟨⟨_, tests⟩, items⟩, testNames⟩, itemNames⟩ := agree
-  have alike : Alike ctx (bare ctx) ((published call.circuit.inputs c.symbols).map Prod.fst)
+  have alike : Alike ctx ctx ((published (hidden call) c.symbols).map Prod.fst)
       (hostView w call c) (host w c.symbols) := fun t known =>
-    (evaluate_bare t).symm.trans (alike_names (view_same w _ _) t known)
+    alike_names (view_same w _ _) t known
   have run : runItems ctx (hostView w call c) plan.items m =
-      runItems (bare ctx) (host w c.symbols) c.items m := by
+      runItems ctx (host w c.symbols) c.items m := by
     rw [← runItems_plain, items]
     exact runItems_alike alike itemNames m
   have pass : plan.tests.all (·.passes ctx (hostView w call c)) = Bool.true ↔
-      ∀ t ∈ c.tests, t.passes (bare ctx) (host w c.symbols) = Bool.true := by
+      ∀ t ∈ c.tests, t.passes ctx (host w c.symbols) = Bool.true := by
     rw [tests, List.all_eq_true]
     exact forall₂_congr fun t inside => by rw [passes_alike alike (testNames t inside)]
   unfold Plan.run
@@ -233,12 +198,10 @@ private theorem plan_groups {call : Entrypoint} {c : Compiled} {plan : Plan}
 private theorem validate_ok {call : Entrypoint} (valid : validates call = Bool.true)
     (modulus : ctx.modulus = Field.modulus) :
     call.circuit.validate (evaluationCapabilities ctx) = .ok () := by
-  have each := List.all_eq_true.mp valid ctx.enablePoseidonPermutationV1
-    (by cases ctx.enablePoseidonPermutationV1 <;> simp)
-  unfold evaluationCapabilities at each ⊢
+  unfold validates at valid
+  unfold evaluationCapabilities at valid ⊢
   rw [modulus]
-  dsimp only at each
-  revert each
+  revert valid
   cases call.circuit.validate _ with
   | error _ => exact nofun
   | ok _ => exact fun _ => rfl
@@ -247,7 +210,7 @@ private theorem typed_offered {input : Input} (kind : hosted input.ty = Bool.tru
     (presented : ∀ x y, env.lookup input.name = some (.jubjubPoint x y) →
       ctx.jubjub.fromCoordinates x y = .ok (x, y))
     (modulus : ctx.modulus = Field.modulus)
-    (typed : Typed ctx env input) : Offered (bare ctx) env input := by
+    (typed : Typed ctx env input) : Offered ctx env input := by
   obtain ⟨v, raw, good⟩ := typed
   obtain ⟨value, at_, as_⟩ := Option.bind_eq_some_iff.mp raw
   obtain ⟨name, ty, visibility, span⟩ := input
@@ -267,12 +230,12 @@ private theorem typed_offered {input : Input} (kind : hosted input.ty = Bool.tru
     cases h : ctx.jubjub.pointValid v with
     | error _ => rw [h] at this; cases this
     | ok _ => rfl
-  all_goals exact (canonical_bare _).trans good
+  all_goals exact good
 
 private theorem supplied_typed {input : Input} (kind : hosted input.ty = Bool.true)
     (modulus : ctx.modulus = Field.modulus) {v : input.ty.Denote}
     (at_ : env.lookup input.name = some (Value.pack input.ty v))
-    (good : Admitted (bare ctx) input.ty v) : Typed ctx env input := by
+    (good : Admitted ctx input.ty v) : Typed ctx env input := by
   refine ⟨v, by rw [at_]; exact admitted_back kind good, ?_⟩
   obtain ⟨name, ty, visibility, span⟩ := input
   cases ty
@@ -280,53 +243,24 @@ private theorem supplied_typed {input : Input} (kind : hosted input.ty = Bool.tr
     obtain ⟨⟨x, y, valid⟩, _⟩ := good
     have valid : ctx.jubjub.pointValid v = .ok () := valid
     simp [canonical_eq, modulus, x, y, valid, Except.isOk, Except.toBool]
-  all_goals exact (canonical_bare _).symm.trans good
-
-/-- The declared return is the caller address on the circuit's return wires. -/
-private theorem returns_caller {call : Entrypoint} {caller : String} {last : EvalEnv}
-    (modulus : ctx.modulus = Field.modulus)
-    (declared : returnsCaller call caller Γ = Bool.true) (bound : Bound (bare ctx) w Γ last) :
-    ∃ v, call.evalReturns (bare ctx) last = .ok [("caller", .bytes 32 v)] ∧
-      (callerWires caller).map w.native = [scalar (high v), scalar (low v)] := by
-  unfold returnsCaller at declared
-  split at declared <;> try contradiction
-  rename_i value span shape
-  rw [Bool.and_eq_true, decide_eq_true_eq] at declared
-  obtain ⟨named, wires⟩ := declared
-  split at wires <;> try contradiction
-  rename_i hi lo found
-  obtain ⟨v, at_, is⟩ := bound _ _ _ found
-  refine ⟨v, ?_, ?_⟩
-  · have value : value.eval (bare ctx) last = .ok v :=
-      (refOf_eval named).trans (ref_eval (ctx := bare ctx) modulus at_ is)
-    unfold Entrypoint.evalReturns
-    rw [shape]
-    have good := is.canonical (ctx := bare ctx) modulus
-    simp only [List.mapM_cons, List.mapM_nil, value]
-    simp [good, bind, Except.bind, pure, Except.pure, Value.pack]
-  · rw [decide_eq_true_eq.mp wires]
-    simp only [List.map_cons, List.map_nil]
-    rw [show w.native hi = _ from is.2.1, show w.native lo = _ from is.2.2]
+  all_goals exact good
 
 /-! ### Equivalence -/
 
-private theorem check_parts {call : Entrypoint} {caller : String}
-    {circuit impact : ArtifactBytes.Bytes}
-    (checked : check call caller circuit impact = Bool.true) : ∃ steps plan c,
-      decodeBytes (callerWires caller) circuit = .ok steps ∧
-      planBytes call.name caller impact = .ok plan ∧ compileEntry steps call = some c ∧
-      observable call = Bool.true ∧ validates call = Bool.true ∧
-      uniqueNames (call.circuit.inputs.map (·.name)) = Bool.true ∧
-      returnsCaller call caller c.symbols = Bool.true ∧ agrees call c plan = Bool.true ∧
-      publishes steps call c = Bool.true := by
+private theorem check_parts {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
+    (checked : check call circuit impact = Bool.true) : ∃ steps plan c,
+      decodeBytes circuit = .ok steps ∧ planBytes call impact = .ok plan ∧
+      compileEntry steps call = some c ∧ observable call = Bool.true ∧
+      validates call = Bool.true ∧ uniqueNames (call.circuit.inputs.map (·.name)) = Bool.true ∧
+      agrees call c plan = Bool.true ∧ publishes steps call c = Bool.true := by
   unfold check at checked
   split at checked <;> try contradiction
   rename_i steps plan circuitOk planOk
   split at checked <;> try contradiction
   rename_i c compiled
   simp only [Bool.and_eq_true] at checked
-  obtain ⟨⟨⟨⟨⟨a, b⟩, d⟩, e⟩, f⟩, g⟩ := checked
-  exact ⟨steps, plan, c, circuitOk, planOk, compiled, a, b, d, e, f, g⟩
+  obtain ⟨⟨⟨⟨a, b⟩, d⟩, e⟩, f⟩ := checked
+  exact ⟨steps, plan, c, circuitOk, planOk, compiled, a, b, d, e, f⟩
 
 private theorem input_names {inputs : List Input} {p : Piece}
     (compiled : compileInputs steps inputs = some p) :
@@ -349,68 +283,97 @@ private theorem undeclared {inputs : List Input}
     obtain ⟨input, inside, same⟩ := List.any_eq_true.mp (declared _ (mem_of_lookup found))
     exact absurd (List.mem_map.mpr ⟨input, inside, beq_iff_eq.mp same⟩) away
 
-variable {call : Entrypoint} {caller : String} {circuit impact : ArtifactBytes.Bytes}
+variable {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
   {streams : InputStreams} {prior : List Cell} {returned : List Scalar} {last : Machine}
 
 /-- A successful source call has an accepted native call. The witness is built from the
 call. No premise mentions it. -/
-theorem to_accepted (checked : check call caller circuit impact = Bool.true)
+theorem to_accepted (checked : check call circuit impact = Bool.true)
     (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
     (encoded : encodeState state = some xs)
     (source : Called call ctx state streams prior returned last) :
-    Accepted call caller circuit impact ctx hash xs streams prior returned last := by
-  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, _, declared, agree,
-    published⟩ := check_parts checked
-  obtain ⟨env, outputs, made, final, next, log, successor, address, presented, run, ran, seen,
+    Accepted call circuit impact ctx hash xs streams prior returned last := by
+  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, _, agree, published⟩ :=
+    check_parts checked
+  obtain ⟨env, outputs, made, values, final, next, log, successor, presented, run, ran, seen,
     rfl, after, rfl, answer, rfl⟩ := source
+  obtain ⟨made', final', log', values', again, seen', returns, results⟩ := (run_iff observed).mp run
+  cases Except.ok.inj (ran.symm.trans again)
+  cases Except.ok.inj (seen.symm.trans seen')
+  cases List.append_cancel_left (answer.symm.trans results)
   obtain ⟨_, _, names, typed, constraints, produced⟩ := circuit_iff.mp ran
-  obtain ⟨i, k, o, e, reads, parts⟩ := compile_parts compiled
-  have offered : ∀ input ∈ call.circuit.inputs, Offered (bare ctx) env input :=
+  obtain ⟨i, k, o, e, r, reads, parts⟩ := compile_parts compiled
+  have offered : ∀ input ∈ call.circuit.inputs, Offered ctx env input :=
     fun input inside => typed_offered (inputs_known parts.inputs input inside).1
       (presented input inside) modulus (typed input inside)
   obtain ⟨defined, supplied, wired⟩ := assign_supplies compiled offered seen
-  obtain ⟨made', final', next', log', successor', both⟩ := call_ran (ctx := bare ctx)
+  obtain ⟨made', final', values', next', log', successor', both⟩ := call_ran (ctx := ctx)
     (hash := hash) (state := entering state) (xs := xs) (prior := prior) compiled modulus
-    ⟨rfl, rfl⟩ defined supplied (undeclared names) encoded
-    (.inr ⟨law, (constraints_bare _).trans constraints,
-      made, final, next, log,
-      (evaluated_bare _).trans produced, seen, wired⟩)
-  cases Except.ok.inj (((evaluated_bare _).trans produced).symm.trans both.outputs)
+    defined supplied (undeclared names) encoded
+    (.inr ⟨law, constraints,
+      made, final, values, next, log, produced, seen, returns, wired⟩)
+  cases Except.ok.inj (produced.symm.trans both.outputs)
   cases Except.ok.inj (seen.symm.trans both.effects)
   cases Option.some.inj (after.symm.trans both.encoded)
-  obtain ⟨v, value, wires⟩ := returns_caller modulus declared both.bound
-  obtain ⟨made', final', log', results, again, seen', value', rfl⟩ := (run_iff observed).mp run
-  cases Except.ok.inj (ran.symm.trans again)
-  cases Except.ok.inj (seen.symm.trans seen')
-  cases Except.ok.inj (value.symm.trans value')
-  rw [List.getLast?_append, List.getLast?_singleton, Option.some_or] at answer
-  cases answer
+  cases Except.ok.inj (returns.symm.trans both.returns)
   have ran := (plan_run (ctx := ctx) agree).mpr ⟨both.tests, both.moved⟩
   exact ⟨steps, c, plan, _, circuitOk, compiled, planOk,
-    ⟨modulus, both.rows, both.publicTape.symm, both.privateTape.symm⟩, ran,
-    plan_groups (hash := hash) agree published both.rows ran, wires.symm⟩
+    ⟨modulus, both.rows, both.tested, both.publicTape.symm, both.privateTape.symm⟩, ran,
+    plan_groups (hash := hash) agree published both.rows ran, both.answer.symm⟩
 
-/-- An accepted native call has a successful source call. No law of the hash or curve
-oracles is assumed. -/
-theorem to_called (checked : check call caller circuit impact = Bool.true)
-    (encoded : encodeState state = some xs)
-    (native : Accepted call caller circuit impact ctx hash xs streams prior returned last) :
-    Called call ctx state streams prior returned last := by
-  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, unique, declared, agree,
-    _⟩ := check_parts checked
-  obtain ⟨_, _, _, w, circuitOk', compiled', planOk', sat, ran, _, rfl⟩ := native
-  cases Except.ok.inj (circuitOk.symm.trans circuitOk')
+/-- The constraints of a checked circuit imply the additional tests of the pinned VM. So `Accepted`
+asks no more of a circuit whose plan runs than its constraints do. -/
+theorem constraints_suffice (checked : check call circuit impact = Bool.true)
+    (encoded : encodeState state = some xs) (decoded : decodeBytes circuit = .ok steps)
+    {c : Compiled} (compiled : compileEntry steps call = some c)
+    {plan : Plan} (planned : planBytes call impact = .ok plan)
+    (modulus : ctx.modulus = Field.modulus) (rows : ∀ step ∈ steps, Holds ctx hash w step)
+    (ran : plan.run ctx (hostView w call c) (start xs prior) = some last) :
+    ∀ step ∈ steps, Tested w step := by
+  obtain ⟨_, _, _, decoded', planned', compiled', _, _, _, agree, _⟩ := check_parts checked
+  cases Except.ok.inj (decoded.symm.trans decoded')
+  cases Except.ok.inj (planned.symm.trans planned')
   cases Option.some.inj (compiled.symm.trans compiled')
-  cases Except.ok.inj (planOk.symm.trans planOk')
-  obtain ⟨modulus, rows, publicInputs, privateInputs⟩ := sat
-  obtain ⟨i, k, o, e, reads, parts⟩ := compile_parts compiled
-  have defined : ∀ step ∈ steps, Defines (bare ctx) w step := fun step inside =>
+  obtain ⟨i, k, o, e, r, reads, parts⟩ := compile_parts compiled
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
     defines_of_holds (hash := hash) (rows step inside)
   have distinct : (call.circuit.inputs.map (·.name)).Nodup := by
     have both := parts.distinct
     rw [List.map_append, List.nodup_append, input_names parts.inputs] at both
     exact both.2.1
-  obtain ⟨env, names, supplied⟩ := inputs_recover (ctx := bare ctx) (hash := hash) modulus defined
+  obtain ⟨env, names, supplied⟩ := inputs_recover (ctx := ctx) (hash := hash) modulus defined
+    rows parts.inputs distinct
+  have declared : ∀ item ∈ env, call.circuit.inputs.any (·.name == item.1) = Bool.true := by
+    intro item inside
+    have : item.1 ∈ call.circuit.inputs.map (·.name) := names ▸ List.mem_map_of_mem inside
+    obtain ⟨input, there, same⟩ := List.mem_map.mp this
+    exact List.any_eq_true.mpr ⟨input, there, beq_iff_eq.mpr same⟩
+  obtain ⟨_, _, _, _, _, _, both⟩ := call_ran (ctx := ctx) (hash := hash)
+    (state := entering state) (prior := prior) compiled modulus defined supplied
+    (undeclared declared) encoded (.inl ⟨rows, _, ((plan_run agree).mp ran).2⟩)
+  exact both.tested
+
+/-- An accepted native call has a successful source call. No law of the hash or curve
+oracles is assumed. -/
+theorem to_called (checked : check call circuit impact = Bool.true)
+    (encoded : encodeState state = some xs)
+    (native : Accepted call circuit impact ctx hash xs streams prior returned last) :
+    Called call ctx state streams prior returned last := by
+  obtain ⟨steps, plan, c, circuitOk, planOk, compiled, observed, valid, unique, agree, _⟩ :=
+    check_parts checked
+  obtain ⟨_, _, _, w, circuitOk', compiled', planOk', sat, ran, _, rfl⟩ := native
+  cases Except.ok.inj (circuitOk.symm.trans circuitOk')
+  cases Option.some.inj (compiled.symm.trans compiled')
+  cases Except.ok.inj (planOk.symm.trans planOk')
+  obtain ⟨modulus, rows, _, publicInputs, privateInputs⟩ := sat
+  obtain ⟨i, k, o, e, r, reads, parts⟩ := compile_parts compiled
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  have distinct : (call.circuit.inputs.map (·.name)).Nodup := by
+    have both := parts.distinct
+    rw [List.map_append, List.nodup_append, input_names parts.inputs] at both
+    exact both.2.1
+  obtain ⟨env, names, supplied⟩ := inputs_recover (ctx := ctx) (hash := hash) modulus defined
     rows parts.inputs distinct
   have declaredNames : ∀ item ∈ env,
       call.circuit.inputs.any (·.name == item.1) = Bool.true := by
@@ -418,20 +381,20 @@ theorem to_called (checked : check call caller circuit impact = Bool.true)
     have : item.1 ∈ call.circuit.inputs.map (·.name) := names ▸ List.mem_map_of_mem inside
     obtain ⟨input, there, same⟩ := List.mem_map.mp this
     exact List.any_eq_true.mpr ⟨input, there, beq_iff_eq.mpr same⟩
-  obtain ⟨made, final, next, log, successor, both⟩ := call_ran (ctx := bare ctx) (hash := hash)
-    (state := entering state) (prior := prior) compiled modulus ⟨rfl, rfl⟩ defined supplied
-    (undeclared declaredNames) encoded (.inl ⟨rows, _, ((plan_run agree).mp ran).2⟩)
+  obtain ⟨made, final, values, next, log, successor, both⟩ := call_ran (ctx := ctx)
+    (hash := hash) (state := entering state) (prior := prior) compiled modulus
+    defined supplied (undeclared declaredNames) encoded
+    (.inl ⟨rows, _, ((plan_run agree).mp ran).2⟩)
   cases Option.some.inj (((plan_run agree).mp ran).2.symm.trans both.moved)
-  obtain ⟨v, value, wires⟩ := returns_caller modulus declared both.bound
   have source : call.circuit.run ctx env = .ok made := circuit_iff.mpr
     ⟨validate_ok valid modulus, names ▸ unique, declaredNames, fun input inside =>
       let ⟨_, at_, carries⟩ := supplied input inside
       supplied_typed (inputs_known parts.inputs input inside).1 modulus at_ carries.admitted,
-      (constraints_bare _).symm.trans both.constraints,
-      (evaluated_bare _).symm.trans both.outputs⟩
-  refine ⟨env, _, made, final, next, log, successor, v, ?_,
-    (run_iff observed).mpr ⟨made, final, log, _, source, both.effects, value, rfl⟩, source,
-    both.effects, ?_, both.encoded, rfl, ?_, wires⟩
+      both.constraints,
+      both.outputs⟩
+  refine ⟨env, _, made, values, final, next, log, successor, ?_,
+    (run_iff observed).mpr ⟨made, final, log, _, source, both.effects, both.returns, rfl⟩, source,
+    both.effects, ?_, both.encoded, rfl, rfl, both.answer⟩
   · intro input inside x y point
     obtain ⟨u, at_, carries⟩ := supplied input inside
     have good := carries.admitted
@@ -445,13 +408,12 @@ theorem to_called (checked : check call caller circuit impact = Bool.true)
   · obtain ⟨publicValues, privateValues⟩ := streams
     rw [show publicValues = _ from publicInputs, show privateValues = _ from privateInputs,
       both.publicTape, both.privateTape]
-  · rw [List.getLast?_append, List.getLast?_singleton, Option.some_or]
 
 /-- The checked circuit and plan accept exactly the source calls. -/
-theorem iff_source (checked : check call caller circuit impact = Bool.true)
+theorem iff_source (checked : check call circuit impact = Bool.true)
     (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
     (encoded : encodeState state = some xs) :
-    Accepted call caller circuit impact ctx hash xs streams prior returned last ↔
+    Accepted call circuit impact ctx hash xs streams prior returned last ↔
       Called call ctx state streams prior returned last :=
   ⟨to_called checked encoded, to_accepted checked modulus law hash encoded⟩
 

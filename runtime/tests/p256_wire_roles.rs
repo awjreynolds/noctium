@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -13,6 +14,10 @@ fn little_endian(value: &BigUint, width: usize) -> Vec<u8> {
     let mut bytes = value.to_bytes_le();
     bytes.resize(width, 0);
     bytes
+}
+
+fn serialized(value: &[u8]) -> Vec<u8> {
+    [&[0, 0], value].concat()
 }
 
 fn byte_input(bytes: &[u8]) -> BTreeMap<String, Json> {
@@ -30,8 +35,8 @@ fn p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs() -> Result<()> {
     let oracle: Json = serde_json::from_slice(&fs::read(std::env::var(
         "NOCTIUM_P256_WIRE_ROLES_COMPACT",
     )?)?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let plan_bytes = fs::read(directory.join("P256WireRoles.roundTrip.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit_bytes = fs::read(directory.join("P256WireRoles.roundTrip.zkir"))?;
@@ -64,25 +69,26 @@ fn p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs() -> Result<()> {
     for (index, (name, value, base_host_accepts, scalar_host_accepts)) in
         cases.into_iter().enumerate()
     {
-        let input = little_endian(&value, 32);
-        let expected_base = little_endian(&(&value % &base_modulus), 32);
-        let expected_scalar = little_endian(&(&value % &scalar_modulus), 33);
+        let encoding = little_endian(&value, 32);
+        let input = serialized(&encoding);
+        let expected_base = serialized(&little_endian(&(&value % &base_modulus), 32));
+        let expected_scalar = serialized(&little_endian(&(&value % &scalar_modulus), 33));
         let reference = &oracle["cases"][index];
         assert_eq!(reference["name"], name);
         assert_eq!(reference["input"], json!(input));
         assert_eq!(reference["baseBytes"], json!(expected_base));
         assert_eq!(reference["scalarBytes"], json!(expected_scalar));
-        assert_eq!(expected_scalar.len(), 33);
-        assert_eq!(expected_scalar[32], 0);
+        assert_eq!(expected_scalar.len(), 35);
+        assert_eq!(expected_scalar[34], 0);
 
-        // The circuit decoder reduces a 32-byte frame. Direct typed host
+        // The circuit decoder reduces a 32-byte encoding. Direct typed host
         // admission instead requires a canonical value for the selected role.
         assert_eq!(
-            ForeignValue::from_bytes(base_type, &input).is_ok(),
+            ForeignValue::from_bytes(base_type, &encoding).is_ok(),
             base_host_accepts
         );
         assert_eq!(
-            ForeignValue::from_bytes(scalar_type, &input).is_ok(),
+            ForeignValue::from_bytes(scalar_type, &encoding).is_ok(),
             scalar_host_accepts
         );
         let execution = prepare(
@@ -107,8 +113,8 @@ fn p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs() -> Result<()> {
             let output = &mut changed.returns[0];
             assert_eq!(output.name, "baseBytes");
             output.expression = Expr::BytesLiteral {
-                length: 32,
-                values: vec![0; 32],
+                length: 34,
+                values: vec![0; 34],
             };
             let altered = prepare(
                 &changed,
@@ -125,21 +131,37 @@ fn p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs() -> Result<()> {
                 altered.preimage.communications_commitment,
                 execution.preimage.communications_commitment
             );
-            assert!(check(&altered, &circuit).is_err());
+            refused(
+                altered.preimage.check(&circuit),
+                "Communications commitment mismatch",
+            );
         }
     }
-    let short = little_endian(&scalar_modulus, 32);
-    assert_eq!(oracle["rejectedInputWidth"], 31);
-    assert_eq!(oracle["rejectedScalarSerializeWidth"], 31);
-    assert!(
+    let mut other_version = serialized(&little_endian(&scalar_modulus, 32));
+    other_version[1] = 1;
+    assert_eq!(oracle["otherVersionRejected"], true);
+    refused(
+        prepare(
+            &plan,
+            &byte_input(&other_version),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        ),
+        "helper assertion failed",
+    );
+    let short = serialized(&little_endian(&scalar_modulus, 32));
+    assert_eq!(oracle["rejectedInputWidth"], 33);
+    assert_eq!(oracle["rejectedScalarSerializeWidth"], 33);
+    refused(
         prepare(
             &plan,
             &byte_input(&short[1..]),
             &state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'frame': byte input length mismatch",
     );
     println!(
         "{}",

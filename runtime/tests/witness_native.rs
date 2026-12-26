@@ -46,6 +46,8 @@ fn witness_handoff_abi_is_strict_and_zeroes_failed_outputs() {
             0,
             std::ptr::null(),
             0,
+            std::ptr::null(),
+            0,
             &mut proof,
         )
     };
@@ -64,8 +66,5 @@ fn witness_handoff_abi_is_strict_and_zeroes_failed_outputs() {
     };
     assert_eq!(code, INVALID_ARGUMENT);
     assert_eq!(client, 0);
-    assert_eq!(
-        noctium_native_target_context_free(u64::MAX),
-        INVALID_HANDLE
-    );
+    assert_eq!(noctium_native_target_context_free(u64::MAX), INVALID_HANDLE);
 }

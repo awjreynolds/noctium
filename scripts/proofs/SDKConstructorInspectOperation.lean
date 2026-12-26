@@ -53,8 +53,8 @@ private def production : Except String (ByteArray × ByteArray) := do
   let ep := Passes.pruneEntrypoint subject.entry
   let (plan, call) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
     (·.message)
-  let raw ← Compiler.nativePlanJsonChecked TargetProfile.selected321 ``ConstructorPreflight
-    contract.state contract.constructor ep plan Bool.false [] (some call)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current ``ConstructorPreflight
+    contract.state contract.constructor ep plan Bool.false
   pure ((raw.compress ++ "\n").toUTF8, (call.pretty ++ "\n").toUTF8)
 
 private def controls (plan call : Json) : Except String Nat := do
@@ -104,7 +104,8 @@ private def controls (plan call : Json) : Except String Nat := do
       replaceOp 9 "storage" (json% false), replaceOp 10 "n" (json% 2)]
   for changed in plans do
     if matchesPlan changed then throw "accepted changed inspect plan, state, call ABI or return"
-  pure (omitted.length + mutations.length + calls.length + plans.length)
+  NativeRelationJson.refuseLayouts matchesPlan plan
+  pure (omitted.length + mutations.length + calls.length + plans.length + 4)
 
 def replay (root : System.FilePath) : IO Unit := do
   let plan ← IO.FS.readBinFile (root / "ConstructorPreflight.inspect.impact.json")

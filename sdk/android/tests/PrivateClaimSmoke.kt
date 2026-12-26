@@ -13,7 +13,7 @@ class PrivateClaimSmoke : WitnessSmoke() {
     override fun testProof(directory: File): String {
         val target = JSONObject(File(directory, "target.json").readText())
         check(target.getInt("k") == 9)
-        check(target.getString("profile") == "midnight-ledger-9-zkir-3.2.1")
+        check(target.getString("profile") == "midnight-ledger-10-zkir-4.0.0-rc.2")
         val bundle = File(directory, "bundle")
         val manifest = digest(File(bundle, "manifest.json").readBytes())
         check(manifest == target.getString("trustedManifestSha256"))
@@ -24,23 +24,27 @@ class PrivateClaimSmoke : WitnessSmoke() {
         val srs = File(directory, "srs").readBytes()
         val parameters = digest(srs)
         check(parameters == target.getString("proofParametersSha256"))
+        val chain = File(directory, "chain.params").readBytes()
         val inputs = File(directory, "synthetic-claim.json").readBytes()
         val changed = inputs.json()
         check(changed.getJSONObject("inputs").getString("secret") == "42")
         changed.getJSONObject("inputs").put("secret", "0")
-        expectStatus(1, "changed claim secret") { NativeProof.open(descriptor, changed.bytes(), srs).close() }
+        for (malformed in malformedParameters(chain)) {
+            expectStatus(8, "malformed chain parameters") { NativeProof.open(descriptor, inputs, malformed, srs).close() }
+        }
+        expectStatus(1, "changed claim secret") { NativeProof.open(descriptor, changed.bytes(), chain, srs).close() }
         // Modify only the temporary copy under the instrumented app's cache.
         for (name in listOf("keys/entrypoint.verifier", "plan/entrypoint.impact.json")) {
             val file = File(bundle, name)
             val original = file.readBytes()
             try {
                 file.writeBytes(original.copyOf().apply { this[0] = (this[0].toInt() xor 1).toByte() })
-                expectStatus(1, "changed claim bundle") { NativeProof.open(descriptor, inputs, srs).close() }
+                expectStatus(1, "changed claim bundle") { NativeProof.open(descriptor, inputs, chain, srs).close() }
             } finally {
                 file.writeBytes(original)
             }
         }
-        val proved = NativeProof.open(descriptor, inputs, srs).use(::prove)
+        val proved = NativeProof.open(descriptor, inputs, chain, srs).use(::prove)
         check(proved.getString("profile") == target.getString("profile"))
         val report = JSONObject()
             .put("status", proved.get("status")).put("proofVerified", true)

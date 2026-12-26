@@ -1,0 +1,107 @@
+import Noctium.Frontend
+import Noctium.Compiler
+
+/-! Root paths against Compact's `batch` in `determine-ledger-paths.ss`, and the limits of a
+nested root. -/
+
+open scoped Noctium
+open Noctium Noctium.Backend
+
+namespace StateLayoutPaths
+
+inductive Node where
+  | field (slot : Nat)
+  | segment (nodes : List Node)
+
+/-- Cut a list in groups of fifteen from its end. -/
+private def cut (fuel : Nat) (nodes : List Node) : List Node :=
+  match fuel with
+  | 0 => []
+  | fuel + 1 =>
+    if nodes.length ≤ 15 then [.segment nodes]
+    else cut fuel (nodes.take (nodes.length - 15)) ++ [.segment (nodes.drop (nodes.length - 15))]
+
+private def batch (fuel : Nat) (nodes : List Node) : List Node :=
+  match fuel with
+  | 0 => nodes
+  | fuel + 1 => if nodes.length ≤ 15 then nodes else batch fuel (cut nodes.length nodes)
+
+private partial def paths (above : List Nat) (nodes : List Node) : List (Nat × List Nat) :=
+  nodes.zipIdx.flatMap fun (node, index) => match node with
+    | .field slot => [(slot, above ++ [index])]
+    | .segment below => paths (above ++ [index]) below
+
+private def agrees (total : Nat) : _root_.Bool :=
+  paths [] (batch 3 ((List.range total).map .field)) ==
+    (List.range total).map fun slot => (slot, Impact.rootPath total slot)
+
+#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees
+#guard Impact.rootPath 16 0 == [0, 0]
+#guard Impact.rootPath 16 1 == [1, 0]
+
+/- Compact stores a Curve25519 scalar in 26 and 7 bytes and every other scalar in 24 and 8. -/
+#guard (Foreign.Kind.scalar .curve25519).fieldWidths == [some 26, some 7]
+#guard (Foreign.Kind.scalar .secp256k1).fieldWidths == [some 24, some 8]
+
+noctium_circuit pathInputs where
+  public key : UInt 8
+  public value : Native
+end
+
+/- A constant map key has the width of a slot. Only the root slots may change. -/
+noctium_contract ConstantKey where
+  map table : UInt 8 => Native
+  cell last : Native
+  entry store uses pathInputs where
+    insert table[3] := value
+    write last := value
+  end
+end
+
+private def padded (count : Nat) : List StateDecl :=
+  ConstantKey.state ++ (List.range count).map fun index =>
+    {name := s!"pad{index}", kind := .cell .native}
+
+/-- The groups after the four that bind the two public inputs. -/
+private def groups (count : Nat) : Option (List (List Impact.Scalar)) := do
+  let entrypoint ← ConstantKey.entrypoints.head?
+  let plan ← (Impact.lowerLedger (padded count) entrypoint).toOption
+  pure (plan.fieldGroups.drop 4)
+
+private def key (number : Nat) : List Nat := [1, 1, number]
+
+private def literals (fields : List Impact.Scalar) : List Nat := fields.filterMap fun
+  | .native number | .cast _ (.uint _ number) => some number
+  | _ => none
+
+-- Two fields: open the Map, push its key, insert two levels, then write the root Cell.
+#guard (groups 0).map (·.map literals) == some [
+  [0x70] ++ key 0, [0x10, 1] ++ key 3, [0x11, 1, 1, Field.modulus - 2], [0x92],
+  [0x10, 1] ++ key 1, [0x11, 1, 1, Field.modulus - 2], [0x91]]
+-- Seventeen fields: both paths have one more key and both insertions one more level.
+#guard (groups 15).map (·.map literals) == some [
+  [0x71] ++ key 0 ++ key 0, [0x10, 1] ++ key 3, [0x11, 1, 1, Field.modulus - 2], [0x93],
+  [0x70] ++ key 0, [0x10, 1] ++ key 1, [0x11, 1, 1, Field.modulus - 2], [0x92]]
+
+private def refusal (count : Nat) : Option String := do
+  let entrypoint ← ConstantKey.entrypoints.head?
+  match Impact.lowerLedger (padded count) entrypoint with
+  | .ok _ => none
+  | .error diagnostic => some diagnostic.message
+
+#guard (refusal 3373).isNone
+#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"
+
+private def checkedLayout (count : Nat) (ty : Ty) : Except String Lean.Json := do
+  let state := padded (count - ConstantKey.state.length - 1) ++ [{name := "extra", kind := .cell ty}]
+  let some entrypoint := ConstantKey.entrypoints.head? | throw "missing entrypoint"
+  let plan ← (Impact.lowerLedger state entrypoint).mapError (·.message)
+  Compiler.nativePlanJsonChecked .current ``ConstantKey state none entrypoint plan
+
+#guard (checkedLayout 14 .opaqueBytes).isOk
+#guard match checkedLayout 15 .opaqueBytes with
+  | .error message => message == "a contract storing OpaqueBytes has at most 14 ledger fields"
+  | .ok _ => Bool.false
+#guard (checkedLayout 15 .native).isOk
+
+end StateLayoutPaths

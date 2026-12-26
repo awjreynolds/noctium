@@ -129,7 +129,7 @@ theorem decoded_iff (control : Json) (ok : SDKScalarControl.checked control = Bo
     evaluate_iff gates control ok p x seed cache lookup cached found, SDKScalarVerification.accepted ctx rfl]
   constructor
   · rintro ⟨⟨rfl, rfl, same⟩, after, ops, ran, rest⟩
-    have final := (SDKScalarReconstruction.accepted_raw_iff plan call matched checked hash _ _ _ _ _ _).mp ran
+    have final := (accepted_iff plan call matched checked hash _ _ _ _ _ _).mp ran
     exact ⟨⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩, same, after, ops, ran, final.2.2.2.2, rest⟩
   · rintro ⟨⟨valid, _⟩, same, after, ops, ran, _, rest⟩
     exact ⟨⟨valid.1, valid.2.2.2.1, same⟩, after, ops, ran, rest⟩

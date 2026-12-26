@@ -1,9 +1,23 @@
 //! Two funded advances of the authored private counter on a single deployment.
 use super::*;
+use base_crypto::fab::AlignedValue;
+use ledger::structure::{ContractAction, Transaction};
+use noctium_runtime::funding::CONTRACT_SEGMENT;
+use onchain_runtime::{
+    ops::{Key, Op},
+    result_mode::ResultModeVerify,
+    state::{AlignedValueChecked, StateValue},
+};
+use refusal::refused;
+use storage::arena::Sp;
+use transient_crypto::{curve::Fr, repr::FieldRepr};
 
 #[allow(dead_code)]
-#[path = "../fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"]
-mod generated;
+mod generated {
+    include!(
+        "../fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"
+    );
+}
 
 pub(super) const KEY: &str = "noctium/NoctiumExamples.Wallet/saved";
 const KEY_PREFIX: &str = "noctium/NoctiumExamples.Wallet/";
@@ -44,31 +58,92 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     Ok(())
 }
 
+fn expected_impact(count: &str) -> Result<Vec<Fr>> {
+    let next = count.parse::<u8>()?;
+    let previous = next.checked_sub(1).context("zero counter increment")?;
+    let f = Fr::from;
+    let (field, one_byte) = (-f(2u64), f(1));
+    let (next, previous) = (f(u64::from(next)), f(u64::from(previous)));
+    #[rustfmt::skip]
+    let expected_is_public = [
+        f(16), f(1), f(1), field, next,
+        f(12), f(1), field, next,
+    ];
+    #[rustfmt::skip]
+    let read_count = [
+        f(48), f(80), f(1), one_byte, f(0),
+        f(12), f(1), one_byte, previous,
+    ];
+    #[rustfmt::skip]
+    let write_count = [
+        f(16), f(1), f(1), one_byte, f(0),
+        f(17), f(1), f(1), one_byte, next,
+        f(145),
+    ];
+    Ok([&expected_is_public[..], &read_count, &write_count].concat())
+}
+
 pub(super) fn audit_call(
     bytes: &[u8],
     state: &ContractState<Db>,
     address: &str,
     count: &str,
 ) -> Result<()> {
-    use transient_crypto::curve::Fr;
+    let impact = expected_impact(count)?;
+    let audit =
+        |bytes: &[u8]| audit_proved_call(bytes, state, address, b"advance", VERIFIER_PIN, &impact);
+    audit(bytes)?;
+    refused(
+        audit(&with_another_stored_count(bytes)?),
+        "unexpected call public statement",
+    );
+    Ok(())
+}
 
-    let next = count.parse::<u8>()?;
-    let previous = next.checked_sub(1).context("zero counter increment")?;
-    let f = Fr::from;
-    let tag = -f(2u64);
-    let x = f(u64::from(next));
-    // Public assertion, read slot zero, then replace that slot with nextCount.
-    #[rustfmt::skip]
-    let impact = [
-        f(16), f(1), f(1), tag, x,
-        f(12), f(1), tag, x,
-        f(48), f(80), f(1), tag, f(0),
-        f(12), f(1), tag, f(u64::from(previous)),
-        f(16), f(1), f(1), tag, f(0),
-        f(17), f(1), f(1), tag, x,
-        f(145),
-    ];
-    audit_proved_call(bytes, state, address, b"advance", VERIFIER_PIN, &impact)
+fn checked(value: AlignedValue) -> Result<AlignedValueChecked> {
+    value.try_into().map_err(|_| anyhow!("noncanonical value"))
+}
+
+fn stored_count(count: u8) -> Result<Op<ResultModeVerify, Db>> {
+    Ok(Op::Push {
+        storage: true,
+        value: StateValue::Cell(Sp::new(checked(count.into())?)),
+    })
+}
+
+fn with_another_stored_count(bytes: &[u8]) -> Result<Vec<u8>> {
+    let Transaction::Standard(mut tx) = decode::<SealedTransaction>(bytes)? else {
+        bail!("expected a funded transaction");
+    };
+    let intent = tx
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .context("missing contract intent")?;
+    let mut intent = (*intent).clone();
+    let mut actions: Vec<_> = intent.actions.iter_deref().cloned().collect();
+    let [ContractAction::Call(call)] = actions.as_mut_slice() else {
+        bail!("expected one contract call");
+    };
+    let mut changed = (**call).clone();
+    let transcript = changed
+        .guaranteed_transcript
+        .as_mut()
+        .context("missing guaranteed transcript")?;
+    let mut rewritten = (**transcript).clone();
+    let mut program: Vec<_> = rewritten.program.iter().map(|op| (*op).clone()).collect();
+    let position = program
+        .iter()
+        .position(|op| matches!(op, Op::Push { storage: true, .. }))
+        .context("missing stored count")?;
+    program[position] = stored_count(u8::MAX)?;
+    rewritten.program = program.into_iter().collect();
+    *transcript = Sp::new(rewritten);
+    *call = Sp::new(changed);
+    intent.actions = actions.into();
+    tx.intents = tx.intents.insert(CONTRACT_SEGMENT, intent);
+    let mut bytes = Vec::new();
+    serialize::tagged_serialize(&SealedTransaction::Standard(tx), &mut bytes)?;
+    Ok(bytes)
 }
 
 fn context(host: &Host<'_>, attempt: &str) -> Result<host::Context> {
@@ -248,6 +323,7 @@ pub(super) async fn calls(
             &mut current,
             context(host, &attempt)?,
             parameters,
+            &host.node.sync()?.state.parameters,
         )?;
         source(&mut execution, host, &attempt, expected)?;
         let mut proof = execution.prepare_contract_proof(&mut OsRng)?;
@@ -314,9 +390,76 @@ pub(super) async fn calls(
 }
 
 #[test]
-#[ignore = "requires a disposable Ledger 9 development node and fresh private counter bundle"]
+#[ignore = "requires a disposable development node and fresh private counter bundle"]
 fn counter_finality() -> Result<()> {
     let report = block_on(run(Scenario::Counter))?;
     println!("NOCTIUM_COUNTER_FINALITY={report}");
+    Ok(())
+}
+
+#[test]
+fn compiled_counter_plan_gives_the_expected_statement() -> Result<()> {
+    let plan: Plan = serde_json::from_slice(include_bytes!(
+        "../fixtures/private-authoring/321/NoctiumExamples.PrivateStateCounter.advance.impact.json"
+    ))?;
+    for (previous, next) in [("0", "1"), ("1", "2")] {
+        let initial = create_state(&plan, &BTreeMap::from([("count".into(), json!(previous))]))?;
+        let inputs = BTreeMap::from([
+            ("expected".into(), json!(next)),
+            ("$helper1".into(), json!(previous)),
+            ("$helper4".into(), json!(next)),
+        ]);
+        let execution = noctium_runtime::prepare(
+            &plan,
+            &inputs,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        assert_eq!(
+            execution.preimage.public_transcript_inputs,
+            expected_impact(next)?
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn expected_counter_statement_is_the_ledger_10_encoding_of_its_operations() -> Result<()> {
+    let pop = |result| Op::Popeq {
+        cached: false,
+        result,
+    };
+    let push = |value| -> Result<_> {
+        Ok(Op::Push {
+            storage: false,
+            value: StateValue::Cell(Sp::new(checked(value)?)),
+        })
+    };
+    for (previous, next) in [(0u8, 1u8), (1, 2)] {
+        let expected = AlignedValue::from(Fr::from(u64::from(next)));
+        let operations: [Op<ResultModeVerify, Db>; 8] = [
+            push(expected.clone())?,
+            pop(expected),
+            Op::Dup { n: 0 },
+            Op::Idx {
+                cached: false,
+                push_path: false,
+                path: vec![Key::Value(checked(0u8.into())?)].into(),
+            },
+            pop(previous.into()),
+            push(0u8.into())?,
+            stored_count(next)?,
+            Op::Ins {
+                cached: false,
+                n: 1,
+            },
+        ];
+        let mut encoded = Vec::new();
+        for operation in &operations {
+            operation.field_repr(&mut encoded);
+        }
+        assert_eq!(expected_impact(&next.to_string())?, encoded);
+    }
     Ok(())
 }

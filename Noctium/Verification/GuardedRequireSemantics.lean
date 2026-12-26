@@ -98,8 +98,8 @@ theorem run_guarded_require (ctx : EvalContext) (env : EvalEnv) (state : LedgerS
       ctx env state required gate gateEval
   | true =>
     rw [SourceEffects.step,
-      runEffectsWithEnv_singleton_no_writeTarget ctx (.require required)
-        env state rfl]
+      runEffectsWithEnv_singleton ctx (.require required)
+        env state]
     exact runEffectsWithGuardsAndEnv_singleton_active_require
       ctx env state required gate gateEval
 
@@ -210,17 +210,8 @@ theorem source_guarded_require_chunk (ctx : EvalContext) (state : List StateDecl
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
-      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
-          [some condition] [(.require required, 0)] = .ok () :=
-        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
-          [some condition] [(.require required, 0)] (by
-            intro item member _
-            have itemEq : item = (.require required, 0) := by
-              simpa using member
-            cases itemEq
-            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       rw [GuardedSourceEffects.step_guard_error ctx condition (.require required) (env, current)
-        message (.require condition required) pageWritePreflight evaluated] at success
+        message (.require condition required) evaluated] at success
       cases success
     | ok selected =>
       have candidateSelected := (agree condition rfl).trans evaluated

@@ -14,32 +14,6 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 open ScalarLedgerWitnessPreflight (defaultEntrypointRows)
 open ScalarCellWitnessReadSeed (seedReadValues)
 
-/-- Source evaluation of a circuit does not read paged bindings. -/
-theorem circuit_run_bindings (ctx : EvalContext) (circuit : Circuit) (values : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding) :
-    circuit.run {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} values =
-      circuit.run ctx values := by
-  have constraints : ∀ conditions,
-      runConstraints {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2}
-        values conditions = runConstraints ctx values conditions := by
-    intro conditions
-    induction conditions with
-    | nil => rfl
-    | cons condition rest ih => simp [runConstraints, Expr.eval_pagedBindingMaps, ih]
-  unfold Circuit.run
-  simp only [constraints, Expr.eval_pagedBindingMaps]
-  rfl
-
-theorem evalOutputs_bindings (ctx : EvalContext) (outputs : List Output)
-    (values : EvalEnv) (bindings : List PagedOpaqueBinding)
-    (bindingsV2 : List PagedOpaqueV2Binding) :
-    outputs.mapM (evalOutput
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} values) =
-      outputs.mapM (evalOutput ctx values) := by
-  congr 1
-  funext outputItem
-  simp [evalOutput, Expr.eval_pagedBindingMaps]
-
 private theorem mapM_member {α β : Type} {evaluate : α → Except String β}
     {items : List α} {results : List β} (accepted : items.mapM evaluate = .ok results) :
     ∀ item ∈ items, ∃ value, evaluate item = .ok value := by
@@ -78,12 +52,12 @@ theorem fields_evaluate {ctx : EvalContext} {environment : EvalEnv}
 
 /-- The compiled plan of an admitted entrypoint stays in the scalar fragment,
 including the guards it puts on reads and operations. -/
-theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
+theorem plan_admission (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
+    (plan : Impact.Plan)
     (planAccepted : Impact.lower state ep = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
     (compatible : ∀ input ∈ ep.circuit.inputs, Impact.publicInputScalarCompatible input)
     (guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition)
-    (noPagedWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx)
     (returnScope : ∀ item ∈ ep.returns, ∃ _ : ScalarType item.ty, ScalarExpression item.value) :
     ScalarEntrypointPlanAdmission ep plan := by
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
@@ -91,12 +65,9 @@ theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact
   have admittedReads := (ScalarGuardedReadAdmission.lower_read_admission
     state ep plan planAccepted effects).1
   have readGuard := GuardedReadDescriptorTrace.lower_post_public_read_guard_mem
-    state ep plan planAccepted scope (by
-      intro inputPlan accepted
-      rw [Impact.publicInputPlan_pagedBindings ep.circuit.inputs _ inputPlan accepted]
-      simpa [MapWriteItemsDisjoint, List.zipIdx_map_fst] using noPagedWrites)
+    state ep plan planAccepted scope
   refine ⟨?_, ?_, GuardedPlanAssertions.lower_plan_guards_scalar state ep plan planAccepted
-    effects guardScope noPagedWrites, ?_, ?_, returnScope⟩
+    effects guardScope, ?_, ?_, returnScope⟩
   · intro descriptor inside scalarRead listed guard selected
     rw [show descriptor.scalarReads = [descriptor] by
       simp [Impact.Read.scalarReads, (admittedReads descriptor inside).1]] at listed
@@ -107,7 +78,7 @@ theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact
     obtain ⟨scalarType, _⟩ := Option.isSome_iff_exists.mp supported
     cases selected : descriptor.guard with
     | none =>
-      obtain ⟨name, ty, components, schema, guard, rootCellRead⟩ := descriptor
+      obtain ⟨name, ty, components, schema, guard⟩ := descriptor
       cases plain
       cases selected
       cases scalarType <;> cases listed
@@ -119,7 +90,7 @@ theorem plan_admission (state : List StateDecl) (ep : Entrypoint) (plan : Impact
         scalarType (guardScope guard (readGuard descriptor inside guard selected))
   · intro item present group groupMember field inside
     apply (ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan planAccepted compatible
-      effects guardScope item.1 (List.fst_mem_of_mem_zipIdx present)).2 field
+      effects guardScope item.1 (List.fst_mem_of_mem_zipIdx present)).2.1 field
     rw [← Op.fieldGroups_flatten_eq_fields]
     exact List.mem_flatten.mpr ⟨group, groupMember, inside⟩
   · intro index guard selected
@@ -246,13 +217,11 @@ theorem baseline_run_complete (state : List StateDecl)
       expected.groupGuards = List.replicate expected.groups.length (.constant 1))
     (source : sourceEntry.run ctx values initial = .ok (result, next)) :
     let ep := Passes.pruneEntrypoint sourceEntry
-    let effectCtx := {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
     ∃ expected outputs finalEnv records assignment operations finalSlots finalReads streams,
       Native.expectedEntrypoint state ep = .ok expected ∧
       Native.validate expected json = .ok () ∧
-      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
-        ep.effectGuards ep.pagedBindings ep.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputs ctx
+        ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
         (outputs ++ values, {initial with
           unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
@@ -262,7 +231,7 @@ theorem baseline_run_complete (state : List StateDecl)
       call.arguments.map assignment = expected.rawInputs.map (fun input =>
         seedReadValues inputs records input.identifier) ∧
       CircuitSatisfies hash call.body streams assignment (NativeState.groups operations) ∧
-      GenericStateCheckedSchedule.CheckedPlan effectCtx ep plan values assignment slots
+      GenericStateCheckedSchedule.CheckedPlan ctx ep plan values assignment slots
         ⟨[.vector finalSlots], finalReads⟩ ∧
       (do
         let outputs ← sourceEntry.circuit.outputs.mapM (evalOutput ctx values)
@@ -272,25 +241,9 @@ theorem baseline_run_complete (state : List StateDecl)
       NativeState.run operations (GenericStateEncoding.initial slots) =
         some ⟨[.vector finalSlots], finalReads⟩ ∧
       GenericStateEncoding.encodeState state next = some finalSlots := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let ep := Passes.pruneEntrypoint sourceEntry
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
-  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
-    state ep plan planAccepted
-  have noEpMapWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
-    rw [noEpBindings]
-    change MapWriteTargetsDisjoint [] (ep.effects.zipIdx.map Prod.fst)
-    rw [List.zipIdx_map_fst]
-    intro effect present
-    cases effect <;> simp [MapWriteTargetDisjoint,
-      GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-  have noInputMapWrites : ∀ inputPlan,
-      Impact.publicInputPlan ep.circuit.inputs {pagedBindings := ep.pagedBindings} = .ok inputPlan →
-      MapWriteTargetsDisjoint inputPlan.pagedBindings ep.effects := by
-    intro inputPlan inputAccepted
-    have inputBindings := Impact.publicInputPlan_pagedBindings ep.circuit.inputs
-      {pagedBindings := ep.pagedBindings} inputPlan inputAccepted
-    rw [inputBindings]
-    simpa [MapWriteItemsDisjoint, List.zipIdx_map_fst] using noEpMapWrites
   obtain ⟨outputs, finalEnv, returned, records, readValues, finalSlots, finalReads,
     circuit, returns, _, tape, metadata, canonical, preserved, readDecoded, checked, encoded,
     guardTruth⟩ := GenericStateConverseNativeTrace.source_call_native_trace state sourceEntry plan
@@ -303,8 +256,6 @@ theorem baseline_run_complete (state : List StateDecl)
     exact (preserved input inside).trans (admittedInputs.binding input inside value found typed)
   have prunedCircuit : ep.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuit
-  let effectCtx := {ctx with
-    pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
     planAccepted effects
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
@@ -327,7 +278,7 @@ theorem baseline_run_complete (state : List StateDecl)
     | none => rfl
     | some condition =>
       have present := GuardedReadDescriptorTrace.lower_post_public_read_guard_mem
-        state ep plan planAccepted scope noInputMapWrites descriptor inside condition selected
+        state ep plan planAccepted scope descriptor inside condition selected
       have impossible := List.all_eq_true.mp alwaysActive (some condition) present
       simp at impossible
   have scalarInputs : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty) := by
@@ -391,8 +342,6 @@ theorem baseline_run_complete (state : List StateDecl)
       fun returnValue => fresh descriptor present (List.mem_append_right _ returnValue),
       validReads descriptor present, descriptor.ty, value, rfl, typed, field⟩
   let complete := (outputs ++ values) ++ readValues
-  have implementationE : HashAgreement effectCtx hash :=
-    ⟨implementation.modulus, implementation.calls⟩
   have noActivity := GuardedPlanActivity.lower_operationGuards_all_none
     state ep plan planAccepted scope alwaysActive
   have storedActivity : plan.activityGuards.all Option.isNone = _root_.Bool.true := by
@@ -408,19 +357,17 @@ theorem baseline_run_complete (state : List StateDecl)
     simpa using List.all_eq_true.mp alwaysActive (some condition) inside
   have opAdmission := ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan planAccepted
     compatible effects guardScope
-  have circuitE : ep.circuit.run effectCtx values = .ok outputs := by
-    simpa only [effectCtx, circuit_run_bindings] using prunedCircuit
   obtain ⟨operations, evaluatedE, vm⟩ :=
-    GuardedScalarCandidateState.run_of_checked_candidates effectCtx ep plan values seed slots
-      outputs readValues ⟨[.vector finalSlots], finalReads⟩ circuitE readDecoded checked
-  have planE : GenericStateOps.evalPlan effectCtx complete plan = .ok operations := by
-    rw [← GuardedPlanExecution.evalPlan_eq_scalar_of_unguarded effectCtx complete plan noActivity]
+    GuardedScalarCandidateState.run_of_checked_candidates ctx ep plan values seed slots
+      outputs readValues ⟨[.vector finalSlots], finalReads⟩ prunedCircuit readDecoded checked
+  have planE : GenericStateOps.evalPlan ctx complete plan = .ok operations := by
+    rw [← GuardedPlanExecution.evalPlan_eq_scalar_of_unguarded ctx complete plan noActivity]
     exact evaluatedE
   obtain ⟨evaluatedFields, _⟩ :=
-    GenericStateAdmissionBridge.lower_evaluated_plan_groups state ep plan effectCtx complete
-      operations planAccepted implementationE.modulus planE
+    GenericStateAdmissionBridge.lower_evaluated_plan_groups state ep plan ctx complete
+      operations planAccepted implementation.modulus planE
   have planAdmission := plan_admission state ep plan planAccepted effects compatible guardScope
-    noEpMapWrites returnScope
+    returnScope
   have baseTypes := base_types ep plan ctx values outputs readValues inputs records
     ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete,
       admittedInputs.binding⟩ planAccepted prunedCircuit metadata canonical distinctNames fresh
@@ -441,9 +388,9 @@ theorem baseline_run_complete (state : List StateDecl)
           GuardedEffectEvaluation.all_none_guard_at ep.effectGuards alwaysActive] at selected
         cases selected)
       (guardTruth alwaysActive) evaluatedE vm ran returns
-  obtain ⟨assignment, frame, meaning⟩ := completes_scalar_ledger_body effectCtx hash
-    implementationE state ep plan values outputs readValues seed outputFrame planAccepted
-    admittedSeed (circuitScope.pruneCircuit sourceEntry.circuit) planAdmission circuitE normalized
+  obtain ⟨assignment, frame, meaning⟩ := completes_scalar_ledger_body ctx hash
+    implementation state ep plan values outputs readValues seed outputFrame planAccepted
+    admittedSeed (circuitScope.pruneCircuit sourceEntry.circuit) planAdmission prunedCircuit normalized
     validInputs readAliases plainReads seeded validReads (guardTruth alwaysActive) storedActivity
     (fields_evaluate evaluatedFields) returnsValid ⟨returned, returnsEvaluated⟩ capacity
   have preservesRequirements :=
@@ -466,8 +413,7 @@ theorem baseline_run_complete (state : List StateDecl)
     rw [(circuit_run_steps ctx sourceEntry.circuit values outputs circuit).2]
     change (GenericStateInputValues.decodeReads reads assignment >>= _) = _
     rw [decodedWitness]
-    exact (GenericStateAcceptedSoundness.evalPlan_pagedBindings ctx ep.pagedBindings
-      ep.pagedBindingsV2 complete plan opAdmission).symm.trans planE
+    exact planE
   have schemaAndGuards (shape : Native.Expected)
       (accepted : Native.expectedEntrypoint state ep = .ok shape) :
       (∀ required ∈ shape.rawInputs ++ shape.inputs, required.ty.isForeign = _root_.Bool.false) ∧
@@ -491,9 +437,9 @@ theorem baseline_run_complete (state : List StateDecl)
   refine ⟨expected, outputs, finalEnv, records, assignment, operations, finalSlots, finalReads, _,
     expectedAccepted, producerAccepted, tape, frame, witnessInputs, arguments, same ▸ satisfies,
     ?_, evaluatedCall, vm, encoded⟩
-  change GuardedScalarCandidateState.runCheckedCandidates effectCtx ep plan values assignment
+  change GuardedScalarCandidateState.runCheckedCandidates ctx ep plan values assignment
     slots = _
-  change GuardedScalarCandidateState.runCheckedCandidates effectCtx ep plan values seed
+  change GuardedScalarCandidateState.runCheckedCandidates ctx ep plan values seed
     slots = _ at checked
   unfold GuardedScalarCandidateState.runCheckedCandidates at checked ⊢
   rw [show GenericStateInputValues.decodeReads (plan.reads.drop

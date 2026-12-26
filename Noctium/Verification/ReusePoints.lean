@@ -69,6 +69,7 @@ theorem Traced.remember {state : LowerState} (traced : Traced layout state)
   have grows : Grows state {state with expressions := (key, out) :: state.expressions} :=
     ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => List.mem_cons_of_mem _ member⟩
   exact {
+    built := traced.built
     rows := traced.rows
     cache := traced.cache.imp (·.grows grows) fun cached found output member => by
       rcases List.mem_cons.mp member with same | old
@@ -84,12 +85,12 @@ theorem Traced.remember {state : LowerState} (traced : Traced layout state)
     byteAliases := traced.byteAliases }
 
 /-- The checks that follow a reconstruction, before it enters the cache. -/
-private def pointChecks (x y point : String) : StateM LowerState Unit := do
+def pointChecks (x y point : String) : StateM LowerState Unit := do
   let (actualX, actualY) ← lowerPointCoordinates point
   emit "constrain_eq" [("a", toJson x), ("b", toJson actualX)]
   emit "constrain_eq" [("a", toJson y), ("b", toJson actualY)]
 
-private theorem keeps_pointChecks (x y point : String) :
+theorem keeps_pointChecks (x y point : String) :
     Keeps clean layout [x, y, point] (pointChecks x y point) := by
   unfold pointChecks
   keep
@@ -118,8 +119,7 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
         instruction "constrain_eq" [("a", toJson y), ("b", toJson actualY)]],
         raw ∈ ((pointChecks x y point).run state).2.instructions.toList := by
   have opened := keeps_coordinates (clean := True) (layout := layout) point
-  unfold Keeps at opened
-  obtain ⟨after, _, _⟩ := opened state traced (.inr trivial) (by simpa using below)
+  obtain ⟨after, _, _⟩ := opened.at state traced (.inr trivial) (by simpa using below)
   have entry := coordinates_recorded point state
   have row := after.coordinates _ _ _ entry
   have names := after.coordinateNames _ _ _ entry
@@ -141,7 +141,32 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
     Keeps clean layout [x, y] (lowerPointFromCoordinates x y) := by
   have checks := fun point =>
     keeps_pointChecks (clean := clean) (layout := layout) x y point
-  unfold Keeps at checks ⊢
+  suffices moves : Advances clean layout [x, y] (lowerPointFromCoordinates x y) by
+    unfold Keeps
+    let miss : StateM LowerState String := do
+      let point ← lowerPointFromCoordinatesFresh x y
+      pointChecks x y point
+      modify fun state => {state with
+        expressions := (("from_coordinates_jubjub", [x, y], none), point) :: state.expressions}
+      pure point
+    refine ⟨moves, .cached (key := ("from_coordinates_jubjub", [x, y], none)) (found := id)
+      (miss := miss)
+      (by lookup_shape lowerPointFromCoordinates ("from_coordinates_jubjub", [x, y], none))
+      ?_ moves⟩
+    have first : Keeps clean layout [x, y] (lowerPointFromCoordinatesFresh x y) := by
+      unfold lowerPointFromCoordinatesFresh
+      keep
+    have last : ∀ (point : String) state, Grows state ((do
+        modify fun state => {state with
+          expressions := (("from_coordinates_jubjub", [x, y], none), point) :: state.expressions}
+        pure point : StateM LowerState String).run state).2 := fun point state =>
+      ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => List.mem_cons_of_mem _ member⟩
+    have second := fun point => (checks point).fewer (inputs := Texts.texts point ++ [x, y])
+      (by simp [Texts.texts])
+    refine .bind first (fun point => .bind (second point) (fun _ => .blind fun _ => rfl)
+      fun _ state _ _ _ => last point state) ?_
+    intro point state traced sound below
+    exact (((second point).at state traced sound below).2.1).trans (last _ _)
   intro state traced sound below
   let key : Zkir.ExpressionKey := ("from_coordinates_jubjub", [x, y], none)
   cases hit : state.expressions.lookup key with
@@ -176,10 +201,11 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
       · exact (below _ (by simp)).mono (Nat.le_succ _)
       · exact (below _ (by simp)).mono (Nat.le_succ _)
       · exact Below.fresh (Nat.lt_succ_self _)
-    have middleTraced : Traced layout middle := traced.extend raw (Nat.le_succ _) names [] (by simp)
+    have middleTraced : Traced layout middle :=
+      traced.extend raw ⟨_, _, rfl⟩ (Nat.le_succ _) names [] (by simp)
     have middleGrows : Grows state middle := grows_push raw (Nat.le_succ _) fun _ member => member
     have pointNamed : Allocated middle.next point := Allocated.fresh (Nat.lt_succ_self _)
-    obtain ⟨finalTraced, finalGrows, _⟩ := checks point middle middleTraced
+    obtain ⟨finalTraced, finalGrows, _⟩ := (checks point).at middle middleTraced
       (sound.imp (·.grows middleGrows) id) (by
         intro text member
         simp only [List.mem_cons, List.not_mem_nil, or_false] at member

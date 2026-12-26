@@ -4,7 +4,9 @@
 the exact statement to prove. `check` confirms that a finished theorem has that
 statement and uses only permitted axioms.
 
-Start with the [private claim](../../examples/PrivateClaim.lean) and its
+To write a proof for a contract of your own, start with
+[the first proof page](first-proof.md). This page is the command reference and
+uses the [private claim](../../examples/PrivateClaim.lean) and its
 [verification module](../../proofs/PrivateClaimVerification.lean). The commands
 on this page were run on macOS. The
 [proof workbench test](../../tests/proof-workbench.sh) covers the same
@@ -22,7 +24,8 @@ A proof needs a policy written in Lean. It has three parts:
 
 The compiler cannot tell whether the policy states what the business needs. A
 person has to review that. [Proof registration](../development/proof-registration.md)
-defines each field.
+defines each field. The [first proof page](first-proof.md#write-the-specification-policy-and-proof)
+shows a complete one.
 
 ## Build the modules
 
@@ -39,6 +42,9 @@ for module in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerif
   lean -o "$work/$module.olean" "$module.lean"
 done
 ```
+
+For your own contract, list its file first, then each proof file after the
+files it imports.
 
 ## Print the obligation
 

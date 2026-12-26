@@ -1,19 +1,24 @@
 mod paired_refusals {
     use super::*;
 
-    const CALLER_ROLE: (&str, &str) = (CALLER, "claim");
-    const CALLEE_ROLE: (&str, &str) = (CALLEE, "advance");
+    fn caller_role() -> (&'static str, &'static str) {
+        (caller_address(), "claim")
+    }
+
+    fn callee_role() -> (&'static str, &'static str) {
+        (callee_address(), "advance")
+    }
 
     #[test]
     fn paired_refusal_rejects_wrong_roles() {
         let [caller_id, callee_id] = paired_ids();
         let [caller_space, callee_space] = PAIRED_NAMESPACES;
         for (caller, callee) in [
-            (CALLEE_ROLE, CALLER_ROLE),
-            (CALLEE_ROLE, CALLEE_ROLE),
-            (CALLER_ROLE, CALLER_ROLE),
-            ((CALLER, "advance"), CALLEE_ROLE),
-            (CALLER_ROLE, (CALLEE, "claim")),
+            (callee_role(), caller_role()),
+            (callee_role(), callee_role()),
+            (caller_role(), caller_role()),
+            ((caller_address(), "advance"), callee_role()),
+            (caller_role(), (callee_address(), "claim")),
         ] {
             let caller_runtime = pair_runtime(caller.0, caller.1, 'a', caller_space, Some("11"));
             let callee_runtime = pair_runtime(callee.0, callee.1, 'b', callee_space, Some("42"));
@@ -41,9 +46,9 @@ mod paired_refusals {
                 ComposedPair::new(
                     composed_bound(),
                     &caller_id,
-                    pair_runtime(CALLER, "claim", 'a', caller_space, caller_value),
+                    pair_runtime(caller_address(), "claim", 'a', caller_space, caller_value),
                     &callee_id,
-                    pair_runtime(CALLEE, "advance", 'b', callee_space, callee_value),
+                    pair_runtime(callee_address(), "advance", 'b', callee_space, callee_value),
                 )
                 .err(),
                 Some(Error::State),
@@ -57,8 +62,8 @@ mod paired_refusals {
         let [caller_id, _] = paired_ids();
         let [caller_space, callee_space] = PAIRED_NAMESPACES;
         for (callee_attempt, callee_space) in [('a', callee_space), ('b', caller_space)] {
-            let caller = pair_runtime(CALLER, "claim", 'a', caller_space, Some("11"));
-            let callee = pair_runtime(CALLEE, "advance", callee_attempt, callee_space, Some("42"));
+            let caller = pair_runtime(caller_address(), "claim", 'a', caller_space, Some("11"));
+            let callee = pair_runtime(callee_address(), "advance", callee_attempt, callee_space, Some("42"));
             assert_eq!(
                 ComposedPair::new(
                     composed_bound(),
@@ -139,9 +144,9 @@ mod paired_refusals {
             let mut wrong_caller = finalized.clone();
             wrong_caller.contract_state[0] ^= 1;
             let mut missing_callee = finalized.clone();
-            missing_callee.secondary_states.remove(CALLEE).unwrap();
+            missing_callee.secondary_states.remove(callee_address()).unwrap();
             let mut wrong_callee = finalized.clone();
-            wrong_callee.secondary_states.get_mut(CALLEE).unwrap()[0] ^= 1;
+            wrong_callee.secondary_states.get_mut(callee_address()).unwrap()[0] ^= 1;
             let partial = PartialReceipt {
                 receipt: finalized,
                 segments: [(CONTRACT_SEGMENT, false)].into(),
@@ -180,9 +185,9 @@ fn paired_rejects_crossed_peers_and_runtime_replacements() {
             ComposedPair::new(
                 composed_bound(),
                 &a,
-                pair_runtime(CALLER, "claim", 'a', "caller", Some("11")),
+                pair_runtime(caller_address(), "claim", 'a', "caller", Some("11")),
                 &b,
-                pair_runtime(CALLEE, "advance", 'b', "callee", Some(value)),
+                pair_runtime(callee_address(), "advance", 'b', "callee", Some(value)),
             )
             .unwrap()
         };
@@ -218,9 +223,9 @@ fn paired_rejects_crossed_peers_and_runtime_replacements() {
         for side in [0, 1] {
             let [mut left, mut right] = paired_runtimes();
             if side == 0 {
-                left = pair_runtime(CALLER, "claim", 'a', "caller", Some("22"));
+                left = pair_runtime(caller_address(), "claim", 'a', "caller", Some("22"));
             } else {
-                right = pair_runtime(CALLEE, "advance", 'b', "callee", Some("22"));
+                right = pair_runtime(callee_address(), "advance", 'b', "callee", Some("22"));
             }
             assert_eq!(
                 ComposedPair::recover(&store, &a, left, &b, right, &pin)

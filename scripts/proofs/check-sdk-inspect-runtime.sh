@@ -15,6 +15,6 @@ node scripts/proofs/sdk-inspect-abi.mjs "$binding" > "$NOCTIUM_INSPECTION_SDK_FR
 python3 -B scripts/proofs/check-sdk-inspect-frames.py "$work/lean.jsonl" "$NOCTIUM_INSPECTION_SDK_FRAMES"
 name=generated_inspection_checks_all_frames
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test constructor_preflight \
+  --test constructor_preflight \
   -- --ignored --exact --color never --format pretty "$name" | tee "$work/runtime.log"
 grep -Fxq "test $name ... ok" "$work/runtime.log"

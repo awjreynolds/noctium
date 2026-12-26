@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, check,
@@ -9,12 +9,13 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const SOURCE_NAMESPACE: &str = "ReadableBindPatterns";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const PROVIDER: &str = "ReadableBindPatterns.load";
 const FIELD_MAX: &str =
     "52435875175126190479447740508185965837690552500527637822603658699938581184512";
@@ -281,9 +282,10 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
         let mut session = packet_session(&fixture.control, accepted, &attempt)?;
         let completed = session.advance()?;
         assert_eq!(completed["status"], "completed", "accepted packet {index}");
-        assert!(
-            session.private_request().is_err(),
-            "no provider request for packet {index}"
+        refused_in(
+            format_args!("no provider request for packet {index}"),
+            session.private_request(),
+            "invalid control lifecycle state",
         );
         assert_eq!(
             fixture.check_returns(&mut session)?,

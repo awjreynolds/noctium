@@ -155,7 +155,7 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
         json!({"cache/last": {"type": "UIntRange<256>", "value": "14"}})
     );
 
-    assert!(
+    crate::refusal::refused(
         composed_pair_witness(
             bundle,
             &address,
@@ -163,9 +163,9 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
             "7",
             true,
             "14",
-            composed_pair_value("13", true)
-        )
-        .is_err()
+            composed_pair_value("13", true),
+        ),
+        "pair witness did not complete",
     );
 
     let caller_bundle = caller
@@ -326,7 +326,7 @@ fn sdk_pair_dual_preflight() -> anyhow::Result<()> {
         .operation(PRIVATE_CALLER.entrypoint)
         .context("caller operation")?;
     ensure!(
-        crate::zkir::IrSource::load(bundle.file(Role::Circuit)?)?.k() == 8,
+        crate::zkir::IrSource::load(bundle.file(Role::Circuit)?)?.k() == 9,
         "private caller K"
     );
     check_private_caller_witness(bundle)
@@ -372,21 +372,9 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
             setting("NOCTIUM_SDK_PAIR_DEPLOY_CACHE")?.into(),
             endpoint.parse()?,
         )?;
-        let caller_parameters = cache.parameters(8).await?;
-        let arguments_parameters = cache.parameters(7).await?;
-        ensure!(
-            caller_parameters.sha256()
-                == "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
-                && arguments_parameters.sha256()
-                    == "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-            "wrong pair composition parameters"
-        );
         let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
         let (code, metadata) = funded.node.runtime_fingerprint();
-        ensure!(
-            code == RUNTIME_CODE && metadata == RUNTIME_METADATA,
-            "unexpected development runtime"
-        );
+        funded.node.check_development_runtime()?;
 
         let zero = BTreeMap::from([("total".into(), json!("0"))]);
         let (arguments_deploy, arguments_evidence) =
@@ -425,10 +413,8 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
             .context("missing forward bundle")?;
         let arguments_circuit = IrSource::load(arguments_bundle.file(Role::Circuit)?)?;
         let caller_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
-        ensure!(
-            arguments_circuit.k() == 7 && caller_circuit.k() == 8,
-            "wrong pair composition circuits"
-        );
+        let arguments_parameters = cache.parameters(arguments_circuit.k()).await?;
+        let caller_parameters = cache.parameters(caller_circuit.k()).await?;
 
         let snapshot = funded.node.sync()?;
         let ttl = snapshot

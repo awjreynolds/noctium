@@ -1,6 +1,7 @@
 //! Single-event challenges for the emitted v1 logs and the native intent boundary.
-#![cfg(feature = "zkir-321")]
 
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -13,6 +14,7 @@ use onchain_runtime::{
     result_mode::ResultModeVerify,
     state::StateValue,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use storage::arena::Sp;
@@ -111,7 +113,11 @@ fn reject_replacement(
     assert_ne!(original, replacement);
     let saved = tape.clone();
     tape.splice(*start..*start + original.len(), replacement.iter().copied());
-    assert!(check(execution, circuit).is_err(), "accepted altered event");
+    refused_in(
+        "accepted altered event",
+        execution.preimage.check(circuit),
+        "Public transcript input mismatch",
+    );
     execution.preimage.public_transcript_inputs = saved;
 }
 
@@ -201,7 +207,10 @@ fn isolated_event_fields_bind_both_physical_arms_and_amounts() -> Result<()> {
                 );
                 let mut bad = inputs.clone();
                 bad.remove(if is_user { contract } else { user });
-                assert!(execute(&plan, &bad).is_err());
+                refused(
+                    execute(&plan, &bad),
+                    "complete preparation is missing circuit inputs: receive",
+                );
             }
         }
         check(&execution, &circuit)?;
@@ -210,7 +219,10 @@ fn isolated_event_fields_bind_both_physical_arms_and_amounts() -> Result<()> {
             .as_array_mut()
             .unwrap()
             .pop();
-        assert!(execute(&plan, &bad).is_err());
+        refused(
+            execute(&plan, &bad),
+            "invalid input 'receiveCiphertext': byte input length mismatch",
+        );
     }
     Ok(())
 }
@@ -251,7 +263,10 @@ fn catalog_binds_spend_mint_and_pause_order() -> Result<()> {
         "value".into(),
         json!("340282366920938463463374607431768211456"),
     );
-    assert!(execute(&plan, &inputs).is_err());
+    refused(
+        execute(&plan, &inputs),
+        "invalid input 'value': unsigned value outside declared type",
+    );
 
     let (plan, circuit) = load("StandardEvents", "StandardEvents.Token.logHelperSpend")?;
     let mut inputs = BTreeMap::from([
@@ -275,7 +290,10 @@ fn catalog_binds_spend_mint_and_pause_order() -> Result<()> {
     );
     for width in [31, 33] {
         inputs.insert("nullifier".into(), bytes(width, 1));
-        assert!(execute(&plan, &inputs).is_err());
+        refused(
+            execute(&plan, &inputs),
+            "invalid input 'nullifier': byte input length mismatch",
+        );
     }
     Ok(())
 }
@@ -308,7 +326,10 @@ fn inactive_spend_cannot_replace_an_active_send() -> Result<()> {
         assert!(inactive.logs.is_empty());
         active.preimage.public_transcript_inputs =
             inactive.preimage.public_transcript_inputs.clone();
-        assert!(check(&active, &circuit).is_err());
+        refused(
+            active.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }
@@ -321,9 +342,21 @@ fn rejected_assertion_produces_no_call_intent_or_state_files() -> Result<()> {
     let config = |allowed: bool| {
         serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{"count":"0"}}))
     };
+    let parameters = noctium_runtime::circuit_keys::local_parameters()?;
+    let mut chain_parameters = Vec::new();
+    serialize::tagged_serialize(&INITIAL_PARAMETERS, &mut chain_parameters)?;
+    let assembled = |allowed, output: &std::path::Path| {
+        assembly::assemble_verified(
+            &bundle,
+            &config(allowed)?,
+            &chain_parameters,
+            2_000_000_000,
+            &parameters,
+            output,
+        )
+    };
     let output = root()?.join(format!("retry-{:016x}", rand::random::<u64>()));
-    let error =
-        assembly::assemble_verified(&bundle, &config(false)?, 2_000_000_000, &output).unwrap_err();
+    let error = assembled(false, &output).unwrap_err();
     assert_eq!(
         error.to_string(),
         "constructor preimage rejected by official checker"
@@ -332,7 +365,7 @@ fn rejected_assertion_produces_no_call_intent_or_state_files() -> Result<()> {
         !output.exists(),
         "failed assertion published a transaction artifact"
     );
-    let result = assembly::assemble_verified(&bundle, &config(true)?, 2_000_000_000, &output)?;
+    let result = assembled(true, &output)?;
     assert_eq!(result["officialConstructorPreimageChecked"], true);
     assert_eq!(result["nativeSerializationRoundtrip"], true);
     assert_eq!(result["transactionSubmitted"], false);

@@ -30,7 +30,8 @@ theorem requireAbsent_scalar_chunk (state : List StateDecl)
     (compiled : Impact.appendEffect state (.requireAbsent name keyTy keyExpr) {} = .ok base) :
     ∃ slot, state.findIdx? (·.name == name) = some slot ∧
       base.operations = [.dup, .index slot,
-        .push (.field (GenericStateWriteEvaluation.scalarProjection support keyExpr)) false,
+        .push (Impact.storedAligned keyTy
+          (GenericStateWriteEvaluation.scalarProjection support keyExpr)) false,
         .member, .popeq (.bit false)] := by
   simp only [Impact.appendEffect, bind_ok] at compiled
   obtain ⟨slot, found, aligned, alignment, result⟩ := compiled
@@ -44,11 +45,11 @@ theorem requireAbsent_scalar_chunk (state : List StateDecl)
       simp [index] at found
       cases found
       rfl
-  have alignedKey : aligned = .field (GenericStateWriteEvaluation.scalarProjection support keyExpr) := by
+  have alignedKey : aligned = Impact.storedAligned keyTy
+      (GenericStateWriteEvaluation.scalarProjection support keyExpr) := by
     cases support <;> exact (Except.ok.inj alignment).symm
   subst aligned
-  cases result
-  exact ⟨slot, located, rfl⟩
+  cases support <;> cases result <;> exact ⟨slot, located, rfl⟩
 
 /-- A canonical key evaluates to exactly the field value checked by the
 production absence chunk at the selected slot. -/
@@ -64,7 +65,7 @@ theorem requireAbsent_candidate_eval (state : List StateDecl)
     ∃ slot, state.findIdx? (·.name == name) = some slot ∧
       base.operations.mapM (GenericStateOps.evalOp ctx env) =
         .ok (GenericStateVM.requireAbsentOps slot
-          (scalar (GenericStateEncoding.number keyTy key))) := by
+          (GenericStateEncoding.storedCell keyTy key)) := by
   obtain ⟨support⟩ := GenericStateWriteEvaluation.scalarType_of_canonical canonical
   obtain ⟨slot, located, operations⟩ :=
     requireAbsent_scalar_chunk state name keyTy keyExpr base support compiled
@@ -72,8 +73,12 @@ theorem requireAbsent_candidate_eval (state : List StateDecl)
     support ctx env keyExpr key modulus keyEval canonical
   refine ⟨slot, located, ?_⟩
   rw [operations]
-  simp [GenericStateVM.requireAbsentOps, GenericStateOps.evalOp, GenericStateOps.evalAligned,
-    keyNative, List.mapM_cons, bind, Except.bind, pure, Except.pure]
+  have keyAligned := GenericStateOps.evalAligned_stored ctx env _ _
+    (GenericStateWriteEvaluation.storedCell_fits canonical) keyNative
+  have falseAligned : GenericStateOps.evalAligned ctx env (.bit false) =
+      .ok (NativeState.boolean false) := rfl
+  simp [GenericStateVM.requireAbsentOps, GenericStateOps.evalOp, keyAligned, falseAligned,
+    GenericStateEncoding.storedCell, List.mapM_cons, bind, Except.bind, pure, Except.pure]
 
 /-- The checked production absence segment enforces the original source
 absence transition on the current encoded map slot. -/

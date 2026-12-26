@@ -1,10 +1,9 @@
-//! Reconcile fresh source outputs with the retained accepted call, entirely offline.
-#![cfg(feature = "zkir-321")]
+//! Reconcile a bundle built from current source with the recorded call, entirely offline.
 
 use anyhow::Result;
 use noctium_runtime::{
     Db, Plan,
-    artifacts::{self, Role, digest},
+    artifacts::{self, Role, VerifiedBundle, digest},
     create_state, field_decimal,
     proof::TrustedParameters,
     zkir::IrSource,
@@ -18,28 +17,66 @@ use transient_crypto::{
     proofs::{VerifierKey, Zkir},
 };
 
+/// Verify a fresh bundle and compare it with the recorded one. The manifest also names the
+/// compiler revision, so another checkout changes its digest. The artifacts must stay identical.
+fn recorded_bundle(name: &str, recorded: &Json) -> Result<VerifiedBundle> {
+    let bundle = artifacts::verify(
+        &PathBuf::from(env::var(format!("NOCTIUM_PRIVATE_RECORD_{name}_BUNDLE"))?),
+        Some(&env::var(format!(
+            "NOCTIUM_PRIVATE_RECORD_{name}_MANIFEST_SHA256"
+        ))?),
+    )?;
+    assert_eq!(
+        bundle.manifest().zkir_revision,
+        recorded["nativeZkirRevision"]
+    );
+    let plan: Json = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    let part = |key: &str| plan[key].as_str().unwrap();
+    assert_eq!(
+        format!("{}.{}", part("contractName"), part("entrypoint")),
+        recorded["entrypoint"].as_str().unwrap(),
+        "{name} entrypoint"
+    );
+    for (role, field) in [
+        (Role::Circuit, "circuitSha256"),
+        (Role::Plan, "impactPlanSha256"),
+        (Role::VerifierKey, "verifierKeySha256"),
+        (Role::Profile, "profileSha256"),
+    ] {
+        assert_eq!(
+            digest(bundle.file(role)?),
+            recorded[field],
+            "{name} {field}"
+        );
+    }
+    Ok(bundle)
+}
+
+fn operation(bundle: &VerifiedBundle) -> Result<(EntryPointBuf, ContractOperation)> {
+    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    let mut bytes = bundle.file(Role::VerifierKey)?;
+    let verifier: VerifierKey = tagged_deserialize(&mut bytes)?;
+    assert!(bytes.is_empty());
+    Ok((
+        EntryPointBuf(plan.entrypoint.into_bytes()),
+        ContractOperation::new(Some(verifier), None),
+    ))
+}
+
 #[test]
-#[ignore = "requires emitted PrivateStateMixed, the retained public bundle and K12 parameters"]
+#[ignore = "requires emitted PrivateStateMixed, its two bundles and K12 parameters"]
 fn accepted_record_call_matches_current_circuit_and_synthetic_state() -> Result<()> {
     let receipt: Json = serde_json::from_str(include_str!(
         "../../docs/development/private-record-stage-localnet-receipt.json"
     ))?;
-    let bundle = artifacts::verify(
-        &PathBuf::from(env::var("NOCTIUM_PRIVATE_RECORD_STAGE_BUNDLE")?),
-        Some(receipt["manifestSha256"].as_str().unwrap()),
-    )?;
+    let bundle = recorded_bundle("STAGE", &receipt["artifacts"]["advance"])?;
+    let conditional = recorded_bundle("CONDITIONAL", &receipt["artifacts"]["conditional"])?;
     assert_eq!(
-        bundle.manifest().compiler.source_revision,
-        receipt["compilerRevision"]
-    );
-    assert_eq!(
-        bundle.manifest().zkir_revision,
-        receipt["nativeZkirRevision"]
+        receipt["artifacts"]["advance"]["entrypoint"],
+        receipt["entrypoint"]
     );
     let dir = PathBuf::from(env::var("NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS")?);
     let stem = receipt["entrypoint"].as_str().unwrap();
-    // The source gained a second entry. Only the selected entry's artifacts
-    // are expected to remain identical to those in the earlier manifest.
     for (role, suffix) in [
         (Role::Circuit, "zkir"),
         (Role::Plan, "impact.json"),
@@ -62,25 +99,20 @@ fn accepted_record_call_matches_current_circuit_and_synthetic_state() -> Result<
     )?;
     assert_eq!(parameters.k(), 12);
 
-    // Both snapshots include the same installed verifier. Compare canonical
+    // Both snapshots include the same two installed verifiers. Compare canonical
     // ledger serialization, including the default authority and balances.
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    let mut verifier_bytes = bundle.file(Role::VerifierKey)?;
-    let verifier: VerifierKey = tagged_deserialize(&mut verifier_bytes)?;
-    assert!(verifier_bytes.is_empty());
-    let operation = ContractOperation::new(Some(verifier), None);
+    let operations = [operation(&bundle)?, operation(&conditional)?];
     for (name, count) in [("deployment", "1"), ("acceptedCall", "2")] {
         let mut state = ContractState::<Db> {
             data: create_state(&plan, &BTreeMap::from([("count".into(), json!(count))]))?,
             ..Default::default()
         };
-        state.operations = state.operations.insert(
-            EntryPointBuf(plan.entrypoint.as_bytes().to_vec()),
-            operation.clone(),
-        );
+        for (entrypoint, operation) in operations.clone() {
+            state.operations = state.operations.insert(entrypoint, operation);
+        }
         let mut bytes = Vec::new();
         tagged_serialize(&state, &mut bytes)?;
-        assert_eq!(bytes.len(), 1724);
         assert_eq!(receipt[name]["contractStateBytes"], bytes.len());
         assert_eq!(
             receipt[name]["contractStateSha256"],
@@ -141,7 +173,6 @@ fn accepted_record_call_matches_current_circuit_and_synthetic_state() -> Result<
         receipt["finalPrivateSha256"]
     );
     let accepted = &receipt["acceptedCall"];
-    assert_eq!(accepted["height"], "55361");
     assert_eq!(accepted["finalizedHeight"], accepted["height"]);
     assert_eq!(accepted["blockHash"], accepted["finalizedHash"]);
     assert_eq!(

@@ -178,7 +178,7 @@ private theorem observation_shapes (hash : Hash) (inputs : Assignment)
 /-- Evaluate the production operation guard schedule from the checked source
 activity terms and typed candidate environment. The result preserves operation
 order and gives each operation its exact expected guard meaning. -/
-theorem lower_activity_schedule (state : List StateDecl) (ep : Entrypoint)
+theorem lower_activity_schedule (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
     (ctx : EvalContext) (hash : Hash) (inputs : Assignment) (env : EvalEnv)
     (implementation : HashAgreement ctx hash)
     (plan : Impact.Plan) (expected : Native.Expected) (frame : OutputFrame)
@@ -236,7 +236,7 @@ theorem lower_activity_schedule (state : List StateDecl) (ep : Entrypoint)
 
 /-- The checked ZKIR rows follow the exact Impact plan's activity and field
 widths. Each active group retains the width of the native operation at that ordinal. -/
-theorem lower_observations_activity (state : List StateDecl) (ep : Entrypoint)
+theorem lower_observations_activity (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
     (ctx : EvalContext) (hash : Hash) (inputs : Assignment) (env : EvalEnv)
     (implementation : HashAgreement ctx hash)
     (plan : Impact.Plan) (expected : Native.Expected) (frame : OutputFrame)

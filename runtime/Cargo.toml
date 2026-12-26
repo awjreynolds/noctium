@@ -8,17 +8,12 @@ publish = false
 [workspace]
 members = ["web"]
 default-members = ["."]
-exclude = ["vendor/zkir-continuation", "vendor/midnight-circuits-continuation", "vendor/midnight-zk-stdlib-continuation"]
 
 [lib]
 crate-type = ["rlib"]
 
 [features]
-default = ["zkir-320"]
-zkir-320 = ["dep:zkir-320"]
-zkir-321 = ["dep:zkir-321"]
-zkir-330 = ["dep:zkir-330", "dep:midnight-zk-stdlib-continuation", "dep:midnight-circuits-continuation"]
-localnet = ["dep:reqwest", "dep:bip32", "dep:frame-metadata", "dep:scale-info", "dep:parity-scale-codec", "dep:scale-value", "dep:blake2", "dep:libc", "dep:zswap"]
+localnet = ["dep:reqwest", "dep:bip32", "dep:frame-metadata", "dep:scale-info", "dep:parity-scale-codec", "dep:scale-value", "dep:blake2", "dep:libc"]
 
 [dependencies]
 anyhow = "1.0.102"
@@ -31,11 +26,9 @@ sha3 = "0.11"
 zeroize = "1.9"
 rand = "0.8"
 futures = "0.3"
-midnight-proofs = "=0.8.3"
-midnight-zk-stdlib = "=2.4.0"
-midnight-zk-stdlib-continuation = { package = "midnight-zk-stdlib", path = "vendor/midnight-zk-stdlib-continuation", optional = true }
-midnight-circuits-continuation = { package = "midnight-circuits", path = "vendor/midnight-circuits-continuation", optional = true }
-builtin-zkir = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
+flate2 = "1.1"
+midnight-proofs = "=0.9.0-rc.2"
+midnight-zk-stdlib = "=3.0.0-rc.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
 bip32 = { version = "0.5.3", optional = true }
 frame-metadata = { version = "23", optional = true }
@@ -44,23 +37,30 @@ parity-scale-codec = { version = "3.7", optional = true }
 scale-value = { version = "0.18", optional = true }
 blake2 = { version = "0.10.6", optional = true }
 libc = { version = "0.2", optional = true }
-ledger = { package = "midnight-ledger-v9", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-zswap = { package = "midnight-zswap", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74", optional = true }
-onchain-runtime = { package = "midnight-onchain-runtime", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-base-crypto = { package = "midnight-base-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-transient-crypto = { package = "midnight-transient-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74", features = ["public-internal-structure"] }
-serialize = { package = "midnight-serialize", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-storage = { package = "midnight-storage", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74", default-features = false }
-coin-structure = { package = "midnight-coin-structure", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-zkir-320 = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", rev = "446c7fecc6bd41dab99ebe89ab404e9d077d11a9", optional = true }
-zkir-321 = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", rev = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0", optional = true }
-zkir-330 = { package = "midnight-zkir", path = "vendor/zkir-continuation/zkir", optional = true }
+ledger = { package = "midnight-ledger-v10", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+zswap = { package = "midnight-zswap", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+onchain-runtime = { package = "midnight-onchain-runtime", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+base-crypto = { package = "midnight-base-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+transient-crypto = { package = "midnight-transient-crypto", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2", features = ["public-internal-structure"] }
+serialize = { package = "midnight-serialize", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+storage = { package = "midnight-storage", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2", default-features = false }
+coin-structure = { package = "midnight-coin-structure", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+zkir = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", tag = "zkir-4.0.0-rc.2" }
 
 [patch.crates-io]
-midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
-midnight-storage-core = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
+midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+midnight-transient-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+midnight-serialize = { git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+midnight-storage-core = { git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
+# The zk-stdlib 3 release candidates are not on crates.io.
+midnight-zk-stdlib = { git = "https://github.com/midnightntwrk/midnight-zk", tag = "midnight-zk-stdlib-v3.0.0-rc.2" }
+midnight-circuits = { git = "https://github.com/midnightntwrk/midnight-zk", tag = "midnight-zk-stdlib-v3.0.0-rc.2" }
+midnight-proofs = { git = "https://github.com/midnightntwrk/midnight-zk", tag = "midnight-zk-stdlib-v3.0.0-rc.2" }
+midnight-curves = { git = "https://github.com/midnightntwrk/midnight-zk", tag = "midnight-zk-stdlib-v3.0.0-rc.2" }
+
+# There is one target and one feature. A misspelled or removed name must not hide a test.
+[lints.rust]
+unexpected_cfgs = "deny"
 
 [profile.dev]
 opt-level = 1
@@ -69,6 +69,10 @@ incremental = false
 
 # Use the pinned ledger's release decoding limit for finalized development state.
 [profile.dev.package.midnight-serialize]
+debug-assertions = false
+
+# constraint tests let the constraint system decide, as in a release build
+[profile.test.package.midnight-circuits]
 debug-assertions = false
 
 [profile.wasm]
@@ -84,40 +88,40 @@ required-features = ["localnet"]
 
 [[example]]
 name = "audit_claim_deployment"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "confidential_token_localnet"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "opaque_byte_map_localnet"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
+
+[[example]]
+name = "scalar_states"
+required-features = ["localnet"]
 
 [[example]]
 name = "browser_localnet_provider"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "sdk_pair_witness_receipt_audit"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "sdk_pair_result_receipt_audit"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "sdk_scalar_receipt_audit"
-required-features = ["localnet", "zkir-321"]
-
-[[example]]
-name = "sdk_private_claim_proof"
-required-features = ["zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "sdk_private_claim_localnet"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]
 
 [[example]]
 name = "sdk_private_claim_receipt_audit"
-required-features = ["localnet", "zkir-321"]
+required-features = ["localnet"]

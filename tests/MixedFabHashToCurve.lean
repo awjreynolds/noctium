@@ -41,7 +41,7 @@ end
     "noctium.witness-circuit.readableMixedFabHashToCurve.v1"
   compiled.toOption.map (fun source => source.calls.map (·.name)) == some ["loadMixedFabPayload"]
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'loadMixedFabPayload' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUnreleasedFabCurvePoint using mixedFabPayloadWire where
   public counterArg : UInt 16

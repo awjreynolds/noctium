@@ -88,14 +88,14 @@ private def fixedNumericBytesContext : EvalContext := {
       padded64 == [1, 2] ++ List.replicate 62 0
   | _ => _root_.Bool.false
 
-/- error: toBytes requires a byte width from 1 through 1024 -/
+/-- error: toBytes requires a byte width from 1 through 1024 -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsZeroWidth where
   public value : Native
   output encoded : Bytes 0 := toBytes(value, 0)
 end
 
-/- error: toBytes requires Native or UInt -/
+/-- error: toBytes requires Native or UInt -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsBool where
   public value : Bool

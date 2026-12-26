@@ -1,13 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
+#[path = "common/input.rs"]
+mod input;
 #[path = "common/scalar_matrix_prover.rs"]
 mod scalar_matrix_prover;
 
 use anyhow::{Context as _, Result, ensure};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
+use input::input_path;
 use noctium_runtime::{
     Db, Execution, Plan,
     artifacts::digest,
@@ -21,7 +22,7 @@ use noctium_runtime::{
 use onchain_runtime::state::ChargedState;
 use scalar_matrix_prover::MatrixProver;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{collections::BTreeMap, env, fs};
 use transient_crypto::curve::Fr;
 
 type Record = BTreeMap<String, Value>;
@@ -57,7 +58,10 @@ struct Claim {
 
 impl Claim {
     fn load() -> Result<Self> {
-        let dir = PathBuf::from(env::var("NOCTIUM_SCALAR_ARTIFACT_DIR")?);
+        let dir = input_path(
+            "NOCTIUM_SCALAR_ARTIFACT_DIR",
+            "the ledger and witness output of tests/WitnessSource.lean",
+        );
         let read = |suffix| fs::read(dir.join(format!("{STEM}.{suffix}")));
         let control: Value = serde_json::from_slice(&read("witness.control.json")?)?;
         let binding_text = control["binding"]
@@ -437,7 +441,7 @@ impl<'a> Row<'a> {
         claim: &Claim,
         initial: &ChargedState<Db>,
         baseline: &mut Execution,
-        prover: Option<&mut MatrixProver>,
+        prover: &mut MatrixProver,
     ) -> Result<()> {
         let (expected, seed, replies) = self.values();
         let inputs = native_inputs(&expected, &seed, &replies);
@@ -477,9 +481,7 @@ impl<'a> Row<'a> {
             *slot = field(reply);
         }
         let checked = check(baseline, &claim.circuit);
-        if let Some(prover) = prover {
-            prover.verify(&claim.circuit, baseline, self.mask == 0)?;
-        }
+        prover.verify(&claim.circuit, baseline, self.mask == 0)?;
         baseline
             .preimage
             .private_transcript
@@ -506,12 +508,16 @@ fn field(value: u8) -> Fr {
 }
 
 #[test]
-#[ignore = "requires generated scalar witness artifacts and a Lean scalar matrix"]
+#[ignore = "needs WitnessSource output, a Lean scalar matrix and the K9 parameters"]
 fn scalar_processor_matrix() -> Result<()> {
     let claim = Claim::load()?;
-    let mut prover = env::var_os("NOCTIUM_PAIR_WITNESS_PROOF_SRS")
-        .map(|path| MatrixProver::new(&claim.circuit, std::path::Path::new(&path)))
-        .transpose()?;
+    let mut prover = MatrixProver::new(
+        &claim.circuit,
+        &input_path(
+            "NOCTIUM_PAIR_WITNESS_PROOF_SRS",
+            "the K9 parameter file bls_midnight_2p9",
+        ),
+    )?;
     let matrix = fs::read_to_string(
         env::var_os("NOCTIUM_SCALAR_MATRIX")
             .context("NOCTIUM_SCALAR_MATRIX must point to the generated scalar matrix TSV")?,
@@ -531,14 +537,11 @@ fn scalar_processor_matrix() -> Result<()> {
                 let line = lines.next().with_context(label)?;
                 let row = Row::parse(line, expected, seed, mask).with_context(label)?;
                 row.check_host(&claim).with_context(label)?;
-                row.check_native(&claim, &initial, &mut baseline, prover.as_mut())
+                row.check_native(&claim, &initial, &mut baseline, &mut prover)
                     .with_context(label)?;
             }
         }
     }
     ensure!(lines.next().is_none(), "extra scalar matrix row");
-    if let Some(prover) = prover {
-        prover.finish()?;
-    }
-    Ok(())
+    prover.finish()
 }

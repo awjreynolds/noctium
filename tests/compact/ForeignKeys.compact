@@ -1,0 +1,50 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger baseValues: Map<Secp256k1Base, Uint<64>>;
+export ledger scalarValues: Map<Curve25519Scalar, Uint<64>>;
+export ledger pointValues: Map<Curve25519Point, Uint<64>>;
+export ledger secpValues: Map<Secp256k1Point, Uint<64>>;
+export ledger registeredPoints: Set<Curve25519Point>;
+export ledger nestedScalars: Map<Field, Map<Curve25519Scalar, Uint<64>>>;
+export ledger pointGroups: Map<Field, Set<Curve25519Point>>;
+export ledger claimTrees: Map<Secp256k1Point, MerkleTree<2, Bytes<32>>>;
+
+export circuit update(
+  owner: Field,
+  baseKey: Secp256k1Base,
+  scalarKey: Curve25519Scalar,
+  pointKey: Curve25519Point,
+  secpKey: Secp256k1Point,
+  amount: Uint<64>,
+  leafHash: Bytes<32>,
+  removing: Boolean
+): [] {
+  if (!nestedScalars.member(disclose(owner))) {
+    nestedScalars.insert(disclose(owner), default<Map<Curve25519Scalar, Uint<64>>>);
+  }
+  if (!pointGroups.member(disclose(owner))) {
+    pointGroups.insert(disclose(owner), default<Set<Curve25519Point>>);
+  }
+  if (!claimTrees.member(disclose(secpKey))) {
+    claimTrees.insert(disclose(secpKey), default<MerkleTree<2, Bytes<32>>>);
+  }
+  if (disclose(removing)) {
+    baseValues.remove(disclose(baseKey));
+    scalarValues.remove(disclose(scalarKey));
+    pointValues.remove(disclose(pointKey));
+    secpValues.remove(disclose(secpKey));
+    registeredPoints.remove(disclose(pointKey));
+    nestedScalars.lookup(disclose(owner)).remove(disclose(scalarKey));
+    pointGroups.lookup(disclose(owner)).remove(disclose(pointKey));
+  } else {
+    baseValues.insert(disclose(baseKey), disclose(amount));
+    scalarValues.insert(disclose(scalarKey), disclose(amount));
+    pointValues.insert(disclose(pointKey), disclose(amount));
+    secpValues.insert(disclose(secpKey), disclose(amount));
+    registeredPoints.insert(disclose(pointKey));
+    nestedScalars.lookup(disclose(owner)).insert(disclose(scalarKey), disclose(amount));
+    pointGroups.lookup(disclose(owner)).insert(disclose(pointKey));
+  }
+  claimTrees.lookup(disclose(secpKey)).insertHash(disclose(leafHash));
+}

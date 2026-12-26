@@ -27,7 +27,7 @@ toolchain binaries, and build directories.
 ## Reproduce
 
 Prepare the pinned tools, locked Cargo dependencies, and official
-`midnight-srs-2p7` before disabling networking. On each builder, unpack a
+`midnight-srs-2p7` for ZKIR 3.2.1 before disabling networking. On each builder, unpack a
 fresh `git archive a275680540164310e554aea9ccc4f93ffdfe93ad` into a new
 source directory. Use a fresh `.lake/` build, a nonexistent Cargo target
 path, and a nonexistent artifact output path on each builder. Keep the
@@ -57,7 +57,8 @@ NOCTIUM_BOUNDED_SCALARS_PROOF_DIR="$scratch/artifacts" \
 NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$srs" \
   cargo test --jobs 1 --offline --locked --manifest-path runtime/Cargo.toml \
     --no-default-features --features zkir-321 \
-    --test bounded_scalars_proof_binding -- --ignored --nocapture
+    --test bounded_scalars_proof_binding -- --ignored --nocapture \
+    --exact bounded_scalars_apply_generates_and_binds_a_native_proof
 ```
 
 Save the proof test output from each run. Compare the single JSON record
@@ -111,7 +112,7 @@ Each builder generated a fresh proof using OS randomness. The verifier accepted
 the ordered statement with expected value 510. Each builder rejected the same
 proof against the statement prepared with expected value 509 and against the
 statement with only the first Impact push changed to 509. Both runs measured
-`k = 7` and checked the digest and encoding of the official SRS.
+`k = 7` on ZKIR 3.2.1 and checked the digest and encoding of the official SRS.
 
 All 15 fields of the two deterministic records matched. The comparison rejected
 the record with a changed verifier-key digest. The Linux Rust build retried

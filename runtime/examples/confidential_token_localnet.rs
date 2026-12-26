@@ -149,6 +149,7 @@ impl Host {
                 inputs,
                 context,
                 &parameters,
+                &live.state.parameters,
             )?;
             token::complete_source(
                 &mut execution,
@@ -165,8 +166,13 @@ impl Host {
                 .await?;
             proved.start_call_client(&self.descriptor)?
         } else {
-            let prepared =
-                operation.prepare_call(&mut self.current_state, &parameters, inputs, &mut OsRng)?;
+            let prepared = operation.prepare_call(
+                &mut self.current_state,
+                &parameters,
+                inputs,
+                &live.state.parameters,
+                &mut OsRng,
+            )?;
             println!(
                 "{}",
                 json!({"stage":"prove","entrypoint":name,"k":parameters.k()})
@@ -377,7 +383,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     );
     ensure!(
         configuration.policy.genesis
-            == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+            == "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
         "public fixture requires isolated development genesis"
     );
     let index = read(&configuration.bundle_index, 32_768)?;
@@ -516,6 +522,8 @@ async fn run(configuration: Configuration) -> Result<()> {
             .await?;
         host.finish(client).await?;
     } else {
+        host.target
+            .check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
         let deployment = host.target.start_deployment_client(
             "registerWithKey",
             &host.descriptor,

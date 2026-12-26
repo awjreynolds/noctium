@@ -8,7 +8,7 @@ final class NestedFixedByteRecordMapPageTests: XCTestCase {
     private let emptyDigest = "9b400c85a40e9a8b8f6c7808b315261124d65223e326ce6b2d71339285494c22"
     private let populatedDigest = "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0"
     private let malformedDigest = "e46479698fd994e67c4ae7745307b46de8ef623d655d3e7ff683392a8989aa37"
-    private let compactDigest = "6f0d006ff3bc3b4b9d8a632f46151024fec20b99f2121dc9dd5c8e259396fb5c"
+    private let compactDigest = "ab05b8027ccd9bd39baeb8dfb15f9a00e7c6ad347edf96a27e91be26284d11c2"
 
     func testOwnerSelectedRecordMapPagesMatchCompact() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/NestedFixedByteRecordMap"))
@@ -17,8 +17,8 @@ final class NestedFixedByteRecordMapPageTests: XCTestCase {
         let populated = try pinned("populated.state", digest: populatedDigest, in: root)
         let malformed = try pinned("malformed.state", digest: malformedDigest, in: root)
         let oracle = try JSONDecoder().decode(CompactOracle.self, from: pinned("compact.json", digest: compactDigest, in: root))
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
         XCTAssertEqual(oracle.selected.count, 2)
         XCTAssertEqual(oracle.sibling.count, 1)
 

@@ -59,9 +59,9 @@ failure cases, and their proof dependencies.
 
 ## Independent source replay
 
-With the repository's Lean modules built, export the model and both proof
-roles from fresh author modules. The exporter writes its temporary imports
-under `build/experiments` and removes them on exit.
+Export the model and both proof roles from fresh author modules. The exporter
+first builds the library modules that they import. It writes its temporary
+imports under `build/experiments` and removes them on exit.
 
 ```sh
 python3 scripts/proofs/replay-eligibility-escrow-source-audit.py export \

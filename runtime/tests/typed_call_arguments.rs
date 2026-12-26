@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -16,6 +16,7 @@ use onchain_runtime::{
     state::{ChargedState, EntryPointBuf},
 };
 use rand::rngs::OsRng;
+use refusal::{refused, refused_in};
 use serde_json::json;
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, hash::transient_hash};
@@ -91,7 +92,10 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     altered_header["inputs"].as_array_mut().unwrap().swap(0, 1);
     let altered_header =
         IrSource::load(serde_json::to_vec(&altered_header).unwrap().as_slice()).unwrap();
-    assert!(check(&execution, &altered_header).is_err());
+    refused(
+        check(&execution, &altered_header),
+        "native circuit inputs do not match declared call inputs",
+    );
 
     let mut forged = execution.preimage.clone();
     // The leading high chunk occupies exactly two bytes for Bytes33.
@@ -113,7 +117,7 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
         communication_commitment(changed_input, output, randomness),
         randomness,
     ));
-    assert!(forged.check(&circuit).is_err());
+    refused(forged.check(&circuit), "Bit bound failed");
     let caller_bytes = include_bytes!("fixtures/typed-call-arguments/321/TypedCaller.claim.zkir");
     let caller_circuit = IrSource::load(caller_bytes.as_slice()).unwrap();
     let caller_plan: Plan = serde_json::from_str(include_str!(
@@ -199,15 +203,15 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     let child = calls.next().unwrap();
     assert!(parent.calls(child));
     assert_eq!(child.address, callee);
-    assert!(
+    refused(
         assemble(
             &source,
             &original_route,
             callee,
             &execution,
-            EntryPointBuf(b"other".to_vec())
-        )
-        .is_err()
+            EntryPointBuf(b"other".to_vec()),
+        ),
+        "native entrypoint differs from the checked relation",
     );
 
     let rotate_plan: Plan = serde_json::from_str(include_str!(
@@ -231,9 +235,11 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
             caller,
         )
     };
-    if let Ok(wrong) = rotate(Fr::from(41u64)) {
-        assert!(check(&wrong, &rotate_circuit).is_err());
-    }
+    let wrong = rotate(Fr::from(41u64)).unwrap();
+    refused(
+        wrong.preimage.check(&rotate_circuit),
+        "Failed direct assertion",
+    );
     let rotation = rotate(authority).unwrap();
     check(&rotation, &rotate_circuit).unwrap();
     let rotated = rotation.after.state;
@@ -250,25 +256,29 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     )
     .unwrap();
     assert_eq!(changed.calls().nth(1).unwrap().address, second);
-    assert!(assemble(&routed, &rotated, callee, &execution, callee_entry.clone()).is_err());
+    refused(
+        assemble(&routed, &rotated, callee, &execution, callee_entry.clone()),
+        "contract claim has no matching later call in this intent",
+    );
 
     inputs.insert("expectedScore".into(), json!("201"));
     let mismatch = prepare_caller(&original_route, &inputs).unwrap();
     check(&mismatch, &caller_circuit).unwrap();
-    assert!(
+    refused(
         assemble(
             &mismatch,
             &original_route,
             callee,
             &execution,
-            callee_entry.clone()
-        )
-        .is_err()
+            callee_entry.clone(),
+        ),
+        "contract claim has no matching later call in this intent",
     );
 
     inputs.insert("emptyAccepted".into(), json!(false));
-    assert!(
-        prepare_caller(&original_route, &inputs).is_err(),
-        "Bytes0 still evaluates its assertion"
+    refused_in(
+        "Bytes0 still evaluates its assertion",
+        prepare_caller(&original_route, &inputs),
+        "helper assertion failed",
     );
 }

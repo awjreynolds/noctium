@@ -46,7 +46,7 @@ def compileConstraints (steps : List Step) (Γ : Symbols) : List (Expr .bool) �
     let .field a := f.rep | none
     guard (instr (.assert a) ∈ steps)
     let p ← compileConstraints steps Γ rest
-    return { rows := instr (.assert a) :: f.rows ++ p.rows, bits := f.bits ++ p.bits }
+    return { rows := instr (.assert a) :: f.rows ++ p.rows, bits := a :: f.bits ++ p.bits }
 
 /-- Each public argument is pushed and compared with itself, so the transcript binds it. -/
 def argumentItems (inputs : List Input) : List Item :=
@@ -59,12 +59,6 @@ def argumentItems (inputs : List Input) : List Item :=
     | .«public», .jubjubPoint => bind .field (.coordinate 0 (.ref input.name)) ++
         bind .field (.coordinate 1 (.ref input.name))
     | _, _ => []
-
-def covered (rows : List Step) (bits : List Operand) (step : Step) : _root_.Bool :=
-  total step || rows.contains step || match step with
-    | .base (.shared (.scalar (.select g _ _ _))) => bits.contains g
-    | .base (.shared (.guardedImpact g _)) => bits.contains (.reference g)
-    | _ => Bool.false
 
 /-- The transcript names that a source call supplies, in order. -/
 def tapeNames (visibility : Visibility) (inputs : List Input) : List (Option String × String) :=
@@ -91,16 +85,32 @@ def readNames (steps : List Step) : Symbols → List (Effect × Option (Expr .bo
     let names ← readNames steps (p.binds ++ Γ) rest
     return p.binds.map (fun b => (g, "%input_" ++ b.1)) ++ names
 
+/-- The operands that publish a located value, and the row that splits a point. -/
+def returnWires (steps : List Step) : Rep → Option (List Operand × List Step)
+  | .field a => some ([a], [])
+  | .bytes hi lo => some ([hi, lo], [])
+  | .point p => do
+    let (x, y) ← wires steps fun x y => row (.intoCoordinates p x y)
+    return ([.reference x, .reference y], [row (.intoCoordinates p x y)])
+  | .exponent _ => none
+
+/-- Locate the declared returns in order. -/
+def compileReturns (steps : List Step) (Γ : Symbols) :
+    List Output → Option (List Operand × Piece)
+  | [] => some ([], {})
+  | out :: rest => do
+    guard (hosted out.ty)
+    let f ← locate steps fuel Γ out.value
+    let (here, halves) ← returnWires steps f.rep
+    let (others, p) ← compileReturns steps Γ rest
+    return (here ++ others, { rows := halves ++ f.rows ++ p.rows, bits := f.bits ++ p.bits })
+
 structure Compiled where
   /-- All names of the call with their wires. -/
   symbols : Symbols
   items : List Item
   tests : List Test
   deriving Repr
-
-def callerWires (caller : String) : List String :=
-  ["%input__noctium_bytes32_" ++ caller ++ "_high",
-    "%input__noctium_bytes32_" ++ caller ++ "_low31"]
 
 def guarded (call : Entrypoint) : List (Effect × Option (Expr .bool)) :=
   call.effects.zip call.effectGuards
@@ -114,10 +124,12 @@ def compileEntry (steps : List Step) (call : Entrypoint) : Option Compiled := do
   let Γ := o.binds ++ i.binds
   guard (Γ.map Prod.fst).Nodup
   let (symbols, e) ← compileAll steps Γ (guarded call)
+  let (returned, r) ← compileReturns steps symbols call.returns
+  guard (returnRow steps = returned)
   guard (ordered [] steps)
-  let rows := i.rows ++ c.rows ++ o.rows ++ e.rows
-  let bits := i.bits ++ c.bits ++ o.bits ++ e.bits
-  guard (steps.all (covered rows bits))
+  let rows := i.rows ++ c.rows ++ o.rows ++ e.rows ++ r.rows
+  let bits := i.bits ++ c.bits ++ o.bits ++ e.bits ++ r.bits
+  guard (steps.all (covered steps rows bits))
   let reads ← readNames steps Γ (guarded call)
   guard (inputNames .«public» steps = tapeNames .«public» call.circuit.inputs ++ reads)
   guard (inputNames .«private» steps = tapeNames .«private» call.circuit.inputs)

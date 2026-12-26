@@ -7,7 +7,7 @@ const attemptId = "a".repeat(64)
 const transactionId = "b".repeat(64)
 const contractAddress = "c".repeat(64)
 const otherId = "d".repeat(64)
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const event = "Maintain"
 const identity = {profile, attemptId, contractAddress, event}
 const uncertain = {code: "uncertain", attemptId, message: "uncertain"}
@@ -90,10 +90,10 @@ test("prepared maintenance never retries an ambiguous dispatch", async () => {
   assert.deepEqual(driver.calls, ["restore", "submit"])
 })
 
-test("prepared maintenance reports a rejection only with the correlated durable status", async () => {
+test("a refused prepared maintenance broadcast stays uncertain", async () => {
   const driver = preparedDriver({submit: {phase: "Rejected"}})
   const incomplete = preparedDriver({submit: {phase: "Rejected", durableAcknowledged: false}})
-  await assert.rejects(submitPreparedMaintenance(driver, transactionId), {code: "rejected", attemptId})
+  await assert.rejects(submitPreparedMaintenance(driver, transactionId), uncertain)
   await assert.rejects(submitPreparedMaintenance(incomplete, transactionId), uncertain)
   assert.deepEqual(driver.calls, ["restore", "submit"])
   assert.deepEqual(incomplete.calls, ["restore", "submit"])

@@ -14,16 +14,6 @@ open GenericStateEffectFold ScalarLedgerWitnessPreflight ShippedRewrites
 open ScalarGuardedPlanAdmission (ScalarEffect)
 open ScalarWitnessConstruction (InputFrame)
 open ScalarCellWitnessReadSeed (seedReadValues)
-open ShippedWitness (circuit_run_bindings evalOutputs_bindings)
-
-private theorem scalarEffect_of_mem {effects : List Effect} (admitted : ScalarStateEffects effects)
-    {effect : Effect} (inside : effect ∈ effects) : ScalarStateEffect effect := by
-  induction admitted with
-  | nil => simp at inside
-  | cons head _ ih =>
-    rcases List.mem_cons.mp inside with same | later
-    · exact same ▸ head
-    · exact ih later
 
 /-- Any assignment that satisfies the shipped scalar call, together with a
 checked run of the Impact plan it names, forces the original source call to
@@ -76,66 +66,33 @@ theorem shipped_entrypoint_run_sound (state : List StateDecl)
           (NativeState.groups native).map (List.map some) ∧
       call.body.returns assignment =
         returned.map (fun binding => scalar (valueNumber binding.2)) := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let ep := Passes.pruneEntrypoint sourceEntry
-  let effectCtx := {ctx with
-    pagedBindings := sourceEntry.pagedBindings, pagedBindingsV2 := sourceEntry.pagedBindingsV2}
-  have noBindings : sourceEntry.pagedBindings = [] :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings state ep plan planAccepted
-  have noBindingsV2 : sourceEntry.pagedBindingsV2 = [] :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings_v2 state ep plan planAccepted
-  have noPagedWrites :
-      MapWriteItemsDisjoint sourceEntry.pagedBindings sourceEntry.effects.zipIdx := by
-    rw [noBindings]
-    change MapWriteTargetsDisjoint [] (sourceEntry.effects.zipIdx.map Prod.fst)
-    rw [List.zipIdx_map_fst]
-    intro effect _
-    cases effect <;> simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have scalarEffects := ScalarGuardedActivityAdmission.scalar_state_effects_of_admitted
     state sourceEntry.effects effects
-  have indexedEffects : ∀ item ∈ sourceEntry.effects.zipIdx, ScalarStateEffect item.1 :=
-    fun _ inside => scalarEffect_of_mem scalarEffects (List.fst_mem_of_mem_zipIdx inside)
   have guardScope : ∀ condition, some condition ∈ ep.effectGuards → ScalarExpression condition := by
     intro condition inside
     simpa using List.all_eq_true.mp alwaysActive (some condition) inside
   have scalarOps := ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan planAccepted
     (ScalarCellPublicFields.canonical_inputs_scalar_compatible sourceEntry.circuit values assignment
       admittedInputs) effects guardScope
-  have evaluatedEffect : (do
-      let outputs ← sourceEntry.circuit.outputs.mapM (evalOutput effectCtx values)
-      let reads ← GenericStateInputValues.decodeReads
-        (plan.reads.drop (Impact.publicInputReadCount sourceEntry.circuit.inputs)) assignment
-      GenericStateOps.evalPlan effectCtx ((outputs ++ values) ++ reads) plan) = .ok native := by
-    simpa only [effectCtx, evalOutputs_bindings,
-      GenericStateAcceptedSoundness.evalPlan_pagedBindings ctx _ _ _ plan scalarOps]
-      using evaluated
   obtain ⟨outputs, _, _, _, next, finalSlots, finalReads, circuitRun, _, _, _, encoded,
     layout, _, groups, _, returns, _⟩ :=
     ScalarStateSoundness.lowerEntrypoint_checked_state state sourceEntry defaultRewrites
-      effectCtx hash
-      ⟨implementation.modulus, implementation.calls⟩
-      values assignment streams publicGroups shipped call rows plan initial slots native final
+      ctx hash implementation values assignment streams publicGroups shipped call rows plan initial slots native final
       lowered decoded rowsParsed profile satisfies planAccepted
       (fun expected accepted => (scalarSchema expected accepted).1)
-      admittedInputs circuitScope rfl alwaysActive scalarEffects noPagedWrites
-      (fun outputs _ inputPlan inputBindings =>
-        GenericStateAcceptedSoundness.effect_availability_of_empty_paged_bindings effectCtx state
-          (outputs ++ values, initial) inputPlan sourceEntry.effects.zipIdx noBindings
-          (inputBindings.trans noBindings) noBindingsV2 indexedEffects)
+      admittedInputs circuitScope alwaysActive scalarEffects
       (fun effect present => GuardedScalarOperands.of_admitted (effects effect present))
       (ScalarGuardedReadAdmission.lower_read_admission state ep plan planAccepted effects).1
-      (GuardedPlanAssertions.lower_plan_guards_scalar state ep plan planAccepted effects guardScope
-        noPagedWrites)
-      admittedState evaluatedEffect checked
+      (GuardedPlanAssertions.lower_plan_guards_scalar state ep plan planAccepted effects guardScope)
+      admittedState evaluated checked
   obtain ⟨returned, source, outputItem⟩ := returns returnScope
-  have sourceRun : sourceEntry.run ctx values initial = .ok (outputs ++ returned, next) := by
-    rw [← source]
-    unfold Entrypoint.run
-    simp only [effectCtx, circuit_run_bindings]
   obtain ⟨expected, expectedAccepted, payloads, exactGroups⟩ :=
     groups (fun expected accepted => (scalarSchema expected accepted).2)
-      (fun operation inside => (scalarOps operation inside).2)
+      (fun operation inside => (scalarOps operation inside).2.1)
   exact ⟨outputs, returned, next, finalSlots, finalReads,
-    by simpa only [effectCtx, circuit_run_bindings] using circuitRun, sourceRun, encoded, layout,
+    circuitRun, source, encoded, layout,
     expected, expectedAccepted, payloads, exactGroups, outputItem⟩
 
 /-- Every successful source run has a satisfying assignment for the shipped
@@ -176,10 +133,8 @@ theorem shipped_entrypoint_run_complete (state : List StateDecl)
       Native.validate {expected with assertions := expected.assertions.eraseDups} shipped =
         .ok () ∧
       let ep := Passes.pruneEntrypoint sourceEntry
-      let effectCtx := {ctx with
-        pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
-      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
-        ep.effectGuards ep.pagedBindings ep.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputs ctx
+        ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
         (outputs ++ values, {initial with
           unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
@@ -191,7 +146,7 @@ theorem shipped_entrypoint_run_complete (state : List StateDecl)
       CircuitSatisfies hash call.body streams assignment (NativeState.groups operations) ∧
       NativeState.run operations (GenericStateEncoding.initial slots) =
         some ⟨[.vector finalSlots], finalReads⟩ ∧
-      GenericStateCheckedSchedule.CheckedPlan effectCtx ep
+      GenericStateCheckedSchedule.CheckedPlan ctx ep
         plan values assignment slots ⟨[.vector finalSlots], finalReads⟩ ∧
       (do
         let outputs ← sourceEntry.circuit.outputs.mapM (evalOutput ctx values)

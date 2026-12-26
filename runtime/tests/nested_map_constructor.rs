@@ -1,10 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Expr, Instruction, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    Db, Expr, Instruction, Plan, check, construct_state, prepare, zkir::IrSource,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -112,22 +115,34 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
     let aliased = construct_state(&inspect, &aliased_args)?;
     assert_eq!(owner_and_child_sizes(&aliased, 1), (1, 0));
     let absent = prepare(&contains, &selected_inputs, &aliased, parameters, address)?;
-    assert_eq!(check(&absent, &contains_relation)?, absent.activity_schedule);
+    assert_eq!(
+        check(&absent, &contains_relation)?,
+        absent.activity_schedule
+    );
     assert_eq!(
         absent.returns_json(),
         BTreeMap::from([("found".into(), json!(false))])
     );
-    assert!(prepare(&inspect, &selected_inputs, &aliased, parameters, address).is_err());
+    refused(
+        prepare(&inspect, &selected_inputs, &aliased, parameters, address),
+        "missing map path key",
+    );
 
     let mut wrong_owner = args.clone();
     wrong_owner.insert(
         "owner".into(),
         json!({"kind":"bytes", "values":vec![1; 31]}),
     );
-    assert!(construct_state(&inspect, &wrong_owner).is_err());
+    refused(
+        construct_state(&inspect, &wrong_owner),
+        "byte input length mismatch",
+    );
     let mut malformed_value = args.clone();
     malformed_value.insert("value".into(), json!({"bad":"value"}));
-    assert!(construct_state(&inspect, &malformed_value).is_err());
+    refused(
+        construct_state(&inspect, &malformed_value),
+        "Native input requires decimal string",
+    );
 
     let mut premature: Json = serde_json::from_reader(File::open(
         directory.join("NestedMapConstructor.inspect.impact.json"),
@@ -137,7 +152,10 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
         .unwrap()
         .remove(0);
     let premature: Plan = serde_json::from_value(premature)?;
-    assert!(construct_state(&premature, &args).is_err());
+    refused(
+        construct_state(&premature, &args),
+        "constructor nested Map owner must be initialized before insertion",
+    );
 
     let mut altered = contains.clone();
     let indexed = altered
@@ -157,6 +175,9 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
         altered.returns_json(),
         BTreeMap::from([("found".into(), json!(false))])
     );
-    assert!(check(&altered, &contains_relation).is_err());
+    refused(
+        altered.preimage.check(&contains_relation),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

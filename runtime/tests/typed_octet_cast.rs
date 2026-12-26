@@ -1,18 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Expr, Plan,
 };
+use refusal::refused;
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -33,8 +33,8 @@ fn typed_octet_projection_and_packing_match_compact() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_TYPED_OCTET_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(oracle.input, [0, 128, 255]);
     assert_eq!(oracle.vector, ["0", "128", "255"]);
     assert_eq!(oracle.tuple, ["0", "128", "255"]);
@@ -127,6 +127,9 @@ fn typed_octet_projection_and_packing_match_compact() -> Result<()> {
     altered.returns[1].expression = Expr::Constant {
         value: "127".into(),
     };
-    assert!(check(&execute(&altered)?, &relation).is_err());
+    refused(
+        execute(&altered)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

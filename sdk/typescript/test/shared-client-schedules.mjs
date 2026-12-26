@@ -27,7 +27,7 @@ const deployment = {
 const metadata = {
   ...protocolVersions, contractAddress,
   binding: {contract: "TypedWitness.ScalarWitness", entrypoint: "claim",
-    profile: "midnight-ledger-9-zkir-3.2.1"}
+    profile: "midnight-ledger-10-zkir-4.0.0-rc.2"}
 }
 
 const witnessNames = ["cache", "cache", "lookup", "cache", "lookup"]
@@ -285,7 +285,10 @@ function continuationWorker(effects, fault, transaction) {
           if (fault === "receipt contract") return {...continuationReceipt, contractAddress: "0".repeat(64)}
           return continuationReceipt
         }},
-        close() { effects.push("close attempt") }
+        close() {
+          effects.push("close attempt")
+          if (fault === "callback attempt with attempt close failure") throw Error("close failed")
+        }
       }
     }
   }
@@ -302,9 +305,11 @@ function continuationWorker(effects, fault, transaction) {
   assert.deepEqual(effects, [])
 }
 for (const fault of ["order", "missing callback", "seed", "duplicate ID", "overflow ID", "callback attempt",
-  "callback attempt with close failure", "native attempt", "result"]) {
+  "callback attempt with close failure", "callback attempt with attempt close failure", "native attempt", "result"]) {
   const effects = []
-  await assert.rejects(runContinuation(continuationWorker(effects, fault), continuationId), {code: "invalid_reply"}, fault)
+  await assert.rejects(runContinuation(continuationWorker(effects, fault), continuationId), error =>
+    error.code === "invalid_reply" &&
+    error.cause === (fault.endsWith("close failure") ? "close_failed" : undefined), fault)
   assert.deepEqual(effects, ["open call", "close attempt", "close worker"], fault)
 }
 for (const fault of ["receipt attempt", "receipt contract", "worker close"]) {
@@ -359,7 +364,7 @@ console.log("Shared generated continuation submits one call and checks witness a
   }
   await assert.rejects(runContinuation(worker, continuationId, stop), error =>
     error.name === "SdkError" && error.code === "uncertain" && error.message === "uncertain" &&
-    error.attemptId === continuationId && !("cause" in error))
+    error.attemptId === continuationId && error.cause === "close_failed")
   assert.deepEqual(phases, ["Prepared", "Submitted", "Accepted"])
   assert.deepEqual(steps, ["prepare", "checkpoint", "submit", "observe"])
   assert.deepEqual(effects, ["open call", "submit", "close attempt", "close worker"])
@@ -425,7 +430,7 @@ console.log("Shared app propagates wallet and proof refusals under both schedule
 
 // Model the native statuses at the SDK boundary. The stale observation fails
 // before private commit, and the retry observes the original inclusion at a later head.
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const event = "Call"
 const commands = []
 const cellReads = []

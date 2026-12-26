@@ -12,7 +12,7 @@ theorem source_require_true (ctx : EvalContext) (env : EvalEnv)
       .ok after) :
     condition.eval ctx env = .ok true ∧ after = (env, state) := by
   rw [SourceEffects.step,
-    runEffectsWithEnv_singleton_no_writeTarget ctx (.require condition) env state rfl] at success
+    runEffectsWithEnv_singleton ctx (.require condition) env state] at success
   cases evaluated : condition.eval ctx env with
   | error message =>
     simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind] at success

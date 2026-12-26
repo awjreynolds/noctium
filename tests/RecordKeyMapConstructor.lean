@@ -62,7 +62,7 @@ private def inspectEntry : Entrypoint :=
 private def constructorActionsJson (ctor : Noctium.Constructor) : Except String (Array Json) := do
   let plan ← (Backend.Impact.lower RecordKeyMapConstructor.state inspectEntry).mapError
     (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `RecordKeyMapConstructor RecordKeyMapConstructor.state (some ctor)
     inspectEntry plan
   let metadata ← artifact.getObjVal? "constructor"

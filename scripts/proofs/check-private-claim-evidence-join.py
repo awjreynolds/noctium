@@ -29,8 +29,7 @@ def join(receipt_raw, proof_raw, deployment_raw, *, receipt_pin, proof_pin, depl
         require(all(handoff.digest(pin) for pin in (receipt_pin, proof_pin, deployment_pin)))
         require(sha256(deployment_raw).hexdigest() == deployment_pin == handoff.K9["RECORD"])
         deployment = PROOF["parse"](deployment_raw)
-        AUDIT["check"](deployment, AUDIT["read"](AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]),
-                       AUDIT["read"](AUDIT["HISTORICAL"]))
+        AUDIT["check"](deployment, AUDIT["read"](AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]))
         reviewed = RECEIPT["review"](receipt_raw, receipt_pin, mode=receipt_mode,
                                      auditor_pin=auditor_pin, binary_pins=binary_pins)
         PROOF["check"](proof_raw, mode=proof_mode, report_sha256=proof_pin,

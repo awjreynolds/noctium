@@ -41,8 +41,8 @@ for (const name of ["proof-worker.mjs", "noctium_witness.js", "noctium_witness_b
 for (const name of ["main.js", "proof-worker.mjs", "noctium_witness.js"])
   assert.doesNotMatch(readFileSync(join(web, name), "utf8"), /node:worker_threads|node:module|\.node["']|NOCTIUM_RUNTIME/)
 const manifest = readFileSync(join(fixture, "bundle/manifest.json"))
-const {k7} = await import("../proof/k7.mjs")
-assert.equal(createHash("sha256").update(manifest).digest("hex"), k7.trustedManifestSha256)
+const {scalarFixture} = await import("../proof/scalar-fixture.mjs")
+assert.equal(createHash("sha256").update(manifest).digest("hex"), scalarFixture.trustedManifestSha256)
 for (const {path} of JSON.parse(manifest).entries) {
   const target = join(web, "bundle", path)
   mkdirSync(join(target, ".."), {recursive: true})
@@ -50,3 +50,6 @@ for (const {path} of JSON.parse(manifest).entries) {
 }
 writeFileSync(join(web, "bundle/manifest.json"), manifest)
 copyFileSync(join(fixture, "web/srs"), join(web, "srs"))
+const parameters = new URL(
+  "../../../../runtime/tests/fixtures/ledger-parameters/development.params", import.meta.url)
+for (const directory of [web, join(scratch, "node")]) copyFileSync(parameters, join(directory, "chain.params"))

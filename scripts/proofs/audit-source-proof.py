@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tempfile
 
@@ -18,8 +19,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def retained_file(path: Path) -> bytes:
-    with path.open("rb") as handle:
-        if os.fstat(handle.fileno()).st_size > MAX_EXPORT_BYTES:
+    # Without O_NONBLOCK, the open of a FIFO waits for a writer.
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as handle:
+        metadata = os.fstat(handle.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("export_not_regular_file")
+        if metadata.st_size > MAX_EXPORT_BYTES:
             raise ValueError("export_limit")
         contents = handle.read(MAX_EXPORT_BYTES + 1)
     if len(contents) > MAX_EXPORT_BYTES:

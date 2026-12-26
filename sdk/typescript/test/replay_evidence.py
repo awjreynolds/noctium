@@ -1,11 +1,16 @@
 """Public projection for the pinned ScalarWitness development replay."""
 import hashlib
 import json
+from pathlib import Path
 import re
 
 OPERATION_SHA256 = "b388c76c9f1a5a1f21c3d32a946f4e7134422837c6ff237723b6f545bdd032fa"
-STATE = "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+ROOT = Path(__file__).resolve().parents[3]
+STATE = json.loads((ROOT / "tests/fixtures/scalar-witness/states.json").read_bytes())["callSha256"]
+# Each host must refuse these in both scenarios.
+REFUSALS = ("signingRefused", "crossedIdRefused", "noRecordRefused", "staleStateRefused",
+            "changedParametersRefused")
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 
 
 def height(value):
@@ -49,6 +54,7 @@ def host_height(operation, name, host, drop):
     try:
         valid = (
             host["stagedWitnessRefused"] is True and host["stagedWitnessCancelled"] is True
+            and all(host[key] is True for key in REFUSALS)
             and host["recoveredTargetReused"] is True and host["followupCommitted"] is True
             and host["followupPrivateCommitInterrupted"] is drop
             and all((key not in host if drop else host.get(key) is True)
@@ -117,16 +123,37 @@ def check_live_host(raw, name, host, drop, pins, validate):
     return pair
 
 
-def evidence(raw, node, browser, drop):
-    operation = operation_profile(raw)
-    native_height = host_height(operation, "node", node, drop)
-    browser_height = host_height(operation, "browser", browser, drop)
+def projection(operation, node_height, browser_height, drop):
+    """State the public result that the pinned operation, target and state allow for one scenario."""
     return {
         "operationProfile": operation, "profile": PROFILE, "manifestSha256": operation["manifestSha256"],
-        "nodeFinalizedHeight": native_height, "browserFinalizedHeight": browser_height,
+        "nodeFinalizedHeight": node_height, "browserFinalizedHeight": browser_height,
         "contractStateSha256": STATE, "recovered": True, "privateCommitsPerCall": 1,
         "droppedAcknowledgement": drop,
     }
+
+
+def evidence(raw, node, browser, drop):
+    operation = operation_profile(raw)
+    return projection(operation, host_height(operation, "node", node, drop),
+                      host_height(operation, "browser", browser, drop), drop)
+
+
+def expected_scenarios(raw, heads):
+    """Rebuild both scenarios of a run from the pinned operation and the audited receipt heights."""
+    operation = operation_profile(raw)
+    if set(heads) != {"normal", "dropped"}:
+        raise ValueError("missing replay scenario")
+    rows = []
+    for scenario, drop in (("normal", False), ("dropped", True)):
+        hosts = heads[scenario]
+        if set(hosts) != {"node", "browser"}:
+            raise ValueError("missing replay host")
+        if any(type(values) is not list or len(values) != 3 or not valid_heads(*values, drop)
+               for values in hosts.values()):
+            raise ValueError("wrong receipt heights")
+        rows.append(projection(operation, hosts["node"][0], hosts["browser"][0], drop))
+    return rows
 
 
 def shared_graph(work):

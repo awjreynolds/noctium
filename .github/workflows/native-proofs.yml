@@ -1,0 +1,454 @@
+name: Native proofs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-proofs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-proof:
+    name: Native keygen and proof binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - name: Generate and verify a fresh native proof
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-native-proof.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          srs="$scratch/bls_midnight_2p10"
+          # Official k10 entry: github.com/midnightntwrk/midnight-trusted-setup/MIDNIGHT_SRS_CATALOG.md.
+          curl --fail --location --retry 3 --retry-all-errors \
+            --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p10 \
+            --output "$srs"
+          printf '%s  %s\n' \
+            46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42 \
+            "$srs" | sha256sum --check --status
+          NOCTIUM_NATIVE_K10_SRS="$srs" \
+            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+              --test native_proof_smoke -- --ignored --nocapture | tee "$scratch/result"
+          grep -Fxq "test jubjub_intermediate_generates_and_binds_a_native_proof ... ok" "$scratch/result"
+      - name: Check the runtime library and saved confidential-token circuits
+        run: |
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --lib --test confidential_token
+      - name: Check every ZKIR operand type against the pinned executor and synthesis
+        run: |
+          set -euo pipefail
+          log=$(mktemp "${RUNNER_TEMP:-/tmp}/noctium-overloads.XXXXXX")
+          trap 'rm -f "$log"' EXIT
+          python3 -B scripts/check-zkir-overloads.py
+          for expected in zkir_overloads:2 zkir_overload_admission:11 foreign_storage:1 \
+              generic_state:6 byte_storage:1; do
+            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+              --test "${expected%:*}" -- --color never | tee "$log"
+            grep -Fq "test result: ok. ${expected#*:} passed; 0 failed; 0 ignored;" "$log"
+          done
+      - name: Prove ZKIR overload rows and refuse altered witnesses
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-overload-proofs.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_NATIVE_K14_SRS="$scratch/bls_midnight_2p14"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p14 --output "$NOCTIUM_NATIVE_K14_SRS"
+          printf '%s  %s\n' \
+            fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244 \
+            "$NOCTIUM_NATIVE_K14_SRS" | sha256sum --check --status
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --test zkir_constraint_proofs -- --include-ignored --color never \
+            | tee "$scratch/proofs.log"
+          grep -Fq 'test result: ok. 13 passed; 0 failed; 0 ignored;' "$scratch/proofs.log"
+      - name: Check which Jubjub coordinate pairs each native path admits
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-jubjub.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS="$scratch/bls_midnight_2p9"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 \
+            --output "$NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS"
+          printf '%s  %s\n' \
+            b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd \
+            "$NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS" | sha256sum --check --status
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --test jubjub_coordinate_admission -- --include-ignored \
+            | tee "$scratch/jubjub-coordinates.log"
+          grep -Fq 'test result: ok. 6 passed; 0 failed; 0 ignored;' "$scratch/jubjub-coordinates.log"
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check generated TypeScript clients under Node and browser resolution
+        run: |
+          set -euo pipefail
+          lake build noctium
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          tests/typescript-bindings.sh --native-constructor
+      - name: Check that the Kotlin bridge refuses what Node refuses
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-kotlin-bridge.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          # The runner's Kotlin is newer than the release the Android package uses.
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip \
+            --output "$scratch/kotlin.zip"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar \
+            --output "$scratch/json.jar"
+          printf '%s  %s\n' \
+            eb7b68e01029fa67bc8d060ee54c12018f2c60ddc438cf21db14517229aa693b "$scratch/kotlin.zip" \
+            3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796 "$scratch/json.jar" \
+            | sha256sum --check --status
+          unzip -q "$scratch/kotlin.zip" -d "$scratch"
+          CC=clang JAVA_HOME="$JAVA_HOME_21_X64" KOTLIN_HOME="$scratch/kotlinc" \
+            NOCTIUM_ORG_JSON_JAR="$scratch/json.jar" bash sdk/bridge/check-kotlin.sh
+      - name: Check SDK clients, recovery and retained cross-host evidence
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-evidence.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          npm test --prefix sdk/typescript
+          mkdir -p build/experiments
+          node --test sdk/node/tests/contract-request.test.mjs sdk/node/tests/binding.test.mjs \
+            sdk/node/tests/authorized-maintenance.test.mjs sdk/node/tests/bridge-refusals.test.mjs \
+            sdk/web/tests/named-result.test.mjs
+          python3 -B sdk/typescript/test/test_archive_sources.py
+          python3 -B tests/test_mint_sequence.py
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --features localnet \
+            composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact \
+            | tee "$scratch/mint-offer-test.log"
+          grep -Fq 'test result: ok. 1 passed;' "$scratch/mint-offer-test.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --features localnet -- --color never \
+            maintenance_recovery_requires_a_canonical_id_and_maintenance_event \
+            maintenance_recovery_forbids_fresh_commands_before_dispatch \
+            prepared_maintenance_reload_checks_the_pinned_identity_and_prebroadcast_phase \
+            prepared_maintenance_driver_dispatches_at_most_one_broadcast \
+            maintenance_submit_prepared_checked_clears_output_on_error \
+            maintenance_proposal_abi_checks_the_request_before_any_handle \
+            maintenance_authorization_needs_the_owners_exact_signature \
+            maintenance_signature_binds_the_counter_but_not_the_state_or_ttl \
+            staged_restore_requires_a_canonical_tagged_bootstrap_key \
+            browser_staged_restore_requires_a_canonical_tagged_bootstrap_key \
+            insert_and_remove_one_authenticated_ir staged_upgrade_audit::tests \
+            | tee "$scratch/maintenance-recovery.log"
+          grep -Fq 'test result: ok. 17 passed;' "$scratch/maintenance-recovery.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+            --features localnet --example confidential_token_localnet \
+            | tee "$scratch/token-recovery.log"
+          grep -Fq 'test result: ok. 3 passed;' "$scratch/token-recovery.log"
+          python3 -B tests/test_sdk_scalar_finality.py
+          python3 -B tests/test_sdk_module_quotation_rebuild.py
+          python3 -B tests/test_sdk_qualification_inputs.py
+          python3 -B tests/test_private_counter_finality.py
+          python3 -B tests/test_native_k9_cpp.py
+          python3 -B tests/test_native_k9_android.py
+          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches sequence_boundary receipt_retention evidence_join receipt_diagnostics advanced_head ledger_review; do
+            python3 -B "tests/test_private_claim_${suite}.py"
+          done
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --features localnet --example sdk_private_claim_receipt_audit --example sdk_private_claim_localnet
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --test supplied_state
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test certified_pair \
+            --features localnet -- --color never \
+            | tee "$scratch/certified-pair.log"
+          grep -Fq 'test result: ok. 10 passed;' "$scratch/certified-pair.log"
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
+            --features localnet --test native_client_ffi
+          bash tests/check-private-claim-retained-receipts.sh
+          for suite in audit retained swift android; do
+            python3 -B "tests/test_native_k7_${suite}.py"
+          done
+          python3 -B sdk/typescript/test/test_replay_versions.py
+          python3 -B sdk/typescript/test/test_installed_archive.py
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --features localnet --example sdk_scalar_receipt_audit
+          delayed=delayed_acceptance_distinguishes_stale_revision_from_terminal_phase
+          cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --test delayed_acceptance \
+            --features localnet "$delayed" -- --exact --color never \
+            | tee "$scratch/delayed.log"
+          grep -Fxq "test $delayed ... ok" "$scratch/delayed.log"
+      - name: Verify standalone escrow release against decoded Impact and ZKIR
+        run: |
+          lake build Noctium.Cli Noctium.Frontend Noctium.Verification \
+            Noctium.Verification.SourceEffects \
+            Noctium.Verification.ImpactScheduleComparison Noctium.Verification.NativeRelationJson
+          python3 -B tests/test_eligibility_escrow_source_audit.py
+          bash scripts/proofs/replay-eligibility-escrow-artifact.sh
+      - name: Verify a source-generated guarded-read proof
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-guarded-read-proof.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          lake build Noctium.Cli Noctium.Verification.GuardedZkirStateSoundness \
+            Noctium.Verification.ImpactNativeStatementFixture
+          lake env lean --run Main.lean compile tests/Issue43GuardedReads.lean \
+            --emit ledger --output "$scratch/artifacts"
+          srs="$scratch/bls_midnight_2p9"
+          digest=b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd
+          curl --fail --location --retry 3 --retry-all-errors \
+            --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 --output "$srs"
+          printf '%s  %s\n' "$digest" "$srs" | sha256sum --check --status
+          NOCTIUM_GUARDED_READS_DIR="$scratch/artifacts" \
+            NOCTIUM_GUARDED_READS_SRS="$srs" \
+            NOCTIUM_GUARDED_READS_SRS_SHA256="$digest" \
+            NOCTIUM_GUARDED_READS_STATEMENT_FILE="$scratch/statement.json" \
+            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+              --lib proof::guarded_reads \
+              -- --ignored --nocapture
+          lake env lean --run tests/Issue43GuardedReads.lean \
+            "$scratch/artifacts/Issue43GuardedReads.update.impact.json" \
+            "$scratch/artifacts/Issue43GuardedReads.update.zkir" \
+            "$scratch/statement.json"
+  sdk-proof-roles:
+    name: Replay SDK proof roles and scalar evidence
+    runs-on: ubuntu-24.04
+    # Together with the job above, this passed the 120-minute limit on a slow runner.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build the compiler, SDK and Rust dependencies
+        run: |
+          lake build noctium
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          npm test --prefix sdk/typescript
+          cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
+          mkdir -p build/experiments
+      - name: Replay SDK proof roles and check their reports
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-sdk-proof-roles.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$scratch/bls_midnight_2p9"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 --output "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+          printf '%s  %s\n' \
+            b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd \
+            "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" | sha256sum --check --status
+          export NOCTIUM_PAIR_CALLER_PROOF_SRS="$scratch/bls_midnight_2p9"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 --output "$NOCTIUM_PAIR_CALLER_PROOF_SRS"
+          printf '%s  %s\n' \
+            b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd \
+            "$NOCTIUM_PAIR_CALLER_PROOF_SRS" | sha256sum --check --status
+          bash scripts/proofs/check-sdk-approval.sh
+          export NOCTIUM_SDK_BOUNDARY_REPORT="$scratch/sdk-boundaries.json"
+          bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
+          bash scripts/proofs/replay-journal-lifecycle.sh
+          bash scripts/proofs/replay-sdk-scalar.sh "$scratch/report"
+          python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar "$scratch/report"
+          python3 -B sdk/typescript/test/check-replay-evidence.py
+          python3 -B sdk/typescript/test/check-scalar-runs.py "$scratch/report"
+          npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
+          node tests/check-sdk-scalar-state.mjs --report "$scratch/report"
+      - name: Check raw witnesses against the circuit of the scalar subexpression test
+        run: |
+          set -euo pipefail
+          emitted=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-scalar-cse.XXXXXX")
+          trap 'rm -rf "$emitted"' EXIT
+          lake env lean --run tests/ScalarCseParity.lean > "$emitted/scalarCseParity.zkir"
+          node scripts/zkir/check-scalar-cases.mjs "$emitted" tests/scalars/cse-cases.json
+  native-row-checks:
+    name: Native row checks (${{ matrix.shard }} of ${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check how the runner selects and counts tests
+        run: |
+          python3 -B tests/test_run_native_checks.py
+          python3 -B tests/test_rust_test_inventory.py
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Compact 0.38.0 and its runtime
+        run: python3 -B scripts/compact_tools.py --install
+      - name: Compare every committed circuit and plan with current output
+        if: matrix.shard == 1
+        run: python3 -B scripts/replay-native-220.py committed
+      - name: Fetch the public proving parameters and the published ZKIR program
+        run: |
+          set -euo pipefail
+          python3 -B scripts/proving_parameters.py --fetch build/native-220/verified-params
+          python3 -B scripts/zkir/published_tool.py build/native-220/published
+      - name: Run this shard and check that every expected test ran
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: python3 -B scripts/run-native-checks.py --shard "$SHARD"
+      - name: Run the other test programs that read committed circuits and plans
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          python3 -B scripts/run-native-checks.py --group plain --shard "$SHARD"
+          python3 -B scripts/run-native-checks.py --group emitted --shard "$SHARD"
+      - name: Run the test programs that make or check proofs
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: python3 -B scripts/run-native-checks.py --group proofs --shard "$SHARD"
+      - name: Compare relations before and after the rewrites that every lowering runs
+        if: matrix.shard == 4
+        run: |
+          source scripts/noctium-dev-env.sh
+          python3 -B scripts/proofs/replay-always-on-rewrites.py build/native-220/published/zkir-v4
+      - name: Prove the ticket pair certificates and compare its circuits with the record
+        if: matrix.shard == 4
+        run: |
+          source scripts/noctium-dev-env.sh
+          ln -s "$PWD/build/native-220/verified-params" "$PWD/build/native-220/published" build/
+          python3 -B scripts/proofs/replay-ticket-pair.py --audit
+      - name: Run the tests of the localnet feature that need no ledger
+        if: matrix.shard == 3
+        run: python3 -B scripts/run-native-checks.py --group localnet
+      - name: Run the C and C++ programs against the public headers
+        if: matrix.shard == 2
+        run: python3 -B scripts/run-c-programs.py
+      - name: Compare this shard's Compact programs with their recorded results
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: python3 -B scripts/run-compact-comparisons.py --shard "$SHARD"
+  localnet10:
+    name: Local Ledger 10 stack (${{ matrix.program }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - program: runtime.mjs counter
+            last: '"circuitSha256"'
+            count: 1
+          - program: runtime.mjs claim
+            last: '"circuitSha256"'
+            count: 1
+          - program: counter.mjs
+            last: '"end": 1'
+            count: 2
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Fetch the pinned images, the locked packages and the public parameters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          sudo systemctl restart systemd-binfmt
+          grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64
+          images=$(grep -oE "[a-z/-]+@sha256:[0-9a-f]{64}" scripts/localnet10/stack.mjs)
+          [[ $(wc -l <<<"$images") == 4 ]]
+          for image in $images; do
+            case $image in
+              */midnight-node@*) docker pull --platform=linux/arm64 "$image" ;;
+              *) docker pull "$image" ;;
+            esac
+          done
+          for package in zkir preview localnet10; do
+            npm ci --prefix "scripts/$package" --ignore-scripts --no-audit --no-fund
+          done
+          mkdir -p build/experiments/l10/params
+          chmod 0777 build/experiments/l10/params
+          node scripts/localnet10/stack.mjs params
+      - name: Build the compiler
+        run: lake build noctium
+      - name: Run the program and require its last line
+        env:
+          PROGRAM: ${{ matrix.program }}
+          LAST: ${{ matrix.last }}
+          COUNT: ${{ matrix.count }}
+        run: |
+          set -o pipefail
+          read -ra words <<<"$PROGRAM"
+          node "scripts/localnet10/${words[0]}" "${words[@]:1}" | tee "$RUNNER_TEMP/run.log"
+          [[ $(grep -Fc "$LAST" "$RUNNER_TEMP/run.log") == "$COUNT" ]]
+  swift-bridge:
+    name: Check the Swift bridge and package contents
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check that the Swift bridge refuses what Node refuses
+        run: bash sdk/bridge/check-swift.sh
+      - name: Check Swift package targets and contents
+        run: bash sdk/swift/test-package-targets.sh
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - name: Run the Swift package tests that need no compiler output, key or ledger
+        run: bash sdk/swift/test-package.sh

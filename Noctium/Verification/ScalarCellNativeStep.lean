@@ -43,7 +43,7 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
     (accepted : Impact.appendEffect state effect ({} : Impact.Plan) = .ok plan)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (modulus : ctx.modulus = Field.modulus) :
     ∃ segment nextSlots nextReads,
       plan.operations.mapM (GenericStateOps.evalOp ctx complete) = .ok segment ∧
@@ -52,14 +52,14 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
       GenericStateEncoding.encodeState state sourceAfter.2 = some nextSlots ∧
       nextReads = reads ++
         (effectEntries effect ordinal sourceAfter).map
-          (fun record => NativeState.field record.2) ∧
+          (fun record => ⟨NativeState.storedAlignment record.1.ty, record.2⟩) ∧
       AgreesOnTypes nextTypes sourceAfter.1 complete := by
   cases cell with
   | readCell name destination ty scalar declaration =>
     cases validated with
     | readCell validatedDeclaration fresh =>
       rcases declaration with
-        ⟨sourceDeclaration, sourceDeclared, sourceKind, sourceAlignment⟩
+        ⟨sourceDeclaration, sourceDeclared, sourceKind⟩
       have sourceName : sourceDeclaration.name = name := by
         exact beq_iff_eq.mp (List.find?_some
           (p := fun item : StateDecl => item.name == name) sourceDeclared)
@@ -71,8 +71,7 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
       have planEval : plan.operations.mapM
           (GenericStateOps.evalOp ctx complete) =
           .ok (GenericStateVM.readCellOps slot
-            (NativeState.field (NativeRelation.scalar
-              (GenericStateEncoding.number ty value)))) := evaluated
+            (GenericStateEncoding.storedCell ty value)) := evaluated
       have entriesShape : effectEntries (.readCell name destination ty)
           ordinal sourceAfter =
             [({name := destination, ty},
@@ -84,9 +83,8 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
         rw [scalarNumber_eq_encoding scalar value]
       have tapeShape :
           (effectEntries (.readCell name destination ty) ordinal sourceAfter).map
-            (fun record => NativeState.field record.2) =
-          [NativeState.field
-            (NativeRelation.scalar (GenericStateEncoding.number ty value))] := by
+            (fun record => ⟨NativeState.storedAlignment record.1.ty, record.2⟩) =
+          [GenericStateEncoding.storedCell ty value] := by
         rw [entriesShape]
         rfl
       have candidate : complete.lookup destination =
@@ -98,10 +96,10 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
         extend_read types sourceEnv complete destination ty
           (Value.pack ty value) agrees fresh candidate
       refine ⟨GenericStateVM.readCellOps slot
-          (NativeState.field (NativeRelation.scalar
-            (GenericStateEncoding.number ty value))), slots,
+          (GenericStateEncoding.storedCell ty value), slots,
         reads ++ (effectEntries (.readCell name destination ty)
-          ordinal sourceAfter).map (fun record => NativeState.field record.2),
+          ordinal sourceAfter).map
+            (fun record => ⟨NativeState.storedAlignment record.1.ty, record.2⟩),
         planEval, ?_, ?_, rfl, ?_⟩
       · simpa only [tapeShape] using nativeRun
       · rw [frame]
@@ -118,7 +116,7 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
         (eval_scoped types sourceEnv complete agrees ctx
           GenericStateEffectValidation.stateEffectCaps expression expressionValid).symm
       rcases declaration with
-        ⟨sourceDeclaration, sourceDeclared, sourceKind, sourceAlignment⟩
+        ⟨sourceDeclaration, sourceDeclared, sourceKind⟩
       have sourceName : sourceDeclaration.name = name := by
         exact beq_iff_eq.mp (List.find?_some
           (p := fun item : StateDecl => item.name == name) sourceDeclared)
@@ -132,12 +130,10 @@ theorem scalar_cell_native_step (ctx : EvalContext) (state : List StateDecl)
       have planEval : plan.operations.mapM
           (GenericStateOps.evalOp ctx complete) =
           .ok (GenericStateVM.writeCellOps slot
-            (NativeState.field (NativeRelation.scalar
-              (GenericStateEncoding.number ty value)))) := by
+            (GenericStateEncoding.storedCell ty value)) := by
         simpa using evaluated
       refine ⟨GenericStateVM.writeCellOps slot
-          (NativeState.field (NativeRelation.scalar
-            (GenericStateEncoding.number ty value))), nextSlots, reads,
+          (GenericStateEncoding.storedCell ty value), nextSlots, reads,
         planEval, ?_, encodedNext, ?_, ?_⟩
       · simpa using nativeRun
       · simp [ScalarCellSourceReads.effectEntries]

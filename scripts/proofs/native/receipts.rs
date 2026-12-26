@@ -1,6 +1,9 @@
 {
         use ledger::structure::{PedersenDowngradeable, ProofVersioned};
-        use transient_crypto::{commitment::PureGeneratorPedersen, proofs::ParamsVerifier};
+        use transient_crypto::{
+            commitment::PureGeneratorPedersen,
+            proofs::{ParamsVerifier, VerifierKey},
+        };
 
         mod settled_release {
             use super::*;
@@ -16,7 +19,7 @@
             let bundle = &material.bundle;
             Ok(json!({
                 "entrypoint": material.plan.entrypoint,
-                "compilerRevision": bundle.manifest().compiler.source_revision,
+                "compilerDigest": bundle.manifest().compiler.source_digest,
                 "manifestSha256": bundle.authenticated_manifest_sha256().ok_or_else(
                     || anyhow::anyhow!("missing manifest pin"))?,
                 "circuitSha256": digest(bundle.file(Role::Circuit)?),
@@ -33,8 +36,8 @@
         ) -> anyhow::Result<Vec<u8>> {
             let operation = state.operations.get(entrypoint)
                 .ok_or_else(|| anyhow::anyhow!("receipt is missing the submitted operation"))?;
-            let verifier = operation.v3.as_ref()
-                .ok_or_else(|| anyhow::anyhow!("receipt is missing the installed V3 verifier"))?;
+            let verifier = operation.v4.as_ref()
+                .ok_or_else(|| anyhow::anyhow!("receipt is missing the installed V4 verifier"))?;
             let mut bytes = Vec::new();
             serialize::tagged_serialize(verifier, &mut bytes)?;
             Ok(bytes)
@@ -122,8 +125,8 @@
                     && installed == installed_verifier(finalized, &call.entry_point)?,
                 "installed verifier differs from its bundle or finalized call state"
             );
-            let ProofVersioned::V3(proof) = &call.proof else {
-                anyhow::bail!("expected a submitted V3 proof at slot {slot}");
+            let ProofVersioned::V4(proof) = &call.proof else {
+                anyhow::bail!("expected a submitted V4 proof at slot {slot}");
             };
             let mut key_bytes = installed.as_slice();
             let verifier: VerifierKey = tagged_deserialize(&mut key_bytes)?;
@@ -259,6 +262,19 @@
                     mint_fields,
                     &target,
                     &wrong_recipient,
+                    &entering.data,
+                ),
+                membership_mismatch,
+            )?;
+            const MEMO_SLOT_FIELD: usize = 128;
+            let mut other_slot = mint_fields.clone();
+            other_slot[MEMO_SLOT_FIELD] = mint_fields[MEMO_SLOT_FIELD] + Fr::from(1u64);
+            refuses(
+                check_release(
+                    caller_fields,
+                    &other_slot,
+                    &target,
+                    &recipient,
                     &entering.data,
                 ),
                 membership_mismatch,

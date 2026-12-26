@@ -81,10 +81,6 @@ class ReviewTest(unittest.TestCase):
         for operation, record in (("claim", claim), ("claim", plan), ("mint", mint)):
             self.refuses("stale receipt", self.check_deployment, operation, record)
 
-    def test_historical_receipt_is_stale(self):
-        record = json.loads((ROOT / "tests/private-claim-deployment-evidence.json").read_bytes())
-        self.refuses("stale receipt", self.check_deployment, "claim", record)
-
     def test_edited_receipt_for_current_artifacts(self):
         record = deployment("claim")
         record["audit"]["address"] = PRIVATE

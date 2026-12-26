@@ -249,6 +249,15 @@ static napi_value target_restore(napi_env env, napi_callback_info info) {
   napi_set_named_property(env, result, "metadata", metadata);
   return result;
 }
+static napi_value target_check_keys(napi_env env, napi_callback_info info) {
+  napi_value values[3]; uint64_t target; Bytes descriptor, parameters;
+  if (!args(env, info, 3, values) || !handle(env, values[0], &target) ||
+      !bytes(env, values[1], &descriptor) || !bytes(env, values[2], &parameters)) return nullptr;
+  auto fn = SYM(noctium_native_contract_target_check_keys); if (!fn) return nullptr;
+  int32_t code = fn(target, descriptor.data, descriptor.length, parameters.data, parameters.length);
+  if (code != 0) return status_error(env, code);
+  napi_value result; napi_get_undefined(env, &result); return result;
+}
 static napi_value deployment_start(napi_env env, napi_callback_info info) {
   napi_value values[4]; uint64_t target, client = 0;
   Bytes operation, descriptor, setup;
@@ -302,16 +311,18 @@ static napi_value maintenance_start(napi_env env, napi_callback_info info) {
   return code ? status_error(env, code) : bigint(env, client);
 }
 static napi_value witness_begin(napi_env env, napi_callback_info info) {
-  napi_value values[7]; uint64_t target, state, witness = 0;
-  Bytes descriptor, inputs, context, srs, coins;
-  if (!args(env, info, 7, values) || !handle(env, values[0], &target) ||
+  napi_value values[8]; uint64_t target, state, witness = 0;
+  Bytes descriptor, inputs, context, chain, srs, coins;
+  if (!args(env, info, 8, values) || !handle(env, values[0], &target) ||
       !handle(env, values[1], &state) || !bytes(env, values[2], &descriptor) ||
       !bytes(env, values[3], &inputs) || !bytes(env, values[4], &context) ||
-      !bytes(env, values[5], &srs) || !bytes(env, values[6], &coins)) return nullptr;
+      !bytes(env, values[5], &chain) || !bytes(env, values[6], &srs) ||
+      !bytes(env, values[7], &coins)) return nullptr;
   auto fn = SYM(noctium_native_contract_witness_begin); if (!fn) return nullptr;
   int32_t code = fn(target, state, descriptor.data, descriptor.length,
                     inputs.data, inputs.length, context.data, context.length,
-                    srs.data, srs.length, coins.data, coins.length, &witness);
+                    chain.data, chain.length, srs.data, srs.length,
+                    coins.data, coins.length, &witness);
   if (code != 0) return status_error(env, code);
   return bigint(env, witness);
 }
@@ -352,11 +363,12 @@ static napi_value client_start_witness(napi_env env, napi_callback_info info) {
   return bigint(env, client);
 }
 static napi_value client_recover(napi_env env, napi_callback_info info) {
-  napi_value values[2]; Bytes descriptor, context; uint64_t client = 0;
-  if (!args(env, info, 2, values) || !bytes(env, values[0], &descriptor) ||
-      !bytes(env, values[1], &context)) return nullptr;
-  auto fn = SYM(noctium_client_recover); if (!fn) return nullptr;
-  int32_t code = fn(descriptor.data, descriptor.length, context.data, context.length, &client);
+  napi_value values[3]; Bytes descriptor, context, transaction; uint64_t client = 0;
+  if (!args(env, info, 3, values) || !bytes(env, values[0], &descriptor) ||
+      !bytes(env, values[1], &context) || !bytes(env, values[2], &transaction)) return nullptr;
+  auto fn = SYM(noctium_client_recover_checked); if (!fn) return nullptr;
+  int32_t code = fn(descriptor.data, descriptor.length, context.data, context.length,
+                    transaction.data, transaction.length, &client);
   if (code != 0) return status_error(env, code);
   return bigint(env, client);
 }
@@ -456,14 +468,23 @@ static napi_value control_resume(napi_env env, napi_callback_info info) {
   auto code = fn(control, reply.data, reply.length, &token);
   return code ? status_error(env, code) : take_result(env, token, false, true);
 }
+static napi_value check_chain_parameters(napi_env env, napi_callback_info info) {
+  napi_value value; Bytes chain;
+  if (!args(env, info, 1, &value) || !bytes(env, value, &chain)) return nullptr;
+  auto fn = SYM(noctium_native_check_chain_parameters); if (!fn) return nullptr;
+  auto code = fn(chain.data, chain.length);
+  return code ? status_error(env, code) : nullptr;
+}
 static napi_value proof_begin(napi_env env, napi_callback_info info) {
-  napi_value values[5]; uint64_t target, control, proof = 0; Bytes descriptor, srs, coins;
-  if (!args(env, info, 5, values) || !bytes(env, values[0], &descriptor) ||
+  napi_value values[6]; uint64_t target, control, proof = 0;
+  Bytes descriptor, chain, srs, coins;
+  if (!args(env, info, 6, values) || !bytes(env, values[0], &descriptor) ||
       !handle(env, values[1], &target) || !handle(env, values[2], &control) ||
-      !bytes(env, values[3], &srs) || !bytes(env, values[4], &coins)) return nullptr;
+      !bytes(env, values[3], &chain) || !bytes(env, values[4], &srs) ||
+      !bytes(env, values[5], &coins)) return nullptr;
   auto fn = SYM(noctium_native_begin_from_witness); if (!fn) return nullptr;
   auto code = fn(descriptor.data, descriptor.length, target, control,
-                 srs.data, srs.length, coins.data, coins.length, &proof);
+                 chain.data, chain.length, srs.data, srs.length, coins.data, coins.length, &proof);
   return code ? status_error(env, code) : bigint(env, proof);
 }
 static napi_value local_prove(napi_env env, napi_callback_info info) {
@@ -503,11 +524,13 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("controlBegin", control_begin), EXPORT("controlFree", control_free),
     EXPORT("controlAdvance", control_read<false>), EXPORT("controlPrivate", control_read<true>),
     EXPORT("controlResume", control_resume), EXPORT("proofBegin", proof_begin),
+    EXPORT("checkChainParameters", check_chain_parameters),
     EXPORT("proofAdvance", proof_advance), EXPORT("proofRequest", proof_request),
     EXPORT("localProve", local_prove), EXPORT("proofResume", proof_resume),
     EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
-    EXPORT("targetFree", target_free), EXPORT("deploymentStart", deployment_start),
+    EXPORT("targetFree", target_free), EXPORT("targetCheckKeys", target_check_keys),
+    EXPORT("deploymentStart", deployment_start),
     EXPORT("callRecover", open_checked_client<CheckedClientOperation::RecoverCall>),
     EXPORT("maintenanceRecover", open_checked_client<CheckedClientOperation::RecoverMaintenance>),
     EXPORT("maintenanceSubmitPrepared",

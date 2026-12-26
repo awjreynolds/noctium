@@ -66,42 +66,6 @@ def mintSupplyWrite : Effect :=
 
 def mintSupplySuffix : List Effect := [mintSupplyRead, mintSupplyWrite]
 
-/-- The supply Cell must not overlap any protected name used by a paged
-OpaqueBytes binding, including every reserved name in the V2 continuation.
-The production effect evaluator rejects ordinary writes to those names. -/
-def totalSupplyTargetUnbound (ctx : EvalContext) : Prop :=
-  (∀ binding ∈ ctx.pagedBindings,
-    "totalSupply" ≠ binding.marker ∧ "totalSupply" ≠ binding.root ∧
-      "totalSupply" ≠ binding.pages) ∧
-  (∀ binding ∈ ctx.pagedBindingsV2,
-    binding.names.contains "totalSupply" = Bool.false)
-
-private theorem totalSupplyHasNoPagedRoot (ctx : EvalContext)
-    (targetUnbound : totalSupplyTargetUnbound ctx) :
-    ctx.pagedBindings.any (fun binding => binding.root == "totalSupply") = Bool.false := by
-  apply List.any_eq_false.mpr
-  intro binding hmem
-  have rootNe : binding.root ≠ "totalSupply" :=
-    Ne.symm (targetUnbound.1 binding hmem).2.1
-  simp [rootNe]
-
-private theorem totalSupplyHasNoPagedV2Root (ctx : EvalContext)
-    (targetUnbound : totalSupplyTargetUnbound ctx) :
-    ctx.pagedBindingsV2.any (fun binding => binding.root == "totalSupply") = Bool.false := by
-  apply List.any_eq_false.mpr
-  intro binding hmem
-  have namesUnbound := targetUnbound.2 binding hmem
-  have notMember : "totalSupply" ∉ binding.names := by
-    intro hMember
-    have contradiction := namesUnbound
-    simp [List.contains_eq_mem, hMember] at contradiction
-  have rootNe : binding.root ≠ "totalSupply" := by
-    intro rootEq
-    apply notMember
-    rw [← rootEq]
-    exact by simp [PagedOpaqueV2Binding.names]
-  simp [rootNe]
-
 private theorem runEffectsWithEnv_append (ctx : EvalContext)
     (left right : List Effect) (env : EvalEnv) (state : LedgerState) :
     runEffectsWithEnv ctx (left ++ right) env state =
@@ -214,17 +178,14 @@ private theorem mintSupplyRead_eval (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (supply : Nat)
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
-    (supplyBound : supply ≤ uint128Max)
-    (targetUnbound : totalSupplyTargetUnbound ctx) :
+    (supplyBound : supply ≤ uint128Max) :
     runEffectWithEnv ctx mintSupplyRead env state =
       .ok ( ("oldSupply", .uint uint128Max supply) :: env, state) := by
   have supplyField : supply < Field.modulus := by
     exact Nat.lt_of_le_of_lt supplyBound uint128_model_bounds.2.2
-  have noPagedRoot := totalSupplyHasNoPagedRoot ctx targetUnbound
-  have noPagedV2Root := totalSupplyHasNoPagedV2Root ctx targetUnbound
   simp [runEffectWithEnv, mintSupplyRead, supplyCell, Value.as,
     canonical_eq, modulus, supplyBound, uint128_model_bounds.1,
-    supplyField, noPagedRoot, noPagedV2Root]
+    supplyField]
   change Except.ok (("oldSupply", .uint uint128Max supply) :: env, state) =
     Except.ok (("oldSupply", .uint uint128Max supply) :: env, state)
   rfl
@@ -232,13 +193,11 @@ private theorem mintSupplyRead_eval (ctx : EvalContext) (env : EvalEnv)
 private theorem mintSupplyWrite_eval (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (supply value : Nat)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
-    (expressionEval : Expr.eval ctx env mintSupplyWriteValue = .ok value)
-    (targetUnbound : totalSupplyTargetUnbound ctx) :
+    (expressionEval : Expr.eval ctx env mintSupplyWriteValue = .ok value) :
     runEffectWithEnv ctx mintSupplyWrite env state =
       .ok (env, supplyUpdatedState state value) := by
-  have noPagedRoot := totalSupplyHasNoPagedRoot ctx targetUnbound
   simp [runEffectWithEnv, mintSupplyWrite, supplyUpdatedState,
-    supplyCell, Value.as, expressionEval, noPagedRoot]
+    supplyCell, Value.as, expressionEval]
   change Except.ok (env, supplyUpdatedState state value) =
     Except.ok (env, supplyUpdatedState state value)
   rfl
@@ -254,7 +213,6 @@ theorem mint_supply_suffix_representable
     (valueInput : env.lookup "value" = some (.uint uint128Max value))
     (supplyBound : supply ≤ uint128Max)
     (valueBound : value ≤ uint128Max)
-    (targetUnbound : totalSupplyTargetUnbound ctx)
     (representable : supply + value ≤ uint128Max) :
     runEffectsWithEnv ctx mintSupplySuffix env state =
       .ok (("oldSupply", .uint uint128Max supply) :: env,
@@ -263,22 +221,21 @@ theorem mint_supply_suffix_representable
     (("oldSupply", .uint uint128Max supply) :: env) supply value modulus
     (by simp [List.lookup]) (by simp [List.lookup, valueInput]) supplyBound valueBound
   have readResult := mintSupplyRead_eval ctx env state supply modulus supplyCell
-    supplyBound targetUnbound
+    supplyBound
   have writeResult := mintSupplyWrite_eval ctx
     (("oldSupply", .uint uint128Max supply) :: env) state supply (supply + value)
-    supplyCell (by simpa [representable] using expressionEval) targetUnbound
-  have protectedWriteResult := runEffectsWithEnv_singleton_unbound_writeTarget
-    ctx mintSupplyWrite ( ("oldSupply", .uint uint128Max supply) :: env) state
-    "totalSupply" rfl targetUnbound.1 targetUnbound.2
+    supplyCell (by simpa [representable] using expressionEval)
+  have singleWrite := runEffectsWithEnv_singleton
+    ctx mintSupplyWrite (("oldSupply", .uint uint128Max supply) :: env) state
   have writeResult' : runEffectsWithEnv ctx [mintSupplyWrite]
       (("oldSupply", .uint uint128Max supply) :: env) state =
       .ok ((("oldSupply", .uint uint128Max supply) :: env),
         supplyUpdatedState state (supply + value)) := by
-    rw [protectedWriteResult]
+    rw [singleWrite]
     exact writeResult
   have readResult' : runEffectsWithEnv ctx [mintSupplyRead] env state =
       .ok (("oldSupply", .uint uint128Max supply) :: env, state) := by
-    rw [runEffectsWithEnv_singleton_no_writeTarget ctx mintSupplyRead env state rfl]
+    rw [runEffectsWithEnv_singleton ctx mintSupplyRead env state]
     exact readResult
   calc
     runEffectsWithEnv ctx mintSupplySuffix env state =
@@ -301,7 +258,6 @@ theorem mint_supply_suffix_overflow
     (valueInput : env.lookup "value" = some (.uint uint128Max value))
     (supplyBound : supply ≤ uint128Max)
     (valueBound : value ≤ uint128Max)
-    (targetUnbound : totalSupplyTargetUnbound ctx)
     (overflow : uint128Max < supply + value) :
     runEffectsWithEnv ctx mintSupplySuffix env state =
       .error "scalar conversion exceeds unsigned bound" := by
@@ -309,25 +265,24 @@ theorem mint_supply_suffix_overflow
     (("oldSupply", .uint uint128Max supply) :: env) supply value modulus
     (by simp [List.lookup]) (by simp [List.lookup, valueInput]) supplyBound valueBound
   have readResult := mintSupplyRead_eval ctx env state supply modulus supplyCell
-    supplyBound targetUnbound
+    supplyBound
   have writeError :
       runEffectWithEnv ctx mintSupplyWrite
         (("oldSupply", .uint uint128Max supply) :: env) state =
         .error "scalar conversion exceeds unsigned bound" := by
     have notFits : ¬ supply + value ≤ uint128Max := by omega
     simp [runEffectWithEnv, mintSupplyWrite, supplyCell, Value.as,
-      expressionEval, notFits, totalSupplyHasNoPagedRoot ctx targetUnbound] <;> rfl
-  have protectedWriteError := runEffectsWithEnv_singleton_unbound_writeTarget
-    ctx mintSupplyWrite ( ("oldSupply", .uint uint128Max supply) :: env) state
-    "totalSupply" rfl targetUnbound.1 targetUnbound.2
+      expressionEval, notFits] <;> rfl
+  have singleWrite := runEffectsWithEnv_singleton
+    ctx mintSupplyWrite (("oldSupply", .uint uint128Max supply) :: env) state
   have writeError' : runEffectsWithEnv ctx [mintSupplyWrite]
       (("oldSupply", .uint uint128Max supply) :: env) state =
       .error "scalar conversion exceeds unsigned bound" := by
-    rw [protectedWriteError]
+    rw [singleWrite]
     exact writeError
   have readResult' : runEffectsWithEnv ctx [mintSupplyRead] env state =
       .ok (("oldSupply", .uint uint128Max supply) :: env, state) := by
-    rw [runEffectsWithEnv_singleton_no_writeTarget ctx mintSupplyRead env state rfl]
+    rw [runEffectsWithEnv_singleton ctx mintSupplyRead env state]
     exact readResult
   calc
     runEffectsWithEnv ctx mintSupplySuffix env state =
@@ -357,7 +312,7 @@ theorem mint_supply_boundary_sum_succeeds :
   have run := mint_supply_suffix_representable supplyContext (supplyInputEnv 1)
     (supplyState (uint128Max - 1)) (uint128Max - 1) 1 rfl (by simp [supplyState])
     (by simp [supplyInputEnv]) (by simp [uint128Max]) (by simp [uint128Max])
-    (by simp [supplyContext, totalSupplyTargetUnbound]) (by simp [uint128Max])
+    (by simp [uint128Max])
   simpa [supplyContext, supplyInputEnv, supplyState, supplyUpdatedState,
     updateAssoc, uint128Max] using run
 
@@ -370,7 +325,7 @@ theorem mint_supply_max_plus_zero_succeeds :
   have run := mint_supply_suffix_representable supplyContext (supplyInputEnv 0)
     (supplyState uint128Max) uint128Max 0 rfl (by simp [supplyState])
     (by simp [supplyInputEnv]) (by simp [uint128Max]) (by simp [uint128Max])
-    (by simp [supplyContext, totalSupplyTargetUnbound]) (by simp [uint128Max])
+    (by simp [uint128Max])
   simpa [supplyContext, supplyInputEnv, supplyState, supplyUpdatedState,
     updateAssoc, uint128Max] using run
 
@@ -382,6 +337,6 @@ theorem mint_supply_first_overflow_rejects :
   exact mint_supply_suffix_overflow supplyContext (supplyInputEnv 1)
     (supplyState uint128Max) uint128Max 1 rfl (by simp [supplyState])
     (by simp [supplyInputEnv]) (by simp [uint128Max]) (by simp [uint128Max])
-    (by simp [supplyContext, totalSupplyTargetUnbound]) (by simp [uint128Max])
+    (by simp [uint128Max])
 
 end OpenZeppelinPort.ConfidentialTokenMintSupply

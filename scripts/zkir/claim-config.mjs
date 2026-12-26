@@ -1,6 +1,6 @@
 // Public development fixture for examples/PrivateClaim.lean. Never use these secrets for real claims.
 import {writeFile} from 'node:fs/promises';
-import * as l from '@midnight-ntwrk/ledger-v9';
+import * as l from '@midnightntwrk/ledger-v10';
 const [destination]=process.argv.slice(2);if(!destination)throw Error('Usage: node claim-config.mjs OUTPUT.json');
 const field={tag:'atom',value:{tag:'field'}};
 const hash=xs=>l.valueToBigInt(l.transientHash(xs.map(()=>field),xs.flatMap(l.bigIntToValue)));

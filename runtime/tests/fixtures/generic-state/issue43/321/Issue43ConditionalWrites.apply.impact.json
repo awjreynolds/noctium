@@ -38,7 +38,11 @@
   {"operation":
    {"storage": true,
     "op": "push",
-    "expression": {"value": "21", "tag": "constant"},
+    "expression":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body": {"value": "21", "tag": "constant"}},
     "alignment": "field"},
    "op": "guarded",
    "guard": {"tag": "reference", "name": "enabled"}},
@@ -51,14 +55,22 @@
   {"operation":
    {"storage": false,
     "op": "push",
-    "expression": {"tag": "reference", "name": "account"},
+    "expression":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body": {"tag": "reference", "name": "account"}},
     "alignment": "field"},
    "op": "guarded",
    "guard": {"tag": "reference", "name": "enabled"}},
   {"operation":
    {"storage": true,
     "op": "push",
-    "expression": {"value": "9", "tag": "constant"},
+    "expression":
+    {"value": {"tag": "reference", "name": "enabled"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxx",
+     "body": {"value": "9", "tag": "constant"}},
     "alignment": "field"},
    "op": "guarded",
    "guard": {"tag": "reference", "name": "enabled"}},

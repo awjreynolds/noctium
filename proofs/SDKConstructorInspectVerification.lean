@@ -74,7 +74,7 @@ theorem inspect_result (ctx : EvalContext) (modulus : ctx.modulus = Field.modulu
         runEffectsWithEnv context [] env state = .ok (env, state) := rfl
     cases spent <;> with_unfolding_all
       simp! [subject, Subject.entry, ConstructorPreflight, inputs, result, ledger,
-        runEffectsWithGuardsAndEnv, SourceEffects.runEffectsWithEnv_cons_unpaged,
+        runEffectsWithGuardsAndEnv, SourceEffects.runEffectsWithEnv_cons_step,
         doneEffects, runEffectWithEnv, Entrypoint.evalReturns, updateAssoc,
         Expr.eval, Value.as, Value.pack, canonical_eq, List.lookup, modulus,
         show 65535 ≤ ScalarPolicy.maxUint by decide, bound, below,

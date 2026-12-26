@@ -8,14 +8,14 @@ The [Compact reference at `7fa3a117c`, lines 883 to 903](https://github.com/LFDT
 
 Noctium's [`noctium_implements` check](../../Noctium/Frontend/Core.lean#L7760-L7786) visits each required interface entry and matches its [ABI shape and nominal argument/result identities](../../Noctium/Frontend/Core.lean#L194-L212). Extra entries do not cause rejection. A `ContractRef` has a Bytes32 wire type plus a separate named interface identity in [`CircuitSourceType`](../../Noctium/Frontend/Core.lean#L862-L867). [`checkedSourceValue`](../../Noctium/Frontend/Core.lean#L2423-L2430) requires the source and target interface names to match. The [existing typed reference fixture](../../tests/TypedContractReference.lean) checks direct and grouped reference identity, argument/result mismatches and typed call commitments.
 
-The tracked [Compact fixture](../../tests/compact/ContractInterfaceWidth.compact), [Lean fixture](../../tests/ContractInterfaceWidth.lean), [runner](../../tests/compact/contract-interface-width.mjs) and [comparison evidence](../../tests/contract-interface-width-evidence.json) retain the aligned `update(UInt8): UInt8` case, generated mutations, exact per-case commands and diagnostics. The pinned `compactc` reports `0.36.1 (7fa3a117c 2026-11-11)`. Run the following from the #1795 worktree after restoring the shared Lake build:
+The tracked [Compact fixture](../../tests/compact/ContractInterfaceWidth.compact), [Lean fixture](../../tests/ContractInterfaceWidth.lean) and [runner](../../tests/compact/contract-interface-width.mjs) cover the aligned `update(UInt8): UInt8` case and nine generated mutations. The runner prints the command and diagnostic of each mutation. It passed with `compactc` `0.38.0 (d542da7d7 2026-12-18)`:
 
-Replace the two placeholders with local paths to the pinned compiler and runtime. The evidence file records the paths used for this run.
+Replace the two placeholders with local paths to the pinned compiler and runtime.
 
 ```sh
 lake env lean tests/ContractInterfaceWidth.lean
 node tests/compact/contract-interface-width.mjs \
-  COMPACTC_0_36_1 COMPACT_RUNTIME_0_21_0
+  COMPACTC_0_38_0 COMPACT_RUNTIME_0_23_0
 ```
 
 The accepted source declares `contract NarrowWidth { circuit update(amount: Uint<8>): Uint<8>; }`, then `contract implements NarrowWidth`, `export circuit update` with the matching signature, and an extra `export pure circuit extra`. The compiler exited 0. In `contract-info.json`, `contracts` lists `NarrowWidth` with only `update(Uint maxval 255): Uint maxval 255`. The exported circuit list contains `update`, `extra` and `forward`. The `forward` target argument retains the `NarrowWidth` name and its one method. Noctium's emitted manifest lists `update` and `extra` on `WidthImplementation` and `forward` on `NarrowWidthBridge`. The extra circuit did not erase or rename `update`.

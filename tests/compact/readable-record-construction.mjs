@@ -7,13 +7,13 @@ import { pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/readable-record-construction.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/readable-record-construction.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/, `expected pinned Compact 0.36.1 compiler, got ${version}`);
+assert.match(version, /^0\.38\.0 \(d542da7d7/, `expected pinned Compact 0.38.0 compiler, got ${version}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ReadableRecordConstruction.compact');
@@ -23,14 +23,14 @@ const scratch = mkdtempSync(join(experiments, 'readable-record-construction-'));
 
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const { createCircuitContext, createConstructorContext, dummyContractAddress } = runtime;
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
 
@@ -80,11 +80,11 @@ try {
   });
   const { result } = await contract.circuits.build(context('build'), 7n);
 
-  assert.deepEqual(calls, [['reading', 10n], ['count', 9n], ['active', 8n]]);
+  assert.deepEqual(calls, [['active', 8n], ['count', 9n], ['reading', 10n]]);
   assert.deepEqual(result, { reading: 9n, count: 17n, active: true });
   const constructionCalls = calls.splice(0);
   const { result: spread } = await contract.circuits.patch(context('patch'), 7n);
-  assert.deepEqual(calls, [['base', 7n], ['count', 9n], ['active', 8n], ['base', 10n]]);
+  assert.deepEqual(calls, [['base', 7n], ['active', 8n], ['count', 9n], ['base', 10n]]);
   assert.deepEqual(spread, { reading: 13n, count: 17n, active: true });
   const recordSpreadCalls = calls.splice(0);
   const { result: tuple } = await contract.circuits.spreadTuple(context('spreadTuple'), 7n);

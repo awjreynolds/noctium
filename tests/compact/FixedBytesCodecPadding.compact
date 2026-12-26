@@ -1,7 +1,7 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
-export circuit normalize(frame: Bytes<33>): [Bytes<32>, Bytes<33>] {
-  const exact = deserialize<Bytes<32>, 33>(frame);
-  return [exact, serialize<Bytes<32>, 33>(exact)];
+export circuit normalize(frame: Bytes<35>): [Bytes<32>, Bytes<35>] {
+  const exact = deserialize<Bytes<32>, 35>(frame);
+  return [exact, serialize<Bytes<32>, 35>(exact)];
 }

@@ -1,6 +1,7 @@
 import Noctium.Verification.GenericStateCellAdmission
 import Noctium.Verification.GenericStateEncoding
 import Noctium.Verification.GenericStateVM
+import Noctium.Verification.GenericStateWriteEvaluation
 
 namespace Noctium.Verification.GenericStateReadCellEvaluation
 open Backend GenericStateCellAdmission GenericStateEncoding NativeRelation
@@ -84,15 +85,12 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
-private theorem readCell_ops_eval_of_field (ctx : EvalContext) (env : EvalEnv)
-    (slot : Nat) (expression : Expr .native) (value : Nat)
-    (evaluated : expression.eval ctx env = .ok value) :
-    [Impact.Op.dup, .index slot, .popeq (.field expression)].mapM
-      (GenericStateOps.evalOp ctx env) =
-      .ok (GenericStateVM.readCellOps slot
-        (NativeState.field (NativeRelation.scalar value))) := by
-  simp [GenericStateVM.readCellOps, GenericStateOps.evalOp,
-    GenericStateOps.evalAligned, evaluated, Except.map, Functor.map] <;> rfl
+private theorem readCell_ops_eval_of_aligned (ctx : EvalContext) (env : EvalEnv)
+    (slot : Nat) (aligned : Impact.Aligned) (cell : Cell)
+    (evaluated : GenericStateOps.evalAligned ctx env aligned = .ok cell) :
+    [Impact.Op.dup, .index slot, .popeq aligned].mapM (GenericStateOps.evalOp ctx env) =
+      .ok (GenericStateVM.readCellOps slot cell) := by
+  simp [GenericStateVM.readCellOps, GenericStateOps.evalOp, evaluated] <;> rfl
 
 /-- The actual emitted read-cell chunk compares against the canonical typed
 candidate at its real declared slot. No source transition success is assumed. -/
@@ -107,7 +105,7 @@ theorem readCell_candidate_eval (state : List StateDecl)
     ∃ slot, state.findIdx? (·.name == name) = some slot ∧
       base.operations.mapM (GenericStateOps.evalOp ctx env) =
         .ok (GenericStateVM.readCellOps slot
-          (NativeState.field (NativeRelation.scalar (GenericStateEncoding.number ty value)))) := by
+          (GenericStateEncoding.storedCell ty value)) := by
   obtain ⟨supportedSlot, operationsShape, _⟩ :=
     GenericStateCellAdmission.append_read_cell_scalar_supported state {} base
       name destination ty scalar declaration accepted (by simp)
@@ -137,35 +135,11 @@ theorem readCell_candidate_eval (state : List StateDecl)
   subst supportedSlot
   have evaluated := readExpression_eval ctx env destination ty value scalar
     lookup modulus canonical
-  rw [operationsShape]
-  cases scalar with
-  | native =>
-    change [.dup, .index slot,
-      .popeq (.field (.ref destination))].mapM (GenericStateOps.evalOp ctx env) = _
-    have evalRead : (Expr.ref destination : Expr .native).eval ctx env =
-        .ok (GenericStateEncoding.number .native value) := by
-      simpa [readExpression] using evaluated
-    exact readCell_ops_eval_of_field ctx env slot (.ref destination)
-      (GenericStateEncoding.number .native value) evalRead
-  | bool =>
-    change [.dup, .index slot,
-      .popeq (.field (.cast .native (.ref destination : Expr .bool)))].mapM
-        (GenericStateOps.evalOp ctx env) = _
-    have evalRead : (Expr.cast .native (.ref destination : Expr .bool)).eval ctx env =
-        .ok (GenericStateEncoding.number .bool value) := by
-      simpa [readExpression] using evaluated
-    exact readCell_ops_eval_of_field ctx env slot
-      (.cast .native (.ref destination : Expr .bool))
-      (GenericStateEncoding.number .bool value) evalRead
-  | uint maximum valid =>
-    change [.dup, .index slot,
-      .popeq (.field (.cast .native (.ref destination : Expr (.uint maximum))))].mapM
-        (GenericStateOps.evalOp ctx env) = _
-    have evalRead : (Expr.cast .native (.ref destination : Expr (.uint maximum))).eval ctx env =
-        .ok (GenericStateEncoding.number (.uint maximum) value) := by
-      simpa [readExpression] using evaluated
-    exact readCell_ops_eval_of_field ctx env slot
-      (.cast .native (.ref destination : Expr (.uint maximum)))
-      (GenericStateEncoding.number (.uint maximum) value) evalRead
+  have sameExpression : scalarCellReadExpression scalar destination =
+      readExpression scalar destination := by cases scalar <;> rfl
+  rw [operationsShape, sameExpression]
+  exact readCell_ops_eval_of_aligned ctx env slot _ _
+    (GenericStateOps.evalAligned_stored ctx env _ _
+      (GenericStateWriteEvaluation.storedCell_fits canonical) evaluated)
 
 end Noctium.Verification.GenericStateReadCellEvaluation

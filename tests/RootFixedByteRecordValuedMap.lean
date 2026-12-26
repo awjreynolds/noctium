@@ -139,22 +139,6 @@ private def fixedByteRecordKeyEnvironment : Types.CompositeEnv := {
 
 private def fixedByteRecordMapValueEnvironment := fixedByteRecordValueEnvironment "FixedByteMapValue"
 
-private def qualifiedCoinRecordEnvironment : Types.CompositeEnv := {
-  structures := [{
-    id := "QualifiedCoin"
-    fields := [
-      {name := "nonce", type := .scalar (.bytes 32)},
-      {name := "color", type := .scalar (.bytes 32)},
-      {name := "value", type := .scalar (.uint (2 ^ 128 - 1))},
-      {name := "mtIndex", type := .scalar (.uint (2 ^ 64 - 1))}]
-  }]
-}
-
-#guard match LedgerValueType.mapRecordWriteFields qualifiedCoinRecordEnvironment
-    (.structure "QualifiedCoin") with
-  | .error message => message == "shielded coin records require their specialized write effect"
-  | .ok _ => _root_.Bool.false
-
 #guard (RootFixedByteRecordValuedMap.validate Capabilities.source).isOk
 #guard (rootFixedByteRecordValuedMapEntry.validate
   Capabilities.source RootFixedByteRecordValuedMap.state).isOk
@@ -167,10 +151,10 @@ private def qualifiedCoinRecordEnvironment : Types.CompositeEnv := {
       {kind := .tree (.recordMapComposite keyEnvironment keyType valueEnvironment valueType), ..},
       {kind := .tree (.map (.bytes 32) (.composite scalarEnvironment scalarType)), ..}] =>
       (LedgerValueType.recordMapKeyFields keyEnvironment keyType).isOk &&
-      (match LedgerValueType.mapRecordWriteFields valueEnvironment valueType with
+      (match LedgerValueType.mapRecordFields valueEnvironment valueType with
         | .ok fields => fields == [("label", .bytes 1), ("digest", .bytes 33)]
         | .error _ => _root_.Bool.false) &&
-      (match LedgerValueType.ledgerRecordWriteFields valueEnvironment valueType with
+      (match LedgerValueType.ledgerRecordFields valueEnvironment valueType with
         | .error _ => _root_.Bool.true
         | .ok _ => _root_.Bool.false) &&
       (LedgerValueType.validate Capabilities.source
@@ -196,7 +180,7 @@ private def qualifiedCoinRecordEnvironment : Types.CompositeEnv := {
       (match LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType 14 with
         | .error _ => _root_.Bool.true
         | .ok _ => _root_.Bool.false) &&
-      (match LedgerValueType.mapRecordWriteFields fixedByteRecordMapValueEnvironment
+      (match LedgerValueType.mapRecordFields fixedByteRecordMapValueEnvironment
         (.structure "FixedByteMapValue") with
         | .ok _ => _root_.Bool.true
         | .error _ => _root_.Bool.false)

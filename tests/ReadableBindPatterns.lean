@@ -60,7 +60,7 @@ end
 #guard (Noctium.Witness.compile unpackViews.__program
   "noctium.witness-circuit.ReadableBindPatterns.unpackViews.v1").isOk
 
-/- error: positional pattern requires -/
+/-- error: positional pattern requires -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsTupleArity using packetWire where
   public seed : Native
@@ -69,7 +69,7 @@ noctium_witness_circuit rejectsTupleArity using packetWire where
   output total : Native := disclose(add(measured, amount))
 end
 
-/- error: unknown aggregate struct field -/
+/-- error: unknown aggregate struct field -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUnknownField using packetWire where
   public seed : Native
@@ -77,7 +77,7 @@ noctium_witness_circuit rejectsUnknownField using packetWire where
   output total : Native := disclose(seed)
 end
 
-/- error: duplicate record pattern field -/
+/-- error: duplicate record pattern field -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDuplicateField using packetWire where
   public seed : Native
@@ -85,7 +85,7 @@ noctium_witness_circuit rejectsDuplicateField using packetWire where
   output total : Native := disclose(seed)
 end
 
-/- error: duplicate readable witness value -/
+/-- error: duplicate readable witness value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDuplicateBinding using packetWire where
   public seed : Native
@@ -93,7 +93,7 @@ noctium_witness_circuit rejectsDuplicateBinding using packetWire where
   output total : Native := disclose(seed)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'ReadableBindPatterns.load' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedPrivate using packetWire where
   public seed : Native
@@ -102,7 +102,7 @@ noctium_witness_circuit rejectsUndisclosedPrivate using packetWire where
   output total : Native := add(measured, amount)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'packet.measures.0' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsPrivateInputProjection using packetWire where
   private packet : Payload packetWire as {
@@ -111,7 +111,7 @@ noctium_witness_circuit rejectsPrivateInputProjection using packetWire where
   output total : Native := add(measured, amount)
 end
 
-/- error: positional pattern requires -/
+/-- error: positional pattern requires -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsInputTupleArity using packetWire where
   public packet : Payload packetWire as {

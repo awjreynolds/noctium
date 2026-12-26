@@ -100,8 +100,6 @@ def keyBody (layout : String → Json) (key : Zkir.ExpressionKey) : Option Body 
       [("inputs", toJson texts)]
   | "load_constant" => one "load_constant"
       [("type", toJson (detail name)), ("encoding", toJson texts)]
-  | "poseidon_permutation_v1" => group "poseidon_permutation_v1"
-      [("inputs", toJson texts)]
   | "ec_mul_generator" => one "ec_mul_generator" [("scalar", toJson a)]
   | "ec_mul" => one "ec_mul" [("a", toJson a), ("scalar", toJson b)]
   | "encode_bytes32" | "encode_bytes" => group "bytes_into_natives"
@@ -158,7 +156,7 @@ theorem toNat_toString (number : Nat) : (toString number).toNat? = some number :
 
 /-- Families whose key names one position of a multi-output row. -/
 def position (key : Zkir.ExpressionKey) : Nat :=
-  if family key.1 ∈ ["poseidon_permutation_v1", "encode_foreign", "encode_bytes32", "encode_bytes"]
+  if family key.1 ∈ ["encode_foreign", "encode_bytes32", "encode_bytes"]
   then key.2.2.getD 0 else 0
 
 /-- Three families cover a short group of rows instead of one. -/
@@ -223,12 +221,6 @@ theorem constant_row (type : String) :
     keyRow layout ("load_constant:" ++ type, operands, none) [out] = instruction "load_constant"
       [("type", toJson type), ("encoding", toJson operands), ("output", toJson out)] := by
   read_key "load_constant" type; rfl
-
-theorem permutation_row (index : Nat) :
-    keyRow layout ("poseidon_permutation_v1", operands, some index) outs =
-      instruction "poseidon_permutation_v1"
-        [("inputs", toJson operands), ("outputs", toJson outs)] := by
-  read_plain_key "poseidon_permutation_v1"; rfl
 
 theorem encodeForeign_row (type : String) (index : Nat) :
     keyRow layout ("encode_foreign:" ++ type, [a], some index) outs =

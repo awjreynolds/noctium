@@ -2,8 +2,8 @@
 // OpenZeppelin/compact-contracts f85f1a23685c6bbedfc8c2589ae3aa128aff7c46
 // (source blob 68cee5368e49951c62dcaa40fa75e8c3d3d023bc). The source header
 // identifies OpenZeppelin Compact Contracts v0.5.0-alpha.2 and language
-// >= 0.28.0. The compiler fixture pin is Compact 0.36.1, language 0.28.0.
-pragma language_version >= 0.28.0;
+// >= 0.30.0. The compiler fixture pin is Compact 0.38.0, language 0.30.0.
+pragma language_version >= 0.30.0;
 import CompactStandardLibrary;
 
 export new type RoleIdentifier = Bytes<32>;

@@ -86,28 +86,101 @@ static void with_fresh_entropy(Call call) {
   assert(status == NOCTIUM_NATIVE_OK);
 }
 
+static std::string typed_reply(const std::string& pending, const std::string& attempt,
+                               const char* value) {
+  return "{\"protocolVersion\":2,\"requestId\":\"" + field(pending, "requestId") +
+      "\",\"attemptId\":\"" + attempt + "\",\"outcome\":\"value\",\"operation\":\"" +
+      field(pending, "operation") + "\",\"capability\":\"" + field(pending, "capability") +
+      "\",\"schema\":\"UIntRange<256>\",\"value\":\"" + value + "\"}";
+}
+
+static int32_t begin_target(const std::string& descriptor, const std::string& parameters,
+                            uint64_t* target, uint64_t* result) {
+  const std::string_view state = R"({"state":{"total":"0"}})";
+  std::array<uint8_t, 32> entropy;
+  assert(getentropy(entropy.data(), entropy.size()) == 0);
+  const auto status = noctium_native_witness_target_begin(
+      bytes(descriptor), descriptor.size(), bytes(state), state.size(), bytes(parameters),
+      parameters.size(), entropy.data(), entropy.size(), target, result);
+  for (volatile uint8_t& byte : entropy) byte = 0;
+  return status;
+}
+
+static uint64_t open_witness(const std::string& descriptor, const std::string& parameters,
+                             const std::string& plan, const std::string& begin, uint64_t* target) {
+  uint64_t control = 0, result = 0;
+  assert(begin_target(descriptor, parameters, target, &result) == NOCTIUM_NATIVE_OK);
+  const auto ready = take_native(result);
+  assert(field(ready, "status") == "target_ready");
+  assert(field(ready, "entrypoint") == "claim");
+  assert(noctium_control_begin_from_native_target(*target, bytes(plan), plan.size(), bytes(begin),
+                                                  begin.size(), &control) == NOCTIUM_CONTROL_OK);
+  return control;
+}
+
+// Refuse an untrusted manifest pin and a control plan that differs from the bundle.
+static void reject_wrong_artifacts(const std::string& descriptor, const std::string& parameters,
+                                   const std::string& plan, const std::string& begin) {
+  auto untrusted = descriptor;
+  const auto pin = field(descriptor, "trustedManifestSha256");
+  untrusted.replace(untrusted.find(pin), pin.size(), std::string(64, '0'));
+  uint64_t target = 99, control = 99, result = 99;
+  assert(begin_target(untrusted, parameters, &target, &result) == NOCTIUM_NATIVE_INVALID_ARGUMENT);
+  assert(target == 0 && result == 0);
+
+  assert(begin_target(descriptor, parameters, &target, &result) == NOCTIUM_NATIVE_OK);
+  take_native(result);
+  const auto altered = plan + "\n";
+  assert(noctium_control_begin_from_native_target(target, bytes(altered), altered.size(),
+                                                  bytes(begin), begin.size(), &control) !=
+         NOCTIUM_CONTROL_OK);
+  assert(control == 0);
+  assert(noctium_native_target_context_free(target) == NOCTIUM_NATIVE_OK);
+}
+
+// A cancelled invocation refuses its late reply, private request and proof handoff.
+static void reject_after_cancellation(const std::string& descriptor,
+                                      const std::string& proof_descriptor,
+                                      const std::string& chain_parameters,
+                                      const std::string& parameters, const std::string& plan,
+                                      const std::string& begin) {
+  uint64_t target = 0, result = 0;
+  const auto control = open_witness(descriptor, parameters, plan, begin, &target);
+  assert(noctium_control_advance(control, &result) == NOCTIUM_CONTROL_OK);
+  const auto late = typed_reply(take_control(result), field(begin, "attemptId"), "1");
+  assert(noctium_control_cancel(control, &result) == NOCTIUM_CONTROL_OK);
+  assert(field(take_control(result), "status") == "cancelled");
+  assert(noctium_control_resume_typed(control, bytes(late), late.size(), &result) ==
+         NOCTIUM_CONTROL_INVALID_RESPONSE);
+  assert(noctium_control_private_request(control, &result) == NOCTIUM_CONTROL_INVALID_STATE);
+  std::array<uint8_t, 32> entropy;
+  assert(getentropy(entropy.data(), entropy.size()) == 0);
+  uint64_t proof = 99;
+  assert(noctium_native_begin_from_witness(
+             bytes(proof_descriptor), proof_descriptor.size(), target, control,
+             bytes(chain_parameters), chain_parameters.size(), bytes(parameters),
+             parameters.size(), entropy.data(), entropy.size(), &proof) ==
+         NOCTIUM_NATIVE_INVALID_STATE);
+  assert(proof == 0);
+  assert(noctium_control_free(control) == NOCTIUM_CONTROL_OK);
+  assert(noctium_native_target_context_free(target) == NOCTIUM_NATIVE_OK);
+}
+
 int main(int argc, char** argv) {
-  assert(argc == 3);
+  assert(argc == 4);
   const auto plan = read_file(argv[1]);
   const auto parameters = read_file(argv[2]);
+  const auto chain_parameters = read_file(argv[3]);
   std::string target_descriptor, proof_descriptor, begin;
   assert(std::getline(std::cin, target_descriptor));
   assert(std::getline(std::cin, proof_descriptor));
   assert(std::getline(std::cin, begin));
   const auto attempt = field(begin, "attemptId");
-  const std::string_view state = R"({"state":{"total":"0"}})";
+  reject_wrong_artifacts(target_descriptor, parameters, plan, begin);
+  reject_after_cancellation(target_descriptor, proof_descriptor, chain_parameters, parameters, plan, begin);
 
-  uint64_t target = 0, control = 0, result = 0;
-  with_fresh_entropy([&](const auto* entropy, size_t size) {
-    return noctium_native_witness_target_begin(
-        bytes(target_descriptor), target_descriptor.size(), bytes(state), state.size(),
-        bytes(parameters), parameters.size(), entropy, size, &target, &result);
-  });
-  const auto target_ready = take_native(result);
-  assert(field(target_ready, "status") == "target_ready");
-  assert(field(target_ready, "entrypoint") == "claim");
-  assert(noctium_control_begin_from_native_target(
-      target, bytes(plan), plan.size(), bytes(begin), begin.size(), &control) == NOCTIUM_CONTROL_OK);
+  uint64_t target = 0, result = 0;
+  const auto control = open_witness(target_descriptor, parameters, plan, begin, &target);
 
   const std::vector<std::string> expected{"cache", "cache", "lookup", "cache", "lookup"};
   std::string callback_json = "[";
@@ -120,10 +193,7 @@ int main(int argc, char** argv) {
     assert(field(pending, "name") == name);
     assert(field(pending, "schema") == "UIntRange<256>");
     const auto reply = [&](const std::string& reply_attempt) {
-      return "{\"protocolVersion\":2,\"requestId\":\"" + field(pending, "requestId") +
-          "\",\"attemptId\":\"" + reply_attempt + "\",\"outcome\":\"value\",\"operation\":\"" +
-          field(pending, "operation") + "\",\"capability\":\"" + field(pending, "capability") +
-          "\",\"schema\":\"UIntRange<256>\",\"value\":\"" + (name == "cache" ? "1" : "14") + "\"}";
+      return typed_reply(pending, reply_attempt, name == "cache" ? "1" : "14");
     };
     if (index == 0) {
       reject_without_consuming(control, pending, reply(std::string(64, 'c')));
@@ -152,7 +222,7 @@ int main(int argc, char** argv) {
   with_fresh_entropy([&](const auto* entropy, size_t size) {
     return noctium_native_begin_from_witness(
         bytes(proof_descriptor), proof_descriptor.size(), target, control,
-        bytes(parameters), parameters.size(), entropy, size, &proof);
+        bytes(chain_parameters), chain_parameters.size(), bytes(parameters), parameters.size(), entropy, size, &proof);
   });
   assert(noctium_native_advance(proof, &result) == NOCTIUM_NATIVE_OK);
   const auto request = take_native(result);
@@ -172,6 +242,7 @@ int main(int argc, char** argv) {
   assert(noctium_native_free(proof) == NOCTIUM_NATIVE_OK);
 
   std::cout << "{\"result\":\"" << value << "\",\"callbacks\":" << callback_json
-            << "],\"crossedCallbackRejected\":true,\"staleReplyRejected\":true,\"proof\":"
+            << "],\"crossedCallbackRejected\":true,\"staleReplyRejected\":true,"
+            << "\"wrongArtifactRejected\":true,\"cancelledRequestRejected\":true,\"proof\":"
             << proved << "}\n";
 }

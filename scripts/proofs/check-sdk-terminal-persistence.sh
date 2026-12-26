@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-scratch="${1:?Pass the scratch directory containing the terminal persistence oleans}"
 unset LEAN_PATH LEAN_SRC_PATH
+if [[ "${1:-}" == --build ]]; then
+  shift
+  mkdir -p "${1:?Pass a new directory}/imports/proofs"
+  for module in SDKPersistence SDKTerminalPersistence; do
+    LEAN_PATH="$1/imports" lean -DElab.async=false -DwarningAsError=true \
+      -o "$1/imports/proofs/$module.olean" "proofs/$module.lean"
+  done
+fi
+scratch="${1:?Pass the scratch directory containing the terminal persistence oleans}"
 lake build Noctium.Verification.GenericStateExportAudit >&2
 exporter="$(lake env which leanexport)"
 export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"

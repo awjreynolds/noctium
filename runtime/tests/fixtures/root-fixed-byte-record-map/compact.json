@@ -1,0 +1,27 @@
+{
+  "fixture": "RootFixedByteRecordMap",
+  "compact": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
+  "key": {
+    "tag": [
+      7
+    ],
+    "firstId": "030303030303030303030303030303030303030303030303030303030303030303",
+    "lateId": "030303030303030303030303030303030303030303030303030303030303030304"
+  },
+  "insertedValues": {
+    "first": "101",
+    "late": "303"
+  },
+  "outputs": {
+    "first": true,
+    "late": true,
+    "firstValueResult": "101",
+    "lateValueResult": "303",
+    "firstRemaining": false,
+    "lateRemaining": true,
+    "retained": "303"
+  },
+  "remainingEntries": 1,
+  "wrongKeyWidthRejected": true
+}

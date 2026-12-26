@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Plan, check, construct_state, prepare, zkir::IrSource};
 use onchain_runtime::state::ChargedState;

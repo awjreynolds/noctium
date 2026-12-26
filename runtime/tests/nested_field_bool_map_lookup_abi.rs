@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
@@ -73,8 +71,8 @@ fn adjacent_field_keys_preserve_false_and_absence_in_c_lookup() -> Result<()> {
     let state = fs::read(fixture.join("populated.state"))?;
     let original_state = state.clone();
     let oracle: Value = serde_json::from_slice(&fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["selected"],
         json!([

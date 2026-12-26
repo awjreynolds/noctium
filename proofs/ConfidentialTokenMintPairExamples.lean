@@ -19,7 +19,7 @@ def request : Request := ⟨11, word 9, 1⟩
 def inputs : Inputs := ⟨word 9, 1, (5, 7), (1, 5), (3, 4), 6, word 17⟩
 
 private def endpoint (address digest : Nat) (op : String) : Endpoint :=
-  ⟨word address, word digest, "midnight-ledger-9-zkir-3.2.1", op⟩
+  ⟨word address, word digest, "midnight-ledger-10-zkir-4.0.0-rc.2", op⟩
 
 def intent : Intent :=
   let caller := endpoint 1 31 "claimMint"

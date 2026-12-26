@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
-use anyhow::{ensure, Result};
+#[path = "common/refusal.rs"]
+mod refusal;
+use anyhow::{Result, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::{refused, refused_in};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -121,11 +122,13 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
     let oracle: Json = serde_json::from_reader(fs::File::open(std::env::var(
         "NOCTIUM_OPAQUE_WITNESS_COMPACT",
     )?)?)?;
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     let label = oracle["label"].as_str().expect("Compact native Cell value");
     let control_path = directory.join(format!("{}.witness.control.json", stem()));
     let control: Json = serde_json::from_reader(fs::File::open(&control_path)?)?;
@@ -154,9 +157,10 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         Some(&expected_binding_hash),
         Some(target.clone()),
     );
-    assert!(
-        altered_session.is_err(),
-        "altered OpaqueString binding was accepted"
+    refused_in(
+        "altered OpaqueString binding was accepted",
+        altered_session,
+        "witness binding digest mismatch",
     );
 
     let mut session = noctium_runtime::control::Session::from_json_with_invocation_target(
@@ -179,9 +183,11 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         json!({"kind":"opaqueBytes", "values":[1]}),
         json!({"kind":"opaqueString", "value":"trailing\0"}),
     ] {
-        assert!(session
-            .resume_typed(response(&pending["request"], invalid_value))
-            .is_err());
+        assert!(
+            session
+                .resume_typed(response(&pending["request"], invalid_value))
+                .is_err()
+        );
         assert_eq!(
             session.advance()?,
             pending,
@@ -224,6 +230,9 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         .find(|value| **value == expected_projection[0])
         .expect("disclosed Cell write binds the Compress projection");
     *released = *released + Fr::from(1u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

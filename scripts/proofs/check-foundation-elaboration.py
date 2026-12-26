@@ -14,6 +14,7 @@ BOUNDED = runpy.run_path(str(HERE / "check-bounded-scalars-audit.py"))
 CLAIM = runpy.run_path(str(HERE / "check-private-claim-audit.py"))
 PRODUCER = runpy.run_path(str(HERE / "check-bounded-scalars-operation.py"))
 TOOLS = PRODUCER["TOOLS"]
+RUN = runpy.run_path(str(ROOT / "scripts/run_identity.py"))
 AUDITOR = HERE / "AuditFoundationElaboration.lean"
 PROOF_PINS = {
     "BoundedScalars.apply": "93bc005e5f93580aede0c598d12aef4f8c95c78034038cf426ed2814cf64d168",
@@ -87,6 +88,15 @@ def replay(operation: str, *, export_path: Path | None = None) -> dict:
                 "proofDeclarations": roots, "theorems": theorems}
 
 
+def recorded(operation: str) -> bytes:
+    """Return the record of a replay that names its commit."""
+    commit = RUN["committed_head"](ROOT)
+    result = replay(operation)
+    if RUN["committed_head"](ROOT) != commit:
+        raise ValueError("the checkout changed during the elaboration replay")
+    return RUN["render"]({**result, "commit": commit})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("operation", choices=PROOF_PINS)
@@ -94,10 +104,13 @@ def main() -> None:
                         help="write a candidate export for review without issuing a checked result")
     args = parser.parse_args()
     try:
-        result = replay(args.operation, export_path=args.export_proof)
+        if args.export_proof is None:
+            result = recorded(args.operation).decode()
+        else:
+            result = json.dumps(replay(args.operation, export_path=args.export_proof), sort_keys=True) + "\n"
     except (AssertionError, OSError, ValueError, subprocess.SubprocessError) as error:
         parser.error(str(error))
-    print(json.dumps(result, sort_keys=True))
+    print(result, end="")
 
 
 if __name__ == "__main__":

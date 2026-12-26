@@ -1,10 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{artifacts, check, create_state, prepare, zkir::IrSource, Expr, Plan, Value};
+use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource, Json)> {
@@ -26,18 +24,23 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
     let oracle: Json = serde_json::from_str(include_str!(
         "../../tests/two-byte-uint-codec-evidence.json"
     ))?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["outputType"], "Uint<0..257>");
     assert_eq!(oracle["accepted"].as_array().unwrap().len(), 2);
-    assert_eq!(oracle["invalidBytes"], json!([[1, 1], [255, 1]]));
+    assert_eq!(
+        oracle["invalidBytes"],
+        json!([[0, 0, 1, 1], [0, 0, 255, 1], [1, 0, 255, 0], [0, 1, 255, 0]])
+    );
     assert_eq!(oracle["numeric257Rejected"], true);
-    assert_eq!(oracle["oneByteCompileStatus"], 255);
-    assert_eq!(oracle["oneByteTargetOutputs"], 0);
-    assert!(oracle["oneByteDiagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("actual serialized size 2 exceeds specified length 1"));
+    assert_eq!(oracle["shortCompileStatus"], 255);
+    assert_eq!(oracle["shortTargetOutputs"], 0);
+    assert!(
+        oracle["shortDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("actual serialized size 4 exceeds specified length 3")
+    );
     assert_eq!(
         oracle["sourceSha256"],
         artifacts::digest(include_bytes!(
@@ -48,14 +51,14 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
     let (encode, encode_relation, encode_json) = load(&directory, "encode")?;
     let (decode, decode_relation, decode_json) = load(&directory, "decode")?;
     for plan in [&encode_json, &decode_json] {
-        assert_eq!(plan["target"], "midnight-ledger-9-zkir-3.2.1");
-        assert_eq!(plan["targetProfile"]["ledger"], "9.1.0.1");
-        assert_eq!(plan["targetProfile"]["zkir"], "3.2.1");
+        assert_eq!(plan["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+        assert_eq!(plan["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+        assert_eq!(plan["targetProfile"]["zkir"], "4.0.0-rc.2");
     }
     assert_eq!(encode.circuit.inputs[0].ty, "UIntRange<257>");
-    assert_eq!(encode.returns[0].ty, "Bytes<2>");
+    assert_eq!(encode.returns[0].ty, "Bytes<4>");
     assert_eq!(encode.returns[1].ty, "UIntRange<257>");
-    assert_eq!(decode.circuit.inputs[0].ty, "Bytes<2>");
+    assert_eq!(decode.circuit.inputs[0].ty, "Bytes<4>");
     assert_eq!(decode.returns[0].ty, "UIntRange<257>");
     let encode_state = create_state(&encode, &BTreeMap::new())?;
     let decode_state = create_state(&decode, &BTreeMap::new())?;
@@ -121,15 +124,17 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
         format!("{admission_error:#}"),
         "invalid input 'value': unsigned value outside declared type"
     );
-    for bytes in [[1, 1], [255, 1]] {
-        assert!(prepare(
-            &decode,
-            &decode_input(bytes.to_vec()),
-            &decode_state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default(),
-        )
-        .is_err());
+    for bytes in [[0, 0, 1, 1], [0, 0, 255, 1], [1, 0, 255, 0], [0, 1, 255, 0]] {
+        assert!(
+            prepare(
+                &decode,
+                &decode_input(bytes.to_vec()),
+                &decode_state,
+                &ledger::structure::INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )
+            .is_err()
+        );
     }
 
     let original = prepare(

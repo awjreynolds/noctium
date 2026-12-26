@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
@@ -11,6 +11,7 @@ use noctium_runtime::{
     Db, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
 };
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -146,17 +147,17 @@ fn receive_accumulates_by_color_without_changing_the_starting_balance() -> Resul
         assert_eq!(call.after.call_context.balance, source.call_context.balance);
         assert_eq!(call.after.state, source.state);
     }
-    assert!(run("340282366920938463463374607431768211456", color, false).is_err());
+    refused(
+        run("340282366920938463463374607431768211456", color, false),
+        "invalid input 'firstAmount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
 #[test]
 #[ignore = "requires freshly emitted NativeStandaloneMints"]
 fn standalone_mint_totals_reject_a_substituted_namespace() -> Result<()> {
-    let receipt: Json = serde_json::from_str(include_str!(
-        "../../docs/development/native-standalone-mints-localnet-receipt.json"
-    ))?;
-    let issuer = ContractAddress(hash(&receipt["receipts"][0]["contractAddress"]));
+    let issuer = ContractAddress(HashOutput([9; 32]));
     let (plan, ir) = fixture(
         "NOCTIUM_STANDALONE_MINTS_DIR",
         "NativeStandaloneMints.record",
@@ -176,10 +177,6 @@ fn standalone_mint_totals_reject_a_substituted_namespace() -> Result<()> {
     let totals = &recorded.after.effects;
     assert_eq!(totals.unshielded_mints.get(&domain).as_deref(), Some(&19));
     assert_eq!(totals.shielded_mints.get(&domain).as_deref(), Some(&19));
-    assert_eq!(
-        receipt["mintAmounts"],
-        json!({"shielded":"19","unshielded":"19"})
-    );
     let mut altered = plan.clone();
     let unshielded = altered
         .operations
@@ -201,7 +198,10 @@ fn standalone_mint_totals_reject_a_substituted_namespace() -> Result<()> {
         amount: amount.clone(),
     };
     let altered = run(&altered)?;
-    assert!(check(&altered, &ir).is_err());
+    refused(
+        altered.preimage.check(&ir),
+        "Public transcript input mismatch",
+    );
 
     Ok(())
 }
@@ -209,32 +209,43 @@ fn standalone_mint_totals_reject_a_substituted_namespace() -> Result<()> {
 #[test]
 #[ignore = "requires freshly emitted NativeTaggedAccumulation and NativeTaggedSettlement"]
 fn funded_calls_bind_issuer_totals_to_each_finalized_namespace() -> Result<()> {
-    let accumulation: Json = serde_json::from_str(include_str!(
-        "../../docs/development/native-tagged-accumulation-localnet-receipt.json"
-    ))?;
     let settlement: Json = serde_json::from_str(include_str!(
         "../../docs/development/native-tagged-settlement-localnet-receipt.json"
     ))?;
-    let domain = hash(&accumulation["domain"]);
-    for (var, stem, address, expected_color, balances) in [
+    // The last step is the finalized call. It names each balance by token kind and color.
+    let settled = settlement["steps"].as_array().unwrap().last().unwrap();
+    let balances = settled["balances"].as_object().unwrap();
+    assert_eq!(balances.len(), 2);
+    let color = balances
+        .keys()
+        .find_map(|token| token.strip_prefix("unshielded:"))
+        .unwrap();
+    let settled_balances = json!({
+        "unshielded": balances[&format!("unshielded:{color}")],
+        "shielded": balances[&format!("shielded:{color}")],
+    });
+    let domain = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
+    let undeployed = ContractAddress(HashOutput([9; 32]));
+    let settled_issuer = ContractAddress(hash(&settled["contractAddress"]));
+    assert_eq!(
+        settled_issuer.custom_unshielded_token_type(domain).0,
+        hash(&json!(color))
+    );
+    for (var, stem, issuer, balances) in [
         (
             "NOCTIUM_TAGGED_ACCUMULATION_DIR",
             "NativeTaggedAccumulation.settle",
-            &accumulation["contractAddress"],
-            &accumulation["color"],
-            &accumulation["finalizedBalance"],
+            undeployed,
+            json!({"unshielded":"17", "shielded":"23"}),
         ),
         (
             "NOCTIUM_SETTLEMENT_DIR",
             "NativeTaggedSettlement.settle",
-            &settlement["receipts"][0]["contractAddress"],
-            &settlement["tokenColor"],
-            &settlement["finalizedBalances"],
+            settled_issuer,
+            settled_balances,
         ),
     ] {
-        let issuer = ContractAddress(hash(address));
         let color = issuer.custom_unshielded_token_type(domain);
-        assert_eq!(color.0, hash(expected_color));
         let (plan, ir) = fixture(var, stem)?;
         let mut args = BTreeMap::from([("domain".into(), bytes(domain))]);
         if stem == "NativeTaggedAccumulation.settle" {

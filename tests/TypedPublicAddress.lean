@@ -82,7 +82,7 @@ private def typedPublicAddressEntry (name : String) : Entrypoint :=
 private def typedPublicAddressPlanJson (name : String) : Except String Json := do
   let selectedEntry := typedPublicAddressEntry name
   let plan ← (Backend.Impact.lower TypedPublicAddress.state selectedEntry).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `TypedPublicAddress
+  pure (Compiler.nativePlanJson TargetProfile.current `TypedPublicAddress
     TypedPublicAddress.state none selectedEntry plan)
 
 private def planOperations (name : String) : Except String Json := do

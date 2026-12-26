@@ -1,5 +1,5 @@
-//! Read-only PairWitness audit for the disposable Ledger 9 SDK fixture.
-//! Usage: sdk_pair_witness_receipt_audit http://127.0.0.1:PORT /path/to/K7 < receipts.json
+//! Read-only PairWitness audit for the disposable SDK fixture.
+//! Usage: sdk_pair_witness_receipt_audit http://127.0.0.1:PORT /path/to/K9 < receipts.json
 
 mod pair_audit;
 

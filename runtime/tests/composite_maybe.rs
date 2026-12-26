@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -165,7 +166,10 @@ fn readable_composite_maybe_input_binds_present_and_absent_payloads() -> Result<
     )?;
     let (changed_commitment, _) = changed.preimage.communications_commitment.unwrap();
     assert_ne!(changed_commitment, original_commitment);
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -182,9 +186,9 @@ fn nested_maybe_uint_preserves_tags_defaults_and_result_binding() -> Result<()> 
         oracle["compactVersion"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtimeVersion"], "0.21.0");
+    assert_eq!(oracle["runtimeVersion"], "0.23.0");
     let name = "NestedMaybeUInt.inspect";
     let mut plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
@@ -306,9 +310,10 @@ fn nested_maybe_uint_preserves_tags_defaults_and_result_binding() -> Result<()> 
         accepted.preimage.communications_commitment.unwrap().0,
         altered.preimage.communications_commitment.unwrap().0
     );
-    assert!(
-        check(&altered, &circuit).is_err(),
-        "emitted relation rejects a substituted UInt8 result"
+    refused_in(
+        "emitted relation rejects a substituted UInt8 result",
+        altered.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
     Ok(())
 }
@@ -348,9 +353,9 @@ fn nested_maybe_bytes4_matches_compact_and_binds_the_result() -> Result<()> {
     assert!(
         oracle["compactVersion"]
             .as_str()
-            .is_some_and(|version| version.starts_with("0.36.1 (7fa3a117c"))
+            .is_some_and(|version| version.starts_with("0.38.0 (d542da7d7"))
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["value"], json!(value));
     let cases = oracle["observations"]
         .as_array()
@@ -416,9 +421,10 @@ fn nested_maybe_bytes4_matches_compact_and_binds_the_result() -> Result<()> {
             execution.returns_json()["result"],
             expected(true, true, changed_bytes)
         );
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "accepted changed return leaf {field}"
+        refused_in(
+            format_args!("accepted changed return leaf {field}"),
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
         );
     }
     Ok(())

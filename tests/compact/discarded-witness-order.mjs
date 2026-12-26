@@ -6,25 +6,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/discarded-witness-order.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/discarded-witness-order.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
-  /^0\.36\.1 \(7fa3a117c/);
+  /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments');
 mkdirSync(experiments, { recursive: true });
 const generated = mkdtempSync(join(experiments, 'discarded-witness-order-'));
 try {
-  execFileSync(compactc, ['--skip-zk',
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk',
     join(projectRoot, 'tests/compact/DiscardedWitnessOrder.compact'), generated]);
   const info = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
   const circuit = info.circuits.find(({ name }) => name === 'ordered');
   assert.deepEqual(circuit.arguments.map(({ type }) => type), [{ 'type-name': 'Uint', maxval: 255 }]);
   assert.deepEqual(circuit['result-type'], { 'type-name': 'Uint', maxval: 255 });
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -52,13 +52,14 @@ try {
   assert.deepEqual(result.context.callContext.currentPrivateState, ['7', '8']);
 
   const rejectedCalls = [];
+  const notAField = /observe return value .*; expected value of type Field but received -1n$/;
   const invalid = new Contract({
     observe: ({ privateState }, value) => {
       rejectedCalls.push(value.toString());
       return [privateState, -1n];
     },
   });
-  await assert.rejects(invalid.circuits.ordered(context(), 7n));
+  await assert.rejects(invalid.circuits.ordered(context(), 7n), notAField);
   assert.deepEqual(rejectedCalls, ['7'], 'bad first Field reply stops before the second request');
 
   const rejectedSecondCalls = [];
@@ -68,8 +69,7 @@ try {
       return [privateState, rejectedSecondCalls.length === 1 ? 27n : -1n];
     },
   });
-  await assert.rejects(invalidSecond.circuits.ordered(context(), 7n),
-    'bad second Field reply must reject the circuit');
+  await assert.rejects(invalidSecond.circuits.ordered(context(), 7n), notAField);
   assert.deepEqual(rejectedSecondCalls, ['7', '8'], 'bad second Field reply follows both requests in order');
 
   console.log('discarded witness order: observe(7), observe(8), typed Uint8 result 7; invalid replies reject after their request');

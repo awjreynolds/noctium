@@ -1,22 +1,22 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Expr, Plan, artifacts, check,
     collection_ffi::noctium_ledger_set_member,
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Expr, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::{refused, refused_in};
+use serde_json::{Value as Json, json};
 use serialize::{tagged_deserialize, tagged_serialize};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::{arena::Sp, storage::HashMap};
@@ -118,8 +118,8 @@ fn native_zero_width_set_matches_compact_and_binds_result() -> Result<()> {
         std::env::var_os("NOCTIUM_ZERO_WIDTH_SET_COMPACT")
             .expect("set NOCTIUM_ZERO_WIDTH_SET_COMPACT to pinned runner output"),
     )?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["oneByte"], "rejected-before-write");
     let steps = oracle["steps"].as_array().expect("Compact lifecycle steps");
     assert_eq!(steps.len(), 5);
@@ -170,7 +170,10 @@ fn native_zero_width_set_matches_compact_and_binds_result() -> Result<()> {
     }
 
     let before_invalid = state.clone();
-    assert!(prepare(&insert.0, &inputs(&[7]), &state, parameters, address).is_err());
+    refused(
+        prepare(&insert.0, &inputs(&[7]), &state, parameters, address),
+        "invalid input 'memberValue': byte input length mismatch",
+    );
     assert_eq!(
         state, before_invalid,
         "wrong-width input must reject before write"
@@ -180,9 +183,10 @@ fn native_zero_width_set_matches_compact_and_binds_result() -> Result<()> {
     changed.returns[0].expression = Expr::Bool { value: true };
     let altered = prepare(&changed, &inputs(&[]), &state, parameters, address)?;
     assert_eq!(altered.returns_json()["containsMember"], json!(true));
-    assert!(
-        check(&altered, &inspect.1).is_err(),
-        "changed bound result must reject"
+    refused_in(
+        "changed bound result must reject",
+        altered.preimage.check(&inspect.1),
+        "Communications commitment mismatch",
     );
     Ok(())
 }
@@ -193,8 +197,8 @@ fn zero_width_set_member_snapshot_abi_matches_compact_and_rejects_tampering() ->
     let directory = PathBuf::from(std::env::var("NOCTIUM_ZERO_WIDTH_SET_DIR")?);
     let oracle: Json =
         serde_json::from_slice(&fs::read(std::env::var("NOCTIUM_ZERO_WIDTH_SET_COMPACT")?)?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let steps = oracle["steps"]
         .as_array()
         .expect("pinned Compact lifecycle");

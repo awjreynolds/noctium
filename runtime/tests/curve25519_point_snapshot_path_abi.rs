@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     artifacts,
     collection_ffi::noctium_ledger_collection_page,

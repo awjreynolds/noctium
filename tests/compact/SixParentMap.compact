@@ -1,0 +1,21 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger values: Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Field>>>>>>>;
+
+export circuit setup(owner: Bytes<32>, group: Bytes<32>): [] {
+  const o = disclose(owner);
+  const g = disclose(group);
+  values.insertDefault(o);
+  values.lookup(o).insertDefault(g);
+  values.lookup(o).lookup(g).insertDefault(g);
+  values.lookup(o).lookup(g).lookup(g).insertDefault(g);
+  values.lookup(o).lookup(g).lookup(g).lookup(g).insertDefault(g);
+  values.lookup(o).lookup(g).lookup(g).lookup(g).lookup(g).insertDefault(g);
+}
+
+export circuit store(owner: Bytes<32>, group: Bytes<32>, key: Bytes<32>, value: Field): [] {
+  const g = disclose(group);
+  values.lookup(disclose(owner)).lookup(g).lookup(g).lookup(g).lookup(g).lookup(g)
+    .insert(disclose(key), disclose(value));
+}

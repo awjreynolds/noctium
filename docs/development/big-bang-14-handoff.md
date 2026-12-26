@@ -1,5 +1,8 @@
 # Big Bang 14 assurance, Android and browser maintenance
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 Building on [Big Bang 13](big-bang-13-handoff.md), this batch extends the Lean
 proofs from source to shipped bytes and token calls. It also qualifies the
 Android host again, lets a browser worker propose maintenance, and prepares

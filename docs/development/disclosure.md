@@ -1,5 +1,8 @@
 # Disclosure policy
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Noctium rejects undisclosed private value and control origins at the current public source sinks. The executable policy lives in `Noctium/Disclosure.lean`. The Lean compiler checks source declarations, checks again before artifact emission, and applies the policy at the public typed-IR ZKIR and Impact lowering entrypoints.
 
 The scalar policy shares the public-sink checks with [component-aware helpers](component-disclosure.md) and [typed witnesses](typed-witnesses.md). The compiler tracks source value origins separately from accumulated control origins.
@@ -28,7 +31,7 @@ The analysis keeps active control origins separate from payload origins through 
 
 ## Commitments with private openings
 
-The [pinned disclosure rule](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/doc/explicit-disclosure.mdx#L150-L153)
+The [pinned disclosure rule](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/doc/explicit-disclosure.mdx#L150-L153)
 assumes sufficient randomness for commitments. Noctium makes this premise
 explicit. A bare commitment retains the private origins of the opening and payload.
 At an ordinary circuit output, use `assumeFreshOpening` only when the caller
@@ -75,9 +78,9 @@ Source-generated entrypoints retain one source span per effect. Nonempty `effect
 
 ## Pinned native descriptors
 
-The [machine inventory](../compatibility/zkir-feature-matrix.json) records the ZKIR 3.2.1 opcode and value-type privacy rules and the Ledger 9 Impact VM roles. The producer reads operation descriptors to match input visibility, public read guards, Impact bindings and returns to the independently derived source statement. Value-type rows cover qualified representations. In particular, typed Bool, Byte and Bytes intermediates have narrower routes than the public source ABI.
+The [machine inventory](../compatibility/zkir-feature-matrix.json) records the ZKIR 4.0.0-rc.2 opcode and value-type privacy rules and the Ledger 10 Impact VM roles. The producer reads operation descriptors to match input visibility, public read guards, Impact bindings and returns to the independently derived source statement. Value-type rows cover qualified representations. In particular, typed Bool, Byte and Bytes intermediates have narrower routes than the public source ABI.
 
-Enabled rows have a descriptor for their scoped route. Gated rows omit source emission, including the seven deprecated opcodes. An unavailable capability requires an absent pinned implementation. Raw Impact instructions remain internal to compiler-generated transcripts. Their results, selectors, payloads and activity bind to the checked source plan.
+Enabled rows have a descriptor for their scoped route. Gated rows omit source emission, including the seven deprecated opcodes and the four that check other proofs. An unavailable capability requires an absent pinned implementation. Raw Impact instructions remain internal to compiler-generated transcripts. Their results, selectors, payloads and activity bind to the checked source plan.
 
 Call descriptors check the public address, entrypoint hash, communication commitment and activity. The selected scalar composition commits private argument and return data in the native communication binding. The published commitment requires explicit authorization. [Native call claims](native-call-claims.md)
 
@@ -130,14 +133,14 @@ bash tests/uint-cli.sh
 
 The disclosure CLI cases reject direct private data, hashes, private selection predicates, payload-only permission, unrelated later uses, private map paths and private-dependent effects before creating an artifact directory. They also compile explicitly authorized examples. The unit cases exercise provider and private-state labels, inherited control, metadata validation and direct backend entrypoints.
 
-Run the guarded event's native checker with fresh 3.2.1 artifacts.
+Run the guarded event's native checker with fresh artifacts.
 
 ```sh
 out="$PWD/build/experiments/private-event-guard"
 .lake/build/bin/noctium compile tests/disclosure/authorized-event-guard.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output "$out"
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output "$out"
 NOCTIUM_EVENT_ARTIFACTS="$out" cargo test --manifest-path runtime/Cargo.toml \
-  --locked --no-default-features --features zkir-321 --test standard_events \
+  --locked --test standard_events \
   standard_events_bind_payload_order_and_activity -- --ignored
 ```
 
@@ -151,16 +154,19 @@ Handwritten ZKIR, raw runtime plans and the lower-level `Expr.eval`, `Circuit.ru
 
 ## Native qualification
 
-[Machine evidence](../../tests/disclosure/native-evidence.json) records the actual authorized source, native keys, public parameter hash and proof digest. Eight raw-witness cases pass against both official 3.2.0 and 3.2.1 checkers, bypassing runtime validation. Wrong public values, a changed released result, out-of-range values and a malformed Boolean reject.
+Two tests in `runtime/tests/disclosure_verification.rs` make their own keys and proof from a fresh compile of `examples/Disclosure.lean`:
 
-Independent native key generation produced k5 keys for `authorizedRelease` at 13 rows. The loopback native proof server generated and self-verified a 3,468-byte proof. A separate Rust verifier accepted this proof with its real verifier key and the source-pinned k5 parameters. Changing the binding input, public parameter, released output or proof bytes made native verification fail. These are cryptographic verifier checks, separate from preprocessing rejection. No ledger transaction was submitted for this fixture.
-
-After reproducing the source, keys, proof and pinned parameter file in one directory, run the explicit native verification test:
+- `authorized_release_refuses_a_value_other_than_the_secret` checks the circuit of `authorizedRelease`. It refuses a secret that differs from the expected value, a released value that differs from the secret, and a value above 255.
+- `authorized_release_proof_binds_every_public_field` makes K9 keys and a proof, and verifies it. The verifier refuses the proof after a change to the binding input, the public parameter, the released output or the last proof byte.
 
 ```sh
-NOCTIUM_DISCLOSURE_FIXTURE=/path/to/qualification \
-  cargo test --manifest-path runtime/Cargo.toml --locked \
+lake exe noctium compile examples/Disclosure.lean \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
+  --emit standalone --output build/experiments/disclosure
+NOCTIUM_DISCLOSURE_DIR="$PWD/build/experiments/disclosure" \
+NOCTIUM_DISCLOSURE_PROOF_PARAMETERS=/path/to/bls_midnight_2p9 \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
   --test disclosure_verification -- --ignored
 ```
 
-The directory must contain `authorizedRelease.verifier`, `authorizedRelease.proof` and `bls_midnight_2p5`. The test checks the parameter file against its pinned SHA-256 before verification. This qualifies the authorized emitted relation. The separate compiler policy decides whether a source release is authorized, and complete source-to-native preservation remains a mandatory open proof obligation.
+The test checks the parameter file against its pinned SHA-256. No ledger transaction is submitted. The compiler policy decides whether a source release is authorized. The proof that compilation preserves the source meaning is still open.

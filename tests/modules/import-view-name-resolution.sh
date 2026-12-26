@@ -26,7 +26,7 @@ for variant in base changed; do
   LEAN_PATH="$input:$shared:$lean_lib" lean "$input/ImportViewNameResolution.lean"
   LEAN_PATH="$input:$shared:$lean_lib" lean --run NoctiumMain.lean compile \
     "$input/ImportViewNameResolution.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$input/native"
 done
 
@@ -52,7 +52,7 @@ for library in ImportViewLeft ImportViewRight; do
 done
 if LEAN_PATH="$duplicate:$shared:$lean_lib" lean --run NoctiumMain.lean compile \
     "$duplicate/ImportViewNameResolution.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$duplicate/native" > "$duplicate/error.txt" 2>&1; then
   echo 'duplicate module export unexpectedly compiled' >&2
   exit 1

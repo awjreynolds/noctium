@@ -13,6 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))
+require = HELPERS["require"]
 run = HELPERS["run"]
 lake_command_with_imports = HELPERS["lake_command_with_imports"]
 run_with_imports = HELPERS["run_with_imports"]
@@ -110,7 +111,7 @@ def check_impact_lowering(imports: Path, environment: dict[str, str],
     run_with_imports(imports, [*flags, "-o", str(imports / Path(source).with_suffix(".olean")),
                                source], environment)
     run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
-         "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+         "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
          "--emit", "ledger", "--output", str(ledger)])
     checked = run_with_imports(imports, [*flags, "--run", "scripts/proofs/PrivateClaimImpactLowering.lean",
                                          str(ledger)], environment)
@@ -125,10 +126,31 @@ def check_impact_lowering(imports: Path, environment: dict[str, str],
     }, artifacts["PrivateClaim.claim.impact.json"], artifacts["PrivateClaim.claim.zkir"]
 
 
+def check_native_samples(raw: bytes, plan: bytes, call: bytes) -> bool:
+    report = strict_json_bytes(raw)
+    names = ("slot", "path", "key", "value", "read", "opcode-group", "alignment", "storage")
+    flags = ("allGroupsActive", "partitionedOpcodeOrderPreserved", "exactSuccessor", "replayRejected",
+             "wrongConfiguredRootRejected", "wrongConfiguredCampaignRejected", "presentFalseValueRejected",
+             "unrelatedEntryPreserved", "initialStateUnchanged", "emptyCommunicationCommitmentChecked")
+    if not (isinstance(report, dict) and report.get("status", "passed") == "passed"
+            and report.get("nativeVersion") == "4.0.0-rc.2"
+            and report.get("planSha256") == hashlib.sha256(plan).hexdigest()
+            and report.get("callSha256") == hashlib.sha256(call).hexdigest()
+            and report.get("opcodeGroups") == 21 and report.get("activity") == [None] * 21
+            and all(report.get(key) is True for key in flags)):
+        raise ValueError("invalid native claim samples or artifact identity")
+    mutations = report.get("mutations")
+    if not (isinstance(mutations, list) and len(mutations) == len(names)
+            and all(isinstance(row, dict) and row.get("id") == name and row.get("nativeRelationRejected") is True
+                    for row, name in zip(mutations, names))):
+        raise ValueError("missing native claim mutation rejections")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / ".noctium/audits/private-claim-state")
-    parser.add_argument("--native-checker", type=Path)
+    parser.add_argument("--native-checker", action="store_true")
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -157,13 +179,13 @@ def main() -> int:
                                              str(scratch / "ledger")], environment)
         emitted = output / "emitted"
         run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
-             "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)])
+             "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--output", str(emitted)])
         plan_bytes = (emitted / "PrivateClaim.claim.impact.json").read_bytes()
         call_bytes = (emitted / "PrivateClaim.claim.zkir").read_bytes()
         plan, call = join_impact_emissions(ledger_plan, ledger_call, plan_bytes, call_bytes)
         impact["combinedCallBytesMatch"] = True
         impact["combinedPlanMatchesWithoutStandaloneFile"] = True
-        assert len(plan["operations"]) == 21 and len(call["instructions"]) == 55
+        require(len(plan["operations"]) == 21 and len(call["instructions"]) == 55)
         source_dir = scratch / "source"
         (source_dir / "proofs").mkdir(parents=True)
 
@@ -177,13 +199,13 @@ def main() -> int:
                                                 "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")),
                                                 str(source)], environment, allow_failure=negative is not None)
             if negative:
-                assert result.returncode, namespace
+                require(result.returncode, namespace)
                 marker = "some " + ("symbolicPlan" if negative == "plan" else "callProgram") + " := by decide +kernel"
                 proof_line = next(i for i, line in enumerate(contents.splitlines(), 1) if marker in line)
-                assert f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr
-                assert "decide" in result.stdout and "error:" in result.stdout, result.stdout
-                assert "unknown module" not in result.stdout and "unknown identifier" not in result.stdout
-                assert "theorems cannot use" not in result.stdout
+                require(f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr)
+                require("decide" in result.stdout and "error:" in result.stdout, result.stdout)
+                require("unknown module" not in result.stdout and "unknown identifier" not in result.stdout)
+                require("theorems cannot use" not in result.stdout)
                 (output / (filename + ".rejection.txt")).write_text(result.stdout + result.stderr)
             return result.stdout
 
@@ -223,9 +245,11 @@ def main() -> int:
         axioms = exported_axioms(exported)
         replay = run(["lake", "env", "leanchecker", "--from-export", str(exported)])
         (output / "kernel-replay.txt").write_text(replay.stdout + replay.stderr)
+        samples_checked = False
         if args.native_checker:
-            native = run(["node", "tests/private-claim-state-checker.mjs", str(args.native_checker.resolve()),
+            native = run(["node", "tests/private-claim-state-checker.mjs",
                           str(emitted / "PrivateClaim.claim.impact.json"), str(emitted / "PrivateClaim.claim.zkir")])
+            samples_checked = check_native_samples(native.stdout.encode(), plan_bytes, call_bytes)
             (output / "native-checker.json").write_text(native.stdout)
         summary = {"status": "passed", "scope": "actual claim native state/public transcript preservation and decoded plan/call JSON trees",
                    "impactLowering": impact,
@@ -235,7 +259,7 @@ def main() -> int:
                    "planSha256": hashlib.sha256(plan_bytes).hexdigest(), "callSha256": hashlib.sha256(call_bytes).hexdigest(),
                    "proofExportSha256": hashlib.sha256(exported.read_bytes()).hexdigest(), "axioms": axioms,
                    "kernelReplayed": True, "mutantsRejected": mutants,
-                   "nativeSamplesChecked": bool(args.native_checker), "arbitrarySatisfyingWitnessAndTraceSoundness": True,
+                   "nativeSamplesChecked": samples_checked, "arbitrarySatisfyingWitnessAndTraceSoundness": True,
                    "eligibleSourceCompleteness": True, "nativeStatePreservationProved": True,
                    "resourceAdmission": "21 operations and map length + 1; actual ledger cost/size agreement remains explicit",
                    "byteParserCorrespondenceProved": False, "compilerBuildAuthenticated": False,

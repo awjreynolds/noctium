@@ -9,10 +9,14 @@ use crate::{
     },
     funding::{SealedTransaction, UnsealedTransaction},
     host,
+    host::private_json::{Private, private_json_bytes},
     lifecycle::Phase,
-    proof::{ContractStateBinding, CurrentStateContext, ProvedNativeIntent, WitnessContractTarget},
+    proof::{
+        ContractStateBinding, CurrentStateContext, ProvedIntent, ProvedNativeIntent,
+        WitnessContractTarget,
+    },
 };
-use futures::{Future, FutureExt, channel::oneshot, task::noop_waker};
+use futures::{Future, channel::oneshot, task::noop_waker};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{
@@ -25,6 +29,7 @@ use std::{
     task::{Context, Poll},
 };
 use zeroize::Zeroizing;
+/// Host requests that one command may make. A new command starts a new budget.
 const MAX_REQUESTS: usize = 1024;
 fn require(condition: bool, error: client::Error) -> Result<(), client::Error> {
     if condition { Ok(()) } else { Err(error) }
@@ -92,7 +97,11 @@ pub(crate) struct Setup {
     pub stages: Vec<host::Stage>,
 }
 pub(crate) enum Contract {
-    Proved(ProvedNativeIntent),
+    Call {
+        intent: ProvedNativeIntent,
+        /// The parameters that set the gas of this call.
+        chain_parameters: Box<ledger::structure::LedgerParameters>,
+    },
     Deployment {
         intent: ProvedNativeIntent,
         entrypoint: String,
@@ -102,6 +111,14 @@ pub(crate) enum Contract {
         intent: ProvedNativeIntent,
         entrypoint: String,
     },
+}
+impl Contract {
+    pub(crate) fn call(proved: &ProvedIntent) -> Self {
+        Self::Call {
+            intent: proved.native().clone(),
+            chain_parameters: Box::new(proved.chain_parameters().clone()),
+        }
+    }
 }
 fn snapshot_copy(s: &Snapshot) -> Snapshot {
     Snapshot {
@@ -116,13 +133,21 @@ fn record_copy(r: &RecoveryRecord) -> Result<RecoveryRecord, HostFailure> {
     serde_json::from_slice(&r.private_bytes().map_err(|_| HostFailure)?).map_err(|_| HostFailure)
 }
 pub(crate) fn recovery_host_context(context: &[u8]) -> Result<host::Context, client::Error> {
-    let value: Json = serde_json::from_slice(context).map_err(|_| client::Error::Identity)?;
-    if value.get("recoveryVersion").is_some() {
-        serde_json::from_value(value["context"].clone()).map_err(|_| client::Error::Identity)
-    } else {
-        serde_json::from_value(value).map_err(|_| client::Error::Identity)
-    }
+    let value: Private<Json> =
+        serde_json::from_slice(context).map_err(|_| client::Error::Identity)?;
+    let context = match value.get("recoveryVersion") {
+        Some(_) => &value["context"],
+        None => &*value,
+    };
+    host::Context::deserialize(context).map_err(|_| client::Error::Identity)
 }
+#[cfg_attr(
+    not(feature = "localnet"),
+    allow(
+        dead_code,
+        reason = "only the localnet adapter funds from the snapshot; the client checks every reply"
+    )
+)]
 pub(crate) enum RequestData {
     Snapshot,
     Fund {
@@ -149,6 +174,8 @@ pub(crate) enum ServiceReply {
     Submitted(Submission),
     Observed(Observation),
     Loaded(StoredRecord),
+    /// The journal holds no record for the requested attempt.
+    Absent,
     Persisted(StoreAcknowledgement),
     Cas(CasReceipt),
     Failure,
@@ -158,6 +185,8 @@ pub(crate) enum ServiceReply {
 struct ApprovalSubject {
     attempt_id: String,
     contract_address: String,
+    /// Only a call transaction names an entrypoint.
+    entrypoint: Option<String>,
     event: client::ContractEvent,
 }
 pub(crate) struct Request {
@@ -185,7 +214,10 @@ impl Request {
         if let Some(subject) = &self.approval {
             metadata["attemptId"] = json!(subject.attempt_id);
             metadata["contractAddress"] = json!(subject.contract_address);
+            metadata["entrypoint"] = json!(subject.entrypoint);
             metadata["event"] = json!(subject.event);
+            metadata["networkId"] = json!(self.policy.network_id);
+            metadata["maxDust"] = json!(self.policy.max_dust.to_string());
         }
         metadata
     }
@@ -198,7 +230,10 @@ impl Request {
                 | (RequestData::Sign { .. }, ServiceReply::Signed(_))
                 | (RequestData::Submit(_), ServiceReply::Submitted(_))
                 | (RequestData::Observe(_), ServiceReply::Observed(_))
-                | (RequestData::Load(_), ServiceReply::Loaded(_))
+                | (
+                    RequestData::Load(_),
+                    ServiceReply::Loaded(_) | ServiceReply::Absent
+                )
                 | (RequestData::Persist { .. }, ServiceReply::Persisted(_))
                 | (RequestData::Cas(_), ServiceReply::Cas(_))
         )
@@ -224,9 +259,14 @@ struct Pending {
     request: Arc<Request>,
     sender: oneshot::Sender<ServiceReply>,
 }
+#[derive(Default)]
 struct Mailbox {
     pending: Option<Pending>,
     count: usize,
+    /// The latest request was a journal write. Its reply is checked before the next request.
+    unsettled_write: bool,
+    /// The latest load reply said that the journal holds no such record.
+    absent: bool,
 }
 #[derive(Clone)]
 struct Adapter {
@@ -295,6 +335,7 @@ impl Adapter {
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
                 .map_err(|_| HostFailure)?;
             m.count += 1;
+            m.unsettled_write = matches!(data, RequestData::Persist { .. } | RequestData::Cas(_));
             m.pending = Some(Pending {
                 request: Arc::new(Request {
                     approval,
@@ -309,6 +350,26 @@ impl Adapter {
             });
         }
         receiver.await.map_err(|_| HostFailure)
+    }
+}
+impl Adapter {
+    /// Give a new command its own request budget and outcome.
+    fn begin_command(&self) -> Result<(), client::Error> {
+        let mut mailbox = self.mailbox.lock().map_err(|_| client::Error::State)?;
+        *mailbox = Mailbox::default();
+        Ok(())
+    }
+
+    fn confirmed_absent(&self) -> bool {
+        self.mailbox
+            .lock()
+            .is_ok_and(|mailbox| mailbox.absent && !mailbox.unsettled_write)
+    }
+
+    fn has_unsettled_write(&self) -> bool {
+        self.mailbox
+            .lock()
+            .map_or(true, |mailbox| mailbox.unsettled_write)
     }
 }
 impl ChainAdapter for Adapter {
@@ -379,8 +440,15 @@ impl JournalStore for Adapter {
     async fn load(&self, id: &str) -> Result<StoredRecord, HostFailure> {
         match self.exchange(RequestData::Load(id.into())).await? {
             ServiceReply::Loaded(r) => Ok(r),
+            ServiceReply::Absent => {
+                self.mailbox.lock().map_err(|_| HostFailure)?.absent = true;
+                Err(HostFailure)
+            }
             _ => Err(HostFailure),
         }
+    }
+    async fn is_absent(&self, _: &str) -> bool {
+        self.mailbox.lock().is_ok_and(|mailbox| mailbox.absent)
     }
     async fn persist(
         &self,
@@ -419,13 +487,12 @@ fn contract_identity(
     use client::ContractEvent;
     use ledger::structure::ContractAction;
     let (a, entry, event) = match c {
-        Contract::Proved(i) => match i.actions.iter_deref().next() {
+        Contract::Call { intent, .. } => match intent.actions.iter_deref().next() {
             Some(ContractAction::Call(c)) => (
                 c.address,
                 String::from_utf8(c.entry_point.0.clone()).map_err(|_| client::Error::Identity)?,
                 ContractEvent::Call,
             ),
-            Some(ContractAction::Deploy(d)) => (d.address(), "claim".into(), ContractEvent::Deploy),
             _ => return Err(client::Error::Identity),
         },
         Contract::Deployment { intent, entrypoint } => match intent.actions.iter_deref().next() {
@@ -443,6 +510,22 @@ fn contract_identity(
     };
     Ok((hex::encode(a.0.0), entry, event))
 }
+/// The deployed state that a call was proved against, when one proof session made both intents.
+pub(crate) fn proved_deployment_state(
+    call: &Contract,
+    deployment: &ProvedNativeIntent,
+) -> Result<Vec<u8>, client::Error> {
+    use ledger::structure::ContractAction;
+    let (address, _, event) = contract_identity(call)?;
+    let Some(ContractAction::Deploy(deploy)) = deployment.actions.iter_deref().next() else {
+        return Err(client::Error::Identity);
+    };
+    require(
+        event == client::ContractEvent::Call && hex::encode(deploy.address().0.0) == address,
+        client::Error::Identity,
+    )?;
+    encode(&deploy.initial_state)
+}
 struct State {
     policy: NetworkPolicy,
     contract: Option<Contract>,
@@ -451,11 +534,13 @@ struct State {
     context: Zeroizing<Vec<u8>>,
     receipt: Option<FinalizedReceipt>,
     state_binding: Option<ContractStateBinding>,
+    /// The deployed state that a call without a state binding was proved against.
+    proved_state: Option<Vec<u8>>,
     context_issued: bool,
     durable: bool,
     cancelled: bool,
 }
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 pub(crate) fn restore_test_runtime(
     context: &[u8],
     attempt: &SubmissionAttempt,
@@ -467,11 +552,11 @@ fn restored_runtime(
     context: &[u8],
     attempt: &SubmissionAttempt,
 ) -> Result<host::Runtime, client::Error> {
-    let context_json: Json =
+    let context_json: Private<Json> =
         serde_json::from_slice(context).map_err(|_| client::Error::Identity)?;
     let recovery = context_json.get("recoveryVersion").is_some();
     let ctx = recovery_host_context(context)?;
-    let journal: Json = serde_json::from_slice(attempt.record().journal_bytes())
+    let journal: Private<Json> = serde_json::from_slice(attempt.record().journal_bytes())
         .map_err(|_| client::Error::Identity)?;
     if journal["attemptId"] != ctx.attempt_id
         || journal["baseRevision"] != ctx.base_revision
@@ -488,7 +573,8 @@ fn restored_runtime(
         .ok_or(client::Error::Identity)?
         .into();
     let mut runtime = if recovery {
-        host::Runtime::from_recovery_context(context_json).map_err(|_| client::Error::Identity)?
+        host::Runtime::from_recovery_context(context_json.take())
+            .map_err(|_| client::Error::Identity)?
     } else {
         host::Runtime::new(ctx, &BTreeMap::new(), target.clone(), entry.clone())
             .map_err(|_| client::Error::Identity)?
@@ -538,6 +624,7 @@ pub(crate) enum Command {
     Cancel,
     Deadline,
     Reload,
+    Discard,
 }
 impl Command {
     pub fn parse(s: &str) -> Option<Self> {
@@ -549,92 +636,54 @@ impl Command {
             "cancel" => Self::Cancel,
             "deadline" => Self::Deadline,
             "reload" => Self::Reload,
+            "discard" => Self::Discard,
             _ => return None,
         })
     }
 }
-// A deployment contains no call/dust preimage. Ask the native prover to preserve that fact.
-#[derive(Clone)]
-struct NoProof;
-impl transient_crypto::proofs::Resolver for NoProof {
-    async fn resolve_key(
-        &self,
-        _: transient_crypto::proofs::KeyLocation,
-    ) -> std::io::Result<Option<transient_crypto::proofs::ProvingKeyMaterial>> {
-        Ok(None)
-    }
-}
-impl transient_crypto::proofs::ProvingProvider for NoProof {
-    async fn check(
-        &self,
-        _: &transient_crypto::proofs::ProofPreimage,
-    ) -> anyhow::Result<Vec<Option<usize>>> {
-        Err(anyhow::anyhow!("deployment_has_no_proof"))
-    }
-    async fn prove(
-        self,
-        _: &transient_crypto::proofs::ProofPreimage,
-        _: Option<transient_crypto::curve::Fr>,
-    ) -> anyhow::Result<transient_crypto::proofs::Proof> {
-        Err(anyhow::anyhow!("deployment_has_no_proof"))
-    }
-    fn split(&mut self) -> Self {
-        self.clone()
-    }
-    fn resolver(&self) -> &impl transient_crypto::proofs::Resolver {
-        self
-    }
-}
-pub(crate) fn prove_deployment(
+/// The proved form of a deployment. It holds no proof and no gas, so it needs neither a prover
+/// nor chain parameters.
+pub(crate) fn proofless_deployment(
     intent: &NativeIntent,
-    parameters: &ledger::structure::LedgerParameters,
 ) -> Result<ProvedNativeIntent, client::Error> {
-    prove_proofless_action(intent, parameters, ProoflessAction::Deployment)
+    proofless(intent, client::ContractEvent::Deploy)
 }
 
-pub(crate) fn prove_maintenance(
+/// The proved form of a maintenance update, which holds no proof and no gas either.
+pub(crate) fn proofless_maintenance(
     intent: &NativeIntent,
-    parameters: &ledger::structure::LedgerParameters,
 ) -> Result<ProvedNativeIntent, client::Error> {
-    prove_proofless_action(intent, parameters, ProoflessAction::Maintenance)
+    proofless(intent, client::ContractEvent::Maintain)
 }
 
-#[derive(Clone, Copy)]
-enum ProoflessAction {
-    Deployment,
-    Maintenance,
-}
-
-fn prove_proofless_action(
+fn proofless(
     intent: &NativeIntent,
-    parameters: &ledger::structure::LedgerParameters,
-    expected: ProoflessAction,
+    expected: client::ContractEvent,
 ) -> Result<ProvedNativeIntent, client::Error> {
-    use ledger::structure::ContractAction;
-    let action_matches = match (expected, intent.actions.iter_deref().next()) {
-        (ProoflessAction::Deployment, Some(ContractAction::Deploy(_)))
-        | (ProoflessAction::Maintenance, Some(ContractAction::Maintain(_))) => true,
-        _ => false,
+    use client::ContractEvent::{Deploy, Maintain};
+    use ledger::structure::{ContractAction, Intent};
+    let action = match (expected, intent.actions.iter_deref().next()) {
+        (Deploy, Some(ContractAction::Deploy(deploy))) => ContractAction::Deploy(deploy.clone()),
+        (Maintain, Some(ContractAction::Maintain(update))) => {
+            ContractAction::Maintain(update.clone())
+        }
+        _ => return Err(client::Error::InvalidTransaction),
     };
     if intent.actions.len() != 1
-        || !action_matches
         || intent.dust_actions.is_some()
         || intent.guaranteed_unshielded_offer.is_some()
         || intent.fallible_unshielded_offer.is_some()
     {
         return Err(client::Error::InvalidTransaction);
     }
-    // This deployment has no proof work or external awaits, including inside an async host.
-    intent
-        .prove(
-            crate::funding::CONTRACT_SEGMENT,
-            NoProof,
-            &parameters.cost_model.runtime_cost_model,
-        )
-        .now_or_never()
-        .ok_or(client::Error::InvalidTransaction)?
-        .map(|(_, i)| i)
-        .map_err(|_| client::Error::InvalidTransaction)
+    Ok(Intent {
+        guaranteed_unshielded_offer: None,
+        fallible_unshielded_offer: None,
+        actions: vec![action].into(),
+        dust_actions: None,
+        ttl: intent.ttl,
+        binding_commitment: intent.binding_commitment,
+    })
 }
 
 fn check_maintenance_successor(
@@ -647,12 +696,22 @@ fn check_maintenance_successor(
 
 pub(crate) enum RecoveryScope {
     Contract,
+    /// Any action, but only the transaction that the caller saved outside the journal.
+    Transaction(String),
     Call(Option<String>),
     Maintenance(String),
     PreparedMaintenance(String),
 }
 
 impl RecoveryScope {
+    fn transaction(transaction_id: &str) -> Result<Self, client::Error> {
+        require(
+            client::canonical_hash(transaction_id),
+            client::Error::Identity,
+        )?;
+        Ok(Self::Transaction(transaction_id.to_owned()))
+    }
+
     pub(crate) fn call(transaction_id: Option<&str>) -> Result<Self, client::Error> {
         require(
             transaction_id.is_none_or(client::canonical_hash),
@@ -662,7 +721,10 @@ impl RecoveryScope {
     }
 
     pub(crate) fn maintenance(transaction_id: &str) -> Result<Self, client::Error> {
-        require(client::canonical_hash(transaction_id), client::Error::Identity)?;
+        require(
+            client::canonical_hash(transaction_id),
+            client::Error::Identity,
+        )?;
         Ok(Self::Maintenance(transaction_id.to_owned()))
     }
 
@@ -694,7 +756,7 @@ impl RecoveryScope {
                 )
             }
             Self::PreparedMaintenance(_) => matches!(command, Command::Reload | Command::Submit),
-            Self::Contract | Self::Call(_) => true,
+            Self::Contract | Self::Transaction(_) | Self::Call(_) => true,
         }
     }
 
@@ -702,6 +764,12 @@ impl RecoveryScope {
         &self,
         transaction: &BoundTransaction,
     ) -> Result<(), client::Error> {
+        if let Self::Transaction(expected) = self {
+            return require(
+                transaction.transaction_id() == expected,
+                client::Error::Identity,
+            );
+        }
         if let Self::Maintenance(expected) | Self::PreparedMaintenance(expected) = self {
             return require(
                 transaction.event() == client::ContractEvent::Maintain
@@ -738,29 +806,46 @@ async fn step(
         match command {
             Command::Prepare => {
                 let contract = state.contract.as_ref().ok_or(client::Error::State)?;
-                let (contract_address, _, event) = contract_identity(contract)?;
+                let (contract_address, entrypoint, event) = contract_identity(contract)?;
                 let subject = Arc::new(ApprovalSubject {
                     attempt_id: recovery_host_context(&state.context)?.attempt_id,
                     contract_address,
+                    entrypoint: (event == client::ContractEvent::Call).then_some(entrypoint),
                     event,
                 });
                 let adapter = Adapter {
                     approval: Some(subject.clone()),
-                    ..adapter
+                    ..adapter.clone()
                 };
                 let intent = match contract {
-                    Contract::Proved(i)
-                    | Contract::Deployment { intent: i, .. }
-                    | Contract::Maintenance { intent: i, .. } => i,
+                    Contract::Call { intent, .. }
+                    | Contract::Deployment { intent, .. }
+                    | Contract::Maintenance { intent, .. } => intent,
                 };
-                let bound = BoundTransaction::prepare(
-                    intent,
-                    state.policy.clone(),
-                    &adapter,
-                    &adapter,
-                    &adapter,
-                )
-                .await?;
+                let policy = state.policy.clone();
+                let binding = state.state_binding.as_ref();
+                let proved_state = binding
+                    .and_then(ContractStateBinding::current_state_bytes)
+                    .or(state.proved_state.as_deref());
+                // Maintenance compares its complete successor after preparation instead.
+                let bound = match contract {
+                    Contract::Call {
+                        chain_parameters, ..
+                    } => {
+                        let origin = client::CallOrigin {
+                            state: proved_state,
+                            chain_parameters,
+                        };
+                        BoundTransaction::prepare_proved_call(
+                            intent, origin, policy, &adapter, &adapter, &adapter,
+                        )
+                        .await?
+                    }
+                    Contract::Deployment { .. } | Contract::Maintenance { .. } => {
+                        BoundTransaction::prepare(intent, policy, &adapter, &adapter, &adapter)
+                            .await?
+                    }
+                };
                 require(
                     bound.contract_address() == subject.contract_address
                         && bound.event() == subject.event,
@@ -783,7 +868,7 @@ async fn step(
             }
             Command::Reload => {
                 let ctx = recovery_host_context(&state.context)?;
-                let attempt = SubmissionAttempt::recover(&adapter, &ctx.attempt_id).await?;
+                let mut attempt = SubmissionAttempt::recover(&adapter, &ctx.attempt_id).await?;
                 let transaction = attempt.transaction();
                 if transaction.policy() != &state.policy {
                     return Err(client::Error::Network);
@@ -815,6 +900,9 @@ async fn step(
                         .recovery_binding(&attempt)
                         .map_err(|_| client::Error::Identity)?;
                     state.state_binding = Some(binding);
+                }
+                if let Some(previous) = &state.attempt {
+                    attempt.keep_landed(previous);
                 }
                 state.runtime = Some(runtime);
                 state.receipt = None;
@@ -887,9 +975,29 @@ async fn step(
     .await;
     if result.is_err() && !(command == Command::Deadline && result == Err(client::Error::Deadline))
     {
-        state.durable = false;
+        // A failed read leaves the acknowledged record as it was. A write without a checked
+        // acknowledgement does not, and a failed reload cannot confirm the record.
+        state.durable &= command != Command::Reload
+            && !adapter.has_unsettled_write()
+            && state
+                .attempt
+                .as_ref()
+                .is_some_and(SubmissionAttempt::is_acknowledged);
     }
     (state, result)
+}
+/// The status of a step that failed. A partly failed transaction still applied its guaranteed part,
+/// so the host needs to know whether there was one besides the fee.
+fn failed_step(state: &State, error: client::Error) -> Json {
+    let mut status = json!({"status":"step_error","error":error.to_string()});
+    if error == client::Error::FailedInPart {
+        let applied = state
+            .attempt
+            .as_ref()
+            .and_then(|attempt| attempt.transaction().has_guaranteed_part().ok());
+        status["guaranteedPartApplied"] = json!(applied);
+    }
+    status
 }
 type Task = Pin<Box<dyn Future<Output = (State, Result<Json, client::Error>)> + Send + 'static>>;
 pub(crate) struct Driver {
@@ -919,10 +1027,10 @@ impl Driver {
         Self::validate_descriptor(&descriptor)?;
         let setup: Setup =
             serde_json::from_slice(setup_bytes).map_err(|_| client::Error::Identity)?;
-        let raw: Json = serde_json::from_slice(setup_bytes).map_err(|_| client::Error::Identity)?;
-        let context = Zeroizing::new(
-            serde_json::to_vec(&raw["hostContext"]).map_err(|_| client::Error::Identity)?,
-        );
+        let raw: Private<Json> =
+            serde_json::from_slice(setup_bytes).map_err(|_| client::Error::Identity)?;
+        let context =
+            private_json_bytes(&raw["hostContext"]).map_err(|_| client::Error::Identity)?;
         let (target, entry, _) = contract_identity(&contract)?;
         let mut runtime = host::Runtime::new(setup.host_context, &BTreeMap::new(), target, entry)
             .map_err(|_| client::Error::Identity)?;
@@ -943,6 +1051,7 @@ impl Driver {
                 context,
                 receipt: None,
                 state_binding: None,
+                proved_state: None,
                 context_issued: false,
                 durable: false,
                 cancelled: false,
@@ -977,12 +1086,12 @@ impl Driver {
         if !source_runtime.has_target(&target, &entrypoint) {
             return Err(client::Error::Identity);
         }
-        let context_value = source_runtime
-            .recovery_context()
-            .map_err(|_| client::Error::Identity)?;
-        let context = Zeroizing::new(
-            serde_json::to_vec(&context_value).map_err(|_| client::Error::Identity)?,
+        let context = Private::new(
+            source_runtime
+                .recovery_context()
+                .map_err(|_| client::Error::Identity)?,
         );
+        let context = private_json_bytes(&*context).map_err(|_| client::Error::Identity)?;
         let runtime = runtime.take().ok_or(client::Error::State)?;
         let policy = descriptor.policy.clone();
         Ok(Self::new(
@@ -995,11 +1104,22 @@ impl Driver {
                 context,
                 receipt: None,
                 state_binding: None,
+                proved_state: None,
                 context_issued: false,
                 durable: false,
                 cancelled: false,
             },
         ))
+    }
+
+    /// Refuse to fund the call with `StaleState` once the contract leaves `proved`, a state from
+    /// `proved_deployment_state`.
+    pub(crate) fn require_deployed_state(&mut self, proved: Vec<u8>) -> Result<(), client::Error> {
+        self.state
+            .as_mut()
+            .ok_or(client::Error::State)?
+            .proved_state = Some(proved);
+        Ok(())
     }
 
     pub(crate) fn start_with_runtime_and_binding(
@@ -1027,7 +1147,7 @@ impl Driver {
         let (address, operation, _) = contract_identity(contract)?;
         let deployment = matches!(contract, Contract::Deployment { .. });
         let explicit_action = match contract {
-            Contract::Proved(intent) => {
+            Contract::Call { intent, .. } => {
                 matches!(
                     intent.actions.iter_deref().next(),
                     Some(ContractAction::Call(_))
@@ -1064,10 +1184,7 @@ impl Driver {
             recovery: None,
             adapter: Adapter {
                 approval: None,
-                mailbox: Arc::new(Mutex::new(Mailbox {
-                    pending: None,
-                    count: 0,
-                })),
+                mailbox: Arc::new(Mutex::new(Mailbox::default())),
                 capabilities: descriptor.capabilities,
                 policy: descriptor.policy,
             },
@@ -1077,8 +1194,19 @@ impl Driver {
             prepared_submit_dispatched: false,
         }
     }
-    pub fn recover(descriptor: Descriptor, context: &[u8]) -> Result<Self, client::Error> {
-        Self::recover_from_journal(descriptor, context, None)
+    /// Recover only the expected transaction. Any other journal record fails with `Identity` in
+    /// the first step, and the client then holds no attempt that a command could act on.
+    pub fn recover_checked(
+        descriptor: Descriptor,
+        context: &[u8],
+        transaction_id: &str,
+    ) -> Result<Self, client::Error> {
+        let recovery = Recovery {
+            target: None,
+            scope: RecoveryScope::transaction(transaction_id)?,
+            trusted_immutable_digest: None,
+        };
+        Self::recover_from_journal(descriptor, context, recovery)
     }
 
     pub(crate) fn recover_with_target(
@@ -1091,18 +1219,18 @@ impl Driver {
         Self::recover_from_journal(
             descriptor,
             context,
-            Some(Arc::new(Recovery {
+            Recovery {
                 target: Some(target.shared_for_recovery()),
                 scope,
                 trusted_immutable_digest,
-            })),
+            },
         )
     }
 
     fn recover_from_journal(
         descriptor: Descriptor,
         context: &[u8],
-        recovery: Option<Arc<Recovery>>,
+        recovery: Recovery,
     ) -> Result<Self, client::Error> {
         Self::validate_descriptor(&descriptor)?;
         recovery_host_context(context)?;
@@ -1117,12 +1245,13 @@ impl Driver {
                 context: Zeroizing::new(context.to_vec()),
                 receipt: None,
                 state_binding: None,
+                proved_state: None,
                 context_issued: false,
                 durable: false,
                 cancelled: false,
             },
         );
-        driver.recovery = recovery;
+        driver.recovery = Some(Arc::new(recovery));
         driver.command(Command::Reload)?;
         Ok(driver)
     }
@@ -1180,6 +1309,15 @@ impl Driver {
         if let Some(attempt) = &s.attempt {
             let phase = attempt.phase()?;
             let allowed = match command {
+                Command::Discard => {
+                    require(
+                        attempt.never_persisted() && self.adapter.confirmed_absent(),
+                        client::Error::State,
+                    )?;
+                    self.state = None;
+                    self.last = json!({"status":"step_done"});
+                    return Ok(());
+                }
                 Command::Prepare => false,
                 Command::Submit => {
                     phase == Phase::Prepared
@@ -1210,6 +1348,7 @@ impl Driver {
                 return Err(client::Error::State);
             }
         }
+        self.adapter.begin_command()?;
         let state = self.state.take().ok_or(client::Error::State)?;
         // A loaded Prepared record authorizes one dispatch through this handle.
         self.prepared_submit_dispatched |= prepared_submit;
@@ -1241,6 +1380,7 @@ impl Driver {
                         // The last signing reply can win the race with cancellation.
                         // A newly bound attempt must complete SDK cancellation durably.
                         if state.attempt.is_some() {
+                            self.adapter.begin_command()?;
                             self.mode = Some(Command::Cancel);
                             self.task = Some(Box::pin(step(
                                 state,
@@ -1265,7 +1405,7 @@ impl Driver {
                     } else {
                         self.last = match result {
                             Ok(value) => value,
-                            Err(error) => json!({"status":"step_error","error":error.to_string()}),
+                            Err(error) => failed_step(&state, error),
                         };
                     }
                     self.state = Some(state);
@@ -1439,11 +1579,14 @@ impl Driver {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::refusal::refused;
     include!("native_client/approval_tests.rs");
+    include!("native_client/lifecycle_tests.rs");
     include!("native_client/persistence_tests.rs");
     use base_crypto::{hash::HashOutput, time::Timestamp};
+    use futures::FutureExt;
     use rand::{Rng, SeedableRng, rngs::StdRng};
     use storage::arena::Sp;
 
@@ -1478,10 +1621,8 @@ mod tests {
             binding_commitment: rng.r#gen(),
             ttl: Timestamp::from_secs(2_000_000_000),
         };
-        let converted = futures::executor::block_on(async {
-            prove_deployment(&intent, &ledger::structure::INITIAL_PARAMETERS)
-        })
-        .unwrap();
+        let converted =
+            futures::executor::block_on(async { proofless_deployment(&intent) }).unwrap();
         let Some(ContractAction::Deploy(actual)) = converted.actions.iter_deref().next() else {
             panic!("expected native deployment")
         };
@@ -1599,15 +1740,14 @@ mod tests {
         assert_eq!(journal["transactionId"], "c".repeat(64));
         assert_eq!(journal["contractAddress"], address);
         assert_eq!(journal["writes"]["claims/receipt"]["value"], "5");
-        assert!(
-            runtime
-                .notify(host::Notice {
-                    abi_version: 1,
-                    event: "bind".into(),
-                    attempt_id: attempt_id.clone(),
-                    transaction_id: "d".repeat(64),
-                })
-                .is_err()
+        refused(
+            runtime.notify(host::Notice {
+                abi_version: 1,
+                event: "bind".into(),
+                attempt_id: attempt_id.clone(),
+                transaction_id: "d".repeat(64),
+            }),
+            "invalid host lifecycle state",
         );
         assert_eq!(runtime.private_journal().unwrap(), journal);
 
@@ -1645,7 +1785,7 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert!(runtime.private_journal().is_err());
+        refused(runtime.private_journal(), "invalid host lifecycle state");
     }
 
     #[test]
@@ -1686,7 +1826,8 @@ mod tests {
             "entrypoint": "claim"
         });
         let bytes = serde_json::to_vec(&envelope).unwrap();
-        let driver = Driver::recover(witness_test_descriptor(), &bytes).unwrap();
+        let id = "c".repeat(64);
+        let driver = Driver::recover_checked(witness_test_descriptor(), &bytes, &id).unwrap();
         assert!(driver.task.is_some());
     }
 
@@ -1773,11 +1914,11 @@ mod tests {
                     ..witness_test_descriptor()
                 },
                 &context,
-                Some(Arc::new(Recovery {
+                Recovery {
                     target: None,
                     scope: RecoveryScope::call(Some(expected_transaction)).unwrap(),
                     trusted_immutable_digest: None,
-                })),
+                },
             )
             .unwrap();
             driver.poll().unwrap();
@@ -1842,12 +1983,13 @@ mod tests {
         let record =
             || serde_json::from_slice::<Json>(&attempt.record().private_bytes().unwrap()).unwrap();
         let new_driver = |context: &Json| {
-            Driver::recover(
+            Driver::recover_checked(
                 Descriptor {
                     policy: attempt.transaction().policy().clone(),
                     ..witness_test_descriptor()
                 },
                 &serde_json::to_vec(context).unwrap(),
+                attempt.transaction().transaction_id(),
             )
             .unwrap()
         };
@@ -1900,16 +2042,19 @@ mod tests {
                     ..witness_test_descriptor()
                 },
                 &serde_json::to_vec(&context).unwrap(),
-                Some(Arc::new(Recovery {
+                Recovery {
                     target: None,
                     scope: RecoveryScope::Contract,
                     trusted_immutable_digest: Some(attempt.record().immutable_digest().unwrap()),
-                })),
+                },
             )
             .unwrap()
         };
         let mut pinned = pinned_driver();
-        assert_eq!(load(&mut pinned, submitted.clone(), 2)["phase"], "Submitted");
+        assert_eq!(
+            load(&mut pinned, submitted.clone(), 2)["phase"],
+            "Submitted"
+        );
 
         // A different attempt body can have the same attempt ID and signed transaction.
         submitted["bound"]["afterHeight"] = json!(21);
@@ -1934,7 +2079,8 @@ mod tests {
         };
         let identity = attempt.record().identity();
         let reload = |private_bytes, revision| {
-            let mut driver = Driver::recover(descriptor(), &context).unwrap();
+            let id = attempt.transaction().transaction_id().to_owned();
+            let mut driver = Driver::recover_checked(descriptor(), &context, &id).unwrap();
             driver.poll().unwrap();
             let request = driver.request().unwrap();
             assert!(matches!(&request.data, RequestData::Load(id) if id == &identity.attempt_id));
@@ -2024,7 +2170,12 @@ mod tests {
 
     #[test]
     fn maintenance_recovery_forbids_fresh_commands_before_dispatch() {
-        for command in [Command::Prepare, Command::Submit, Command::Cancel, Command::Deadline] {
+        for command in [
+            Command::Prepare,
+            Command::Submit,
+            Command::Cancel,
+            Command::Deadline,
+        ] {
             let mut driver = prepared_driver();
             driver.recovery = Some(Arc::new(Recovery {
                 target: None,
@@ -2069,7 +2220,7 @@ mod tests {
         let signature = Signature::Schnorr(signer.sign(&mut rng, &update.data_to_sign()));
         let intent = NativeIntent::empty(&mut rng, Timestamp::from_secs(2_000_000_000))
             .add_maintenance_update(update.add_signature(0, signature));
-        let proved = prove_maintenance(&intent, &ledger::structure::INITIAL_PARAMETERS).unwrap();
+        let proved = proofless_maintenance(&intent).unwrap();
         let policy = witness_test_descriptor().policy;
         let sealed = crate::funding::one_intent(
             &policy.network_id,
@@ -2115,11 +2266,11 @@ mod tests {
         Driver::recover_from_journal(
             witness_test_descriptor(),
             &serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap(),
-            Some(Arc::new(Recovery {
+            Recovery {
                 target: None,
                 scope: RecoveryScope::prepared_maintenance(transaction_id).unwrap(),
                 trusted_immutable_digest: Some(attempt.record().immutable_digest().unwrap()),
-            })),
+            },
         )
         .unwrap()
     }
@@ -2241,7 +2392,7 @@ mod tests {
         assert!(driver.request().is_none());
     }
 
-    fn prepared_driver() -> Driver {
+    pub(crate) fn prepared_driver() -> Driver {
         let (attempt, runtime) = crate::client::tests::prepared_driver_fixture();
         prepared_driver_for(attempt, runtime)
     }
@@ -2266,6 +2417,7 @@ mod tests {
             context: Zeroizing::new(Vec::new()),
             receipt: None,
             state_binding: None,
+            proved_state: None,
             context_issued: false,
             durable: false,
             cancelled: false,
@@ -2273,7 +2425,7 @@ mod tests {
         Driver::new(descriptor, state)
     }
 
-    fn test_snapshot(policy: NetworkPolicy) -> Snapshot {
+    pub(crate) fn test_snapshot(policy: NetworkPolicy) -> Snapshot {
         Snapshot {
             chain: client::ChainIdentity {
                 network_id: policy.network_id,

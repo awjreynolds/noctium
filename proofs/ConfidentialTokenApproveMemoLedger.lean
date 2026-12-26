@@ -84,8 +84,8 @@ theorem approve_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
     (circuit : approveEntry.circuit.run ctx env = .ok values)
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     OwnerMemo next owner spender ephemeral amount := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
-  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
+  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv ctx
       approveEntry.effects approveEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
     unfold Entrypoint.run at run
@@ -100,7 +100,6 @@ theorem approve_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
       obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
       obtain ⟨_, _, doneRun⟩ := bind_ok returned
       cases doneRun
-      rw [legacy, v2] at effects
       exact ⟨_, effects⟩
   obtain ⟨finalEnv, effects⟩ := evaluated
   have loop := entry_loop approveEntry _ _ _ _ _ aligned guarded effects
@@ -108,7 +107,7 @@ theorem approve_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
   obtain ⟨⟨before, input⟩, first, last⟩ := cut_loop approveEntry _ beforeEscrow _ _ _ loop
   have kept (name : String) (listed : name ∈ memoNames) {v : Value}
       (found : (values ++ env).lookup name = some v) : before.lookup name = some v :=
-    loop_keeps approveEntry (mintEffectContext ctx) name v beforeEscrow
+    loop_keeps approveEntry ctx name v beforeEscrow
       (values ++ env, ConfidentialTokenBurn.initial state) (before, input)
       (List.all_eq_true.mp memo_prefix_shape _ listed) found first
   have projected (name : String) (listed : name ∈ memoNames) {v : Value}
@@ -124,7 +123,7 @@ theorem approve_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
   obtain ⟨⟨after, updated⟩, active, yielded⟩ := bind_ok action
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+  change (mint_semantics_helper% runGuardedEffectStep) ctx
     before input approveWrite none = _ at active
   rw [write_action] at active
   exact write_owner_memo _ before _ input _ owner spender ephemeral amount

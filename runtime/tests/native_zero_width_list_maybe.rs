@@ -1,15 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Db, Execution, Plan};
+use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, StateValue},
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 fn artifact_directory() -> PathBuf {
@@ -105,14 +103,16 @@ fn query(state: &ChargedState<Db>, execution: &Execution) -> Result<ChargedState
 
 #[test]
 #[ignore = "requires fresh outputs and Compact oracle for NativeZeroWidthListMaybe"]
-fn native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads() -> Result<()> {
+fn native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing() -> Result<()> {
     let directory = artifact_directory();
     let oracle = compact_results()?;
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
 
     let (push, push_circuit) = fixture(&directory, "push")?;
     let (peek, peek_circuit) = fixture(&directory, "peek")?;
@@ -166,18 +166,16 @@ fn native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads() ->
 
     let empty_pop = run(&pop, &pop_circuit, &popped.after.state)?;
     let ledger_after_empty_pop = query(&popped.after.state, &empty_pop)?;
-    let StateValue::Array(root) = ledger_after_empty_pop.get_ref() else {
-        panic!("expected state array after empty pop")
-    };
-    assert!(matches!(root.get(0), Some(StateValue::Null)));
-    assert_eq!(oracle["emptyPopRead"], "rejected");
-    assert!(prepare(
-        &peek,
-        &BTreeMap::new(),
-        &ledger_after_empty_pop,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )
-    .is_err());
+    assert_eq!(ledger_after_empty_pop, popped.after.state);
+    assert_eq!(oracle["afterEmptyPop"], oracle["afterPop"]);
+    let read = run(&peek, &peek_circuit, &ledger_after_empty_pop)?;
+    assert_eq!(
+        read.returns_json()["item"],
+        compact_maybe(
+            &oracle,
+            "afterEmptyPop",
+            "NativeZeroWidthListMaybe.MaybeBytes0",
+        )
+    );
     Ok(())
 }

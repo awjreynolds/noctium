@@ -60,7 +60,7 @@ theorem replay (planOk : ImpactBytes.check plan = Bool.true)
         SourceComplete.source_to_witness planOk checked modulus coordinates snapshot run
       let w := Prepare.build i snap.roots.supply p.values p.result base
       let more := Reads.trace reads p.result.address p.values.keyFields p.values.balance ++
-        [Cell.scalar (NativeState.field (scalar snap.roots.supply.val))]
+        [Cell.scalar (NativeState.sized 16 (scalar snap.roots.supply.val))]
       obtain ⟨last,ws,trace,endOk,ordered,valid,ran,len⟩ := ih more accepted success
       obtain ⟨sat,executed⟩ := execute base hash reads
       have eq : History.caller w = p.result.address ∧ History.cost w = i.amount.val :=
@@ -97,7 +97,7 @@ theorem plan_supply {hash : Hash} {ws : List Witness} {t : SourceState.Snapshot}
   have root : (SourceState.frame snap.roots).keys = .map snap.roots.keys := rfl
   obtain ⟨bs,total,more,same,sum⟩ := History.plan_total prog decoded planOk root valid ran
   have equal : scalar t.roots.supply.val = total := by
-    simp [SourceState.machine, Settlement.start, NativeState.field] at same
+    simp [SourceState.machine, Settlement.start, NativeState.sized] at same
     grind
   rw [← equal, scalar_no_wrap _ (Nat.lt_trans snap.roots.supply.isLt (by decide)),
     scalar_no_wrap _ (Nat.lt_trans t.roots.supply.isLt (by decide))] at sum

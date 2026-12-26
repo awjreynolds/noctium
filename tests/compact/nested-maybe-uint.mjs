@@ -13,15 +13,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/nested-maybe-uint.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nested-maybe-uint.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compactVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compactVersion, /^0\.36\.1 \(7fa3a117c/,
-  `expected pinned Compact 0.36.1 compiler, got ${compactVersion}`);
+assert.match(compactVersion, /^0\.38\.0 \(d542da7d7/,
+  `expected pinned Compact 0.38.0 compiler, got ${compactVersion}`);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/NestedMaybeUInt.compact');
@@ -38,14 +38,14 @@ const cases = [
 
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, [source, generated], { encoding: 'utf8' });
+  execFileSync(compactc, ['--feature-ledger-10', source, generated], { encoding: 'utf8' });
   const info = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
   const { pure, proof } = info.circuits.find(circuit => circuit.name === 'inspect');
   const relationFiles = readdirSync(generated, { recursive: true })
     .filter(file => /\.(?:zkir|bzkir|pkey|prover|verifier)$/i.test(file));
   assert.deepEqual({ pure, proof, relationFiles }, { pure: true, proof: false, relationFiles: [] });
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);

@@ -62,7 +62,7 @@ private def typedRecordCellFields : List (String × Ty) :=
 #guard match Backend.Impact.lower TypedRecordCell.state (typedRecordCellEntry "storeMemo") with
   | .ok plan =>
       match plan.operations with
-      | [.push (.field (.native 0)), .pushFields schema values _root_.Bool.true, .insert 1] =>
+      | [.push (.sized 1 (.native 0)), .pushFields schema values _root_.Bool.true, .insert 1] =>
           values.map LedgerFieldExpr.ty == [.bool, .uint 65535] &&
           match TypedRecordCell.state with
           | [{kind := .tree (.composite environment type), ..}] =>
@@ -85,7 +85,7 @@ private def typedRecordCellFields : List (String × Ty) :=
 #guard match Backend.Impact.lower TypedRecordCell.state (typedRecordCellEntry "clearMemo") with
   | .ok plan =>
       match plan.operations with
-      | [.push (.field (.native 0)), .pushFields _ values _root_.Bool.true, .insert 1,
+      | [.push (.sized 1 (.native 0)), .pushFields _ values _root_.Bool.true, .insert 1,
          .dup, .indexPath 0 pushPath [], .popeqFields _ _] =>
           values.map LedgerFieldExpr.ty == [.bool, .uint 65535] &&
           !pushPath &&

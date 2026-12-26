@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit defaults(): [Bytes<0>, Bytes<4>, Bytes<32>] {

@@ -8,8 +8,9 @@ import {browserAttempt} from "../../web/transaction.mjs"
 import {SdkError} from "../dist/index.js"
 import {approvals} from "../dist/transaction.js"
 
-const identity = {profile: "midnight-ledger-9-zkir-3.2.1", event: "Call",
-  attemptId: "a".repeat(64), contractAddress: "b".repeat(64)}
+const identity = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", event: "Call",
+  attemptId: "a".repeat(64), contractAddress: "b".repeat(64),
+  entrypoint: "claim", networkId: "undeployed", maxDust: "1000000"}
 const operations = ["funding.native.v1", "approval.sign.v1"]
 const refusedReplies = new Map([
   ["refuse", false], ["text", "true"], ["number", 1], ["object", {approved: true}],
@@ -184,16 +185,15 @@ if (isMainThread) {
   test("browser abort interrupts a pending wallet service and discards late replies", {timeout: 10000}, probeLateWallet)
 
   test("only a started approval consumes the request ID, including after abort", async () => {
-    const {profile, attemptId, contractAddress, event} = identity
     for (const operation of operations) {
       const request = {...identity, operation, requestId: "9", capability: "wallet"}
       const controller = new AbortController()
       let calls = 0
-      const decide = approvals(profile, attemptId, async () => {
+      const decide = approvals(identity, async () => {
         calls++
         controller.abort()
         return true
-      }, contractAddress, event)
+      })
       await assert.rejects(decide(request, AbortSignal.abort()), {code: "cancelled"})
       assert.equal(calls, 0)
       await assert.rejects(decide(request, controller.signal), {code: "cancelled"})

@@ -65,7 +65,14 @@
   {"operation":
    {"storage": false,
     "op": "push",
-    "expression": {"tag": "reference", "name": "account"},
+    "expression":
+    {"value":
+     {"tag": "eq",
+      "right": {"value": false, "tag": "bool"},
+      "left": {"tag": "reference", "name": "present"}},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxxx",
+     "body": {"tag": "reference", "name": "account"}},
     "alignment": "field"},
    "op": "guarded",
    "guard":
@@ -75,7 +82,14 @@
   {"operation":
    {"storage": true,
     "op": "push",
-    "expression": {"tag": "reference", "name": "proposed"},
+    "expression":
+    {"value":
+     {"tag": "eq",
+      "right": {"value": false, "tag": "bool"},
+      "left": {"tag": "reference", "name": "present"}},
+     "tag": "let",
+     "name": "_noctium_activity_guard_xxxxxxxxx",
+     "body": {"tag": "reference", "name": "proposed"}},
     "alignment": "field"},
    "op": "guarded",
    "guard":

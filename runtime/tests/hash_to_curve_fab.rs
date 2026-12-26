@@ -1,9 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/constraints.rs"]
+mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context;
+use constraints::Relation;
 use noctium_runtime::{
     Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -34,7 +38,9 @@ fn hash_to_curve_fab_matches_compact_and_native_relation() -> anyhow::Result<()>
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("MixedFabHashToCurve.hash.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("MixedFabHashToCurve.hash.zkir"))?)?;
+    let circuit_bytes = std::fs::read(directory.join("MixedFabHashToCurve.hash.zkir"))?;
+    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let relation = Relation::new(&circuit_bytes);
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -90,9 +96,13 @@ fn hash_to_curve_fab_matches_compact_and_native_relation() -> anyhow::Result<()>
             Some(&expected_point)
         );
 
-        execution.preimage.private_transcript[3] =
+        let place = relation.offset("private_input", "%input_counterInput");
+        execution.preimage.private_transcript[place] =
             Fr::from(if counter == 257 { 258u64 } else { 257u64 });
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

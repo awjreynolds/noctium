@@ -5,5 +5,5 @@ open Noctium
 
 noctium_circuit tooShort where
   public value : UIntRange 257
-  output wire : Bytes 1 := disclose(serialize(value, 1))
+  output wire : Bytes 3 := disclose(serialize(value, 3))
 end

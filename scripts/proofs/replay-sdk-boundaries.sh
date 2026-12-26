@@ -25,7 +25,7 @@ trap 'rm -rf "$scratch"' EXIT
     lean "${flags[@]}" -o "$scratch/imports/$module.olean" "$module.lean"
   done
   lean --run Main.lean compile tests/WitnessSource.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/artifacts"
   lean "${flags[@]}" --run scripts/proofs/SDKApprovalIdentity.lean
   lean "${flags[@]}" --run scripts/proofs/SDKScalarStatement.lean "$scratch/artifacts"

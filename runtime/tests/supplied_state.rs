@@ -1,12 +1,13 @@
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
 mod common;
 use noctium_runtime::{Db, Plan, create_state, prepare};
-#[cfg(feature = "zkir-321")]
 use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, zkir::IrSource};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
 use serialize::{Serializable, Tagged, tagged_serialize};
-#[cfg(feature = "zkir-321")]
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -81,11 +82,10 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
     let mut predicted = initial.clone();
     predicted.data = execution.after.state;
     write(&root.0, "source-plan.json", &plan_bytes);
-    write(
-        &root.0,
-        "zkir/apply.zkir",
-        include_bytes!("fixtures/unsigned/circuit.zkir"),
-    );
+    let circuit = common::unsigned_circuit();
+    let metadata = common::metadata_json(&common::unsigned_json(), &circuit).to_string();
+    write(&root.0, "noctium.json", metadata.as_bytes());
+    write(&root.0, "zkir/apply.zkir", circuit.to_string().as_bytes());
     write(&root.0, "ledger.params", &encoded(parameters));
     write(
         &root.0,
@@ -114,6 +114,33 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
     }
+    let mut weaker = circuit.clone();
+    let steps = weaker["instructions"].as_array_mut().unwrap();
+    let last = steps
+        .iter()
+        .rposition(|step| step["op"] == "assert")
+        .unwrap();
+    steps.remove(last);
+    let recorded = circuit.to_string();
+    for (circuit, metadata, reason) in [
+        (
+            weaker.to_string().as_bytes(),
+            Some(metadata.as_bytes()),
+            "circuit differs",
+        ),
+        (recorded.as_bytes(), None, "missing noctium.json"),
+    ] {
+        write(&root.0, "zkir/apply.zkir", circuit);
+        match metadata {
+            Some(bytes) => write(&root.0, "noctium.json", bytes),
+            None => fs::remove_file(root.0.join("noctium.json")).unwrap(),
+        }
+        let output = run(&root.0, "supplied-after.bin");
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
+    }
+    write(&root.0, "noctium.json", metadata.as_bytes());
     write(&root.0, "malformed.bin", b"invalid");
     let mut trailing = encoded(&predicted);
     trailing.extend_from_slice(b"trailing");
@@ -148,7 +175,6 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
     assert!(!stderr.contains("SENTINEL_SECRET_PRIVATE_CONFIG"));
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn private_claim_spent_retries_have_the_same_public_refusal() {
     let root = fixture();
@@ -159,8 +185,11 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
         .unwrap(),
     );
     let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
-    let circuit_bytes = include_bytes!("fixtures/issue65/PrivateClaim.claim.zkir");
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let mut circuit_json: Json =
+        serde_json::from_str(include_str!("fixtures/issue65/PrivateClaim.claim.zkir")).unwrap();
+    circuit_json["version"] = noctium_runtime::profile::zkir_version();
+    let circuit_text = circuit_json.to_string();
+    let circuit = IrSource::load(circuit_text.as_bytes()).unwrap();
     let poseidon2 = |domain: &str, left: &str, right: &str| {
         let expression: Expr = serde_json::from_value(json!({
             "tag":"poseidon2", "domain":domain,
@@ -201,16 +230,27 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     let accepted = execute(&inputs, &initial).unwrap();
     assert!(check(&accepted, &circuit).is_ok());
     let fresh_bad = execute(&changed, &initial).unwrap();
-    assert!(check(&fresh_bad, &circuit).is_err());
+    refused(
+        fresh_bad.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
 
     let mut spent = ContractState::<Db>::default();
     spent.data = accepted.after.state;
     let spent_bytes = encoded(&spent);
-    assert!(execute(&inputs, &spent.data).is_err());
-    assert!(execute(&changed, &spent.data).is_err());
+    refused(
+        execute(&inputs, &spent.data),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
+    refused(
+        execute(&changed, &spent.data),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     assert!(encoded(&spent) == spent_bytes);
     write(&root.0, "spent.bin", &spent_bytes);
-    write(&root.0, "zkir/claim.zkir", circuit_bytes);
+    write(&root.0, "zkir/claim.zkir", circuit_text.as_bytes());
+    let metadata = common::metadata_json(&plan_json, &circuit_json).to_string();
+    write(&root.0, "noctium.json", metadata.as_bytes());
     write(&root.0, "ledger.params", &encoded(parameters));
     write(
         &root.0,

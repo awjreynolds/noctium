@@ -126,16 +126,17 @@ private theorem arguments_run {environment : EvalEnv} (modulus : ctx.modulus = F
     rw [split_, runItems_append, here, Option.bind_some, ih others, cells_, List.append_assoc]
 
 /-- The parts of a compiled entrypoint. -/
-structure Parts (steps : List Step) (call : Entrypoint) (c : Compiled) (i k o e : Piece)
+structure Parts (steps : List Step) (call : Entrypoint) (c : Compiled) (i k o e r : Piece)
     (reads : List (Option String × String)) : Prop where
   inputs : compileInputs steps call.circuit.inputs = some i
   constraints : compileConstraints steps i.binds call.circuit.constraints = some k
   outputs : compileOutputs steps i.binds call.circuit.outputs = some o
   distinct : ((o.binds ++ i.binds).map Prod.fst).Nodup
   effects : compileAll steps (o.binds ++ i.binds) (guarded call) = some (c.symbols, e)
+  returns : compileReturns steps c.symbols call.returns = some (returnRow steps, r)
   order : ordered [] steps = Bool.true
-  covers : steps.all (covered (i.rows ++ k.rows ++ o.rows ++ e.rows)
-    (i.bits ++ k.bits ++ o.bits ++ e.bits)) = Bool.true
+  covers : steps.all (covered steps (i.rows ++ k.rows ++ o.rows ++ e.rows ++ r.rows)
+    (i.bits ++ k.bits ++ o.bits ++ e.bits ++ r.bits)) = Bool.true
   names : readNames steps (o.binds ++ i.binds) (guarded call) = some reads
   publicNames : inputNames .«public» steps = tapeNames .«public» call.circuit.inputs ++ reads
   privateNames : inputNames .«private» steps = tapeNames .«private» call.circuit.inputs
@@ -147,13 +148,15 @@ structure Parts (steps : List Step) (call : Entrypoint) (c : Compiled) (i k o e 
   tests : c.tests = e.tests
 
 theorem compile_parts {call : Entrypoint} {c : Compiled}
-    (compiled : compileEntry steps call = some c) : ∃ i k o e reads,
-      Parts steps call c i k o e reads := by
+    (compiled : compileEntry steps call = some c) : ∃ i k o e r reads,
+      Parts steps call c i k o e r reads := by
   obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨k, constraints, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨o, outputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, distinct, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨⟨symbols, e⟩, effects, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨⟨args, r⟩, returns, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨_, answer, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, order, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, covers, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨reads, names, compiled⟩ := Option.bind_eq_some_iff.mp compiled
@@ -161,29 +164,9 @@ theorem compile_parts {call : Entrypoint} {c : Compiled}
   obtain ⟨_, privateNames, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, supplied, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   cases compiled
-  exact ⟨i, k, o, e, reads, inputs, constraints, outputs, guard_true distinct, effects,
-    guard_true order, guard_true covers, names, guard_true publicNames, guard_true privateNames,
-    guard_true supplied, rfl, rfl⟩
-
-/-- A covered row accepts once every located row accepts and every guard is a bit. -/
-private theorem covered_holds (defined : ∀ step ∈ steps, Defines ctx w step) {rows : List Step}
-    {bits : List Operand} (good : ∀ step ∈ rows, Holds ctx hash w step)
-    (flags : ∀ a ∈ bits, a.read w.native = zero ∨ a.read w.native = one)
-    (covers : steps.all (covered rows bits) = Bool.true) :
-    ∀ step ∈ steps, Holds ctx hash w step := by
-  intro step inside
-  have here := List.all_eq_true.mp covers step inside
-  unfold covered at here
-  simp only [Bool.or_eq_true] at here
-  rcases here with (easy | listed) | flag
-  · exact holds_of_defines easy (defined step inside)
-  · exact good step (List.contains_iff_mem.mp listed)
-  · split at flag
-    · rename_i g a b dst
-      have := flags g (List.contains_iff_mem.mp flag)
-      exact ⟨this, defined _ inside (dst, .native _) (List.mem_singleton.mpr rfl)⟩
-    · exact flags _ (List.contains_iff_mem.mp flag)
-    · cases flag
+  exact ⟨i, k, o, e, r, reads, inputs, constraints, outputs, guard_true distinct, effects,
+    by rw [guard_true answer]; exact returns, guard_true order, guard_true covers, names,
+    guard_true publicNames, guard_true privateNames, guard_true supplied, rfl, rfl⟩
 
 private theorem consumed_plain (w : Assignment) (names : List String) :
     consumed w (names.map (none, ·)) = names.map w := by
@@ -240,14 +223,16 @@ theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
 /-- What both sides of a call agree on. -/
 structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
     (call : Entrypoint) (c : Compiled) (env : EvalEnv) (state : LedgerState) (xs : Ledger)
-    (prior : List Cell) (made last : EvalEnv) (next : LedgerState) (log : List Event)
+    (prior : List Cell) (made last values : EvalEnv) (next : LedgerState) (log : List Event)
     (successor : Ledger) : Prop where
   constraints : runConstraints ctx env call.circuit.constraints = .ok ()
   outputs : evaluated ctx env call.circuit.outputs = .ok made
   effects : observe ctx (guarded call) (made ++ env) state = .ok (last, next, log)
   encoded : encodeState next = some successor
-  bound : Bound ctx w c.symbols last
+  returns : call.evalReturns ctx last = .ok values
+  answer : (returnRow steps).map (·.read w.native) = returnTape values
   rows : ∀ step ∈ steps, Holds ctx hash w step
+  tested : ∀ step ∈ steps, Tested w step
   tests : ∀ t ∈ c.tests, t.passes ctx (host w c.symbols) = Bool.true
   moved : runItems ctx (host w c.symbols) c.items (start xs prior) =
     some (start successor (prior ++ argumentCells call.circuit.inputs env ++
@@ -259,7 +244,6 @@ structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List 
 
 theorem call_ran {call : Entrypoint} {c : Compiled} {prior : List Cell}
     (compiled : compileEntry steps call = some c) (modulus : ctx.modulus = Field.modulus)
-    (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
     (defined : ∀ step ∈ steps, Defines ctx w step)
     (supplied : Supplied ctx w call.circuit.inputs env)
     (outside : ∀ n, n ∉ call.circuit.inputs.map (·.name) → env.lookup n = none)
@@ -267,18 +251,19 @@ theorem call_ran {call : Entrypoint} {c : Compiled} {prior : List Cell}
     (tried : ((∀ step ∈ steps, Holds ctx hash w step) ∧ ∃ m,
         runItems ctx (host w c.symbols) c.items (start xs prior) = some m) ∨
       (Coordinates ctx ∧ runConstraints ctx env call.circuit.constraints = .ok () ∧
-        ∃ made last next log, evaluated ctx env call.circuit.outputs = .ok made ∧
+        ∃ made last values next log, evaluated ctx env call.circuit.outputs = .ok made ∧
           observe ctx (guarded call) (made ++ env) state = .ok (last, next, log) ∧
+          call.evalReturns ctx last = .ok values ∧
           ∀ e ∈ log, ∀ v ∈ e.values, Wired w v.1 v.2)) :
-    ∃ made last next log successor, CallRan ctx hash w steps call c env state xs prior made last
-      next log successor := by
-  obtain ⟨i, k, o, e, reads, parts⟩ := compile_parts compiled
+    ∃ made last values next log successor, CallRan ctx hash w steps call c env state xs prior made
+      last values next log successor := by
+  obtain ⟨i, k, o, e, r, reads, parts⟩ := compile_parts compiled
   obtain ⟨bound, rowsI, bitsI, names⟩ :=
     inputs_sound (hash := hash) modulus defined parts.inputs supplied
   obtain ⟨constraints, rowsK, bitsK⟩ := constraints_sound modulus defined bound
     parts.constraints (tried.imp And.left fun h => ⟨h.1, h.2.1⟩)
   obtain ⟨made, outputs, madeNames, boundO, rowsO, bitsO⟩ := outputs_sound modulus defined bound
-    parts.outputs (tried.imp And.left fun ⟨law, _, made, _, _, _, ran, _⟩ => ⟨law, made, ran⟩)
+    parts.outputs (tried.imp And.left fun ⟨law, _, made, _, _, _, _, ran, _⟩ => ⟨law, made, ran⟩)
   have apart : ∀ n, n ∈ i.binds.map Prod.fst → made.lookup n = none := by
     intro n inside
     cases found : made.lookup n with
@@ -329,27 +314,35 @@ theorem call_ran {call : Entrypoint} {c : Compiled} {prior : List Cell}
   rw [same] at arguments
   obtain ⟨last, next, log, successor, effects, ran, tape⟩ :=
     walk_ran (hash := hash) (reads := prior ++ argumentCells call.circuit.inputs env)
-      parts.effects modulus paged defined both missing hosts encoded (by
+      parts.effects modulus defined both missing hosts encoded (by
         refine tried.imp ?_ ?_
         · rintro ⟨all, m, done⟩
           rw [parts.items, runItems_append, arguments] at done
           exact ⟨all, m, done⟩
-        · rintro ⟨law, _, made', last, next, log, again, ran, wired⟩
+        · rintro ⟨law, _, made', last, _, next, log, again, ran, _, wired⟩
           cases Except.ok.inj (outputs.symm.trans again)
           exact ⟨law, last, next, log, ran, wired⟩)
-  refine ⟨made, last, next, log, successor, {
-    constraints, outputs, effects
+  obtain ⟨values, returns, answer, rowsR, bitsR⟩ := returns_sound (hash := hash) modulus defined
+    ran.bound parts.returns (tried.imp And.left
+      fun ⟨law, _, _, _, values, _, _, again, seen, returns, _⟩ => ⟨law, values, by
+        cases Except.ok.inj (outputs.symm.trans again)
+        cases Except.ok.inj (effects.symm.trans seen)
+        exact returns⟩)
+  have passed := covered_accepts (hash := hash) defined ?_ ?_ parts.covers
+  refine ⟨made, last, values, next, log, successor, {
+    constraints, outputs, effects, returns, answer
     encoded := ran.encoded
-    bound := ran.bound
-    rows := covered_holds defined ?_ ?_ parts.covers
+    rows := fun s mem => (passed s mem).1
+    tested := fun s mem => (passed s mem).2
     tests := parts.tests ▸ ran.tests
     moved := ?_
     publicTape := ?_
     privateTape := ?_ }⟩
-  · exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
-      ⟨List.forall_mem_append.mpr ⟨rowsI, rowsK⟩, rowsO⟩, ran.rows⟩
-  · exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
-      ⟨List.forall_mem_append.mpr ⟨bitsI, bitsK⟩, bitsO⟩, ran.bits⟩
+  rotate_left 3
+  · exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
+      ⟨List.forall_mem_append.mpr ⟨rowsI, rowsK⟩, rowsO⟩, ran.rows⟩, rowsR⟩
+  · exact List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr
+      ⟨List.forall_mem_append.mpr ⟨bitsI, bitsK⟩, bitsO⟩, ran.bits⟩, bitsR⟩
   · rw [parts.items, runItems_append, arguments, Option.bind_some, ran.moved]
   · rw [parts.publicNames, consumed_append, tape _ parts.names, argument_tape _ supplied]
     exact fun input inside v good => admitted_back (known input inside).1 good

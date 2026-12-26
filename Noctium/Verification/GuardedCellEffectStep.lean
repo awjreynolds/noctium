@@ -42,8 +42,6 @@ private theorem appendEffect_readCell_empty_base
   let base : Impact.Plan :=
     {raw with
       operations := raw.operations.drop before.operations.length
-      pagedBindings := []
-      pagedBindingsV2 := []
       activityGuards := []
       reads := raw.reads.drop before.reads.length
       guards := []}
@@ -115,10 +113,6 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
     (inactiveEmpty : active = false → segment = [])
     (checked : NativeState.run segment ⟨[.vector slots], reads⟩ = some after)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
-    (readAvailable : active = true →
-      ¬ (name ∈ current.pagedPublished ∧
-        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
-         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (modulus : ctx.modulus = Field.modulus) :
     ∃ nextEnv nextState nextSlots nextReads,
       runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some condition]
@@ -128,8 +122,8 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
       AgreesOnTypes nextTypes nextEnv complete ∧
       (if active then
         ∃ candidate, complete.lookup destination = some (Value.pack ty candidate) ∧
-          Canonical ty candidate ∧ nextReads = reads ++ [NativeState.field
-            (scalar (GenericStateEncoding.number ty candidate))]
+          Canonical ty candidate ∧ nextReads = reads ++
+            [GenericStateEncoding.storedCell ty candidate]
        else nextReads = reads) := by
   cases validated with
   | readCell declared fresh =>
@@ -167,7 +161,6 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
     | true =>
       have sourceActive : condition.eval ctx sourceEnv = .ok true := by
         rw [guardAgreement, guardEval]
-      have readCellAvailable := readAvailable rfl
       have baseEvaluation : base.operations.mapM
           (GenericStateOps.evalOp ctx complete) = .ok segment := by
         have suffixIdentity : plan.operations.drop before.operations.length = base.operations := by
@@ -179,13 +172,13 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
         GenericStateReadAuthentication.readCell_candidate_source_step ctx
           sourceEnv complete state current slots name destination ty base segment slot
           candidate reads after baseCompiled located declaration declarationAt named kind
-          encoded readCellAvailable candidateLookup canonical modulus baseEvaluation checked
+          encoded candidateLookup canonical modulus baseEvaluation checked
       have sourceStep_eq_runEffect :
           SourceEffects.step ctx (.readCell name destination ty) (sourceEnv, current) =
             runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current := by
         change runEffectsWithEnv ctx [.readCell name destination ty] sourceEnv current = _
-        exact runEffectsWithEnv_singleton_no_writeTarget ctx
-          (.readCell name destination ty) sourceEnv current rfl
+        exact runEffectsWithEnv_singleton ctx
+          (.readCell name destination ty) sourceEnv current
       have unguardedResult :
           runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current =
             .ok ((destination, Value.pack ty candidate) :: sourceEnv, current) := by
@@ -197,7 +190,7 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
       have agreement := GenericStatePrefixEnvironment.extend_read types sourceEnv complete
         destination ty (Value.pack ty candidate) agrees fresh candidateLookup
       exact ⟨(destination, Value.pack ty candidate) :: sourceEnv, current, slots,
-        reads ++ [NativeState.field (scalar (GenericStateEncoding.number ty candidate))],
+        reads ++ [GenericStateEncoding.storedCell ty candidate],
         guardedResult, encoded, nativeStep, agreement,
         ⟨candidate, candidateLookup, canonical, rfl⟩⟩
 

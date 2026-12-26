@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result, ensure};
 use noctium_runtime::{
     Expr, Plan, check,
@@ -10,6 +10,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use num_bigint::BigUint;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -106,9 +107,10 @@ fn run_case(
             forged_plan.returns[0].expression = Expr::Bool { value: false };
             let forged = invoke(&forged_plan, &native)?;
             assert_eq!(forged.returns_json()["signatureValid"], false);
-            assert!(
-                check(&forged, &circuit).is_err(),
-                "{entry} admitted a substituted result"
+            refused_in(
+                format_args!("{entry} admitted a substituted result"),
+                forged.preimage.check(&circuit),
+                "Communications commitment mismatch",
             );
         }
     }
@@ -222,7 +224,10 @@ fn schnorr_single_challenge_across_the_old_preimage_limit() -> Result<()> {
             Fr::try_from(EmbeddedFr::from(5u64) + reduced * EmbeddedFr::from(3u64)).unwrap();
         let original = Inputs::from([
             ("announcement".into(), point(announcement)),
-            ("response".into(), json!(field_decimal(response))),
+            (
+                "response".into(),
+                json!({"kind":"jubjubScalar", "value":field_decimal(response)}),
+            ),
             ("key".into(), point(key)),
             ("lastField".into(), json!(count.to_string())),
         ]);

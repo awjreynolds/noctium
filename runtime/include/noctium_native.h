@@ -2,11 +2,12 @@
 #define NOCTIUM_NATIVE_H
 #include <stddef.h>
 #include <stdint.h>
+#define NOCTIUM_NATIVE_ABI_VERSION 1u
 #ifdef __cplusplus
 extern "C" {
 #endif
 /* Native proof API, phase A of the host binding. Funding, signing, submission and
-   journal persistence are outside this API. Existing runtime/control ABIs are
+   journal persistence are outside this API. The control ABI is
    separate. Tokens belong to this ABI and this process only.
 
    begin receives separate public descriptor, private configuration and public SRS
@@ -32,12 +33,12 @@ extern "C" {
    /prove payload. Ordinary result access rejects private tokens. The host alone
    authorizes external service transmission and enforces service deadlines.
 
-   resume accepts separate JSON correlation metadata and raw versioned V2 proof:
+   resume accepts separate JSON correlation metadata and raw versioned V4 proof:
      {"abiVersion":1,"requestId":<exact uint64>,"operation":"native.prove.v1",
       "capability":"host.prover","profile":"<selected profile NAME>"}
    Wrong/stale/crossed replies reject and retain pending state. Successful resume
    verifies the frozen statement/proof with the retained VK/SRS, attaches native
-   ledger V3, rechecks binding and roundtrips serialization inside Rust. Exactly
+   ledger V4 proof, rechecks binding and roundtrips serialization inside Rust. Exactly
    one response completes a session. Result JSON contains publicIntentHex and
    publicIntentSha256, with intentEncoding=public-pedersen-commitment, funded=false
    and submitted=false. This public native intent projection contains the binding
@@ -47,7 +48,7 @@ extern "C" {
    serialization or funding/sealing operation.
 
    Optional local_prove dispatches the private token to the linked Rust LocalProver
-   synchronously, once per session, returning a raw V2 response result token. The
+   synchronously, once per session, returning a raw V4 response result token. The
    host then calls resume. External service adapters instead read private bytes
    and supply their raw response to resume. No callback, foreign pointer, stack
    frame or asynchronous future from these phase-A proof functions survives an ABI call.
@@ -64,10 +65,12 @@ extern "C" {
    Limits: 8 combined proof sessions, witness target contexts, client sessions and
    composition owner contexts,
    2 live prepare/prove/verification calls, 64 ordinary result
-   tokens, 16 private tokens, 1MiB private config/request/proof/result, 64KiB public
-   descriptor/reply metadata, 16MiB declared bundle payload, 128MiB SRS. The
-   bundle cap is this ABI host/resource policy, not a compiler capability ceiling
-   or a change to other bundle consumers. Real claim
+   tokens, 16 private tokens, 1MiB private config/proof/result, 64KiB public
+   descriptor/reply metadata, and SRS bytes of the exact size for k, up to k=25.
+   The private request carries the prover key, whose size follows from the circuit.
+   A request that is larger than the address space of the host returns LIMIT, and
+   so does one whose buffer the host cannot reserve. A host that runs out of memory
+   elsewhere can still be ended by the system. Real claim
    qualification measured 456374 request / 3852 response / 4433 attached bytes.
    Reaching a bound rejects without an output token. Free tokens after use.
 
@@ -80,9 +83,28 @@ extern "C" {
 enum { NOCTIUM_NATIVE_OK=0, NOCTIUM_NATIVE_INVALID_ARGUMENT=1,
   NOCTIUM_NATIVE_INVALID_HANDLE=2, NOCTIUM_NATIVE_INVALID_STATE=3,
   NOCTIUM_NATIVE_INVALID_RESPONSE=4, NOCTIUM_NATIVE_LIMIT=5,
-  NOCTIUM_NATIVE_INTERNAL=6, NOCTIUM_NATIVE_BUFFER_TOO_SMALL=7 };
-int32_t noctium_native_begin(const uint8_t*,size_t,const uint8_t*,size_t,
-  const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
+  NOCTIUM_NATIVE_INTERNAL=6, NOCTIUM_NATIVE_BUFFER_TOO_SMALL=7,
+  NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS=8 };
+/* chain_parameters in this file is the chain's current LedgerParameters, in
+   tagged Ledger 10 encoding. Read it from the node or indexer that serves the chain on
+   which the call will run. The proof fixes the call's gas, so parameters of another
+   chain or of an older version make the chain refuse the call. There is no default.
+   Empty, malformed or oversized bytes return NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS
+   before private input is parsed.
+   A client that later reads a chain snapshot compares it with these bytes. If anything
+   except the fee prices differs, prepare ends with noctium_client_ChainParametersChanged
+   before any funding or signing request. Prove the call again with the new bytes. */
+/* noctium_native_begin_from_witness takes the parameters after the providers have
+   answered. Check them here first, so that no provider is asked for private values
+   in a call that cannot be proved. */
+int32_t noctium_native_check_chain_parameters(
+  const uint8_t *chain_parameters,size_t chain_parameters_len);
+int32_t noctium_native_begin(
+  const uint8_t *descriptor,size_t descriptor_len,
+  const uint8_t *configuration,size_t configuration_len,
+  const uint8_t *chain_parameters,size_t chain_parameters_len,
+  const uint8_t *srs,size_t srs_len,
+  const uint8_t *coins,size_t coins_len,uint64_t *out_session);
 int32_t noctium_native_advance(uint64_t,uint64_t*);
 int32_t noctium_native_private_request(uint64_t,uint64_t*);
 int32_t noctium_native_resume(uint64_t,const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
@@ -107,15 +129,16 @@ int32_t noctium_native_private_free(uint64_t);
       "k":9,"ttl":2000000000,"networkId":"<ledger network>",
       "contractAddress":"<64 lowercase hex characters>"}
    inputs are a UTF-8 JSON object of private entrypoint inputs. contract_state and
-   ledger_parameters are exact canonical tagged Ledger 9 ContractState and
+   chain_parameters are exact canonical tagged Ledger 10 ContractState and
    LedgerParameters encodings from one finalized snapshot. proof_parameters are the
    public pinned native SRS bytes. Supply 32 fresh unpredictable entropy bytes.
    The encoded ContractState input has a 2 MiB limit. A representative 1 MiB raw
    OpaqueBytes value across FAB map chunks measured 1,053,037 bytes with tagged state
    metadata. Plan schema and ordinary request/result inputs retain their 1 MiB limits.
-   Bundle and SRS pins, profile, k, installed entrypoint, and fixed ledger parameters
-   are checked before source inputs are parsed. Fee prices come from the supplied
-   current LedgerParameters. The caller authenticates snapshot provenance and pairing.
+   Bundle and SRS pins, profile, k, installed entrypoint, and the encoding of the
+   chain parameters are checked before source inputs are parsed. Gas and fee prices
+   come from the supplied chain_parameters. The caller authenticates snapshot
+   provenance and pairing.
    The output offer token contains canonical public CompositionOffer bytes.
 
    Prove accepts the exact public composition draft bytes and this owner's slot index.
@@ -137,7 +160,7 @@ int32_t noctium_native_composition_owner_begin(
   const uint8_t *descriptor, size_t descriptor_len,
   const uint8_t *inputs, size_t inputs_len,
   const uint8_t *contract_state, size_t contract_state_len,
-  const uint8_t *ledger_parameters, size_t ledger_parameters_len,
+  const uint8_t *chain_parameters, size_t chain_parameters_len,
   const uint8_t *proof_parameters, size_t proof_parameters_len,
   const uint8_t *coins, size_t coins_len,
   uint64_t *out_owner, uint64_t *out_offer);
@@ -192,7 +215,7 @@ int32_t noctium_native_composition_owner_free(uint64_t owner);
    Leaf alternatives are {"kind":"prehashed","value":[<32 bytes>]} and
    {"kind":"structured","schemaJson":"<schema JSON>","valueJson":"<value JSON>"}.
    Curve leaves use the native witness forms jubjubScalar, jubjubPoint, and
-   foreign (ZKIR 3.2.1), with the same typed values. A fab leaf takes a
+   foreign (ZKIR 4.0.0-rc.2), with the same typed values. A fab leaf takes a
    value object with native FAB value atoms and alignment.
    A Merkle path result has abiVersion, kind (merklePath), snapshotRoot,
    candidateRoot, and steps [{sibling,goesLeft}] in leaf-to-root order.
@@ -203,9 +226,11 @@ int32_t noctium_native_composition_owner_free(uint64_t owner);
 
    Request is limited to 64KiB, plan to 1MiB and the encoded ContractState snapshot
    to 2MiB, 12 path keys,
-   offset 0..=1048576, and page size 1..=64. The state root and plan schema each
-   support up to 16 entries. Returned JSON is limited to 1MiB. Errors contain no
-   input values. */
+   offset 0..=1048576, and page size 1..=64. A plan may declare up to 3375 state
+   fields, and more return LIMIT. Returned JSON is limited to 1MiB. Errors contain
+   no input values.
+   A state above the limits of the ledger decoder returns LIMIT. So does a busy
+   runtime. Damaged state bytes return INVALID_ARGUMENT. */
 int32_t noctium_ledger_collection_page(
   const uint8_t *request, size_t request_len,
   const uint8_t *plan, size_t plan_len,
@@ -358,8 +383,12 @@ int32_t noctium_native_witness_target_begin(const uint8_t*,size_t,
   const uint8_t*,size_t,const uint8_t*,size_t,const uint8_t*,size_t,
   uint64_t*,uint64_t*);
 int32_t noctium_native_target_context_free(uint64_t);
-int32_t noctium_native_begin_from_witness(const uint8_t*,size_t,uint64_t,uint64_t,
-  const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
+int32_t noctium_native_begin_from_witness(
+  const uint8_t *descriptor,size_t descriptor_len,
+  uint64_t target,uint64_t control,
+  const uint8_t *chain_parameters,size_t chain_parameters_len,
+  const uint8_t *srs,size_t srs_len,
+  const uint8_t *coins,size_t coins_len,uint64_t *out_session);
 
 /* Multi-entry native contract execution. A target authenticates every selected
    operation bundle and binds their complete operation map to one deployment.
@@ -372,10 +401,11 @@ int32_t noctium_native_begin_from_witness(const uint8_t*,size_t,uint64_t,uint64_
       "journalDirectory":"<absolute host-authorized SDK60 journal directory>",
       "operations":[{"bundleDirectory":"<explicit directory>",
         "trustedManifestSha256":"<independent lowercase SHA-256>"}, ...]}
-   Every contract operation must appear exactly once. The aggregate retained
-   payload limit is 16MiB. Private initial state is the existing strict
-   {"state":{...}} JSON. Target result metadata includes contractAddress and the
-   ordered operation names. Supply fresh 32-byte host entropy.
+   Every contract operation must appear exactly once. The payloads of one
+   operation may total 1 GiB without its prover key. The circuit fixes the size
+   of that key. Private initial state is the existing strict {"state":{...}}
+   JSON. Target result metadata includes contractAddress and the ordered
+   operation names. Supply fresh 32-byte host entropy.
 
    target_restore takes the same descriptor, state and entropy, plus the exact
    durable deployment attempt ID. It restores the original address from the
@@ -404,7 +434,7 @@ int32_t noctium_native_begin_from_witness(const uint8_t*,size_t,uint64_t,uint64_
    Failed validation or proof/client startup leaves the token available to retry.
 
    contract_call_start descriptor UTF-8 JSON (unknown fields reject):
-     {"abiVersion":1,"operation":"firstUpdate","k":6,"ttl":2000000000,
+     {"abiVersion":1,"operation":"firstUpdate","k":9,"ttl":2000000000,
       "proofParametersSha256":"<independent SRS SHA-256>"}
    SRS bytes, private scalar input object, entropy, client descriptor and setup
    use separate length-bounded channels. This direct route supports scalar
@@ -429,6 +459,16 @@ int32_t noctium_native_contract_target_restore(
   const uint8_t *deployment_attempt_id,size_t deployment_attempt_id_len,
   uint64_t *out_target,uint64_t *out_metadata);
 int32_t noctium_native_contract_target_free(uint64_t target);
+/* Make every operation's prover and verifier key again from its circuit and compare
+   both with the pinned bundles. A deployment and a verifier replacement return
+   INVALID_STATE until this succeeds on the same target. A host that only calls an
+   existing contract does not need it: calls compare with the deployed verifier.
+   Descriptor: {"abiVersion":1,"k":15,"proofParametersSha256":"<independent SRS SHA-256>"}.
+   Parameters for the largest circuit of the contract serve the smaller ones. A key
+   made from another circuit is INVALID_ARGUMENT and leaves the target unchecked. */
+int32_t noctium_native_contract_target_check_keys(
+  uint64_t target,const uint8_t *descriptor,size_t descriptor_len,
+  const uint8_t *srs,size_t srs_len);
 int32_t noctium_client_contract_deployment_start(
   uint64_t target,const uint8_t *operation,size_t operation_len,
   const uint8_t *client_descriptor,size_t client_descriptor_len,
@@ -440,7 +480,7 @@ int32_t noctium_native_contract_state_free(uint64_t state);
    one opaque witness handle, and never calls Node or a second execution engine.
 
    call_descriptor uses the same UTF-8 JSON shape as contract_call_start:
-     {"abiVersion":1,"operation":"advance","k":6,"ttl":2000000000,
+     {"abiVersion":1,"operation":"advance","k":9,"ttl":2000000000,
       "proofParametersSha256":"<independent SRS SHA-256>"}
    inputs is a UTF-8 JSON object containing the Lean entrypoint arguments.
    host_context is the typed provider context accepted by the native control ABI.
@@ -473,6 +513,7 @@ int32_t noctium_native_contract_witness_begin(
   const uint8_t *call_descriptor,size_t call_descriptor_len,
   const uint8_t *inputs,size_t inputs_len,
   const uint8_t *host_context,size_t host_context_len,
+  const uint8_t *chain_parameters,size_t chain_parameters_len,
   const uint8_t *srs,size_t srs_len,
   const uint8_t *coins,size_t coins_len,uint64_t *out_witness);
 int32_t noctium_native_contract_witness_advance(uint64_t witness,uint64_t *out_result);
@@ -495,6 +536,7 @@ int32_t noctium_client_contract_call_start(
   uint64_t target,uint64_t state,
   const uint8_t *call_descriptor,size_t call_descriptor_len,
   const uint8_t *inputs,size_t inputs_len,
+  const uint8_t *chain_parameters,size_t chain_parameters_len,
   const uint8_t *srs,size_t srs_len,
   const uint8_t *coins,size_t coins_len,
   const uint8_t *client_descriptor,size_t client_descriptor_len,
@@ -562,10 +604,16 @@ int32_t noctium_client_contract_maintenance_start(
    above keep their original behavior. Only Rust-owned futures/objects survive
    calls. No foreign callback, stack frame or buffer is retained.
 
+   Today a client attempt can be completed only on the local development net, with a
+   library built with feature localnet. A host cannot give the client its own snapshot,
+   funding, signature, submission, observation or journal reply, so it cannot keep the
+   private journal in its own store. Without that feature service_failure is the only
+   reply, so prepare and recovery end at their first request.
+
    start accepts source proof session, kind 0=exact retained deployment or 1=call,
    public descriptor, and separate private setup. Each source kind starts once.
    Descriptor: {"abiVersion":1,"policy":{"networkId":"undeployed",
-     "genesis":"<independent genesis>","specVersion":2001100,
+     "genesis":"<independent genesis>","specVersion":3000000,
      "transactionVersion":4,"profile":"<selected profile>",
      "maxDust":"10000000000000000000000"},
      "capabilities":{"chain":"dev.chain","funding":"dev.wallet",
@@ -577,30 +625,77 @@ int32_t noctium_client_contract_maintenance_start(
    Target address/entrypoint derive from the retained typed native objects.
    Stages are host integration state, with no new source-effect proof claim.
 
-   command is prepare, submit, observe, commit, cancel, deadline or reload.
+   command is prepare, submit, observe, commit, cancel, deadline, reload or discard.
    advance/resume return need_host metadata or an owned step result. Every host
    request binds requestId (string), operation, capability, schema and profile.
+   request_or_reply needs distinct outputs. On success exactly one is nonzero.
+   Dispatch only for out_request. Pass out_reply directly to resume, including
+   after LIMIT.
    request returns a typed opaque request token. Checked service replies come
-   from an explicit Rust host adapter; arbitrary claimed receipt JSON is never
+   from noctium_localnet_resolve only; claimed receipt JSON is never
    accepted. resume accepts the exact metadata fields plus that reply token.
    Wrong/stale/crossed/duplicate/class-mismatched replies reject before mutation.
    service_failure reports a host failure, never finalized rejection evidence.
    Funding/signing remain explicit host approvals/capabilities. SDK60 validates
    the unchanged contract intent, native proof, fees, sealed transaction, applied
-   state, receipt and journal correlation inside the library.
+   state, receipt and journal correlation inside the library. Funding and signing
+   requests carry the public fields entrypoint (string or null), networkId (string)
+   and maxDust (canonical decimal string) for the approval. The fee budget and the
+   current ledger rules are checked before the signing request is made. A call
+   proved on a contract state that has changed since fails with
+   noctium_client_StaleState before any funding or signing request. Load the state
+   again and prove a new call. A call proved with other chain parameters than the
+   snapshot holds fails with noctium_client_ChainParametersChanged at the same point.
+   noctium_client_start and noctium_client_start_from_witness compare the chain with the initial state of the
+   session's own deployment, so they also refuse a contract that is not deployed.
+   They cannot succeed after any change. Use noctium_client_contract_call_start or
+   noctium_client_contract_witness_start with a current state token then.
 
-   recover takes the public descriptor and private hostContext only. It loads
-   the authenticated current full record/revision through journal.load.v1.
+   noctium_client_recover_checked takes the public descriptor, the private
+   hostContext and the transaction ID that the caller saved outside the journal.
+   It loads the current full record and revision through journal.load.v1.
    It never imports an unchecked BoundTransaction or rebuilds a funded identity.
    Recovery requires finalized re-observation before private CAS. reload repeats
    that trusted recovery path for a live attempt after lost acknowledgements.
+   noctium_client_NoRecord means that the journal was read and holds no such
+   record. noctium_client_Persistence covers every other journal failure.
+   After reload reports noctium_client_NoRecord, discard releases a locally
+   prepared attempt only if no journal write ever started. Then call detach.
    Durable storage/version-CAS/idempotency truth is the host store capability.
 
    Preparing/funding/signing supports cancellation. Once submit starts, do not
    drop unresolved persist/broadcast/CAS work: finish the current method through
    its host replies or explicit failure, then use SDK60 deadline/recovery.
    Cancellation after submission rejects. Unknown broadcast stays Uncertain.
-   detach refuses live work or a bound record lacking a current durable ack.
+   A refused resubmission is also Uncertain, because an earlier broadcast can still
+   land. Only finalized evidence ends such an attempt. The localnet adapter ends
+   it with phase Rejected when it read every finalized block after the snapshot up to
+   the first one that is more than 30 seconds past the intent's time to live, and no
+   block holds the attempt. The ledger itself allows no tolerance.
+   noctium_client_IncludedElsewhere from observe means that another transaction
+   carried this intent into a finalized block. The attempt can never land again,
+   but the call may have failed there. Read the contract state before deciding
+   what to do. No private write is committed.
+   noctium_client_StateSuperseded from observe means that this transaction is
+   finalized and applied in full, but another transaction changed the contract after
+   the call's snapshot, up to the end of this block. The call took effect, so do not
+   repeat it. No private write is committed. Keep the journal record, because it
+   holds the private values. Read the contract state and reconcile them yourself.
+   noctium_client_FailedInPart from observe means that this transaction is
+   finalized and its fallible part failed. The fee and everything before the
+   checkpoint already took effect, including token movements. No private write is
+   committed. Do not repeat the call blindly. The step has the boolean field
+   guaranteedPartApplied. true means that something besides the fee took effect.
+   After any of these three codes, submit fails with noctium_client_State, also
+   after reload.
+   detach refuses live work or a bound record lacking a current durable ack. An
+   observation without a journal write keeps the earlier acknowledgement.
+   Each command has its own budget of 1024 host requests.
+   On slot exhaustion retry command or advance when capacity returns. LIMIT from
+   resume leaves the service reply with the client. The service may already have
+   submitted a transaction or written the journal or private state. Retry resume
+   with the same metadata and token. Never dispatch the service again. Even
+   service_free cannot discard this reply before consumption or client revocation.
    A failed cancellation/deadline persist retains Cancelled but undurable state.
    Retry the same cancel/deadline to obtain its durable acknowledgement. No
    rebroadcast is permitted from Cancelled. CAS completion requires durable
@@ -616,10 +711,64 @@ int32_t noctium_client_contract_maintenance_start(
    No blanket native-allocation zeroization is promised. */
 int32_t noctium_client_start(uint64_t,uint32_t,const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
 int32_t noctium_client_start_from_witness(uint64_t,const uint8_t*,size_t,uint64_t*);
-int32_t noctium_client_recover(const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
+/* Recover only the 64-byte lowercase hex transaction ID that the caller saved
+   outside the journal. A malformed ID returns INVALID_ARGUMENT and a longer one
+   LIMIT. The first host request is journal.load.v1. A record with any other
+   transaction ends that step with noctium_client_Identity. A record for another
+   network policy ends it with noctium_client_Network, and one half of a composed
+   pair with noctium_client_Persistence. Every later command except reload then
+   fails. */
+int32_t noctium_client_recover_checked(
+  const uint8_t *descriptor,size_t descriptor_len,
+  const uint8_t *context,size_t context_len,
+  const uint8_t *transaction_id,size_t transaction_id_len,uint64_t *out_client);
+/* command, advance and resume return the step of the current command. A step with
+   status step_done is not always a success, so checking only for step_error is not
+   enough. Read phase as well. The journal holds that phase only when
+   durableAcknowledged is true, which it is not yet after prepare.
+
+   Phases in a step:
+     Prepared: The attempt was never sent. Submit or cancel it.
+     Submitted: The chain may hold the attempt, now or later. Observe again. Do not
+       send a replacement.
+     Uncertain: The result of the broadcast is unknown. The attempt may still land.
+       Observe again. Do not send a replacement.
+     AwaitingCas: The transaction is finalized and took effect. The private write is
+       still staged. Send commit. A recovered client must observe again first.
+     PartiallyAccepted: The fee and everything before the checkpoint took effect. The
+       rest did not. No private write is committed. Do not repeat the call blindly.
+       Read the contract state and the balances.
+     Committed: The transaction took effect and its private write is stored.
+     Conflicted: The transaction took effect, but its private write lost, because the
+       private store held another revision. Never repeat the call. privateCommitted
+       is false. Keep the journal record, because it holds the staged private values.
+       Read the contract state and reconcile the private state yourself.
+     Rejected: The attempt can never land. Prove a new call if it is still needed.
+     Cancelled: The attempt was cancelled before it was sent. It is over.
+     Failed: The client could not read its own attempt. Treat it as Uncertain and
+       reload it.
+     Open: Never reported, because every attempt here has a bound transaction.
+
+   Phases with step_done, by command:
+     prepare: Prepared, or Cancelled when a cancel arrived during prepare.
+     submit: Submitted, Uncertain or Rejected.
+     observe: Submitted, Uncertain or AwaitingCas while no final result was read.
+       AwaitingCas, PartiallyAccepted or Rejected after one. Committed or Conflicted
+       when commit had already ended the attempt.
+     commit: Committed or Conflicted. Conflicted is no step_error.
+     cancel: Cancelled.
+     deadline: None. It ends with step_error and noctium_client_Deadline, with phase
+       Cancelled or Uncertain.
+     reload, and the first step of a recovered client: Every phase above except
+       Failed and Open. */
 int32_t noctium_client_command(uint64_t,const uint8_t*,size_t,uint64_t*);
+/* Returns the same steps as command, so step_done can carry each phase listed there,
+   also Conflicted. */
 int32_t noctium_client_advance(uint64_t,uint64_t*);
 int32_t noctium_client_request(uint64_t,uint64_t*);
+int32_t noctium_client_request_or_reply(uint64_t client,uint64_t *out_request,uint64_t *out_reply);
+/* Returns the same steps as command, so step_done can carry each phase listed there,
+   also Conflicted after the last reply to a commit. */
 int32_t noctium_client_resume(uint64_t,const uint8_t*,size_t,uint64_t,uint64_t*);
 int32_t noctium_client_service_failure(uint64_t,uint64_t*);
 int32_t noctium_client_private_request(uint64_t,uint64_t*);
@@ -633,6 +782,8 @@ int32_t noctium_client_recovery_context(uint64_t,uint64_t*);
 
 /* Explicit qualification helper, linked only with feature localnet. It restricts
    execution to the qualified isolated development genesis and loopback endpoint.
+   Use only a node that you control. The helper trusts it for complete and correct
+   blocks and events, so a node that omits them can end a landed attempt as Rejected.
    Config includes abiVersion, policy/capabilities above, endpoint, timeoutMillis,
    maxResponseBytes, maxReplayBlocks (string), journalDirectory, parameterCache,
    parameterSource, dustSrsSha256 and publicDevelopmentGenesis=true. Cache/source/
@@ -643,7 +794,8 @@ int32_t noctium_client_recovery_context(uint64_t,uint64_t*);
    existing Node, DevelopmentFunding, ExplicitSeal and DirectoryJournal code.
    approve=1 explicitly authorizes signing; funding/signing require fresh32-byte
    host entropy. Native checked replies preserve receipt ancestry/extrinsic/event/
-   state validation. context returns public finalized time/reference for TTL.
+   state validation. context returns public finalized time/reference for TTL, and the
+   chain's current LedgerParameters as lowercase hex in chainParameters.
    At most two adapters exist; blocking jobs share the two live-work slots. */
 int32_t noctium_localnet_open(const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);
 int32_t noctium_localnet_context(uint64_t,uint64_t*);

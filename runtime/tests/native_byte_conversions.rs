@@ -1,16 +1,20 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/constraints.rs"]
+mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
+use constraints::Relation;
 use noctium_runtime::{
     Db, MODULUS, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
 
-fn fixture(operation: &str) -> (Plan, IrSource) {
-    let (plan, circuit): (&str, &[u8]) = match operation {
+fn artifacts(operation: &str) -> (&'static str, &'static [u8]) {
+    match operation {
         "convert" => (
             include_str!(
                 "fixtures/native-byte-conversions/321/NativeByteConversions.convert.impact.json"
@@ -36,7 +40,10 @@ fn fixture(operation: &str) -> (Plan, IrSource) {
             ),
         ),
         _ => unreachable!(),
-    };
+    }
+}
+fn fixture(operation: &str) -> (Plan, IrSource) {
+    let (plan, circuit) = artifacts(operation);
     (
         serde_json::from_str(plan).unwrap(),
         IrSource::load(circuit).unwrap(),
@@ -53,7 +60,7 @@ fn bytes(value: &[u8; 32]) -> Json {
 fn inputs(
     operation: &str,
     point_raw: &[u8; 32],
-    field_raw: &[u8; 32],
+    [native_raw, scalar_raw]: [&[u8; 32]; 2],
     enabled: bool,
 ) -> BTreeMap<String, Json> {
     let mut inputs = BTreeMap::from([("pointRaw".into(), bytes(point_raw))]);
@@ -67,7 +74,8 @@ fn inputs(
         inputs.insert("native".into(), json!(field_decimal(native)));
         inputs.insert("scalar".into(),json!({"kind":"jubjubScalar","value":BigUint::from_bytes_le(&scalar.as_le_bytes()).to_str_radix(10)}));
         inputs.insert("point".into(),json!({"kind":"jubjubPoint","x":field_decimal(point.x().unwrap()),"y":field_decimal(point.y().unwrap())}));
-        inputs.insert("fieldRaw".into(), bytes(field_raw));
+        inputs.insert("nativeRaw".into(), bytes(native_raw));
+        inputs.insert("scalarRaw".into(), bytes(scalar_raw));
     }
     inputs
 }
@@ -84,16 +92,23 @@ fn results(state: &ChargedState<Db>, expected: &[Fr; 4]) {
 }
 
 #[test]
-fn typed_byte_conversions_reduce_fields_and_preserve_point_domain_checks() {
+fn typed_byte_conversions_refuse_every_encoding_but_the_canonical_one() {
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
     let point = EmbeddedGroupAffine::generator() * EmbeddedFr::from(9u64);
     let point_raw = encoded(point);
-    let field_raw = [255u8; 32];
-    let native =
-        BigUint::from_bytes_le(&field_raw) % BigUint::parse_bytes(MODULUS.as_bytes(), 10).unwrap();
-    let native = Fr::from_le_bytes(&native.to_bytes_le()).unwrap();
-    let scalar = Fr::try_from(EmbeddedFr::from_le_bytes_wide(&field_raw).unwrap()).unwrap();
+    let little_endian = |value: &BigUint| -> [u8; 32] {
+        let mut bytes = value.to_bytes_le();
+        bytes.resize(32, 0);
+        bytes.try_into().unwrap()
+    };
+    let native = Fr::from(0u64) - Fr::from(1u64);
+    let scalar = Fr::try_from(EmbeddedFr::from(0u64) - EmbeddedFr::from(1u64)).unwrap();
+    let modulus = MODULUS.parse::<BigUint>().unwrap();
+    let scalar_order = field_decimal(scalar).parse::<BigUint>().unwrap() + 1u8;
+    let native_raw = little_endian(&(&modulus - 1u8));
+    let scalar_raw = little_endian(&(&scalar_order - 1u8));
+    let field_raw = [&native_raw, &scalar_raw];
     let mut negative_zero = [0; 32];
     negative_zero[0] = 1;
     negative_zero[31] = 128;
@@ -111,7 +126,7 @@ fn typed_byte_conversions_reduce_fields_and_preserve_point_domain_checks() {
         .unwrap();
         let valid = prepare(
             &plan,
-            &inputs(operation, &point_raw, &field_raw, true),
+            &inputs(operation, &point_raw, field_raw, true),
             &initial,
             params,
             address,
@@ -135,20 +150,36 @@ fn typed_byte_conversions_reduce_fields_and_preserve_point_domain_checks() {
             ),
         }
         for invalid in [[255; 32], negative_zero, [0; 32]] {
-            if let Ok(rejected) = prepare(
+            let prepared = prepare(
                 &plan,
-                &inputs(operation, &invalid, &field_raw, true),
+                &inputs(operation, &invalid, field_raw, true),
                 &initial,
                 params,
                 address,
-            ) {
-                assert!(check(&rejected, &circuit).is_err());
+            );
+            if operation == "discard" {
+                refused(
+                    prepared.unwrap().preimage.check(&circuit),
+                    "Invalid JubjubPoint encoding",
+                );
+            } else {
+                refused(prepared, "invalid Jubjub point");
             }
+            let mut replaced = valid.preimage.clone();
+            let point = replaced.private_transcript.len() - invalid.len();
+            for (input, byte) in replaced.private_transcript[point..].iter_mut().zip(invalid) {
+                *input = Fr::from(u64::from(byte));
+            }
+            refused_in(
+                operation,
+                replaced.check(&circuit),
+                "Invalid JubjubPoint encoding",
+            );
         }
         if operation == "guarded" {
             let inactive = prepare(
                 &plan,
-                &inputs(operation, &[255; 32], &field_raw, false),
+                &inputs(operation, &[255; 32], field_raw, false),
                 &initial,
                 params,
                 address,
@@ -158,10 +189,23 @@ fn typed_byte_conversions_reduce_fields_and_preserve_point_domain_checks() {
             results(&inactive.after.state, &[Fr::from(0u64); 4]);
         }
         if operation == "convert" {
+            for (order, position) in [(&modulus, 0), (&scalar_order, 1)] {
+                for value in [
+                    order.clone(),
+                    order + 7u8,
+                    (BigUint::from(1u8) << 256) - 1u8,
+                ] {
+                    let refused = little_endian(&value);
+                    let mut raw = field_raw;
+                    raw[position] = &refused;
+                    let inputs = inputs(operation, &point_raw, raw, true);
+                    assert!(prepare(&plan, &inputs, &initial, params, address).is_err());
+                }
+            }
             let identity = encoded(EmbeddedGroupAffine::identity());
             let canonical = prepare(
                 &plan,
-                &inputs(operation, &identity, &[0; 32], true),
+                &inputs(operation, &identity, [&[0; 32]; 2], true),
                 &initial,
                 params,
                 address,
@@ -179,4 +223,48 @@ fn typed_byte_conversions_reduce_fields_and_preserve_point_domain_checks() {
             );
         }
     }
+}
+
+#[test]
+fn the_circuit_refuses_every_second_encoding_of_a_jubjub_scalar() {
+    let (mut plan, circuit) = fixture("convert");
+    let relation = Relation::new(artifacts("convert").1);
+    let output = &mut plan.circuit.outputs[1];
+    assert_eq!(output.name, "scalarValue");
+    output.expression = serde_json::from_value(json!({
+        "tag": "jubjubScalarToNative", "value": {"tag": "fromBytes32", "type": "JubjubScalar",
+        "value": {"tag": "reference", "name": "scalarRaw"}}
+    }))
+    .unwrap();
+    let names = ["nativeResult", "scalarResult", "xResult", "yResult"];
+    let initial = create_state(&plan, &names.map(|name| (name.into(), json!("0"))).into()).unwrap();
+    let point = encoded(EmbeddedGroupAffine::generator());
+    let reduced = |value: &BigUint| {
+        let mut raw = value.to_bytes_le();
+        raw.resize(32, 0);
+        let fields = [&[0; 32], &raw.try_into().unwrap()];
+        let inputs = inputs("convert", &point, fields, true);
+        let params = &ledger::structure::INITIAL_PARAMETERS;
+        prepare(&plan, &inputs, &initial, params, Default::default()).unwrap()
+    };
+    let largest = Fr::try_from(EmbeddedFr::from(0u64) - EmbeddedFr::from(1u64)).unwrap();
+    let order = field_decimal(largest).parse::<BigUint>().unwrap() + 1u8;
+    let seven = BigUint::from(7u8);
+    let claim = reduced(&seven);
+    check(&claim, &circuit).unwrap();
+    assert!(relation.satisfied(&[], &claim, &claim.preimage, &[]));
+
+    let mut encoding = &seven + &order;
+    let mut refusals = 0;
+    while encoding.bits() <= 256 {
+        let second = reduced(&encoding);
+        assert_eq!(second.after.state, claim.after.state);
+        refused(second.preimage.check(&circuit), "Failed direct assertion");
+        let name = format!("7 as {encoding}");
+        let refusing = relation.constraints_refuse(&claim, &second.preimage, &name);
+        assert_eq!(refusing, 2, "{name}");
+        encoding += &order;
+        refusals += 1;
+    }
+    assert_eq!(refusals, 17);
 }

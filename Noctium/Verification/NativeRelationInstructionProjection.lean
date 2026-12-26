@@ -53,7 +53,7 @@ theorem lowerEntrypoint_instructionProjection (state : List StateDecl)
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : NativeRelationJson.decode json = .ok program) :
     ∃ plan expected instructions,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate expected json = .ok () ∧
       Native.arrayField json "instructions" = .ok instructions ∧
@@ -127,7 +127,7 @@ theorem lowerEntrypoint_decodedInstructionBudget (state : List StateDecl)
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : NativeRelationJson.decode json = .ok program) :
     ∃ plan expected instructions,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate expected json = .ok () ∧
       Native.arrayField json "instructions" = .ok instructions ∧

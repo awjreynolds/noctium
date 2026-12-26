@@ -1,10 +1,11 @@
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{
-    Db, LEDGER_REVISION, Plan, ZKIR_REVISION, check, environment, parse_private_config, prepare,
-};
 use noctium_runtime::constructor::deployment_state;
+use noctium_runtime::{
+    Db, LEDGER_REVISION, ZKIR_REVISION, check, environment, load_files, parse_private_config,
+    prepare,
+};
 use onchain_runtime::state::ContractState;
 use serialize::{tagged_deserialize, tagged_serialize};
 use sha2::{Digest, Sha256};
@@ -22,12 +23,26 @@ fn run() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
         args.len() == 1
+            || args.len() == 2 && args[1] == "--check-deployment"
             || args.len() == 3 && args[1] == "--write-checker-preimage"
             || args.len() == 4 && args[1] == "--check-state" && args[3] == "--expect-rejection",
-        "usage: noctium-runtime ARTIFACT_DIRECTORY [--write-checker-preimage PRIVATE_FILE | --check-state STATE.bin --expect-rejection]"
+        "usage: noctium-runtime ARTIFACT_DIRECTORY [--check-deployment | --write-checker-preimage PRIVATE_FILE | --check-state STATE.bin --expect-rejection]"
     );
     let directory = Path::new(&args[0]);
-    let plan: Plan = load(&directory.join("source-plan.json"))?;
+    let read =
+        |name: &str| fs::read(directory.join(name)).with_context(|| format!("missing {name}"));
+    let plan = read("source-plan.json")?;
+    let entrypoint: serde_json::Value = serde_json::from_slice(&plan)?;
+    let entrypoint = entrypoint["entrypoint"].as_str().unwrap_or_default();
+    ensure!(
+        !entrypoint.is_empty()
+            && entrypoint
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+        "unsafe entrypoint name"
+    );
+    let circuit = read(&format!("zkir/{entrypoint}.zkir"))?;
+    let (plan, ir) = load_files(&read("noctium.json")?, &plan, &circuit)?;
     ensure!(
         noctium_runtime::profile::validate_plan(
             plan.target.as_deref(),
@@ -39,20 +54,8 @@ fn run() -> Result<()> {
         &fs::read(directory.join("runtime-config.json"))
             .context("cannot read private configuration")?,
     )?;
-    ensure!(
-        plan.entrypoint
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            && !plan.entrypoint.is_empty(),
-        "unsafe entrypoint name"
-    );
     let parameters = tagged_deserialize(fs::read(directory.join("ledger.params"))?.as_slice())
         .context("invalid ledger parameters")?;
-    let ir = noctium_runtime::zkir::IrSource::load(fs::File::open(
-        directory
-            .join("zkir")
-            .join(format!("{}.zkir", plan.entrypoint)),
-    )?)?;
     let summary: serde_json::Value = load(&directory.join("native-contract.json"))?;
     let address_bytes: [u8; 32] = hex::decode(
         summary["address"]
@@ -146,6 +149,17 @@ fn run() -> Result<()> {
         after_bytes == bytes(&execution.after.state)?,
         "replay changed accepted state"
     );
+    let deployment_checked = args.len() == 2;
+    if deployment_checked {
+        noctium_runtime::assembly::check_submitted_files(
+            &plan,
+            &ir,
+            &config.state,
+            &hex::encode(address.0.0),
+            &noctium_runtime::circuit_keys::local_parameters()?,
+            read,
+        )?;
+    }
     if args.len() == 3 {
         use std::io::Write;
         #[cfg(unix)]
@@ -167,7 +181,7 @@ fn run() -> Result<()> {
             "operations":execution.program.len(),"activityGroups":activity.len(),"privateInputCount":execution.preimage.private_transcript.len(),
             "publicTranscriptInputCount":execution.preimage.public_transcript_inputs.len(),"publicTranscriptOutputCount":execution.preimage.public_transcript_outputs.len(),
             "guaranteedOperations":execution.guaranteed.as_ref().map_or(0,|t|t.program.len()),"fallibleOperations":execution.fallible.as_ref().map_or(0,|t|t.program.len()),
-            "validCheck":true,"negativeChecks":negatives,"replayRejected":true,"stateUnchangedOnRejection":true
+            "validCheck":true,"deploymentFilesChecked":deployment_checked,"negativeChecks":negatives,"replayRejected":true,"stateUnchangedOnRejection":true
         }))?
     );
     Ok(())

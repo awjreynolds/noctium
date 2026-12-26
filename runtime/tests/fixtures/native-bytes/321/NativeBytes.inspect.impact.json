@@ -511,14 +511,11 @@
         "end": 31}},
       "tag": "bytesField",
       "index": 2}}},
-   {"value":
-    {"value": {"tag": "reference", "name": "empty0"},
-     "tag": "reverseBytes",
-     "length": 0},
-    "tag": "let",
-    "name": "$byteEq0",
-    "body":
-    {"value": {"tag": "reference", "name": "empty0"},
-     "tag": "let",
-     "name": "$byteEq1",
-     "body": {"value": true, "tag": "bool"}}}]}}
+   {"tag": "lets",
+    "body": {"value": true, "tag": "bool"},
+    "bindings":
+    [["$byteEq0",
+      {"value": {"tag": "reference", "name": "empty0"},
+       "tag": "reverseBytes",
+       "length": 0}],
+     ["$byteEq1", {"tag": "reference", "name": "empty0"}]]}]}}

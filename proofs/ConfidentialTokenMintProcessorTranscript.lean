@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintGroupAgreement
 
-/-! A field-level model of the Impact branch in the pinned ZKIR 3.2.1
+/-! A field-level model of the Impact branch in the pinned ZKIR 4
 preprocessor. This module does not model its arithmetic, hash or curve
 instructions. It starts with an independently supplied satisfying assignment
 and computes the padded statement, active input tape and skip schedule. -/

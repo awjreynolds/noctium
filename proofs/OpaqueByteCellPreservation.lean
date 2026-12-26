@@ -24,13 +24,8 @@ def Represents (ctx : EvalContext) (name : String) (slot : Nat)
   nativeSlots[slot]? = some (.cell (NativeState.field projection)) ∧
   CellEncoding ctx bytes projection
 
-def TargetUnbound (ctx : EvalContext) (name : String) : Prop :=
-  (∀ binding ∈ ctx.pagedBindings,
-    name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) ∧
-  (∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = Bool.false)
-
 def nativeWriteOperations (slot : Nat) (projection : Projection) : List NativeState.Op :=
-  [.push (NativeState.field (NativeRelation.scalar slot)) _root_.Bool.false,
+  [.push (NativeState.slotKey slot) _root_.Bool.false,
     .push (NativeState.field projection) _root_.Bool.true,
     .insert 1]
 
@@ -57,11 +52,10 @@ private theorem opaqueRef_eval (ctx : EvalContext) (env : EvalEnv) (name : Strin
   rfl
 
 /-- The production evaluator writes any well-typed OpaqueBytes reference to
-any unpaged Cell, preserving the caller environment and every other field. -/
+any OpaqueBytes Cell, preserving the caller environment and every other field. -/
 theorem source_write_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerState)
     (name inputName : String) (old bytes : List Nat) (projection : Projection)
     (encoding : CellEncoding ctx bytes projection)
-    (targetUnbound : TargetUnbound ctx name)
     (present : source.cells.lookup name = some (.opaqueBytes old))
     (oldCanonical : SourceEffects.canonicalValue ctx .opaqueBytes old = Bool.true)
     (input : env.lookup inputName = some (.opaqueBytes bytes)) :
@@ -72,55 +66,24 @@ theorem source_write_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerSt
   have inputValue := opaqueRef_eval ctx env inputName bytes binding.canonical input
   have direct : runEffectWithEnv ctx (.writeCell name .opaqueBytes (.ref inputName)) env source =
       .ok (env, sourceWriteState source name bytes) := by
-    have noPagedRoot : ctx.pagedBindings.any (fun binding => binding.root == name) = Bool.false := by
-      apply List.any_eq_false.mpr
-      intro pageBinding hmem
-      by_cases same : pageBinding.root == name
-      ·
-        have rootEq : pageBinding.root = name := beq_iff_eq.mp same
-        exact False.elim ((targetUnbound.1 pageBinding hmem).2.1 rootEq.symm)
-      · simp [same]
     unfold runEffectWithEnv
-    simp [noPagedRoot, present, oldValue, inputValue, sourceWriteState, updateAssoc,
+    simp [present, oldValue, inputValue, sourceWriteState, updateAssoc,
       Bind.bind, Except.bind]
     rfl
-  rw [runEffectsWithEnv_singleton_unbound_writeTarget ctx
-    (.writeCell name .opaqueBytes (.ref inputName)) env source name rfl
-    targetUnbound.1 targetUnbound.2]
+  rw [runEffectsWithEnv_singleton ctx
+    (.writeCell name .opaqueBytes (.ref inputName)) env source]
   exact direct
 
-/-- The production evaluator reads the same logical OpaqueBytes value from an
-unpaged Cell into the requested environment name. -/
+/-- The production evaluator reads the same logical OpaqueBytes value from a
+Cell into the requested environment name. -/
 theorem source_read_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerState)
     (name destination : String) (bytes : List Nat) (projection : Projection)
     (encoding : CellEncoding ctx bytes projection)
-    (targetUnbound : TargetUnbound ctx name)
     (present : source.cells.lookup name = some (.opaqueBytes bytes)) :
     runEffectsWithEnv ctx [.readCell name destination .opaqueBytes] env source =
       .ok ((destination, .opaqueBytes bytes) :: env, source) := by
   rcases encoding with ⟨atom, binding⟩
   have typed := opaqueValue_as ctx bytes binding.canonical
-  have noLegacyRoot : ctx.pagedBindings.any (fun pageBinding => pageBinding.root == name) = Bool.false := by
-    apply List.any_eq_false.mpr
-    intro pageBinding hmem
-    by_cases same : pageBinding.root == name
-    ·
-      have rootEq : pageBinding.root = name := beq_iff_eq.mp same
-      exact False.elim ((targetUnbound.1 pageBinding hmem).2.1 rootEq.symm)
-    · simp [same]
-  have noV2Root : ctx.pagedBindingsV2.any (fun pageBinding => pageBinding.root == name) = Bool.false := by
-    apply List.any_eq_false.mpr
-    intro pageBinding hmem
-    have noName : name ∉ pageBinding.names := by
-      simpa [List.contains_eq_mem] using targetUnbound.2 pageBinding hmem
-    have rootMember : pageBinding.root ∈ pageBinding.names := by
-      simp [PagedOpaqueV2Binding.names]
-    by_cases same : pageBinding.root == name
-    ·
-      have rootEq : pageBinding.root = name := beq_iff_eq.mp same
-      have nameMember : name ∈ pageBinding.names := by simpa [rootEq] using rootMember
-      exact False.elim (noName nameMember)
-    · simp [same]
   have sourceCanonical : SourceEffects.canonicalValue ctx .opaqueBytes bytes = Bool.true := by
     change OpaqueByteWitnessDisclosure.Canonical ctx bytes
     exact binding.canonical
@@ -135,13 +98,13 @@ theorem source_read_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerSta
       · omega
       · have byteValid := validParts.2 x inBytes
         omega
-    simp [noLegacyRoot, noV2Root, present, typed, canonical_eq, notInvalid]
+    simp [present, typed, canonical_eq, notInvalid]
     rfl
   calc
     runEffectsWithEnv ctx [.readCell name destination .opaqueBytes] env source =
         runEffectWithEnv ctx (.readCell name destination .opaqueBytes) env source :=
-      runEffectsWithEnv_singleton_no_writeTarget ctx
-        (.readCell name destination .opaqueBytes) env source rfl
+      runEffectsWithEnv_singleton ctx
+        (.readCell name destination .opaqueBytes) env source
     _ = .ok ((destination, .opaqueBytes bytes) :: env, source) := direct
 
 /-- The target's native Cell write fragment stores exactly one Compress field
@@ -184,7 +147,6 @@ theorem write_preserves (ctx : EvalContext) (env : EvalEnv) (source : LedgerStat
     (reads : List NativeState.Cell)
     (before : Represents ctx name slot source nativeSlots oldBytes oldProjection)
     (newEncoding : CellEncoding ctx newBytes newProjection)
-    (targetUnbound : TargetUnbound ctx name)
     (input : env.lookup inputName = some (.opaqueBytes newBytes))
     (slotBound : slot < Field.modulus) :
     runEffectsWithEnv ctx [.writeCell name .opaqueBytes (.ref inputName)] env source =
@@ -197,7 +159,7 @@ theorem write_preserves (ctx : EvalContext) (env : EvalEnv) (source : LedgerStat
   obtain ⟨sourcePresent, nativePresent, oldEncoding⟩ := before
   obtain ⟨oldAtom, oldBinding⟩ := oldEncoding
   refine ⟨source_write_cell ctx env source name inputName oldBytes newBytes newProjection newEncoding
-    targetUnbound sourcePresent oldBinding.canonical input,
+    sourcePresent oldBinding.canonical input,
     native_write_cell nativeSlots slot oldProjection newProjection reads nativePresent slotBound,
     ?_⟩
   have sourcePresentAfter :
@@ -215,8 +177,7 @@ their matching logical bytes and one-field projection. -/
 theorem read_preserves (ctx : EvalContext) (env : EvalEnv) (source : LedgerState)
     (name destination : String) (nativeSlots : List Slot) (slot : Nat)
     (bytes : List Nat) (projection : Projection) (reads : List NativeState.Cell)
-    (before : Represents ctx name slot source nativeSlots bytes projection)
-    (targetUnbound : TargetUnbound ctx name) :
+    (before : Represents ctx name slot source nativeSlots bytes projection) :
     runEffectsWithEnv ctx [.readCell name destination .opaqueBytes] env source =
       .ok ((destination, .opaqueBytes bytes) :: env, source) ∧
     NativeState.run (nativeReadOperations slot projection)
@@ -224,11 +185,11 @@ theorem read_preserves (ctx : EvalContext) (env : EvalEnv) (source : LedgerState
       some ⟨[.vector nativeSlots], reads ++ [NativeState.field projection]⟩ ∧
     Represents ctx name slot source nativeSlots bytes projection := by
   obtain ⟨sourcePresent, nativePresent, encoding⟩ := before
-  exact ⟨source_read_cell ctx env source name destination bytes projection encoding targetUnbound sourcePresent,
+  exact ⟨source_read_cell ctx env source name destination bytes projection encoding sourcePresent,
     native_read_cell nativeSlots slot projection reads nativePresent,
     ⟨sourcePresent, nativePresent, encoding⟩⟩
 
-/-! The concrete OpaqueByteWitnessCell instance uses the 3.2.1 suffix-01
+/-! The concrete OpaqueByteWitnessCell instance uses the suffix-01-v1
 codec. Its nonempty test compressor is explicit and scoped to the selected
 encoded atom; empty bytes project directly to zero. -/
 
@@ -289,7 +250,7 @@ theorem fixture_trailing_zero_write_read :
     [("disclosedBytes", .opaqueBytes [0, 255, 0])] fixtureSource
     "bytes" "disclosedBytes" fixtureNativeSlots 0 [42] [0, 255, 0]
     (NativeRelation.scalar 9) (NativeRelation.scalar 17)
-    [] before fixture_trailing_zero_encoding (by simp [TargetUnbound, fixtureContext]) rfl (by decide)
+    [] before fixture_trailing_zero_encoding rfl (by decide)
   exact ⟨result.1, result.2.1⟩
 
 theorem fixture_trailing_zero_readback :
@@ -311,12 +272,12 @@ theorem fixture_trailing_zero_readback :
       [("disclosedBytes", .opaqueBytes [0, 255, 0])] fixtureSource
       "bytes" "disclosedBytes" fixtureNativeSlots 0 [42] [0, 255, 0]
       (NativeRelation.scalar 9) (NativeRelation.scalar 17) [] before
-      fixture_trailing_zero_encoding (by simp [TargetUnbound, fixtureContext]) rfl (by decide)
+      fixture_trailing_zero_encoding rfl (by decide)
     exact preserved
   obtain ⟨sourceRead, nativeRead, _⟩ := read_preserves fixtureContext []
     (sourceWriteState fixtureSource "bytes" [0, 255, 0]) "bytes" "stored"
     [.cell (NativeState.field (NativeRelation.scalar 17))] 0 [0, 255, 0]
-    (NativeRelation.scalar 17) [] after (by simp [TargetUnbound, fixtureContext])
+    (NativeRelation.scalar 17) [] after
   exact ⟨sourceRead, nativeRead⟩
 
 theorem fixture_source_entrypoints :

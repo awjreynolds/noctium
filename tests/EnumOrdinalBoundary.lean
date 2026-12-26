@@ -28,10 +28,10 @@ private def kind257 : Wire.Codec := {
 }
 
 noctium_witness_circuit transcode using kind256, kind257 where
-  public wire : Bytes 2
+  public wire : Bytes 4
   let decoded := deserialize(Payload kind257, wire)
-  output encoded255 : Bytes 1 := disclose(serialize(enumMember(kind256, V255), 1))
-  output encoded256 : Bytes 2 := disclose(serialize(enumMember(kind257, V256), 2))
+  output encoded255 : Bytes 3 := disclose(serialize(enumMember(kind256, V255), 3))
+  output encoded256 : Bytes 4 := disclose(serialize(enumMember(kind257, V256), 4))
   output decodedOrdinal : Native := disclose(enumTag(decoded))
 end
 
@@ -40,29 +40,35 @@ private def enumCodecContext : EvalContext := {
   poseidon2 := fun _ _ _ => .error "unused by enum ordinal codec"
 }
 
-#guard match transcode.run enumCodecContext [("wire", .bytes 2 [255, 0])] with
+#guard match transcode.run enumCodecContext [("wire", .bytes 4 [0, 0, 255, 0])] with
   | .ok outputs =>
-    outputs.lookup "result.encoded255.0" == some (.native 255) &&
-    outputs.lookup "result.encoded256.0" == some (.native 0) &&
-    outputs.lookup "result.encoded256.1" == some (.native 1) &&
+    (List.range 3).map (outputs.lookup s!"result.encoded255.{·}") ==
+      [some (.native 0), some (.native 0), some (.native 255)] &&
+    (List.range 4).map (outputs.lookup s!"result.encoded256.{·}") ==
+      [some (.native 0), some (.native 0), some (.native 0), some (.native 1)] &&
     outputs.lookup "result.decodedOrdinal" == some (.native 255)
   | .error _ => Bool.false
 
-#guard match transcode.run enumCodecContext [("wire", .bytes 2 [0, 1])] with
+#guard match transcode.run enumCodecContext [("wire", .bytes 4 [0, 0, 0, 1])] with
   | .ok outputs => outputs.lookup "result.decodedOrdinal" == some (.native 256)
   | .error _ => Bool.false
 
-#guard match transcode.run enumCodecContext [("wire", .bytes 2 [255, 255])] with
-  | .error _ => Bool.true
+#guard match transcode.run enumCodecContext [("wire", .bytes 4 [0, 0, 255, 255])] with
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
-#guard match transcode.run enumCodecContext [("wire", .bytes 2 [1, 1])] with
-  | .error _ => Bool.true
+#guard match transcode.run enumCodecContext [("wire", .bytes 4 [0, 0, 1, 1])] with
+  | .error message => message == "scalar conversion exceeds unsigned bound"
+  | .ok _ => Bool.false
+
+#guard [[1, 0], [0, 1]].all fun version =>
+  match transcode.run enumCodecContext [("wire", .bytes 4 (version ++ [255, 0]))] with
+  | .error message => message == "helper assertion failed"
   | .ok _ => Bool.false
 
 noctium_contract EnumOrdinalBoundary where
   entry transcode uses transcode where
-    return first : Bytes 1 := encoded255
-    return second : Bytes 2 := encoded256
+    return first : Bytes 3 := encoded255
+    return second : Bytes 4 := encoded256
     return ordinal : Native := decodedOrdinal
   end
 end

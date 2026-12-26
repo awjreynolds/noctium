@@ -1,5 +1,9 @@
 # Confidential-token integration
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+Steps that run a ZKIR 3.2 tool or checker do not accept current output.
+
 `examples/openzeppelin/ConfidentialToken.lean` adapts the registration, credit, sweep, transfer, burn, memo maintenance and query paths from OpenZeppelin's confidential fungible token at
 revision `f85f1a23685c6bbedfc8c2589ae3aa128aff7c46`. Noctium compiles the source
 directly to native ZKIR and ledger operations. This milestone covers sixteen
@@ -75,7 +79,7 @@ two from the sender. Alice ends with five spendable, Bob with five pending and
 zero spendable, and public supply is ten. It checks
 decrypted balances with independent group arithmetic, public supply, memo Lists
 and credit counters, then rejects a valid re-randomized old-ciphertext candidate which preserves
-plaintext but differs from the ledger record. The same selected-3.2.1 native
+plaintext but differs from the ledger record. The same ZKIR 3.2.1 native
 sequence checks all five views, then self-moves one from Alice spendable to
 Alice pending. Supply stays ten and Alice's credit epoch advances to two.
 Clearing with epoch one rejects. Clearing with epoch two empties only Alice's
@@ -91,13 +95,14 @@ Reproduce the focused test with:
 
 ```sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test confidential_token \
+  --test confidential_token \
   confidential_token_registration_pending_sweep_and_transfer_use_native_relations -- --exact
 ```
 
 ## Transfer and direct burn
 
-Run `bash scripts/proofs/replay-confidential-token-transfer.sh` for a local
+Set `NOCTIUM_BURN_FROM_PROOF_SRS` to the K16 parameter file `bls_midnight_2p16`
+and run `bash scripts/proofs/replay-confidential-token-transfer.sh` for a local
 source and native replay. The script checks the theorem dependencies against
 the standard Lean axiom list and emits all sixteen entrypoints. The native
 supply getter proof reads the fresh files during elaboration. The Rust
@@ -510,6 +515,12 @@ incorrect available-total witness after any such history. This result uses
 the curve and memo assumptions below, the identity point encoding and a
 bounded initial supply. It covers successful source calls in one context.
 
+The curve, memo and context premises can hold together with a successful call. The
+[example](../../proofs/ConfidentialTokenEscrowExample.lean) uses addition modulo the
+Jubjub scalar order as the group and an arithmetic hash. There an owner with 12 approves
+5, the spender burns 2, and `conserved` applies the theorem to that history. The example
+says nothing about the native curve or SHA-256.
+
 The [intervening call proof](../../proofs/ConfidentialTokenEscrowFrame.lean)
 lets the mixed history include `clearMemos`, `totalSupply`, `isRegistered`,
 `balanceOf`, `pendingOf`, `computeAccountId` and `allowance` at any point
@@ -621,22 +632,16 @@ generate no zero-knowledge proofs and submit no transactions. Two other kinds
 of evidence cover the same operations.
 
 - **Proofs and finalized calls.** The
-  [18 November localnet scenario](#native-host-and-staged-installation) proved
-  and finalized one call each to `transfer`, `approve`, `burn` and `burnFrom`.
-  It qualifies the compiler and source revisions in its
-  [receipt record](../../tests/confidential-token-localnet-evidence.json).
+  [localnet scenario](#native-host-and-staged-installation) proves and submits
+  calls to `transfer`, `approve`, `burn` and `burnFrom`. A finalized run on
+  Ledger 10 needs evidence.
 - **Correspondence between source and circuit.** Lean theorems compare source
-  calls with the decoded circuit and ledger plan. Coverage differs by operation.
+  calls with the decoded circuit and ledger plan.
 
-| Operation | Correspondence theorem | Still open |
-| --- | --- | --- |
-| `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean), in both directions, for checked artifact bytes, an encoded snapshot and stated curve coordinates | Agreement with the native Rust implementation |
-| `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean), in both directions, for checked artifact bytes, an encoded entering ledger and the Midnight field modulus. No curve or hash law is assumed. | Agreement with the native Rust implementation. The [wire map](#delegated-burn-equivalence) is written by hand. |
-| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
-| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
-| `transferFrom` | [`iff_source`](../../proofs/ConfidentialTokenTransferFromNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
-| `registerWithKey` | [`iff_source`](../../proofs/ConfidentialTokenRegisterNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
-| `sweep` | [`iff_source`](../../proofs/ConfidentialTokenSweepNative.lean), in both directions, for artifact bytes that pass its executable check, an encoded entering ledger, the Midnight field modulus and one coordinate law | Agreement with the native Rust implementation. See [token call equivalence](#token-call-equivalence). |
+[Token call equivalence](#token-call-equivalence) covers all of these operations and
+states what stays open. [Entrypoint status](#entrypoint-status) lists each theorem.
+Agreement between the circuit model and the native Rust implementation is tested on
+finite cases, not proved.
 
 ## Composed mint
 
@@ -662,7 +667,7 @@ checkable and prevents the pair from assembling into one intent.
 mkdir -p build/experiments .lake/build/lib/lean/examples/openzeppelin
 artifacts=$(mktemp -d "$PWD/build/experiments/committed-mint.XXXXXX")
 trap 'rm -r "$artifacts"' EXIT
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 lake build noctium
 lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.olean \
   examples/openzeppelin/ConfidentialToken.lean
@@ -671,12 +676,11 @@ lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.ol
 .lake/build/bin/noctium compile examples/openzeppelin/ConfidentialTokenComposition.lean \
   --target "$target" --emit ledger --emit witness --output "$artifacts/caller"
 NOCTIUM_MINT_ARTIFACTS="$artifacts/callee" \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test confidential_token \
+  python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_native_observation -- --ignored --exact
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test confidential_token \
+  --test confidential_token \
   confidential_token_mint_binds_recipient_and_amount_across_calls -- --ignored --exact
 ```
 
@@ -691,10 +695,7 @@ python3 -B scripts/check-confidential-token-fixtures.py
 ```
 
 After a reviewed source or compiler change, run it with `--write` and rerun
-the token tests. The two files in
-[`confidential-token-legacy-bytes`](../../runtime/tests/fixtures/confidential-token-legacy-bytes/321)
-date from `67d2e54c`. They cover the host's support for one Impact input per
-public byte, which the compiler no longer emits.
+the token tests.
 
 ### Offline proofs for one linked intent
 
@@ -708,12 +709,11 @@ bash scripts/proofs/replay-mint-caller-native.sh --linked
 
 The replay builds the caller and callee once. Lean checks the emitted
 mint relation and Impact plan and rejects substitutions from the caller.
-The ledger library attaches two V3 proofs. The test verifies both against
+The ledger library attaches two V4 proofs. The test verifies both against
 the ledger's public inputs and checks the link between the two calls.
 Each verifier rejects the other slot's proof and a different intent commitment.
 The test compares both serialized verifier keys with SHA-256 pins from a
 separate upstream zkir compile at revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0.
-That compiler reports 423 rows at K9 for claimMint and 25,126 at K15 for mint.
 The test uses fresh local keys, synthetic contexts and an unfunded intent.
 After both proofs verify, the test records each call's operations, counters,
 effects, parent commitment and processor inputs in a private temporary file.
@@ -790,7 +790,8 @@ chain membership and extraction from the sealed transaction. It grants no
 release approval. The combined replay stays pending.
 
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts.
+at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts
+on Ledger 9.
 The inclusion and finalization heights were 6 for token deployment, 9 for
 caller deployment, 13 for registration and 18 for the two-call mint.
 The public report SHA-256 was
@@ -838,10 +839,6 @@ finalized this replay at extrinsic index 4, with Blake2b-256
 `38daa915e845fc792432196836efb3737c765d518f97271e8664234948192840`.
 Both finalized states match the proof owners' checked transitions. Independent certification of both deployed operations remains in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
 
-A fresh isolated development run on 2026-12-13 deployed the token and caller, registered a synthetic recipient, then finalized their composed mint at inclusion block 18, extrinsic index 4. The inclusion hash was f98acdaa8c010e7fe423a6bf314dec6000cfe1f4efd9c408519f23941309e29f. The public [four-receipt report](funded-mint-receipts.json) records chain identity, operation manifest and verifier digests, SRS digests, inclusion and finality positions, transaction and intent IDs, and both canonical post-state digests. The test matched both complete states against independently prepared owner transitions. It rejected crossed proof slots and altered receipt identity or state. The localnet used disposable synthetic development funds. Independent deployment certification remains open.
-
-Run `python3 -B scripts/proofs/check-funded-mint-report.py <bundle-directory>` to check the public report against the retained caller, register and mint bundles. The audit checks every manifest member hash, pinned parameter identity, receipt order and contract addresses. It reads the recorded receipts and does not observe the chain independently.
-
 The current [funded observer](../../scripts/proofs/native/receipts.rs)
 reads the two submitted calls in order from the sealed transaction.
 For each address and entrypoint, the verifier bytes installed at deployment
@@ -863,7 +860,7 @@ cache. For `CALLER`, `REGISTER` and `MINT`, set
 `NOCTIUM_CONFIDENTIAL_MINT_<ROLE>_SHA256` to the manifest digest and
 `NOCTIUM_CONFIDENTIAL_MINT_<ROLE>_SRS_SHA256` to the SRS digest. The three
 circuits use K9, K13 and K15 in that order. The development fee proof uses
-the K10 SRS and DUST keys. [Native key generation](native-toolchain.md) ·
+the K12 SRS and DUST keys. [Native key generation](native-toolchain.md) ·
 [Bundle assembly](portable-artifacts.md#build-and-use)
 
 ```sh
@@ -1403,7 +1400,8 @@ primitives stays open. The debit theorems above still need the Jubjub model.
 The plan names its operands and the circuit numbers its wires. The map between
 them, [`Recover.wires`](../../proofs/ConfidentialTokenBurnFromRecoverLedger.lean),
 is written by hand and is part of what the theorem says. Nothing derives it from
-the compiler or the artifacts. Two checks support it:
+the compiler or the artifacts. The [generic theorem](#token-call-equivalence) relates
+the same call without this map. Two checks support the map:
 
 - `Exact.wires_built` proves that a constructed witness yields the operands of
   its typed arguments and ledger snapshot.
@@ -1416,53 +1414,133 @@ the compiler or the artifacts. Two checks support it:
 One [generic theorem](../../proofs/ConfidentialTokenNativeExact.lean) covers any
 entrypoint whose emitted bytes pass its `check`. The check decodes the circuit and
 plan, finds the wires of each source expression and compares the result with the
-source entrypoint. No wire map is written by hand. Five calls are instances:
+source entrypoint. No wire map is written by hand. All sixteen entrypoints emit a
+circuit, including `_move`. Fifteen are instances. The
+[table below](#entrypoint-status) lists them. `mint` has its own theorem.
 
-- [`registerWithKey`](../../proofs/ConfidentialTokenRegisterNative.lean)
-- [`sweep`](../../proofs/ConfidentialTokenSweepNative.lean)
-- [`approve`](../../proofs/ConfidentialTokenApproveNative.lean)
-- [`transfer`](../../proofs/ConfidentialTokenTransferNative.lean)
-- [`transferFrom`](../../proofs/ConfidentialTokenTransferFromNative.lean)
-
-For each call `iff_source` has the same four premises:
+Each instance has the same four premises:
 
 - the bytes pass `check`
 - the entering source ledger encodes to 12 native slots
 - the evaluation context uses the Midnight field modulus
 - decoding affine coordinates, when it succeeds, returns those coordinates
 
-The direction from native to source needs only the first two. No hash law is
-assumed. The source side also requires each point argument to decode to itself.
-Both directions cover the input tapes, final ledger, observed cells and returned
-caller. The caller is the spender in `transferFrom` and the account in the other calls.
+For any hash function in the circuit relation, input tapes, prior read trace, returned
+fields and final machine, these two statements are equivalent:
 
-The replay checks fresh artifacts and compares 15 calls with the native runtime. Each
+- **Native.** Some assignment satisfies every row with those tapes. The plan reaches
+  that machine from the encoded ledger. The circuit's Impact groups equal the groups
+  of the plan's operations. The operands of the return row are those returned fields.
+- **Source.** The entrypoint succeeds from that ledger with those tapes. The next
+  ledger encodes to 12 slots, and the final machine holds that encoding and the
+  observed cells. The returned fields are those of the source return values. Each
+  point argument decodes to itself.
+
+Source means the typed program after elaboration. No general theorem relates it to the
+text.
+
+The direction from native to source needs only the first two premises. It concludes that
+the next ledger encodes. The direction from source to native assumes it, as part of the
+source statement. A source call whose next ledger has no encoding is therefore outside
+the equivalence. No hash law is assumed.
+
+The returned value is the account for `registerWithKey`, `sweep`, `approve`, `transfer`,
+`_move` and `burn`, the spender for `transferFrom` and `burnFrom`, and the answer for
+each read. `clearMemos` returns nothing, and its return row has no operands.
+
+The host evaluates the plan over public values only, with one exception. `burn` and
+`burnFrom` take the amount as a private input and disclose the new supply. Their plan
+subtracts the amount on the host, so the theorem gives the host that input. The old and
+new supply already reveal it.
+
+The replay checks fresh artifacts and compares 38 calls with the native runtime. Each
 case has concrete values for which all four premises hold. The comparison covers the
-ledger before and after, both input tapes, the active transcript groups and the caller.
-The replay then refuses every changed artifact in this table.
+ledger before and after, both input tapes, the active transcript groups and the returned
+values. Each getter that reads the ledger runs on two ledgers with different answers, and
+the circuit refuses each answer on the other ledger. The replay then refuses every
+changed artifact in this table.
 
-| Call | Native cases | Changed plans | Circuits without a row | Changed Impact rows |
-| --- | --- | --- | --- | --- |
-| `registerWithKey` | 2 | 531 | 313 | 142 |
-| `sweep` | 3 | 1,201 | 373 | 248 |
-| `approve` | 4 | 2,958 | 705 | 446 |
-| `transfer` | 3 | 2,324 | 676 | 504 |
-| `transferFrom` | 3 | 4,533 | 929 | 845 |
+| Call | Native cases | Changed plans | Circuits without a row | Changed Impact rows | Changed returns |
+| --- | --- | --- | --- | --- | --- |
+| `registerWithKey` | 2 | 531 | 313 | 142 | 141 |
+| `sweep` | 3 | 1,201 | 373 | 248 | 173 |
+| `transfer` | 3 | 2,324 | 676 | 504 | 263 |
+| `_move` | 4 | 2,262 | 671 | 504 | 263 |
+| `burn` | 2 | 833 | 510 | 182 | 227 |
+| `clearMemos` | 2 | 457 | 318 | 135 | 1 |
+| `totalSupply` | 2 | 76 | 6 | 12 | 2 |
+| `isRegistered` | 2 | 114 | 15 | 34 | 4 |
+| `balanceOf` | 2 | 569 | 52 | 68 | 49 |
+| `pendingOf` | 2 | 569 | 52 | 68 | 49 |
+| `computeAccountId` | 2 | 49 | 127 | 0 | 69 |
+| `approve` | 4 | 2,958 | 705 | 446 | 273 |
+| `allowance` | 3 | 1,344 | 110 | 112 | 309 |
+| `transferFrom` | 3 | 4,533 | 929 | 845 | 375 |
+| `burnFrom` | 2 | 2,856 | 659 | 523 | 275 |
 
-Some rows can be removed without rejection: 4 in `registerWithKey`, 10 in `sweep`, 12
-in `approve`, 12 in `transfer` and 16 in `transferFrom`. They repeat equality checks
-that other rows already make. The removal test skips them.
+The replay also adds one row to each circuit, in six ways. The pinned VM can refuse such a
+row although its constraint holds: a comparison of an operand wider than its bit count, an
+assertion of a value other than zero or one, or a conditional input on such a guard. The
+check refuses all six for each entrypoint.
+
+`clearMemos` returns nothing, so its one changed return row has an extra operand.
+`computeAccountId` has no ledger operation.
+
+Some rows can be removed without rejection: 4 in `registerWithKey`, `balanceOf` and
+`pendingOf`, 6 in `burn`, 10 in `sweep`, `allowance` and `burnFrom`, 12 in `approve`,
+`transfer` and `_move`, and 16 in `transferFrom`. They repeat equality checks that other
+rows already make. The removal test skips them.
 
 `check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
-The plan's `state`, `constructor` and `circuit` sections are not decoded. The Impact
-machine is a model without gas, caching or serialization. The check refuses a circuit
-above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and 146,740
-bytes, so its circuit is within 1,192 bytes of the limit.
+It compares the plan's `returns` section with the source declaration but does not
+evaluate it. The plan's `state`, `constructor` and `circuit` sections are not decoded.
+The Impact machine is a model without gas, caching or serialization. The check refuses a
+circuit above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and
+146,740 bytes, so its circuit is within 1,192 bytes of the limit.
 
-These theorems relate two executions. They do not state that `registerWithKey`,
-`sweep` or `transferFrom` preserves amounts or hides values. This checkout has no
-such equivalence for `_move`, `clearMemos` or the read entrypoints other than
-`totalSupply`.
+These theorems relate two executions. They do not state that a call preserves amounts or
+hides values.
+
+#### Entrypoint status
+
+"Exact" means the four premises and both directions above.
+
+| Entrypoint | Theorem | Status |
+| --- | --- | --- |
+| `registerWithKey` | [`iff_source`](../../proofs/ConfidentialTokenRegisterNative.lean) | Exact |
+| `mint` | [`mint_preservation`](../../proofs/ConfidentialTokenMintPreservation.lean) | Both directions, with more premises. See below. |
+| `sweep` | [`iff_source`](../../proofs/ConfidentialTokenSweepNative.lean) | Exact |
+| `transfer` | [`iff_source`](../../proofs/ConfidentialTokenTransferNative.lean) | Exact |
+| `_move` | [`iff_source`](../../proofs/ConfidentialTokenMoveNative.lean) | Exact |
+| `burn` | [`iff_source`](../../proofs/ConfidentialTokenBurnNative.lean) | Exact |
+| `clearMemos` | [`iff_source`](../../proofs/ConfidentialTokenClearMemosNative.lean) | Exact |
+| `totalSupply` | [`totalSupply`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `isRegistered` | [`isRegistered`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `balanceOf` | [`balanceOf`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `pendingOf` | [`pendingOf`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `computeAccountId` | [`computeAccountId`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `approve` | [`iff_source`](../../proofs/ConfidentialTokenApproveNative.lean) | Exact |
+| `allowance` | [`allowance`](../../proofs/ConfidentialTokenReadsNative.lean) | Exact |
+| `transferFrom` | [`iff_source`](../../proofs/ConfidentialTokenTransferFromNative.lean) | Exact |
+| `burnFrom` | [`iff_source`](../../proofs/ConfidentialTokenBurnFromNative.lean) | Exact |
+
+`mint` takes its arguments as root inputs of the circuit, which the generic decoder
+refuses. Its theorem also assumes a well-formed credit history for the recipient, room
+in the memo list, a supply cell within UInt128 and a second coordinate law. It relates
+the circuit's transcript groups to the plan's operations. Its native side also contains
+the `Matched` condition: the witness wires for the initialized flag, the recipient's key
+and pending ciphertext, the next epoch, the supply, and the presence of a memo list and an
+epoch must equal the values in the entering source ledger. The instances above have no
+such condition. See the
+[mint proof](mint-proof.md).
+
+Earlier theorems for `burn` and `burnFrom` in
+[ConfidentialTokenBurnSoundness.lean](../../proofs/ConfidentialTokenBurnSoundness.lean) and
+[ConfidentialTokenBurnFromExact.lean](../../proofs/ConfidentialTokenBurnFromExact.lean)
+pair a satisfying assignment with a plan run. Their statements do not equate the
+circuit's Impact groups with the plan's operations and do not name the returned caller.
+The instances above do both. The earlier theorems remain because the history and debit
+proofs use them, and the `burnFrom` one needs no coordinate law.
 
 ### Delegated burn native comparison
 
@@ -1498,16 +1576,16 @@ Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
 ```sh
-bash scripts/proofs/replay-confidential-token-transfer.sh
+NOCTIUM_BURN_FROM_PROOF_SRS="$PARAMETERS/bls_midnight_2p16" \
+  bash scripts/proofs/replay-confidential-token-transfer.sh
 ```
 
-For offline proof verification, set `NOCTIUM_BURN_FROM_PROOF_SRS` to the
-local `bls_midnight_2p16` file before running the same command. The
+The replay also verifies proofs offline. The
 [native check](../../scripts/proofs/native/burn_from_proof.rs) validates the
 parameter digest and registers a freshly generated verifier in a synthetic
 contract state. The ledger assembles the two consecutive burns in one
 unfunded intent with separate random commitment openings. Reversing the
-calls fails the state continuity check. Each attached V3 proof verifies
+calls fails the state continuity check. Each attached V4 proof verifies
 against the ledger's 432 public fields, including
 the binding input, communications commitment and 430 scheduled fields.
 The prover and ledger agree on every field. Both proofs fail under a
@@ -1539,7 +1617,7 @@ from the preceding verified receipt state.
 
 ```sh
 cargo +1.100.0 run --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321,localnet \
+  --features localnet \
   --example confidential_token_localnet -- HOST_CONFIG.json
 ```
 
@@ -1548,7 +1626,7 @@ The host config selects `endpoint`, `policy`, `bundleIndex`,
 `approveLocalDevelopment` and `waitSeconds` (1–300). The bundle index contains
 one object per entrypoint, with `name`, `directory` and `manifestSha256`.
 Assemble each source-generated circuit, plan and optional witness sidecars with
-matching native keys, compiler metadata, profile, ledger parameters and native
+matching native keys, compiler metadata, profile and native
 toolchain manifest using `noctium-bundle assemble`. Pin the index digest and
 every manifest digest externally. Populate the explicit parameter cache with
 the verified public SRS and native DUST material before running the host.
@@ -1575,25 +1653,16 @@ identifiers for recovery. Its scripted scenario starts from the beginning, so
 these fields do not resume midway through the token scenario.
 
 This example accepts only the isolated development genesis in the
-[localnet guide](../../scripts/localnet/README.md). Wallet and bootstrap signing
+[localnet guide](../../scripts/localnet10/README.md). Wallet and bootstrap signing
 secrets are public fixtures. The plaintext callback decrypts the actual witness
 request and searches fixture amounts up to 64. Each seed request receives fresh
 host entropy. These callbacks demonstrate the host boundary and require a real
-wallet implementation for production use. On 2026-11-18, the complete scenario
-finished with 17 accepted calls across all sixteen entrypoints.
+wallet implementation for production use. The complete scenario makes 17
+calls across all sixteen entrypoints. A finished run on Ledger 10 needs evidence.
 
-[Historical receipt evidence](../../tests/confidential-token-localnet-evidence.json)
-records the earlier deployment, locked verifier installation and each accepted
-call. The final call finalized at block 23680. Supply is nine. Alice holds one
-spendable and one pending, Bob holds seven pending and zero spendable, and both
-escrow copies and the owner escrow memo decrypt to zero. Bob's credit epoch and
-the permanent escrow spend epoch both equal two. The process exited
-successfully after checking these values from the verified final receipt state.
 This chain scenario approves three once. Approval refund and replacement retain
 their separate native checker evidence described above.
 
-[Authority-rotation receipt evidence](../../tests/native-authority-rotation-localnet-evidence.json)
-records a fresh isolated run with the staged install, A-to-B rotation, final
-lock, stale-A rejection and all seventeen post-lock calls. It covers this
-single-key rotation flow and does not qualify general verifier-key or IR
-maintenance equivalence.
+The staged install, A-to-B rotation and final lock need evidence on Ledger 10.
+The scenario covers this single-key rotation flow and does not qualify general
+verifier-key or IR maintenance equivalence.

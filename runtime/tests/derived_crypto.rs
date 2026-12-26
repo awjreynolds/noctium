@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Plan, Value, check, create_state, evaluate, field_decimal, field_value, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -151,7 +152,10 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
     // The final private transcript value is the bounded plaintext after the three byte secrets.
     assert_eq!(second.preimage.private_transcript.len(), 97);
     *second.preimage.private_transcript.last_mut().unwrap() = Fr::from(1u64);
-    assert!(check(&second, &circuit).is_err());
+    refused(
+        second.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     let mut wrong_high_byte = account;
     wrong_high_byte[31] ^= 1;
     for (name, replacement) in [
@@ -161,19 +165,18 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
     ] {
         let mut dishonest = inputs.clone();
         dishonest.insert(name.into(), replacement);
-        if let Ok(execution) = prepare(&plan, &dishonest, &initial, params, address) {
-            assert!(check(&execution, &circuit).is_err());
-        }
+        let execution = prepare(&plan, &dishonest, &initial, params, address).unwrap();
+        refused_in(
+            name,
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
     }
 }
 
 #[test]
 #[ignore = "requires fresh Issue70DerivedCrypto artifacts in NOCTIUM_ISSUE70_ARTIFACTS"]
 fn source_generated_outputs_match_pinned_compact_crypto_vectors() {
-    // OpenZeppelin Compact Contracts f85f1a23685c6bbedfc8c2589ae3aa128aff7c46:
-    // EcdhMask.test.ts fixes the ECDH memo fields. The ElGamal.test.ts fixture
-    // fixes the public `elgamal-ek-A` bytes; its account ID and tagged scalar
-    // below were independently evaluated with Compact Runtime 0.21.0.
     let directory = std::path::PathBuf::from(
         std::env::var_os("NOCTIUM_ISSUE70_ARTIFACTS")
             .expect("set NOCTIUM_ISSUE70_ARTIFACTS to fresh Lean outputs"),

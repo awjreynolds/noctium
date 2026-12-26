@@ -14,14 +14,20 @@ if [[ ${1:-} == --bundle-dir ]]; then
   shift 2
 fi
 if (( $# > 1 )); then
-  echo "usage: $0 [--with-proofs [--bundle-dir PATH]] [zkir-3.2.1-build-directory]" >&2
+  echo "usage: $0 [--with-proofs [--bundle-dir PATH]] [PUBLISHED_ZKIR_V4]" >&2
   exit 2
 fi
-tool=
-if (( $# )); then tool="$(cd "$1" && pwd)"; fi
+if [[ -n $bundle && -z ${NOCTIUM_ZKIR_BUILD_DIR:-} ]]; then
+  echo "bundle export requires NOCTIUM_ZKIR_BUILD_DIR, because a bundle records how its zkir was built" >&2
+  exit 2
+fi
+program=
+if (( $# )); then program="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
-tool=${tool:-"$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"}
+program=${program:-"$NOCTIUM_CHECKOUT/build/published/zkir-v4"}
+python3 -B -c 'import runpy, sys; from pathlib import Path
+runpy.run_path("scripts/zkir/published_tool.py")["published_program"](Path(sys.argv[1]))' "$program"
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/guarded-comparison.XXXXXX")"
 journal_pid=
@@ -33,7 +39,7 @@ cleanup() {
 }
 trap cleanup EXIT
 source_file=tests/GuardedWitness.lean
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson \
@@ -76,32 +82,33 @@ lean -D Elab.async=false -D warningAsError=true --run "$certificate" "$scratch" 
 case_name=guarded_witness_comparison_replays_both_modes
 NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test guarded_witness "$case_name" \
+    --test guarded_witness "$case_name" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
 case_name=control::completed_invocation_tests::guarded_journal::guarded_journal_retries
 NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --lib "$case_name" \
+    --lib "$case_name" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/journal.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/journal.log"
 
 if (( prove )); then
   case_name=guarded_witness_proves_both_branches
   NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
-    NOCTIUM_GUARDED_SRS="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321/bls_midnight_2p7" \
+    NOCTIUM_GUARDED_SRS="$NOCTIUM_CHECKOUT/build/verified-params/bls_midnight_2p9" \
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test guarded_witness "$case_name" \
+    --test guarded_witness "$case_name" \
       -- --exact --ignored --color never --format pretty --nocapture | tee "$scratch/proofs.log" >&2
   grep -Fxq "test $case_name ... ok" "$scratch/proofs.log"
 fi
 
 if [[ -n $bundle ]]; then
+  lake build noctium >&2
   cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --bin noctium-bundle >&2
+    --bin noctium-bundle >&2
 fi
-python3 -B - "$tool" "$scratch" "$profile" "$source_file" "$prove" "$bundle" <<'PY'
+python3 -B - "$program" "$scratch" "$profile" "$source_file" "$prove" "$bundle" <<'PY'
 from pathlib import Path
 import json
 import os
@@ -110,22 +117,26 @@ import runpy
 import subprocess
 import sys
 
-tool, root, profile_path, source = map(Path, sys.argv[1:5])
+program, root, profile_path, source = map(Path, sys.argv[1:5])
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha256 = helpers["require"], helpers["sha256"]
-profile_pin = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+profile_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 source_pin = "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
 require(sha256(source.read_bytes()) == source_pin, "changed GuardedWitness source")
 require(sha256(profile_path.read_bytes()) == profile_pin, "changed target profile")
-profile = json.loads(profile_path.read_bytes())
-native = profile["nativeSource"]
-build = json.loads((tool / "build-manifest.json").read_bytes())
-binary = tool / "bin/zkir"
-require(build["repository"] == native["repository"] and build["revision"] == native["revision"]
-        and build["requestedVersion"] == profile["zkir"]
-        and build["binarySha256"] == sha256(binary.read_bytes()), "mismatched ZKIR build")
-version = subprocess.check_output([binary, "--version"], text=True).strip()
-require(version == build["version"] == native["reportedCliVersion"], "unexpected ZKIR version")
+binary, identity = runpy.run_path("scripts/zkir/published_tool.py")["published_program"](program)
+builder = binary
+if sys.argv[6]:
+    profile = json.loads(profile_path.read_bytes())
+    native = profile["nativeSource"]
+    tool = Path(os.environ["NOCTIUM_ZKIR_BUILD_DIR"]).resolve(strict=True)
+    build = json.loads((tool / "build-manifest.json").read_bytes())
+    builder = tool / "bin/zkir"
+    require(build["repository"] == native["repository"] and build["revision"] == native["revision"]
+            and build["requestedVersion"] == profile["zkir"]
+            and build["binarySha256"] == sha256(builder.read_bytes()), "mismatched ZKIR build")
+    version = subprocess.check_output([builder, "--version"], text=True).strip()
+    require(version == build["version"] == native["reportedCliVersion"], "unexpected ZKIR version")
 
 
 def measure(mode):
@@ -161,8 +172,8 @@ if sys.argv[5] == "1":
             and proofs["rejectedCrossCaseStatements"] == 40
             and proofs["zkirSha256"] == baseline["sha256"]["GuardedWitness.claim.zkir"],
             "guarded proof binding mismatch")
-    params = Path(os.environ["NOCTIUM_CHECKOUT"]) / "build/verified-params/ledger-9-zkir-321"
-    require(sha256((params / "bls_midnight_2p7").read_bytes()) == proofs["srsSha256"],
+    params = Path(os.environ["NOCTIUM_CHECKOUT"]) / "build/verified-params"
+    require(sha256((params / "bls_midnight_2p9").read_bytes()) == proofs["srsSha256"],
             "guarded proof parameters changed")
     # Generate the CLI key from text in an empty directory, away from mock-compile sidecars.
     keys = root / "keys"
@@ -171,45 +182,42 @@ if sys.argv[5] == "1":
     ir.write_bytes((root / "baseline" / "GuardedWitness.claim.zkir").read_bytes())
     require(sha256(ir.read_bytes()) == proofs["zkirSha256"], "changed key generation input")
     verifier = keys / "claim.verifier"
-    subprocess.run([binary, "compile", ir, keys / "claim.prover", verifier],
+    subprocess.run([builder, "compile", ir, keys / "claim.prover", verifier],
                    env={**os.environ, "MIDNIGHT_PP": str(params)}, stdout=sys.stderr, check=True)
     require(sha256(verifier.read_bytes()) == proofs["verifierSha256"] ==
             "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535",
-            "guarded verifier key mismatch")
+            f"guarded verifier key mismatch: {proofs['verifierSha256']} from the runtime, "
+            f"{sha256(verifier.read_bytes())} from the published program")
     proofs["cliVerifierMatched"] = True
     if sys.argv[6]:
         dest = Path(sys.argv[6])
         cli = Path(os.environ["CARGO_TARGET_DIR"]) / "debug/noctium-bundle"
         emitted = root / "baseline"
-        ledger = Path("tests/deployment57-public/ledger.params")
-        require(sha256(ledger.read_bytes()) ==
-                "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
-                "changed ledger parameters")
+        committed_compiler = runpy.run_path("scripts/compiler_identity.py")["committed_compiler"]
+        compiler = committed_compiler(Path.cwd(), source, profile_path)
         parts = [
             ("source", str(source), source), ("profile", "target.json", profile_path),
             ("metadata", "noctium.json", emitted / "noctium.json"),
-            ("abi", "noctium_runtime.h", Path("runtime/include/noctium_runtime.h")),
-            ("ledgerParameters", "ledger.params", ledger),
+            ("abi", "noctium_native.h", compiler.header),
             ("toolchain", "native-zkir.json", tool / "build-manifest.json"),
-            ("proverKey", "entrypoint.prover", keys / "claim.prover"),
-            ("verifierKey", "entrypoint.verifier", verifier),
         ]
         for role, suffix in (("circuit", "zkir"), ("plan", "impact.json"),
                              ("witnessBinding", "witness.json"), ("witnessControl", "witness.control.json")):
             name = "GuardedWitness.claim." + suffix
             parts.append((role, name, emitted / name))
         recipe = root / "recipe.json"
-        recipe.write_text(json.dumps({"schemaVersion": 1,
-            "compilerRevision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        recipe.write_text(json.dumps({"schemaVersion": 2, "compilerDigest": compiler.digest,
             "files": [{"role": role, "name": name, "input": str(path.resolve())}
                       for role, name, path in parts]}))
-        pin = json.loads(subprocess.check_output([cli, "assemble", recipe, dest]))["manifestSha256"]
-        subprocess.run([cli, "verify", dest, pin], stdout=sys.stderr, check=True)
+        bundler_env = {**os.environ, "MIDNIGHT_PP": str(params)}
+        pin = json.loads(subprocess.check_output([cli, "assemble", recipe, dest],
+                                                 env=bundler_env))["manifestSha256"]
+        subprocess.run([cli, "verify", dest, pin], env=bundler_env, stdout=sys.stderr, check=True)
         require(sha256((dest / "manifest.json").read_bytes()) == pin, "bundle manifest mismatch")
         proofs["bundleManifestSha256"] = pin
 print(json.dumps({
     "operation": "GuardedWitness.claim", "sourceSha256": source_pin, "profileSha256": profile_pin,
-    "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},
+    "tool": identity,
     "certificate": "Noctium.GuardedWitnessComparison.check_sound",
     "relationCertificate": "Noctium.GuardedWitnessRelation.decoded_iff",
     "operationCertificate": "Noctium.GuardedWitnessOperation.preservation",

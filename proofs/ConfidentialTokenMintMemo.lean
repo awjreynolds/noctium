@@ -91,7 +91,6 @@ private theorem memoGuardedActive_success (ctx : EvalContext) (frame : MemoFrame
   cases effect <;> simp only [memoKinds, _root_.Bool.false_eq_true] at supported
   all_goals
     mint_unfold_semantics runGuardedActiveEffect
-    mint_peel_success success
     dsimp only [runEffectWithEnv] at ⊢ success
     exact success
 
@@ -231,8 +230,8 @@ private theorem memo_readCell_step_shape (ctx : EvalContext) (frame result : Mem
       (.readCell name destination ty) none = .ok result) :
     ∃ value, result = ((destination, Value.pack ty value) :: frame.1, frame.2) := by
   rw [runGuardedEffectStep_unguarded_readCell] at success
-  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-    (.readCell name destination ty) frame.1 frame.2 rfl] at success
+  rw [runEffectsWithEnv_singleton ctx
+    (.readCell name destination ty) frame.1 frame.2] at success
   exact memo_readCell_success_shape ctx frame.1 frame.2 name destination ty result success
 
 private theorem memo_require_step_same (ctx : EvalContext) (frame result : MemoFrame)
@@ -240,8 +239,8 @@ private theorem memo_require_step_same (ctx : EvalContext) (frame result : MemoF
     (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
       (.require condition) none = .ok result) : result = frame := by
   rw [runGuardedEffectStep_unguarded_require] at success
-  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-    (.require condition) frame.1 frame.2 rfl] at success
+  rw [runEffectsWithEnv_singleton ctx
+    (.require condition) frame.1 frame.2] at success
   dsimp [runEffectWithEnv] at success
   cases evaluated : condition.eval ctx frame.1 with
   | error message => simp [evaluated, Bind.bind, Except.bind] at success
@@ -258,8 +257,6 @@ private theorem memo_memberPath_step_shape (ctx : EvalContext) (env : EvalEnv)
     ∃ value, result = ((destination, .bool value) :: env, state) := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
   cases path : (mint_semantics_helper% evaluatePath) ctx env keys with
   | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
   | ok evaluated =>
@@ -340,46 +337,41 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
         (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") =
         .ok bindings := by
   mint_unfold_semantics runGuardedActiveEffect
-  dsimp [Effect.writeTarget] at success
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.readCompositePath name destination keys type destinations) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases selected : (mint_semantics_helper% treeLookup) root evaluated with
-        | none => simp [preflight, path, rootLookup, selected, Except.bind, Bind.bind] at success
-        | some selectedValue =>
-          cases selectedValue <;>
-            try simp [preflight, path, rootLookup, selected, Bind.bind, Except.bind] at success
-          case composite found leaves =>
-            cases typeEq : (found == type) with
-            | «false» =>
-              by_cases foundEq : found = type
-              · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
-                rw [hbeq] at typeEq
-                contradiction
-              · simp [preflight, path, rootLookup, selected, typeEq, foundEq,
-                  Bind.bind, Except.bind] at success
-            | «true» =>
-              have foundEq := eq_of_beq typeEq
-              subst found
-              cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
-                  destinations leaves
-                  (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
-                  (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
-              | error message =>
-                simp [preflight, path, rootLookup, selected, typeEq, recordResult,
-                  Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
-              | ok bindings =>
-                simp [preflight, path, rootLookup, selected, typeEq, recordResult,
-                  Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
-                cases success
-                exact ⟨bindings, leaves, rfl, recordResult⟩
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases selected : (mint_semantics_helper% treeLookup) root evaluated with
+      | none => simp [path, rootLookup, selected, Except.bind, Bind.bind] at success
+      | some selectedValue =>
+        cases selectedValue <;>
+          try simp [path, rootLookup, selected, Bind.bind, Except.bind] at success
+        case composite found leaves =>
+          cases typeEq : (found == type) with
+          | «false» =>
+            by_cases foundEq : found = type
+            · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
+              rw [hbeq] at typeEq
+              contradiction
+            · simp [path, rootLookup, selected, typeEq, foundEq,
+                Bind.bind, Except.bind] at success
+          | «true» =>
+            have foundEq := eq_of_beq typeEq
+            subst found
+            cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
+                destinations leaves
+                (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
+                (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
+            | error message =>
+              simp [path, rootLookup, selected, typeEq, recordResult,
+                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+            | ok bindings =>
+              simp [path, rootLookup, selected, typeEq, recordResult,
+                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              cases success
+              exact ⟨bindings, leaves, rfl, recordResult⟩
 
 private theorem memo_readCompositePath_step_shape (ctx : EvalContext) (frame result : MemoFrame)
     (name : String) (keys : List PathKey) (destination : String)
@@ -407,7 +399,6 @@ private theorem memo_decompose (ctx : EvalContext) (env : EvalEnv) (state : Ledg
   unfold runMintPrefix at success
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
     (memoSourceStep ctx)) >>= fun
       (frame : MemoFrame) => (pure (frame.1, frame.2) : Except String MemoFrame)) = _ at success

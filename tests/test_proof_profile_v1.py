@@ -172,7 +172,7 @@ class ProofProfileV1Tests(unittest.TestCase):
         self.assertEqual(proposition_pins["operation-completeness"],
                          "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3")
         self.assertEqual(bounded["OPERATION_PROOF_EXPORT_PIN"],
-                         "a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859")
+                         "67742ce22608ebc44d20feb36d99887cd235bfebc2082c629473e9f1297a208e")
         inspected = operation_checker["parse_role_inspection"](
             operation_checker["SOUND"],
             f"{operation_checker['SOUND']} : checked proposition\n"
@@ -235,11 +235,17 @@ class ProofProfileV1Tests(unittest.TestCase):
         self.assertTrue(any(gate["name"] == "native-semantics" and gate["status"] == "missing"
                             for gate in bounded_report["gates"]))
 
-        for field, change in (("role", "operation-completeness"),
-                              ("proposition", "True")):
+        for field, change, text in (
+            (
+                "role",
+                "operation-completeness",
+                "operation_role_identity_mismatch:operation-soundness",
+            ),
+            ("proposition", "True", "missing_checked_operation_proposition:operation-soundness"),
+        ):
             mutated = copy.deepcopy(preservation)
             mutated["roleRecords"][0][field] = change
-            with self.subTest(operation_field=field), self.assertRaises(ValueError):
+            with self.subTest(operation_field=field), self.assertRaisesRegex(ValueError, text):
                 bounded["checked_operation_roles"](mutated, accepted)
         mutated = copy.deepcopy(preservation)
         mutated["roleBinding"]["proofExportSha256"] = "0" * 64
@@ -289,7 +295,7 @@ class ProofProfileV1Tests(unittest.TestCase):
             "trustedModelSha256": "5" * 64,
             "proofExportSha256": "6" * 64,
             "policy": "Noctium.PrivateClaimVerification.policy",
-            "targetProfile": {"name": "midnight-ledger-9-zkir-3.2.1"},
+            "targetProfile": {"name": "midnight-ledger-10-zkir-4.0.0-rc.2"},
             # This mirrors the accepted audit report: observer fields live under
             # `specification` after the operation's non-observer details are elided.
             "specification": {

@@ -27,7 +27,7 @@ HOSTS = {
     "all": {"swift", "android", "rust", "cpp"},
     **RECOVERY_MODES,
 }
-REPORT_FIELDS = {"mode", "operation", "k", "manifestSha256", "auditorSha256", "hosts"}
+REPORT_FIELDS = {"mode", "operation", "k", "manifestSha256", "compilerDigest", "auditorSha256", "hosts"}
 HOST_FIELDS = {"start", "receipts", "binaries"}
 INVALID = "invalid retained PrivateClaim K9 SDK receipt report"
 MAX_REPORT = 16 * 1024
@@ -65,6 +65,8 @@ def review_with_pairs(raw, pin, *, mode, auditor_pin, binary_pins):
                 and type(report["k"]) is int and report["k"] == 9
                 and report["manifestSha256"] == reference["material"]["manifestSha256"]
                 and report["auditorSha256"] == auditor_pin
+                and handoff.digest(report["compilerDigest"])
+                and report["compilerDigest"] == reference["specification"]["compilerDigest"]
                 and reference["specification"]["policy"]["genesis"] == handoff.K7["GENESIS"])
         states = {row["event"]: row["contractStateSha256"] for row in reference["audit"]["observations"]}
 

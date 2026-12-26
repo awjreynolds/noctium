@@ -26,11 +26,11 @@ private theorem locate
       e.lookup "fromAddress" = some (.bytes 32 owner) ∧
       e.lookup "spenderId" = some (.bytes 32 spender) ∧
       input.trees.lookup "escrow" = state.trees.lookup "escrow" ∧
-      runEffectWithEnv (mintEffectContext ctx) burnFromWrite e input = .ok (e',updated) ∧
+      runEffectWithEnv ctx burnFromWrite e input = .ok (e',updated) ∧
       next.trees.lookup "escrow" = updated.trees.lookup "escrow" := by
   obtain ⟨values,circuit⟩ := circuit_success source
   obtain ⟨finalEnv,effects⟩ := burnFrom_effects ctx env values outputs state next circuit source
-  obtain ⟨_,_,_,aligned,guarded,_⟩ := burnFrom_operations
+  obtain ⟨_,aligned,guarded,_⟩ := burnFrom_operations
   have full := entry_loop _ _ _ _ _ _ aligned guarded effects
   have shape : burnFromEntry.effects.zipIdx = before ++ (burnFromWrite,32) :: after := by
     with_unfolding_all rfl

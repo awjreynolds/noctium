@@ -47,7 +47,7 @@ noctium_witness_circuit emptyNativeMap using emptyTupleIterationWire,
   let mapped := map([witness iterationEmptyTuple()], fun item => do
     let alias := item
     let aliasAgain := alias
-    return if true then aliasAgain else 0
+    return if true then aliasAgain else cast(Native, 0)
   end)
   output result : Native := disclose(
     witness acceptEmptyNativeVector(slice(mapped, 0, 0)))
@@ -62,7 +62,7 @@ end
 noctium_control emptyNativeMapHost from emptyNativeMap.__program
   entry "noctium.witness-circuit.emptyNativeMap.v1"
 
-/- error: conditional branches require a common type -/
+/-- error: conditional branches require a common type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsIncompatibleSiblingArms where
   output mapped := map([tuple()], fun item => if true then 0 else true)
@@ -101,7 +101,7 @@ end
   compiled.toOption.map (fun source => source.calls.map (·.name)) ==
     some ["iterationEmptyTuple"]
 
-/- error: empty map has no element type -/
+/-- error: empty map has no element type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsEmptyTupleShapeEscape using emptyTupleIterationWire,
     emptyNativeVectorIterationWire where
@@ -139,7 +139,7 @@ noctium_witness_circuit emptyNativeMapBranch using emptyTupleIterationWire,
   output result : Native := 0
 end
 
-/- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
+/-- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsShadowedEmptyNativeMap using emptyTupleIterationWire,
     emptyNativeVectorIterationWire where
@@ -150,14 +150,14 @@ noctium_witness_circuit rejectsShadowedEmptyNativeMap using emptyTupleIterationW
       witness acceptEmptyNativeVector(forwarded))
 end
 
-/- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
+/-- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsEmptyNativeMapWithoutContext using emptyTupleIterationWire where
   let mapped := map([witness iterationEmptyTuple()], fun item => item)
   output result : Native := disclose(0)
 end
 
-/- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
+/-- error: cannot infer the type of empty tuple item 'item'. Use a typed binding or loop annotation -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsEmptyMapConditionalArithmetic using emptyTupleIterationWire,
     emptyNativeVectorIterationWire where
@@ -169,7 +169,7 @@ end
 noctium_witness_circuit twoProviderMap using bytePair where
   let mapped := map([witness pairLeftItems(), witness pairRightItems()],
     fun left right => witness pairVisit(left, right))
-  let sum := fold(0, [mapped], fun acc value => add(acc, value))
+  let sum := fold(cast(Native, 0), [mapped], fun acc value => add(acc, value))
   output result : Native := disclose(sum)
 end
 
@@ -197,11 +197,11 @@ noctium_contract ReadableIteration where
   end
 end
 
-/-- public output -/
+/-- undisclosed private parameter 'data' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit uncheckedIteration where
   private data : Bytes 2
-  output leaked : Native := fold(0, [data], fun acc value => add(acc, value))
+  output leaked : Native := fold(cast(Native, 0), [data], fun acc value => add(acc, value))
 end
 
 noctium_witness_circuit decodedIteration using bytePair where
@@ -209,7 +209,7 @@ noctium_witness_circuit decodedIteration using bytePair where
   let values := decode(bytePair, frame)
   let bumped := let offset := 1 in map([values], fun value => add(value, offset))
   output mapped := bumped
-  output sum : Native := fold(0, [bumped], fun acc value => add(acc, value))
+  output sum : Native := fold(cast(Native, 0), [bumped], fun acc value => add(acc, value))
 end
 
 noctium_witness blockItems(seed : Native) : Payload bytePair
@@ -225,7 +225,7 @@ noctium_witness_circuit blockIteration using bytePair where
     prove boolNot(eq(adjusted, 999))
     return adjusted
   end)
-  let sum : Native := fold(0, [mapped], fun acc value => do
+  let sum : Native := fold(cast(Native, 0), [mapped], fun acc value => do
     let next := add(acc, value)
     prove boolNot(eq(next, 85))
     return next
@@ -243,7 +243,7 @@ noctium_contract ReadableIterationBlock where
   end
 end
 
-/- error: readable witness expression type mismatch -/
+/-- error: readable witness expression type mismatch -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNonBooleanStep where
   output mapped := map([vector(1)], fun item => do

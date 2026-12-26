@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, TokenType},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Expr, Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -143,7 +144,10 @@ fn issuer_self_mint_amounts_match_compact_and_bind_the_return() -> anyhow::Resul
             };
             let forged = prepare_with_context(&changed_plan, &inputs, context.clone(), params)?;
             assert_eq!(forged.returns_json()["color"], bytes(&changed_color));
-            assert!(forged.preimage.check(&circuit).is_err());
+            refused(
+                forged.preimage.check(&circuit),
+                "Communications commitment mismatch",
+            );
         }
     }
 

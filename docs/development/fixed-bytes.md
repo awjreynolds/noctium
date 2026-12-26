@@ -76,7 +76,7 @@ Zero-byte equality and unused partial byte bindings also preserve evaluation.
 selection, typed returns, invalid lengths and output binding. A zero-field return
 still rejects a false private assertion.
 
-These are source and native-checker results on the selected 3.2.1 profile. No new
+These are source and native-checker results on the earlier 3.2.1 profile. No new
 keys, proofs or deployment were created for this feature. [Byte ledger cells,
 map values and nested leaves](byte-storage.md) have separate scoped checks.
 Non-Bytes32 byte keys remain gated. Other native byte operations and full
@@ -88,7 +88,7 @@ An ordinary nonempty public `Bytes n` input uses one Impact push and one readbac
 
 A 256-byte input now has nine public transcript fields and two VM operations. The previous bytewise prologue used 256 fields and 512 operations. The standard event catalog uses an ordinary public memo and matches the same reference payloads after packing. [Catalog benchmark and localnet receipt](standard-events.md#focused-qualification)
 
-Compact 0.36.1 with Runtime 0.21.0 and the Ledger 9.1.0.1 / ZKIR 3.2.1 native
+Compact 0.38.0 with Runtime 0.23.0 and the Ledger 9.1.0.1 / ZKIR 3.2.1 native
 host agree on round trips at 1,025, 1,055 and 4,096 bytes, including the tail
 `a5 5a`. The generated relations use 34, 35 and 133 public fields, with
 respective leading chunk constraints of 16, 8 and 32 bits. The native checker
@@ -104,7 +104,7 @@ Computed byte values now lower through native `bytes_into_natives`. The operatio
 
 The source and producer support packing lengths 1 through 1,054. Source `Bytes 0` erases to zero fields without creating a native zero-length byte value. The producer shares checked byte-chunk semantics with `encode` and rejects wrong types, output counts and unsupported lengths.
 
-The [source example](../../tests/NativeBytePacking.lean) returns reversed private byte strings at lengths 1, 31, 32, 62 and 63, plus an empty value. The [focused Rust case](../../runtime/tests/native_byte_packing.rs) checks the actual opcode and output counts, compares every returned byte and rejects a changed byte in the final chunk. The pinned 3.2.1 checker accepts the generated relation. One case passes in 0.01 seconds.
+The [source example](../../tests/NativeBytePacking.lean) returns reversed private byte strings at lengths 1, 31, 32, 62 and 63, plus an empty value. The [focused Rust case](../../runtime/tests/native_byte_packing.rs) checks the actual opcode and output counts, compares every returned byte and rejects a changed byte in the final chunk. The pinned 3.2.1 checker accepts the generated relation.
 
 Implementation revision: `4292fa13c494a8d27c40fd27f8f78b727ada3e1a`. The compiler, producer checks and source export pass. No new key generation, proofs, deployment or performance comparison accompanies this change. Upstream describes this instruction as a temporary bridge. The Lean byte representation stays independent of the instruction choice at future pins.
 

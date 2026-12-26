@@ -1,5 +1,8 @@
 # Sequential cell reads after writes
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 This note records finite source-to-runtime evidence for ordered cell reads in Noctium entrypoints. The Lean state evaluator applies effects to a tentative `LedgerState` in source order. Native preparation now resolves a later cell read from the onchain VM state after earlier completed mutations.
 
 The implementation is commit `cd4eb2bb0ad57d088c155b11a665487ff8e8da51`. Its complete tracked runtime and Lean source fixture match the independently tested snapshot, including Git executable modes. The implementation adds bounded runtime support. It does not establish a generic source-to-native state-preservation theorem or a ledger deployment claim.
@@ -32,25 +35,19 @@ Run from the repository root with Lean 4.35.0:
 lake build
 lake env lean tests/Issue65StateOrdering.lean
 OUT=$(mktemp -d /private/tmp/noctium-state65.XXXXXX)
-lake exe noctium compile tests/Issue65StateOrdering.lean --output "$OUT/issue65-320"
 lake exe noctium compile tests/Issue65StateOrdering.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --output "$OUT/issue65-321"
-lake exe noctium compile examples/PrivateClaim.lean --output "$OUT/private-claim-320"
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --output "$OUT/issue65"
 lake exe noctium compile examples/PrivateClaim.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --output "$OUT/private-claim-321"
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --output "$OUT/private-claim"
 ```
 
-The emitted plans and circuits compare byte-for-byte with the checked-in fixtures. The comparison list and SHA-256 values appear in [the evidence record](../../tests/sequential-state-evidence.json).
+On the ZKIR 3.2.0 and 3.2.1 targets, the emitted plans and circuits matched the checked-in fixtures byte for byte.
 
-The parent runtime qualification ran these locked, offline commands on each selected profile:
+The parent runtime qualification ran these tests, locked and offline, on the 3.2.0 and 3.2.1 profiles:
 
 ```sh
 /private/tmp/noctium-cargo/bin/cargo +1.100.0 test --manifest-path runtime/Cargo.toml \
-  --locked --offline --test state_ordering --test validation --test unsigned
-/private/tmp/noctium-cargo/bin/cargo +1.100.0 test --manifest-path runtime/Cargo.toml \
-  --locked --offline --no-default-features --features zkir-321 \
+  --locked --offline \
   --test state_ordering --test validation --test unsigned
 ```
 

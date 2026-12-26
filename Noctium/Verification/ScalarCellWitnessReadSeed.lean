@@ -270,9 +270,8 @@ private theorem seedReadValues_facts (inputs : NativeRelation.Assignment)
     record.1 record.2 recordMember
   rcases record with ⟨recordRead, recordValue⟩
   rcases recordRead with ⟨recordName, recordTy, recordComponents, recordSchema,
-    recordGuard, recordRootCellRead⟩
-  rcases read with ⟨readName, readTy, readComponents, readSchema, readGuard,
-    readRootCellRead⟩
+    recordGuard⟩
+  rcases read with ⟨readName, readTy, readComponents, readSchema, readGuard⟩
   simp only [GenericStateCheckedReadTrace.readMetadata, Prod.mk.injEq] at sourceMetadata
   rcases sourceMetadata with ⟨sameName, sameTy⟩
   cases sameName

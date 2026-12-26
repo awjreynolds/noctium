@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/opaque-lists.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/opaque-lists.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(sourceDirectory, '../../build/experiments');
@@ -20,8 +20,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'opaque-lists-'));
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', join(sourceDirectory, 'OpaqueLists.compact'), generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(sourceDirectory, 'OpaqueLists.compact'), generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } =
@@ -100,8 +100,9 @@ try {
 
   state = nextState(await invoke('pop', state));
   const afterEmptyPop = state.state.asArray().map(cell => cell.type());
-  assert.deepEqual(afterEmptyPop, ['null', 'null']);
-  await assert.rejects(() => inspect(state));
+  assert.deepEqual(afterEmptyPop, ['array', 'array']);
+  assert.deepEqual(snapshot(state), {texts: [], blobs: []});
+  assert.deepEqual(await inspect(state), absent);
 
   console.log(JSON.stringify({
     compact: compilerVersion,

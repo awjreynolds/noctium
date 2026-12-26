@@ -84,7 +84,7 @@ assert.equal(ledger(seeded).memos.member(absentOwner), false);
 const [, retried] = await invoke('pop', seeded, owner);
 await expectView(retried, 0n, 0n, zero);
 assert.equal(ledger(retried).memos.member(absentOwner), false);
-console.log('Compact 0.36.1 passed the Field and Bytes128 List comparison cases');
+console.log('Compact 0.38.0 passed the Field and Bytes128 List comparison cases');
 console.log(JSON.stringify({
   pairedPop: {
     seededRootHead: '13', seededMemoHeadByte: 0x2c,

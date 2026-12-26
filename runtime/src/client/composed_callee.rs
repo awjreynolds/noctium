@@ -1,30 +1,15 @@
-use super::*;
+use super::{recorded_composition::COMPOSITION, *};
 
-const CALLER: &str = "a0cc5e863a975944bf82548438bf527cdeb95c33eba83a7af1230f31e1025695";
-const CALLEE: &str = "50896ca2fa4858b4d0119751331d464e7f44960980b78f24fd4c1575d9d6b41a";
+fn caller_address() -> &'static str {
+    &COMPOSITION.caller
+}
+
+fn callee_address() -> &'static str {
+    &COMPOSITION.callee
+}
 
 fn composed_bound() -> BoundTransaction {
-    let caller = hex::decode(CALLER).unwrap();
-    let callee = hex::decode(CALLEE).unwrap();
-    PublicTransactionReference::from_composed_calls(
-        policy(),
-        include_bytes!("../../tests/fixtures/public-composition-30432/transaction.bin"),
-        20,
-        [
-            (
-                &caller,
-                b"claim",
-                include_bytes!("../../tests/fixtures/public-composition-30432/caller.state"),
-            ),
-            (
-                &callee,
-                b"advance",
-                include_bytes!("../../tests/fixtures/public-composition-30432/callee.state"),
-            ),
-        ],
-    )
-    .unwrap()
-    .bound_view()
+    COMPOSITION.reference(policy(), 20).unwrap().bound_view()
 }
 
 fn prepared_runtime(address: &str, entrypoint: &str, value: Option<&str>) -> host::Runtime {
@@ -101,14 +86,14 @@ fn edited_native_calls(
 #[test]
 fn constructor_requires_ordered_link_and_matching_staged_callee() {
     let id = "a".repeat(64);
-    let mut callee = prepared_runtime(CALLEE, "advance", Some("42"));
+    let mut callee = prepared_runtime(callee_address(), "advance", Some("42"));
     assert_eq!(
         SubmissionAttempt::new(composed_bound(), &id, &mut callee).err(),
         Some(Error::InvalidTransaction),
     );
-    let mut caller = prepared_runtime(CALLER, "claim", Some("42"));
-    let mut wrong_entry = prepared_runtime(CALLEE, "claim", Some("42"));
-    let mut empty_callee = prepared_runtime(CALLEE, "advance", None);
+    let mut caller = prepared_runtime(caller_address(), "claim", Some("42"));
+    let mut wrong_entry = prepared_runtime(callee_address(), "claim", Some("42"));
+    let mut empty_callee = prepared_runtime(callee_address(), "advance", None);
     for (runtime, expected) in [
         (&mut caller, Error::Identity),
         (&mut wrong_entry, Error::Identity),
@@ -118,7 +103,7 @@ fn constructor_requires_ordered_link_and_matching_staged_callee() {
             SubmissionAttempt::new_composed_callee(composed_bound(), &id, runtime).err(),
             Some(expected),
         );
-        assert!(runtime.private_journal().is_err());
+        crate::refusal::refused(runtime.private_journal(), "invalid host lifecycle state");
     }
 
     let unlinked = edited_native_calls(|actions| {
@@ -145,18 +130,18 @@ fn constructor_requires_ordered_link_and_matching_staged_callee() {
     let expected = wrong_state_slot
         .data
         .secondary_states
-        .remove(CALLEE)
+        .remove(callee_address())
         .unwrap();
     wrong_state_slot
         .data
         .secondary_states
-        .insert(CALLER.into(), expected);
+        .insert(caller_address().into(), expected);
     for refused in [unlinked, reversed, third, wrong_state_slot, bound()] {
         assert_eq!(
             SubmissionAttempt::new_composed_callee(refused, &id, &mut callee).err(),
             Some(Error::InvalidTransaction),
         );
-        assert!(callee.private_journal().is_err());
+        crate::refusal::refused(callee.private_journal(), "invalid host lifecycle state");
     }
     SubmissionAttempt::new_composed_callee(composed_bound(), &id, &mut callee).unwrap();
 }
@@ -191,13 +176,13 @@ fn cold_recovery_requires_both_finalized_states_and_commits_only_callee_journal(
         let id = "a".repeat(64);
         let tx = composed_bound();
         let finalized = receipt(&tx);
-        let mut callee = prepared_runtime(CALLEE, "advance", Some("42"));
+        let mut callee = prepared_runtime(callee_address(), "advance", Some("42"));
         let mut attempt = SubmissionAttempt::new_composed_callee(tx, &id, &mut callee).unwrap();
         let journal = callee.private_journal().unwrap();
-        assert_eq!(journal["contractAddress"], CALLEE);
+        assert_eq!(journal["contractAddress"], callee_address());
         assert_eq!(journal["entrypoint"], "advance");
         assert_eq!(journal["writes"]["claims/used"]["value"], "42");
-        assert_eq!(attempt.transaction().contract_address(), CALLER);
+        assert_eq!(attempt.transaction().contract_address(), caller_address());
 
         let digest = attempt.record().immutable_digest().unwrap();
         let chain = ComposedChain {
@@ -223,13 +208,13 @@ fn cold_recovery_requires_both_finalized_states_and_commits_only_callee_journal(
         let mut recovered = SubmissionAttempt::recover_composed_callee(&store, &id, &digest)
             .await
             .unwrap();
-        let mut wrong_runtime = prepared_runtime(CALLER, "claim", Some("42"));
+        let mut wrong_runtime = prepared_runtime(caller_address(), "claim", Some("42"));
         assert_eq!(
             recovered.restore_runtime(&mut wrong_runtime),
             Err(Error::Identity)
         );
-        assert!(wrong_runtime.private_journal().is_err());
-        let mut restored = prepared_runtime(CALLEE, "advance", Some("42"));
+        crate::refusal::refused(wrong_runtime.private_journal(), "invalid host lifecycle state");
+        let mut restored = prepared_runtime(callee_address(), "advance", Some("42"));
         recovered.restore_runtime(&mut restored).unwrap();
 
         let partial = PartialReceipt {
@@ -240,7 +225,7 @@ fn cold_recovery_requires_both_finalized_states_and_commits_only_callee_journal(
         let mut wrong_primary = finalized.clone();
         wrong_primary.contract_state[0] ^= 1;
         let mut wrong_callee = finalized.clone();
-        wrong_callee.secondary_states.get_mut(CALLEE).unwrap()[0] ^= 1;
+        wrong_callee.secondary_states.get_mut(callee_address()).unwrap()[0] ^= 1;
         let mut missing_callee = finalized.clone();
         missing_callee.secondary_states.clear();
         for rejected in [
@@ -286,7 +271,7 @@ fn cold_recovery_requires_both_finalized_states_and_commits_only_callee_journal(
         let mut recovered = SubmissionAttempt::recover_composed_callee(&store, &id, &digest)
             .await
             .unwrap();
-        let mut restored = prepared_runtime(CALLEE, "advance", Some("42"));
+        let mut restored = prepared_runtime(callee_address(), "advance", Some("42"));
         recovered.restore_runtime(&mut restored).unwrap();
         assert_eq!(
             recovered
@@ -316,13 +301,13 @@ fn cold_recovery_requires_both_finalized_states_and_commits_only_callee_journal(
 fn durable_decode_requires_callee_owner_entrypoint_and_staged_writes() {
     let id = "a".repeat(64);
     let tx = composed_bound();
-    let mut callee = prepared_runtime(CALLEE, "advance", Some("42"));
+    let mut callee = prepared_runtime(callee_address(), "advance", Some("42"));
     let attempt = SubmissionAttempt::new_composed_callee(tx, &id, &mut callee).unwrap();
     let saved = attempt.record().private_bytes().unwrap();
     for mut wrong in [
-        prepared_runtime(CALLER, "advance", Some("42")),
-        prepared_runtime(CALLEE, "claim", Some("42")),
-        prepared_runtime(CALLEE, "advance", None),
+        prepared_runtime(caller_address(), "advance", Some("42")),
+        prepared_runtime(callee_address(), "claim", Some("42")),
+        prepared_runtime(callee_address(), "advance", None),
     ] {
         attempt.notify(&mut wrong, "bind").unwrap();
         let journal = wrong.private_journal().unwrap();

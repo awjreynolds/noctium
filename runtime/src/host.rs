@@ -4,11 +4,14 @@ use crate::{
     lifecycle::{Effect, Event, Lifecycle, Phase},
     witness::{Registry, WitnessSignature},
 };
+use private_json::{Private, Wipe, json_length, private_json_bytes, wipe_json};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroize;
+
+pub(crate) mod private_json;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const READ: &str = "private_state.read.v1";
@@ -45,19 +48,33 @@ pub type Result<T> = std::result::Result<T, Error>;
 fn require(value: bool, error: Error) -> Result<()> {
     if value { Ok(()) } else { Err(error) }
 }
-fn wipe(value: &mut Json) {
-    match value {
-        Json::String(v) => v.zeroize(),
-        Json::Array(v) => v.iter_mut().for_each(wipe),
-        Json::Object(v) => v.values_mut().for_each(wipe),
-        _ => {}
-    }
+/// The journal as it is stored. The fields stay in lexical order, because their encoding is the
+/// journal digest's canonical input.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JournalView<'a> {
+    attempt_id: &'a str,
+    base_revision: &'a str,
+    contract_address: &'a str,
+    entrypoint: &'a str,
+    namespace: &'a str,
+    protocol_version: u32,
+    transaction_id: &'a str,
+    writes: BTreeMap<&'a str, WriteView<'a>>,
 }
-fn serialized_json_len(value: &Json, error: Error) -> Result<usize> {
-    let mut bytes = serde_json::to_vec(value).map_err(|_| error)?;
-    let length = bytes.len();
-    bytes.zeroize();
-    Ok(length)
+#[derive(Serialize)]
+struct WriteView<'a> {
+    #[serde(rename = "type")]
+    ty: &'a str,
+    value: &'a Json,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PrivateView<'a> {
+    journal: JournalView<'a>,
+    arguments: Vec<&'a BTreeMap<String, Json>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_arguments: Option<&'a Json>,
 }
 fn identifier(value: &str) -> bool {
     !value.is_empty()
@@ -152,6 +169,11 @@ pub struct Provider {
     pub capability: String,
     pub arguments: BTreeMap<String, Json>,
 }
+impl Drop for Provider {
+    fn drop(&mut self) {
+        self.arguments.wipe();
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Limits {
@@ -179,6 +201,17 @@ pub struct Stage {
     pub ty: String,
     pub value: Json,
 }
+impl Wipe for Stage {
+    fn wipe(&mut self) {
+        self.key.zeroize();
+        wipe_json(&mut self.value);
+    }
+}
+impl Drop for Stage {
+    fn drop(&mut self) {
+        self.wipe();
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Notice {
@@ -203,7 +236,7 @@ struct Write {
 }
 impl Drop for Write {
     fn drop(&mut self) {
-        wipe(&mut self.value);
+        wipe_json(&mut self.value);
     }
 }
 enum Pending {
@@ -229,7 +262,7 @@ impl Drop for Pending {
             ..
         } = self
         {
-            wipe(arguments);
+            wipe_json(arguments);
             if let Some(key) = &mut signature.private_key {
                 key.zeroize();
             }
@@ -511,36 +544,41 @@ impl Runtime {
         Ok(())
     }
     fn private_size(&self) -> Result<usize> {
-        let writes: BTreeMap<_, _> = self
-            .writes
-            .iter()
-            .map(|(k, w)| (k, json!({"type":w.ty,"value":w.value})))
-            .collect();
-        let args: Vec<_> = self
-            .context
-            .providers
-            .iter()
-            .map(|p| &p.arguments)
-            .collect();
-        let pending_arguments = match &self.pending {
-            Some(Pending::TypedProvider { arguments, .. }) => Some(arguments),
-            _ => None,
-        };
         let transaction = self
             .lifecycle
             .transaction_id()
             .unwrap_or("0000000000000000000000000000000000000000000000000000000000000000");
-        let mut envelope = json!({"journal":{"protocolVersion":1,"attemptId":self.lifecycle.attempt_id(),"transactionId":transaction,"namespace":self.context.namespace,"baseRevision":self.lifecycle.base_revision(),"contractAddress":self.target,"entrypoint":self.entrypoint,"writes":writes},"arguments":args});
-        if let Some(arguments) = pending_arguments {
-            envelope["pendingArguments"] = arguments.clone();
+        let providers = &self.context.providers;
+        let view = PrivateView {
+            journal: self.journal_view(transaction),
+            arguments: providers.iter().map(|p| &p.arguments).collect(),
+            pending_arguments: match &self.pending {
+                Some(Pending::TypedProvider { arguments, .. }) => Some(arguments),
+                _ => None,
+            },
+        };
+        let length = json_length(&view).map_err(|_| Error::Descriptor)?;
+        Ok(length + 128)
+    }
+    fn journal_view<'a>(&'a self, transaction_id: &'a str) -> JournalView<'a> {
+        let mut writes = BTreeMap::new();
+        for (key, write) in &self.writes {
+            let view = WriteView {
+                ty: &write.ty,
+                value: &write.value,
+            };
+            writes.insert(key.as_str(), view);
         }
-        serde_json::to_vec(&envelope)
-            .map(|mut v| {
-                let length = v.len();
-                v.zeroize();
-                length + 128
-            })
-            .map_err(|_| Error::Descriptor)
+        JournalView {
+            attempt_id: self.lifecycle.attempt_id(),
+            base_revision: self.lifecycle.base_revision(),
+            contract_address: &self.target,
+            entrypoint: &self.entrypoint,
+            namespace: &self.context.namespace,
+            protocol_version: 1,
+            transaction_id,
+            writes,
+        }
     }
     fn count_request(&mut self) -> Result<()> {
         require(self.requests < self.context.limits.requests, Error::Limit)?;
@@ -655,7 +693,8 @@ impl Runtime {
             Error::Descriptor,
         )?;
         require(
-            serialized_json_len(arguments, Error::Response)? <= self.context.limits.private_bytes,
+            json_length(arguments).map_err(|_| Error::Response)?
+                <= self.context.limits.private_bytes,
             Error::Limit,
         )?;
         let object = arguments.as_object().ok_or(Error::Response)?;
@@ -737,7 +776,7 @@ impl Runtime {
             Error::Response,
         )?;
         require(
-            serialized_json_len(value, Error::Response)? <= self.context.limits.private_bytes,
+            json_length(value).map_err(|_| Error::Response)? <= self.context.limits.private_bytes,
             Error::Limit,
         )?;
         registry
@@ -757,7 +796,7 @@ impl Runtime {
         Ok(result)
     }
 
-    pub fn stage_typed(&mut self, stage: Stage, registry: &Registry) -> Result<()> {
+    pub fn stage_typed(&mut self, mut stage: Stage, registry: &Registry) -> Result<()> {
         require(self.lifecycle.phase() == Phase::Open, Error::State)?;
         require(
             stage.abi_version == 2 && stage.operation == STAGE && key(&stage.key, false),
@@ -766,7 +805,7 @@ impl Runtime {
         self.grant(&stage.capability, STAGE, Some(&stage.key))?;
         self.grant(&self.context.commit_capability, CAS, Some(&stage.key))?;
         require(
-            serialized_json_len(&stage.value, Error::Response)?
+            json_length(&stage.value).map_err(|_| Error::Response)?
                 <= self.context.limits.private_bytes,
             Error::Limit,
         )?;
@@ -780,19 +819,19 @@ impl Runtime {
         let old = self.writes.insert(
             stage.key.clone(),
             Write {
-                ty: stage.ty,
-                value: stage.value,
+                ty: std::mem::take(&mut stage.ty),
+                value: std::mem::take(&mut stage.value),
             },
         );
         if self.private_size()? > self.context.limits.private_bytes {
             self.writes.remove(&stage.key);
             if let Some(old) = old {
-                self.writes.insert(stage.key, old);
+                self.writes.insert(stage.key.clone(), old);
             }
             return Err(Error::Limit.into());
         }
         if let Some(mut old) = old {
-            wipe(&mut old.value);
+            wipe_json(&mut old.value);
         }
         Ok(())
     }
@@ -840,7 +879,7 @@ impl Runtime {
         self.pending = None;
         Ok(())
     }
-    pub fn stage(&mut self, stage: Stage) -> Result<()> {
+    pub fn stage(&mut self, mut stage: Stage) -> Result<()> {
         require(self.lifecycle.phase() == Phase::Open, Error::State)?;
         require(
             stage.abi_version == 1 && stage.operation == STAGE && key(&stage.key, false),
@@ -856,14 +895,14 @@ impl Runtime {
         let old = self.writes.insert(
             stage.key.clone(),
             Write {
-                ty: stage.ty,
-                value: stage.value,
+                ty: std::mem::take(&mut stage.ty),
+                value: std::mem::take(&mut stage.value),
             },
         );
         if self.private_size()? > self.context.limits.private_bytes {
             self.writes.remove(&stage.key);
             if let Some(old) = old {
-                self.writes.insert(stage.key, old);
+                self.writes.insert(stage.key.clone(), old);
             }
             return Err(Error::Limit);
         }
@@ -954,7 +993,7 @@ impl Runtime {
         let effect = self.lifecycle.apply(event).map_err(|_| Error::State)?;
         if binding {
             self.retained_journal_digest = Some(
-                self.private_journal()?["journalDigest"]
+                Private::new(self.private_journal()?)["journalDigest"]
                     .as_str()
                     .ok_or(Error::State)?
                     .to_owned(),
@@ -1005,7 +1044,7 @@ impl Runtime {
         )?;
         let value: CasResponse = serde_json::from_value(value).map_err(|_| Error::Response)?;
         require(
-            self.private_journal()?["journalDigest"].as_str()
+            Private::new(self.private_journal()?)["journalDigest"].as_str()
                 == Some(value.journal_digest.as_str()),
             Error::Response,
         )?;
@@ -1033,11 +1072,12 @@ impl Runtime {
         self.effect(effect);
         require(self.lifecycle.invariant(), Error::State)
     }
-    fn bounded(&self, value: Json) -> Result<Json> {
-        require(
-            serialized_json_len(&value, Error::Descriptor)? <= self.context.limits.private_bytes,
-            Error::Limit,
-        )?;
+    fn bounded(&self, mut value: Json) -> Result<Json> {
+        let length = json_length(&value).map_err(|_| Error::Descriptor)?;
+        if length > self.context.limits.private_bytes {
+            wipe_json(&mut value);
+            return Err(Error::Limit);
+        }
         Ok(value)
     }
     pub fn private_arguments(&self) -> Result<Json> {
@@ -1052,7 +1092,7 @@ impl Runtime {
                 arguments,
                 ..
             }) => {
-                let mut private_arguments = arguments.clone();
+                let mut private_arguments = Private::new(arguments.clone());
                 if let Some(key) = &signature.private_key {
                     private_arguments["key"] = Json::String(key.clone());
                 }
@@ -1064,12 +1104,13 @@ impl Runtime {
                     "name":signature.name,
                     "operation":signature.operation,
                     "capability":signature.capability,
-                    "arguments":private_arguments
+                    "arguments":&*private_arguments
                 }))
             }
-            Some(Pending::Cas { id }) => self.bounded(
-                json!({"protocolVersion":1,"requestId":id,"journal":self.private_journal()?}),
-            ),
+            Some(Pending::Cas { id }) => {
+                let journal = Private::new(self.private_journal()?);
+                self.bounded(json!({"protocolVersion":1,"requestId":id,"journal":&*journal}))
+            }
             None => Err(Error::State),
         }
     }
@@ -1086,21 +1127,13 @@ impl Runtime {
             Error::State,
         )?;
         let transaction = self.lifecycle.transaction_id().ok_or(Error::State)?;
-        let writes: BTreeMap<_, _> = self
-            .writes
-            .iter()
-            .map(|(key, write)| (key, json!({"type":write.ty,"value":write.value})))
-            .collect();
-        let mut journal = json!({"protocolVersion":1,"attemptId":self.lifecycle.attempt_id(),"transactionId":transaction,"namespace":self.context.namespace,"baseRevision":self.lifecycle.base_revision(),"contractAddress":self.target,"entrypoint":self.entrypoint,"writes":writes});
-        // Root and write maps use lexical keys. Scalar write values have one canonical encoding.
-        let canonical: BTreeMap<String, Json> =
-            serde_json::from_value(journal.clone()).map_err(|_| Error::Descriptor)?;
-        let mut bytes = serde_json::to_vec(&canonical).map_err(|_| Error::Descriptor)?;
+        let view = self.journal_view(transaction);
+        let bytes = private_json_bytes(&view).map_err(|_| Error::Descriptor)?;
         let mut hasher = Sha256::new();
         hasher.update(b"noctium.private-state-journal.v1\0");
-        hasher.update(&bytes);
+        hasher.update(&*bytes);
+        let mut journal = serde_json::to_value(&view).map_err(|_| Error::Descriptor)?;
         journal["journalDigest"] = json!(hex::encode(hasher.finalize()));
-        bytes.zeroize();
         self.bounded(journal)
     }
     pub fn public_status(&self) -> Json {
@@ -1127,25 +1160,24 @@ impl Runtime {
             self.lifecycle.phase() == Phase::Prepared && self.pending.is_none(),
             Error::State,
         )?;
-        let context = serde_json::to_value(&self.context).map_err(|_| Error::Descriptor)?;
+        let context =
+            Private::new(serde_json::to_value(&self.context).map_err(|_| Error::Descriptor)?);
         let typed_schemas = match &self.registry {
             Some(registry) => registry.declarations().map_err(|_| Error::Descriptor)?,
             None => Vec::new(),
         };
-        let value = json!({
+        let value = Private::new(json!({
             "recoveryVersion": 1,
-            "context": context,
+            "context": &*context,
             "typed": self.registry.is_some(),
             "typedInputs": self.typed_inputs,
             "typedSchemas": typed_schemas,
             "target": self.target,
             "entrypoint": self.entrypoint,
-        });
-        let mut bytes = serde_json::to_vec(&value).map_err(|_| Error::Descriptor)?;
-        let within_limit = bytes.len() <= MAX_RECOVERY_BYTES;
-        bytes.zeroize();
-        require(within_limit, Error::Limit)?;
-        Ok(value)
+        }));
+        let length = json_length(&*value).map_err(|_| Error::Descriptor)?;
+        require(length <= MAX_RECOVERY_BYTES, Error::Limit)?;
+        Ok(value.take())
     }
 
     pub fn typed_registry(&self) -> Option<&Registry> {
@@ -1153,12 +1185,10 @@ impl Runtime {
     }
 
     pub fn from_recovery_context(value: Json) -> Result<Self> {
-        let mut bytes = serde_json::to_vec(&value).map_err(|_| Error::Descriptor)?;
-        let within_limit = bytes.len() <= MAX_RECOVERY_BYTES;
-        bytes.zeroize();
-        require(within_limit, Error::Limit)?;
-        let recovery: RecoveryContext =
-            serde_json::from_value(value).map_err(|_| Error::Descriptor)?;
+        let value = Private::new(value);
+        let length = json_length(&*value).map_err(|_| Error::Descriptor)?;
+        require(length <= MAX_RECOVERY_BYTES, Error::Limit)?;
+        let recovery = RecoveryContext::deserialize(&*value).map_err(|_| Error::Descriptor)?;
         require(recovery.recovery_version == 1, Error::Descriptor)?;
         if recovery.typed {
             let mut registry = Registry::default();
@@ -1234,8 +1264,5 @@ impl Runtime {
 impl Drop for Runtime {
     fn drop(&mut self) {
         self.clear_writes();
-        for provider in &mut self.context.providers {
-            provider.arguments.values_mut().for_each(wipe);
-        }
     }
 }

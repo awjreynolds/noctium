@@ -6,13 +6,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node module-type-exports.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node module-type-exports.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'ModuleTypeExports.compact');
 const source = readFileSync(fixture, 'utf8');
@@ -28,14 +28,14 @@ function compileFailure(name, declaration, expectedName) {
   const candidate = join(scratch, `${name}.compact`);
   const failedOutput = join(scratch, `${name}-output`);
   writeFileSync(candidate, source.replace(marker, `${declaration}\n\n${marker}`));
-  const result = spawnSync(compactc, ['--skip-zk', candidate, failedOutput], {encoding: 'utf8'});
+  const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', candidate, failedOutput], {encoding: 'utf8'});
   assert.notEqual(result.status, 0, `${name} unexpectedly compiled`);
   assert.match(result.stderr, new RegExp(expectedName));
   assert.equal(existsSync(failedOutput), false);
 }
 
 try {
-  execFileSync(compactc, ['--skip-zk', fixture, output], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', fixture, output], {encoding: 'utf8'});
 
   const info = JSON.parse(readFileSync(join(output, 'compiler/contract-info.json'), 'utf8'));
   const inspect = info.circuits.find(({name}) => name === 'inspect');
@@ -71,9 +71,9 @@ try {
     'export pure circuit unselectedAccess(value: LocalUnselected): Uint<16> { return value; }',
     'LocalUnselected');
 
-  mkdirSync(join(scratch, 'node_modules', '@midnight-ntwrk'), {recursive: true});
+  mkdirSync(join(scratch, 'node_modules', '@midnightntwrk'), {recursive: true});
   symlinkSync(runtimeDirectory,
-    join(scratch, 'node_modules', '@midnight-ntwrk', 'compact-runtime'), 'dir');
+    join(scratch, 'node_modules', '@midnightntwrk', 'compact-runtime-v2'), 'dir');
   writeFileSync(join(output, 'package.json'), '{"type":"module"}');
   const generated = await import(pathToFileURL(join(output, 'contract/index.js')).href);
   assert.equal(generated.pureCircuits.inspect({value: 19n, valid: true}), true);

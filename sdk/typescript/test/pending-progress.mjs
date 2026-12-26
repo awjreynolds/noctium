@@ -7,7 +7,7 @@ import { setImmediate } from "node:timers/promises"
 import { protocolVersions, SdkError } from "../dist/index.js"
 import { transact } from "../dist/transaction.js"
 
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const attemptId = "a".repeat(64), transactionId = "b".repeat(64), contractAddress = "c".repeat(64)
 const event = "Call"
 const receipt = {transactionId, contractAddress, event, height: "41", blockHash: "d".repeat(64),

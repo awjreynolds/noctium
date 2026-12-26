@@ -7,20 +7,21 @@ noctium_circuit byteConversions where
   private native : Native
   private scalar : JubjubScalar
   private point : JubjubPoint
-  private fieldRaw : Bytes32
+  private nativeRaw : Bytes32
+  private scalarRaw : Bytes32
   private pointRaw : Bytes32
-  assert eq(fromBytes32(Native, toBytes32(native)), native)
-  assert eq(fromBytes32(JubjubScalar, toBytes32(scalar)), scalar)
-  assert eq(fromBytes32(JubjubPoint, toBytes32(point)), point)
-  output nativeValue : Native := disclose(fromBytes32(Native, fieldRaw))
-  output scalarValue : Native := disclose(jubjubScalarToNative(fromBytes32(JubjubScalar, fieldRaw)))
-  output x : Native := disclose(jubjubX(fromBytes32(JubjubPoint, pointRaw)))
-  output y : Native := disclose(jubjubY(fromBytes32(JubjubPoint, pointRaw)))
+  assert eq(fromBytes(Native, toBytes32(native)), native)
+  assert eq(fromBytes(JubjubScalar, toBytes32(scalar)), scalar)
+  assert eq(fromBytes(JubjubPoint, toBytes32(point)), point)
+  output nativeValue : Native := disclose(fromBytes(Native, nativeRaw))
+  output scalarValue : Native := disclose(jubjubScalarToNative(fromBytes(JubjubScalar, scalarRaw)))
+  output x : Native := disclose(jubjubX(fromBytes(JubjubPoint, pointRaw)))
+  output y : Native := disclose(jubjubY(fromBytes(JubjubPoint, pointRaw)))
 end
 
 noctium_circuit discardedPointDecode where
   private pointRaw : Bytes32
-  let unused : JubjubPoint := fromBytes32(JubjubPoint, pointRaw)
+  let unused : JubjubPoint := fromBytes(JubjubPoint, pointRaw)
   output constant : Native := 0
 end
 
@@ -44,7 +45,7 @@ noctium_contract NativeByteConversions where
     write nativeResult := constant
   end
   entry guarded uses guardedPointDecode where
-    when enabled write xResult := disclose(jubjubX(fromBytes32(JubjubPoint, pointRaw)))
-    when enabled write yResult := disclose(jubjubY(fromBytes32(JubjubPoint, pointRaw)))
+    when enabled write xResult := disclose(jubjubX(fromBytes(JubjubPoint, pointRaw)))
+    when enabled write yResult := disclose(jubjubY(fromBytes(JubjubPoint, pointRaw)))
   end
 end

@@ -6,9 +6,11 @@ import json
 import os
 from pathlib import Path
 import runpy
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -33,17 +35,17 @@ def sample(expected=False):
     operations = []
     expected_operations = {}
     for index, role in enumerate(ADAPTER["OPERATION_ORDER"], 1):
-        spec = ADAPTER["PINS"][role]
+        degree = {"caller": 9, "register": 13, "mint": 15}[role]
         operation = {
-            "entrypoint": spec["entrypoint"],
-            "compilerRevision": revision,
+            "entrypoint": ADAPTER["OPERATIONS"][role][1],
+            "compilerDigest": h(99),
             "manifestSha256": h(100 + index),
-            "circuitSha256": spec["circuitSha256"],
-            "impactSha256": spec["impactSha256"],
-            "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-            "verifierSha256": spec["verifierSha256"],
-            "k": spec["k"],
-            "srsSha256": ADAPTER["FUND_SRS"][spec["k"]],
+            "circuitSha256": h(110 + index),
+            "impactSha256": h(120 + index),
+            "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+            "verifierSha256": h(130 + index),
+            "k": degree,
+            "srsSha256": ADAPTER["SRS"][degree],
         }
         operations.append(dict(operation, privateWitness="secret witness"))
         expected_operations[role] = operation
@@ -54,7 +56,7 @@ def sample(expected=False):
         "networkId": "undeployed",
         "genesis": ADAPTER["GENESIS"],
         "profile": ADAPTER["PROFILE_NAME"],
-        "specVersion": 2_001_100,
+        "specVersion": 3_000_000,
         "transactionVersion": 4,
     }
     heights = (7, 10, 14, 18)
@@ -147,14 +149,14 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     check("claim-linked.json")
 
-    def test_shared_target_without_project_toolchain(self):
+    def test_checkout_target_without_project_toolchain(self):
         local_env = ADAPTER["local_env"]
         with tempfile.TemporaryDirectory() as temporary:
             cache = Path(temporary).resolve()
             with mock.patch.dict(local_env.__globals__, CACHE=cache), \
                     mock.patch.dict(os.environ, {"PATH": "system"}, clear=True):
                 env = local_env()
-            self.assertEqual(env["CARGO_TARGET_DIR"], str(cache / "runtime/target"))
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(ROOT / "runtime/target"))
             self.assertEqual(env["PATH"], "system")
             self.assertNotIn("CARGO_HOME", env)
             self.assertNotIn("RUSTUP_HOME", env)
@@ -162,7 +164,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
             self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "0")
             self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
 
-    def test_target_override_with_local_toolchain_and_retained_bundle(self):
+    def test_target_override_with_local_toolchain(self):
         local_env = ADAPTER["local_env"]
         with tempfile.TemporaryDirectory() as temporary:
             cache = Path(temporary).resolve()
@@ -172,9 +174,6 @@ class FundedPublicAdapterTest(unittest.TestCase):
             cargo.parent.mkdir(parents=True)
             cargo.touch()
             (cache / "build/toolchains/rustup").mkdir()
-            bundle = cache / "mint-bundle"
-            bundle.mkdir()
-            (bundle / "manifest.json").write_text('{"entries":[]}')
             target = root / "custom target"
             stale = target / "debug/noctium-bundle"
             tool = target / "aarch64-apple-darwin/debug/noctium-bundle"
@@ -186,8 +185,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
                                 cargo_artifact(tool),
                                 '{"reason":"build-finished","success":true}'])
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout, ""))
-            with mock.patch.dict(local_env.__globals__, ROOT=root, CACHE=cache,
-                                 RETAINED=cache, run=run):
+            with mock.patch.dict(local_env.__globals__, ROOT=root, CACHE=cache, run=run):
                 with mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": target.name,
                                                   "CARGO_INCREMENTAL": "1"}, clear=True):
                     env = local_env()
@@ -197,10 +195,68 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 built = ADAPTER["build_bundle_tool"](env)
                 self.assertEqual(built, tool)
                 self.assertIn("--message-format=json-render-diagnostics", run.call_args.args[0])
-                ADAPTER["checked_retained_bundle"]("mint", env, built)
-            self.assertEqual(run.call_args.args[0][:3],
-                             [str(tool), "verify", str(bundle)])
             self.assertIs(run.call_args.kwargs["env"], env)
+
+    def test_key_degree_comes_from_the_size_of_the_circuit(self):
+        degree = ADAPTER["key_degree"]
+        for output, expected in (("k=6 rows=40", 9), ("k=13 rows=1\nk=13 rows=2", 13)):
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", output))
+            with self.subTest(output=output), mock.patch.dict(degree.__globals__, run=run):
+                self.assertEqual(degree(Path("mint.zkir"), {}), expected)
+                self.assertEqual(run.call_args.args[0][1:], ["mock-compile", "mint.zkir"])
+        for output, error in (("", "no single"), ("k=9 k=10", "no single"), ("k=30", "no pinned")):
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, output, ""))
+            with self.subTest(output=output), mock.patch.dict(degree.__globals__, run=run), \
+                    self.assertRaisesRegex(ADAPTER["ReplayError"], error):
+                degree(Path("mint.zkir"), {})
+
+    def test_operation_takes_its_identity_from_the_new_bundle(self):
+        operation = ADAPTER["bundle_operation"]
+        with tempfile.TemporaryDirectory() as temporary:
+            circuit, plan = Path(temporary) / "mint.zkir", Path(temporary) / "mint.impact.json"
+            circuit.write_bytes(b"circuit")
+            plan.write_bytes(b"plan")
+            entries = {"circuit": hashlib.sha256(b"circuit").hexdigest(),
+                       "plan": hashlib.sha256(b"plan").hexdigest(), "verifierKey": h(3)}
+
+            def describe(**changes):
+                manifest = {"entries": [{"role": role, "sha256": digest}
+                                        for role, digest in (entries | changes).items()]}
+                return operation("mint", manifest, h(4), h(99), circuit, plan, 15)
+
+            result = describe()
+            self.assertEqual(
+                (result["entrypoint"], result["circuitSha256"], result["impactSha256"],
+                 result["verifierSha256"], result["manifestSha256"], result["k"]),
+                ("mint", entries["circuit"], entries["plan"], h(3), h(4), 15))
+            self.assertEqual(result["srsSha256"], ADAPTER["SRS"][15])
+            self.assertEqual(result["compilerDigest"], h(99))
+            for role in ("circuit", "plan"):
+                with self.subTest(role=role), \
+                        self.assertRaisesRegex(ADAPTER["ReplayError"], "emitted circuit and plan"):
+                    describe(**{role: h(5)})
+
+    def test_copies_only_pinned_parameters_and_names_the_fetch_command(self):
+        copy_parameters = ADAPTER["copy_parameters"]
+        with tempfile.TemporaryDirectory() as temporary:
+            verified, params = Path(temporary) / "verified", Path(temporary) / "params"
+            (verified / "dust").mkdir(parents=True)
+            files = {"bls_midnight_2p9": b"srs", "dust/spend.prover": b"dust"}
+            for name, data in files.items():
+                (verified / name).write_bytes(data)
+            digest = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+            pins = {"SRS": {9: digest["bls_midnight_2p9"]}, "VERIFIED_PARAMS": verified,
+                    "PARAMETERS": {"DUST": {"dust/spend.prover": digest["dust/spend.prover"]}}}
+            with mock.patch.dict(copy_parameters.__globals__, pins):
+                copy_parameters(params)
+                self.assertEqual({name: (params / name).read_bytes() for name in files}, files)
+                for name in files:
+                    for damage in (lambda path: path.write_bytes(b"other"), Path.unlink):
+                        damage(verified / name)
+                        with self.subTest(name=name), self.assertRaisesRegex(
+                                ADAPTER["ReplayError"], f"{name}.*proving_parameters.py --fetch"):
+                            copy_parameters(params)
+                    (verified / name).write_bytes(files[name])
 
     def test_rejects_missing_ambiguous_or_unusable_cargo_executables(self):
         build = ADAPTER["build_bundle_tool"]
@@ -255,9 +311,10 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, "lake-imports\n", "")
 
             with mock.patch.dict(prepare.__globals__, run=run,
-                                 validate_toolchain=lambda: None):
+                                 validate_toolchain=lambda: None,
+                                 committed_compiler=lambda *_inputs: None):
                 with self.assertRaises(StopIteration):
-                    prepare(env, work, "ab" * 20)
+                    prepare(env, work)
             self.assertEqual(env, {"LEAN_PATH": "previous", "CARGO_TARGET_DIR": str(target)})
 
     def validate(self, report=None):
@@ -612,6 +669,28 @@ class FundedPublicAdapterTest(unittest.TestCase):
                     ADAPTER["run"](["lean"], env={}, label=stage)
                 self.assertEqual(str(failure.exception), f"{stage} failed with exit code 1{suffix}")
 
+    def test_changed_driver_message_is_shown_without_private_output(self):
+        message = "Review changed test driver confidential_token.rs before replay"
+        helper = message.replace("confidential_token", "refusal")
+        secret = "encryptionSecret=918273645"
+        for stdout, stderr, category in (
+            ("", f"{message}\n", message),
+            (secret, f"{secret}\n{message}\n{secret}\n", message),
+            ("", f"{helper}\n", helper),
+            ("", message.replace("confidential_token", "host_protocol"), "unclassified native failure"),
+            ("", message.replace("confidential_token", secret), "unclassified native failure"),
+            ("", f"{message} {secret}\n", "unclassified native failure"),
+            ("", f"{secret} {message}\n", "unclassified native failure"),
+            (f"{message}\n", secret, "unclassified native failure"),
+        ):
+            program = f"import sys; print({stdout!r}); sys.stderr.write({stderr!r}); sys.exit(1)"
+            with self.subTest(stdout=stdout, stderr=stderr), \
+                    self.assertRaises(ADAPTER["ReplayError"]) as refused:
+                ADAPTER["run"]([sys.executable, "-c", program], env=dict(os.environ),
+                               label="funded mint native assurance")
+            self.assertEqual(str(refused.exception),
+                             f"funded mint native assurance failed with exit code 1 ({category})")
+
     def test_docker_failure_reports_stage_with_redacted_bounded_stderr(self):
         args = ["docker", "run", "--name", "owned-container"]
         stderr = ("Docker daemon denied /Users/alice/.docker/run/docker.sock, "
@@ -630,19 +709,79 @@ class FundedPublicAdapterTest(unittest.TestCase):
             self.assertNotIn(private, message)
         self.assertLessEqual(len(message), 300)
 
-    def test_timeout_stops_child_group_and_removes_assurance_scratch(self):
+    def stop_a_ready_child(self, prepare_descendant="pass"):
+        """Let the time limit of a child pass when the child and its descendant are ready.
+
+        Return whether the descendant could end by itself.
+        """
+        descendant = (f"import os, signal, sys, time; {prepare_descendant}; "
+                      "os.mkdir('descendant'); time.sleep(30); os.mkdir('ended')")
         with tempfile.TemporaryDirectory(prefix="mint-adapter-test-") as root:
             wrapper = Path(root) / "slow-assurance.py"
             wrapper.write_text(
-                "import pathlib, subprocess, sys, tempfile, time\n"
-                "with tempfile.TemporaryDirectory(prefix='assurance.', dir=sys.argv[1]) as d:\n"
-                "    pathlib.Path(d, 'started').write_text('ready')\n"
-                "    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
-                "    time.sleep(30)\n")
-            with self.assertRaisesRegex(ADAPTER["ReplayError"], "timed out"):
-                ADAPTER["run"]([sys.executable, str(wrapper), root], env=os.environ.copy(),
-                                timeout=0.2, label="mock assurance")
+                "import os, subprocess, sys, tempfile, time\n"
+                "os.chdir(sys.argv[1])\n"
+                "with tempfile.TemporaryDirectory(prefix='assurance.', dir='.'):\n"
+                "    child = subprocess.Popen([sys.executable, '-c', sys.argv[2]])\n"
+                "    while not os.path.isdir('descendant'):\n"
+                "        time.sleep(0.01)\n"
+                "    os.mkdir('ready')\n"
+                "    time.sleep(600)\n")
+
+            class ReadyChild(subprocess.Popen):
+                limit_passed = False
+
+                def communicate(self, input=None, timeout=None):
+                    if self.limit_passed:
+                        return super().communicate(input, timeout)
+                    while not (Path(root) / "ready").exists():
+                        if self.poll() is not None:
+                            raise AssertionError(super().communicate())
+                        time.sleep(0.01)
+                    self.limit_passed = True
+                    raise subprocess.TimeoutExpired(self.args, timeout)
+
+            with mock.patch("subprocess.Popen", ReadyChild), \
+                    self.assertRaisesRegex(ADAPTER["ReplayError"], "^mock assurance timed out$"):
+                ADAPTER["run"]([sys.executable, str(wrapper), root, descendant],
+                               env=os.environ.copy(), label="mock assurance")
             self.assertEqual(list(Path(root).glob("assurance.*")), [])
+            return (Path(root) / "ended").exists()
+
+    def test_timeout_stops_child_group_and_removes_assurance_scratch(self):
+        self.stop_a_ready_child()
+
+    def test_a_background_job_can_stop_its_child(self):
+        # A shell starts "command &" with SIGINT ignored, and every child inherits that.
+        self.addCleanup(signal.signal, signal.SIGINT,
+                        signal.signal(signal.SIGINT, signal.SIG_IGN))
+        self.stop_a_ready_child()
+        self.assertIs(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
+
+    def test_a_caller_that_blocks_the_interrupt_can_stop_its_child(self):
+        self.addCleanup(signal.pthread_sigmask, signal.SIG_SETMASK,
+                        signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGINT]))
+        self.stop_a_ready_child()
+        self.assertIn(signal.SIGINT, signal.pthread_sigmask(signal.SIG_BLOCK, []))
+
+    def test_a_descendant_that_missed_the_interrupt_is_killed_after_the_child(self):
+        with mock.patch.dict(ADAPTER["run"].__globals__, STOP_SECONDS=60):
+            ended = self.stop_a_ready_child("signal.signal(signal.SIGINT, signal.SIG_IGN)")
+        self.assertFalse(ended)
+
+    def test_a_child_that_has_just_ended_is_stopped(self):
+        process = subprocess.Popen([sys.executable, "-c", ""], start_new_session=True)
+        os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT)
+        ADAPTER["terminate_process_tree"](process)
+        self.assertEqual(process.returncode, 0)
+
+    def test_a_group_that_cannot_be_signalled_is_reported(self):
+        process = subprocess.Popen([sys.executable, "-c", ""], start_new_session=True)
+        self.addCleanup(process.wait)
+        with mock.patch("os.killpg", side_effect=PermissionError), \
+                mock.patch.dict(ADAPTER["run"].__globals__, KILL_SECONDS=0.1), \
+                self.assertRaisesRegex(ADAPTER["ReplayError"], "group did not stop"):
+            ADAPTER["terminate_process_tree"](process)
 
     def test_starts_pinned_node_and_loopback_relay_on_separate_networks(self):
         calls = []
@@ -680,7 +819,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
     def test_selects_free_port_and_honors_explicit_loopback_override(self):
         namespace = ADAPTER["choose_localnet_port"].__globals__
         with mock.patch.dict(namespace, {
-            "loopback_port_available": lambda port: port != 19944,
+            "loopback_port_available": lambda port: port != 29944,
             "ephemeral_loopback_port": lambda: 32111,
         }):
             self.assertEqual(ADAPTER["choose_localnet_port"]({}), 32111)
@@ -688,10 +827,10 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "24567"}), 24567)
             with self.assertRaisesRegex(ADAPTER["ReplayError"], "already allocated"):
                 ADAPTER["choose_localnet_port"](
-                    {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "19944"})
+                    {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "29944"})
         with self.assertRaisesRegex(ADAPTER["ReplayError"], "decimal u16"):
             ADAPTER["choose_localnet_port"](
-                {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "127.0.0.1:19944"})
+                {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "127.0.0.1:29944"})
 
     def test_sets_matching_loopback_url_and_port_for_rust_owners(self):
         env = {}

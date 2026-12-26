@@ -13,10 +13,12 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 GUARDED = runpy.run_path(str(HERE / "replay-guarded-witness-finality.py"))
 CHAIN = GUARDED["BOUNDED"]
 FUNDS = GUARDED["ESCROW"]
 AUDIT = runpy.run_path(str(HERE / "check-sdk-scalar-finality.py"))
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 MARKER = "NOCTIUM_COUNTER_FINALITY="
 CASE = "counter::counter_finality"
 CARGO = GUARDED["CARGO"]
@@ -43,12 +45,13 @@ def require(ok, stage):
         raise ValueError("unexpected counter " + stage)
 
 
-def digest(value):
-    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+digest = IDENTITY["is_digest"]
 
 
 def validate(report, manifest):
-    require(type(report) is dict and report.keys() == PINS.keys() | {"manifestSha256", "deployment", "calls"}
+    require(type(report) is dict, "operation")
+    IDENTITY["check_compiler"](report)
+    require(report.keys() == PINS.keys() | {"compilerDigest", "manifestSha256", "deployment", "calls"}
             and all(report[k] == v for k, v in PINS.items()), "operation")
     require(digest(manifest) and report["manifestSha256"] == manifest, "bundle")
     calls = report["calls"]
@@ -100,14 +103,12 @@ def check_chain(rows, start):
 
 def prepare(work, env):
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
-    env.setdefault("CARGO_TARGET_DIR", str(cache / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT, env)
     FUNDS["prepare_parameters"](work, cache=cache)
-    srs = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
-    require(FUNDS["digest"](srs) == AUDIT["SRS"], "K7 parameters")
-    (work / "params" / srs.name).symlink_to(srs.resolve(strict=True))
     bundle = work / "bundle"
     subprocess.run(["bash", str(HERE / "build-private-counter-bundle.sh"), str(bundle)],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
+    compiler = IDENTITY["bundled_compiler"](ROOT, {"counter": bundle})
     journal = work / "journal"
     journal.mkdir(mode=0o700)
     env.update(NOCTIUM_TYPED_WITNESS_BUNDLE=str(bundle),
@@ -115,6 +116,7 @@ def prepare(work, env):
                NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE=str(work / "params"),
                NOCTIUM_TYPED_WITNESS_JOURNAL=str(journal))
     subprocess.run([*CARGO, "--no-run"], cwd=ROOT, env=env, check=True, timeout=1200)
+    return compiler
 
 
 def main():
@@ -125,7 +127,7 @@ def main():
     base = ROOT / "build/experiments"
     base.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=base, prefix="counter-finality.") as directory:
-        prepare(Path(directory), env)
+        compiler = prepare(Path(directory), env)
         if args.preflight:
             return
         with CHAIN["disposable_node"]("noctium-counter-") as url:
@@ -133,8 +135,10 @@ def main():
             start = AUDIT["capture_start"](url)
             run = subprocess.run([*CARGO, CASE, "--", "--ignored", "--exact", "--nocapture"],
                                  cwd=ROOT, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=1200)
+            require(run.stdout.splitlines().count(f"test {CASE} ... ok") == 1, "counter test selection")
             [raw] = [line.removeprefix(MARKER) for line in run.stdout.splitlines() if line.startswith(MARKER)]
             report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
+            report["compilerDigest"] = compiler
             rows = validate(report, env["NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256"])
             check_chain(rows, start)
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))

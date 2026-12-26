@@ -16,7 +16,17 @@ failure or a spent ID leaves both ledgers and the spent list unchanged.
 The theorem assumes the host authenticates the pair and orders decisions
 against a single snapshot.
 
+The [ticket pair](ticket-pair-evidence.md#the-theorem) joins two certificates
+written against shared terms only. Every committed sale keeps tickets sold plus
+tickets left constant, or its two calls are a hash collision.
+
 ## What the development ledger showed
+
+The [ticket pair receipt](ticket-pair-evidence.md#the-receipt) records one
+accepted intent that changes both contracts of the certified pair. It also
+records seven refused transactions, among them a mismatched callee, an operation
+without the certificate and a reversed call order. The ledger accepts two other
+intents that change the sum, because no certificate covers them.
 
 The [funded mint](confidential-token.md#funded-cross-contract-mint-on-localnet)
 used separate owner processes with synthetic inputs. The owners supplied
@@ -25,7 +35,7 @@ The [mint offer](observer-policy.md#linked-native-mint-observations)
 exposes memo and epoch presence to its recipient before settlement.
 The committed chain view alone does not describe this disclosure.
 
-The [escrow audit](eligibility-escrow-funded-audit.md) records three separate
+The [escrow audit](eligibility-escrow-funded-audit.md) records two separate
 runs. At revision bd1a92cc both owners compared their entering snapshots
 with deployment digests. An independent audit checked the installed keys,
 both proofs, all 127 public statement fields and both finalized states.

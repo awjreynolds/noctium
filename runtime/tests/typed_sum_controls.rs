@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -195,9 +196,10 @@ fn supplied_maybe_keeps_inactive_values_and_constructors_clear_them() -> Result<
             );
             let altered = run(&changed, &args)?;
             assert_ne!(built.returns_json(), altered.returns_json());
-            assert!(
-                check(&altered, &make_relation).is_err(),
-                "accepted changed tag at index {index}"
+            refused_in(
+                format_args!("accepted changed tag at index {index}"),
+                altered.preimage.check(&make_relation),
+                "Communications commitment mismatch",
             );
         }
     }
@@ -284,7 +286,10 @@ fn opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm() -> Re
             execution.returns_json()["echoed"],
             altered.returns_json()["echoed"]
         );
-        assert!(check(&altered, &circuit).is_err());
+        refused(
+            altered.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

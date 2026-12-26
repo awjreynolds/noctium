@@ -54,7 +54,7 @@ noctium_contract NamedCompositeConstructor where
   end
 end
 
-/- error: unknown constructor record pattern field -/
+/-- error: unknown constructor record pattern field -/
 #guard_msgs (substring := true) in
 noctium_contract RejectsUnknownNamedConstructorField where
   constructor(seed : Payload seedWire as {position := {missing := _}}) where

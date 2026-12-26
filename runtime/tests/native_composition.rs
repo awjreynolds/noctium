@@ -1,10 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[cfg(feature = "localnet")]
+#[path = "common/node_refusal.rs"]
+mod node_refusal;
+#[cfg(feature = "localnet")]
+#[path = "common/recorded_receipt.rs"]
+mod recorded_receipt;
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned};
 use noctium_runtime::{
-    Db, Plan,
+    Db, Execution, Plan,
     artifacts::{Role, VerifiedBundle, verify},
     assembly::{CheckedNativeCall, assemble_checked_calls},
     check, create_state, prepare,
@@ -16,11 +22,12 @@ use onchain_runtime::{
     state::{ChargedState, ContractOperation, ContractState, EntryPointBuf},
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{borrow::Cow, collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
-    proofs::{VerifierKey, Zkir},
+    proofs::{KeyLocation, VerifierKey, Zkir},
 };
 
 fn caller_fixture() -> (Plan, IrSource) {
@@ -78,6 +85,7 @@ fn callee_inputs() -> BTreeMap<String, Json> {
     ])
 }
 
+#[cfg(feature = "localnet")]
 fn interface_caller_inputs(expected_amount: &str) -> BTreeMap<String, Json> {
     BTreeMap::from([
         ("opening".into(), json!("101")),
@@ -88,6 +96,7 @@ fn interface_caller_inputs(expected_amount: &str) -> BTreeMap<String, Json> {
     ])
 }
 
+#[cfg(feature = "localnet")]
 fn interface_callee_inputs() -> BTreeMap<String, Json> {
     BTreeMap::from([
         ("request.amount".into(), json!("7")),
@@ -95,8 +104,20 @@ fn interface_callee_inputs() -> BTreeMap<String, Json> {
     ])
 }
 
+const UNMATCHED_CLAIM: &str = "contract claim has no matching later call in this intent";
+const OTHER_ENTRYPOINT: &str = "native entrypoint differs from the checked relation";
+
+fn other_entry() -> EntryPointBuf {
+    EntryPointBuf(b"other".to_vec())
+}
+
+fn as_other_operation(mut execution: Execution) -> Execution {
+    execution.preimage.key_location = KeyLocation(Cow::Borrowed("other"));
+    execution
+}
+
 fn checked_call<'a>(
-    execution: &'a noctium_runtime::Execution,
+    execution: &'a Execution,
     circuit: &'a IrSource,
     state: ChargedState<noctium_runtime::Db>,
     address: ContractAddress,
@@ -243,7 +264,7 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
 }
 
 #[test]
-#[ignore = "requires fresh ContractCaller Ledger 9.1.0.1 / ZKIR 3.2.1 artifacts in NOCTIUM_HELPER_CALL_CLAIMS_DIR"]
+#[ignore = "requires fresh ContractCaller Ledger 10.1.0.0-rc.2 / ZKIR 4.0.0-rc.2 artifacts in NOCTIUM_HELPER_CALL_CLAIMS_DIR"]
 fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_return() {
     use coin_structure::coin::PublicAddress;
     use noctium_runtime::prepare_with_context;
@@ -257,10 +278,9 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
             &fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
         )
         .unwrap();
-        let circuit = IrSource::load(
-            fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap(),
-        )
-        .unwrap();
+        let circuit =
+            IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
+                .unwrap();
         (plan, circuit)
     };
     let (child_plan, child_circuit) = load("ProtectedCallee.move");
@@ -336,7 +356,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         entry_point: child_entry.clone(),
         communication_commitment_rand: Fr::from(101u64),
     };
-    let assemble = |execution: &noctium_runtime::Execution| {
+    let assemble = |execution: &Execution| {
         let parent_call = checked_call(
             execution,
             &parent_circuit,
@@ -355,7 +375,10 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
 
     let matched = prepare_parent(child, entry_hash, true, "13");
     check(&matched, &parent_circuit).unwrap();
-    assert_eq!(matched.after.effects.claimed_contract_calls.iter().count(), 1);
+    assert_eq!(
+        matched.after.effects.claimed_contract_calls.iter().count(),
+        1
+    );
     let intent = assemble(&matched).unwrap();
     let calls: Vec<_> = intent.calls().collect();
     assert_eq!(calls.len(), 2);
@@ -374,8 +397,12 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
     check(&wrong_selector, &parent_circuit).unwrap();
     assert!(assemble(&wrong_selector).is_err());
 
-    let wrong_target =
-        prepare_parent(ContractAddress(HashOutput([33; 32])), entry_hash, true, "13");
+    let wrong_target = prepare_parent(
+        ContractAddress(HashOutput([33; 32])),
+        entry_hash,
+        true,
+        "13",
+    );
     check(&wrong_target, &parent_circuit).unwrap();
     assert!(assemble(&wrong_target).is_err());
 
@@ -559,6 +586,30 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
         );
     }
 
+    let renamed_execution = as_other_operation(
+        prepare(
+            &callee_plan,
+            &callee_inputs(),
+            &callee_state,
+            &INITIAL_PARAMETERS,
+            callee_address,
+        )
+        .unwrap(),
+    );
+    let mut other_entrypoint = callee();
+    other_entrypoint.entry_point = other_entry();
+    refused(
+        assemble(&[caller(&caller_execution), other_entrypoint]),
+        OTHER_ENTRYPOINT,
+    );
+    let mut other_operation = callee();
+    other_operation.entry_point = other_entry();
+    other_operation.execution = &renamed_execution;
+    refused(
+        assemble(&[caller(&caller_execution), other_operation]),
+        UNMATCHED_CLAIM,
+    );
+
     let second_parent_address = ContractAddress(HashOutput([13; 32]));
     let second_parent_execution = prepare(
         &caller_plan,
@@ -618,7 +669,10 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     forged_inactive.after.effects = caller_execution.after.effects.clone();
     let mut forged = caller(&forged_inactive);
     forged.initial_context.effects = caller_execution.after.effects.clone();
-    assert!(assemble(&[forged, callee()]).is_err());
+    refused(
+        assemble(&[forged, callee()]),
+        "native intent requires a fresh effects context for each call",
+    );
 }
 
 #[test]
@@ -730,17 +784,6 @@ impl Operation {
         let bundle = verify(&root.join(format!("{role}-bundle")), Some(&pin)).unwrap();
         let plan = serde_json::from_slice::<Plan>(bundle.file(Role::Plan).unwrap()).unwrap();
         let circuit = IrSource::load(bundle.file(Role::Circuit).unwrap()).unwrap();
-        let verifier = serialize::tagged_deserialize::<VerifierKey>(
-            &mut bundle.file(Role::VerifierKey).unwrap(),
-        )
-        .unwrap();
-        let entry = EntryPointBuf(entry.as_bytes().to_vec());
-        let mut contract = ContractState::<Db>::default();
-        contract.data = create_state(&plan, &state).unwrap();
-        contract.operations = contract
-            .operations
-            .insert(entry.clone(), ContractOperation::new(Some(verifier), None));
-        let deploy = ContractDeploy::new(&mut OsRng, contract);
         let dir = PathBuf::from(env::var_os("NOCTIUM_COMPOSITION_SRS").unwrap());
         let srs = TrustedParameters::from_bytes(
             &fs::read(dir.join(format!("bls_midnight_2p{}", circuit.k()))).unwrap(),
@@ -748,6 +791,14 @@ impl Operation {
             &env::var(format!("NOCTIUM_COMPOSITION_{role_upper}_SRS_SHA256")).unwrap(),
         )
         .unwrap();
+        let verifier = bundle.check_keys(&srs).unwrap();
+        let entry = EntryPointBuf(entry.as_bytes().to_vec());
+        let mut contract = ContractState::<Db>::default();
+        contract.data = create_state(&plan, &state).unwrap();
+        contract.operations = contract
+            .operations
+            .insert(entry.clone(), verifier.operation());
+        let deploy = ContractDeploy::new(&mut OsRng, contract);
         Self {
             bundle,
             plan,
@@ -851,7 +902,7 @@ fn composed_intent_attaches_both_proofs_against_installed_keys() {
     use base_crypto::time::Timestamp;
     use futures::{executor::block_on, future::pending};
     use ledger::{
-        structure::{LedgerParameters, StandardTransaction, Transaction},
+        structure::{StandardTransaction, Transaction},
         verify::WellFormedStrictness,
     };
     use noctium_runtime::proof::Error;
@@ -859,10 +910,7 @@ fn composed_intent_attaches_both_proofs_against_installed_keys() {
 
     let pair = Pair::load();
     let mut ledger = LedgerState::<Db>::new("local");
-    let mut ledger_parameters = serialize::tagged_deserialize::<LedgerParameters>(
-        &mut pair.caller.bundle.file(Role::LedgerParameters).unwrap(),
-    )
-    .unwrap();
+    let mut ledger_parameters = ledger::structure::INITIAL_PARAMETERS.clone();
     ledger_parameters.fee_prices.overall_price =
         base_crypto::cost_model::FixedPoint::from_u64_div(42, 1);
     ledger.parameters = storage::arena::Sp::new(ledger_parameters);
@@ -909,33 +957,36 @@ fn composed_intent_attaches_both_proofs_against_installed_keys() {
 }
 
 #[cfg(feature = "localnet")]
+#[path = "native_composition/exchanged_proofs.rs"]
+mod exchanged_proofs;
+#[cfg(feature = "localnet")]
 #[path = "native_composition/owner.rs"]
 mod owner;
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "spends only the public development wallet on the explicit isolated Midnight localnet"]
+#[ignore = "needs caller and callee bundles with real keys and a funded local node"]
 fn composed_intent_finalizes_both_contract_states_on_localnet() {
     run_local_composition(LocalCase::Plain);
 }
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "uses independently prepared calls and the funded isolated localnet"]
+#[ignore = "needs two separately prepared calls with real keys and a funded local node"]
 fn independent_processes_compose_on_localnet() {
     run_local_composition(LocalCase::Independent);
 }
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "uses the isolated development wallet and the three registry operation bundles"]
+#[ignore = "needs the three registry bundles with real keys and a funded local node"]
 fn registry_rotation_routes_two_finalized_calls_without_redeploying() {
     run_local_composition(LocalCase::Registry);
 }
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "uses the isolated development wallet and authenticated caller bundles"]
+#[ignore = "needs the caller bundles with real keys and a funded local node"]
 fn composed_call_finalizes_with_a_ledger_authenticated_parent() {
     run_local_composition(LocalCase::Caller);
 }
@@ -949,14 +1000,14 @@ fn composed_call_claims_typed_caller_outputs_and_rejects_a_wrong_parent() {
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "uses the isolated development wallet and typed-reference caller/callee bundles"]
+#[ignore = "needs the typed reference bundles with real keys and a funded local node"]
 fn stored_typed_contract_reference_finalizes_record_key_route() {
     run_local_composition(LocalCase::TypedReference);
 }
 
 #[cfg(feature = "localnet")]
 #[test]
-#[ignore = "uses the isolated development wallet and aggregate result bundles"]
+#[ignore = "needs the aggregate result bundles with real keys and a funded local node"]
 fn composed_call_finalizes_with_named_aggregate_results() {
     run_local_composition(LocalCase::Aggregate);
 }
@@ -1017,8 +1068,9 @@ fn run_local_composition(case: LocalCase) {
         let dust_srs = cache.parameters(dust.k()).await.unwrap();
         eprintln!("sync localnet");
         let snapshot = node.sync().unwrap();
-        let submit = async |intent: &ProvedNativeIntent| -> FinalizedReceipt {
-            let funding = DevelopmentFunding::new(
+        let submitted = std::cell::RefCell::new(Vec::new());
+        let funding = || {
+            DevelopmentFunding::new(
                 &node,
                 &dust,
                 &dust_srs,
@@ -1028,14 +1080,19 @@ fn run_local_composition(case: LocalCase) {
                     max_spends: 8,
                 },
                 StdRng::from_entropy(),
-            );
-            let signer = ExplicitSeal::new(
+            )
+        };
+        let signer = || {
+            ExplicitSeal::new(
                 |_: &UnsealedTransaction, actual: &NetworkPolicy| actual == &policy,
                 StdRng::from_entropy(),
-            );
-            let bound = BoundTransaction::prepare(intent, policy.clone(), &node, &funding, &signer)
-                .await
-                .unwrap();
+            )
+        };
+        let submit = async |intent: &ProvedNativeIntent| -> FinalizedReceipt {
+            let bound =
+                BoundTransaction::prepare(intent, policy.clone(), &node, &funding(), &signer())
+                    .await
+                    .unwrap();
             eprintln!("submit {}", bound.transaction_id());
             assert!(!matches!(
                 node.submit(&bound).await.unwrap(),
@@ -1045,6 +1102,7 @@ fn run_local_composition(case: LocalCase) {
             loop {
                 if let Some(receipt) = node.finalized_receipt(&bound).unwrap() {
                     bound.check_receipt(&receipt).unwrap();
+                    submitted.replace(bound.bytes().to_vec());
                     return receipt;
                 }
                 assert!(Instant::now() < deadline, "localnet finality timeout");
@@ -1056,7 +1114,7 @@ fn run_local_composition(case: LocalCase) {
         let deploy = async |deployment: &ContractDeploy<Db>| {
             let intent = NativeIntent::empty(&mut OsRng, Timestamp::from_secs(ttl))
                 .add_deploy(deployment.clone());
-            let provider = builtin_zkir::LocalProvingProvider {
+            let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: StdRng::from_entropy(),
                 resolver: &dust,
                 params: &dust_srs,
@@ -1080,7 +1138,7 @@ fn run_local_composition(case: LocalCase) {
             LocalCase::Caller => return qualify_caller(&node, deploy, submit).await,
             LocalCase::TypedCaller => return qualify_typed_caller(&node, deploy, submit).await,
             LocalCase::TypedReference => {
-                return qualify_stored_typed_reference(&node, deploy, submit).await
+                return qualify_stored_typed_reference(&node, deploy, submit).await;
             }
         }
         let independent = matches!(case, LocalCase::Independent);
@@ -1125,6 +1183,7 @@ fn run_local_composition(case: LocalCase) {
         } else {
             Pair::load()
         };
+        let mut refusals = refusal::Refusals::default();
         let mut deployment_receipts = Vec::new();
         for operation in [&pair.caller, &pair.callee] {
             deployment_receipts.push(deploy(&operation.deploy).await);
@@ -1132,7 +1191,7 @@ fn run_local_composition(case: LocalCase) {
         let live = node.sync().unwrap();
         let ttl = live.block.tblock.to_secs() + 1800;
         let (proved, exchange) = if let Some(owners) = &mut owners {
-            let (proved, exchange) = owners.compose(&pair, &live.state, ttl);
+            let (proved, exchange) = owners.compose(&pair, &live.state, ttl, &mut refusals);
             (proved, Some(exchange))
         } else {
             let intent = if aggregate {
@@ -1207,10 +1266,10 @@ fn run_local_composition(case: LocalCase) {
                         Fr::from(101u64),
                     ),
                 ];
-                assert!(
-                    assemble_checked_calls(&wrong_calls, &live.state.parameters, ttl, &mut OsRng,)
-                        .is_err(),
-                    "a caller claiming a different aggregate result must fail before proving"
+                refusals.add(
+                    "a caller that claims another result",
+                    assemble_checked_calls(&wrong_calls, &live.state.parameters, ttl, &mut OsRng),
+                    UNMATCHED_CLAIM,
                 );
                 pair.intent_with_inputs(&live.state, ttl, caller_inputs, callee_inputs)
             } else {
@@ -1223,6 +1282,15 @@ fn run_local_composition(case: LocalCase) {
                 None,
             )
         };
+        let contracts = [pair.caller.deploy.address(), pair.callee.deploy.address()];
+        let refused_by_node = exchanged_proofs::refused_by_the_node(
+            &node,
+            funding,
+            signer,
+            proved.native(),
+            contracts,
+        )
+        .await;
         let receipt = submit(proved.native()).await;
         assert_eq!(
             receipt.contract_address,
@@ -1280,27 +1348,22 @@ fn run_local_composition(case: LocalCase) {
                 callee_receipt["count"] = json!("1");
             }
         }
-        eprintln!(
-            "{}",
-            json!({
-                "genesis": receipt.chain.genesis,
-                "profile": receipt.chain.profile,
-                "independentProvers": independent,
-                "publicExchange": exchange,
-                "height": receipt.height,
-                "blockHash": receipt.block_hash,
-                "transactionId": receipt.transaction_id,
-                "intentId": receipt.intent_id,
-                "extrinsicHash": receipt.extrinsic_hash,
-                "extrinsicIndex": receipt.extrinsic_index,
-                "deployments": deployment_receipts.iter().map(|r| json!({
-                    "address": r.contract_address, "height": r.height, "transactionId":r.transaction_id,
-                    "blockHash":r.block_hash,
-                })).collect::<Vec<_>>(),
-                "caller": {"address": receipt.contract_address, "stateSha256": hex::encode(Sha256::digest(&receipt.contract_state))},
-                "callee": callee_receipt,
-            })
-        );
+        let mut report = recorded_receipt::recorded(&receipt);
+        let summary = json!({
+            "transactionHex": hex::encode(submitted.take()),
+            "independentProvers": independent,
+            "publicExchange": exchange,
+            "refused": refusals.reasons(),
+            "refusedByNode": refused_by_node,
+            "deployments": deployment_receipts.iter().map(|r| json!({
+                "address": r.contract_address, "height": r.height, "transactionId":r.transaction_id,
+                "blockHash":r.block_hash,
+            })).collect::<Vec<_>>(),
+            "caller": {"address": receipt.contract_address, "stateSha256": hex::encode(Sha256::digest(&receipt.contract_state))},
+            "callee": callee_receipt,
+        });
+        report.extend(summary.as_object().unwrap().clone());
+        eprintln!("{}", Json::Object(report));
     });
 }
 
@@ -1308,8 +1371,8 @@ fn run_local_composition(case: LocalCase) {
 fn development_policy() -> noctium_runtime::client::NetworkPolicy {
     noctium_runtime::client::NetworkPolicy {
         network_id: "undeployed".into(),
-        genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-        spec_version: 2001100,
+        genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -1433,10 +1496,7 @@ async fn qualify_typed_caller(
     let reporter = Operation::load(
         "caller",
         "forward",
-        BTreeMap::from([(
-            "observedCaller".into(),
-            bytes32(HashOutput([0; 32])),
-        )]),
+        BTreeMap::from([("observedCaller".into(), bytes32(HashOutput([0; 32])))]),
     );
     let reporter_address = reporter.deploy.address();
     let lookup = Operation::load(
@@ -1495,7 +1555,11 @@ async fn qualify_typed_caller(
     );
     assert_eq!(
         lookup_execution.after.state,
-        create_state(&lookup.plan, &BTreeMap::from([("recorded".into(), json!(true))])).unwrap()
+        create_state(
+            &lookup.plan,
+            &BTreeMap::from([("recorded".into(), json!(true))])
+        )
+        .unwrap()
     );
 
     let reporter_execution = prepare(
@@ -1546,15 +1610,16 @@ async fn qualify_typed_caller(
     )
     .unwrap();
     check(&wrong_execution, &reporter.circuit).unwrap();
-    assert!(
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "a caller that expects another parent",
         assemble_checked_calls(
             &[reporter_call(&wrong_execution), lookup_call()],
             &live.state.parameters,
             ttl,
             &mut OsRng,
-        )
-        .is_err(),
-        "a reporter claiming a different expected parent must fail composition validation"
+        ),
+        UNMATCHED_CLAIM,
     );
 
     let intent = assemble_checked_calls(
@@ -1574,18 +1639,20 @@ async fn qualify_typed_caller(
         &BTreeMap::from([("observedCaller".into(), bytes32(reporter_address.0))]),
     )
     .unwrap();
-    let finalized_reporter = serialize::tagged_deserialize::<ContractState<Db>>(
-        &mut receipt.contract_state.as_slice(),
-    )
-    .unwrap();
+    let finalized_reporter =
+        serialize::tagged_deserialize::<ContractState<Db>>(&mut receipt.contract_state.as_slice())
+            .unwrap();
     assert_eq!(receipt.contract_address, hex::encode(reporter_address.0.0));
     assert_eq!(finalized_reporter.data, expected_reporter);
     assert_eq!(receipt.secondary_states.len(), 1);
     let lookup_bytes = &receipt.secondary_states[&hex::encode(lookup_address.0.0)];
     let finalized_lookup =
         serialize::tagged_deserialize::<ContractState<Db>>(&mut lookup_bytes.as_slice()).unwrap();
-    let expected_lookup =
-        create_state(&lookup.plan, &BTreeMap::from([("recorded".into(), json!(true))])).unwrap();
+    let expected_lookup = create_state(
+        &lookup.plan,
+        &BTreeMap::from([("recorded".into(), json!(true))]),
+    )
+    .unwrap();
     assert_eq!(finalized_lookup.data, expected_lookup);
     eprintln!(
         "{}",
@@ -1603,7 +1670,7 @@ async fn qualify_typed_caller(
             "reporterObservedCaller": hex::encode(reporter_address.0.0),
             "calleeRecorded": true,
             "typedCallerReturnsMatched": true,
-            "wrongExpectedParentRejectedBeforeSubmission": true,
+            "refused": refusals.reasons(),
         })
     );
 }
@@ -1632,8 +1699,6 @@ async fn qualify_stored_typed_reference(
             ("nested".into(), json!([])),
         ]),
     );
-    // The same source contract emits insertRoute and forward plans. Seed all
-    // of its collection slots through insertRoute before deploying forward.
     let artifacts = PathBuf::from(env::var_os("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR").unwrap());
     let put_plan: Plan = serde_json::from_slice(
         &fs::read(artifacts.join("TypedRefRecordKeyCaller.insertRoute.impact.json")).unwrap(),
@@ -1732,8 +1797,8 @@ async fn qualify_stored_typed_reference(
         BTreeMap::from([("stored".into(), json!("7"))])
     );
 
-    let assemble = |parent: &noctium_runtime::Execution,
-                    child: &noctium_runtime::Execution,
+    let assemble = |parent: &Execution,
+                    child: &Execution,
                     child_address: ContractAddress,
                     child_entry: EntryPointBuf| {
         assemble_checked_calls(
@@ -1769,25 +1834,31 @@ async fn qualify_stored_typed_reference(
     )
     .unwrap();
     check(&wrong_target, &callee.circuit).unwrap();
-    assert!(
-        assemble(
-            &forward,
-            &wrong_target,
-            key_target,
-            callee.entry.clone(),
-        )
-        .is_err(),
-        "the record key is not the stored call target"
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "a call of the record key and not of the stored target",
+        assemble(&forward, &wrong_target, key_target, callee.entry.clone()),
+        UNMATCHED_CLAIM,
     );
-    assert!(
-        assemble(
-            &forward,
-            &update,
+    refusals.add(
+        "the declared operation under another entry point",
+        assemble(&forward, &update, target_address, other_entry()),
+        OTHER_ENTRYPOINT,
+    );
+    let undeclared = as_other_operation(
+        prepare(
+            &callee.plan,
+            &callee_inputs,
+            &callee_data,
+            &live.state.parameters,
             target_address,
-            EntryPointBuf(b"other".to_vec()),
         )
-        .is_err(),
-        "a stored reference must select its declared operation"
+        .unwrap(),
+    );
+    refusals.add(
+        "a call of an operation that the reference does not declare",
+        assemble(&forward, &undeclared, target_address, other_entry()),
+        UNMATCHED_CLAIM,
     );
     let mut wrong_expected_inputs = forward_inputs.clone();
     wrong_expected_inputs.insert("expected".into(), json!("8"));
@@ -1800,24 +1871,18 @@ async fn qualify_stored_typed_reference(
     )
     .unwrap();
     check(&wrong_expected, &caller.circuit).unwrap();
-    assert!(
+    refusals.add(
+        "a caller that expects another result",
         assemble(
             &wrong_expected,
             &update,
             target_address,
             callee.entry.clone(),
-        )
-        .is_err(),
-        "a stored typed-reference call must match the expected result"
+        ),
+        UNMATCHED_CLAIM,
     );
 
-    let intent = assemble(
-        &forward,
-        &update,
-        target_address,
-        callee.entry.clone(),
-    )
-    .unwrap();
+    let intent = assemble(&forward, &update, target_address, callee.entry.clone()).unwrap();
     let selected = [caller.proof_selection(), callee.proof_selection()];
     let prepared = PreparedComposition::from_intent(intent, &live.state, &selected).unwrap();
     let proved = prepared.prove_locally(OsRng, pending()).await.unwrap();
@@ -1830,8 +1895,7 @@ async fn qualify_stored_typed_reference(
         serialize::tagged_deserialize::<ContractState<Db>>(&mut target_bytes.as_slice()).unwrap();
     assert_eq!(finalized_target.data, expected_callee);
     assert_eq!(
-        receipt.contract_state,
-        deployments[1].contract_state,
+        receipt.contract_state, deployments[1].contract_state,
         "forward leaves the caller's stored route unchanged"
     );
     eprintln!(
@@ -1851,9 +1915,7 @@ async fn qualify_stored_typed_reference(
             "replacement": hex::encode(target_address.0.0),
             "callerStateUnchanged": true,
             "calleeTotal": "7",
-            "wrongTargetRejectedBeforeProof": true,
-            "wrongSelectorRejectedBeforeProof": true,
-            "wrongExpectedResultRejectedBeforeProof": true,
+            "refused": refusals.reasons(),
         })
     );
 }
@@ -1934,10 +1996,11 @@ async fn qualify_registry(
             json!({"kind":"foreign", "type":"Secp256k1Base", "bytes":field_bytes}),
         ),
     ]);
+    let claimed = |execution| (execution, callee.entry.clone());
     let call = |ledger: &LedgerState<Db>,
                 ttl,
                 target: ContractAddress,
-                role: EntryPointBuf,
+                named: &dyn Fn(Execution) -> (Execution, EntryPointBuf),
                 opening: u64| {
         let mut inputs = callee_inputs.clone();
         inputs.remove("aux");
@@ -1966,6 +2029,7 @@ async fn qualify_registry(
             target,
         )
         .unwrap();
+        let (child, child_entry) = named(child);
         assemble_checked_calls(
             &[
                 checked_call(
@@ -1981,7 +2045,7 @@ async fn qualify_registry(
                     &callee.circuit,
                     callee_data,
                     target,
-                    role,
+                    child_entry,
                     Fr::from(opening),
                 ),
             ],
@@ -1993,24 +2057,38 @@ async fn qualify_registry(
     let selected = [caller.proof_selection(), callee.proof_selection()];
     let live = node.sync().unwrap();
     let ttl = live.block.tblock.to_secs() + 1800;
-    assert!(
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "the claimed operation under another entry point",
         call(
             &live.state,
             ttl,
             first,
-            EntryPointBuf(b"other".to_vec()),
-            101
-        )
-        .is_err()
+            &|child| (child, other_entry()),
+            101,
+        ),
+        OTHER_ENTRYPOINT,
     );
-    let intent = call(&live.state, ttl, first, callee.entry.clone(), 101).unwrap();
-    assert!(
+    refusals.add(
+        "a wrong selector",
+        call(
+            &live.state,
+            ttl,
+            first,
+            &|child| (as_other_operation(child), other_entry()),
+            101,
+        ),
+        UNMATCHED_CLAIM,
+    );
+    let intent = call(&live.state, ttl, first, &claimed, 101).unwrap();
+    refusals.add(
+        "the bundle of another callee",
         PreparedComposition::from_intent(
             intent.clone(),
             &live.state,
-            &[caller.proof_selection(), rotate.proof_selection()]
-        )
-        .is_err()
+            &[caller.proof_selection(), rotate.proof_selection()],
+        ),
+        "noctium_proof_BindingMismatch",
     );
     let first_call = prove(intent, &live.state, &selected).await;
 
@@ -2055,8 +2133,12 @@ async fn qualify_registry(
         create_state(&caller.plan, &config(second)).unwrap()
     );
     let ttl = live.block.tblock.to_secs() + 1800;
-    assert!(call(&live.state, ttl, first, callee.entry.clone(), 103).is_err());
-    let intent = call(&live.state, ttl, second, callee.entry.clone(), 103).unwrap();
+    refusals.add(
+        "a stale registry route",
+        call(&live.state, ttl, first, &claimed, 103),
+        UNMATCHED_CLAIM,
+    );
+    let intent = call(&live.state, ttl, second, &claimed, 103).unwrap();
     let second_call = prove(intent, &live.state, &selected).await;
 
     let verify = |receipt: &noctium_runtime::client::FinalizedReceipt, address: ContractAddress| {
@@ -2088,7 +2170,7 @@ async fn qualify_registry(
             "firstCall": {"callee":hex::encode(first.0.0), "height":first_call.height,"blockHash":first_call.block_hash,"transactionId":first_call.transaction_id,"extrinsicHash":first_call.extrinsic_hash},
             "rotation": {"height":rotated.height,"blockHash":rotated.block_hash,"transactionId":rotated.transaction_id,"extrinsicHash":rotated.extrinsic_hash},
             "secondCall": {"callee":hex::encode(second.0.0),"height":second_call.height,"blockHash":second_call.block_hash,"transactionId":second_call.transaction_id,"extrinsicHash":second_call.extrinsic_hash},
-            "rejected": ["wrong selector", "wrong callee bundle", "stale registry route"], "stored": "200"
+            "refused": refusals.reasons(), "stored": "200"
         })
     );
 }

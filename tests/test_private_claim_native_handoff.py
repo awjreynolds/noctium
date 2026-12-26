@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ class NativeHandoffTest(unittest.TestCase):
             },
             "specification": {"policy": {
                 "networkId": "undeployed", "genesis": handoff.K7["GENESIS"],
-                "specVersion": 2001100, "transactionVersion": 4,
+                "specVersion": 3000000, "transactionVersion": 4,
                 "profile": handoff.K9["PROFILE"], "maxDust": 10**22,
             }},
         }
@@ -42,11 +43,11 @@ class NativeHandoffTest(unittest.TestCase):
             "SYNTHETIC": handoff.file_pin(self.proof / "synthetic-claim.json"),
         }))
         funding_pins = {}
-        for name in ("bls_midnight_2p13", *handoff.FUNDING["DUST"]):
+        for name in ("bls_midnight_2p12", *handoff.FUNDING["DUST"]):
             self.write(self.funding / name, name.encode())
             funding_pins[name] = handoff.file_pin(self.funding / name)
-        dust_srs = funding_pins.pop("bls_midnight_2p13")
-        self.enterContext(patch.dict(handoff.FUNDING, {"SRS": {13: dust_srs}, "DUST": funding_pins}))
+        dust_srs = funding_pins.pop("bls_midnight_2p12")
+        self.enterContext(patch.dict(handoff.FUNDING, {"SRS": {12: dust_srs}, "DUST": funding_pins}))
         self.start = {"height": "1", "blockHash": "1" * 64}
         self.pair = {"deployment": self.row("Deploy", 2), "call": self.row("Call", 5)}
 
@@ -111,7 +112,7 @@ class NativeHandoffTest(unittest.TestCase):
             self.assertEqual(run(self.start), (self.pair, handoff.CALL_RECOVERY))
             self.assertEqual(invoke.call_args.args[0], [
                 work / "native-host-bin/sdk_private_claim_localnet", "--drop-call-submit", fixture])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
             native.receipts(raw, 0, self.start)
         work, fixture, run, _ = self.prepare("cpp", drop_call_submit=True)
         with patch.object(native.subprocess, "run", return_value=self.result(raw)) as invoke:
@@ -124,7 +125,10 @@ class NativeHandoffTest(unittest.TestCase):
                 ("recoveredSameTransaction", False), ("boundary", "beforeDispatch"), ("extra", 1))
         )):
             record = self.pair if recovery is None else dict(self.pair, recovery=recovery)
-            with self.subTest(recovery=recovery), self.assertRaises(ValueError):
+            with (
+                self.subTest(recovery=recovery),
+                self.assertRaisesRegex(ValueError, "K9 development handoff rejected"),
+            ):
                 native.receipts(handoff.encode(record), 0, self.start, drop_call_submit=True)
 
     def test_changed_binary_cannot_launch_or_supply_a_receipt(self):
@@ -147,29 +151,40 @@ class NativeHandoffTest(unittest.TestCase):
                 if before_launch:
                     change()
                 with patch.object(native.subprocess, "run", side_effect=invoke) as launch:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
                         run(self.start)
                     self.assertEqual(launch.call_count, 0 if before_launch else 1)
 
     def test_malformed_outputs_and_reused_submission_identity_fail(self):
         raw = handoff.encode(self.pair)
-        for output, code in ((b"{", 0), (raw + b"\nextra output", 0), (raw, 1),
-                             (b'{"deployment": null,' + raw[1:], 0)):
-            with self.subTest(output=output, code=code), self.assertRaises(ValueError):
+        for output, code, text in (
+            (
+                b"{",
+                0,
+                r"Expecting property name enclosed in double quotes: line 1 column 2 \(char 1\)",
+            ),
+            (raw + b"\nextra output", 0, "K9 development handoff rejected"),
+            (raw, 1, "K9 development handoff rejected"),
+            (b'{"deployment": null,' + raw[1:], 0, "invalid ScalarWitness finality evidence"),
+        ):
+            with self.subTest(output=output, code=code), self.assertRaisesRegex(ValueError, text):
                 native.receipts(output, code, self.start)
         for field in ("transactionId", "intentId", "extrinsicHash"):
             altered = deepcopy(self.pair)
             altered["call"][field] = altered["deployment"][field]
-            with self.subTest(reused=field), self.assertRaises(ValueError):
+            with (
+                self.subTest(reused=field),
+                self.assertRaisesRegex(ValueError, "K9 development handoff rejected"),
+            ):
                 native.receipts(handoff.encode(altered), 0, self.start)
 
     def test_unparseable_result_does_not_authorize_a_second_submission(self):
         _, _, run, _ = self.prepare("rust")
         with patch.object(native.subprocess, "run", return_value=self.result(stdout=b"invalid")) as invoke:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, r"Expecting value: line 1 column 1 \(char 0\)"):
                 run(self.start)
             invoke.return_value = self.result()
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
                 run(self.start)
             invoke.assert_called_once()
 
@@ -177,12 +192,12 @@ class NativeHandoffTest(unittest.TestCase):
     def test_interrupted_native_launch_cannot_retry_or_restart_same_handoff(self):
         for host, interruption in (
             ("rust", subprocess.TimeoutExpired("native claim", 600)),
-            ("cpp", KeyboardInterrupt()),
+            ("cpp", KeyboardInterrupt("synthetic interruption")),
         ):
             with self.subTest(host=host):
                 work, fixture, run, _ = self.prepare(host)
                 with patch.object(native.subprocess, "run", side_effect=interruption) as invoke:
-                    with self.assertRaises(type(interruption)):
+                    with self.assertRaisesRegex(type(interruption), re.escape(str(interruption))):
                         run(self.start)
                     invoke.side_effect = None
                     invoke.return_value = self.result()
@@ -193,7 +208,7 @@ class NativeHandoffTest(unittest.TestCase):
                         # the interrupted process creates a journal.
                         self.assertFalse((fixture / "journal").exists())
                         binary = work / "host-input"
-                        with self.assertRaises(FileExistsError):
+                        with self.assertRaisesRegex(FileExistsError, "native-host-bin"):
                             native.runner(host, work, fixture, binary, handoff.file_pin(binary))
                     invoke.assert_called_once()
 

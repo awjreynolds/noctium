@@ -15,50 +15,54 @@ private def reportAuthority (presented : Presented) : Authority :=
 private def fileDigest (bytes : ArtifactBytes.Bytes) : String :=
   EntryPointHash.sha256Hex (ByteArray.mk bytes.toArray)
 
-private def checkedRevision (operation : Lean.Json) (role : String)
-    (profile plan call : ArtifactBytes.Bytes) : Except String String := do
+private def checkOperation (operation : Lean.Json) (role : String)
+    (profile plan call : ArtifactBytes.Bytes) : Except String Unit := do
   unless (← operation.getObjValAs? String "entrypoint") == role &&
       (← operation.getObjValAs? String "impactSha256") == fileDigest plan &&
       (← operation.getObjValAs? String "circuitSha256") == fileDigest call &&
       (← operation.getObjValAs? String "profileSha256") == fileDigest profile do
-    throw s!"historical {role} artifact identity mismatch"
-  operation.getObjValAs? String "compilerRevision"
+    throw s!"recorded {role} artifact identity mismatch"
 
-private def historicalRevisions (report : ArtifactBytes.Bytes) (trustedSha256 : String)
+private def recordedRevision (report : ArtifactBytes.Bytes) (trustedSha256 : String)
     (profile callerPlan callerCall mintPlan mintCall : ArtifactBytes.Bytes) :
-    Except String (String × String) := do
-  unless fileDigest report == trustedSha256 do throw "historical mint report digest mismatch"
+    Except String String := do
+  unless fileDigest report == trustedSha256 do throw "recorded mint report digest mismatch"
   let data ← ArtifactBytes.parse report
   let #[caller, _, mint] ← (← data.getObjVal? "operations").getArr? |
-    throw "expected historical caller, registration and mint rows"
-  return (← checkedRevision caller "claimMint" profile callerPlan callerCall,
-    ← checkedRevision mint "mint" profile mintPlan mintCall)
+    throw "expected recorded caller, registration and mint rows"
+  checkOperation caller "claimMint" profile callerPlan callerCall
+  checkOperation mint "mint" profile mintPlan mintCall
+  data.getObjValAs? String "compilerRevision"
 
 def main (args : List String) : IO Unit := do
-  let (historical, paths) := match args with
-    | "--historical" :: report :: trustedSha256 :: paths => (some (report, trustedSha256), paths)
+  let (recorded, paths) := match args with
+    | "--recorded" :: report :: trustedSha256 :: paths => (some (report, trustedSha256), paths)
     | paths => (none, paths)
   let [profile, callerPlan, callerCall, mintPlan, mintCall] := paths |
-    throw (IO.userError "expected [--historical REPORT TRUSTED_SHA256] PROFILE CALLER_PLAN CALLER_CALL MINT_PLAN MINT_CALL")
+    throw (IO.userError ("expected [--recorded REPORT TRUSTED_SHA256] " ++
+      "PROFILE CALLER_PLAN CALLER_CALL MINT_PLAN MINT_CALL"))
   let profile ← readBytes profile
   let callerPlan ← readBytes callerPlan
   let callerCall ← readBytes callerCall
   let mintPlan ← readBytes mintPlan
   let mintCall ← readBytes mintCall
-  let (callerRevision, mintRevision) ← match historical with
+  let (callerRevision, mintRevision) ← match recorded with
     | none => pure ("caller", "mint")
     | some (report, pin) =>
       let bytes ← readBytes report
-      let revisions ← IO.ofExcept (historicalRevisions bytes pin profile callerPlan callerCall mintPlan mintCall)
+      let compare := recordedRevision bytes pin
+      let changed (file : ArtifactBytes.Bytes) := file ++ [32]
+      let revision ← IO.ofExcept (compare profile callerPlan callerCall mintPlan mintCall)
       for (label, result) in [
-          ("wrong report digest", historicalRevisions bytes (pin ++ "0") profile callerPlan callerCall mintPlan mintCall),
-          ("wrong caller plan", historicalRevisions bytes pin profile mintPlan callerCall mintPlan mintCall),
-          ("wrong mint circuit", historicalRevisions bytes pin profile callerPlan callerCall mintPlan callerCall)] do
-        if result.isOk then throw (IO.userError s!"historical association accepted {label}")
-      pure revisions
-  -- The historical report binds revisions to these artifact bytes. Fields
-  -- describing import/theorem closure, model, toolchain and compiler product
-  -- remain outside this byte-review fixture.
+          ("report digest",
+            recordedRevision bytes (pin ++ "0") profile callerPlan callerCall mintPlan mintCall),
+          ("target", compare (changed profile) callerPlan callerCall mintPlan mintCall),
+          ("caller plan", compare profile (changed callerPlan) callerCall mintPlan mintCall),
+          ("caller circuit", compare profile callerPlan (changed callerCall) mintPlan mintCall),
+          ("mint plan", compare profile callerPlan callerCall (changed mintPlan) mintCall),
+          ("mint circuit", compare profile callerPlan callerCall mintPlan (changed mintCall))] do
+        if result.isOk then throw (IO.userError s!"the recorded run accepted a changed {label}")
+      pure (revision, revision)
   let build (source : String) : BuildIdentity := ⟨source, "", "", "", "", "", "", "", profile, [], ""⟩
   let caller : Presented := ⟨build callerRevision, callerRevision, callerPlan, callerCall⟩
   let mint : Presented := ⟨build mintRevision, mintRevision, mintPlan, mintCall⟩
@@ -87,7 +91,8 @@ def main (args : List String) : IO Unit := do
       ("repinned caller relation in mint slot", check repinnedMint (installed repinnedMint) caller mintRoleSubstitution),
       ("repinned wrong target", check repinnedProfile (installed repinnedProfile) caller badProfile)] do
     if accepted then throw (IO.userError label)
-  if historical.isSome then
-    IO.println "Both operations matched the pinned historical artifact digests. Three association and seven fixture controls rejected."
+  if recorded.isSome then
+    IO.println ("Both operations match the artifact digests of the recorded run. " ++
+      "Six association and seven fixture controls refused.")
   else
     IO.println "Fresh artifact bytes passed with matching fixture authorities; seven adverse cases refused."

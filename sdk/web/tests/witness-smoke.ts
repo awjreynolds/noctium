@@ -1,5 +1,5 @@
 import init, { AuthenticatedWitness, WitnessSession } from "./noctium_witness.js"
-import { raceLocalnet, resumeLocalnet, submitLocalnet } from "./browser-localnet.js"
+import { chainParameters, raceLocalnet, resumeLocalnet, submitLocalnet } from "./browser-localnet.js"
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 type Request = { requestId: string, operation: string, capability: string, schema: string, name: string }
@@ -110,18 +110,20 @@ async function nestedEither() {
 }
 
 async function prove(begin: Uint8Array, attemptId: string, localnetRun: string | null) {
-    const [manifest, target, srs] = await Promise.all([
+    const [manifest, target, srs, parameters] = await Promise.all([
         asset("./bundle/manifest.json"), asset("./target.json"), asset("./srs"),
+        localnetRun ? chainParameters() : asset("./chain.params"),
     ])
     const options = parse<{
         k: number, profile: string, trustedManifestSha256: string, proofParametersSha256: string,
     }>(target)
-    check(options.k === 7, "Wrong fixture size")
     const inventory = parse<{ entries: { path: string, role: string, sha256: string, size: number }[] }>(manifest)
     const { entries } = inventory
     const payloads = await Promise.all(entries.map(({ path }) => asset("./bundle/" + path)))
     const state = encode({ state: { total: "0" } })
-    const start = (files: Uint8Array[]) => new AuthenticatedWitness(target, manifest, files, srs, state, begin)
+    const start = (files: Uint8Array[], ledger = parameters) =>
+        new AuthenticatedWitness(target, manifest, files, ledger, srs, state, begin)
+    for (const ledger of [new Uint8Array(), parameters.slice(1)]) rejects(8, () => start(payloads, ledger).free())
     const index = entries.findIndex(({ role }) => role === "witnessControl")
     check(index >= 0, "Missing authenticated witness control")
     const changed = payloads[index].slice()
@@ -142,7 +144,8 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
     const crossedManifest = encoder.encode(JSON.stringify(inventory) + "\n")
     const crossedTarget = encode({ ...options, trustedManifestSha256: await digest(crossedManifest) })
     const crossedFiles = payloads.map((value, i) => i === bindingIndex ? crossed : value)
-    rejects(1, () => new AuthenticatedWitness(crossedTarget, crossedManifest, crossedFiles, srs, state, begin).free())
+    rejects(1, () => new AuthenticatedWitness(
+        crossedTarget, crossedManifest, crossedFiles, parameters, srs, state, begin).free())
     const witness = start(payloads)
     try {
         rejects(3, () => witness.prepareProof().free())
@@ -157,7 +160,7 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
                 const publicIntentBytes = proved.publicIntent().byteLength
                 check(publicIntentBytes > 0, "Missing proved public intent")
                 const stats = {
-                    k: 7, proofMs, publicIntentBytes,
+                    k: options.k, proofMs, publicIntentBytes,
                     entrypoint,
                     profile: options.profile,
                     manifestSha256: options.trustedManifestSha256,

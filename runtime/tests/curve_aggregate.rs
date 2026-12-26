@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -13,6 +13,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -186,9 +187,10 @@ fn nested_curve_aggregate_roundtrips_and_rejects_bad_public_data() -> Result<()>
 
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "tampered {case_name} transcript"
+        refused_in(
+            format_args!("tampered {case_name} transcript"),
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
         );
     }
 
@@ -200,9 +202,6 @@ fn nested_curve_aggregate_roundtrips_and_rejects_bad_public_data() -> Result<()>
     );
     malformed["fields"][1]["value"]["x"] = json!("0");
     malformed["fields"][1]["value"]["y"] = json!("0");
-    match wire_session(&control, malformed) {
-        Ok(mut session) => assert_eq!(session.advance()?["status"], "failed"),
-        Err(_) => {}
-    }
+    refused(wire_session(&control, malformed), "invalid Jubjub point");
     Ok(())
 }

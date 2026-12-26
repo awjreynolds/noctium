@@ -1,5 +1,4 @@
-#![cfg(feature = "zkir-321")]
-
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Instruction, Plan, check, construct_state, field_value, prepare, zkir::IrSource,
@@ -45,7 +44,7 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
         panic!("expected scalar map value");
     };
     assert_eq!(seeded.size(), 1);
-    assert_eq!(&**value, &field_value(Fr::from(42u64)));
+    assert_eq!(&**value, &AlignedValue::from(42u64));
     assert_eq!(defaulted.size(), 0);
 
     let mut wrong_target = get.clone();

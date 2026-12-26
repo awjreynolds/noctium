@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import runpy
 import subprocess
-import sys
 import unittest
 from unittest import mock
 
@@ -42,13 +41,7 @@ def continuation():
     return {**sample(), "secondCall": second}
 
 
-class HistoricalBinding(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        sdk = ROOT / "sdk/typescript/test"
-        with mock.patch.object(sys, "path", [str(sdk), *sys.path]):
-            cls.profile = runpy.run_path(str(sdk / "check-scalar-profile.py"))
-
+class RunBinding(unittest.TestCase):
     def setUp(self):
         self.heads, self.pairs = {}, {}
         n = 4
@@ -62,7 +55,6 @@ class HistoricalBinding(unittest.TestCase):
                 self.heads[scenario][host] = [str(n + 3), None if scenario == "dropped" else str(n + 3), str(n + 4)]
                 n += 6
         CHECK["validate_corpus"](self.pairs, self.heads)
-        self.profile["replay_rows"](self.heads)
 
     def test_transaction_and_extrinsic_ids_are_unique_across_all_eight_receipts(self):
         slots = [(scenario, host, role) for scenario, hosts in self.pairs.items()
@@ -73,7 +65,9 @@ class HistoricalBinding(unittest.TestCase):
                     bad = copy.deepcopy(self.pairs)
                     bad[scenario][host][role][key] = bad[other][worker][event][key]
                     with self.subTest(field=key, first=slots[i], second=(other, worker, event)):
-                        with self.assertRaises(ValueError):
+                        with self.assertRaisesRegex(
+                            ValueError, "invalid ScalarWitness finality evidence"
+                        ):
                             CHECK["validate_corpus"](bad, self.heads)
 
     def test_host_and_scenario_membership_and_public_fields(self):
@@ -87,7 +81,10 @@ class HistoricalBinding(unittest.TestCase):
                     obj.pop(next(iter(obj)))
                 else:
                     obj["wallet"] = SENTINEL
-                with self.subTest(path=path, action=action), self.assertRaises(ValueError):
+                with (
+                    self.subTest(path=path, action=action),
+                    self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                ):
                     CHECK["validate_corpus"](bad, self.heads)
         for scenario, hosts in self.pairs.items():
             for host, pair in hosts.items():
@@ -100,7 +97,12 @@ class HistoricalBinding(unittest.TestCase):
                     for key, value in changes.items():
                         bad = copy.deepcopy(self.pairs)
                         bad[scenario][host][role][key] = value
-                        with self.subTest(slot=(scenario, host, role), field=key), self.assertRaises(ValueError):
+                        with (
+                            self.subTest(slot=(scenario, host, role), field=key),
+                            self.assertRaisesRegex(
+                                ValueError, "invalid ScalarWitness finality evidence"
+                            ),
+                        ):
                             CHECK["validate_corpus"](bad, self.heads)
 
     def test_inclusion_and_observed_heights_bind_each_worker(self):
@@ -110,38 +112,17 @@ class HistoricalBinding(unittest.TestCase):
                     for value in (int(heights[index]), "0" + heights[index], True, None, "42"):
                         bad = copy.deepcopy(self.heads)
                         bad[scenario][host][index] = value
-                        with self.subTest(slot=(scenario, host, index), value=value), self.assertRaises(ValueError):
+                        with (
+                            self.subTest(slot=(scenario, host, index), value=value),
+                            self.assertRaisesRegex(
+                                ValueError, "invalid ScalarWitness finality evidence"
+                            ),
+                        ):
                             CHECK["validate_corpus"](self.pairs, bad)
-                # The historical replay separately checks acknowledgement policy.
-                for value in (False, "0", heights[2], None if scenario == "normal" else heights[0]):
-                    bad = copy.deepcopy(self.heads)
-                    bad[scenario][host][1] = value
-                    with self.assertRaises(ValueError):
-                        self.profile["replay_rows"](bad)
             swapped = copy.deepcopy(self.pairs)
             swapped[scenario] = {"node": swapped[scenario]["browser"], "browser": swapped[scenario]["node"]}
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                 CHECK["validate_corpus"](swapped, self.heads)
-
-    def test_equal_height_swaps_need_the_historical_record_pin(self):
-        # Both ledgers can independently finalize at the same heights. Metadata
-        # alone cannot identify which worker produced a valid pair in that case.
-        hosts = self.pairs["normal"]
-        self.heads["normal"]["browser"] = list(self.heads["normal"]["node"])
-        for role in ("deployment", "call"):
-            for field in ("height", "finalizedHeight"):
-                hosts["browser"][role][field] = hosts["node"][role][field]
-        CHECK["validate_corpus"](self.pairs, self.heads)
-        def record():
-            return json.dumps({"publicReceipts": self.pairs, "finalizedHeads": self.heads},
-                              sort_keys=True).encode()
-        original = self.profile["sha"](record())
-        hosts["node"], hosts["browser"] = hosts["browser"], hosts["node"]
-        CHECK["validate_corpus"](self.pairs, self.heads)
-        self.profile["replay_rows"](self.heads)
-        with mock.patch.dict(self.profile["HEAD_REPORTS"], {"sample": original}):
-            with self.assertRaisesRegex(ValueError, "unreviewed SDK qualification"):
-                self.profile["check_qualification"](None, record(), "sample")
 
     def test_fresh_corpus_requires_four_strict_pre_deployment_pins(self):
         fresh = CHECK["validate_fresh_corpus"]
@@ -163,7 +144,12 @@ class HistoricalBinding(unittest.TestCase):
                 ] + [{"wallet": SENTINEL}]:
                     bad = copy.deepcopy(starts)
                     bad[scenario][host] = start | change
-                    with self.subTest(scenario=scenario, host=host, change=change), self.assertRaises(ValueError):
+                    with (
+                        self.subTest(scenario=scenario, host=host, change=change),
+                        self.assertRaisesRegex(
+                            ValueError, "invalid ScalarWitness finality evidence"
+                        ),
+                    ):
                         fresh(self.pairs, self.heads, bad)
         for path in [(), ("normal",), ("dropped", "browser")]:
             for remove in (True, False):
@@ -175,16 +161,16 @@ class HistoricalBinding(unittest.TestCase):
                     obj.pop(next(iter(obj)))
                 else:
                     obj["unexpected"] = SENTINEL
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                     fresh(self.pairs, self.heads, bad)
         swapped = copy.deepcopy(starts)
         swapped["normal"]["node"] = starts["dropped"]["browser"]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
             fresh(self.pairs, self.heads, swapped)
         for scenario, ack in [("normal", None), ("normal", "8"), ("dropped", "19")]:
             bad = copy.deepcopy(self.heads)
             bad[scenario]["node"][1] = ack
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                 fresh(self.pairs, bad, starts)
 
 
@@ -204,39 +190,57 @@ class PublicShape(unittest.TestCase):
             ("outcome", "partialSuccess"), ("attemptId", SENTINEL), ("journal", SENTINEL),
             ("contractState", [1, 2]), ("intentId", digest(1))
         ]:
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+            ):
                 CHECK["validate"]({**pair, "call": {**pair["call"], field: bad}})
         for bad in ({"call": pair["call"]}, {**pair, "private": SENTINEL},
                     {**pair, "deployment": {**pair["deployment"], "finalizedHeight": "8",
                                            "finalizedHash": digest(8)}}):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                 CHECK["validate"](bad)
 
     def test_duplicate_keys_and_sizes(self):
         wire = json.dumps(sample()).encode()
-        for bad in (wire.replace(b'"height":', b'"height":"1","height":', 1),
-                    wire + b" " * CHECK["MAX_REPORT"], b"\xff"):
-            with self.assertRaises(ValueError):
+        for bad, text in (
+            (
+                wire.replace(b'"height":', b'"height":"1","height":', 1),
+                "invalid ScalarWitness finality evidence",
+            ),
+            (wire + b" " * CHECK["MAX_REPORT"], "invalid ScalarWitness finality evidence"),
+            (b"\xff", "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"),
+        ):
+            with self.assertRaisesRegex(ValueError, text):
                 CHECK["parse"](bad)
 
     def test_continuation_requires_all_three_public_receipts(self):
         report = continuation()
         validate = CHECK["validate_continuation"]
         self.assertEqual(validate(report), report)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
             CHECK["validate"](report)
         for bad in (sample(), {**report, "wallet": SENTINEL}, {**report, "secondCall": None}):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
+            with (
+                self.subTest(bad=bad),
+                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+            ):
                 validate(bad)
         for role in report:
             bad = copy.deepcopy(report)
             bad[role]["contractState"] = SENTINEL
-            with self.subTest(role=role), self.assertRaises(ValueError):
+            with (
+                self.subTest(role=role),
+                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+            ):
                 validate(bad)
         for role, state in (("call", CHECK["SECOND_CALL_STATE"]), ("secondCall", CHECK["STATES"]["Call"])):
             bad = copy.deepcopy(report)
             bad[role]["contractStateSha256"] = state
-            with self.subTest(role=role), self.assertRaises(ValueError):
+            with (
+                self.subTest(role=role),
+                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+            ):
                 validate(bad)
 
     def test_continuation_rejects_crossed_or_unordered_second_receipts(self):
@@ -250,7 +254,10 @@ class PublicShape(unittest.TestCase):
         ]
         for field, value in changes:
             bad = {**report, "secondCall": {**report["secondCall"], field: value}}
-            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+            with (
+                self.subTest(field=field, value=value),
+                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+            ):
                 CHECK["validate_continuation"](bad)
 
     def test_rpc_requires_matching_response_and_no_redirect(self):
@@ -263,19 +270,19 @@ class PublicShape(unittest.TestCase):
             http.assert_called_once_with("127.0.0.1", 39944, timeout=10)
             for changed in ({"id": True}, {"id": 2}, {"jsonrpc": "1.0"}, {"error": SENTINEL}):
                 reply.read.return_value = json.dumps({**envelope, **changed}).encode()
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                     CHECK["rpc"]("chain_getFinalizedHead", [])
             reply.status = 307
             reply.read.return_value = json.dumps(envelope).encode()
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
                 CHECK["rpc"]("chain_getFinalizedHead", [])
 
 
 class LiveBoundary(unittest.TestCase):
     def setUp(self):
-        states = ROOT / "tests/witness62-public/states"
-        self.states = {event: (states / f"321-{event.lower()}.bin").read_bytes()
-                       for event in ("Deploy", "Call")}
+        states = ROOT / "tests/fixtures/scalar-witness"
+        self.states = {event: (states / name).read_bytes()
+                       for event, name in (("Deploy", "deployment.bin"), ("Call", "call.bin"))}
         self.pair = sample()
         self.answers = {
             ("chain_getFinalizedHead", ()): "0x" + digest(10),
@@ -311,10 +318,7 @@ class LiveBoundary(unittest.TestCase):
     def prepare_continuation(self):
         self.report = continuation()
         second = self.report["secondCall"]
-        state = bytearray(self.states["Call"])
-        # The retained Ledger 9 fixture encodes the total in two places.
-        state[31] = state[76] = 18
-        self.bind_receipt(second, state)
+        self.bind_receipt(second, (ROOT / "tests/fixtures/scalar-witness/second-call.bin").read_bytes())
         head = "0x" + digest(13)
         self.answers.update({
             ("chain_getFinalizedHead", ()): head,
@@ -395,7 +399,7 @@ class LiveBoundary(unittest.TestCase):
             method, _ = key
             wrong = {"chain_getBlock": {"block": {"header": {"number": "0x9"}, "extrinsics": []}},
                      "chain_getHeader": {"number": "0x7"},
-                     "midnight_contractState": "ab" * 1482}.get(method, "0x" + digest(77))
+                     "midnight_contractState": "ab" * CHECK["STATE_BYTES"]}.get(method, "0x" + digest(77))
             with self.subTest(key=key), mock.patch.dict(self.answers, {key: wrong}):
                 with self.assertRaisesRegex(RuntimeError, "node check failed"):
                     self.verify()

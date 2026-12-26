@@ -36,8 +36,8 @@ private theorem read_loop {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     {finish : EvalEnv × LedgerState} {items : List (Effect × Nat)}
     (ordinary : items.all (fun i => (callerGuard approveEntry i.2).isNone && readCheck i.1) =
       Bool.true)
-    (loop : forIn items (env,state) (callerStep approveEntry (mintEffectContext ctx)) = .ok finish) :
-    runEffectsWithEnv (mintEffectContext ctx) (items.map Prod.fst) env state = .ok finish := by
+    (loop : forIn items (env,state) (callerStep approveEntry ctx) = .ok finish) :
+    runEffectsWithEnv ctx (items.map Prod.fst) env state = .ok finish := by
   induction items generalizing env state with
   | nil => exact loop
   | cons head tail ih =>
@@ -46,8 +46,8 @@ private theorem read_loop {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     obtain ⟨e, s, step, rest⟩ := next_step ordinary.1.1 loop
     rw [(mint_semantics_helper% runGuardedEffectStep_unguarded), active_read _ _ _ _ ordinary.1.2]
       at step
-    rw [List.map_cons, Verification.SourceEffects.runEffectsWithEnv_cons_unpaged
-      (mintEffectContext ctx) rfl rfl, step]
+    rw [List.map_cons, Verification.SourceEffects.runEffectsWithEnv_cons_step
+      ctx, step]
     exact ih ordinary.2 rest
 
 private theorem checked_previous {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
@@ -59,7 +59,7 @@ private theorem checked_previous {ctx : EvalContext} {env : EvalEnv} {state : Le
     (fresh : ∀ name ∈ ownerFields, env.lookup name = none)
     (loop : forIn ((ownerMember, 19) :: (createMap, 20) :: (spenderMember, 21) ::
       (escrowRead, 22) :: (assertions ++ approveEntry.effects.zipIdx.drop 27))
-      (env,state) (callerStep approveEntry (mintEffectContext ctx)) = .ok finish) :
+      (env,state) (callerStep approveEntry ctx) = .ok finish) :
     OwnerEscrow state owner spender one two ∨
       NoAllowance state owner spender ∧ one = (0,1) ∧ two = (0,1) := by
   obtain ⟨_, g19, g20, g21, g22⟩ := source_shape
@@ -97,8 +97,8 @@ theorem approve_previous_owner (ctx : EvalContext) (env outputs values : EvalEnv
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     OwnerEscrow state owner spender one two ∨
       NoAllowance state owner spender ∧ one = (0,1) ∧ two = (0,1) := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
-  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
+  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv ctx
       approveEntry.effects approveEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
     unfold Entrypoint.run at run
@@ -113,7 +113,6 @@ theorem approve_previous_owner (ctx : EvalContext) (env outputs values : EvalEnv
       obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
       obtain ⟨_, _, doneRun⟩ := bind_ok returned
       cases doneRun
-      rw [legacy, v2] at effects
       exact ⟨_, effects⟩
   obtain ⟨finalEnv, effects⟩ := evaluated
   have loop := entry_loop approveEntry _ _ _ _ _ aligned guarded effects
@@ -121,7 +120,7 @@ theorem approve_previous_owner (ctx : EvalContext) (env outputs values : EvalEnv
   obtain ⟨⟨middle, ledger⟩, first, rest⟩ := cut_loop approveEntry _ prior _ _ _ loop
   have before := read_loop (by with_unfolding_all rfl) first
   have frame := fun name ok =>
-    reads_preserve name (mintEffectContext ctx) rfl rfl (prior.map Prod.fst)
+    reads_preserve name ctx (prior.map Prod.fst)
       (values ++ env) middle (ConfidentialTokenBurn.initial state) ledger ok before
   obtain ⟨rfl, _⟩ := frame "accountId" (by with_unfolding_all rfl)
   have input (name : String) {v : Value} (given : env.lookup name = some v)

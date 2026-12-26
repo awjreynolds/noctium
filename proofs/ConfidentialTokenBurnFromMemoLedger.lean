@@ -32,7 +32,7 @@ theorem burnFrom_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
     kept name listed v (by simp [List.lookup_append, found])
   unfold OwnerMemo
   rw [trees]
-  exact write_owner_memo (mintEffectContext ctx) before after input updated owner spender
+  exact write_owner_memo ctx before after input updated owner spender
     ephemeral amount (escrowPath 1000 18 41) (escrowFront burnFromWrite) rfl
     (fun _ evaluated => escrow_path_eval (kept _ (by decide) _ ownerRead)
       (kept _ (by decide) _ spenderRead) evaluated)

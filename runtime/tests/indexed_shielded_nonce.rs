@@ -1,17 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, fs::File, path::PathBuf};
 
-const INDEXED_SHIELDED_NONCE_K: u8 = 10;
+const INDEXED_SHIELDED_NONCE_K: u8 = 9;
 const INDEXED_SHIELDED_NONCE_RELATION_SHA256: &str =
     "75c49e96fcfe08babd2666a17420821480be5fe2705c25c78984dd3c9640e82e";
-const OFFICIAL_K10_SRS_SHA256: &str =
-    "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
+const OFFICIAL_K9_SRS_SHA256: &str =
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const INDEXED_SHIELDED_NONCE_DIGEST_AT_ZERO: &str =
     "f2bd6732969e6e5d895070978de9462e7d70a932ac37b21387b1521f207f5300";
 
@@ -69,33 +70,33 @@ fn indexed_shielded_nonce_matches_compact_and_discards_the_high_byte() -> anyhow
     }
 
     const OVERFLOW_INDEX: &str = "340282366920938463463374607431768211456";
-    assert!(
+    refused_in(
+        "index above UInt128 must reject",
         prepare(
             &plan,
             &inputs(OVERFLOW_INDEX, &first_nonce),
             &initial,
             parameters,
             address,
-        )
-        .is_err(),
-        "index above UInt128 must reject"
+        ),
+        "invalid input 'index': unsigned value outside declared type",
     );
-    assert!(
+    refused_in(
+        "nonce with the wrong byte width must reject",
         prepare(
             &plan,
             &inputs("0", &first_nonce[..31]),
             &initial,
             parameters,
             address,
-        )
-        .is_err(),
-        "nonce with the wrong byte width must reject"
+        ),
+        "invalid input 'nonce': byte input length mismatch",
     );
     Ok(())
 }
 
 #[test]
-#[ignore = "requires fresh compiler outputs in NOCTIUM_INDEXED_SHIELDED_NONCE_DIR and the official k10 SRS in NOCTIUM_INDEXED_SHIELDED_NONCE_PROOF_PARAMETERS"]
+#[ignore = "requires fresh compiler outputs in NOCTIUM_INDEXED_SHIELDED_NONCE_DIR and the official K9 SRS in NOCTIUM_INDEXED_SHIELDED_NONCE_PROOF_PARAMETERS"]
 fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<()> {
     use futures::executor::block_on;
     use rand::rngs::OsRng;
@@ -122,9 +123,9 @@ fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<(
     let parameters = TrustedParameters::from_bytes(
         &parameter_bytes,
         INDEXED_SHIELDED_NONCE_K,
-        OFFICIAL_K10_SRS_SHA256,
+        OFFICIAL_K9_SRS_SHA256,
     )?;
-    assert_eq!(parameters.sha256(), OFFICIAL_K10_SRS_SHA256);
+    assert_eq!(parameters.sha256(), OFFICIAL_K9_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let nonce: [u8; 32] = std::array::from_fn(|offset| (offset + 1) as u8);
@@ -140,12 +141,8 @@ fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<(
     assert_eq!(execution.returns_json().get("result"), Some(&expected));
 
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(relation.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &execution.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
     assert_eq!(activity, execution.activity_schedule);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
 
@@ -156,13 +153,14 @@ fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<(
     assert_eq!(statement.get(1), Some(&commitment));
     let mut changed_statement = statement;
     changed_statement[1] = commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_statement.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
 
     println!(
         "Indexed shielded nonce proof passed: k={}, relation_sha256={}, srs_sha256={}, expected_digest={}, proof_bytes={}, altered_communication_commitment=rejected",
@@ -170,7 +168,7 @@ fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<(
         INDEXED_SHIELDED_NONCE_RELATION_SHA256,
         parameters.sha256(),
         INDEXED_SHIELDED_NONCE_DIGEST_AT_ZERO,
-        proof.0.len(),
+        proof.bytes.len(),
     );
     Ok(())
 }

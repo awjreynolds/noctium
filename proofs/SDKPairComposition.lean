@@ -226,21 +226,21 @@ theorem native_composed_iff (raw call : Json) (matched : Matches raw)
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (f : Forward) (route target : List Nat) (ok : Address route)
     (opening : Opening) (expected : Fin 256) (answer : Pair)
-    (old given proposed : Fin 256) (header returns : List Scalar) (after : NativeState.Machine) :
+    (old : Fin 256) (given proposed : Scalar) (header returns : List Scalar)
+    (after : NativeState.Machine) :
     let r : Request := ⟨expected, f.request, answer⟩
     Targets ctx f route target (EntryPointHash.hash subject.entry.name) (payload opening header returns) ∧
-      Accepted raw call hash (embed expected) (embed old) (embed given) (embed proposed)
+      Accepted raw call hash (embed expected) (embed old) given proposed
         header (privateFields r) returns after ↔
       Composed ctx f route target opening r old (result expected) (ledger expected) ∧
       header = committedFields r ∧ returns = [embed expected] ∧
-      given = expected ∧ proposed = expected ∧ after = successor (embed expected) := by
+      given = embed expected ∧ proposed = embed expected ∧ after = successor (embed expected) := by
   intro r
   rw [targets_iff ctx modulus f route target _ _ ok, composed_iff ctx modulus f route target ok]
   constructor
   · rintro ⟨⟨destination, op, fields⟩, native⟩
     obtain ⟨_, ⟨a, b, _, _, rfl⟩, _, rfl, _⟩ :=
-      (accepted_iff raw call matched checked hash _ _ _ _ _ _ _ _
-        (Nat.le_of_lt_succ given.isLt) (Nat.le_of_lt_succ proposed.isLt)).mp native
+      (accepted_iff raw call matched checked hash _ _ _ _ _ _ _ _).mp native
     obtain ⟨same, aligned, returned⟩ := (payload_iff f opening expected answer a b).mp fields
     obtain ⟨args, valid, ret, supplied, written, finalState⟩ :=
       (native_iff raw call matched checked hash r old given proposed _ _ after).mp ⟨aligned, native⟩
@@ -249,7 +249,7 @@ theorem native_composed_iff (raw call : Json) (matched : Matches raw)
   · rintro ⟨⟨destination, op, same, _, returned, valid, _, _⟩, rfl, rfl, supplied, written, rfl⟩
     subst given proposed
     obtain ⟨aligned, native⟩ :=
-      (native_iff raw call matched checked hash r old expected expected
+      (native_iff raw call matched checked hash r old (embed expected) (embed expected)
         (committedFields r) [embed expected] (successor (embed expected))).mpr
         ⟨rfl, valid, rfl, rfl, rfl, rfl⟩
     exact ⟨⟨destination, op, (payload_iff f opening expected answer _ _).mpr

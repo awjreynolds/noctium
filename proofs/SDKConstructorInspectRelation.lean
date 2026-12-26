@@ -25,14 +25,14 @@ def program : Program := {
     .impact (imm 1) [imm 16, imm 1, imm 1, marker, ref "%input_allowCall"],
     .impact (imm 1) [imm 12, imm 1, marker, ref "%input_allowCall"],
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, marker, imm 0],
-    .impact (imm 1) [imm 12, imm 1, marker, ref "%input_observedAmount"],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 0],
+    .impact (imm 1) [imm 12, imm 1, imm 2, ref "%input_observedAmount"],
     .impact (imm 1) [imm 48],
-    .impact (imm 1) [imm 80, imm 1, marker, imm 1],
-    .impact (imm 1) [imm 12, imm 1, marker, ref "%input_wasSpent"],
-    .impact (imm 1) [imm 16, imm 1, imm 1, marker, imm 1],
+    .impact (imm 1) [imm 80, imm 1, imm 1, imm 1],
+    .impact (imm 1) [imm 12, imm 1, imm 1, ref "%input_wasSpent"],
+    .impact (imm 1) [imm 16, imm 1, imm 1, imm 1, imm 1],
     .select (imm 1) (imm 1) (imm 0) "%v2",
-    .impact (imm 1) [imm 17, imm 1, imm 1, marker, ref "%v2"],
+    .impact (imm 1) [imm 17, imm 1, imm 1, imm 1, ref "%v2"],
     .impact (imm 1) [imm 145],
     .output [ref "%input_observedAmount"]]
   outputArity := 1
@@ -42,9 +42,9 @@ def program : Program := {
 def groups (value : Scalar) : List (List Scalar) :=
   let m := scalar (Field.modulus - 2)
   [[scalar 16, one, one, m, one], [scalar 12, one, m, one],
-   [scalar 48], [scalar 80, one, m, zero], [scalar 12, one, m, value],
-   [scalar 48], [scalar 80, one, m, one], [scalar 12, one, m, zero],
-   [scalar 16, one, one, m, one], [scalar 17, one, one, m, one], [scalar 145]]
+   [scalar 48], [scalar 80, one, one, zero], [scalar 12, one, scalar 2, value],
+   [scalar 48], [scalar 80, one, one, one], [scalar 12, one, one, zero],
+   [scalar 16, one, one, one, one], [scalar 17, one, one, one, one], [scalar 145]]
 
 def checked (call : Json) : Bool :=
   match NativeRelationJson.decode call with

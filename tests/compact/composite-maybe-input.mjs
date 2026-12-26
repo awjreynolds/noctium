@@ -8,7 +8,7 @@ assert.ok(generated && runtime, 'pass compiler output and set NOCTIUM_COMPACT_RU
 const { createCircuitContext, createConstructorContext, dummyContractAddress, versionString } = await import(
   pathToFileURL(resolve(runtime, 'dist/index.js')).href,
 );
-assert.equal(versionString, '0.21.0');
+assert.equal(versionString, '0.23.0');
 const { Contract, ledger } = await import(pathToFileURL(resolve(generated, 'contract/index.js')).href);
 
 const wallet = '00'.repeat(32);
@@ -61,4 +61,4 @@ const corrected = { is_some: false, value: boundary };
 const retried = await contract.circuits.echo(context(seededState), corrected);
 assert.deepEqual(retried.result, corrected);
 assert.equal(ledger(retried.context.callContext.currentQueryContext.state).seen, false);
-console.log('Compact 0.36.1 rejected malformed absent-tag scalars without changing seen, then accepted the corrected record');
+console.log('Compact 0.38.0 rejected malformed absent-tag scalars without changing seen, then accepted the corrected record');

@@ -91,7 +91,7 @@ private def vectorMapKeyEntry (name : String) : Entrypoint :=
 
 #guard match VectorMapKeys.state with
   | [{kind := .tree (.recordMapKey environment (.vector 2 (.scalar .native)) .native), ..}] =>
-      match LedgerValueType.ledgerRecordWriteFields environment (.vector 2 (.scalar .native)) with
+      match LedgerValueType.ledgerRecordFields environment (.vector 2 (.scalar .native)) with
       | .ok fields => fields == [("0_value", .native), ("1_value", .native)]
       | .error _ => _root_.Bool.false
   | _ => _root_.Bool.false

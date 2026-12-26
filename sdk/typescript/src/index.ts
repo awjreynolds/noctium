@@ -6,12 +6,48 @@ export const protocolVersions = Object.freeze({sdkVersion, abiVersion: 1, witnes
 export type ErrorCode =
   | "unsupported_version" | "unavailable_capability" | "invalid_value"
   | "artifact_mismatch" | "invalid_reply" | "provider_failed" | "cancelled"
-  | "proof_failed" | "signing_refused" | "rejected" | "uncertain" | "conflicted"
+  | "proof_failed" | "signing_refused" | "uncertain" | "transaction_busy"
+  /** The call was accepted and took effect, but the private store held another revision, so none of the call's
+   * private writes was applied. Never repeat the call. Read the contract state and reconcile the private state. */
+  | "conflicted"
+  /** Final. The attempt can never land: its time to live passed, and this host's own complete scan of finalized
+   * blocks did not find it. Prove a new call if it is still needed. */
+  | "rejected"
+  /** Not final. The application's own relay reports that the attempt expired, and the browser cannot check that.
+   * The transaction may still land, so a replacement can take effect twice. Recover the attempt again. */
+  | "reported_expired"
+  /** The contract state changed after proving. The wallet was not asked. Load the state again and prove a new call. */
+  | "stale_state"
+  /** The chain changed its ledger parameters after proving, so the gas in the call no longer holds. A change of the
+   * fee prices alone is accepted. The wallet was not asked. Read the parameters again and prove a new call. */
+  | "chain_parameters_changed"
+  /** The journal holds no such attempt. Do not wait for this attempt. This says nothing about the chain. If the
+   * journal was lost, read the contract state first. */
+  | "no_record"
+  /** Another finalized transaction carried this attempt, and it may have failed there. No private write was
+   * committed. Read the contract state before deciding what to do. On Node this is final, because Rust read the
+   * chain. In the browser it is a relay's report, and the attempt may still land: send no replacement before a
+   * node that you trust confirms it. */
+  | "included_elsewhere"
+  /** The call took effect, but another transaction also changed the contract after it was prepared. No private
+   * write was committed. Never repeat the call. Keep the journal record, which holds the staged private values,
+   * read the contract state and reconcile them. In the browser this is a relay's report, which a later observation
+   * can replace. */
+  | "state_superseded"
+  /** The call is finalized, but it failed in part. The fee was taken, and `guaranteedPartApplied` tells whether
+   * more took effect. No private write was committed. Never repeat the call blindly. Read the contract state and
+   * the balances first. In the browser this is a relay's report, and the whole call may still have taken effect:
+   * send no replacement before a node that you trust confirms it. */
+  | "failed_in_part"
 
 export class SdkError extends Error {
-  constructor(readonly code: ErrorCode, readonly attemptId?: string) {
+  /** Present only for `failed_in_part`. True when the part before the checkpoint, or token movements, took effect.
+   * False when only the fee was taken. */
+  declare readonly guaranteedPartApplied?: boolean
+  constructor(readonly code: ErrorCode, readonly attemptId?: string, guaranteedPartApplied?: boolean) {
     super(code)
     this.name = "SdkError"
+    if (guaranteedPartApplied !== undefined) this.guaranteedPartApplied = guaranteedPartApplied
   }
 }
 
@@ -68,11 +104,19 @@ export interface Request {
 
 export type Witness<Args, Reply> = (args: Args, request: Request) => Promise<Reply>
 
-/** Decisions are per attempt. An approval never supplies a native checked reply. */
+/** A frozen copy of Rust's pending request, checked against the action the driver expects.
+ * Decisions are per attempt. An approval never supplies a native checked reply.
+ * Funding and signing run before Rust seals and identifies the transaction. */
 export interface ApprovalRequest extends Request {
   readonly operation: "funding.native.v1" | "approval.sign.v1"
-  // Funding and signing run before Rust seals and identifies the transaction.
   readonly profile: string
+  readonly contractAddress: string
+  readonly event: "Call" | "Deploy" | "Maintain"
+  /** The called entrypoint. Deployment and maintenance name none. */
+  readonly entrypoint: string | null
+  readonly networkId: string
+  /** The policy's decimal limit on DUST spent by this transaction. It is not a fee quote. */
+  readonly maxDust: string
 }
 
 export interface HostProviders {

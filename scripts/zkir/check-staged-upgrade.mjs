@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import * as ledger from '@midnight-ntwrk/ledger-v9';
+import * as ledger from '@midnightntwrk/ledger-v10';
 
 const [reportPath] = process.argv.slice(2);
 if (!reportPath || process.argv.length !== 3) {
   throw Error('Usage: node check-staged-upgrade.mjs REPORT');
 }
-const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
-assert.equal(packageInfo.version, '1.0.2');
+const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnightntwrk/ledger-v10/package.json', import.meta.url)));
+assert.equal(packageInfo.version, '1.0.0-rc.2');
 
 const report = JSON.parse(await readFile(reportPath, 'utf8'));
 assert.equal(report.releaseCredit, false, 'development evidence only');

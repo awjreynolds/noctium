@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { entrypoint, integer, noResult, protocolVersions, record, recoveryTransport, SdkError } from "../dist/index.js"
 
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 const host = {...protocolVersions, binding, capabilities: ["recover", "read"]}
 const state = record({total: integer(256n)})
 const client = entrypoint(binding, {

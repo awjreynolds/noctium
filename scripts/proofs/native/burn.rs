@@ -1,4 +1,3 @@
-// Included in the temporary token driver beside the fresh 3.2.1 artifacts.
 #[test]
 fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result<()> {
     let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);

@@ -12,10 +12,14 @@
    "body":
    [{"value":
      {"yes":
-      {"value": "2",
-       "tag": "uint",
-       "span": {"line": 1, "file": "", "column": 1},
-       "maximum": "3"},
+      {"value":
+       {"value": "2",
+        "tag": "uint",
+        "span": {"line": 1, "file": "", "column": 1},
+        "maximum": "3"},
+       "type": "UIntRange<8>",
+       "tag": "cast",
+       "span": {"line": 1, "file": "", "column": 1}},
       "tag": "if",
       "span": {"line": 1, "file": "", "column": 1},
       "no":

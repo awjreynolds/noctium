@@ -29,7 +29,7 @@ noctium_contract ZeroByteFabHashToCurve where
   end
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'count' -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsUndisclosedZeroBytePoint where
   private count : UInt 16

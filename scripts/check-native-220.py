@@ -2,22 +2,34 @@
 """Check the milestone inventory and reviewed result bindings without running row commands."""
 import argparse
 from collections import Counter
+import functools
 from graphlib import TopologicalSorter
 import hashlib
 import json
 from pathlib import Path
 import re
 
+from midnight_targets import CURRENT
+import native_220_receipts as receipts
+
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs/compatibility/native-220.json"
+REPLAY = ROOT / "docs/compatibility/native-220-replay.json"
+RECIPES = ROOT / "docs/compatibility/native-220-recipes.json"
 MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
-MATRIX_SHA = "99315251cfa5494cf595595ba0233c984ed5ba92dba274a23f68dd749f318e63"
+MATRIX_SHA = "b5061b9182cb6920f0a47c2fe8153ce69360dcb866a6cc3d5cb8751c887485f8"
 SCOPE_SHA = "c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562"
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-PROFILE_SHA = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+PROFILE = CURRENT.profile_path
+PROFILE_SHA = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 STATUSES = {"accepted", "needs evidence", "needs implementation", "blocked"}
 FIELDS = ("id", "behavior", "domain", "success", "boundary", "path", "check", "owner", "requiredWork")
+
+
+@functools.cache
+def row_commands():
+    """Return the command of each row, which the recipes hold."""
+    return json.loads(RECIPES.read_bytes())["commands"]
 
 
 def digest(data):
@@ -42,6 +54,13 @@ def check_scope(ids):
         raise ValueError("scope digest mismatch")
 
 
+def check_register(ids, features):
+    """Require a register row for each milestone ID. Later Compact releases add other rows."""
+    absent = ids - {feature["id"] for feature in features}
+    if absent:
+        raise ValueError(f"no register row for {sorted(absent)}")
+
+
 def check_source(receipt):
     sources, hashes = receipt["source"], receipt["sourceSha256"]
     if isinstance(sources, str):
@@ -64,6 +83,7 @@ def check_receipts(files):
 
 
 def subject(row):
+    row = {**row, "check": row_commands()[row["id"]]}
     fields = {key: row[key] for key in (*FIELDS, "dependencies", "evidence")}
     return digest(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode())
 
@@ -81,6 +101,15 @@ def check_inputs(key, inputs):
     check_receipts(inputs)
 
 
+def check_test_files(key, files):
+    """Compare the files that the replay saw the tests of a row read with this checkout."""
+    if not isinstance(files, dict):
+        raise ValueError(f"{key} does not list the files that its tests read")
+    for name, expected in files.items():
+        if receipts.digest_content(ROOT / name) != expected:
+            raise ValueError(f"{key} stale test file {name}")
+
+
 def check_result(row):
     key = row["id"]
     result = row.get("result")
@@ -91,6 +120,7 @@ def check_result(row):
     if not required <= inputs.keys() or inputs.get(PROFILE) != PROFILE_SHA:
         raise ValueError(f"{key} incomplete inputs or wrong profile")
     check_inputs(key, inputs)
+    check_test_files(key, result.get("testFiles"))
     if not all(result.get(field, "").strip() for field in
                ("revision", "positive", "negative", "review", "record", "resolution")):
         raise ValueError(f"{key} incomplete review")
@@ -114,21 +144,56 @@ def check_result(row):
         raise ValueError(f"{key} mismatched observation")
 
 
+def check_replayed(row, state, revision):
+    """Tie a row's status to its recorded replay and to the receipts it cites."""
+    key = row["id"]
+    holds = (state["state"] in (receipts.REPLAYED, receipts.IDENTICAL)
+             and not {"blockedBy", "awaitsReader"} & state.keys())
+    if holds != (row["status"] == "accepted"):
+        raise ValueError(f"{key} status disagrees with its replay state {state['state']}")
+    if not holds:
+        return
+    if row["result"]["revision"] != revision:
+        raise ValueError(f"{key} result and replay name different revisions")
+    cited = {name for name in row["evidence"] if receipts.is_receipt(name)}
+    if cited != state["receipts"].keys():
+        raise ValueError(f"{key} receipts missing from its replay")
+    live = False
+    for name, match in state["receipts"].items():
+        check = json.loads(RECIPES.read_bytes())["receiptChecks"].get(name)
+        found = receipts.compare(name, receipts.load(ROOT, name), match["matched"], check)
+        if found != match:
+            raise ValueError(f"{key} replay misreports {name}")
+        if not receipts.holds(found):
+            raise ValueError(f"{key} receipt {name} has {found['state']}")
+        live |= found["live"]
+    if live != (state["state"] == receipts.IDENTICAL):
+        raise ValueError(f"{key} replay state does not say whether it relies on a live receipt")
+
+
+def check_replay(rows, replay):
+    if replay["version"] != 1 or replay["rows"].keys() != {row["id"] for row in rows}:
+        raise ValueError("replay record does not cover the 220 rows")
+    for row in rows:
+        check_replayed(row, replay["rows"][row["id"]], replay["revision"])
+
+
 def validate(table, final=False):
     if table["source"] != SOURCE or table["version"] != 1:
         raise ValueError("wrong frozen revision or schema")
     if digest(MATRIX.read_bytes()) != MATRIX_SHA or file_hash(PROFILE) != PROFILE_SHA:
         raise ValueError("matrix or native target changed")
-    frozen = [f["id"] for f in json.loads(MATRIX.read_bytes())["features"]
-              if f["layer"] != "noctium-extension"]
-    check_scope(frozen)
     rows = table["rows"]
     check_scope([r["id"] for r in rows])
+    check_register({r["id"] for r in rows}, json.loads(MATRIX.read_bytes())["features"])
     index = {r["id"]: r for r in rows}
+    if row_commands().keys() != index.keys():
+        raise ValueError("recipes do not cover the 220 rows")
     graph = TopologicalSorter()
     for key, row in index.items():
         status = row["status"]
-        if status not in STATUSES or not all(row[k].strip() for k in FIELDS):
+        criterion = {**row, "check": row_commands()[key]}
+        if status not in STATUSES or not all(criterion[k].strip() for k in FIELDS):
             raise ValueError(f"{key} invalid status or empty criterion")
         if not row["evidence"]:
             raise ValueError(f"{key} missing evidence location")
@@ -144,6 +209,7 @@ def validate(table, final=False):
                 raise ValueError(f"{key} unresolved gap or prerequisite")
             check_result(row)
     graph.prepare()
+    check_replay(rows, json.loads(REPLAY.read_bytes()))
     counts = Counter(r["status"] for r in rows)
     if final and counts["accepted"] != 220:
         raise ValueError(f"only {counts['accepted']} of 220 accepted")

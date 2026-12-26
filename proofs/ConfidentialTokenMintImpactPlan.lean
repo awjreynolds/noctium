@@ -32,6 +32,7 @@ inductive Term where
 
 inductive Alignment where
   | field | bit | bytes32 | u64
+  | bytes (width : Nat)
   deriving DecidableEq, Repr
 
 /-- Each constructor fixes the declaration, field names in order and native leaves. -/
@@ -167,6 +168,8 @@ private def alignment : String → Except String Alignment
   | "bit" => pure .bit
   | "bytes32" => pure .bytes32
   | "u64" => pure .u64
+  | "bytes:1" => pure (.bytes 1)
+  | "bytes:16" => pure (.bytes 16)
   | _ => throw "unsupported mint alignment"
 
 private def bare (raw : Json) : Except String Operation := do
@@ -238,12 +241,13 @@ def decodeGuard (raw : Json) : Except String Term := expression 8 raw
 declarations and the circuit body are not operation operands. -/
 def decode (raw : Json) : Except String Plan := do
   exactFields raw ["schemaVersion", "target", "targetProfile", "contractName", "entrypoint",
-    "nativeCircuitFile", "callInputs", "reads", "guards", "operations", "state", "constructor",
-    "circuit"]
+    "nativeCircuitFile", "callInputs", "reads", "guards", "operations", "stateLayout",
+    "state", "constructor", "circuit"]
   let profile ← (← raw.getObjValAs? TargetProfile "targetProfile").validate
-  ensure (profile.name == "midnight-ledger-9-zkir-3.2.1" &&
+  ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name &&
     (← raw.getObjVal? "targetProfile") == toJson profile &&
+    NativeRelationJson.currentLayout raw &&
     (← naturalField raw "schemaVersion") == 2 &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "mint" &&
@@ -294,9 +298,9 @@ def loadRecord (slot : Nat) (kind : RecordKind) (fields : List String) : List Sc
 def supplySuffix : List Scheduled :=
   let sum := Term.uadd (2 * (2 ^ 128 - 1)) (.ref "oldSupply") (.ref "value")
   [plain .dup, plain (.index 6 false),
-   plain (.popeq .field (.cast .native (.ref "oldSupply"))),
-   plain (.push false .field (.field 6)),
-   plain (.push true .field (.cast .native (.cast (.uint (2 ^ 128 - 1)) sum))),
+   plain (.popeq (.bytes 16) (.cast .native (.ref "oldSupply"))),
+   plain (.push false (.bytes 1) (.field 6)),
+   plain (.push true (.bytes 16) (.cast .native (.cast (.uint (2 ^ 128 - 1)) sum))),
    plain (.insert 1)]
 
 /-- Independent specification of the ordered instructions, including all
@@ -304,7 +308,7 @@ five guarded operations and the guards inside the selected Bytes32 operands. -/
 def operations : List Scheduled :=
   publicBindings ++
   [plain .dup, plain (.index 5 false),
-    plain (.popeq .field (.cast .native (.ref "isInitialized")))] ++
+    plain (.popeq (.bytes 1) (.cast .native (.ref "isInitialized")))] ++
   membership 0 "registered" ++
   loadRecord 0 .jubjubKey keyNames ++ loadRecord 2 .pending pendingNames ++
   membership 3 "memoListPresent" ++
@@ -403,6 +407,7 @@ def run (impactPath : System.FilePath) : IO Unit := do
   rejectMalformed (← IO.ofExcept (replaceField ops[49]! "expressions" (.arr #[]))) "arity"
   let entries ← IO.ofExcept (arrayField raw "reads")
   let guards ← IO.ofExcept (arrayField raw "guards")
+  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
   rejectChanged (← IO.ofExcept (replaceField raw "callInputs" (toJson ["value", "recipient"])))
     "call inputs"
   rejectChanged (← IO.ofExcept (replaceField raw "reads" (.arr (entries.swapIfInBounds 0 1))))

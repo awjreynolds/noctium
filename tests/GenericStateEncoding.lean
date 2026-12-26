@@ -17,7 +17,7 @@ private def before : LedgerState := {
 }
 
 #guard decide (encodeState declarations before =
-  some [.cell (field zero), .cell (field zero), .map []])
+  some [.cell (field zero), .cell (boolean false), .map []])
 
 #guard decide (encodeState declarations {before with cells :=
   [("counter", .native 0), ("flag", .uint 1 0)]} = none)
@@ -26,17 +26,17 @@ private def before : LedgerState := {
   [("spent", [(.native 0, .bool false), (.native 0, .bool true)])]} = none)
 
 private def sequential : List Op := [
-  .push (field zero) false, .push (field one) true, .insert 1,
+  .push (slotKey 0) false, .push (field one) true, .insert 1,
   .dup, .index 0 false, .popeq (field one),
   .dup, .index 2 false, .push (field zero) false, .member, .popeq (boolean false),
-  .index 2 true, .push (field zero) false, .push (field one) true, .insert 2
+  .index 2 true, .push (field zero) false, .push (boolean true) true, .insert 2
 ]
 
-example : run sequential (initial [.cell (field zero), .cell (field zero), .map []]) =
-    some ⟨[.vector [.cell (field one), .cell (field zero), .map [(zero, one)]]],
+example : run sequential (initial [.cell (field zero), .cell (boolean false), .map []]) =
+    some ⟨[.vector [.cell (field one), .cell (boolean false), .map [(field zero, boolean true)]]],
       [field one, boolean false]⟩ := by decide +kernel
 
-example : run [.push (field zero) false, .push (field one) true, .insert 1,
+example : run [.push (slotKey 0) false, .push (field one) true, .insert 1,
     .dup, .index 0 false, .popeq (field zero)]
     (initial [.cell (field zero)]) = none := by decide +kernel
 
@@ -66,7 +66,7 @@ private def afterSource : LedgerState := {
   | .error _ => false
 
 #guard decide (encodeState declarations afterSource =
-  some [.cell (field one), .cell (field zero), .map [(zero, one)]])
+  some [.cell (field one), .cell (boolean false), .map [(field zero, boolean true)]])
 
 #guard match runEffects ctx [
   .writeCell "counter" .native (.native 1),
@@ -110,23 +110,23 @@ private def mixedAfter : LedgerState := {
   | .error _ => false
 
 #guard decide (encodeState mixedDeclarations mixedBefore =
-  some [.cell (field zero), .cell (field (scalar 3)), .map [], .map []])
+  some [.cell (boolean false), .cell (sized 1 (scalar 3)), .map [], .map []])
 #guard decide (encodeState mixedDeclarations mixedAfter =
-  some [.cell (field zero), .cell (field (scalar 3)),
-    .map [(scalar 2, one)], .map [(scalar 3, scalar 4)]])
+  some [.cell (boolean false), .cell (sized 1 (scalar 3)),
+    .map [(field (scalar 2), boolean true)], .map [(sized 1 (scalar 3), field (scalar 4))]])
 
-example : run [.index 3 true, .push (field (scalar 3)) false,
+example : run [.index 3 true, .push (sized 1 (scalar 3)) false,
     .push (field (scalar 4)) true, .insert 2,
     .index 2 true, .push (field (scalar 2)) false,
-    .push (field one) true, .insert 2]
-    (initial [.cell (field zero), .cell (field (scalar 3)), .map [], .map []]) =
-    some ⟨[.vector [.cell (field zero), .cell (field (scalar 3)),
-      .map [(scalar 2, one)], .map [(scalar 3, scalar 4)]]], []⟩ := by
+    .push (boolean true) true, .insert 2]
+    (initial [.cell (boolean false), .cell (sized 1 (scalar 3)), .map [], .map []]) =
+    some ⟨[.vector [.cell (boolean false), .cell (sized 1 (scalar 3)),
+      .map [(field (scalar 2), boolean true)], .map [(sized 1 (scalar 3), field (scalar 4))]]], []⟩ := by
   decide +kernel
 
 example : run [.index 2 true, .push (field (scalar 3)) false,
-    .push (field one) true, .insert 2]
-    (initial [.cell (field zero), .cell (field (scalar 3)), .map [], .map []]) =
-    some ⟨[.vector [.cell (field zero), .cell (field (scalar 3)),
-      .map [(scalar 3, one)], .map []]], []⟩ := by
+    .push (boolean true) true, .insert 2]
+    (initial [.cell (boolean false), .cell (sized 1 (scalar 3)), .map [], .map []]) =
+    some ⟨[.vector [.cell (boolean false), .cell (sized 1 (scalar 3)),
+      .map [(field (scalar 3), boolean true)], .map []]], []⟩ := by
   decide +kernel

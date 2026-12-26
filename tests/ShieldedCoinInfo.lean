@@ -20,6 +20,17 @@ noctium_contract ShieldedCoinInfoWireFixture where
   end
 end
 
+noctium_witness_circuit echoCoin using shieldedCoinInfoWire where
+  public coin : Payload shieldedCoinInfoWire
+  output echoed := coin
+end
+
+noctium_contract ShieldedCoinInfoEcho where
+  entry echo uses echoCoin where
+    return echoed
+  end
+end
+
 private def shieldedCoinInfoType := Noctium.Midnight.ShieldedCoinInfo.type
 private def shieldedCoinInfoEnvironment := Noctium.Midnight.ShieldedCoinInfo.environment
 private def shieldedCoinInfoMaximum := 2 ^ 128 - 1

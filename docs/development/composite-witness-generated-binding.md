@@ -1,5 +1,9 @@
 # Composite witness generated Rust binding replay
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue #1922 extends the existing `CompositeWitnessArguments` comparison. The
 selected Ledger 9.1.0.1 / ZKIR 3.2.1 emission includes one opt-in Rust module.
 The focused consumer compiles a retained copy of that emitted module and checks

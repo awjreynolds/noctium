@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute K7 fixture directory}"
+: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute ScalarWitness fixture directory}"
 : "${NOCTIUM_RUNTIME:?Set the absolute path to the native library}"
 : "${CHROME:?Set the Chrome executable path}"
 mkdir -p build/experiments
@@ -17,7 +17,7 @@ fi
 test "${#tarball[@]}" -eq 1 && test -f "${tarball[0]}" || exit 1
 package="$(cd "$(dirname "${tarball[0]}")" && pwd)/$(basename "${tarball[0]}")"
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings typescript --output "$scratch/compiled"
 for host in node browser; do
   dir="$scratch/$host"
@@ -25,7 +25,7 @@ for host in node browser; do
   echo '{"private":true,"type":"module"}' > "$dir/package.json"
   npm install --prefix "$dir" --offline --ignore-scripts --no-audit --no-fund --cache "$scratch/cache" "$package"
   cp "$scratch/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
-    "$sdk/test/proof/app.ts" "$sdk/test/proof/k7.mjs" "$sdk/test/installed/consumer.ts" \
+    "$sdk/test/proof/app.ts" "$sdk/test/proof/scalar-fixture.mjs" "$sdk/test/installed/consumer.ts" \
     "$sdk/test/installed/call-host.ts" "$sdk/test/installed/$host.mjs" "$dir/"
   opts=(--module NodeNext --lib ES2022)
   if [[ "$host" == browser ]]; then

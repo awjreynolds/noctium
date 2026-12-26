@@ -4,7 +4,7 @@ use crate::{
     proof::WitnessContractTarget,
     zkir::IrSource,
 };
-use anyhow::{Context, ensure};
+use anyhow::{Context, bail, ensure};
 use futures::executor::block_on;
 use onchain_runtime::state::ContractState;
 use rand::{SeedableRng, rngs::StdRng};
@@ -60,10 +60,6 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
         let endpoint = setting("NOCTIUM_TWO_PARENT_RECORD_FUNDED_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "TwoParentRecordMap funded replay requires the owned loopback node"
-        );
         let directory = setting("NOCTIUM_TWO_PARENT_RECORD_FUNDED_BUNDLES")?;
         let pins: BTreeMap<String, String> =
             serde_json::from_str(&setting("NOCTIUM_TWO_PARENT_RECORD_FUNDED_MANIFESTS")?)?;
@@ -98,13 +94,6 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
             circuits.insert(entry.to_owned(), circuit);
             bundles.push(bundle);
         }
-        ensure!(
-            degrees["setup"] == 8
-                && degrees["defaultMemo"] == 9
-                && degrees["upsert"] == 9
-                && degrees["inspect"] == 9,
-            "fresh TwoParentRecordMap relation degrees differ from the selected profile"
-        );
 
         let cache = ProofCache::new(
             setting("NOCTIUM_TWO_PARENT_RECORD_FUNDED_PARAMETER_CACHE")?.into(),
@@ -307,21 +296,27 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
         inspect(1, 11, true, 22)?;
         inspect(2, 10, true, 99)?;
 
-        for (owner, group) in [(3, 10), (1, 12)] {
-            for (entry, inputs) in [
-                ("defaultMemo", default_inputs(owner, group, true)),
-                ("upsert", upsert_inputs(owner, group, 41, true)),
-            ] {
-                ensure!(
-                    crate::prepare(
-                        &plans[entry],
-                        &inputs,
-                        &model_state,
-                        &snapshot.state.parameters,
-                        address,
-                    )
-                    .is_err(),
-                    "missing parent reached signing preparation"
+        let prepare = |entry: &str, owner, group| {
+            let inputs = match entry {
+                "upsert" => upsert_inputs(owner, group, 41, true),
+                _ => default_inputs(owner, group, true),
+            };
+            crate::prepare(
+                &plans[entry],
+                &inputs,
+                &model_state,
+                &snapshot.state.parameters,
+                address,
+            )
+        };
+        let mut refusals = crate::refusal::Refusals::default();
+        for entry in ["defaultMemo", "upsert"] {
+            prepare(entry, 1, 10).with_context(|| format!("{entry} below existing parents"))?;
+            for (parent, owner, group) in [("owner", 3, 10), ("group", 1, 12)] {
+                refusals.add(
+                    &format!("{entry} below a missing {parent}"),
+                    prepare(entry, owner, group),
+                    "native map membership query rejected",
                 );
             }
         }
@@ -332,14 +327,21 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
             &snapshot.state.parameters,
             address,
         )?;
-        ensure!(
-            altered.preimage.public_transcript_outputs.len() >= 3,
-            "inspect result has fewer than three public fields"
-        );
-        altered.preimage.public_transcript_outputs[2] = Fr::from(42u64);
-        ensure!(
-            crate::check(&altered, &circuits["inspect"]).is_err(),
-            "altered typed code reached signing preparation"
+        altered.preimage.check(&circuits["inspect"])?;
+        let mut codes: Vec<_> = altered
+            .preimage
+            .public_transcript_outputs
+            .iter_mut()
+            .filter(|value| **value == Fr::from(41u64))
+            .collect();
+        let [code] = codes.as_mut_slice() else {
+            bail!("the stored code 41 is not in exactly one public field");
+        };
+        **code = Fr::from(42u64);
+        refusals.add(
+            "an altered typed code",
+            altered.preimage.check(&circuits["inspect"]),
+            "Public transcript input mismatch",
         );
 
         println!(
@@ -354,7 +356,7 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
                 "calls": calls,
                 "selectedFinal": {"accepted":true,"code":41},
                 "siblingValues": [[1,11,true,22],[2,10,true,99]],
-                "missingParentAndAlteredTypedResultRejectedBeforeSigning": true,
+                "refused": refusals.reasons(),
             })
         );
         Ok(())

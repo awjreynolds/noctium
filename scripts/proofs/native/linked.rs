@@ -168,12 +168,12 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             before.communication_commitment
         );
         let slot = &materials[&location(&call.address.0.0, &call.entry_point.0)];
-        let ProofVersioned::V3(proof) = &call.proof else {
-            anyhow::bail!("expected a v3 attached proof");
+        let ProofVersioned::V4(proof) = &call.proof else {
+            anyhow::bail!("expected a v4 attached proof");
         };
         let other_call = if index == 0 { mint } else { caller };
-        let ProofVersioned::V3(swapped) = &other_call.proof else {
-            anyhow::bail!("expected a v3 proof on the other call");
+        let ProofVersioned::V4(swapped) = &other_call.proof else {
+            anyhow::bail!("expected a v4 proof on the other call");
         };
         let statement = call.public_inputs(proved.binding_commitment.into())?;
         let other_statement = call.public_inputs(other.binding_commitment.into())?;
@@ -320,7 +320,7 @@ fn linked_mint_successor(
     let (plan, before, after) = (mint.plan, mint.before, mint.after);
     assert_token_metadata(plan, before);
     ensure!(
-        state_cell(plan, before, "initialized") == &field_value(unit),
+        state_cell(plan, before, "initialized") == &AlignedValue::from(true),
         "expected initialized token"
     );
     for (name, old_size, new_size) in [

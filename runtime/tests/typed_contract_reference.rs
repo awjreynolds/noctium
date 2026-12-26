@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Context;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -21,7 +19,7 @@ use transient_crypto::curve::Fr;
 use ledger::structure::INITIAL_PARAMETERS;
 
 #[test]
-#[ignore = "requires fresh TypedContractReference ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh TypedContractReference artifacts"]
 fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR")?);
     let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
@@ -338,7 +336,14 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         let mut missing = keyed_inputs.clone();
         missing.insert("keyTarget".into(), bytes_value(target));
         assert!(
-            prepare(&plan, &missing, &inserted.after.state, &INITIAL_PARAMETERS, caller).is_err(),
+            prepare(
+                &plan,
+                &missing,
+                &inserted.after.state,
+                &INITIAL_PARAMETERS,
+                caller
+            )
+            .is_err(),
             "{operation} accepted an absent record key"
         );
     }

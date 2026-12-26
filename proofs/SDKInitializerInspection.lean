@@ -6,7 +6,7 @@ that the initializer and the inspection were given the same amount. -/
 namespace Noctium.SDKInitializerInspection
 
 open Lean Verification NativeRelation SDKInitializerRelation
-open NativeState (Machine field)
+open NativeState (Machine sized)
 open SDKConstructorInspectImpact
 open SDKConstructorInspectVerification (native_iff ReturnMatches result ledger subject inputs)
 
@@ -33,7 +33,7 @@ theorem trace_iff (raw call : Json) (ok : checked raw = Bool.true) (matched : Ma
     obtain ⟨seed, encoded, state⟩ := (initialize_iff raw ok _ _).mp init
     obtain ⟨rfl, rfl, rfl, _, rfl⟩ := (native_iff raw call matched circuit hash _ _ _ _ _).mp accepted
     rw [slots_initial] at state
-    simp [initial, field] at state
+    simp [initial, stored, sized] at state
     have same : amount = seed := Fin.ext (congrArg (fun x : Scalar => x.val) state)
     subst amount
     exact ⟨seed, encoded, rfl, rfl, rfl⟩

@@ -96,7 +96,7 @@ private theorem scalar_plan_types (entry : Entrypoint) (plan : Impact.Plan)
 /-- Build the typed candidate frame for supported reads from the accepted
 expected relation's input bounds. -/
 theorem typed_candidates_of_input_bounds
-    (state : List StateDecl) (ep : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
     (hash : Hash) (assignment : Assignment) (plan : Impact.Plan) (expected : Expected)
     (frame : OutputFrame) (base : EvalEnv)
     (planAccepted : Impact.lower state ep = .ok plan)
@@ -149,7 +149,7 @@ theorem typed_candidates_of_input_bounds
 /-- Recover the typed read frame and check the plan guards using the
 requirements proved for its accepted expected relation. -/
 theorem plan_guards_sound_of_requirements
-    (state : List StateDecl) (entry : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (witness : Assignment) (plan : Impact.Plan) (expected : Expected)
     (frame : OutputFrame) (base : EvalEnv)
@@ -211,7 +211,7 @@ candidates for the accepted plan's reads and proves its guard assertions under
 the corresponding typed evaluation frame. The initial source input/output
 frame is supplied by its own semantic preservation proof. -/
 theorem lowerEntrypoint_guards_sound
-    (state : List StateDecl) (entry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (witness : Assignment) (streams : InputStreams) (groups : List (List Scalar))
     (json : Lean.Json) (call : NativeRelationJson.ScalarCall) (rows : Array Lean.Json)

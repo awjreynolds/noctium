@@ -1,0 +1,3819 @@
+{
+  "version": 1,
+  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
+  "rows": {
+    "C-ADT-CELL-READ": {
+      "state": "stale, needs a new receipt",
+      "steps": 32,
+      "receipts": {
+        "docs/development/opaque-cells-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/opaque-cells-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/nested-fixed-bytes40-cell-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-CELL-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 37,
+      "receipts": {
+        "docs/development/native-cell-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/qualified-coin-cell-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/opaque-cell-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-cell-reset-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/qualified-coin-cell-reset-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/opaque-cell-reset-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/nested-fixed-bytes40-cell-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-CELL-WRITE": {
+      "state": "stale, needs a new receipt",
+      "steps": 41,
+      "receipts": {
+        "docs/development/opaque-cells-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/opaque-cells-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/nested-fixed-bytes40-cell-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-CELL-WRITECOIN": {
+      "state": "stale, needs a new receipt",
+      "steps": 21,
+      "receipts": {
+        "docs/development/shielded-coin-collections-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "2e3660a92c55cfe27779be8a92b49973736424cd359523a160f205d25bf3ee92": [
+              "tests/FundedShieldedReceive.lean",
+              "noctium.json"
+            ],
+            "43df7e3432964f04af51ae5005595bb9f8f02aeb1ff9c9705618e31ce659cab6": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.impact.json"
+            ],
+            "ead18684a1c7b322d5240c9b04e867f3ba9bef7dda973bd35dab07410f95ccaf": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/duplicate-booked-coin-tags-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "11d3b7cfd5a0117d7156514e13974d1c3a7dcaafce9ac6309a39e4eb855a4e69": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.impact.json"
+            ],
+            "48eea0a5f830b712b2f41127d0654c3f6da9b5cb44c9cea7e36ea1af97fd4898": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.impact.json"
+            ],
+            "756ea36e8dc84ebf19d6b00440109600041529c9d5379f46a3583a75b408b453": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.impact.json"
+            ],
+            "82e0685e95704472d3e93bc90a79aab4f5ac5299fccc779c2e6d09646f000058": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.zkir"
+            ],
+            "aef8b53ad3fe16ca730f973cfd266b4bc5581cd5eae739173d29492b81b241e0": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.zkir"
+            ],
+            "e842482b29ad902654f54948deb1ca51763b8cb421894b1126503c1d11e135a8": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/shielded-coin-collections-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-COUNTER-DECREMENT": {
+      "state": "stale, needs a new receipt",
+      "steps": 7,
+      "receipts": {
+        "docs/development/native-counter-amounts-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-counter-amounts-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-COUNTER-INCREMENT": {
+      "state": "stale, needs a new receipt",
+      "steps": 9,
+      "receipts": {
+        "docs/development/native-counter-amounts-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-counter-amounts-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-COUNTER-LESSTHAN": {
+      "state": "stale, needs a new receipt",
+      "steps": 6,
+      "receipts": {
+        "docs/development/native-counter-compare-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-counter-compare-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-COUNTER-READ": {
+      "state": "stale, needs a new receipt",
+      "steps": 15,
+      "receipts": {
+        "docs/development/swift-counter-snapshot-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "22dc1281a2526793100ebbe69e8264c878403b3dd5849cac727db1b241debe30": [
+              "tests/NativeCounter.lean",
+              "NativeCounter.readCounters.impact.json"
+            ],
+            "727ffd6c5bc9f98726e268cece996ae2127302d93fb789a471fdbcf16a1669fc": [
+              "tests/NativeCounter.lean",
+              "NativeCounter.readCounters.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/native-counter-read-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-counter-read-reset-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-COUNTER-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "docs/development/native-counter-read-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-counter-read-reset-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-CHECKROOT": {
+      "state": "stale, needs a new receipt",
+      "steps": 65,
+      "receipts": {
+        "docs/development/historic-merkle-clear-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0261c58505793a15ba80905bb9cdc60b8fb392f5707b0bb0501389932bf2d21d": [
+              "tests/HistoricMerkleCapacity32.lean",
+              "NativeHistoricMerkleCapacity32.checkDigest.zkir"
+            ],
+            "243bcd31579f5a9ed7d7386c2df8b425b1667fb3758570d91b7a6f30a8c4efe6": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendField.impact.json"
+            ],
+            "5f0c74d6a8b8148974fde49e0d2d6e4011612b5c4313c1916d408691fe406a2a": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.clearHistory.zkir"
+            ],
+            "8a64eb822ad36c69e3d94a6cba0b18b845003b5a86b2d405e8fe481b1e9b9b18": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.checkRootOnly.impact.json"
+            ],
+            "8b2626c45114518d4438a29582093ec64c68055f0e2058ae569d0194913e5e03": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.clearHistory.impact.json"
+            ],
+            "a751a0a8f05d415dcc3d7ee8c99a9e93c0becdcfb98cc99274fc25998ed82e6c": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendHash.zkir"
+            ],
+            "b0048f1bb082d3f59b14ff107fd890b5fa285212c5b2b2d30630a6570c83f1c8": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendHash.impact.json"
+            ],
+            "fd0bf8e82d42b2285163f86ec5f1e03d07d42f22140b3af17c5ad22a5e5d830c": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendField.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/historic-merkle-clear-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-FINDPATHFORLEAF": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-FIRSTFREE": {
+      "state": "replayed on current source",
+      "steps": 65,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-HISTORY": {
+      "state": "replayed on current source",
+      "steps": 63,
+      "receipts": {},
+      "blockedBy": [
+        "C-ADT-HISTORICMERKLETREE-RESETHISTORY"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERT": {
+      "state": "replayed on current source",
+      "steps": 65,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASH": {
+      "state": "replayed on current source",
+      "steps": 63,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX": {
+      "state": "replayed on current source",
+      "steps": 64,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTINDEX": {
+      "state": "replayed on current source",
+      "steps": 65,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTINDEXDEFAULT": {
+      "state": "replayed on current source",
+      "steps": 65,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-ISFULL": {
+      "state": "replayed on current source",
+      "steps": 64,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-PATHFORLEAF": {
+      "state": "replayed on current source",
+      "steps": 23,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-RESETHISTORY": {
+      "state": "stale, needs a new receipt",
+      "steps": 65,
+      "receipts": {
+        "docs/development/historic-merkle-clear-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0261c58505793a15ba80905bb9cdc60b8fb392f5707b0bb0501389932bf2d21d": [
+              "tests/HistoricMerkleCapacity32.lean",
+              "NativeHistoricMerkleCapacity32.checkDigest.zkir"
+            ],
+            "243bcd31579f5a9ed7d7386c2df8b425b1667fb3758570d91b7a6f30a8c4efe6": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendField.impact.json"
+            ],
+            "5f0c74d6a8b8148974fde49e0d2d6e4011612b5c4313c1916d408691fe406a2a": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.clearHistory.zkir"
+            ],
+            "8a64eb822ad36c69e3d94a6cba0b18b845003b5a86b2d405e8fe481b1e9b9b18": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.checkRootOnly.impact.json"
+            ],
+            "8b2626c45114518d4438a29582093ec64c68055f0e2058ae569d0194913e5e03": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.clearHistory.impact.json"
+            ],
+            "a751a0a8f05d415dcc3d7ee8c99a9e93c0becdcfb98cc99274fc25998ed82e6c": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendHash.zkir"
+            ],
+            "b0048f1bb082d3f59b14ff107fd890b5fa285212c5b2b2d30630a6570c83f1c8": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendHash.impact.json"
+            ],
+            "fd0bf8e82d42b2285163f86ec5f1e03d07d42f22140b3af17c5ad22a5e5d830c": [
+              "tests/HistoricMerkle.lean",
+              "NativeHistoricMerkle.appendField.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/historic-merkle-clear-localnet-receipt.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-ADT-HISTORICMERKLETREE-CHECKROOT"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-RESETTODEFAULT": {
+      "state": "replayed on current source",
+      "steps": 63,
+      "receipts": {}
+    },
+    "C-ADT-HISTORICMERKLETREE-ROOT": {
+      "state": "replayed on current source",
+      "steps": 23,
+      "receipts": {}
+    },
+    "C-ADT-KERNEL-BALANCE": {
+      "state": "replayed on current source",
+      "steps": 33,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-KERNEL-BALANCEGREATERTHAN": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {}
+    },
+    "C-ADT-KERNEL-BALANCELESSTHAN": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {}
+    },
+    "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN": {
+      "state": "stale, needs a new receipt",
+      "steps": 11,
+      "receipts": {
+        "docs/development/native-block-time-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-block-time-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-BLOCKTIMELESSTHAN": {
+      "state": "stale, needs a new receipt",
+      "steps": 11,
+      "receipts": {
+        "docs/development/native-block-time-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-block-time-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-CALLER": {
+      "state": "stale, needs a new receipt",
+      "steps": 36,
+      "receipts": {
+        "docs/development/native-typed-caller-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/native-user-caller-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "tests/immediate-caller-forest-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "2511fef57961674e76724174d7773c421727b568427b6e5c512556bb082481db": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestRoot.start.impact.json"
+            ],
+            "2f955e142d654d3d5f7c8b88f832d9398e85e3dc9feedb7e9d06ce0b90b4e623": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestMiddle.forward.zkir"
+            ],
+            "6b92a11270d579f89215750741dd67092e4bd2403c71a48c3dbd7215745bf13a": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestLeaf.inspect.zkir"
+            ],
+            "a71f0ed7b3aa8dd0a139ae82dcd0a41f032061db43ef81be7e18395c5e124d1b": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestMiddle.forward.impact.json"
+            ],
+            "e45dc538eae36cbe0943d85a4f5a353b3e3137870620936f4be35c9e7f46c59b": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestLeaf.inspect.impact.json"
+            ],
+            "fec7eacae9c6bbc7373637c61cc0b010eb30ab5128967e027692264842683b90": [
+              "tests/ImmediateCallerForest.lean",
+              "ForestRoot.start.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-typed-caller-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/native-user-caller-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-KERNEL-CHECKPOINT": {
+      "state": "receipts match identical artifacts",
+      "steps": 18,
+      "receipts": {
+        "docs/development/native-checkpoint-localnet-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "3ed52fe8bbc93e4b8fdf93a0f7c7d4da24af7c764b1fa7de9c018b17fe86d456": [
+              "tests/NativeCheckpoint.lean",
+              "NativeCheckpoint.apply.impact.json"
+            ],
+            "c1f93eaf27fb62a6bd105f878917ddc8e637d371ce7d9e639141c025b0d35754": [
+              "tests/NativeCheckpoint.lean",
+              "NativeCheckpoint.apply.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/native-checkpoint-partial-localnet-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "6f8d43e0f32dcb25d557f5ca2670b92c042aa7af05ef62bfc56c3cc6f9e4e084": [
+              "tests/NativeCheckpointPartial.lean",
+              "NativeCheckpointPartial.apply.impact.json"
+            ],
+            "7d39bd67af7534f4916dbe97f23e5a3163d0570b901e1e1b2b013fb02bd24a70": [
+              "tests/NativeCheckpointPartial.lean",
+              "NativeCheckpointPartial.apply.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-KERNEL-CLAIMCONTRACTCALL": {
+      "state": "stale, needs a new receipt",
+      "steps": 31,
+      "receipts": {
+        "docs/development/named-interface-stateful-composition-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "045c0f823ca401d8850c19feaffe7c1d808f14d5ac3c4f03618edfa405d5709e": [
+              "tests/ContractInterfaceComposition.lean",
+              "PairInterfaceTarget.claim.impact.json"
+            ],
+            "f81fa52a111421cf7c24a1ff1a67acfcae59234ce0c4d10fbe8f3c77c72883fe": [
+              "tests/ContractInterfaceComposition.lean",
+              "PairInterfaceCaller.claim.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifacts.callee.circuitSha256",
+            "artifacts.caller.circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/named-interface-stateful-composition-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
+      "state": "stale, needs a new receipt",
+      "steps": 21,
+      "receipts": {
+        "docs/development/native-tagged-settlement-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "5583b0d55d01b2ea8df662b8ecdb2faaa1264fbd880fe3e1aabb845f3f081768": [
+              "tests/NativeTaggedSettlement.lean",
+              "noctium.json"
+            ],
+            "8ef32df1e44f71c5478b8dc00c0e70787e21d7ad764f2764d775693aaf433248": [
+              "tests/NativeTaggedSettlement.lean",
+              "NativeTaggedSettlement.settle.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifactSha256.circuit"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-tagged-settlement-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": {
+      "state": "stale, needs a new receipt",
+      "steps": 22,
+      "receipts": {
+        "docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "ac4fada49278cf865ff37c2e7f246ca816f1e7f373679e5c64e11d9bc4d2300b": [
+              "tests/FundedRawShieldedPartialSpend.lean",
+              "FundedRawShieldedPartialSpend.spendRawPartial.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/wallet-shielded-receive-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/shielded-partial-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/shielded-receive-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json: incomplete artifact digests",
+        "repeat the live run in docs/development/wallet-shielded-receive-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/shielded-partial-spend-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/shielded-receive-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND": {
+      "state": "stale, needs a new receipt",
+      "steps": 24,
+      "receipts": {
+        "docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "ac4fada49278cf865ff37c2e7f246ca816f1e7f373679e5c64e11d9bc4d2300b": [
+              "tests/FundedRawShieldedPartialSpend.lean",
+              "FundedRawShieldedPartialSpend.spendRawPartial.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/funded-raw-shielded-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "5a0c89df7d1645ea68ea700c7b58982f7190a03fbd6692179cfd716cbb4fbf90": [
+              "tests/FundedRawShieldedSpend.lean",
+              "FundedRawShieldedSpend.spendRaw.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/shielded-partial-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/shielded-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json: incomplete artifact digests",
+        "repeat the live run in docs/development/funded-raw-shielded-spend-localnet-receipt.json: incomplete artifact digests",
+        "repeat the live run in docs/development/shielded-partial-spend-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/shielded-spend-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER": {
+      "state": "stale, needs a new receipt",
+      "steps": 24,
+      "receipts": {
+        "docs/development/funded-raw-shielded-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "5a0c89df7d1645ea68ea700c7b58982f7190a03fbd6692179cfd716cbb4fbf90": [
+              "tests/FundedRawShieldedSpend.lean",
+              "FundedRawShieldedSpend.spendRaw.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/funded-raw-shielded-merge-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "zkirSha256"
+          ]
+        },
+        "docs/development/shielded-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/funded-raw-shielded-spend-localnet-receipt.json: incomplete artifact digests",
+        "repeat the live run in docs/development/funded-raw-shielded-merge-localnet-receipt.json: different",
+        "repeat the live run in docs/development/shielded-spend-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": {
+      "state": "stale, needs a new receipt",
+      "steps": 21,
+      "receipts": {
+        "docs/development/native-tagged-settlement-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "5583b0d55d01b2ea8df662b8ecdb2faaa1264fbd880fe3e1aabb845f3f081768": [
+              "tests/NativeTaggedSettlement.lean",
+              "noctium.json"
+            ],
+            "8ef32df1e44f71c5478b8dc00c0e70787e21d7ad764f2764d775693aaf433248": [
+              "tests/NativeTaggedSettlement.lean",
+              "NativeTaggedSettlement.settle.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifactSha256.circuit"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-tagged-settlement-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-INCUNSHIELDEDOUTPUTS": {
+      "state": "stale, needs a new receipt",
+      "steps": 21,
+      "receipts": {
+        "docs/development/native-tagged-settlement-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "5583b0d55d01b2ea8df662b8ecdb2faaa1264fbd880fe3e1aabb845f3f081768": [
+              "tests/NativeTaggedSettlement.lean",
+              "noctium.json"
+            ],
+            "8ef32df1e44f71c5478b8dc00c0e70787e21d7ad764f2764d775693aaf433248": [
+              "tests/NativeTaggedSettlement.lean",
+              "NativeTaggedSettlement.settle.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifactSha256.circuit"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-tagged-settlement-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-MINTSHIELDED": {
+      "state": "replayed on current source",
+      "steps": 18,
+      "receipts": {}
+    },
+    "C-ADT-KERNEL-MINTUNSHIELDED": {
+      "state": "stale, needs a new receipt",
+      "steps": 20,
+      "receipts": {
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "issuer.planSha256",
+            "issuer.circuitSha256",
+            "recipient.planSha256",
+            "recipient.circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-unshielded-other-contract-mint-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-KERNEL-SELF": {
+      "state": "stale, needs a new receipt",
+      "steps": 21,
+      "receipts": {
+        "docs/development/native-contract-address-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "16707466d37595336d06246ad5b098a7aacaec75b579eea246e3a1d2ccc6985d": [
+              "tests/NativeContractAddress.lean",
+              "NativeContractAddress.identify.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-contract-address-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-LIST-HEAD": {
+      "state": "replayed on current source",
+      "steps": 47,
+      "receipts": {
+        "tests/zero-width-list-head-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.impact.json"
+            ],
+            "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "noctium.json"
+            ],
+            "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.zkir"
+            ],
+            "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.zkir"
+            ],
+            "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.pop.zkir"
+            ],
+            "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.pop.impact.json"
+            ],
+            "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-LIST-ISEMPTY": {
+      "state": "replayed on current source",
+      "steps": 44,
+      "receipts": {
+        "tests/zero-width-list-size-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.impact.json"
+            ],
+            "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "noctium.json"
+            ],
+            "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.zkir"
+            ],
+            "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.zkir"
+            ],
+            "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f": [
+              "tests/NestedRecordList.lean",
+              "NestedUInt16RecordList.pop.zkir"
+            ],
+            "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.pop.impact.json"
+            ],
+            "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.impact.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/selected-record-list-reset-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0b4a5480eded98b876996f797ce4a19dcca1c059a51519c60e9d6677d8ea428c": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.zkir"
+            ],
+            "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.impact.json"
+            ],
+            "74bcc32ddec07496384da7da3bef278a6802e379f4bf201de8648a26e82363b9": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.zkir"
+            ],
+            "791993708a4733be4caf20fff70583a9360e09bb60e15696f1a600bdefed5fd6": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.impact.json"
+            ],
+            "87c102843b5524150c96e68b4cd1c75e3f81ae00493a28a03a58d0c3c8bfed72": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.impact.json"
+            ],
+            "88c516e0b0dae211365e4c19bfffe2dc8ebd7597b25f083a384cd34d6ecd93ac": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.impact.json"
+            ],
+            "8dea9330abcf570db1b5f9beed25431280d519d9c9cbd8fe12dc24857c337c43": [
+              "tests/SelectedRecordListReset.lean",
+              "noctium.json"
+            ],
+            "934ff8572e2038937a4200e81e6c6c43a842e8945a210bd04ca91c7345808d2e": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.zkir"
+            ],
+            "e2731cf5236a9b0b939930808d7987ed230fad4b31a11d911239bb9496688c91": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.zkir"
+            ],
+            "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.zkir"
+            ],
+            "f97b3381cb21a289793d6b37618e0ee79dfa351246759a7f3c6af2e999931b53": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-LIST-ITERATOR": {
+      "state": "stale, needs a new receipt",
+      "steps": 44,
+      "receipts": {
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
+          "live": false,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "noctium.pagePlanSha256"
+          ]
+        },
+        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
+          "live": false,
+          "state": "different",
+          "matched": {
+            "142c3e6197bff531d282265a867ed46d6644cbd6acb6fa918407325d590cf569": [
+              "tests/DeepOpaqueBytesList.lean",
+              "DeepOpaqueBytesList.inspect.zkir"
+            ]
+          },
+          "unmatched": [
+            "sha256.inspectPlan"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the local run in docs/development/deep-opaque-bytes-list-c-pages-receipt.json: different",
+        "repeat the local run in docs/development/deep-opaque-bytes-list-swift-pages-receipt.json: different"
+      ]
+    },
+    "C-ADT-LIST-LENGTH": {
+      "state": "replayed on current source",
+      "steps": 47,
+      "receipts": {
+        "tests/zero-width-list-size-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.impact.json"
+            ],
+            "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "noctium.json"
+            ],
+            "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.zkir"
+            ],
+            "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.peek.zkir"
+            ],
+            "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f": [
+              "tests/NestedRecordList.lean",
+              "NestedUInt16RecordList.pop.zkir"
+            ],
+            "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.pop.impact.json"
+            ],
+            "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d": [
+              "tests/NativeZeroWidthListMaybe.lean",
+              "NativeZeroWidthListMaybe.push.impact.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/selected-record-list-reset-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0b4a5480eded98b876996f797ce4a19dcca1c059a51519c60e9d6677d8ea428c": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.zkir"
+            ],
+            "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.impact.json"
+            ],
+            "74bcc32ddec07496384da7da3bef278a6802e379f4bf201de8648a26e82363b9": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.zkir"
+            ],
+            "791993708a4733be4caf20fff70583a9360e09bb60e15696f1a600bdefed5fd6": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.impact.json"
+            ],
+            "87c102843b5524150c96e68b4cd1c75e3f81ae00493a28a03a58d0c3c8bfed72": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.impact.json"
+            ],
+            "88c516e0b0dae211365e4c19bfffe2dc8ebd7597b25f083a384cd34d6ecd93ac": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.impact.json"
+            ],
+            "8dea9330abcf570db1b5f9beed25431280d519d9c9cbd8fe12dc24857c337c43": [
+              "tests/SelectedRecordListReset.lean",
+              "noctium.json"
+            ],
+            "934ff8572e2038937a4200e81e6c6c43a842e8945a210bd04ca91c7345808d2e": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.zkir"
+            ],
+            "e2731cf5236a9b0b939930808d7987ed230fad4b31a11d911239bb9496688c91": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.zkir"
+            ],
+            "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.zkir"
+            ],
+            "f97b3381cb21a289793d6b37618e0ee79dfa351246759a7f3c6af2e999931b53": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.impact.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/selected-record-list-length-c-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.impact.json"
+            ],
+            "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-LIST-POPFRONT": {
+      "state": "replayed on current source",
+      "steps": 43,
+      "receipts": {}
+    },
+    "C-ADT-LIST-PUSHFRONT": {
+      "state": "replayed on current source",
+      "steps": 43,
+      "receipts": {
+        "tests/selected-list-push-after-null-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "15c9ae84c3246692c0dd655ec226856798293415661b25e3794e87e2a6e25fb7": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.popOnly.zkir"
+            ],
+            "3dc1e50b3672844ce1690f61592ff4c7aa443d292b355d5c83641a622c6c12f9": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.resetAndPush.impact.json"
+            ],
+            "4003a21bc005a3a9349fa5aa5ef2d3ea4f762c17a08df7d392ca131cd0d50f4b": [
+              "tests/SelectedListRecovery.lean",
+              "noctium.json"
+            ],
+            "4ca33c26bf4e3a936a52f65e7ea8ae0a469a2b44a5855dc21d3acd13dccdddca": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.inspect.impact.json"
+            ],
+            "820a8f00138ea959ecd28889fa0461a4eed31635ff35d95c58da3317b00714f4": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.recover.zkir"
+            ],
+            "9f4de01e0a3f97155737a509df829e1c0f61b26e97679b63accdaa296bf48df2": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.recover.impact.json"
+            ],
+            "ad6af2cc794f78012f69f4d9964e7a6c325fd45b0d71a43174ccd0235260ae85": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.inspect.zkir"
+            ],
+            "bbc82de3ebc79dbad2e80f0262c2178638cb83fb8915d343078c09bab9bb212c": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.push.impact.json"
+            ],
+            "c1da92c4c6cc0e5fd9fc5ac7e70903d7569fbed381d224324eafbde74080720b": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.popOnly.impact.json"
+            ],
+            "d1fd590f9fb2030411769a607fe6a057b870c1931c797b1e2cb001be3834f4a0": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.push.zkir"
+            ],
+            "ea415af61c4495a2c24bddbf0af556c0697546b3b3bfa240261394c0cfd846f8": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.seed.impact.json"
+            ],
+            "f765918fd19f95c856f14abdd84cf5eb24830b841c4eaed96bb56732a288a77c": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.seed.zkir"
+            ],
+            "fa802deae914b49d1db9fde0cf31add46464f0c3642b11079f13f60792499efc": [
+              "tests/SelectedListRecovery.lean",
+              "SelectedListRecovery.resetAndPush.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-LIST-PUSHFRONTCOIN": {
+      "state": "stale, needs a new receipt",
+      "steps": 45,
+      "receipts": {
+        "docs/development/nested-qualified-coin-collections-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifacts.initializeOwners.circuitSha256",
+            "artifacts.initializeOwners.impactPlanSha256",
+            "artifacts.tip.circuitSha256",
+            "artifacts.tip.impactPlanSha256"
+          ]
+        },
+        "docs/development/shielded-coin-collections-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "2e3660a92c55cfe27779be8a92b49973736424cd359523a160f205d25bf3ee92": [
+              "tests/FundedShieldedReceive.lean",
+              "noctium.json"
+            ],
+            "43df7e3432964f04af51ae5005595bb9f8f02aeb1ff9c9705618e31ce659cab6": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.impact.json"
+            ],
+            "ead18684a1c7b322d5240c9b04e867f3ba9bef7dda973bd35dab07410f95ccaf": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/duplicate-booked-coin-tags-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "11d3b7cfd5a0117d7156514e13974d1c3a7dcaafce9ac6309a39e4eb855a4e69": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.impact.json"
+            ],
+            "48eea0a5f830b712b2f41127d0654c3f6da9b5cb44c9cea7e36ea1af97fd4898": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.impact.json"
+            ],
+            "756ea36e8dc84ebf19d6b00440109600041529c9d5379f46a3583a75b408b453": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.impact.json"
+            ],
+            "82e0685e95704472d3e93bc90a79aab4f5ac5299fccc779c2e6d09646f000058": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.zkir"
+            ],
+            "aef8b53ad3fe16ca730f973cfd266b4bc5581cd5eae739173d29492b81b241e0": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.zkir"
+            ],
+            "e842482b29ad902654f54948deb1ca51763b8cb421894b1126503c1d11e135a8": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/nested-qualified-coin-collections-localnet-receipt.json: different",
+        "repeat the live run in docs/development/shielded-coin-collections-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-LIST-RESETTODEFAULT": {
+      "state": "replayed on current source",
+      "steps": 44,
+      "receipts": {
+        "tests/selected-record-list-reset-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0b4a5480eded98b876996f797ce4a19dcca1c059a51519c60e9d6677d8ea428c": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.zkir"
+            ],
+            "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.impact.json"
+            ],
+            "74bcc32ddec07496384da7da3bef278a6802e379f4bf201de8648a26e82363b9": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.zkir"
+            ],
+            "791993708a4733be4caf20fff70583a9360e09bb60e15696f1a600bdefed5fd6": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inactiveReset.impact.json"
+            ],
+            "87c102843b5524150c96e68b4cd1c75e3f81ae00493a28a03a58d0c3c8bfed72": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.impact.json"
+            ],
+            "88c516e0b0dae211365e4c19bfffe2dc8ebd7597b25f083a384cd34d6ecd93ac": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.impact.json"
+            ],
+            "8dea9330abcf570db1b5f9beed25431280d519d9c9cbd8fe12dc24857c337c43": [
+              "tests/SelectedRecordListReset.lean",
+              "noctium.json"
+            ],
+            "934ff8572e2038937a4200e81e6c6c43a842e8945a210bd04ca91c7345808d2e": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.queryMissing.zkir"
+            ],
+            "e2731cf5236a9b0b939930808d7987ed230fad4b31a11d911239bb9496688c91": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.resetSelected.zkir"
+            ],
+            "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.inspect.zkir"
+            ],
+            "f97b3381cb21a289793d6b37618e0ee79dfa351246759a7f3c6af2e999931b53": [
+              "tests/SelectedRecordListReset.lean",
+              "SelectedRecordListReset.seed.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ADT-MAP-INSERT": {
+      "state": "stale, needs a new receipt",
+      "steps": 42,
+      "receipts": {
+        "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifactProvenance.operation.circuitSha256",
+            "artifactProvenance.operation.impactPlanSha256"
+          ]
+        },
+        "docs/development/nested-record-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "2261e7b96eeba3aa5df0cba267a91c52a4160e01f39b647831327fb68f60dceb": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.impact.json"
+            ],
+            "2af3a9d3e8d30de0523b655f86d2bc5872812c6046123ecc85f30ecdb1a6f680": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.removeMemo.impact.json"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.zkir"
+            ],
+            "64ee102f7c1d02e10bcbfed4dcc9052ae1a7ecd1d57f2b13c8f472a4ffe41fe6": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.lookup.impact.json"
+            ],
+            "d73a28554d65c6596cc2ea14d67f2224965748ab70e2b4a40e221925b6970832": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.impact.json"
+            ],
+            "e495a11d366373fd84367961da34558fe2f25cdf38488e6a0dedb18f4365e996": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.zkir"
+            ]
+          },
+          "unmatched": [
+            "artifacts.lookup.circuitSha256",
+            "artifacts.removeMemo.circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json: different",
+        "repeat the live run in docs/development/nested-record-map-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-MAP-INSERTCOIN": {
+      "state": "stale, needs a new receipt",
+      "steps": 44,
+      "receipts": {
+        "docs/development/wallet-shielded-receive-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/shielded-partial-spend-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/shielded-receive-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/funded-coin-map-overwrite-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/wallet-shielded-receive-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/shielded-partial-spend-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/shielded-receive-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/funded-coin-map-overwrite-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-MAP-INSERTDEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 37,
+      "receipts": {
+        "docs/development/native-map-default-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-map-default-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-MAP-ISEMPTY": {
+      "state": "replayed on current source",
+      "steps": 42,
+      "receipts": {}
+    },
+    "C-ADT-MAP-ITERATOR": {
+      "state": "stale, needs a new receipt",
+      "steps": 38,
+      "receipts": {
+        "tests/swift-nested-field-bool-map-evidence.json": {
+          "live": false,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "fixtureSha256.plan.impact.json"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the local run in tests/swift-nested-field-bool-map-evidence.json: different"
+      ],
+      "blockedBy": [
+        "C-ADT-MAP-INSERT"
+      ]
+    },
+    "C-ADT-MAP-LOOKUP": {
+      "state": "stale, needs a new receipt",
+      "steps": 47,
+      "receipts": {
+        "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifactProvenance.operation.circuitSha256",
+            "artifactProvenance.operation.impactPlanSha256"
+          ]
+        },
+        "docs/development/nested-record-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "2261e7b96eeba3aa5df0cba267a91c52a4160e01f39b647831327fb68f60dceb": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.impact.json"
+            ],
+            "2af3a9d3e8d30de0523b655f86d2bc5872812c6046123ecc85f30ecdb1a6f680": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.removeMemo.impact.json"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.zkir"
+            ],
+            "64ee102f7c1d02e10bcbfed4dcc9052ae1a7ecd1d57f2b13c8f472a4ffe41fe6": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.lookup.impact.json"
+            ],
+            "d73a28554d65c6596cc2ea14d67f2224965748ab70e2b4a40e221925b6970832": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.impact.json"
+            ],
+            "e495a11d366373fd84367961da34558fe2f25cdf38488e6a0dedb18f4365e996": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.zkir"
+            ]
+          },
+          "unmatched": [
+            "artifacts.lookup.circuitSha256",
+            "artifacts.removeMemo.circuitSha256"
+          ]
+        },
+        "docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json": {
+          "live": false,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "sha256.plan",
+            "request.trustedPlanSha256"
+          ]
+        },
+        "docs/development/nested-opaque-map-c-lookup-receipt.json": {
+          "live": false,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "sha256.storeDeepStringPlan",
+            "sha256.storeDeepStringZkir",
+            "sha256.readDeepStringPlan",
+            "sha256.readDeepStringZkir"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json: different",
+        "repeat the live run in docs/development/nested-record-map-localnet-receipt.json: different",
+        "repeat the local run in docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json: different",
+        "repeat the local run in docs/development/nested-opaque-map-c-lookup-receipt.json: different"
+      ]
+    },
+    "C-ADT-MAP-MEMBER": {
+      "state": "stale, needs a new receipt",
+      "steps": 40,
+      "receipts": {
+        "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifactProvenance.operation.circuitSha256",
+            "artifactProvenance.operation.impactPlanSha256"
+          ]
+        },
+        "docs/development/nested-record-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "2261e7b96eeba3aa5df0cba267a91c52a4160e01f39b647831327fb68f60dceb": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.impact.json"
+            ],
+            "2af3a9d3e8d30de0523b655f86d2bc5872812c6046123ecc85f30ecdb1a6f680": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.removeMemo.impact.json"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.zkir"
+            ],
+            "64ee102f7c1d02e10bcbfed4dcc9052ae1a7ecd1d57f2b13c8f472a4ffe41fe6": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.lookup.impact.json"
+            ],
+            "d73a28554d65c6596cc2ea14d67f2224965748ab70e2b4a40e221925b6970832": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.impact.json"
+            ],
+            "e495a11d366373fd84367961da34558fe2f25cdf38488e6a0dedb18f4365e996": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.zkir"
+            ]
+          },
+          "unmatched": [
+            "artifacts.lookup.circuitSha256",
+            "artifacts.removeMemo.circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json: different",
+        "repeat the live run in docs/development/nested-record-map-localnet-receipt.json: different"
+      ]
+    },
+    "C-ADT-MAP-REMOVE": {
+      "state": "stale, needs a new receipt",
+      "steps": 44,
+      "receipts": {
+        "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifactProvenance.operation.circuitSha256",
+            "artifactProvenance.operation.impactPlanSha256"
+          ]
+        },
+        "docs/development/nested-record-map-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "2261e7b96eeba3aa5df0cba267a91c52a4160e01f39b647831327fb68f60dceb": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.impact.json"
+            ],
+            "2af3a9d3e8d30de0523b655f86d2bc5872812c6046123ecc85f30ecdb1a6f680": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.removeMemo.impact.json"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.zkir"
+            ],
+            "64ee102f7c1d02e10bcbfed4dcc9052ae1a7ecd1d57f2b13c8f472a4ffe41fe6": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.lookup.impact.json"
+            ],
+            "d73a28554d65c6596cc2ea14d67f2224965748ab70e2b4a40e221925b6970832": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.initializeOwner.impact.json"
+            ],
+            "e495a11d366373fd84367961da34558fe2f25cdf38488e6a0dedb18f4365e996": [
+              "tests/NestedRecordMap.lean",
+              "NestedRecordMap.upsert.zkir"
+            ]
+          },
+          "unmatched": [
+            "artifacts.lookup.circuitSha256",
+            "artifacts.removeMemo.circuitSha256"
+          ]
+        },
+        "docs/development/nested-map-remove-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json: different",
+        "repeat the live run in docs/development/nested-record-map-localnet-receipt.json: different",
+        "repeat the live run in docs/development/nested-map-remove-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-MAP-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 40,
+      "receipts": {
+        "docs/development/native-map-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "docs/development/nested-map-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-map-reset-localnet-receipt.json: no artifact digest",
+        "repeat the live run in docs/development/nested-map-reset-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-MAP-SIZE": {
+      "state": "replayed on current source",
+      "steps": 45,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-CHECKROOT": {
+      "state": "stale, needs a new receipt",
+      "steps": 63,
+      "receipts": {
+        "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "13f0c917b69ff0ceeef6f76683d2b965b50cc39ace07458f0bc3faeccaa868ce": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.checkCurrent.zkir"
+            ],
+            "21ddec73d6fa6eeb816621166dc4e4805fa875912cda22284514eddf5ec97c32": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.checkCurrent.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/standalone-ordinary-merkle-root-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-MERKLETREE-FINDPATHFORLEAF": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-FIRSTFREE": {
+      "state": "replayed on current source",
+      "steps": 66,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-INSERT": {
+      "state": "replayed on current source",
+      "steps": 67,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-INSERTHASH": {
+      "state": "replayed on current source",
+      "steps": 62,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-INSERTHASHINDEX": {
+      "state": "replayed on current source",
+      "steps": 65,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-INSERTINDEX": {
+      "state": "replayed on current source",
+      "steps": 67,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-INSERTINDEXDEFAULT": {
+      "state": "replayed on current source",
+      "steps": 66,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-ISFULL": {
+      "state": "replayed on current source",
+      "steps": 64,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-PATHFORLEAF": {
+      "state": "replayed on current source",
+      "steps": 29,
+      "receipts": {}
+    },
+    "C-ADT-MERKLETREE-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 63,
+      "receipts": {
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "1ae9266a028698c2af26ab0aca2b140e90b0977ff86d64febeb98f202420bc23": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.resetAndCheck.impact.json"
+            ],
+            "4aaf34ede9b98c43a609638cd3b60cf545662c8f3d1f170633e73fab9b22d818": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.append.zkir"
+            ],
+            "8233a12817effc624780d5726bfc3bdd56fb2ea3fd30843fb6abecc0258e70da": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.append.impact.json"
+            ],
+            "dbc0ea3093785718b4256ef2325505e2007f52906b00d62d57523cf778d7587d": [
+              "tests/MerkleTree.lean",
+              "NativeMerkleTree.resetAndCheck.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/ordinary-merkle-reset-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-MERKLETREE-ROOT": {
+      "state": "replayed on current source",
+      "steps": 23,
+      "receipts": {}
+    },
+    "C-ADT-SET-INSERT": {
+      "state": "stale, needs a new receipt",
+      "steps": 43,
+      "receipts": {
+        "docs/development/native-set-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifactSha256.circuit",
+            "artifactSha256.plan"
+          ]
+        },
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-set-localnet-receipt.json: different",
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-SET-INSERTCOIN": {
+      "state": "stale, needs a new receipt",
+      "steps": 48,
+      "receipts": {
+        "docs/development/nested-qualified-coin-collections-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "artifacts.initializeOwners.circuitSha256",
+            "artifacts.initializeOwners.impactPlanSha256",
+            "artifacts.tip.circuitSha256",
+            "artifacts.tip.impactPlanSha256"
+          ]
+        },
+        "docs/development/shielded-coin-collections-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "2e3660a92c55cfe27779be8a92b49973736424cd359523a160f205d25bf3ee92": [
+              "tests/FundedShieldedReceive.lean",
+              "noctium.json"
+            ],
+            "43df7e3432964f04af51ae5005595bb9f8f02aeb1ff9c9705618e31ce659cab6": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.impact.json"
+            ],
+            "ead18684a1c7b322d5240c9b04e867f3ba9bef7dda973bd35dab07410f95ccaf": [
+              "tests/FundedShieldedReceive.lean",
+              "FundedShieldedReceive.tip.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/duplicate-booked-coin-tags-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "11d3b7cfd5a0117d7156514e13974d1c3a7dcaafce9ac6309a39e4eb855a4e69": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.impact.json"
+            ],
+            "48eea0a5f830b712b2f41127d0654c3f6da9b5cb44c9cea7e36ea1af97fd4898": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.impact.json"
+            ],
+            "756ea36e8dc84ebf19d6b00440109600041529c9d5379f46a3583a75b408b453": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.impact.json"
+            ],
+            "82e0685e95704472d3e93bc90a79aab4f5ac5299fccc779c2e6d09646f000058": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.writeCellTo.zkir"
+            ],
+            "aef8b53ad3fe16ca730f973cfd266b4bc5581cd5eae739173d29492b81b241e0": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.insertSetTo.zkir"
+            ],
+            "e842482b29ad902654f54948deb1ca51763b8cb421894b1126503c1d11e135a8": [
+              "tests/QualifiedCoinRecipient.lean",
+              "QualifiedCoinRecipient.pushListTo.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/nested-qualified-coin-collections-localnet-receipt.json: different",
+        "repeat the live run in docs/development/shielded-coin-collections-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-ADT-SET-ISEMPTY": {
+      "state": "stale, needs a new receipt",
+      "steps": 37,
+      "receipts": {
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-SET-ITERATOR": {
+      "state": "replayed on current source",
+      "steps": 39,
+      "receipts": {},
+      "blockedBy": [
+        "C-ADT-SET-INSERT"
+      ]
+    },
+    "C-ADT-SET-MEMBER": {
+      "state": "stale, needs a new receipt",
+      "steps": 48,
+      "receipts": {
+        "docs/development/qualified-coin-set-member-c-receipt.json": {
+          "live": false,
+          "state": "different",
+          "matched": {},
+          "unmatched": [
+            "sha256.plan"
+          ]
+        },
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the local run in docs/development/qualified-coin-set-member-c-receipt.json: different",
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-SET-REMOVE": {
+      "state": "stale, needs a new receipt",
+      "steps": 43,
+      "receipts": {
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-SET-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 40,
+      "receipts": {
+        "docs/development/nested-record-set-reset-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0a5c4cc392a81ab6fd19816237b17d6ee93b3026f866cdedfb3eb2d4192c856c": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.seed.impact.json"
+            ],
+            "3609cd185ef34bc65ea6f021b8f4e2ef79ca12787faea3fb0c465284d42cac1f": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.resetSelected.impact.json"
+            ],
+            "459ba8973cea322944d618f3369e0f8909a8eea9b0031626c5ba4f0c8bea4147": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.initOwner.impact.json"
+            ],
+            "5285fb975e230743335967b6922c41c4435e0488d92e8d6645d33945692d770c": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.resetSelected.zkir"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.initOwner.zkir"
+            ],
+            "871a9669c282b6e64f11c9dc6a86ed59f7d9050850b87de11e3e04f728d2b669": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.seed.zkir"
+            ],
+            "972fd14008c375ce56555032ad3d04cdac61c5edd357141d7e9db67fa18e5e50": [
+              "tests/NestedRecordSetReset.lean",
+              "noctium.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ADT-SET-SIZE": {
+      "state": "stale, needs a new receipt",
+      "steps": 43,
+      "receipts": {
+        "docs/development/nested-record-set-reset-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0a5c4cc392a81ab6fd19816237b17d6ee93b3026f866cdedfb3eb2d4192c856c": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.seed.impact.json"
+            ],
+            "3609cd185ef34bc65ea6f021b8f4e2ef79ca12787faea3fb0c465284d42cac1f": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.resetSelected.impact.json"
+            ],
+            "459ba8973cea322944d618f3369e0f8909a8eea9b0031626c5ba4f0c8bea4147": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.initOwner.impact.json"
+            ],
+            "5285fb975e230743335967b6922c41c4435e0488d92e8d6645d33945692d770c": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.resetSelected.zkir"
+            ],
+            "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.initOwner.zkir"
+            ],
+            "871a9669c282b6e64f11c9dc6a86ed59f7d9050850b87de11e3e04f728d2b669": [
+              "tests/NestedRecordSetReset.lean",
+              "NestedRecordSetReset.seed.zkir"
+            ],
+            "972fd14008c375ce56555032ad3d04cdac61c5edd357141d7e9db67fa18e5e50": [
+              "tests/NestedRecordSetReset.lean",
+              "noctium.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/native-set-funded-operations-receipt.json: no artifact digest"
+      ]
+    },
+    "C-ARTIFACT-HOST": {
+      "state": "replayed on current source",
+      "steps": 12,
+      "receipts": {
+        "docs/development/rust-swift-k7-statement-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7": [
+              "tests/WitnessSource.lean",
+              "TypedWitness.ScalarWitness.claim.zkir"
+            ],
+            "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6": [
+              "tests/WitnessSource.lean",
+              "TypedWitness.ScalarWitness.claim.witness.control.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ARTIFACT-LEDGER": {
+      "state": "receipts match identical artifacts",
+      "steps": 12,
+      "receipts": {
+        "docs/development/native-checkpoint-localnet-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "3ed52fe8bbc93e4b8fdf93a0f7c7d4da24af7c764b1fa7de9c018b17fe86d456": [
+              "tests/NativeCheckpoint.lean",
+              "NativeCheckpoint.apply.impact.json"
+            ],
+            "c1f93eaf27fb62a6bd105f878917ddc8e637d371ce7d9e639141c025b0d35754": [
+              "tests/NativeCheckpoint.lean",
+              "NativeCheckpoint.apply.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/native-checkpoint-partial-localnet-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "6f8d43e0f32dcb25d557f5ca2670b92c042aa7af05ef62bfc56c3cc6f9e4e084": [
+              "tests/NativeCheckpointPartial.lean",
+              "NativeCheckpointPartial.apply.impact.json"
+            ],
+            "7d39bd67af7534f4916dbe97f23e5a3163d0570b901e1e1b2b013fb02bd24a70": [
+              "tests/NativeCheckpointPartial.lean",
+              "NativeCheckpointPartial.apply.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-ARTIFACT-MANIFEST": {
+      "state": "replayed on current source",
+      "steps": 27,
+      "receipts": {}
+    },
+    "C-ARTIFACT-ZKIR": {
+      "state": "receipts match identical artifacts",
+      "steps": 16,
+      "receipts": {
+        "tests/fixtures/caller-artifact/finalized-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "749013d2de6e4dda8e46a7e305d7e88f88b138d31da22e268a487a3344784667": [
+              "tests/NativeCaller.lean",
+              "NativeCaller.lookup.impact.json"
+            ],
+            "bd764e1445894c73e5e4e06aba068f2a37acbf9863c42d783bb8a5d56449c78e": [
+              "tests/NativeCaller.lean",
+              "NativeCaller.lookup.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-CONTRACT-CALL": {
+      "state": "stale, needs a new receipt",
+      "steps": 54,
+      "receipts": {
+        "docs/development/named-interface-stateful-composition-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "045c0f823ca401d8850c19feaffe7c1d808f14d5ac3c4f03618edfa405d5709e": [
+              "tests/ContractInterfaceComposition.lean",
+              "PairInterfaceTarget.claim.impact.json"
+            ],
+            "f81fa52a111421cf7c24a1ff1a67acfcae59234ce0c4d10fbe8f3c77c72883fe": [
+              "tests/ContractInterfaceComposition.lean",
+              "PairInterfaceCaller.claim.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifacts.callee.circuitSha256",
+            "artifacts.caller.circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/named-interface-stateful-composition-receipt.json: different"
+      ],
+      "blockedBy": [
+        "C-ADT-KERNEL-CALLER"
+      ]
+    },
+    "C-CONTRACT-INTERFACE": {
+      "state": "replayed on current source",
+      "steps": 25,
+      "receipts": {}
+    },
+    "C-DIAGNOSTIC": {
+      "state": "replayed on current source",
+      "steps": 11,
+      "receipts": {}
+    },
+    "C-EVENT-EMIT": {
+      "state": "stale, needs a new receipt",
+      "steps": 33,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-helper-event-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.impact.json"
+            ],
+            "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-helper-event-indexer-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.impact.json"
+            ],
+            "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/event-assertion-rollback-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "9dc4838926f069505818d5bab6161b97374a19acacb83e3a92966ad950429b23": [
+              "tests/EventAssertionRollback.lean",
+              "EventAssertionRollback.pauseThenAssert.zkir"
+            ],
+            "daf4eeec08ee16283e2ea0d90fdcbc66531b34bfba817ae1caf15eccb54b8158": [
+              "tests/EventAssertionRollback.lean",
+              "EventAssertionRollback.pauseThenAssert.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests",
+        "repeat the live run in tests/standard-helper-event-localnet-evidence.json: incomplete artifact digests",
+        "repeat the live run in tests/standard-helper-event-indexer-evidence.json: incomplete artifact digests"
+      ]
+    },
+    "C-LANG-ALIAS": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-LANG-ASSERT": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-LANG-BOOL": {
+      "state": "replayed on current source",
+      "steps": 7,
+      "receipts": {}
+    },
+    "C-LANG-BYTES": {
+      "state": "replayed on current source",
+      "steps": 34,
+      "receipts": {}
+    },
+    "C-LANG-CAST": {
+      "state": "replayed on current source",
+      "steps": 39,
+      "receipts": {}
+    },
+    "C-LANG-CONTROL": {
+      "state": "replayed on current source",
+      "steps": 16,
+      "receipts": {}
+    },
+    "C-LANG-DEFAULT": {
+      "state": "replayed on current source",
+      "steps": 48,
+      "receipts": {}
+    },
+    "C-LANG-ENUM": {
+      "state": "replayed on current source",
+      "steps": 12,
+      "receipts": {}
+    },
+    "C-LANG-FIELD": {
+      "state": "replayed on current source",
+      "steps": 17,
+      "receipts": {}
+    },
+    "C-LANG-FUNCTION": {
+      "state": "replayed on current source",
+      "steps": 23,
+      "receipts": {}
+    },
+    "C-LANG-GENERICS": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {
+        "tests/nested-generic-forwarding-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "5074093802b7460b25181d24ceb3f8495d94eba8553d3276bc056f1e1ab1cd97": [
+              "tests/NestedGenericForwarding.lean",
+              "boolForward.specialization.json"
+            ],
+            "68d676e95cf1c693791153761882adfcd482d7c1bfbb633c01948c97d6a02076": [
+              "tests/NestedGenericForwarding.lean",
+              "NestedGenericForwarding.boolForward.impact.json"
+            ],
+            "8b5cd54e99494650cd21c7d39b1ca578b169b996b6cc8ec139c322643a170b1c": [
+              "tests/NestedGenericForwarding.lean",
+              "noctium.json"
+            ],
+            "a52a748e15c1ad86d7c4b2186ed57c32cc3af511c0935771d2f149c9038cabd3": [
+              "tests/NestedGenericForwarding.lean",
+              "NestedGenericForwarding.fieldForward.zkir"
+            ],
+            "ba21d089ba8a2f30bb9ee65378bce8a2b23836c7b82235ba3e5958b815d9eb3e": [
+              "tests/NestedGenericForwarding.lean",
+              "NestedGenericForwarding.fieldForward.impact.json"
+            ],
+            "cdd8300dac6a2a4a8c27449fbe002ea847fec12b75cd5138830e567fe82208b3": [
+              "tests/NestedGenericForwarding.lean",
+              "fieldForward.specialization.json"
+            ],
+            "efd79bad738ff31e2d889fc995c8e8fb4e61eebf7d21c3b963fc8caa5d45b55f": [
+              "tests/NestedGenericForwarding.lean",
+              "NestedGenericForwarding.boolForward.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-LANG-LOOP": {
+      "state": "replayed on current source",
+      "steps": 39,
+      "receipts": {}
+    },
+    "C-LANG-MAPFOLD": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-LANG-MODULE": {
+      "state": "replayed on current source",
+      "steps": 38,
+      "receipts": {}
+    },
+    "C-LANG-OPAQUE": {
+      "state": "stale, needs a new receipt",
+      "steps": 11,
+      "receipts": {
+        "docs/development/opaque-cells-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/opaque-cells-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-LANG-PRAGMA": {
+      "state": "stale, needs a new receipt",
+      "steps": 2,
+      "receipts": {
+        "docs/development/transitive-language-version-receipt.json": {
+          "live": false,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the local run in docs/development/transitive-language-version-receipt.json: no artifact digest"
+      ]
+    },
+    "C-LANG-PURITY": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-LANG-SCOPE": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-LANG-SELECT": {
+      "state": "replayed on current source",
+      "steps": 21,
+      "receipts": {}
+    },
+    "C-LANG-STRUCT": {
+      "state": "replayed on current source",
+      "steps": 17,
+      "receipts": {}
+    },
+    "C-LANG-SUBTYPE": {
+      "state": "replayed on current source",
+      "steps": 37,
+      "receipts": {}
+    },
+    "C-LANG-TUPLE": {
+      "state": "replayed on current source",
+      "steps": 31,
+      "receipts": {
+        "tests/ordinary-tuple-index-boundary-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "1490bd94fb8a5a772134f993be5ec686b7739bf05cb88295c8e1e05f12ed8dae": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.project.impact.json"
+            ],
+            "605554b30c6c25303f60fbd37741ecd3c58687b335a316287339c542ffe36aba": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.project.zkir"
+            ],
+            "cbcda7e22aac7fb0809426834f812df6631716f8a5e078bccfeceec8a79eb671": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.publicProject.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-LANG-UINT": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-LANG-VECTOR": {
+      "state": "replayed on current source",
+      "steps": 31,
+      "receipts": {}
+    },
+    "C-PRIVATE-DISCLOSURE": {
+      "state": "replayed on current source",
+      "steps": 18,
+      "receipts": {}
+    },
+    "C-PRIVATE-INPUT": {
+      "state": "replayed on current source",
+      "steps": 29,
+      "receipts": {
+        "tests/ordinary-tuple-index-boundary-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "1490bd94fb8a5a772134f993be5ec686b7739bf05cb88295c8e1e05f12ed8dae": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.project.impact.json"
+            ],
+            "605554b30c6c25303f60fbd37741ecd3c58687b335a316287339c542ffe36aba": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.project.zkir"
+            ],
+            "b46f6d4a763359559c508a1c01323d541ade4be8fecb02d043c278aaa1f2e679": [
+              "tests/OrdinaryTupleInputs.lean",
+              "noctium.json"
+            ],
+            "cbcda7e22aac7fb0809426834f812df6631716f8a5e078bccfeceec8a79eb671": [
+              "tests/OrdinaryTupleInputs.lean",
+              "OrdinaryTupleInputs.publicProject.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-PRIVATE-STATE": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "docs/development/private-record-stage-localnet-receipt.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "60d5e5adca980746457c77d78135359488c8341bb59a7fbc465e9826fb52eb77": [
+              "tests/PrivateStateMixed.lean",
+              "PrivateStateMixed.Meter.advance.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/private-record-stage-localnet-receipt.json: incomplete artifact digests"
+      ]
+    },
+    "C-PRIVATE-WITNESS": {
+      "state": "replayed on current source",
+      "steps": 42,
+      "receipts": {}
+    },
+    "C-SDK-INTEGRATION": {
+      "state": "stale, needs a new receipt",
+      "steps": 12,
+      "receipts": {
+        "docs/development/k7-host-recovery-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7": [
+              "tests/WitnessSource.lean",
+              "TypedWitness.ScalarWitness.claim.zkir"
+            ],
+            "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2": [
+              "tests/WitnessSource.lean",
+              "TypedWitness.ScalarWitness.claim.impact.json"
+            ]
+          },
+          "unmatched": []
+        },
+        "docs/development/indexer-sdk-state-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/indexer-sdk-state-receipt.json: no artifact digest"
+      ]
+    },
+    "C-SDK-MAINTENANCE": {
+      "state": "stale, needs a new receipt",
+      "steps": 15,
+      "receipts": {
+        "tests/native-verifier-key-replacement-localnet-evidence.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        },
+        "tests/native-ir-maintenance-localnet-evidence.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/native-verifier-key-replacement-localnet-evidence.json: no artifact digest",
+        "repeat the live run in tests/native-ir-maintenance-localnet-evidence.json: no artifact digest"
+      ]
+    },
+    "C-STATE-CONSTRUCTOR": {
+      "state": "replayed on current source",
+      "steps": 43,
+      "receipts": {}
+    },
+    "C-STATE-NESTED": {
+      "state": "stale, needs a new receipt",
+      "steps": 18,
+      "receipts": {
+        "docs/development/nested-merkle-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "9a5a1d291585c8c9937ad5a667810e22cbdbd4edc9f6a27fffbb9d4250ac6bd4": [
+              "tests/NestedMerkle.lean",
+              "NativeNestedMerkle.setupAndAppend.impact.json"
+            ]
+          },
+          "unmatched": [
+            "circuitSha256"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/nested-merkle-localnet-receipt.json: different"
+      ]
+    },
+    "C-STATE-SEALED": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-BLOCKTIMEGT": {
+      "state": "replayed on current source",
+      "steps": 11,
+      "receipts": {}
+    },
+    "C-STDLIB-BLOCKTIMEGTE": {
+      "state": "replayed on current source",
+      "steps": 11,
+      "receipts": {}
+    },
+    "C-STDLIB-BLOCKTIMELT": {
+      "state": "replayed on current source",
+      "steps": 11,
+      "receipts": {}
+    },
+    "C-STDLIB-BLOCKTIMELTE": {
+      "state": "replayed on current source",
+      "steps": 11,
+      "receipts": {}
+    },
+    "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
+      "state": "replayed on current source",
+      "steps": 8,
+      "receipts": {}
+    },
+    "C-STDLIB-CONTRACTADDRESS": {
+      "state": "replayed on current source",
+      "steps": 17,
+      "receipts": {}
+    },
+    "C-STDLIB-CREATEZSWAPINPUT": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-CREATEZSWAPOUTPUT": {
+      "state": "replayed on current source",
+      "steps": 7,
+      "receipts": {}
+    },
+    "C-STDLIB-CURVE25519BASE": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir"
+            ],
+            "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir"
+            ],
+            "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir"
+            ],
+            "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json"
+            ],
+            "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json"
+            ],
+            "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-CURVE25519POINT": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir"
+            ],
+            "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir"
+            ],
+            "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir"
+            ],
+            "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json"
+            ],
+            "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json"
+            ],
+            "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-CURVE25519POINTX": {
+      "state": "replayed on current source",
+      "steps": 7,
+      "receipts": {}
+    },
+    "C-STDLIB-CURVE25519POINTY": {
+      "state": "replayed on current source",
+      "steps": 7,
+      "receipts": {}
+    },
+    "C-STDLIB-CURVE25519SCALAR": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir"
+            ],
+            "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir"
+            ],
+            "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir"
+            ],
+            "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json"
+            ],
+            "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json"
+            ],
+            "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-DEGRADETOTRANSIENT": {
+      "state": "replayed on current source",
+      "steps": 126,
+      "receipts": {}
+    },
+    "C-STDLIB-DESERIALIZE": {
+      "state": "replayed on current source",
+      "steps": 139,
+      "receipts": {}
+    },
+    "C-STDLIB-ECADD": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-ECMUL": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-ECMULGENERATOR": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-ECNEG": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {}
+    },
+    "C-STDLIB-ED25519SIGNATURE": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-STDLIB-ED25519VERIFY": {
+      "state": "replayed on current source",
+      "steps": 29,
+      "receipts": {}
+    },
+    "C-STDLIB-EITHER": {
+      "state": "replayed on current source",
+      "steps": 26,
+      "receipts": {}
+    },
+    "C-STDLIB-EVOLVENONCE": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {}
+    },
+    "C-STDLIB-HASHTOCURVE": {
+      "state": "replayed on current source",
+      "steps": 135,
+      "receipts": {}
+    },
+    "C-STDLIB-INV": {
+      "state": "replayed on current source",
+      "steps": 6,
+      "receipts": {}
+    },
+    "C-STDLIB-JUBJUBPOINT": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {}
+    },
+    "C-STDLIB-JUBJUBPOINTX": {
+      "state": "replayed on current source",
+      "steps": 8,
+      "receipts": {}
+    },
+    "C-STDLIB-JUBJUBPOINTY": {
+      "state": "replayed on current source",
+      "steps": 8,
+      "receipts": {}
+    },
+    "C-STDLIB-JUBJUBSCALAR": {
+      "state": "replayed on current source",
+      "steps": 16,
+      "receipts": {
+        "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "07a99159ebb452db050119558bd7fac32decca393ad18bc6e4374936252cf022": [
+              "tests/modules/JubjubGenericIdentity.lean",
+              "JubjubGenericIdentity.scalarIdentity.impact.json"
+            ],
+            "07cb62f6333a415a9c97fd3f718bf3a71f95688c14da44b4c76b96a10c98fced": [
+              "tests/modules/JubjubGenericIdentity.lean",
+              "JubjubGenericIdentity.scalarIdentity.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-STDLIB-JUBJUBSCHNORRVERIFY": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-STDLIB-KECCAK256": {
+      "state": "replayed on current source",
+      "steps": 136,
+      "receipts": {}
+    },
+    "C-STDLIB-KERNEL": {
+      "state": "replayed on current source",
+      "steps": 27,
+      "receipts": {}
+    },
+    "C-STDLIB-LEFT": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-MAYBE": {
+      "state": "replayed on current source",
+      "steps": 54,
+      "receipts": {}
+    },
+    "C-STDLIB-MERGECOIN": {
+      "state": "stale, needs a new receipt",
+      "steps": 7,
+      "receipts": {
+        "docs/development/shielded-map-merge-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/shielded-map-merge-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-STDLIB-MERGECOINIMMEDIATE": {
+      "state": "stale, needs a new receipt",
+      "steps": 8,
+      "receipts": {
+        "docs/development/shielded-map-immediate-merge-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/shielded-map-immediate-merge-localnet-receipt.json: no artifact digest"
+      ],
+      "blockedBy": [
+        "C-STDLIB-MERGECOIN"
+      ]
+    },
+    "C-STDLIB-MERKLETREEDIGEST": {
+      "state": "replayed on current source",
+      "steps": 129,
+      "receipts": {}
+    },
+    "C-STDLIB-MERKLETREEPATH": {
+      "state": "replayed on current source",
+      "steps": 129,
+      "receipts": {}
+    },
+    "C-STDLIB-MERKLETREEPATHENTRY": {
+      "state": "replayed on current source",
+      "steps": 128,
+      "receipts": {}
+    },
+    "C-STDLIB-MERKLETREEPATHROOT": {
+      "state": "replayed on current source",
+      "steps": 127,
+      "receipts": {}
+    },
+    "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH": {
+      "state": "replayed on current source",
+      "steps": 128,
+      "receipts": {}
+    },
+    "C-STDLIB-MINTSHIELDEDTOKEN": {
+      "state": "stale, needs a new receipt",
+      "steps": 23,
+      "receipts": {
+        "docs/development/shielded-wallet-mint-localnet-receipt.json": {
+          "live": true,
+          "state": "different",
+          "matched": {
+            "d4eba9c5f3c2327aa0dbe68a753f109c736af4e03bacf7bf9e0a3544fd4f5097": [
+              "tests/ShieldedWalletMint.lean",
+              "ShieldedWalletMint.mintToWallet.impact.json"
+            ]
+          },
+          "unmatched": [
+            "artifactSha256.circuit"
+          ]
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/shielded-wallet-mint-localnet-receipt.json: different"
+      ]
+    },
+    "C-STDLIB-MINTUNSHIELDEDTOKEN": {
+      "state": "receipts match identical artifacts",
+      "steps": 11,
+      "receipts": {
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "119277d8f3a7e4a8f7d6dabaa793aff993774004be8da1a3dcec65fb80d6093b": [
+              "tests/NativeUnshieldedMintRecipient.lean",
+              "NativeUnshieldedMintRecipient.mint.zkir"
+            ],
+            "1f8ec3da57d7992c989666583ad2d3abc2e2267bc30f83ef16d8d4bac4a8a1b7": [
+              "tests/NativeUnshieldedMintRecipient.lean",
+              "NativeUnshieldedMintRecipient.acceptMint.impact.json"
+            ],
+            "39c20e42d7674ec17725170b33ed582eb59748851c790ecf4dd160d487deb7da": [
+              "tests/NativeUnshieldedMintRecipient.lean",
+              "NativeUnshieldedMintRecipient.mint.impact.json"
+            ],
+            "60f717ffb359eaef78bcec89d70c49d8106ffe2b62028ec37115e72b4a6b0e25": [
+              "tests/NativeUnshieldedMintRecipient.lean",
+              "NativeUnshieldedMintRecipient.acceptMint.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-MISC": {
+      "state": "stale, needs a new receipt",
+      "steps": 6,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ]
+    },
+    "C-STDLIB-NATIVETOKEN": {
+      "state": "replayed on current source",
+      "steps": 6,
+      "receipts": {}
+    },
+    "C-STDLIB-NEG": {
+      "state": "replayed on current source",
+      "steps": 6,
+      "receipts": {}
+    },
+    "C-STDLIB-NONE": {
+      "state": "replayed on current source",
+      "steps": 59,
+      "receipts": {}
+    },
+    "C-STDLIB-OWNPUBLICKEY": {
+      "state": "replayed on current source",
+      "steps": 6,
+      "receipts": {}
+    },
+    "C-STDLIB-PAUSED": {
+      "state": "stale, needs a new receipt",
+      "steps": 20,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-helper-event-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.impact.json"
+            ],
+            "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests",
+        "repeat the live run in tests/standard-helper-event-localnet-evidence.json: incomplete artifact digests"
+      ]
+    },
+    "C-STDLIB-PERSISTENTCOMMIT": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-STDLIB-PERSISTENTHASH": {
+      "state": "replayed on current source",
+      "steps": 136,
+      "receipts": {}
+    },
+    "C-STDLIB-PUBLICADDRESS": {
+      "state": "replayed on current source",
+      "steps": 17,
+      "receipts": {}
+    },
+    "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-STDLIB-RECEIVESHIELDED": {
+      "state": "stale, needs a new receipt",
+      "steps": 22,
+      "receipts": {
+        "docs/development/shielded-receive-localnet-receipt.json": {
+          "live": true,
+          "state": "no artifact digest",
+          "matched": {},
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in docs/development/shielded-receive-localnet-receipt.json: no artifact digest"
+      ]
+    },
+    "C-STDLIB-RECEIVEUNSHIELDED": {
+      "state": "replayed on current source",
+      "steps": 21,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-RIGHT": {
+      "state": "replayed on current source",
+      "steps": 16,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1BASE": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1ECDSASIGNATURE": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1ECDSAVERIFY": {
+      "state": "replayed on current source",
+      "steps": 18,
+      "receipts": {
+        "tests/ecdsa-digest-order-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0ef1d8640112a8f2aebf1d9fcc31d8a2f7b54ab2a32db3ea31e53a5697a61308": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.witness.control.json"
+            ],
+            "31cebcc0a027a073d4e3fae1b08595bfc7d48788b6c702975e9e5b62fb2bb966": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.impact.json"
+            ],
+            "69e04e7a4b3b801d8259da5171b7e7b9d6c9e41d200d1da922f634cd99ec626e": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.impact.json"
+            ],
+            "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.zkir"
+            ],
+            "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.zkir"
+            ],
+            "868cceecf03461a569a80bfb25c12ad5d6702c728d71cde8a1db44130ef89403": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.impact.json"
+            ],
+            "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.witness.control.json"
+            ],
+            "9e331364a4e33264fb9288ff6f842f095bda1e07313106733eb4b70a63eb8aef": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.zkir"
+            ],
+            "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.witness.control.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-SECP256K1ETHEREUMADDRESS": {
+      "state": "replayed on current source",
+      "steps": 16,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1POINT": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1POINTX": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1POINTY": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256K1SCALAR": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1BASE": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1ECDSASIGNATURE": {
+      "state": "replayed on current source",
+      "steps": 10,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1ECDSAVERIFY": {
+      "state": "replayed on current source",
+      "steps": 18,
+      "receipts": {
+        "tests/ecdsa-digest-order-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0ef1d8640112a8f2aebf1d9fcc31d8a2f7b54ab2a32db3ea31e53a5697a61308": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.witness.control.json"
+            ],
+            "31cebcc0a027a073d4e3fae1b08595bfc7d48788b6c702975e9e5b62fb2bb966": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.impact.json"
+            ],
+            "69e04e7a4b3b801d8259da5171b7e7b9d6c9e41d200d1da922f634cd99ec626e": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.impact.json"
+            ],
+            "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.zkir"
+            ],
+            "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.zkir"
+            ],
+            "868cceecf03461a569a80bfb25c12ad5d6702c728d71cde8a1db44130ef89403": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.impact.json"
+            ],
+            "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.k1.witness.control.json"
+            ],
+            "9e331364a4e33264fb9288ff6f842f095bda1e07313106733eb4b70a63eb8aef": [
+              "tests/NamedECDSACorpus.lean",
+              "NamedECDSACorpus.echo.zkir"
+            ],
+            "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56": [
+              "tests/ReadableECDSA.lean",
+              "ReadableECDSA.r1.witness.control.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-SECP256R1POINT": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1POINTX": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1POINTY": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-SECP256R1SCALAR": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SENDIMMEDIATESHIELDED": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SENDSHIELDED": {
+      "state": "replayed on current source",
+      "steps": 21,
+      "receipts": {}
+    },
+    "C-STDLIB-SENDUNSHIELDED": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-SERIALIZE": {
+      "state": "replayed on current source",
+      "steps": 133,
+      "receipts": {}
+    },
+    "C-STDLIB-SHA512": {
+      "state": "replayed on current source",
+      "steps": 132,
+      "receipts": {}
+    },
+    "C-STDLIB-SHIELDEDBURN": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-SHIELDEDBURNADDRESS": {
+      "state": "replayed on current source",
+      "steps": 22,
+      "receipts": {}
+    },
+    "C-STDLIB-SHIELDEDCOININFO": {
+      "state": "replayed on current source",
+      "steps": 15,
+      "receipts": {}
+    },
+    "C-STDLIB-SHIELDEDMINT": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-SHIELDEDRECEIVE": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-SHIELDEDSENDRESULT": {
+      "state": "replayed on current source",
+      "steps": 13,
+      "receipts": {}
+    },
+    "C-STDLIB-SHIELDEDSPEND": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-SOME": {
+      "state": "replayed on current source",
+      "steps": 59,
+      "receipts": {}
+    },
+    "C-STDLIB-TOKENTYPE": {
+      "state": "replayed on current source",
+      "steps": 14,
+      "receipts": {}
+    },
+    "C-STDLIB-TRANSIENTCOMMIT": {
+      "state": "replayed on current source",
+      "steps": 24,
+      "receipts": {}
+    },
+    "C-STDLIB-TRANSIENTHASH": {
+      "state": "replayed on current source",
+      "steps": 129,
+      "receipts": {}
+    },
+    "C-STDLIB-UNPAUSED": {
+      "state": "stale, needs a new receipt",
+      "steps": 20,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-helper-event-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.impact.json"
+            ],
+            "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logHelperSpend.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests",
+        "repeat the live run in tests/standard-helper-event-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-UNSHIELDEDBALANCE": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-UNSHIELDEDBALANCEGT": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-UNSHIELDEDBALANCEGTE": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-UNSHIELDEDBALANCELT": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-UNSHIELDEDBALANCELTE": {
+      "state": "replayed on current source",
+      "steps": 30,
+      "receipts": {
+        "tests/balance-receive-same-call-evidence.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.zkir"
+            ],
+            "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31": [
+              "tests/BalanceReceiveSameCall.lean",
+              "BalanceReceiveSameCall.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    },
+    "C-STDLIB-UNSHIELDEDBURN": {
+      "state": "stale, needs a new receipt",
+      "steps": 19,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-UNSHIELDEDMINT": {
+      "state": "stale, needs a new receipt",
+      "steps": 12,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-UNSHIELDEDRECEIVE": {
+      "state": "stale, needs a new receipt",
+      "steps": 16,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-UNSHIELDEDSPEND": {
+      "state": "stale, needs a new receipt",
+      "steps": 20,
+      "receipts": {
+        "tests/standard-event-catalog-localnet-evidence.json": {
+          "live": true,
+          "state": "incomplete artifact digests",
+          "matched": {
+            "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.impact.json"
+            ],
+            "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f": [
+              "examples/StandardEvents.lean",
+              "StandardEvents.Token.logCatalog.zkir"
+            ]
+          },
+          "unmatched": []
+        },
+        "tests/standard-event-flag-branches-localnet-evidence.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "76b4b14f216711b6bc7feb38a0e523606d34b5ae6b1158636ee0fbacb79651c6": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.impact.json"
+            ],
+            "88cade3678b2c07c688a5316733a88129be3bc920983617f0daf29ea7f056a1c": [
+              "tests/StandardEventFlagBranches.lean",
+              "noctium.json"
+            ],
+            "e6b2cc9eb8b7f87507ba7c3c3986ed9f028602866e66aebb41ec6ff1f55250bc": [
+              "tests/StandardEventFlagBranches.lean",
+              "EventFlagBranches.emitFlagBranches.zkir"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "repeat the live run in tests/standard-event-catalog-localnet-evidence.json: incomplete artifact digests"
+      ],
+      "blockedBy": [
+        "C-EVENT-EMIT"
+      ]
+    },
+    "C-STDLIB-UPGRADEFROMTRANSIENT": {
+      "state": "replayed on current source",
+      "steps": 126,
+      "receipts": {}
+    },
+    "C-STDLIB-USERADDRESS": {
+      "state": "replayed on current source",
+      "steps": 17,
+      "receipts": {}
+    },
+    "C-STDLIB-ZSWAPCOINPUBLICKEY": {
+      "state": "replayed on current source",
+      "steps": 12,
+      "receipts": {
+        "docs/development/zswap-coin-public-key-echo-receipt.json": {
+          "live": false,
+          "state": "identical",
+          "matched": {
+            "0ffdaee94ee9d5cdaa236a5d67bb6c5892d9a247f4abcab02f33e5e16d2b4d34": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.zkir"
+            ],
+            "2fec3db0b8a22e661201d60514890e326f8031d7ee88ddc6bc658f6f97df9021": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json"
+            ],
+            "51165c709d5934a9f5118ffd15f388cc84c064ac910782f245b5050f36fb496c": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "noctium.json"
+            ],
+            "718a3a0779e5545dc658dcda56ff6f56cd1812b015502cb72873d5feda9a799c": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.json"
+            ],
+            "bc5d2ed32e26b799398820b25c74e743e2ebb6babcd18a68fa3c8feeb982c80b": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      }
+    }
+  }
+}

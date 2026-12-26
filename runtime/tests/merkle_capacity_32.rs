@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -15,6 +15,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use sha2::{Digest, Sha256};
@@ -154,7 +155,10 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     assert_eq!(current.returns_json()["isValid"], true);
     assert_eq!(current.after.state, state);
     current.preimage.public_transcript_outputs[0] = 0u64.into();
-    assert!(check(&current, &root.1).is_err());
+    refused(
+        current.preimage.check(&root.1),
+        "Public transcript input mismatch",
+    );
     let stale = check_root("0");
     assert_eq!(stale.returns_json()["isValid"], false);
     assert_eq!(stale.after.state, state);

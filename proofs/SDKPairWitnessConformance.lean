@@ -13,13 +13,13 @@ open SDKPairWitnessControl (interpret fields successful)
 open SDKPairWitnessImpact (Accepted Matches successor)
 
 def readback : NativeState.Machine → Option (Fin 256)
-  | ⟨[.vector [.cell ⟨.field, n⟩]], _⟩ =>
+  | ⟨[.vector [.cell ⟨.bytes 1, n⟩]], _⟩ =>
     if bound : n.val < 256 then some ⟨n.val, bound⟩ else none
   | _ => none
 
 private theorem successor_readback (n : Fin 256) :
     readback (successor (embed n)) = some n := by
-  simp [readback, successor, NativeState.field, embed, n.isLt]
+  simp [readback, successor, SDKPairWitnessImpact.stored, NativeState.sized, embed, n.isLt]
 
 def claim (pub priv : Json) (route : Route) (args reply : Json) : Option (Unit × Fin 256) := do
   let r ← decode pub priv route args reply
@@ -43,14 +43,8 @@ private theorem native_valid (plan call : Json) (matched : Matches plan)
     (relation : SDKPairWitnessRelation.checked call = Bool.true) (hash : Hash)
     (r : Request) (old : Fin 256) (given proposed : Scalar) (after : NativeState.Machine)
     (native : Accepted plan call hash (embed r.expected) (embed old) given proposed
-      r.privateFields after) : r.valid := by
-  have bounds : given.val ≤ 255 ∧ proposed.val ≤ 255 := by
-    obtain ⟨ops, _, _, ran, _⟩ := native
-    exact SDKPairWitnessReconstruction.operand_bounds plan matched given proposed ops ran
-  have raw := (SDKPairWitnessImpact.accepted_iff plan call matched relation hash _ _ _ _ _ _
-    bounds.1 bounds.2).mp native
-  rw [raw.2.2.1, raw.2.2.2.1] at native
-  exact ((native_iff plan call matched relation hash r old r.expected r.expected after).mp native).1
+      r.privateFields after) : r.valid :=
+  ((native_iff plan call matched relation hash r old given proposed after).mp native).1
 
 theorem agreement (plan call : Json) (matched : Matches plan)
     (relation : SDKPairWitnessRelation.checked call = Bool.true)
@@ -82,7 +76,8 @@ theorem agreement (plan call : Json) (matched : Matches plan)
         rfl, successor_readback r.expected⟩
     · rintro ⟨r, after, frame, _, _, native, _⟩
       obtain ⟨valid, same, _⟩ := (native_iff plan call matched relation hash r old _ _ _).mp native
-      exact ⟨r, frame, valid, same.symm⟩
+      have same := congrArg (fun y : Scalar => y.val) same.symm
+      exact ⟨r, frame, valid, Fin.ext same⟩
   · constructor
     · intro denied r frame
       have invalid : ¬ r.valid := by

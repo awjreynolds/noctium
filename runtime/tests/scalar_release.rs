@@ -34,6 +34,7 @@ fn all_adversarial_scalar_cases_run_on_selected_native_pin() {
             binding_input: 42u64.into(),
             communications_commitment: None,
             key_location: KeyLocation(Cow::Borrowed("scalar-native-conformance")),
+            inner_proofs: vec![],
         };
         let result = preimage.check(&circuit);
         assert_eq!(

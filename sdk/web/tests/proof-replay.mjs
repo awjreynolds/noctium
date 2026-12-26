@@ -1,7 +1,7 @@
 import { openProofHost } from "./proof.mjs"
 import { binding, client } from "./TypedWitness.ScalarWitness.claim.js"
 import { runClaim } from "./app.js"
-import { k7 } from "./k7.mjs"
+import { scalarFixture } from "./scalar-fixture.mjs"
 
 function check(ok, message) { if (!ok) throw Error(message) }
 async function asset(path) {
@@ -18,11 +18,13 @@ async function run() {
     check(/^[a-zA-Z0-9._/-]+$/.test(e.path) && !e.path.includes(".."), "bad path")
     return asset("./bundle/" + e.path)
   }))
-  const config = {...k7, binding, manifest, payloads, srs: await asset("./srs")}
-  const bad = structuredClone(config)
+  const config = {...scalarFixture, binding, manifest, payloads, srs: await asset("./srs")}
+  const ledger = await asset("./chain.params")
+  const options = {...config, chainParameters: async () => ledger}
+  const bad = {...structuredClone(config), chainParameters: options.chainParameters}
   bad.payloads[entries.findIndex(e => e.role === "witnessControl")][0] ^= 1
   const events = []
-  for (const invalid of [bad, {...config, trustedManifestSha256: "0".repeat(64)}]) {
+  for (const invalid of [bad, {...options, trustedManifestSha256: "0".repeat(64)}]) {
     const mismatch = openProofHost(invalid)
     try {
       await runClaim(mismatch.host, mismatch.transport, {onProgress: e => events.push(e.kind)})
@@ -30,6 +32,18 @@ async function run() {
     } catch (error) {
       check(error.code === "artifact_mismatch" && !events.length, "tampering check failed")
     } finally { await mismatch.close() }
+  }
+
+  for (const chainParameters of [async () => new Uint8Array(), async () => ledger.slice(1),
+    async () => ledger.slice(0, -1), async () => new Uint8Array([...ledger, 0]),
+    async () => new Uint8Array(1048577)]) {
+    const malformed = openProofHost({...config, chainParameters})
+    try {
+      await runClaim(malformed.host, malformed.transport, {onProgress: e => events.push(e.kind)})
+      throw Error("malformed chain parameters accepted")
+    } catch (error) {
+      check(error.code === "invalid_value" && !events.length, "chain parameters check failed")
+    } finally { await malformed.close() }
   }
 
   for (const stale of [false, true]) {
@@ -51,7 +65,7 @@ async function run() {
       return step.request.requestId
     }
     try {
-      const requestId = cacheRequest(await send({kind: "start", config: {...config,
+      const requestId = cacheRequest(await send({kind: "start", config: {...config, chainParameters: ledger,
         inputs: {expected: "14", seed: "7"}, hostContext: {...config.hostContext, attemptId}}}))
       const reply = {kind: "reply", requestId, attemptId, value: "1"}
       if (stale) {
@@ -63,7 +77,7 @@ async function run() {
     } finally { worker.terminate() }
   }
 
-  const adapter = openProofHost(config)
+  const adapter = openProofHost(options)
   try {
     const abort = new AbortController()
     try {

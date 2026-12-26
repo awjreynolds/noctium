@@ -1,17 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Plan, check, construct_state,
     constructor::decode_opaque_string,
     control::{InvocationTarget, Session, TypedResponse},
-    field_decimal, field_value,
+    field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     witness::{Parameter, WitnessSignature},
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +22,7 @@ use transient_crypto::{
 };
 
 #[cfg(feature = "localnet")]
-const CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT: u16 = 19944;
+const CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT: u16 = 29944;
 
 #[cfg(feature = "localnet")]
 fn confidential_mint_localnet_port(port: Option<&str>) -> anyhow::Result<u16> {
@@ -66,29 +67,31 @@ fn confidential_mint_localnet_endpoint() -> anyhow::Result<String> {
 #[cfg(feature = "localnet")]
 #[test]
 fn confidential_mint_localnet_endpoint_is_loopback_and_port_bound() {
-    assert_eq!(confidential_mint_localnet_port(None).unwrap(), 19944);
+    assert_eq!(confidential_mint_localnet_port(None).unwrap(), 29944);
     assert_eq!(
         confidential_mint_localnet_port(Some("24117")).unwrap(),
         24117
     );
-    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:19944", None).is_ok());
+    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:29944", None).is_ok());
     assert!(validate_confidential_mint_endpoint("http://127.0.0.1:24117", Some("24117")).is_ok());
 
     for invalid_port in ["", "0", "65536", "abc", " 24117"] {
-        assert!(
-            confidential_mint_localnet_port(Some(invalid_port)).is_err(),
-            "accepted invalid port {invalid_port:?}"
+        refused_in(
+            format_args!("accepted invalid port {invalid_port:?}"),
+            confidential_mint_localnet_port(Some(invalid_port)),
+            "NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT must be a nonzero TCP port",
         );
     }
     for invalid_endpoint in [
         "http://127.0.0.1:19945",
-        "http://localhost:19944",
-        "http://0.0.0.0:19944",
-        "https://127.0.0.1:19944",
+        "http://localhost:29944",
+        "http://0.0.0.0:29944",
+        "https://127.0.0.1:29944",
     ] {
-        assert!(
-            validate_confidential_mint_endpoint(invalid_endpoint, None).is_err(),
-            "accepted nonpinned endpoint {invalid_endpoint:?}"
+        refused_in(
+            format_args!("accepted nonpinned endpoint {invalid_endpoint:?}"),
+            validate_confidential_mint_endpoint(invalid_endpoint, None),
+            "funded confidential-mint test only permits http://127.0.0.1:29944",
         );
     }
 }
@@ -810,7 +813,10 @@ fn assert_u128_state_cell(
         .iter()
         .find(|field| field.name == name)
         .expect("UInt128 state declaration");
-    assert_eq!(declaration.cell_alignment.as_deref(), Some("u128"));
+    assert_eq!(
+        declaration.kind["cell"],
+        "UIntRange<340282366920938463463374607431768211456>"
+    );
     let actual = state_cell(plan, state, name);
     let expected_value = AlignedValue::from(expected);
     assert_eq!(actual, &expected_value);
@@ -838,7 +844,7 @@ fn assert_token_metadata(plan: &Plan, state: &ChargedState<Db>) {
     );
     assert_eq!(
         state_cell(plan, state, "decimals"),
-        &field_value(Fr::from(6u64))
+        &AlignedValue::from(6u8)
     );
 }
 
@@ -924,14 +930,11 @@ fn insert_ciphertext_inputs(
     prefix: &str,
     ciphertext: Ciphertext,
 ) {
-    for (name, value) in ["C1X", "C1Y", "C2X", "C2Y"]
-        .into_iter()
-        .zip(
-            coordinates(ciphertext.c1)
-                .into_iter()
-                .chain(coordinates(ciphertext.c2)),
-        )
-    {
+    for (name, value) in ["C1X", "C1Y", "C2X", "C2Y"].into_iter().zip(
+        coordinates(ciphertext.c1)
+            .into_iter()
+            .chain(coordinates(ciphertext.c2)),
+    ) {
         values.insert(format!("{prefix}{name}"), json!(field_decimal(value)));
     }
 }
@@ -1309,7 +1312,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     let after = &mint_execution.after.state;
     assert_eq!(
         state_cell(&mint_plan, after, "totalSupply"),
-        &field_value(Fr::from(amount))
+        &AlignedValue::from(u128::from(amount))
     );
     assert_eq!(
         map_record(&mint_plan, after, "creditEpochs", &recipient),
@@ -1336,8 +1339,10 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
             ("issuanceCount".into(), json!("0")),
         ]),
     )?;
-    let prepare_caller_from =
-        |recipient: &[u8; 32], amount: u64, initial: &ChargedState<Db>| -> anyhow::Result<Execution> {
+    let prepare_caller_from = |recipient: &[u8; 32],
+                               amount: u64,
+                               initial: &ChargedState<Db>|
+     -> anyhow::Result<Execution> {
         let execution = prepare(
             &caller_plan,
             &BTreeMap::from([
@@ -1616,7 +1621,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
     };
     use onchain_runtime::{
         context::QueryContext,
-        state::{ContractOperation, ContractState, EntryPointBuf},
+        state::{ContractState, EntryPointBuf},
     };
     use rand::{SeedableRng, rngs::StdRng};
     use serialize::tagged_deserialize;
@@ -1627,10 +1632,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         process::{Child, ChildStdin, ChildStdout, Command, Stdio},
         time::{Duration, Instant},
     };
-    use transient_crypto::{
-        curve::Fr,
-        proofs::{VerifierKey, Zkir},
-    };
+    use transient_crypto::{curve::Fr, proofs::Zkir};
 
     const OWNER_ROLE: &str = "NOCTIUM_CONFIDENTIAL_MINT_OWNER_ROLE";
     // Shared at owner startup only, outside the public offer, draft and proof frames.
@@ -1685,15 +1687,13 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         data: ChargedState<Db>,
         operations: &[(&str, &VerifiedBundle)],
     ) -> anyhow::Result<ContractDeploy<Db>> {
+        let parameters = noctium_runtime::circuit_keys::local_parameters()?;
         let mut contract = ContractState::<Db>::default();
         contract.data = data;
         for (name, bundle) in operations {
-            let mut key_bytes = bundle.file(Role::VerifierKey)?;
-            let verifier: VerifierKey = tagged_deserialize(&mut key_bytes)?;
-            anyhow::ensure!(key_bytes.is_empty(), "verifier key has trailing bytes");
             contract.operations = contract.operations.insert(
                 EntryPointBuf(name.as_bytes().to_vec()),
-                ContractOperation::new(Some(verifier), None),
+                bundle.check_keys(&parameters)?.operation(),
             );
         }
         Ok(ContractDeploy::new(&mut StdRng::from_entropy(), contract))
@@ -1823,7 +1823,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let snapshot = node.sync()?;
         let intent = NativeIntent::empty(&mut StdRng::from_entropy(), Timestamp::from_secs(ttl))
             .add_deploy(deployment.clone());
-        let provider = builtin_zkir::LocalProvingProvider {
+        let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
             rng: StdRng::from_entropy(),
             resolver: dust,
             params: dust_parameters,
@@ -1893,8 +1893,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let opening = Fr::from(env::var(OWNER_OPENING_FIXTURE)?.parse::<u64>()?);
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
-            genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-            spec_version: 2_001_100,
+            genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: noctium_runtime::profile::NAME.into(),
             max_dust: 10u128.pow(22),
@@ -2159,7 +2159,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                 check(&execution, &mint.circuit)?;
                 anyhow::ensure!(
                     state_cell(&mint.plan, &execution.after.state, "totalSupply")
-                        == &field_value(Fr::from(amount)),
+                        == &AlignedValue::from(u128::from(amount)),
                     "mint did not update totalSupply"
                 );
                 anyhow::ensure!(
@@ -2251,8 +2251,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let srs_dir = Path::new(&setting("NOCTIUM_CONFIDENTIAL_MINT_SRS")?).to_path_buf();
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
-            genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-            spec_version: 2_001_100,
+            genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: noctium_runtime::profile::NAME.into(),
             max_dust: 10u128.pow(22),
@@ -2544,9 +2544,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         changed_callee
             .secondary_states
             .get_mut(&callee_key)
-            .ok_or_else(|| {
-                anyhow::anyhow!("checked pair receipt omitted the token post-state")
-            })?
+            .ok_or_else(|| anyhow::anyhow!("checked pair receipt omitted the token post-state"))?
             .push(0);
         anyhow::ensure!(
             reference.check_receipt(&changed_callee).is_err(),
@@ -2597,7 +2595,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         );
         anyhow::ensure!(
             state_cell(&mint.plan, &finalized_callee.data, "totalSupply")
-                == &field_value(Fr::from(amount)),
+                == &AlignedValue::from(u128::from(amount)),
             "finalized token state has the wrong totalSupply"
         );
         assert_eq!(
@@ -2830,9 +2828,10 @@ fn assert_rejects_candidate_mismatch(
         coin_structure::contract::ContractAddress::default(),
     )
     .expect("valid alternate ciphertext should prepare before ledger binding is checked");
-    assert!(
-        check(&execution, circuit).is_err(),
-        "candidate ciphertext mismatch passed native relation"
+    refused_in(
+        "candidate ciphertext mismatch passed native relation",
+        execution.preimage.check(circuit),
+        "Failed direct assertion",
     );
 }
 
@@ -2859,9 +2858,10 @@ fn assert_rejects_previous_owner_mismatch(
         coin_structure::contract::ContractAddress::default(),
     )
     .expect("valid alternate owner ciphertext should prepare before ledger binding is checked");
-    assert!(
-        check(&execution, circuit).is_err(),
-        "forged previous owner ciphertext passed native relation"
+    refused_in(
+        "forged previous owner ciphertext passed native relation",
+        execution.preimage.check(circuit),
+        "Failed direct assertion",
     );
 }
 
@@ -2917,7 +2917,6 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         .find(|field| field.name == "totalSupply")
         .expect("totalSupply state declaration");
     assert_eq!(total_supply_state.kind["cell"], UINT128_RANGE);
-    assert_eq!(total_supply_state.cell_alignment.as_deref(), Some("u128"));
     assert!(total_supply_plan.call_inputs.is_empty());
     assert!(total_supply_plan.circuit.inputs.is_empty());
     assert_eq!(total_supply_plan.returns.len(), 1);
@@ -2931,7 +2930,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
             .as_array()
             .unwrap()
             .iter()
-            .any(|operation| operation["op"] == "popeq" && operation["alignment"] == "u128")
+            .any(|operation| operation["op"] == "popeq" && operation["alignment"] == "bytes:16")
     );
 
     let mut state = initial_state(&register_plan);
@@ -3002,6 +3001,18 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         &state,
     )
     .map_err(anyhow::Error::msg)?;
+    let minted = prepare(
+        &mint_plan,
+        &mint_native_inputs,
+        &state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    check(&minted, &mint_circuit)?;
+    let mut too_large = minted.preimage.clone();
+    assert_eq!(too_large.inputs[2], Fr::from(10u64));
+    too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
+    refused(too_large.check(&mint_circuit), "Bit bound failed");
     state = minted_state;
     let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
 
@@ -3017,22 +3028,16 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
     let state_before_rejection = state.clone();
     let mut malformed_mint_inputs = mint_native_inputs;
     malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
-    let rejected_by = match prepare(
-        &mint_plan,
-        &malformed_mint_inputs,
-        &state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    ) {
-        Err(_) => "prepare",
-        Ok(execution) => {
-            assert!(
-                check(&execution, &mint_circuit).is_err(),
-                "mint accepted a value equal to the UInt128 exclusive upper bound"
-            );
-            "check"
-        }
-    };
+    refused(
+        prepare(
+            &mint_plan,
+            &malformed_mint_inputs,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'value': unsigned value outside declared type",
+    );
     assert_eq!(state, state_before_rejection);
 
     let mint_input_schema = mint_control["inputs"]
@@ -3063,8 +3068,8 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
                 "type": total_supply_plan.returns[0].ty
             },
             "returnEncoding": "decimal string",
-            "ledgerAlignment": "u128",
-            "readAlignment": "u128",
+            "ledgerAlignment": "bytes:16",
+            "readAlignment": "bytes:16",
             "ledgerAtomWidthBytes": 16,
             "ledgerAtomHex": [hex::encode(zero_atom), hex::encode(ten_atom)],
             "ledgerValueAtomHex": [hex::encode(zero_value_atom), hex::encode(ten_value_atom)],
@@ -3072,7 +3077,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
             "mintInputSchema": mint_input_schema,
             "outOfRangeMintValue": {
                 "value": OUT_OF_RANGE_UINT128,
-                "rejectedBy": rejected_by
+                "rejectedBy": "prepare"
             }
         }
     });
@@ -3131,9 +3136,12 @@ fn confidential_token_sweep_native_observation() -> anyhow::Result<()> {
     assert_eq!(sweep_plan.entrypoint, "sweep");
     assert_eq!(
         sweep_plan.target_profile.as_ref().unwrap()["ledger"],
-        "9.1.0.1"
+        "10.1.0.0-rc.2"
     );
-    assert_eq!(sweep_plan.target_profile.as_ref().unwrap()["zkir"], "3.2.1");
+    assert_eq!(
+        sweep_plan.target_profile.as_ref().unwrap()["zkir"],
+        "4.0.0-rc.2"
+    );
 
     let mut state = initial_state(&register_plan);
     for (sequence, account, account_secret, encryption_secret, public_key) in [
@@ -3501,11 +3509,11 @@ fn confidential_token_transfer_native_observation() -> anyhow::Result<()> {
     assert_eq!(transfer_plan.entrypoint, "transfer");
     assert_eq!(
         transfer_plan.target_profile.as_ref().unwrap()["ledger"],
-        "9.1.0.1"
+        "10.1.0.0-rc.2"
     );
     assert_eq!(
         transfer_plan.target_profile.as_ref().unwrap()["zkir"],
-        "3.2.1"
+        "4.0.0-rc.2"
     );
 
     let mut state = initial_state(&register_plan);
@@ -3602,13 +3610,14 @@ fn confidential_token_transfer_native_observation() -> anyhow::Result<()> {
 
     let alice_balance_before =
         ciphertext_from_fields(&map_record(&sweep_plan, &state, "balances", &alice), 0);
-    let plaintext = |snapshot: &ChargedState<Db>, account: &[u8; 32], name: &str, key: EmbeddedFr| {
-        decrypt_small(
-            ciphertext_from_fields(&map_record(&transfer_plan, snapshot, name, account), 0),
-            key,
-            64,
-        )
-    };
+    let plaintext =
+        |snapshot: &ChargedState<Db>, account: &[u8; 32], name: &str, key: EmbeddedFr| {
+            decrypt_small(
+                ciphertext_from_fields(&map_record(&transfer_plan, snapshot, name, account), 0),
+                key,
+                64,
+            )
+        };
     let total_supply = |snapshot: &ChargedState<Db>| {
         let StateValue::Cell(cell) = state_slot(&transfer_plan, snapshot, "totalSupply") else {
             panic!("expected totalSupply cell")
@@ -3785,7 +3794,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
     assert_token_metadata(&register_plan, &state);
     assert_eq!(
         state_slot(&register_plan, &state, "initialized"),
-        &StateValue::Cell(storage::arena::Sp::new(field_value(Fr::from(1u64))))
+        &StateValue::Cell(storage::arena::Sp::new(AlignedValue::from(true)))
     );
 
     for (sequence, account, account_secret, encryption_secret, public_key) in [
@@ -4212,9 +4221,10 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    assert!(
-        check(&self_transfer, &transfer_circuit).is_err(),
-        "transfer entry accepted a self-recipient"
+    refused_in(
+        "transfer entry accepted a self-recipient",
+        self_transfer.preimage.check(&transfer_circuit),
+        "Failed direct assertion",
     );
     state = after_move;
     assert_ciphertext(&move_plan, &state, "balances", &alice, alice_after_move);
@@ -4270,9 +4280,10 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
         8,
         &state,
     );
-    assert!(
-        stale_clear.is_err(),
-        "stale memo epoch passed the native relation"
+    refused_in(
+        "stale memo epoch passed the native relation",
+        stale_clear,
+        "native circuit assertion or preimage check failed",
     );
     let wrong_key_clear = run_entry(
         "clearMemos",
@@ -4284,9 +4295,10 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
         9,
         &state,
     );
-    assert!(
-        wrong_key_clear.is_err(),
-        "another account's encryption key cleared Alice's memos"
+    refused_in(
+        "another account's encryption key cleared Alice's memos",
+        wrong_key_clear,
+        "native circuit assertion or preimage check failed",
     );
     let bob_memos_before_clear = memo_records(&clear_plan, &state, &bob);
     state = run_entry(
@@ -4349,7 +4361,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
     );
     assert_eq!(
         state_slot(&clear_plan, &state, "initialized"),
-        &StateValue::Cell(storage::arena::Sp::new(field_value(Fr::from(1u64))))
+        &StateValue::Cell(storage::arena::Sp::new(AlignedValue::from(true)))
     );
     assert_eq!(view("totalSupply", None, &state)["supply"], "10");
 

@@ -23,19 +23,18 @@ theorem burnFrom_owner_input (ctx : EvalContext) (env values : EvalEnv)
   exact ⟨owner, bytes_read fetched⟩
 
 theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
-    (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+    (mint_semantics_helper% runGuardedEffectStep) ctx
       env state burnFromWrite none =
-      runEffectWithEnv (mintEffectContext ctx) burnFromWrite env state := by
+      runEffectWithEnv ctx burnFromWrite env state := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [burnFromWrite, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 theorem burnFrom_effects (ctx : EvalContext) (env values outputs : EvalEnv)
     (state next : LedgerState)
     (circuit : burnFromEntry.circuit.run ctx env = .ok values)
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
-    ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+    ∃ finalEnv, runEffectsWithGuardsAndEnv ctx
       burnFromEntry.effects burnFromEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
     unfold Entrypoint.run at run
@@ -50,7 +49,6 @@ theorem burnFrom_effects (ctx : EvalContext) (env values outputs : EvalEnv)
       obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
       obtain ⟨_, _, doneRun⟩ := bind_ok returned
       cases doneRun
-      rw [burnFrom_operations.2.1, burnFrom_operations.2.2.1] at effects
       exact ⟨_, effects⟩
 
 /-- The coordinates of both ciphertexts in the final tree come from the circuit itself.

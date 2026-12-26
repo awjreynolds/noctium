@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Environment, Expr, Plan, Value, canonical_field, check, constructor::construct_state,
     evaluate, field_value, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use storage::arena::Sp;
@@ -212,25 +213,26 @@ fn replace_cell(state: &ChargedState<Db>, slot: usize, fields: &[Fr]) -> Charged
     ChargedState::new(StateValue::Array(array.insert(slot, cell).unwrap()))
 }
 
-fn assert_rejected(
+fn assert_prepare_refuses(
     plan: &Plan,
-    circuit: &IrSource,
     state: &ChargedState<Db>,
     owner: u64,
     domain: &[u8; 32],
     values: &[Value; 2],
+    reason: &str,
 ) {
     let before = state.clone();
     let supplied = inputs(owner, domain, values);
-    if let Ok(execution) = prepare(
-        plan,
-        &supplied,
-        state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    ) {
-        assert!(check(&execution, circuit).is_err());
-    }
+    refused(
+        prepare(
+            plan,
+            &supplied,
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        reason,
+    );
     assert_eq!(state, &before, "failed execution changed caller state");
 }
 
@@ -301,7 +303,10 @@ fn jubjub_cells_maps_and_trees_roundtrip_through_native_state() {
     assert_eq!(check(&first, &circuit).unwrap(), first.activity_schedule);
     let original = first.preimage.public_transcript_outputs[0];
     first.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-    assert!(check(&first, &circuit).is_err());
+    refused(
+        first.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     let state_a = first.after.state.clone();
     assert_eq!(initial, before_first);
     assert_direct_cell(&state_a, scalar_cell, &first_values[0]);
@@ -389,38 +394,45 @@ fn jubjub_cells_maps_and_trees_roundtrip_through_native_state() {
 
     let mut wrong_role = plan.clone();
     wrong_role.state[scalar_map].kind["map"][1] = json!("Native");
-    assert_rejected(
+    assert_prepare_refuses(
         &wrong_role,
-        &circuit,
         &state_a,
         7,
         &domain_a,
         &second_values,
+        "typed ledger type differs from state schema",
     );
 
     let bad_width = replace_cell(&state_a, scalar_cell, &[Fr::from(1u64), Fr::from(2u64)]);
-    assert_rejected(&plan, &circuit, &bad_width, 7, &domain_a, &second_values);
+    assert_prepare_refuses(
+        &plan,
+        &bad_width,
+        7,
+        &domain_a,
+        &second_values,
+        "JubjubScalar storage requires one field",
+    );
 
     let scalar_order = canonical_field(JUBJUB_ORDER).unwrap();
     let noncanonical_scalar = replace_cell(&state_a, scalar_cell, &[scalar_order]);
-    assert_rejected(
+    assert_prepare_refuses(
         &plan,
-        &circuit,
         &noncanonical_scalar,
         7,
         &domain_a,
         &second_values,
+        "Jubjub scalar out of range",
     );
 
     let order_two_y = Fr::from(0u64) - Fr::from(1u64);
     let order_two_point = replace_cell(&state_a, point_cell, &[Fr::from(0u64), order_two_y]);
-    assert_rejected(
+    assert_prepare_refuses(
         &plan,
-        &circuit,
         &order_two_point,
         7,
         &domain_a,
         &second_values,
+        "invalid Jubjub point",
     );
 
     assert_rejects_map_key(&plan, "scalarMap", "JubjubScalar");

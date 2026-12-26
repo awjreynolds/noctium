@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/saved_files.rs"]
+mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -17,6 +17,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use saved_files::{export_or_compare, swift_fixture};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
@@ -450,22 +451,18 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
             {"sibling":"0","goesLeft":true}
         ])
     );
-    if let Some(directory) = env::var_os("NOCTIUM_SWIFT_NESTED_MERKLE_FIXTURE_DIR") {
-        let directory = PathBuf::from(directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        let native_directory =
-            PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
-        std::fs::copy(
-            native_directory.join("NativeNestedRecordMerkleLeaves.append.impact.json"),
-            directory.join("plan.impact.json"),
-        )
-        .unwrap();
-        let mut contract = ContractState::<Db>::default();
-        contract.data = appended.clone();
-        let mut snapshot = Vec::new();
-        tagged_serialize(&contract, &mut snapshot).unwrap();
-        std::fs::write(directory.join("append.state"), snapshot).unwrap();
-    }
+    let source = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
+    let plan =
+        std::fs::read(source.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
+    let mut contract = ContractState::<Db>::default();
+    contract.data = appended.clone();
+    let mut snapshot = Vec::new();
+    tagged_serialize(&contract, &mut snapshot).unwrap();
+    export_or_compare(
+        "NOCTIUM_SWIFT_NESTED_MERKLE_FIXTURE",
+        &swift_fixture("NestedRecordMerklePath"),
+        &[("plan.impact.json", &plan), ("append.state", &snapshot)],
+    );
     c_append_snapshot_path(
         &appended,
         "4",

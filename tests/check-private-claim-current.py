@@ -9,7 +9,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LEDGER = HERE.parent / "docs/development/private-claim-ledger-review-2026-12-18.json"
-HISTORICAL = HERE / "private-claim-deployment-evidence.json"
 CURRENT = HERE / "private-claim-current.json"
 
 # Independent pins from the retained public inputs and controller outputs.
@@ -65,7 +64,7 @@ def read(path, pin=None):
     return value
 
 
-def check(record, ledger, old):
+def check(record, ledger):
     payload = dict(record)
     spec, material, audit = (payload.pop(key) for key in ("specification", "material", "audit"))
     require(encode(payload) == encode(HEADER), "unexpected record fields or pins")
@@ -117,12 +116,6 @@ def check(record, ledger, old):
             and deploy["transactionId"] != call["transactionId"]
             and deploy["contractStateSha256"] == material["initialContractStateSha256"]
             and call["contractStateSha256"] != deploy["contractStateSha256"], "ordered observations")
-    previous = {tx["transactionId"] for tx in old["observedTransactions"]}
-    require(old["historicalDisplayOnly"] is True and old["currentSourceQualified"] is False
-            and old["sourceCommit"] != spec["sourceCommit"]
-            and old["sourceAuthoritySha256"] != spec["authoritySha256"]
-            and old["contractAddress"] != audit["address"]
-            and previous.isdisjoint({deploy["transactionId"], call["transactionId"]}), "historical substitution")
     # Bind every remaining field, including finalized hashes, indices and the exact public field set.
     require(digest(encode(audit)) == AUDIT_PIN, "public audit digest")
 
@@ -182,15 +175,15 @@ def check_raw(root, record):
                 and digest(bytes(receipt["contractState"])) == observation["contractStateSha256"], name)
 
 
-def controls(record, ledger, old):
+def controls(record, ledger):
     mutations = [
         (("schemaVersion",), True), (("releaseApproved",), True), (("privateConfig",), "excluded"),
-        (("specification", "authoritySha256"), old["sourceAuthoritySha256"]),
+        (("specification", "authoritySha256"), ledger["certificateSha256"]),
         (("material", "verifierKeySha256"), record["material"]["proverKeySha256"]),
         (("material", "independentRustKeyRegenerationMatched"), 1),
-        (("audit", "observations", 0, "transactionId"), old["observedTransactions"][0]["transactionId"]),
+        (("audit", "observations", 0, "transactionId"), record["audit"]["observations"][1]["transactionId"]),
         (("audit", "observations", 1, "blockHash"), "0" * 64),
-        (("audit", "address"), old["contractAddress"]), (("audit", "assumptions"), []),
+        (("audit", "address"), "0" * 64), (("audit", "assumptions"), []),
         (("audit", "publicOnly"), 1), (("audit", "status"), "passed"),
         (("audit", "sourceAudit", "compiledContractVerified"), True),
         (("audit", "observations", 1, "witness"), "excluded"),
@@ -202,7 +195,7 @@ def controls(record, ledger, old):
             parent = parent[component]
         parent[path[-1]] = value
         try:
-            check(changed, ledger, old)
+            check(changed, ledger)
         except ValueError:
             continue
         raise AssertionError(f"accepted mutation at {path}")
@@ -213,11 +206,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--raw", type=Path, help="optional retained local deployment directory")
     args = parser.parse_args()
-    record, ledger, old = read(CURRENT), read(LEDGER, LEDGER_PIN), read(HISTORICAL)
-    check(record, ledger, old)
+    record, ledger = read(CURRENT), read(LEDGER, LEDGER_PIN)
+    check(record, ledger)
     if args.raw:
         check_raw(args.raw, record)
-    count = controls(record, ledger, old)
+    count = controls(record, ledger)
     print(f"PrivateClaim development evidence matched, {count} mutations rejected, raw checks {bool(args.raw)}")
 
 

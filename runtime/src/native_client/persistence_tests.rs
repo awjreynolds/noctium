@@ -27,6 +27,7 @@ mod persistence_tests {
                 context: Zeroizing::new(context),
                 receipt: Some(receipt),
                 state_binding: Some(binding),
+                proved_state: None,
                 context_issued: false,
                 durable: true,
                 cancelled: false,
@@ -193,6 +194,36 @@ mod persistence_tests {
         assert_eq!(committed["receipt"], observed["receipt"]);
         assert!(driver.request().is_none());
         assert!(driver.detachable());
+    }
+
+    #[test]
+    fn a_lost_private_write_ends_commit_without_an_error() {
+        let (mut driver, observed) = begin_private_cas(acknowledge_persist);
+        let cas = driver.request().unwrap();
+        let RequestData::Cas(record) = &cas.data else {
+            panic!("expected outstanding private CAS");
+        };
+        let lost = CasReceipt {
+            identity: record.identity().clone(),
+            committed: false,
+            revision: "r1".into(),
+        };
+        driver.complete(cas.id, ServiceReply::Cas(lost)).unwrap();
+        driver.poll().unwrap();
+        acknowledge_persist(&mut driver, Phase::Conflicted, Some(3), 4);
+
+        let conflicted = driver.status();
+        assert_eq!(conflicted["status"], "step_done");
+        assert_eq!(conflicted["phase"], "Conflicted");
+        assert_eq!(conflicted["durableAcknowledged"], true);
+        assert_eq!(conflicted["privateCommitted"], false);
+        assert_eq!(conflicted["receipt"], observed["receipt"]);
+        assert!(conflicted.get("error").is_none());
+        // The host can commit again, but it cannot send the call again.
+        assert!(matches!(
+            driver.command(Command::Submit),
+            Err(client::Error::State)
+        ));
     }
 
     #[test]

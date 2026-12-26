@@ -4,18 +4,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
 import sys
 
 from installed.archive import verify_archive
+import pair_builds
 from replay_corpus import (
-    BOOTSTRAP, CRASH_NAME, EDITION as edition, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME, ROOT as root,
-    retained_receipt_fields,
-    verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
+    EDITION as edition, PACKED, PROTOCOLS, ROOT as root,
+    verify_replay_bootstrap, verify_replay_browser_adapter, verify_replay_node_adapter, verify_replay_workers,
 )
 from replay_evidence import OPERATION_SHA256
 from replay_graph import checked_live_graph
-from replay_versions import capture_versions
 
 
 def build_identity(work, target):
@@ -36,6 +34,7 @@ def build_identity(work, target):
         "nativeRuntime": target / f"libnoctium_runtime.{suffix}",
         "wasm": work / "web/noctium_witness_bg.wasm",
         "nodeWorker": work / "native.mjs",
+        "nodeRunner": work / "replay-worker.mjs",
         "wasmLoader": work / "web/noctium_witness.js",
         "browserWorker": work / "web/witness-smoke.js",
         "browserBootstrap": work / "web/witness-smoke.html",
@@ -43,7 +42,7 @@ def build_identity(work, target):
         "browserJournal": work / "web/browser-localnet.js",
         "clientDescriptor": work / "web/client.json",
         "proofParameters": work / "web/srs",
-        "fixture": work / "k7.mjs",
+        "fixture": work / "scalar-fixture.mjs",
         "application": work / "app.ts",
         "recovery": work / "recover.ts",
         "binding": work / "TypedWitness.ScalarWitness.claim.ts",
@@ -61,47 +60,43 @@ def build_identity(work, target):
             pins[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     verify_replay_workers(pins)
     verify_replay_node_adapter(pins)
+    verify_replay_bootstrap(pins)
     pins["browserAdapter"] = verify_replay_browser_adapter(work / "web/transaction.mjs")
-    if ((work / "web/k7.mjs").read_bytes() != files["fixture"].read_bytes()
-            or pins["clientDescriptor"] != "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd"
-            or pins["proofParameters"] != "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"):
-        raise ValueError("changed K7 client or proving inputs")
-    if any(pins[key] != value for key, value in BOOTSTRAP.items()):
-        raise ValueError("unexpected browser restart controller")
+    if ((work / "web/scalar-fixture.mjs").read_bytes() != files["fixture"].read_bytes()
+            or pins["clientDescriptor"] != "71127628dcd07a0b50a5fb20cccdcde7364a6262bcc90110fd94aa7ce75b3850"
+            or pins["proofParameters"] != "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"):
+        raise ValueError("changed client or proving inputs")
     pins.update(checked_live_graph(work, pins))
     return pins
 
 
-def compare_build(pins, protocols, versions, operation, *, name=NAMED_CRASH_NAME):
-    checker = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))
-    raw = checker["head_report"](name)
-    digest = hashlib.sha256(raw).hexdigest()
-    if digest != checker["HEAD_REPORTS"][name]:
-        raise ValueError("unreviewed development ledger record")
-    record = json.loads(raw)
-    retained_receipt_fields(record, expected=name)
+def build_digests(pins, protocols, operation):
+    """Select what only a build can fix. Every other input has its own source pin."""
     if hashlib.sha256(operation).hexdigest() != OPERATION_SHA256:
         raise ValueError("changed operation profile")
-    for key, actual in (("buildSha256", pins), ("protocolVersions", protocols), ("toolVersions", versions)):
-        # JSON distinguishes booleans, floats and integer protocol numbers.
-        if json.dumps(actual, sort_keys=True) != json.dumps(record[key], sort_keys=True):
-            raise ValueError(f"replay differs from retained {key}")
-    return {"scope": "build-comparison", "operation": record["operation"], "recordSha256": digest,
-            "archiveSha256": pins["archive"], "buildInputs": len(pins), "installedFiles": len(pins["installedFiles"]),
-            "liveLedgerRun": False, "releaseApproved": False}
+    if protocols != PROTOCOLS or any(type(value) is not int for value in protocols.values()):
+        raise ValueError("unexpected installed SDK protocol versions")
+    if any(pins[name] != pins["installedFiles"][member] for name, member in PACKED.items()):
+        raise ValueError("the served SDK files differ from the archive")
+    return {name: pins[name] for name in pair_builds.RUNS["scalar-sdk"]}
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Compare a prepared SDK build with a retained ledger record.")
+def compare_build(pins, protocols, operation):
+    """Require the digests of two independent builds. Never take them from a run."""
+    digests = build_digests(pins, protocols, operation)
+    pair_builds.check("scalar-sdk", digests)
+    return digests
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Name the digests of one prepared SDK build. No ledger takes part.")
     parser.add_argument("work", type=Path, help="directory containing the prepared build")
-    parser.add_argument("--record", choices=(CRASH_NAME, MAP_CRASH_NAME, PROCESSOR_CRASH_NAME, NAMED_CRASH_NAME),
-                        default=NAMED_CRASH_NAME)
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     work = args.work.resolve()
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-    result = compare_build(build_identity(work, target), json.loads((work / "protocols.json").read_bytes()),
-                           capture_versions(), (work / "operation.json").read_bytes(), name=args.record)
-    print(json.dumps(result, sort_keys=True))
+    digests = build_digests(build_identity(work, target), json.loads((work / "protocols.json").read_bytes()),
+                            (work / "operation.json").read_bytes())
+    print(json.dumps(pair_builds.describe("scalar-sdk", digests, target), sort_keys=True))
 
 
 if __name__ == "__main__":

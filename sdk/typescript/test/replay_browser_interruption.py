@@ -9,8 +9,8 @@ import runpy
 import sys
 from tempfile import TemporaryDirectory
 
-from replay_build import build_identity, compare_build
-from replay_corpus import PROCESSOR_CRASH_NAME, ROOT, receipt_chains
+from replay_build import build_digests, build_identity, compare_build
+from replay_corpus import ROOT
 from replay_evidence import check_live_host
 from replay_host import replay
 from replay_qualification import verify_qualification
@@ -19,10 +19,7 @@ from replay_versions import capture_versions
 HERE = Path(__file__).resolve().parent
 PROOFS = ROOT / "scripts/proofs"
 FINALITY = runpy.run_path(str(PROOFS / "check-sdk-scalar-finality.py"))
-HOSTS = runpy.run_path(str(HERE / "check-k7-hosts.py"))
-SDK = HOSTS["SDK"]
-PARENT = SDK["HEAD_REPORTS"][PROCESSOR_CRASH_NAME]
-MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
+MANIFEST = runpy.run_path(str(PROOFS / "stage_scalar_fixture.py"))["MANIFEST"]
 HARNESS = {"witness-smoke.html": "interrupt-browser.html",
            "interrupt-browser-writer.mjs": "interrupt-browser-writer.mjs"}
 FLAGS = ("workerRestarted", "terminatedAfterUncertainty", "writerLockReleased")
@@ -69,7 +66,7 @@ def stage(source, web, pins, drivers):
     files = {"witness-smoke.js": "browserWorker", "browser-localnet.js": "browserJournal",
              "transaction.mjs": "browserAdapter", "client.json": "clientDescriptor",
              "noctium_witness.js": "wasmLoader", "noctium_witness_bg.wasm": "wasm",
-             "srs": "proofParameters", "k7.mjs": "fixture"}
+             "srs": "proofParameters", "scalar-fixture.mjs": "fixture"}
     expected = {name: pins[key] for name, key in files.items()}
     expected.update({key[4:]: value for key, value in pins.items() if key.startswith("web/")})
     manifest = checked(source / "bundle/manifest.json", MANIFEST)
@@ -83,27 +80,11 @@ def stage(source, web, pins, drivers):
     return expected | drivers | {"mode.json": sha(mode)}
 
 
-def distinct(receipts, *additional):
-    chains = []
-    for name, digest in SDK["HEAD_REPORTS"].items():
-        raw = SDK["head_report"](name)
-        if sha(raw) != digest:
-            raise ValueError("changed SDK history")
-        record = json.loads(raw)
-        if "publicReceipts" in record:
-            chains.extend(receipt_chains(record))
-    for filename, digest, _, _ in HOSTS["NATIVE_RUNS"].values():
-        raw = checked(ROOT / "docs/development" / filename, digest)
-        chains.extend(json.loads(raw)["receipts"].values())
-    return HOSTS["distinct_receipts"]([*chains, receipts, *additional])
-
-
-def report(start, receipts, drivers):
+def report(start, receipts, drivers, build):
     rows = FINALITY["validate_continuation"](receipts)
     FINALITY["after_start"](rows, start)
-    distinct(rows)
     return {"scope": "sdk-browser-worker-interruption", "releaseApproved": False,
-            "parentReportSha256": PARENT, "harnessSha256": drivers,
+            **build, "harnessSha256": drivers,
             "boundary": "initialRetry-after-Uncertain", "start": start, "receipts": rows,
             **dict.fromkeys(FLAGS, True)}
 
@@ -115,20 +96,28 @@ def projection(operation, host, pins):
     return FINALITY["validate_continuation"]({**pair, "secondCall": host.get("followupReceipt")})
 
 
+def inputs(work, target, *, versions=capture_versions):
+    """Require a prepared SDK that two independent builds agree on, before any ledger starts."""
+    operation = verify_qualification(work)
+    pins = build_identity(work, target)
+    build = compare_build(pins, json.loads((work / "protocols.json").read_bytes()), operation)
+    return operation, pins, {"buildSha256": build, "toolVersions": versions()}
+
+
+def unrecorded_inputs(work, target):
+    """Read a prepared SDK that is about to be described. No ledger may start from it."""
+    pins = build_identity(work, target)
+    build_digests(pins, json.loads((work / "protocols.json").read_bytes()), verify_qualification(work))
+    return pins
+
+
 @contextmanager
 def prepared(work, drivers):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-
-    def inputs():
-        operation = verify_qualification(work)
-        pins = build_identity(work, target)
-        compare_build(pins, json.loads((work / "protocols.json").read_bytes()), capture_versions(),
-                      operation, name=PROCESSOR_CRASH_NAME)
-        return operation, pins
-
-    operation, pins = inputs()
+    qualified = inputs(work, target)
+    operation, pins, build = qualified
     funding = runpy.run_path(str(PROOFS / "replay-eligibility-escrow-funded.py"))
-    params = {"bls_midnight_2p13": funding["SRS"][13], **funding["DUST"]}
+    params = {"bls_midnight_2p12": funding["SRS"][12], **funding["DUST"]}
     with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="browser-interrupt.") as tmp:
         web, cache = Path(tmp) / "web", Path(tmp) / "parameters"
         source = Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]).resolve()
@@ -140,16 +129,17 @@ def prepared(work, drivers):
         expected = stage(work / "web", web, pins, drivers)
         verify_stage(web, expected)
         verify_stage(cache, params)
-        yield operation, pins, target, web, cache
+        yield operation, pins, build, target, web, cache
         verify_stage(web, expected)
         verify_stage(cache, params)
-        if inputs() != (operation, pins) or harness() != drivers:
+        if inputs(work, target) != qualified or harness() != drivers:
             raise ValueError("browser replay inputs changed")
 
 
-def run(work, drivers):
+def run(work):
+    drivers = harness()
     node = runpy.run_path(str(PROOFS / "replay-bounded-scalars-finality.py"))["disposable_node"]
-    with prepared(work, drivers) as (operation, pins, target, web, cache):
+    with prepared(work, drivers) as (operation, pins, build, target, web, cache):
         with node("noctium-sdk-interrupt-", separate_relay_bridge=True) as endpoint:
             start = FINALITY["capture_start"](endpoint)
             host = replay([sys.executable, HERE.parents[1] / "web/tests/run-localnet.py",
@@ -158,38 +148,14 @@ def run(work, drivers):
             rows = projection(operation, host, pins)
             audited = FINALITY["verify_continuation"](
                 endpoint, rows, target / "examples/sdk_scalar_receipt_audit", web / "srs", start=start)
-        return report(start, audited, drivers)
-
-
-RECORD = ROOT / "docs/development/sdk-browser-worker-interruption.json"
-PIN = "f7802014fa0111b9ba908d54bc75e4ad075865c6d607e7bdd6d80383e041065d"
-
-
-def review(raw, pin):
-    if sha(raw) != pin:
-        raise ValueError("unreviewed worker interruption")
-    record = json.loads(raw)
-    expected = report(record["start"], record["receipts"], harness())
-    if raw != (json.dumps(expected, sort_keys=True) + "\n").encode():
-        raise ValueError("wrong worker interruption evidence")
-    return expected
+        return report(start, audited, drivers, build)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--live", type=Path, metavar="PREPARED_SDK")
-    mode.add_argument("--check", action="store_true", help="check the retained public report offline")
+    parser.add_argument("--live", type=Path, metavar="PREPARED_SDK", required=True)
     args = parser.parse_args()
-    prior = review(RECORD.read_bytes(), PIN)
-    if args.check:
-        result = {"scope": "retained-browser-interruption", "recordSha256": PIN,
-                  "liveLedgerRun": False, "releaseApproved": False,
-                  "distinctIncludingHistory": distinct(prior["receipts"])}
-    else:
-        result = run(args.live.resolve(strict=True), prior["harnessSha256"])
-        HOSTS["distinct_receipts"]([prior["receipts"], result["receipts"]])
-    print(json.dumps(result, sort_keys=True))
+    print(json.dumps(run(args.live.resolve(strict=True)), sort_keys=True))
 
 
 if __name__ == "__main__":

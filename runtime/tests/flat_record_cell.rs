@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, Value, check, constructor::construct_state, create_state, prepare, zkir::IrSource,
@@ -263,8 +261,7 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
     assert!(construct_state(&missing_map_field_plan, &arguments).is_err());
 
     let mut wrong_type_json = plan_json.clone();
-    wrong_type_json["constructor"]["actions"][0]["fields"][0] =
-        json!({"tag":"bool", "value":true});
+    wrong_type_json["constructor"]["actions"][0]["fields"][0] = json!({"tag":"bool", "value":true});
     let wrong_type_plan: Plan = serde_json::from_value(wrong_type_json)?;
     assert!(construct_state(&wrong_type_plan, &arguments).is_err());
 

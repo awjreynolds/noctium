@@ -39,7 +39,7 @@ end
 #guard (Noctium.Witness.compile wideFirst.__program
   "noctium.witness-circuit.CrossedTupleUIntEquality.wideFirst.v1").isOk
 
-/- error: eq aggregate operands must have compatible checked types -/
+/-- error: eq aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsCrossedFirst using wideWire, crossedWire where
   public left : Payload wideWire
@@ -47,7 +47,7 @@ noctium_witness_circuit rejectsCrossedFirst using wideWire, crossedWire where
   output same : Bool := disclose(eq(left, right))
 end
 
-/- error: eq aggregate operands must have compatible checked types -/
+/-- error: eq aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsCrossedReverse using crossedWire, wideWire where
   public left : Payload crossedWire

@@ -1,5 +1,9 @@
 # Hash padding boundary evidence
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Public input bytes for each original vector are the exact ordered octets `00 01 ...` through the final octet shown below. Each changed vector has the same bytes except its final octet is XORed with `80`. The table records the full digest hex. Thus the byte sequence is fully specified for every row.
 
 | Entry | Input bytes (hex) | SHA-512 or Keccak-256 digest (hex) |

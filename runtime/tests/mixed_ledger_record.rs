@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Plan, canonical_field, check, create_state, field_decimal, field_value, prepare,

@@ -93,14 +93,18 @@ run_cmd do
   discard <| sourceScalarJoin "invalid scalar join" site (.uint 6) (.uint (ScalarPolicy.maxUint + 1))
 
 -- A bare numeral compared with UInt still has to fit the unsigned domain.
-/-- error: unsigned type exceeds target maximum -/
+/--
+error: the literal 452312848583266388373324160190187140051835877600158453279131187530910662656 exceeds every UInt; use cast(Native, 452312848583266388373324160190187140051835877600158453279131187530910662656)
+-/
 #guard_msgs in
 noctium_circuit ordinaryOversizedLiteral where
   public amount : UInt 248
   output same : Bool := eq(amount, 452312848583266388373324160190187140051835877600158453279131187530910662656)
 end
 
-/-- error: unsigned type exceeds target maximum -/
+/--
+error: the literal 452312848583266388373324160190187140051835877600158453279131187530910662656 exceeds every UInt; use cast(Native, 452312848583266388373324160190187140051835877600158453279131187530910662656)
+-/
 #guard_msgs in
 noctium_witness_circuit readableOversizedLiteral where
   public amount : UInt 248

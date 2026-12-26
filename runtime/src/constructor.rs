@@ -1,7 +1,10 @@
 //! Constructor evaluation and immutable deployment cells.
 use crate::{
-    Db, Expr, Plan, ScalarType, StateDecl, Value, aggregates::Schema, create_state, evaluate,
-    input_value, scalars,
+    Db, Expr, Plan, ScalarType, StateDecl, Value,
+    aggregates::Schema,
+    create_state, evaluate, input_value,
+    root_layout::{MAX_FIELDS, SEGMENT, join_root, split_root},
+    scalars,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue};
@@ -9,24 +12,7 @@ use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
-use storage::{
-    arena::Sp,
-    storage::{Array, HashMap},
-};
-#[cfg(feature = "zkir-330")]
-use transient_crypto::curve::Fr;
-
-/// Values nominated for a fresh, canonical paged OpaqueBytes V2 deployment.
-/// The deployment does not adopt the owner. The first finalized stage must
-/// authenticate this owner through the contract's normal caller checks.
-#[cfg(feature = "zkir-330")]
-#[derive(Clone, Debug)]
-pub struct PagedOpaqueV2DeploymentInit {
-    pub owner: [u8; 32],
-    pub owner_is_contract: bool,
-    pub session: [u8; 32],
-    pub expected_root: Fr,
-}
+use storage::{arena::Sp, storage::HashMap};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -320,7 +306,7 @@ pub fn decode_opaque_string(value: &AlignedValue) -> Result<String> {
     Ok(String::from_utf8(bytes.clone())?)
 }
 
-fn cell_type(decl: &StateDecl) -> Result<&str> {
+pub(crate) fn cell_type(decl: &StateDecl) -> Result<&str> {
     if decl.kind.get("opaqueString") == Some(&Json::Bool(true)) {
         Ok("OpaqueString")
     } else {
@@ -345,7 +331,6 @@ fn scalar_zero(ty: &str) -> Result<Json> {
         }
         ScalarType::JubjubScalar => json!({"kind":"jubjubScalar", "value":"0"}),
         ScalarType::JubjubPoint => json!({"kind":"jubjubPoint", "x":"0", "y":"1"}),
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let value = crate::foreign::ForeignValue::zero(ty)?;
             json!({"kind":"foreign", "type":ty.source_name(), "bytes":value.to_bytes()?})
@@ -554,16 +539,11 @@ fn apply_map_inserts(
         *map = map.insert(key, StateValue::Cell(Sp::new(value)));
     }
 
-    let StateValue::Array(slots) = state.get_ref() else {
-        bail!("constructor Map state requires array storage")
-    };
-    let mut slots = slots.clone();
+    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
     for (slot, map) in maps {
-        slots = slots
-            .insert(slot, StateValue::Map(map))
-            .ok_or_else(|| anyhow!("constructor Map slot is outside state"))?;
+        slots[slot] = StateValue::Map(map);
     }
-    Ok(ChargedState::new(StateValue::Array(slots)))
+    Ok(ChargedState::new(join_root(slots)))
 }
 
 fn flat_map_slot(plan: &Plan, name: &str) -> Result<(usize, ScalarType, ScalarType)> {
@@ -621,7 +601,7 @@ fn constructor_nested_key(
         "constructor nested Map key type mismatch"
     );
     crate::validate_ledger_key_value(&expected, &value)?;
-    crate::aligned(&value, crate::key_alignment(&expected).as_ref())
+    crate::aligned(&value, crate::stored_alignment(&expected).as_ref())
 }
 
 fn record_cell_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
@@ -690,7 +670,7 @@ fn record_map_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedReco
         .filter(|value| value.len() == 1)
         .and_then(|value| value.get("composite"))
         .ok_or_else(|| anyhow!("constructor record Map value must be a record"))?;
-    Ok((slot, crate::checked_ordinary_map_value_schema(record)?))
+    Ok((slot, crate::checked_typed_record_schema(record)?))
 }
 
 enum RecordKeyMapValueSchema {
@@ -738,7 +718,7 @@ fn record_key_map_slot(
     let value_schema = if let Some(value_type) = value.get("scalar").and_then(Json::as_str) {
         RecordKeyMapValueSchema::Scalar(ScalarType::parse(value_type)?)
     } else if let Some(record) = value.get("composite") {
-        RecordKeyMapValueSchema::Record(crate::checked_ordinary_map_value_schema(record)?)
+        RecordKeyMapValueSchema::Record(crate::checked_typed_record_schema(record)?)
     } else {
         bail!("constructor record-key Map value must be scalar or record")
     };
@@ -813,7 +793,7 @@ fn evaluate_map_insert(
     value.validate()?;
     Ok((
         slot,
-        crate::aligned(&key_value, crate::key_alignment(&key_type).as_ref())?,
+        crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?,
         crate::aligned_storage_cell(&value)?,
     ))
 }
@@ -931,10 +911,7 @@ fn apply_ordered_actions(
     if actions.is_empty() {
         return Ok(state);
     }
-    let StateValue::Array(root) = state.get_ref() else {
-        bail!("constructor state requires array storage")
-    };
-    let mut slots = root.clone();
+    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
     for action in actions {
         match action {
             ConstructorAction::MapInsert {
@@ -956,9 +933,7 @@ fn apply_ordered_actions(
                     bail!("constructor Map state requires map storage")
                 };
                 let map = map.insert(key, StateValue::Cell(Sp::new(value)));
-                slots = slots
-                    .insert(slot, StateValue::Map(map))
-                    .ok_or_else(|| anyhow!("constructor Map slot is outside state"))?;
+                slots[slot] = StateValue::Map(map);
             }
             ConstructorAction::InitializeNestedMap { state, owner } => {
                 let slot = nested_scalar_map_slot(plan, state)?;
@@ -973,9 +948,7 @@ fn apply_ordered_actions(
                     );
                 }
                 let owners = owners.insert(owner, StateValue::Map(HashMap::new()));
-                slots = slots.insert(slot, StateValue::Map(owners)).ok_or_else(|| {
-                    anyhow!("constructor nested Map slot is outside state")
-                })?;
+                slots[slot] = StateValue::Map(owners);
             }
             ConstructorAction::InsertNestedScalarMap {
                 state,
@@ -1009,9 +982,7 @@ fn apply_ordered_actions(
                 };
                 let children = children.insert(key, StateValue::Cell(Sp::new(value)));
                 let owners = owners.insert(owner, StateValue::Map(children));
-                slots = slots
-                    .insert(slot, StateValue::Map(owners))
-                    .ok_or_else(|| anyhow!("constructor nested Map slot is outside state"))?;
+                slots[slot] = StateValue::Map(owners);
             }
             ConstructorAction::CounterIncrement {
                 state: counter_name,
@@ -1035,9 +1006,7 @@ fn apply_ordered_actions(
                 let total = current
                     .checked_add(amount)
                     .ok_or_else(|| anyhow!("constructor Counter sum exceeds UInt64"))?;
-                slots = slots
-                    .insert(slot, StateValue::Cell(Sp::new(AlignedValue::from(total))))
-                    .ok_or_else(|| anyhow!("constructor Counter slot is outside state"))?;
+                slots[slot] = StateValue::Cell(Sp::new(AlignedValue::from(total)));
             }
             ConstructorAction::InitializeCellFromCounter {
                 state: cell_name,
@@ -1054,9 +1023,7 @@ fn apply_ordered_actions(
                 )?;
                 let value = crate::aligned_storage_cell(&value)?;
                 let cell_slot = constructor_counter_cell_slot(plan, cell_name)?;
-                slots = slots
-                    .insert(cell_slot, StateValue::Cell(Sp::new(value)))
-                    .ok_or_else(|| anyhow!("constructor UInt64 Cell slot is outside state"))?;
+                slots[cell_slot] = StateValue::Cell(Sp::new(value));
             }
             ConstructorAction::InitializeRecordCell {
                 state: cell_name,
@@ -1065,9 +1032,7 @@ fn apply_ordered_actions(
                 let (slot, schema) = record_cell_slot(plan, cell_name)?;
                 let values = crate::record_values_from_expressions(&schema, fields, environment)?;
                 let value = crate::aligned_record_value(&schema, &values)?;
-                slots = slots
-                    .insert(slot, StateValue::Cell(Sp::new(value)))
-                    .ok_or_else(|| anyhow!("constructor record Cell slot is outside state"))?;
+                slots[slot] = StateValue::Cell(Sp::new(value));
             }
             ConstructorAction::InsertRecordKeyMap {
                 state: map_name,
@@ -1123,9 +1088,7 @@ fn apply_ordered_actions(
                     bail!("constructor record-key Map requires map storage")
                 };
                 let map = map.insert(key, StateValue::Cell(Sp::new(value)));
-                slots = slots
-                    .insert(slot, StateValue::Map(map))
-                    .ok_or_else(|| anyhow!("constructor record-key Map slot is outside state"))?;
+                slots[slot] = StateValue::Map(map);
             }
             ConstructorAction::PushRecordList {
                 state: list_name,
@@ -1139,7 +1102,7 @@ fn apply_ordered_actions(
                 let (slot, schema) = record_list_slot(plan, list_name)?;
                 let values = crate::record_values_from_expressions(&schema, fields, environment)?;
                 let head = crate::aligned_record_value(&schema, &values)?;
-                slots = push_list_head(slots, slot, head)?;
+                push_list_head(&mut slots, slot, head)?;
             }
             ConstructorAction::InsertRecordSet {
                 state: set_name,
@@ -1159,9 +1122,7 @@ fn apply_ordered_actions(
                 let Some(StateValue::Map(set)) = slots.get(slot) else {
                     bail!("constructor record Set requires map storage");
                 };
-                slots = slots
-                    .insert(slot, StateValue::Map(set.insert(key, StateValue::Null)))
-                    .ok_or_else(|| anyhow!("constructor record Set slot is outside state"))?;
+                slots[slot] = StateValue::Map(set.insert(key, StateValue::Null));
             }
             ConstructorAction::InsertRecordMap {
                 state: map_name,
@@ -1190,9 +1151,7 @@ fn apply_ordered_actions(
                     bail!("constructor record Map state requires map storage")
                 };
                 let map = map.insert(key, StateValue::Cell(Sp::new(value)));
-                slots = slots
-                    .insert(slot, StateValue::Map(map))
-                    .ok_or_else(|| anyhow!("constructor record Map slot is outside state"))?;
+                slots[slot] = StateValue::Map(map);
             }
             ConstructorAction::InitializeCellFromMapMember {
                 state: cell_name,
@@ -1206,7 +1165,7 @@ fn apply_ordered_actions(
                     "constructor Map key type mismatch"
                 );
                 crate::validate_ledger_key_value(&key_type, &key_value)?;
-                let key = crate::aligned(&key_value, crate::key_alignment(&key_type).as_ref())?;
+                let key = crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?;
                 let Some(StateValue::Map(entries)) = slots.get(map_slot) else {
                     bail!("constructor Map state requires map storage")
                 };
@@ -1217,13 +1176,11 @@ fn apply_ordered_actions(
                     .iter()
                     .position(|declaration| declaration.name == *cell_name)
                     .ok_or_else(|| anyhow!("unknown constructor state cell"))?;
-                slots = slots
-                    .insert(cell_slot, StateValue::Cell(Sp::new(value)))
-                    .ok_or_else(|| anyhow!("constructor cell slot is outside state"))?;
+                slots[cell_slot] = StateValue::Cell(Sp::new(value));
             }
         }
     }
-    Ok(ChargedState::new(StateValue::Array(slots)))
+    Ok(ChargedState::new(join_root(slots)))
 }
 
 fn constructor_counter_value(value: &StateValue<Db>) -> Result<u64> {
@@ -1268,11 +1225,7 @@ fn constructor_list_length(value: &StateValue<Db>) -> Result<u64> {
     u64::try_from(number).map_err(|_| anyhow!("constructor List length exceeds UInt64"))
 }
 
-fn push_list_head(
-    slots: Array<StateValue<Db>, Db>,
-    slot: usize,
-    head: AlignedValue,
-) -> Result<Array<StateValue<Db>, Db>> {
+fn push_list_head(slots: &mut [StateValue<Db>], slot: usize, head: AlignedValue) -> Result<()> {
     let previous = slots
         .get(slot)
         .ok_or_else(|| anyhow!("constructor List slot is outside state"))?
@@ -1288,9 +1241,8 @@ fn push_list_head(
         ]
         .into(),
     );
-    slots
-        .insert(slot, list)
-        .ok_or_else(|| anyhow!("constructor List slot is outside state"))
+    slots[slot] = list;
+    Ok(())
 }
 
 fn apply_set_inserts(
@@ -1328,21 +1280,16 @@ fn apply_set_inserts(
             "constructor Set key type mismatch"
         );
         crate::validate_ledger_key_value(&key_type, &key_value)?;
-        let key = crate::aligned(&key_value, crate::key_alignment(&key_type).as_ref())?;
+        let key = crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?;
         let set = sets.entry(slot).or_insert_with(HashMap::new);
         *set = set.insert(key, StateValue::Null);
     }
 
-    let StateValue::Array(slots) = state.get_ref() else {
-        bail!("constructor Set state requires array storage")
-    };
-    let mut slots = slots.clone();
+    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
     for (slot, set) in sets {
-        slots = slots
-            .insert(slot, StateValue::Map(set))
-            .ok_or_else(|| anyhow!("constructor Set slot is outside state"))?;
+        slots[slot] = StateValue::Map(set);
     }
-    Ok(ChargedState::new(StateValue::Array(slots)))
+    Ok(ChargedState::new(join_root(slots)))
 }
 
 fn apply_list_pushes(
@@ -1354,10 +1301,7 @@ fn apply_list_pushes(
     if pushes.is_empty() {
         return Ok(state);
     }
-    let StateValue::Array(state_slots) = state.get_ref() else {
-        bail!("constructor List state requires array storage")
-    };
-    let mut slots = state_slots.clone();
+    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
     for push in pushes {
         let (slot, declaration) = plan
             .state
@@ -1377,9 +1321,9 @@ fn apply_list_pushes(
         );
         value.validate()?;
         let head = crate::aligned_storage_cell(&value)?;
-        slots = push_list_head(slots, slot, head)?;
+        push_list_head(&mut slots, slot, head)?;
     }
-    Ok(ChargedState::new(StateValue::Array(slots)))
+    Ok(ChargedState::new(join_root(slots)))
 }
 
 /// Build fresh genesis from the artifact's public constructor arguments.
@@ -1391,53 +1335,24 @@ pub fn construct_state(
     Ok(initialize(plan, arguments, None)?.0)
 }
 
-/// Construct the sole permitted initial state for a paged OpaqueBytes V2
-/// deployment. Continuation progress comes from the upload stages and cannot
-/// be supplied at deployment.
-#[cfg(feature = "zkir-330")]
-pub fn construct_paged_opaque_v2_initial_state(
-    plan: &Plan,
-    initialization: &PagedOpaqueV2DeploymentInit,
-) -> Result<ChargedState<Db>> {
-    let config = crate::opaque_paged::v2_initial_state_config(
-        plan,
-        &initialization.owner,
-        initialization.owner_is_contract,
-        &initialization.session,
-        initialization.expected_root,
-    )?;
-    let state = create_state(plan, &config)?;
-    crate::opaque_paged::validate_v2_initial_state(
-        plan,
-        &state,
-        &initialization.owner,
-        initialization.owner_is_contract,
-        &initialization.session,
-        initialization.expected_root,
-    )?;
-    Ok(state)
-}
-
 pub(crate) fn initialize(
     plan: &Plan,
     arguments: &BTreeMap<String, Json>,
     host: Option<ConstructorHost<'_>>,
 ) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
-    ensure!(
-        plan.paged_opaque_v2.is_empty(),
-        "paged OpaqueBytes V2 deployment requires its canonical initializer"
-    );
     crate::validate_opaque_bytes_codec(plan)?;
     let constructor = plan
         .constructor
         .as_ref()
         .ok_or_else(|| anyhow!("artifact has no constructor"))?;
-    ensure!(plan.state.len() <= 16, "state array exceeds native limit");
     ensure!(
-        !crate::stored_opaque_bytes(&plan.state)
-            || plan.state.len() < 16
-            || !plan.paged_opaque_v2.is_empty(),
-        "opaque byte state exceeds native root limit");
+        plan.state.len() <= MAX_FIELDS,
+        "contract state has too many fields"
+    );
+    ensure!(
+        !crate::stored_opaque_bytes(&plan.state) || plan.state.len() < SEGMENT,
+        "opaque byte state exceeds native root limit"
+    );
     ensure!(
         constructor.parameters.len() <= 64,
         "too many constructor parameters"
@@ -1670,8 +1585,8 @@ pub(crate) fn initialize(
 /// Construct deployment state from constructor arguments or explicit state values.
 pub fn deployment_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
     ensure!(
-        plan.paged_opaque_v2.is_empty(),
-        "paged OpaqueBytes V2 deployment requires its canonical initializer"
+        plan.prior_state.is_none(),
+        "a migration changes a deployed contract and cannot be deployed"
     );
     if plan.constructor.is_some() {
         construct_state(plan, config)
@@ -1688,14 +1603,12 @@ pub(crate) fn check_sealed_state(
     if !plan.state.iter().any(|decl| decl.sealed) {
         return Ok(());
     }
-    let (StateValue::Array(before), StateValue::Array(after)) = (before.get_ref(), after.get_ref())
-    else {
-        bail!("sealed state requires array storage")
-    };
+    let before = split_root(before.get_ref(), crate::root_entries(plan))?;
+    let after = split_root(after.get_ref(), crate::root_entries(plan))?;
     for (slot, declaration) in plan.state.iter().enumerate() {
         if declaration.sealed {
             ensure!(
-                before.get(slot).is_some() && before.get(slot) == after.get(slot),
+                before[slot] == after[slot],
                 "entrypoint changed sealed state cell"
             );
         }
@@ -1716,20 +1629,24 @@ mod bounded_byte_defaults {
                     name: "payload".into(),
                     kind,
                     sealed: false,
-                    cell_alignment: None,
                 };
                 let value = default_value(&decl);
                 if length == 1024 {
                     assert_eq!(value.unwrap()["values"].as_array().unwrap().len(), length);
                 } else {
-                    assert_eq!(value.unwrap_err().to_string(), "ledger byte type exceeds the storage limit");
+                    assert_eq!(
+                        value.unwrap_err().to_string(),
+                        "ledger byte type exceeds the storage limit"
+                    );
                 }
             }
             let inactive = crate::inactive_read_value(&ty);
             if length == 1024 {
                 assert!(matches!(inactive, Ok(Value::Bytes(bytes)) if bytes.len() == length));
             } else {
-                assert!(inactive.is_err_and(|error| error.to_string() == "ledger byte type exceeds the storage limit"));
+                assert!(inactive.is_err_and(
+                    |error| error.to_string() == "ledger byte type exceeds the storage limit"
+                ));
             }
         }
     }

@@ -5,7 +5,8 @@ open Noctium.SDKScalarReconstruction
 
 run_cmd do
   let env ← getEnv
-  for root in [``operand_bounds, ``accepted_raw_iff, ``request_unique, ``reconstruct, ``checkInputs_iff] do
+  for root in [``SDKScalarImpact.operand_bounds, ``SDKScalarImpact.accepted_iff,
+      ``SDKScalarImpact.wide_operand_refused, ``request_unique, ``reconstruct, ``checkInputs_iff] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing ScalarWitness reconstruction theorem {root}"
     for ax in ← Lean.collectAxioms root do
@@ -14,7 +15,7 @@ run_cmd do
 
 private def verify (plan call : Json) : Except String Unit := do
   unless SDKScalarRelation.checked call &&
-      ImpactScheduleComparison.«matches» 4 plan SDKScalarImpact.referencePlan do
+      SDKScalarImpact.matchesPlan plan do
     throw "unexpected ScalarWitness circuit or Impact plan"
   let evaluates := fun a b =>
     (ImpactPlanAgreement.evaluatePlan 2 SDKScalarImpact.context
@@ -41,4 +42,4 @@ def main (args : List String) : IO Unit := do
     let path := System.FilePath.mk dir / ("TypedWitness.ScalarWitness.claim." ++ suffix)
     IO.ofExcept (Json.parse (← IO.FS.readFile path))
   IO.ofExcept (verify (← loadArtifact "impact.json") (← loadArtifact "zkir"))
-  IO.println "ScalarWitness reconstruction checked 5 theorems, 3 valid tapes and 11 refusals."
+  IO.println "ScalarWitness reconstruction checked 6 theorems, 3 valid tapes and 11 refusals."

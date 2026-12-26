@@ -75,7 +75,7 @@ private def checkedPayloads : Except String Unit := do
 end
 
 -- The readable host's separate plan budget still bounds larger call bodies.
-/- error: control plan preflight byte limit exceeded -/
+/-- control plan preflight byte limit exceeded -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsCalculatedAliasVisits where
   for index in 0 ..< 1200 do

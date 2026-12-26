@@ -81,10 +81,13 @@ MINT_EXPORTER="$(lake env which leanexport)" MINT_OLEANS="$scratch/oleans" LEAN_
   python3 -B scripts/proofs/check-mint-certified-evidence.py "$scratch" "$scratch/export-mint"
 python3 -B tests/test_mint_certified_evidence.py "$scratch/report.json"
 
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 export LEAN_PATH="$scratch/oleans:$base_lean_path"
 token="$scratch/oleans/examples/openzeppelin/ConfidentialToken.olean"
-lake env lean --deps examples/openzeppelin/ConfidentialTokenComposition.lean > "$scratch/imports"
+# A second Lake environment would put modules that another script left in
+# .lake/build/lib/lean ahead of these isolated ones, here and in the compiler.
+export NOCTIUM_USE_LEAN_PATH=1
+lean --deps examples/openzeppelin/ConfidentialTokenComposition.lean > "$scratch/imports"
 grep -Fxq "$token" "$scratch/imports" || { echo "stale mint import" >&2; exit 1; }
 for name in ConfidentialToken ConfidentialTokenComposition; do
   lean --run NoctiumMain.lean compile "examples/openzeppelin/$name.lean" \
@@ -95,16 +98,10 @@ mint="$scratch/ConfidentialToken/OpenZeppelinPort.ConfidentialToken.mint"
 isolated_lean -DwarningAsError=true --run scripts/proofs/MintReviewBytes.lean "$target" \
   "$caller.impact.json" "$caller.zkir" "$mint.impact.json" "$mint.zkir"
 
-# Compare emitted bytes with the two operation rows of the pinned funded run.
-historical_mint_report=docs/development/funded-mint-receipts.json
-historical_mint_pin=$(python3 -B - <<'PY'
-import runpy
-
-print(runpy.run_path("scripts/proofs/check-funded-mint-report.py")["REPORT_PIN"])
-PY
-)
+recorded_digest=$(python3 -B scripts/proofs/check-funded-mint-evidence-join.py \
+  --funded-report "$scratch/funded-report.json")
 isolated_lean -DwarningAsError=true --run scripts/proofs/MintReviewBytes.lean \
-  --historical "$historical_mint_report" "$historical_mint_pin" "$target" \
+  --recorded "$scratch/funded-report.json" "$recorded_digest" "$target" \
   "$caller.impact.json" "$caller.zkir" "$mint.impact.json" "$mint.zkir"
 
 if [[ ${1:-} == --with-native ]]; then

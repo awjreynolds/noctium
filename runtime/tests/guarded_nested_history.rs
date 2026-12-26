@@ -1,22 +1,25 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+#[path = "common/saved_files.rs"]
+mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Execution, Plan, Value, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
     create_state, field_decimal,
     merkle::merkle_tree_at,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Execution, Plan, Value,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use saved_files::{export_or_compare, swift_fixture};
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -104,17 +107,6 @@ fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
-}
-
-fn export_swift_fixture(plan: &[u8], before: &[u8], after: &[u8]) {
-    if let Some(directory) = std::env::var_os("NOCTIUM_SWIFT_GUARDED_HISTORY_FIXTURE_DIR") {
-        let directory = PathBuf::from(directory);
-        assert!(directory.is_absolute());
-        fs::create_dir_all(&directory).unwrap();
-        fs::write(directory.join("plan.impact.json"), plan).unwrap();
-        fs::write(directory.join("before.state"), before).unwrap();
-        fs::write(directory.join("after.state"), after).unwrap();
-    }
 }
 
 fn c_history_page(
@@ -305,13 +297,24 @@ fn guarded_nested_history_clear_and_read_match_compact() {
     inspect_root(&state, 1, SELECTED_OLDER, true, false);
     let mut current = inspect_root(&state, 1, SELECTED_CURRENT, true, true);
     current.preimage.public_transcript_outputs[0] = Fr::from(0u64);
-    assert!(check(&current, &inspect.1).is_err());
+    refused(
+        current.preimage.check(&inspect.1),
+        "Public transcript input mismatch",
+    );
     for root in [SIBLING_OLDER, SIBLING_CURRENT] {
         inspect_root(&state, 2, root, true, true);
     }
 
     let before_invalid = state_bytes(&state);
-    export_swift_fixture(&c_plan, &before_inactive, &before_invalid);
+    export_or_compare(
+        "NOCTIUM_SWIFT_GUARDED_HISTORY_FIXTURE",
+        &swift_fixture("GuardedNestedHistory"),
+        &[
+            ("plan.impact.json", &c_plan),
+            ("before.state", &before_inactive),
+            ("after.state", &before_invalid),
+        ],
+    );
     assert_eq!(
         c_history_page(&c_plan, &state, 3, 0, INVALID_ARGUMENT),
         Json::Null
@@ -322,14 +325,16 @@ fn guarded_nested_history_clear_and_read_match_compact() {
         if read {
             inputs.insert("digest".into(), json!("0"));
         }
-        assert!(prepare(
-            &fixture.0,
-            &inputs,
-            &state,
-            &INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err());
+        assert!(
+            prepare(
+                &fixture.0,
+                &inputs,
+                &state,
+                &INITIAL_PARAMETERS,
+                ContractAddress::default()
+            )
+            .is_err()
+        );
     }
     assert_eq!(state_bytes(&state), before_invalid);
 }

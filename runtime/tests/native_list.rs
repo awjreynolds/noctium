@@ -1,4 +1,5 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
@@ -8,6 +9,7 @@ use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, StateValue},
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -211,31 +213,47 @@ fn native_list_records_preserve_order_paths_guards_and_empty_pop() {
     )
     .unwrap();
     check(&empty_pop, &pop_circuit).unwrap();
-    let StateValue::Array(root) = empty_pop.after.state.get_ref() else {
-        panic!("expected root array")
-    };
-    assert!(matches!(root.get(0), Some(StateValue::Null)));
-    let StateValue::Map(owners) = root.get(1).unwrap() else {
-        panic!("expected owner map")
-    };
-    let selected = owners.get(&AlignedValue::from([0u8; 32])).unwrap();
-    let StateValue::Map(spenders) = &*selected else {
-        panic!("expected spender map")
-    };
-    assert!(matches!(
-        spenders.get(&AlignedValue::from([1u8; 32])),
-        Some(value) if matches!(&*value, StateValue::Null)
-    ));
-    memos(&empty_pop.after.state, 2, 3, &[[5, 6]]);
-    assert!(
+    assert_eq!(empty_pop.after.state, state);
+    let replay = QueryContext::new(state.clone(), address)
+        .query(
+            &empty_pop.program,
+            None,
+            &params.cost_model.runtime_cost_model,
+        )
+        .unwrap();
+    assert_eq!(replay.context.state, state);
+    let (append, append_circuit) = fixture("append");
+    let pushed = prepare(
+        &append,
+        &inputs(&append, 0, 1, 7, 8, true),
+        &empty_pop.after.state,
+        params,
+        address,
+    )
+    .unwrap();
+    check(&pushed, &append_circuit).unwrap();
+    inbox(&pushed.after.state, &[[7, 8]]);
+    memos(&pushed.after.state, 0, 1, &[[7, 8]]);
+    memos(&pushed.after.state, 2, 3, &[[5, 6]]);
+    let (inspect, inspect_circuit) = fixture("inspect");
+    let view = prepare(
+        &inspect,
+        &inputs(&inspect, 0, 1, 0, 0, true),
+        &pushed.after.state,
+        params,
+        address,
+    )
+    .unwrap();
+    check(&view, &inspect_circuit).unwrap();
+    refused(
         prepare(
             &inspect,
             &inputs(&inspect, 0, 1, 0, 0, true),
             &state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "head of empty List",
     );
     let mut malformed = append.clone();
     malformed

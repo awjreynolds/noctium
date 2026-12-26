@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};

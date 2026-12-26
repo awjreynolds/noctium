@@ -104,8 +104,11 @@ class DeploymentCorpus(unittest.TestCase):
         self.assertEqual(self.baseline["corpusSha256"], self.corpus_digest)
         self.assertEqual(self.baseline["addressCorpusSha256"], self.address_digest)
         self.assertIs(self.baseline["releaseCredit"], False)
-        result = self.command("--verify", self.pin)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        later = self.pin.with_name("later.json")
+        later.write_text(json.dumps({**self.baseline, "commit": "1" * 40}))
+        for retained in (self.pin, later):
+            result = self.command("--verify", retained)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_swapped_rows(self):
         first, second, third = self.rows[:3]
@@ -162,6 +165,17 @@ class DeploymentCorpus(unittest.TestCase):
         with self.replace(offset, 1, bytes([original[0] ^ 1])):
             self.reject("Independent deployment bytes differ for seed 1")
 
+    def test_fault_in_both_sample_and_row_fails_oracle(self):
+        row = self.rows[0]
+        faults = {"old tag": (b"contract-deploy[v7]", b"contract-deploy[v6]"),
+                  "field alignment": (b"\x40\x02", b"\x40\x41")}
+        for name, (right, wrong) in faults.items():
+            changed = self.samples[0].replace(right, wrong, 1)
+            self.assertNotEqual(changed, self.samples[0])
+            with self.subTest(name), self.replace(row.payload_offset, row.length, changed):
+                with self.assertRaisesRegex(ValueError, "Independent deployment bytes differ for seed 0"):
+                    self.check(self.corpus, {**self.samples, 0: changed})
+
     def test_interior_seed_encoding(self):
         # 256 is the first two-byte integer. Swap the action with 257 while
         # preserving the valid row header, length and ordering.
@@ -173,9 +187,11 @@ class DeploymentCorpus(unittest.TestCase):
     def test_changed_retained_digest(self):
         wrong = self.pin.with_name("changed.json")
         wrong.write_text(json.dumps({**self.baseline, "corpusSha256": "0" * 64}, indent=2, sort_keys=True) + "\n")
-        verification = self.command("--verify", wrong)
+        fresh = self.pin.with_name("fresh.json")
+        verification = self.command("--verify", wrong, "--output", fresh)
+        self.assertEqual(json.loads(fresh.read_bytes()), self.baseline)
         self.assertEqual(verification.returncode, 2, verification.stderr)
-        self.assertIn("Retained SDK deployment corpus evidence differs", verification.stderr)
+        self.assertIn("another corpusSha256 than the current record", verification.stderr)
 
     def test_trailing_byte(self):
         with self.replace(self.end, 0, b"\0"):

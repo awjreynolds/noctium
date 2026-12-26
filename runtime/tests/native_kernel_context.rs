@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, ShieldedTokenType, TokenType, UnshieldedTokenType, UserAddress},

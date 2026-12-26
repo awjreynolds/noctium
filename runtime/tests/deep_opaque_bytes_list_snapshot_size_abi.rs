@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
@@ -70,8 +68,8 @@ fn selected_opaque_bytes_list_size_counts_present_empty_item() -> Result<()> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(FIXTURES);
     let plan = fs::read(directory.join("plan.impact.json"))?;
     let oracle: Value = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
 
     for (stage, file, selected_count) in [
         ("afterBinaryPush", "afterBinaryPush.state", "2"),

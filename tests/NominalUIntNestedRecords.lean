@@ -45,7 +45,7 @@ end
 #guard ThreeLevelRecordLists.entrypoints.all fun operation =>
   (Backend.Zkir.lowerEntrypoint ThreeLevelRecordLists.state operation).isOk
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectsWrongNestedRecordWrite where
   tree history : Bytes32 => Bytes32 => Bytes32 => List struct Position {
@@ -59,7 +59,7 @@ noctium_contract RejectsWrongNestedRecordWrite where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectsWrongNestedRecordRead where
   tree positions : Bytes32 => Bytes32 => Bytes32 => struct Position {

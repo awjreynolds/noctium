@@ -24,13 +24,13 @@ def writtenLedger (r : Roots) (s : CompleteWitness.State) (owner : List Nat) (w 
     (ys : Ledger) (parents children allowances : Entries) :=
   ((SpendEpoch.advance ys parents children owner s.d.caller s.epochData.next.val).set 7
     (NativeEscrow.updated r.accounts allowances owner s.d.caller (NativeEscrow.resultFields w))).set 6
-    (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val)))
+    (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val)))
 
 def trace (s : CompleteWitness.State) (owner : List Nat) (w : Assignment) (prior : List Cell) :=
   (((EscrowRead.trace (Registration.trace (Arguments.trace prior owner s.d.caller w)
     (Registration.spenderValues w) (Registration.ownerValues w)) (EscrowRead.oldFields w) ++
       [bitCell s.epochData.previous.isSome]) ++ [bitCell s.epochData.prior.isSome]) ++
-        [.u64 s.epochData.next.val]) ++ [.scalar (NativeState.field (w NativeSupply.current))]
+        [.u64 s.epochData.next.val]) ++ [.scalar (NativeState.sized 16 (w NativeSupply.current))]
 
 def Executes (ctx : EvalContext) (e : EvalEnv) (raw : Lean.Json) (r : Roots)
     (s : CompleteWitness.State) (owner : List Nat) (w : Assignment) (prior : List Cell) (final : Ledger) : Prop :=
@@ -99,7 +99,8 @@ theorem execute {raw : Lean.Json} (checked : CurveCircuit.check bytes = Bool.tru
   have counterFacts := LedgerCounter.resolve_iff.mp src.epochData
   obtain ⟨parentFlag,childFlag⟩ := CounterSetup.flags counterFacts.stored b.setup
   have supplyEq := Option.some.inj (roots.nativeSupply.symm.trans src.supply)
-  have slot : r.ledger[6]? = some (.cell (.scalar (NativeState.field (w.native NativeSupply.current)))) := by
+  have slot : r.ledger[6]? =
+      some (.cell (.scalar (NativeState.sized 16 (w.native NativeSupply.current)))) := by
     have wire : (w.native NativeSupply.current).val = s.supply.val := b.debit.supplyAt
     have same : w.native NativeSupply.current = scalar r.supply.val :=
       Fin.ext (by rw [wire,scalar_no_wrap _ (Nat.lt_trans r.supply.isLt (by decide)),supplyEq])

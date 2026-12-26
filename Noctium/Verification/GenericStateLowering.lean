@@ -7,7 +7,7 @@ open Backend
 /-- Project the real default ledger producer acceptance theorem onto the
 independent expected statement, producer validation, and exact emitted
 instruction array. -/
-theorem lowerEntrypoint_validated (state : List StateDecl) (entry : Entrypoint)
+theorem lowerEntrypoint_validated (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (lowered : Zkir.lowerEntrypoint state entry = .ok json) :
     ∃ plan expected,
       Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
@@ -16,13 +16,13 @@ theorem lowerEntrypoint_validated (state : List StateDecl) (entry : Entrypoint)
       Native.arrayField json "instructions" =
         .ok ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.instructions := by
   obtain ⟨plan, expected, planAccepted, expectedAccepted, validated, instructions⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state entry json lowered
+    FlatRoot.lowerEntrypoint_validation_and_instructions state entry json lowered
   exact ⟨plan, expected, planAccepted, expectedAccepted, validated, instructions⟩
 
 /-- The exact strict decoded accepted relation fixes its groups, source bounds,
 and assertions for every satisfying assignment. Input names required by the
 producer agree between the source assignment and that assignment. -/
-theorem accepted_relation_groups (state : List StateDecl) (entry : Entrypoint)
+theorem accepted_relation_groups (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : NativeRelation.Hash) (inputs witness : NativeRelation.Assignment)
     (streams : NativeRelation.InputStreams)
@@ -52,7 +52,7 @@ theorem accepted_relation_groups (state : List StateDecl) (entry : Entrypoint)
 
 /-- Specialize the general accepted relation theorem to the satisfying
 assignment itself. -/
-theorem accepted_relation_groups_self (state : List StateDecl) (entry : Entrypoint)
+theorem accepted_relation_groups_self (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : NativeRelation.Hash) (witness : NativeRelation.Assignment)
     (streams : NativeRelation.InputStreams)
@@ -79,7 +79,7 @@ theorem accepted_relation_groups_self (state : List StateDecl) (entry : Entrypoi
 /-- Ordinary producer inputs satisfy their source type bounds in every
 satisfying assignment. The exact strict decoder has an empty raw header, so
 these are the expected statement's complete input requirements. -/
-theorem accepted_relation_input_bounds (state : List StateDecl)
+theorem accepted_relation_input_bounds (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : NativeRelation.Hash) (inputs witness : NativeRelation.Assignment)
     (streams : NativeRelation.InputStreams)
@@ -109,7 +109,7 @@ theorem accepted_relation_input_bounds (state : List StateDecl)
 
 /-- Self-specialized ordinary input bounds, again for an arbitrary satisfying
 assignment (here the source assignment is that same assignment). -/
-theorem accepted_relation_input_bounds_self (state : List StateDecl)
+theorem accepted_relation_input_bounds_self (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : NativeRelation.Hash) (witness : NativeRelation.Assignment)
     (streams : NativeRelation.InputStreams)

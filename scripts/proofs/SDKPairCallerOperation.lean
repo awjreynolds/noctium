@@ -51,13 +51,14 @@ private def production : Except String (ByteArray × ByteArray) := do
   let ep := Passes.pruneEntrypoint caller
   let (plan, call) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
     (·.message)
-  let raw ← Compiler.nativePlanJsonChecked TargetProfile.selected321 ``TypedWitness.PairCaller
-    contract.state contract.constructor ep plan Bool.false [] (some call)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current ``TypedWitness.PairCaller
+    contract.state contract.constructor ep plan Bool.false
   pure ((raw.compress ++ "\n").toUTF8, (call.pretty ++ "\n").toUTF8)
 
 private def controls (plan call : Json) : Except String Nat := do
   unless matchesPlan plan && SDKPairCallerRelation.checked call do
     throw "PairCaller plan or circuit mismatch"
+  NativeRelationJson.refuseLayouts matchesPlan plan
   let rows ← call.getObjValAs? (Array Json) "instructions"
   let replaceRows := fun rs => call.setObjVal! "instructions" (.arr rs)
   let arguments ← rows[77]!.getObjValAs? (Array Json) "inputs"
@@ -100,7 +101,7 @@ private def controls (plan call : Json) : Except String Nat := do
       replaceHash "body" (body.setObjVal! "values" (.arr (vals.eraseIdx! 0)))]
   for changed in plans do
     if matchesPlan changed then throw "accepted changed PairCaller route, selector or hash argument"
-  pure (mutations.length + calls.length + plans.length)
+  pure (mutations.length + calls.length + plans.length + 4)
 
 def replay (root : System.FilePath) : IO Unit := do
   let plan ← IO.FS.readBinFile (root / "TypedWitness.PairCaller.forward.impact.json")

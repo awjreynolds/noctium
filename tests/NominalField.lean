@@ -53,7 +53,7 @@ noctium_witness_circuit explicitFieldCasts where
   output roundTrip : Native := disclose(cast(Native, wrapped))
 end
 
-/- error: nominal Field arithmetic requires matching nominal operands -/
+/-- error: nominal Field arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDistinctFieldAliases where
   private amount : Amount
@@ -66,7 +66,7 @@ noctium_witness_circuit explicitFieldRebrand where
   output result : Count := disclose(cast(Count, amount))
 end
 
-/- error: conditional branches require the same nominal Field type -/
+/-- error: conditional branches require the same nominal Field type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMismatchedFieldConditional where
   private chooseLeft : Bool
@@ -75,14 +75,14 @@ noctium_witness_circuit rejectsMismatchedFieldConditional where
   output result : Amount := disclose(if chooseLeft then amount else count)
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitFieldErase where
   private amount : Amount
   output result : Native := disclose(amount)
 end
 
-/- error: nominal Field helper arguments require the declared alias or an explicit cast -/
+/-- error: nominal Field helper arguments require the declared alias or an explicit cast -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitFieldInvoke with echoNativeProgram where
   private count : Count
@@ -90,7 +90,7 @@ noctium_witness_circuit rejectsImplicitFieldInvoke with echoNativeProgram where
   output value : Count := disclose(result)
 end
 
-/- error: nominal Field values require an explicit cast to Native before persistentHashNative -/
+/-- error: nominal Field values require an explicit cast to Native before persistentHashNative -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitFieldHash where
   private amount : Amount
@@ -165,7 +165,7 @@ private def mismatchedFieldHelperProgram : Helpers.Program := {
   }]
 }
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMismatchedFieldHelperBody with mismatchedFieldHelperProgram where
   private count : Count
@@ -173,9 +173,9 @@ noctium_witness_circuit rejectsMismatchedFieldHelperBody with mismatchedFieldHel
   output value : Amount := disclose(result)
 end
 
-/- error: nominal Field witness callback signatures are unsupported in this scalar slice -/
-#guard_msgs (substring := true) in
 noctium_witness preserveAmount(value : Amount) : Amount
+#guard preserveAmount.__witnessSignature.parameters.map (·.sourceNominalField) == [some "NominalField.Amount"]
+#guard preserveAmount.__witnessSignature.resultNominalField == some "NominalField.Amount"
 
 private def context : EvalContext := {
   modulus := Field.modulus

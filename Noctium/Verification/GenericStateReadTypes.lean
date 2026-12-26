@@ -7,21 +7,19 @@ open Backend GenericStateEffectValidation GenericStateCheckedReadTrace
 
 private theorem read_types_of_validated_effects {state : List StateDecl}
     {types final : TypeEnv} {effects : List Effect}
-    (bindings : List PagedOpaqueBinding)
     (checked : ValidatedEffects state types effects final)
     (stateTypes : ∀ decl ∈ state, ∀ ty ∈ (match decl.kind with
       | .cell ty => [ty]
       | .map keyTy valueTy => [keyTy, valueTy]
       | _ => []), ty.validate stateEffectCaps = .ok ()) :
-    ∀ offset, ∀ binding ∈ (GenericStateGuardTape.readChunksWithPagedMarkers bindings effects offset).flatten,
+    ∀ offset, ∀ binding ∈ (GenericStateCheckedReadTrace.readChunks effects offset).flatten,
       binding.2.validate stateEffectCaps = .ok () := by
   induction checked with
-  | nil => simp [GenericStateGuardTape.readChunksWithPagedMarkers]
+  | nil => simp [GenericStateCheckedReadTrace.readChunks]
   | @readCell _ _ _ stateName destination ty declared _ _ ih =>
     intro offset binding member
-    simp [GenericStateGuardTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-      GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk, readMetadata,
+    simp [GenericStateCheckedReadTrace.readChunks,
+      GenericStateCheckedReadTrace.effectReadChunk, effectReadChunk,
       -List.mem_flatten] at member
     rcases member with rfl | tail
     · obtain ⟨decl, found, kind⟩ := declared
@@ -31,9 +29,8 @@ private theorem read_types_of_validated_effects {state : List StateDecl}
     · exact ih _ _ tail
   | @readMap _ _ _ stateName destination keyTy valueTy key declared _ _ _ ih =>
     intro offset binding member
-    simp [GenericStateGuardTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-      GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk, readMetadata,
+    simp [GenericStateCheckedReadTrace.readChunks,
+      GenericStateCheckedReadTrace.effectReadChunk, effectReadChunk,
       -List.mem_flatten] at member
     rcases member with rfl | tail
     · obtain ⟨decl, found, kind⟩ := declared
@@ -41,33 +38,21 @@ private theorem read_types_of_validated_effects {state : List StateDecl}
       rw [kind] at valid
       exact valid valueTy (by simp)
     · exact ih _ _ tail
-  | require _ _ ih | writeCell _ _ _ ih =>
+  | require _ _ ih | writeCell _ _ _ ih | writeMap _ _ _ _ ih =>
     intro offset binding member
-    exact ih offset binding (by simpa [GenericStateGuardTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-      GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk] using member)
-  | writeMap _ _ _ _ ih =>
-    intro offset binding member
-    simp only [GenericStateGuardTape.readChunksWithPagedMarkers, List.flatten_cons] at member
-    rcases List.mem_append.mp member with head | tail
-    · simp only [GenericStateGuardTape.effectReadChunkWithPagedMarkers, effectReadChunk,
-        GenericStateGuardTape.boundPagedMarkerReadChunk] at head
-      split at head <;> simp [readMetadata] at head
-      subst binding
-      rfl
-    · exact ih _ _ tail
+    exact ih offset binding (by simpa [GenericStateCheckedReadTrace.readChunks,
+      GenericStateCheckedReadTrace.effectReadChunk, effectReadChunk] using member)
   | requireAbsent _ _ _ ih =>
     intro offset binding member
-    simp [GenericStateGuardTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-      GenericStateGuardTape.boundPagedMarkerReadChunk, effectReadChunk, readMetadata,
+    simp [GenericStateCheckedReadTrace.readChunks,
+      GenericStateCheckedReadTrace.effectReadChunk, effectReadChunk,
       -List.mem_flatten] at member
     rcases member with rfl | tail
     · rfl
     · exact ih _ _ tail
 
 /-- The exact post-public read schedule inherits its types from accepted
-state declarations and the compiler's generated Boolean absence and page marker bindings. -/
+state declarations and the compiler's generated Boolean absence bindings. -/
 theorem lower_read_types (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (accepted : Impact.lower state entry = .ok plan)
     (typed : ScalarStateEffects entry.effects)
@@ -81,7 +66,7 @@ theorem lower_read_types (state : List StateDecl) (entry : Entrypoint)
   intro read member
   have occurrence := List.mem_map_of_mem (f := readMetadata) member
   rw [metadata] at occurrence
-  exact read_types_of_validated_effects inputPlan.pagedBindings checked stateTypes
+  exact read_types_of_validated_effects checked stateTypes
     _ (readMetadata read) occurrence
 
 end Noctium.Verification.GenericStateReadTypes

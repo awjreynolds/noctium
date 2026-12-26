@@ -67,44 +67,6 @@ theorem validate_mono (caps : Capabilities) {ty : Ty} {expression : Expr ty}
       | apply bind_mono
       | apply ite_mono
 
-/-- Without paged bindings, every scalar effect finds its declared storage. -/
-theorem availability_of_no_paged_bindings (ctx : EvalContext) (state : List StateDecl)
-    (ep : Entrypoint) (frame : SourceEffects.Frame) (before : Impact.Plan)
-    (items : List (Effect × Nat)) (ctxEmpty : ctx.pagedBindings = [])
-    (ctxV2Empty : ctx.pagedBindingsV2 = []) (planEmpty : before.pagedBindings = [])
-    (scope : GuardedScalarReadEffects ep.effectGuards items) :
-    GuardedStateEffectFold.EffectAvailability ctx state ep frame before items := by
-  induction items generalizing frame before with
-  | nil => trivial
-  | cons item rest ih =>
-    have headScope : GenericStateCheckedReadTrace.GuardedScalarReadEffect
-        (ep.effectGuardAt item.2) item.1 := by
-      simpa [Entrypoint.effectGuardAt] using scope item (by simp)
-    refine ⟨?_, fun nextFrame nextPlan _ appended => ih nextFrame nextPlan ?_
-      fun later inside => scope later (List.mem_cons_of_mem _ inside)⟩
-    · rcases item with ⟨effect, index⟩
-      dsimp only at headScope ⊢
-      cases found : ep.effectGuardAt index with
-      | none =>
-        rw [found] at headScope
-        cases headScope with
-        | unguarded scalar =>
-          cases scalar <;>
-            simp [GuardedStateEffectFold.GuardedEffectStepAvailability,
-              GenericStateEffectStep.SourceReadAvailable,
-              GenericStateEffectStep.SourceWriteAvailable, ctxEmpty, ctxV2Empty, planEmpty]
-      | some condition =>
-        rw [found] at headScope
-        cases headScope <;>
-          simp [GuardedStateEffectFold.GuardedEffectStepAvailability,
-            GuardedStateEffectFold.GuardedWriteTargetAvailable,
-            GenericStateEffectStep.SourceReadAvailable, ctxEmpty, ctxV2Empty, planEmpty]
-    · rw [GuardedEffectPrefix.appendEffectWithActivity_pagedBindings state item.1
-        (ep.effectGuardAt item.2) before nextPlan
-        (GenericStateCheckedReadTrace.guardedScalarReadEffect_prefixScope headScope)
-        (by cases item.1 <;> simp [GuardedEffectPrefix.ReadTraceNoPagedMapWrite, planEmpty])
-        appended, planEmpty]
-
 private theorem seeded_bound {ty : Ty} {value : ty.Denote} (scalarType : ScalarType ty)
     (canonical : Canonical ty value) :
     (scalar (number scalarType value)).val ≤ Native.sourceMaximum ty := by
@@ -142,44 +104,25 @@ theorem returns_in_plan (state : List StateDecl) (ep : Entrypoint) (plan : Impac
       (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)) seed = .ok readValues)
     (inactiveZero : ∀ item ∈ ep.effects.zipIdx, ∀ condition,
       ep.effectGuardAt item.2 = some condition →
-      condition.eval {ctx with
-        pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+      condition.eval ctx
           (base ++ readValues) = .ok _root_.Bool.false →
       match item.1 with
       | .readCell _ destination _ | .readMap _ destination _ _ _ =>
         seed ("%input_" ++ destination) = zero
       | _ => True)
-    (assertions : ∀ guard ∈ plan.guards, guard.eval {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+    (assertions : ∀ guard ∈ plan.guards, guard.eval ctx
         (base ++ readValues) = .ok _root_.Bool.true)
-    (evaluated : GuardedPlanExecution.evalPlan {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+    (evaluated : GuardedPlanExecution.evalPlan ctx
         (base ++ readValues) plan = .ok native)
     (checked : NativeState.run native ⟨[.vector slots], []⟩ = some final)
-    (source : runEffectsWithGuardsAndEnv {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+    (source : runEffectsWithGuardsAndEnv ctx
         ep.effects ep.effectGuards base initial = .ok (finalEnv, next))
-    (returns : ep.evalReturns {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+    (returns : ep.evalReturns ctx
         finalEnv = .ok returned) :
     (∀ item ∈ ep.returns,
       item.value.validate Capabilities.crypto (plan.typeEnvironment ep) = .ok ()) ∧
-    ep.returns.mapM (evalOutput {ctx with
-      pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+    ep.returns.mapM (evalOutput ctx
         (base ++ readValues)) = .ok returned := by
-  let effectCtx := {ctx with
-    pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
-  have noBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings state ep plan
-    planAccepted
-  have noBindingsV2 :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings_v2 state ep plan planAccepted
-  have noPagedWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint ep.pagedBindings
-      ep.effects.zipIdx := by
-    rw [noBindings]
-    intro effect _
-    cases effect <;>
-      simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
-        GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
     planAccepted effects
   obtain ⟨plain, _, distinct⟩ :=
@@ -194,13 +137,10 @@ theorem returns_in_plan (state : List StateDecl) (ep : Entrypoint) (plan : Impac
     GuardedStateEffectFold.lower_checked_guarded_effects ctx state ep plan base readValues seed
       initial slots native final planAccepted
       (ScalarGuardedActivityAdmission.scalar_state_effects_of_admitted state ep.effects effects)
-      scope noPagedWrites
+      scope
       (fun effect inside => GuardedScalarOperands.of_admitted (effects effect inside))
       publicCompatible decoded distinct readFacts inactiveZero assertions baseAgrees
       admittedState.encoded admittedState.distinctDeclarations admittedState.slotBound modulus
-      (fun inputPlan inputBindings => availability_of_no_paged_bindings effectCtx state ep
-        (base, initial) inputPlan ep.effects.zipIdx noBindings noBindingsV2
-        (inputBindings.trans noBindings) scope)
       evaluated checked
   cases Except.ok.inj (ran.symm.trans source)
   have crypto : ∀ item ∈ ep.returns,
@@ -211,7 +151,7 @@ theorem returns_in_plan (state : List StateDecl) (ep : Entrypoint) (plan : Impac
   exact ⟨fun item inside => validate_mono _ (scalarReturns item inside)
       (GuardedReturnTypeFrame.final_types_in_plan state ep plan finalTypes planAccepted effects
         scope validated) (crypto item inside),
-    ScalarLedgerSourceReturns.evalReturns_transport effectCtx ep finalEnv (base ++ readValues)
+    ScalarLedgerSourceReturns.evalReturns_transport ctx ep finalEnv (base ++ readValues)
       finalTypes returned agrees crypto returns⟩
 
 end Noctium.Verification.ShippedReturns

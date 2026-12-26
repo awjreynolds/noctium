@@ -17,7 +17,8 @@ const observed = {event: "Call", transactionId, contractAddress: "b".repeat(64),
   blockHash: "c".repeat(64), finalizedHeight: "6", finalizedHash: "d".repeat(64),
   extrinsicHash: "e".repeat(64), extrinsicIndex: 2, contractStateSha256: "f".repeat(64)}
 const receipt = {attemptId: "1".repeat(64), transactionId, finalizedHeight: 5n}
-const completed = {passed: true, receipt, observed}
+const refusals = {crossedIdRefused: true, noRecordRefused: true, staleStateRefused: true, changedParametersRefused: true}
+const completed = {passed: true, receipt, observed, refusals}
 const error = workerRestarted => ({passed: false, workerRestarted, error: "browser_recovery_failed"})
 
 async function loadPage(query, {held = [lock], probeLock = lock, deferQuery = false, deferProbe = false} = {}) {
@@ -164,7 +165,7 @@ test("Accepted recovery probes the lock, starts a fresh follow-up worker, and re
   assert.equal(io.workers.length, 1)
   checkWorker(io.workers[0], "/witness-smoke.js", {recoverFollowup: "1"})
   io.workers[0].message(completed)
-  await io.report({passed: true, observed, writerLockAvailableOnRestart: true}, "passed")
+  await io.report({passed: true, observed, refusals, writerLockAvailableOnRestart: true}, "passed")
 })
 
 test("Accepted recovery refuses an unavailable or crossed exclusive lock probe", async () => {
@@ -182,6 +183,8 @@ test("Accepted recovery refuses restarts, malformed finality, and private fields
     {...completed, context: "private"}, {...completed, observed: {...observed, attemptId: receipt.attemptId}},
     {...completed, observed: {...observed, height: {value: "5"}}},
     {...completed, observed: {...observed, transactionId: "g".repeat(64)}},
+    {...completed, refusals: undefined}, {...completed, refusals: {...refusals, attemptId: receipt.attemptId}},
+    ...Object.keys(refusals).map(name => ({...completed, refusals: {...refusals, [name]: "true"}})),
   ]
   for (const message of controls) {
     const io = await loadPage("phase=recover&runId=" + runId)

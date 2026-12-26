@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
@@ -175,12 +173,14 @@ fn token_color_proof_binds_the_exact_public_arguments() -> anyhow::Result<()> {
             "state": {},
         }))
     };
+    bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let prepare = |domain, target| -> anyhow::Result<PreparedProof> {
         // Test entropy is fixed so only the public arguments change between statements.
         let mut rng = StdRng::from_seed([21; 32]);
         Ok(PreparedProof::from_config(
             &bundle,
             &config(domain, target)?,
+            &ledger::structure::INITIAL_PARAMETERS,
             2_000_000_000,
             &mut rng,
         )?)

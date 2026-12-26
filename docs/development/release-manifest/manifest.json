@@ -1,0 +1,697 @@
+{
+ "commands": {
+  "compile claim": ".lake/build/bin/noctium compile examples/PrivateClaim.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output compiled/claim",
+  "compile constructor": ".lake/build/bin/noctium compile tests/ConstructorPreflight.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --bindings typescript --output compiled/constructor",
+  "compile counter": ".lake/build/bin/noctium compile examples/PrivateStateCounter.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output compiled/counter",
+  "compile escrow": ".lake/build/bin/noctium compile examples/EligibilityEscrowComposition.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output compiled/escrow",
+  "compile witness": ".lake/build/bin/noctium compile tests/WitnessSource.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --emit control --bindings typescript --output compiled/witness",
+  "compiler": "lake build noctium",
+  "composition": "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test eligibility_escrow_proof_pair -- --ignored --exact eligibility_registry_and_vault_proofs_bind_one_intent",
+  "keys": "zkir compile OPERATION.zkir OPERATION.prover OPERATION.verifier",
+  "proofs": "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test release_proofs -- --ignored --exact release_keys_verify_and_refuse_wrong_bindings"
+ },
+ "compositions": [
+  {
+   "callee": "EligibilityRegistry.authorize",
+   "caller": "EscrowVault.release",
+   "modelAgreement": [
+    {
+     "file": "proofs/EligibilityEscrowPair.lean",
+     "replay": "bash scripts/proofs/replay-eligibility-escrow-composition.sh",
+     "sha256": "c07122015fa65897d3e4218bb34682394da51d6b3a4127e8a265813f4830202e",
+     "theorem": "atomic_pair"
+    }
+   ],
+   "proofVerification": "Both proofs verified for one intent and refused another.",
+   "trustedObservation": {
+    "binds": [
+     "callee.circuit",
+     "callee.parameters",
+     "callee.plan",
+     "callee.verifierKey",
+     "caller.circuit",
+     "caller.parameters",
+     "caller.plan",
+     "caller.verifierKey"
+    ],
+    "call": {
+     "address": "8198190cd679efc2903f733bd88b80cf77108a3f6c52dbf8ec00b2ec0929a2ab",
+     "blockHash": "515b0debcab61d16c59bbfbc61fb2490edc76697c3a63c06412c50e091eeb00b",
+     "event": "Call",
+     "height": 11,
+     "stateSha256": "6dfd3468c12c5b36f044834cd50cba8819a258d1025d55a90337e466967a9079",
+     "transactionId": "291952a666fe723cbba4bbd6c60702ad5589d54fb0859c00084011525994f704"
+    },
+    "callee": {
+     "address": "2f44b4c8fd72609074e18ecbe7e9b58c46a674038f3dadca004aceb3d7be9809",
+     "stateSha256": "39cd326512ba95d61d60195148c4990cf3bad7210df099dffb9f6293de9eab88"
+    },
+    "files": {
+     "docs/development/eligibility-escrow-funded-bd1a92cc.json": "f10638e42e91998fc13ad15f3fff6bf5b7ddb285d6f0d03d20d8fa1959066b53"
+    },
+    "replay": "python3 -B scripts/proofs/replay-eligibility-escrow-funded.py"
+   }
+  }
+ ],
+ "constructors": [
+  {
+   "contract": "ConstructorPreflight",
+   "schemaSha256": "9e6d0991b3f21e3b99a8a34d9740c73260e1b323e9ed84864f60cd798cc7c7ec",
+   "trustedObservation": {
+    "binds": [
+     "constructorSchema",
+     "plan",
+     "verifierKey"
+    ],
+    "deploy": {
+     "address": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa",
+     "blockHash": "933dcce9dc01dd1c6d558caa98c481e5c6e3c3e4108c08b1c462a509ec22fa38",
+     "event": "Deploy",
+     "height": 8,
+     "stateSha256": "e9ca3441bea7869e2452de89c235eab69f93403587a8bc0d91cf631cfa401a27",
+     "transactionId": "f21e772d012fbdc0ae9a55de2aa3da8aa703713d936b62a1604bde0d2a04066c"
+    },
+    "files": {
+     "docs/development/sdk-initializer-deployment.json": "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc",
+     "docs/development/sdk-initializer-finality.json": "842ed0c95e24887103d156d1ebff17088c054503dd2c50fce668998781d31399"
+    },
+    "replay": "python3 -B scripts/proofs/replay-sdk-initializer-finality.py"
+   }
+  }
+ ],
+ "fingerprints": {
+  "hostAdapters": {
+   "inputs": {
+    "android": "e4ddb9495a3f795cfd93b2c1de52a6e072b94a39fa62c7d96fb356fbc853ce8c",
+    "browser": "d2221c5f3c360241bdd372878803aa1820dae892a7e46d7a44b4c387692bddf0",
+    "cpp": "0850ac084d6b462e1868927726d5238b370bf595eb4ba87d4ebadcb0aad5725e",
+    "node": "27bd27a02ba0b03c22835ddb2048cb7e1c9ae67b5bb525ab9f4bcbac6dcb20c7",
+    "rust": "f1ddf70eff213a8c90e1d8816c0127b71171cea35d5ef281962f4b623e75ae83",
+    "swift": "7024bb2f1bec043bc8430b2be3da674fe0ab478546c7843a4ad8c493022fae21",
+    "typescript": "af3eeb90ed70b719b1e55df3a465dbc59947b704bb62d048b1e2cd21100946ff"
+   },
+   "sha256": "b5493e9da2421017cb69b4d848e9fdaf9717165606f24381eae30cf6adb8eb9c"
+  },
+  "impact": {
+   "inputs": {
+    "onchainRuntime": "4.0.1",
+    "runtimeCrate": "a2b30128ca4b660b73a068e29b56b48ede8c9a74"
+   },
+   "sha256": "aed2c2e96abaa1a064c82fc6586b8ee54dcd319ded2a9f79f792ff5560e71a59"
+  },
+  "keyParameters": {
+   "inputs": {
+    "k7": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "k8": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+    "k9": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+   },
+   "sha256": "86850e30d925c87da8f0b7da71ea6410eb396f4d9972b83e1b1505f994c6743a"
+  },
+  "ledger": {
+   "inputs": {
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "ledgerParameters": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+    "proofServer": "9.0.0",
+    "release": "9.1.0.1",
+    "runtimeCrate": "a2b30128ca4b660b73a068e29b56b48ede8c9a74"
+   },
+   "sha256": "fd11005d97871e6c9bbbd856d81e10f122a7de2cf5f23dc479ddc5121ebfd58e"
+  },
+  "serialization": {
+   "inputs": {
+    "baseCrypto": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "coinStructure": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "serialize": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "storage": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "transientCrypto": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "transport": "0de41fd20f95004a7d8d267ce41cdb895ace56d6dc535fa46acc357841a64888"
+   },
+   "sha256": "cfb95d9e88baf477832508dfb8192a40e0088f33de28784f4845105e4ec7bd00"
+  },
+  "zkir": {
+   "inputs": {
+    "cargoLock": "f6044eb43d4d8e6f2ed3dab33cb8f70fe1a59784fcc987e18aef4dab46a16c6b",
+    "circuits": "7.3.0",
+    "proofsCrate": "=0.8.3",
+    "release": "3.2.1",
+    "runtimeCrate": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "rust": "1.100.0",
+    "source": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "stdlib": "2.4.0"
+   },
+   "sha256": "dca575250d4851eda5312f6c240bd57c1c37e84f6e509e9fff0b9fffcb6e15ee"
+  }
+ },
+ "hostArtifacts": [
+  {
+   "binds": [
+    "circuit",
+    "plan",
+    "proverKey",
+    "verifierKey"
+   ],
+   "file": "docs/development/private-claim-hosts-all-2026-12-18.json",
+   "hosts": {
+    "android": {
+     "binaries": {
+      "androidAar": "63b111f12e5fd68c33a92304f567ac063bcc4f88d71cec06f7ea361d600d0169",
+      "androidApk": "3bd45e7a5e3035a383e0277872e1b13f42a262539427b3daac715c9701cc67ee"
+     },
+     "platform": "AOSP Android 35 ARM64 emulator",
+     "rebuiltHere": false
+    },
+    "cpp": {
+     "binaries": {
+      "cppRuntime": "ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3",
+      "cppTests": "17b7fb24672c51ac075d5111da3c4128eef18b5af46a5ffa6aae4c9ed691542f"
+     },
+     "platform": "macOS arm64",
+     "rebuiltHere": false
+    },
+    "rust": {
+     "binaries": {
+      "rustRuntime": "f8491781dd1f148f4d0508d6b14eb3a69bb48da2346da993a1b883ef14246200",
+      "rustTests": "87a3fdf7f9b7e3f9ae20faf68ee493373d5972e52ec97be9594d6561d9dc2a90"
+     },
+     "platform": "macOS arm64",
+     "rebuiltHere": false
+    },
+    "swift": {
+     "binaries": {
+      "swiftRuntime": "f4d1ff58a32157252e3a1a64679b22f2e6028523f7da7307437d490a3108e737",
+      "swiftTests": "f6d7c7b0f3a543b593a5af9ce8b59347ee62842fb617d89e3f795dae08df7547"
+     },
+     "platform": "macOS arm64",
+     "rebuiltHere": false
+    }
+   },
+   "operation": "PrivateClaim.claim",
+   "replay": "python3 -B scripts/proofs/replay-private-claim-hosts.py --raw \"$claim_raw\" --mode all --android-aar \"$aar\" --android-aar-sha256 \"$aar_sha256\" --cpp-library \"$cpp\" --cpp-library-sha256 \"$cpp_sha256\"",
+   "sha256": "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"
+  }
+ ],
+ "kind": "noctium-release-manifest",
+ "lifecycle": [
+  {
+   "check": "python3 -B scripts/proofs/replay-staged-upgrade.py --check",
+   "file": "docs/development/sdk-staged-upgrade.json",
+   "sha256": "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e",
+   "subject": "verifier replacement and lock"
+  },
+  {
+   "check": "python3 -B scripts/proofs/replay-layout-migration.py --check",
+   "file": "docs/development/sdk-layout-migration.json",
+   "sha256": "6bdbcbbfad2e5d57be01ceff29b31d373fdda7d5964a6f7dd1d7ca9e05f5c246",
+   "subject": "stored layout migration"
+  },
+  {
+   "check": "node scripts/zkir/check-second-authority-rotation.mjs tests/native-second-authority-rotation-state-fixture.json",
+   "file": "tests/native-second-authority-rotation-state-fixture.json",
+   "sha256": "5262f607a8d4eac8b7525ede429193c6cc30d67f420097e48e1abccf4e522aa0",
+   "subject": "second signed authority rotation"
+  }
+ ],
+ "limits": [
+  "Records are unsigned. A reviewer must confirm the source commit separately.",
+  "Matching digests do not prove that a circuit means the same as its source.",
+  "The listed theorems were not replayed by the builder. Their premises still apply.",
+  "Receipts report what one trusted development node finalized. They are not a consensus proof.",
+  "No comparison with Compact verifier keys is made."
+ ],
+ "network": {
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "kind": "disposable development chain",
+  "networkId": "undeployed"
+ },
+ "operations": [
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 6185,
+     "sha256": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e"
+    },
+    "metadata": {
+     "bytes": 2040,
+     "sha256": "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51"
+    },
+    "plan": {
+     "bytes": 5099,
+     "sha256": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [
+     {
+      "file": "proofs/PrivateClaimNativeState.lean",
+      "replay": "python3 -B scripts/proofs/check-private-claim-state.py",
+      "sha256": "6637c2ee5d0e2684b73814383ecfc138e1f92f64c9e5e23d1632fb3044da844b",
+      "theorem": "source_native_preservation"
+     },
+     {
+      "file": "proofs/PrivateClaimNativeState.lean",
+      "replay": "python3 -B scripts/proofs/check-private-claim-state.py",
+      "sha256": "6637c2ee5d0e2684b73814383ecfc138e1f92f64c9e5e23d1632fb3044da844b",
+      "theorem": "eligible_admitted_complete"
+     }
+    ],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": [
+     {
+      "binds": [
+       "circuit",
+       "parameters",
+       "plan",
+       "proverKey",
+       "verifierKey"
+      ],
+      "call": {
+       "address": "2d4060a0ab466936505d670c02763be40c962716b4648fe6fc0ca336392db209",
+       "blockHash": "7d19cf44c7b5bcf64b49f195a34a8fc2d8bbd14a82d50e18517bfb95e89a7741",
+       "event": "Call",
+       "height": 45,
+       "stateSha256": "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3",
+       "transactionId": "da5bd273878fe45b013cdd56aa56a6d10585e2f51c8f3d6c33173cc56d8f9104"
+      },
+      "deploy": {
+       "address": "2d4060a0ab466936505d670c02763be40c962716b4648fe6fc0ca336392db209",
+       "blockHash": "2439939668ab36de588a721c6e180155d8f200a11be9a859f9085d499400cd0e",
+       "event": "Deploy",
+       "height": 42,
+       "stateSha256": "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e",
+       "transactionId": "f397af194526cba99a4b62a3db34e0e71a6ce0100afd5510e760786e1f34d739"
+      },
+      "files": {
+       "tests/private-claim-current.json": "7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7"
+      },
+      "replay": "python3 -B scripts/proofs/replay-private-claim-receipts.py --raw \"$claim_raw\" --execute"
+     }
+    ]
+   },
+   "k": 9,
+   "keys": {
+    "proverKey": {
+     "bytes": 447740,
+     "sha256": "6144bc9291c947d7be37f69aa5fcd4bd0ac679c315146ec48bb1b20614a6be7c"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536"
+    }
+   },
+   "operation": "PrivateClaim.claim",
+   "proof": {
+    "changedStatementFieldsRefused": 77,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "EscrowVault.release",
+    "statementFields": 77,
+    "successorStateChecked": true
+   },
+   "source": "examples/PrivateClaim.lean",
+   "sourceSha256": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"
+  },
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 8592,
+     "sha256": "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a"
+    },
+    "metadata": {
+     "bytes": 5222,
+     "sha256": "3771f796aa9188ad902971a0b37d12102c53bc7e66f648feebd9f8cacb380f37"
+    },
+    "plan": {
+     "bytes": 3752,
+     "sha256": "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [
+     {
+      "file": "proofs/EscrowVaultOperation.lean",
+      "replay": "bash scripts/proofs/replay-eligibility-escrow-composition.sh",
+      "sha256": "950e890c1b6cee3a21f86b865832c47f71515c263dd4dacc55ce463f88e6420b",
+      "theorem": "preservation"
+     }
+    ],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": []
+   },
+   "k": 9,
+   "keys": {
+    "proverKey": {
+     "bytes": 448356,
+     "sha256": "6255942c4a1561871a11e12893ddb30108b1dbd7b3166804891abe01fd465158"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "c38cc515b7c6f8a217fc60a1f5efd0ea5a40262f3eefdab4f59cbf26d88fbf10"
+    }
+   },
+   "operation": "EscrowVault.release",
+   "proof": {
+    "changedStatementFieldsRefused": 87,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "EligibilityRegistry.authorize",
+    "statementFields": 87,
+    "successorStateChecked": true
+   },
+   "source": "examples/EligibilityEscrowComposition.lean",
+   "sourceSha256": "7fac194c3d31b3a98c42f83faa78ad2f6e8e179432e0cf1df9cd0a80bf391391"
+  },
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 3087,
+     "sha256": "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a"
+    },
+    "metadata": {
+     "bytes": 5222,
+     "sha256": "3771f796aa9188ad902971a0b37d12102c53bc7e66f648feebd9f8cacb380f37"
+    },
+    "plan": {
+     "bytes": 2545,
+     "sha256": "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [
+     {
+      "file": "proofs/EligibilityRegistryVerification.lean",
+      "replay": "bash scripts/proofs/replay-eligibility-escrow-composition.sh",
+      "sha256": "a7a23b6bae53247e9a77dada9412043d1ec066bf2819fba02fecbe5a1a75a507",
+      "theorem": "authorize_iff"
+     }
+    ],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": []
+   },
+   "k": 8,
+   "keys": {
+    "proverKey": {
+     "bytes": 225244,
+     "sha256": "6c8e80f479bf7de21042288458f07c921adecff26e6e259b91694c360d1a6cac"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "f1a3d8403267642b64e82a34acadc769d5efd76cee0e52b7ca382d57bcf2b5ec"
+    }
+   },
+   "operation": "EligibilityRegistry.authorize",
+   "proof": {
+    "changedStatementFieldsRefused": 40,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "ConstructorPreflight.inspect",
+    "statementFields": 40,
+    "successorStateChecked": true
+   },
+   "source": "examples/EligibilityEscrowComposition.lean",
+   "sourceSha256": "7fac194c3d31b3a98c42f83faa78ad2f6e8e179432e0cf1df9cd0a80bf391391"
+  },
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 2610,
+     "sha256": "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+    },
+    "metadata": {
+     "bytes": 2672,
+     "sha256": "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2"
+    },
+    "plan": {
+     "bytes": 2688,
+     "sha256": "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+    },
+    "typescriptBinding": {
+     "bytes": 828,
+     "sha256": "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": [
+     {
+      "binds": [
+       "circuit",
+       "metadata",
+       "parameters",
+       "plan",
+       "typescriptBinding",
+       "verifierKey"
+      ],
+      "call": {
+       "address": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa",
+       "blockHash": "2d4e246614ff32ea9312ad7b550dd46cc192e487fc44e28ba88188f3d425e136",
+       "event": "Call",
+       "height": 13,
+       "stateSha256": "7afa5b1e8888195ad45fbff83cbec256f327b381c711bb01ad97277d4da298f1",
+       "transactionId": "2818cbceabe3c487ed17f7a8c5bd7be7b67c080fea5bced33b8d0c2da228238b"
+      },
+      "deploy": {
+       "address": "01f70c1f870ef3cf4f1fe7cc5e927291a3fd6e70b5f5f983019782411ed59faa",
+       "blockHash": "e8a02479546edb3c4149353e702db1845c743b3ed16992587f231325d744bfe7",
+       "event": "Deploy",
+       "height": 10,
+       "stateSha256": "e9ca3441bea7869e2452de89c235eab69f93403587a8bc0d91cf631cfa401a27",
+       "transactionId": "16976ff2f0b21f1f9400b953e1e2ae3c91482d33e2832ac364dbc5694780a1a8"
+      },
+      "files": {
+       "docs/development/sdk-initializer-deployment.json": "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc",
+       "docs/development/sdk-inspection-finality.json": "3075d31309a7c2c6d7542d5e1bd9b858affa9eb4c8ebd705fd4ea1c3c31f12f4"
+      },
+      "replay": "python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect"
+     }
+    ]
+   },
+   "k": 7,
+   "keys": {
+    "proverKey": {
+     "bytes": 114511,
+     "sha256": "2fb3cbf72ff4b751805d2a81397ac782642caa6e0cea9d57f911557efcb5423e"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+    }
+   },
+   "operation": "ConstructorPreflight.inspect",
+   "proof": {
+    "changedStatementFieldsRefused": 40,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "NoctiumExamples.PrivateStateCounter.advance",
+    "statementFields": 40,
+    "successorStateChecked": true
+   },
+   "source": "tests/ConstructorPreflight.lean",
+   "sourceSha256": "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+  },
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 3038,
+     "sha256": "f931af25586d8c7ce2b6fff247a36605c866a43cd84b2258efc89d8e70f1a52d"
+    },
+    "metadata": {
+     "bytes": 2429,
+     "sha256": "5bdfcbf921736256ddc2fb90328b09a54b7ba17cd078f1b10b0e520454fdd27c"
+    },
+    "plan": {
+     "bytes": 2809,
+     "sha256": "2e5eccb42ad704bcc835fe945f50175c2abd699b1f6ecaa9525107f6cbb4d3b7"
+    },
+    "witnessBinding": {
+     "bytes": 4244,
+     "sha256": "baf6f5dba84c78e12d908adabffe25fe555cfe8b7f880a6a19ade2e3195cd2ae"
+    },
+    "witnessControl": {
+     "bytes": 9325,
+     "sha256": "f81cb7a66bcc22c1208f1df2ca160f73c09be581e8cbe2797b8b130e65176b4e"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [
+     {
+      "file": "proofs/ShippedOperations.lean",
+      "replay": "bash scripts/proofs/replay-shipped-operations.sh",
+      "sha256": "59d02787158dbfcd58f922819d29f157bfbe038effba45dc2f50bb8ed2821738",
+      "theorem": "counter_advance_exact"
+     }
+    ],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": [
+     {
+      "binds": [
+       "circuit",
+       "parameters",
+       "plan",
+       "witnessControl"
+      ],
+      "call": {
+       "address": "31e2d5f2cf906639d7c65cd0ebc7776f92e4b710ac4d83c7c5835e04dc0336c6",
+       "blockHash": "7ef392d262a9d07c7b1c03d4c5c715fff5e7857bc884608ebe65e4421008f754",
+       "event": "Call",
+       "height": 7,
+       "stateSha256": "98cb951f43e355d22ddc380aeef3a701650b0c7d3e8b1334fa50375394b11c18",
+       "transactionId": "d40aa71fc35bfbd2038ce02793de3d33bd1b85752361367a576316d362a6ef15"
+      },
+      "deploy": {
+       "address": "31e2d5f2cf906639d7c65cd0ebc7776f92e4b710ac4d83c7c5835e04dc0336c6",
+       "blockHash": "b16d4138abb0dcc37de90378a4143e0087c139c1eeff48a40c1ff00b13d410a1",
+       "event": "Deploy",
+       "height": 4,
+       "stateSha256": "aee5f3d42cfd46cf73a9f51f02e9d3fbbb301f2220b3f6d89ace8c08465cf326",
+       "transactionId": "7fdc6381516822f2b50114cc96345962d67a87df40bc305c397d787d7b087632"
+      },
+      "files": {
+       "docs/development/private-counter-finality.json": "a7d5784088485da807ef5243ff37dddf88c94d15f8a27a5a42174c4138c43cb6"
+      },
+      "replay": "python3 -B scripts/proofs/replay-private-counter-finality.py"
+     }
+    ]
+   },
+   "k": 7,
+   "keys": {
+    "proverKey": {
+     "bytes": 114481,
+     "sha256": "ba16d72622b87f42259d83d30d8770872a55948abe6dc59f7b5bc4d53163f416"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "1b91e48458884264ba440d3d1d6d88a85ba76d0472dd0b38677d712443d310d6"
+    }
+   },
+   "operation": "NoctiumExamples.PrivateStateCounter.advance",
+   "proof": {
+    "changedStatementFieldsRefused": 31,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "TypedWitness.ScalarWitness.claim",
+    "statementFields": 31,
+    "successorStateChecked": true
+   },
+   "source": "examples/PrivateStateCounter.lean",
+   "sourceSha256": "6096e8fcb019a624f77b287ba94837da2a26055b45ca86216fc81f55855b79c2"
+  },
+  {
+   "artifacts": {
+    "circuit": {
+     "bytes": 2745,
+     "sha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+    },
+    "metadata": {
+     "bytes": 8904,
+     "sha256": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    },
+    "plan": {
+     "bytes": 3171,
+     "sha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
+    },
+    "typescriptBinding": {
+     "bytes": 968,
+     "sha256": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d"
+    },
+    "witnessBinding": {
+     "bytes": 4308,
+     "sha256": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5"
+    },
+    "witnessControl": {
+     "bytes": 10246,
+     "sha256": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
+    }
+   },
+   "evidence": {
+    "keyVerification": "The ZKIR command and the Rust runtime made equal keys.",
+    "modelAgreement": [],
+    "proofVerification": "The builder verified a fresh proof of synthetic inputs.",
+    "trustedObservation": [
+     {
+      "binds": [
+       "circuit",
+       "parameters",
+       "plan",
+       "witnessControl"
+      ],
+      "call": {
+       "address": "c750f438e2c5142306d958ee55e42900b3a4856b2a27b7ed98bf7dc939ea28b9",
+       "blockHash": "158d18218ee04112f9bb7ddd4ac77e2b91ce7ef70f793bbc4059f74a354ddf9c",
+       "event": "Call",
+       "height": 7,
+       "stateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+       "transactionId": "270197a1c106f65056881b0f2355869d273ea5b9a559e02b4892ca2642874fa9"
+      },
+      "deploy": {
+       "address": "c750f438e2c5142306d958ee55e42900b3a4856b2a27b7ed98bf7dc939ea28b9",
+       "blockHash": "6ec5b7dde33c212434812aed1b6b5875e5e596e94287f7960a239bda5e080b03",
+       "event": "Deploy",
+       "height": 4,
+       "stateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+       "transactionId": "898df4158b3fa33b0cda75a1bbc261c133520382de68caf5dd433950cba7e4ac"
+      },
+      "files": {
+       "docs/development/rust-typed-witness-localnet-receipt.json": "e670e0a27acf373dce769c5a5473be761c0aa61cc755d198d22d59aedd2c7ee5"
+      },
+      "replay": "python3 -B scripts/proofs/replay-native-k7-audit.py"
+     }
+    ]
+   },
+   "k": 7,
+   "keys": {
+    "proverKey": {
+     "bytes": 114299,
+     "sha256": "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8"
+    },
+    "verifierKey": {
+     "bytes": 1353,
+     "sha256": "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482"
+    }
+   },
+   "operation": "TypedWitness.ScalarWitness.claim",
+   "proof": {
+    "changedStatementFieldsRefused": 22,
+    "freshProofVerified": true,
+    "otherOperationKeyRefused": "PrivateClaim.claim",
+    "statementFields": 22,
+    "successorStateChecked": true
+   },
+   "source": "tests/WitnessSource.lean",
+   "sourceSha256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+  }
+ ],
+ "parameters": {
+  "bls_midnight_2p7": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "bls_midnight_2p8": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+  "bls_midnight_2p9": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+ },
+ "profile": {
+  "file": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "name": "midnight-ledger-9-zkir-3.2.1",
+  "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+ },
+ "releaseApproved": false,
+ "releaseStatus": "not approved for release",
+ "schemaVersion": 1,
+ "source": {
+  "commit": "3ebc7119431b4c4683601c8e15525f47a825e607",
+  "files": {
+   "lake-manifest.json": "2d7c26fd7c2eaac04a2d9d7d5d592e6d8eda65573a5a342cd564073182f544ef",
+   "lakefile.lean": "702bbcc0cc0dfe312fc168915aa9ca03408f2a74d6f315b0a3a22b7cc9872b13",
+   "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+   "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
+   "scripts/release/scope.json": "ca83b9817f184ecae0014857d2bf99302661b0431418ecfde1ee40c1213d9c8a"
+  },
+  "tree": "0e2b2a67292ab673810d9dd16826d6917c22d1ed"
+ },
+ "versions": {
+  "lean": "leanprover/lean4:v4.35.0",
+  "rust": "1.100.0",
+  "zkir": {
+   "cargoLockSha256": "f6044eb43d4d8e6f2ed3dab33cb8f70fe1a59784fcc987e18aef4dab46a16c6b",
+   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+   "rust": "1.100.0"
+  }
+ }
+}

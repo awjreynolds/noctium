@@ -6,11 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/nominal-uint.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nominal-uint.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtime = resolve(runtimePath);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version, '0.21.0');
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
+assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version, '0.23.0');
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(testDir, '../../build/experiments');
@@ -18,7 +18,7 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'nominal-uint-'));
 try {
   const generated = join(scratch, 'reference');
-  execFileSync(compactc, ['--skip-zk', join(testDir, 'NominalUint.compact'), generated]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(testDir, 'NominalUint.compact'), generated]);
 
   const rejectedCases = [
     ['default-wrong-nominal-return', 'new type Count = Uint<8>;',
@@ -101,9 +101,9 @@ try {
   ];
   for (const [name, extra, circuit, diagnostic, prefix = 'export '] of rejectedCases) {
     const source = join(scratch, name + '.compact');
-    writeFileSync(source, ['pragma language_version 0.28;', 'import CompactStandardLibrary;', 'new type Amount = Uint<8>;',
+    writeFileSync(source, ['pragma language_version 0.30;', 'import CompactStandardLibrary;', 'new type Amount = Uint<8>;',
       extra, prefix + circuit].join('\n') + '\n');
-    const result = spawnSync(compactc, ['--skip-zk', source, join(scratch, name)], { encoding: 'utf8' });
+    const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, join(scratch, name)], { encoding: 'utf8' });
     assert.notEqual(result.status, 0, name);
     assert.match(result.stderr + result.stdout, diagnostic, name);
     if (name === 'default-wrong-nominal-return') {
@@ -115,7 +115,7 @@ try {
     }
   }
 
-  const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const link = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(runtime, link, 'dir');
   const { Contract, ledger, pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);

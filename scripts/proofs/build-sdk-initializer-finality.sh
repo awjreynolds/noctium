@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 
 if [[ $# != 2 || -e "$1" || -L "$1" || ! -f "$2" ]]; then
-  echo "usage: $0 NEW_OUTPUT_DIRECTORY K7_SRS_FILE" >&2
+  echo "usage: $0 NEW_OUTPUT_DIRECTORY K9_SRS_FILE" >&2
   exit 2
 fi
 output=$1
@@ -19,7 +19,7 @@ unset LEAN_PATH LEAN_SRC_PATH
 mkdir "$output"
 lake build noctium
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$output/first"
 bash scripts/proofs/check-sdk-inventory.sh "$output" "$output/first"
 

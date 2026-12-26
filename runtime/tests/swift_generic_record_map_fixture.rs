@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -161,8 +159,8 @@ fn swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages() -> R
         );
     }
     let oracle: Value = serde_json::from_slice(&std::fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let entries = oracle["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 2);
     let digest = artifacts::digest(&populated);

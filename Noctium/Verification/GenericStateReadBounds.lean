@@ -6,7 +6,7 @@ open Backend NativeRelation ScalarNormalization
 
 /-- The satisfying relation's producer bounds apply to each singleton scalar
 read binding in the actual post-public suffix of the accepted Impact plan. -/
-theorem accepted_read_bounds (state : List StateDecl) (entry : Entrypoint)
+theorem accepted_read_bounds (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (relation : Program) (hash : Hash)
     (witness : Assignment) (streams : InputStreams)
     (publicGroups : List (List Scalar))

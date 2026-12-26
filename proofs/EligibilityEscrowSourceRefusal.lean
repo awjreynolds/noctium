@@ -127,31 +127,28 @@ private theorem guard_error {ctx request credential}
     simp [circuit_exact canonical, eligible, notWide]
   unfold outcome Entrypoint.run
   rw [operation.2.2.2, circuit]
-  let bound := {ctx with pagedBindings := release.pagedBindings, pagedBindingsV2 := release.pagedBindingsV2}
   change ((do
-    let (_, next) ← runEffectsWithGuardsAndEnv bound release.effects release.effectGuards
+    let (_, next) ← runEffectsWithGuardsAndEnv ctx release.effects release.effectGuards
       (inputs beneficiary tag credential) (escrow registered locked credited payee)
     pure ([], next)) : Except String (EvalEnv × LedgerState)) = _
   change ((do
-    let (_, next) ← runEffectsWithEnv bound release.effects
+    let (_, next) ← runEffectsWithEnv ctx release.effects
       (inputs beneficiary tag credential) (escrow registered locked credited payee)
     pure ([], next)) : Except String (EvalEnv × LedgerState)) = _
-  have legacy : bound.pagedBindings = [] := rfl
-  have v2 : bound.pagedBindingsV2 = [] := rfl
-  have validBound : Canonical bound beneficiary tag credential :=
+  have validBound : Canonical ctx beneficiary tag credential :=
     ⟨canonical.modulus, canonical.beneficiary, canonical.tag, canonical.credential⟩
-  have registeredBound : registered < bound.modulus := registeredOk
-  have wide : maxAmount < bound.modulus := by rw [validBound.modulus]; decide
+  have registeredBound : registered < ctx.modulus := registeredOk
+  have wide : maxAmount < ctx.modulus := by rw [validBound.modulus]; decide
   have amountOk := Nat.lt_of_le_of_lt funds wide
   have creditedOk := Nat.lt_of_le_of_lt previous wide
-  have positive : 0 < bound.modulus := by rw [validBound.modulus]; decide
+  have positive : 0 < ctx.modulus := by rw [validBound.modulus]; decide
   by_cases authorized : registered = tag <;>
     by_cases empty : locked = 0 <;>
     by_cases unpaid : credited = 0
   all_goals first
   | exact (failed ⟨authorized, empty, unpaid⟩).elim
   | simp! [release, EligibilityEscrow, inputs, escrow,
-      SourceEffects.runEffectsWithEnv_cons_unpaged bound legacy v2, legacy,
+      SourceEffects.runEffectsWithEnv_cons_step ctx,
       runEffectWithEnv, Expr.eval, Value.as, Value.pack, sameValue_native_eq, canonical_eq,
       registeredBound, validBound.beneficiary, validBound.tag, funds, previous, amountOk, creditedOk,
       show maxAmount ≤ ScalarPolicy.maxUint by decide, Except.bind, Except.pure, Bind.bind,

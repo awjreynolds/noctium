@@ -149,11 +149,9 @@
        "tag": "select",
        "no": {"value": false, "tag": "bool"},
        "condition":
-       {"tag": "reference",
-        "name": "_noctium_activity_guard_xxxxxxxxxxxxx"}}},
+       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxxx"}}},
      "tag": "let",
-     "name":
-     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body":
      {"yes": {"tag": "reference", "name": "owner"},
       "tag": "select",
@@ -195,7 +193,7 @@
       "condition":
       {"tag": "reference",
        "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
     "alignment": "bytes32"},
    "op": "guarded",
    "guard":
@@ -292,11 +290,9 @@
          "tag": "select",
          "no": {"value": false, "tag": "bool"},
          "condition":
-         {"tag": "reference",
-          "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
+         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
        "tag": "let",
-       "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
        "body":
        {"yes": {"tag": "reference", "name": "owner"},
         "tag": "select",
@@ -338,7 +334,7 @@
         "condition":
         {"tag": "reference",
          "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
       "alignment": "bytes32"},
      {"expression":
       {"value":
@@ -353,11 +349,9 @@
          "tag": "select",
          "no": {"value": false, "tag": "bool"},
          "condition":
-         {"tag": "reference",
-          "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
+         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
        "tag": "let",
-       "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
        "body":
        {"yes": {"tag": "reference", "name": "spender"},
         "tag": "select",
@@ -399,7 +393,7 @@
         "condition":
         {"tag": "reference",
          "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
       "alignment": "bytes32"}]},
    "op": "guarded",
    "guard":

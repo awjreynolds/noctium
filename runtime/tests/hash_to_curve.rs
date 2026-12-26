@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::zkir::IrSource;
 use noctium_runtime::{Expr, Plan, Value, check, create_state, prepare};
+use refusal::refused;
 use serde_json::json;
 use std::collections::BTreeMap;
 use transient_crypto::{
@@ -65,10 +66,16 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
             ])
         );
         execution.preimage.private_transcript[1] = Fr::from(right + 1);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
         execution.preimage.private_transcript[1] = Fr::from(right);
         execution.preimage.private_transcript[2] = Fr::from(0u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
         for fields in [[17, right, left], [18, left, right]] {
             let mut forged = plan.clone();
             forged.returns[2].expression = Expr::HashToCurve {
@@ -87,7 +94,10 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
                 coin_structure::contract::ContractAddress::default(),
             )
             .unwrap();
-            assert!(check(&forged, &circuit).is_err());
+            refused(
+                forged.preimage.check(&circuit),
+                "Communications commitment mismatch",
+            );
         }
     }
 }

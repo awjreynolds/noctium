@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "examples/openzeppelin/ConfidentialToken.lean"
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 FIXTURES = ROOT / "runtime/tests/fixtures/confidential-token/321"
 REGENERATE = "python3 scripts/check-confidential-token-fixtures.py --write"
 

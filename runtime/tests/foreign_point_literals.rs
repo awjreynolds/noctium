@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     Plan, Value, check,
     constructor::construct_state,

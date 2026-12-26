@@ -170,7 +170,6 @@ def expectedCircuitWithCapabilities (caps : Capabilities) (value : Circuit) : Ex
     | _ => input.nativeIdentifiers.map fun identifier => [.input identifier]
   pure {
     mode := .relation
-    irMinor := if caps.poseidonPermutationV1 then 3 else 2
     inputs := inputs
     returns := returns
     assertions := conditions.flatMap (fun result => result.assertions ++ [result.term]) ++
@@ -185,8 +184,8 @@ def expectedCircuit (value : Circuit) : Except Diagnostic Expected :=
 /-- Derive the schedule from source effects again, rather than trusting a raw
 producer's alleged group count or supplied payload list. Impact layout and its
 native ledger interpretation remain separately tested/proved obligations. -/
-def expectedEntrypointFromPlan (irMinor : Nat) (plan : Impact.Plan)
-    (value : Entrypoint) : Except Diagnostic Expected := do
+def expectedEntrypointFromPlan (plan : Impact.Plan) (value : Entrypoint) :
+    Except Diagnostic Expected := do
   let publicCount := Impact.publicInputReadCount value.circuit.inputs
   let rawInputs := value.callArguments.flatMap Input.callArgumentRequirements
   let circuitInputs := (value.circuit.inputs.filter fun input =>
@@ -269,7 +268,6 @@ def expectedEntrypointFromPlan (irMinor : Nat) (plan : Impact.Plan)
     | some guard => convert value.span (normalize aliases guard)
   pure {
     mode := .ledgerCall
-    irMinor := irMinor
     inputs := inputs
     rawInputs := rawInputs
     groups := groups
@@ -285,12 +283,7 @@ def expectedEntrypointFromPlan (irMinor : Nat) (plan : Impact.Plan)
 
 def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) :
     Except Diagnostic Expected := do
-  let plan ← Impact.lower state value
-  expectedEntrypointFromPlan 2 plan value
-
-def expectedEntrypointContinuation (state : List StateDecl) (value : Entrypoint) :
-    Except Diagnostic Expected := do
-  let plan ← Impact.lowerWithCapabilities Capabilities.continuation330 state value
-  expectedEntrypointFromPlan 3 plan value
+  let plan ← Impact.lowerLedger state value
+  expectedEntrypointFromPlan plan value
 
 end Noctium.Backend.Native

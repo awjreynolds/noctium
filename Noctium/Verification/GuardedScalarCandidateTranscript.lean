@@ -20,7 +20,7 @@ input fields and the aligned read tape of the same modeled VM result. The
 artifact then consumes both streams exactly when its public read rows match
 that tape and all inactive read rows have canonical zero values. -/
 theorem lower_checked_guarded_vm_transcript
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)

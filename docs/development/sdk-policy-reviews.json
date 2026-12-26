@@ -15,8 +15,7 @@
       "support": {
         "proofs/SDKScalarObserver.lean": "7b92e6a57b2bf3cb02f177175943d5158b1176d7a1d02bd3e3bc7cfee83b0eba",
         "proofs/SDKScalarIndependentReplies.lean": "480b0591e3f803f2570251e08a96611825ea13fe9d39d2722528d98905806cf0",
-        "proofs/SDKScalarControlElaboration.lean": "7ac11b8520bd96fce18b270f86d2d79240d5c00c5e8f5b1f52a001b150d011ea",
-        "docs/development/sdk-scalar-policy-review.json": "1c758fe78b031ce15e70583be40969f738149bff7b5b5b4916aed6632111378b"
+        "proofs/SDKScalarControlElaboration.lean": "7ac11b8520bd96fce18b270f86d2d79240d5c00c5e8f5b1f52a001b150d011ea"
       },
       "admission": "Standard field modulus, initial total zero, any prior UInt8 total, public UInt8 expected, private UInt8 seed and five independent UInt8 replies.",
       "success": "All three reads equal one and both lookups equal expected. Return expected and set total to expected.",

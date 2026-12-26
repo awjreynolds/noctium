@@ -24,7 +24,8 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "contractName").toOption == some "TypedWitness.PairCallArguments" &&
   (raw.getObjValAs? String "entrypoint").toOption == some "claim" &&
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "TypedWitness.PairCallArguments.claim.zkir" &&
-  (raw.getObjValAs? String "target").toOption == some "midnight-ledger-9-zkir-3.2.1" &&
+  (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
+  NativeRelationJson.currentPlan raw ["callInputs", "returns"] &&
   (raw.getObjValAs? (List String) "callInputs").toOption == some ["request.amount", "request.okay"] &&
   (returnExpression raw).any (fun expr => ImpactExpressionComparison.«matches» 3 expr amount)
 
@@ -37,10 +38,11 @@ def matchesPlan (raw : Json) : _root_.Bool :=
 /-- The same five operations have already been evaluated for the sibling entry.
 Transport only the operation schedule, leaving the new ABI checked separately. -/
 private def sibling : Json :=
-  (((referencePlan.setObjVal! "contractName" (.str "TypedWitness.PairWitness")).setObjVal!
-    "entrypoint" (.str "claim")).setObjVal! "nativeCircuitFile"
-      (.str "TypedWitness.PairWitness.claim.zkir")).setObjVal! "target"
-      (.str "midnight-ledger-9-zkir-3.2.1")
+  json% {"contractName":"TypedWitness.PairWitness","entrypoint":"claim",
+    "nativeCircuitFile":"TypedWitness.PairWitness.claim.zkir",
+    "target":"midnight-ledger-10-zkir-4.0.0-rc.2","stateLayout":$(NativeRelationJson.checkedLayout),
+    "operations":$(referencePlan.getObjValD "operations"),"schemaVersion":null,
+    "targetProfile":null,"state":null,"circuit":null,"reads":null,"guards":null}
 
 private theorem siblingMatched : SDKPairWitnessImpact.Matches sibling := by
   constructor <;> with_unfolding_all rfl
@@ -110,10 +112,20 @@ def Accepted (raw call : Json) (hash : Hash) (x old supplied proposed : Scalar)
     (returnExpression raw).bind (ImpactExpressionEvaluation.evaluate 2 context
       (environment supplied proposed)) = some (.uint 255 proposed.val)
 
+theorem operand_bounds (plan : Json) (matched : Matches plan)
+    (supplied proposed : Scalar) (ops : List NativeState.Op)
+    (ran : ImpactPlanAgreement.evaluatePlan 3 context (environment supplied proposed) plan = some ops) :
+    supplied.val ≤ 255 ∧ proposed.val ≤ 255 := by
+  apply SDKPairWitnessImpact.operand_bounds sibling siblingMatched supplied proposed ops
+  rw [(ImpactScheduleComparison.evaluations_eq_of_matches siblingMatched.2 3 context
+    (environment supplied proposed) (fun _ => none)).1]
+  exact (ImpactScheduleComparison.evaluations_eq_of_matches matched.2 3 context
+    (environment supplied proposed) (fun _ => none)).1.symm.trans ran
+
 theorem accepted_iff (raw call : Json) (matched : Matches raw)
     (checked : SDKPairArgumentsRelation.checked call = Bool.true)
     (hash : Hash) (x old supplied proposed : Scalar) (arguments inputs returns : List Scalar)
-    (after : Machine) (suppliedBound : supplied.val ≤ 255) (proposedBound : proposed.val ≤ 255) :
+    (after : Machine) :
     Accepted raw call hash x old supplied proposed arguments inputs returns after ↔
       x.val < 256 ∧ (∃ a b : Scalar, a.val < 256 ∧ b.val < 2 ∧ arguments = [a, b]) ∧
       inputs = [x, one] ∧ returns = [x] ∧ supplied = x ∧ proposed = x ∧ after = successor x := by
@@ -125,6 +137,7 @@ theorem accepted_iff (raw call : Json) (matched : Matches raw)
     exact result
   constructor
   · rintro ⟨ops, p, w, evaluated, relation, sat, header, _, ran, _⟩
+    obtain ⟨suppliedBound, proposedBound⟩ := operand_bounds raw matched supplied proposed ops evaluated
     rw [evaluate raw matched _ _ suppliedBound proposedBound] at evaluated
     cases evaluated
     rw [decodedCall] at relation
@@ -135,6 +148,7 @@ theorem accepted_iff (raw call : Json) (matched : Matches raw)
     exact ⟨bound, args, replies, returned, rfl, rfl,
       Option.some.inj (ran.symm.trans (final x proposedBound))⟩
   · rintro ⟨bound, ⟨a, b, ha, hb, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩
+    have proposedBound : proposed.val ≤ 255 := Nat.le_of_lt_succ bound
     obtain ⟨w, sat, header⟩ := SDKPairArgumentsRelation.complete hash proposed a b bound ha hb
     refine ⟨operations proposed proposed, _, w, evaluate raw matched _ _ proposedBound proposedBound,
       decodedCall, ?_, header, ?_, final proposed proposedBound, evaluate_return raw matched _ _ proposedBound⟩
@@ -142,5 +156,13 @@ theorem accepted_iff (raw call : Json) (matched : Matches raw)
       exact sat
     · rw [activity raw matched]
       rfl
+
+theorem wide_operand_refused (raw call : Json) (matched : Matches raw)
+    (hash : Hash) (x old supplied proposed : Scalar) (arguments inputs returns : List Scalar) (after : Machine)
+    (wide : 255 < supplied.val ∨ 255 < proposed.val) :
+    ¬ Accepted raw call hash x old supplied proposed arguments inputs returns after := by
+  rintro ⟨ops, _, _, evaluated, _⟩
+  have bounds := operand_bounds raw matched supplied proposed ops evaluated
+  omega
 
 end Noctium.SDKPairArgumentsImpact

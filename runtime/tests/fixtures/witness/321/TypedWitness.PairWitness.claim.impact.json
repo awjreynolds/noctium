@@ -16,7 +16,7 @@
   "circuits": "7.3.0"},
  "target": "midnight-ledger-9-zkir-3.2.1",
  "state": [{"name": "total", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "UIntRange<256>", "name": "expected"}],
  "operations":
  [{"storage": false,
@@ -52,133 +52,31 @@
  "entrypoint": "claim",
  "contractName": "TypedWitness.PairWitness",
  "circuit":
- {"outputs":
+ {"sharedBindings": [["$helper9", {"tag": "reference", "name": "$helper7"}]],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "result.amount",
     "expression":
-    {"value": {"tag": "reference", "name": "expected"},
+    {"value":
+     {"value": {"tag": "reference", "name": "$helper9"},
+      "type": "UIntRange<256>",
+      "tag": "cast"},
      "tag": "let",
-     "name": "$helper0",
-     "body":
-     {"value": {"tag": "reference", "name": "request.amount"},
-      "tag": "let",
-      "name": "$helper1",
-      "body":
-      {"value": {"tag": "reference", "name": "request.okay"},
-       "tag": "let",
-       "name": "$helper2",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper7"}}}}},
-        "tag": "let",
-        "name": "$helper9",
-        "body":
-        {"value":
-         {"value": {"tag": "reference", "name": "$helper1"},
-          "tag": "let",
-          "name": "$helper3",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper2"},
-           "tag": "let",
-           "name": "$helper4",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper3"},
-            "tag": "let",
-            "name": "$helper5",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper4"},
-             "tag": "let",
-             "name": "$helper6",
-             "body": {"tag": "reference", "name": "$helper8"}}}}},
-         "tag": "let",
-         "name": "$helper10",
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper9"},
-           "type": "UIntRange<256>",
-           "tag": "cast"},
-          "tag": "let",
-          "name": "$helper11",
-          "body": {"tag": "reference", "name": "$helper9"}}}}}}}},
+     "name": "$helper11",
+     "body": {"tag": "reference", "name": "$helper9"}}},
    {"visibility": "public",
     "type": "Native",
     "name": "result.okay",
     "expression":
-    {"value": {"tag": "reference", "name": "expected"},
-     "tag": "let",
-     "name": "$helper0",
-     "body":
-     {"value": {"tag": "reference", "name": "request.amount"},
-      "tag": "let",
-      "name": "$helper1",
-      "body":
-      {"value": {"tag": "reference", "name": "request.okay"},
-       "tag": "let",
-       "name": "$helper2",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper7"}}}}},
-        "tag": "let",
-        "name": "$helper9",
-        "body":
-        {"value":
-         {"value": {"tag": "reference", "name": "$helper1"},
-          "tag": "let",
-          "name": "$helper3",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper2"},
-           "tag": "let",
-           "name": "$helper4",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper3"},
-            "tag": "let",
-            "name": "$helper5",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper4"},
-             "tag": "let",
-             "name": "$helper6",
-             "body": {"tag": "reference", "name": "$helper8"}}}}},
-         "tag": "let",
-         "name": "$helper10",
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper9"},
-           "type": "UIntRange<256>",
-           "tag": "cast"},
-          "tag": "let",
-          "name": "$helper11",
-          "body": {"tag": "reference", "name": "$helper10"}}}}}}}}],
+    {"tag": "lets",
+     "body": {"tag": "reference", "name": "$helper10"},
+     "bindings":
+     [["$helper10", {"tag": "reference", "name": "$helper8"}],
+      ["$helper11",
+       {"value": {"tag": "reference", "name": "$helper9"},
+        "type": "UIntRange<256>",
+        "tag": "cast"}]]}}],
   "name": "TypedWitness.pairRelation",
   "inputs":
   [{"visibility": "public", "type": "UIntRange<256>", "name": "expected"},
@@ -222,357 +120,76 @@
       "tag": "cast"},
      "type": "Native",
      "tag": "cast"}},
-   {"value": {"tag": "reference", "name": "expected"},
-    "tag": "let",
-    "name": "$helper0",
+   {"tag": "eq",
+    "right":
+    {"yes": {"tag": "reference", "name": "$helper7"},
+     "tag": "select",
+     "no": {"value": "0", "tag": "constant"},
+     "condition": {"value": true, "tag": "bool"}},
+    "left":
+    {"value":
+     {"value":
+      {"yes": {"tag": "reference", "name": "$helper7"},
+       "tag": "select",
+       "no": {"value": "0", "tag": "constant"},
+       "condition": {"value": true, "tag": "bool"}},
+      "type": "UIntRange<256>",
+      "tag": "cast"},
+     "type": "Native",
+     "tag": "cast"}},
+   {"tag": "eq",
+    "right":
+    {"yes": {"tag": "reference", "name": "$helper8"},
+     "tag": "select",
+     "no": {"value": "0", "tag": "constant"},
+     "condition": {"value": true, "tag": "bool"}},
+    "left":
+    {"value":
+     {"value":
+      {"yes": {"tag": "reference", "name": "$helper8"},
+       "tag": "select",
+       "no": {"value": "0", "tag": "constant"},
+       "condition": {"value": true, "tag": "bool"}},
+      "type": "UIntRange<2>",
+      "tag": "cast"},
+     "type": "Native",
+     "tag": "cast"}},
+   {"tag": "lets",
     "body":
-    {"value": {"tag": "reference", "name": "request.amount"},
-     "tag": "let",
-     "name": "$helper1",
-     "body":
-     {"value": {"tag": "reference", "name": "request.okay"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper1"},
-        "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper2"},
-         "tag": "let",
-         "name": "$helper4",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper3"},
-          "tag": "let",
-          "name": "$helper5",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper4"},
-           "tag": "let",
-           "name": "$helper6",
-           "body": {"tag": "reference", "name": "$helper7"}}}}},
-       "tag": "let",
-       "name": "$helper9",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper8"}}}}},
-        "tag": "let",
-        "name": "$helper10",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body":
-            {"tag": "eq",
-             "right":
-             {"yes": {"tag": "reference", "name": "$helper7"},
-              "tag": "select",
-              "no": {"value": "0", "tag": "constant"},
-              "condition": {"value": true, "tag": "bool"}},
-             "left":
-             {"value":
-              {"value":
-               {"yes": {"tag": "reference", "name": "$helper7"},
-                "tag": "select",
-                "no": {"value": "0", "tag": "constant"},
-                "condition": {"value": true, "tag": "bool"}},
-               "type": "UIntRange<256>",
-               "tag": "cast"},
-              "type": "Native",
-              "tag": "cast"}}}}}}}}}}},
-   {"value": {"tag": "reference", "name": "expected"},
+    {"tag": "eq",
+     "right": {"value": true, "tag": "bool"},
+     "left":
+     {"tag": "eq",
+      "right": {"tag": "reference", "name": "$helper0"},
+      "left":
+      {"value": {"tag": "reference", "name": "$helper9"},
+       "type": "UIntRange<256>",
+       "tag": "cast"}}},
+    "bindings":
+    [["$helper0", {"tag": "reference", "name": "expected"}],
+     ["$helper9", {"tag": "reference", "name": "$helper7"}]]},
+   {"value": {"tag": "reference", "name": "$helper8"},
     "tag": "let",
-    "name": "$helper0",
+    "name": "$helper10",
     "body":
-    {"value": {"tag": "reference", "name": "request.amount"},
-     "tag": "let",
-     "name": "$helper1",
-     "body":
-     {"value": {"tag": "reference", "name": "request.okay"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper1"},
-        "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper2"},
-         "tag": "let",
-         "name": "$helper4",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper3"},
-          "tag": "let",
-          "name": "$helper5",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper4"},
-           "tag": "let",
-           "name": "$helper6",
-           "body": {"tag": "reference", "name": "$helper7"}}}}},
-       "tag": "let",
-       "name": "$helper9",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper8"}}}}},
-        "tag": "let",
-        "name": "$helper10",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body":
-            {"tag": "eq",
-             "right":
-             {"yes": {"tag": "reference", "name": "$helper8"},
-              "tag": "select",
-              "no": {"value": "0", "tag": "constant"},
-              "condition": {"value": true, "tag": "bool"}},
-             "left":
-             {"value":
-              {"value":
-               {"yes": {"tag": "reference", "name": "$helper8"},
-                "tag": "select",
-                "no": {"value": "0", "tag": "constant"},
-                "condition": {"value": true, "tag": "bool"}},
-               "type": "UIntRange<2>",
-               "tag": "cast"},
-              "type": "Native",
-              "tag": "cast"}}}}}}}}}}},
-   {"value": {"tag": "reference", "name": "expected"},
-    "tag": "let",
-    "name": "$helper0",
-    "body":
-    {"value": {"tag": "reference", "name": "request.amount"},
-     "tag": "let",
-     "name": "$helper1",
-     "body":
-     {"value": {"tag": "reference", "name": "request.okay"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper1"},
-        "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper2"},
-         "tag": "let",
-         "name": "$helper4",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper3"},
-          "tag": "let",
-          "name": "$helper5",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper4"},
-           "tag": "let",
-           "name": "$helper6",
-           "body": {"tag": "reference", "name": "$helper7"}}}}},
-       "tag": "let",
-       "name": "$helper9",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper8"}}}}},
-        "tag": "let",
-        "name": "$helper10",
-        "body":
-        {"tag": "eq",
-         "right": {"value": true, "tag": "bool"},
-         "left":
-         {"tag": "eq",
-          "right": {"tag": "reference", "name": "$helper0"},
-          "left":
-          {"value": {"tag": "reference", "name": "$helper9"},
-           "type": "UIntRange<256>",
-           "tag": "cast"}}}}}}}},
-   {"value": {"tag": "reference", "name": "expected"},
-    "tag": "let",
-    "name": "$helper0",
-    "body":
-    {"value": {"tag": "reference", "name": "request.amount"},
-     "tag": "let",
-     "name": "$helper1",
-     "body":
-     {"value": {"tag": "reference", "name": "request.okay"},
-      "tag": "let",
-      "name": "$helper2",
-      "body":
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper1"},
-        "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"value": {"tag": "reference", "name": "$helper2"},
-         "tag": "let",
-         "name": "$helper4",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper3"},
-          "tag": "let",
-          "name": "$helper5",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper4"},
-           "tag": "let",
-           "name": "$helper6",
-           "body": {"tag": "reference", "name": "$helper7"}}}}},
-       "tag": "let",
-       "name": "$helper9",
-       "body":
-       {"value":
-        {"value": {"tag": "reference", "name": "$helper1"},
-         "tag": "let",
-         "name": "$helper3",
-         "body":
-         {"value": {"tag": "reference", "name": "$helper2"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper3"},
-           "tag": "let",
-           "name": "$helper5",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper4"},
-            "tag": "let",
-            "name": "$helper6",
-            "body": {"tag": "reference", "name": "$helper8"}}}}},
-        "tag": "let",
-        "name": "$helper10",
-        "body":
-        {"tag": "eq",
-         "right": {"value": true, "tag": "bool"},
-         "left":
-         {"value": {"tag": "reference", "name": "$helper10"},
-          "type": "Bool",
-          "tag": "cast"}}}}}}},
+    {"tag": "eq",
+     "right": {"value": true, "tag": "bool"},
+     "left":
+     {"value": {"tag": "reference", "name": "$helper10"},
+      "type": "Bool",
+      "tag": "cast"}}},
    {"tag": "eq",
     "right":
     {"yes":
-     {"value": {"tag": "reference", "name": "expected"},
-      "tag": "let",
-      "name": "$helper0",
+     {"tag": "sharedLets",
       "body":
-      {"value": {"tag": "reference", "name": "request.amount"},
+      {"value":
+       {"value": {"tag": "reference", "name": "$helper9"},
+        "type": "UIntRange<256>",
+        "tag": "cast"},
        "tag": "let",
-       "name": "$helper1",
-       "body":
-       {"value": {"tag": "reference", "name": "request.okay"},
-        "tag": "let",
-        "name": "$helper2",
-        "body":
-        {"value":
-         {"value": {"tag": "reference", "name": "$helper1"},
-          "tag": "let",
-          "name": "$helper3",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper2"},
-           "tag": "let",
-           "name": "$helper4",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper3"},
-            "tag": "let",
-            "name": "$helper5",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper4"},
-             "tag": "let",
-             "name": "$helper6",
-             "body": {"tag": "reference", "name": "$helper7"}}}}},
-         "tag": "let",
-         "name": "$helper9",
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper1"},
-           "tag": "let",
-           "name": "$helper3",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper2"},
-            "tag": "let",
-            "name": "$helper4",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper3"},
-             "tag": "let",
-             "name": "$helper5",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper4"},
-              "tag": "let",
-              "name": "$helper6",
-              "body": {"tag": "reference", "name": "$helper8"}}}}},
-          "tag": "let",
-          "name": "$helper10",
-          "body":
-          {"value":
-           {"value": {"tag": "reference", "name": "$helper9"},
-            "type": "UIntRange<256>",
-            "tag": "cast"},
-           "tag": "let",
-           "name": "$helper11",
-           "body": {"tag": "reference", "name": "$helper9"}}}}}}},
+       "name": "$helper11",
+       "body": {"tag": "reference", "name": "$helper9"}}},
      "tag": "select",
      "no": {"value": "0", "tag": "constant"},
      "condition": {"value": true, "tag": "bool"}},
@@ -580,65 +197,15 @@
     {"value":
      {"value":
       {"yes":
-       {"value": {"tag": "reference", "name": "expected"},
-        "tag": "let",
-        "name": "$helper0",
+       {"tag": "sharedLets",
         "body":
-        {"value": {"tag": "reference", "name": "request.amount"},
+        {"value":
+         {"value": {"tag": "reference", "name": "$helper9"},
+          "type": "UIntRange<256>",
+          "tag": "cast"},
          "tag": "let",
-         "name": "$helper1",
-         "body":
-         {"value": {"tag": "reference", "name": "request.okay"},
-          "tag": "let",
-          "name": "$helper2",
-          "body":
-          {"value":
-           {"value": {"tag": "reference", "name": "$helper1"},
-            "tag": "let",
-            "name": "$helper3",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper2"},
-             "tag": "let",
-             "name": "$helper4",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper3"},
-              "tag": "let",
-              "name": "$helper5",
-              "body":
-              {"value": {"tag": "reference", "name": "$helper4"},
-               "tag": "let",
-               "name": "$helper6",
-               "body": {"tag": "reference", "name": "$helper7"}}}}},
-           "tag": "let",
-           "name": "$helper9",
-           "body":
-           {"value":
-            {"value": {"tag": "reference", "name": "$helper1"},
-             "tag": "let",
-             "name": "$helper3",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper2"},
-              "tag": "let",
-              "name": "$helper4",
-              "body":
-              {"value": {"tag": "reference", "name": "$helper3"},
-               "tag": "let",
-               "name": "$helper5",
-               "body":
-               {"value": {"tag": "reference", "name": "$helper4"},
-                "tag": "let",
-                "name": "$helper6",
-                "body": {"tag": "reference", "name": "$helper8"}}}}},
-            "tag": "let",
-            "name": "$helper10",
-            "body":
-            {"value":
-             {"value": {"tag": "reference", "name": "$helper9"},
-              "type": "UIntRange<256>",
-              "tag": "cast"},
-             "tag": "let",
-             "name": "$helper11",
-             "body": {"tag": "reference", "name": "$helper9"}}}}}}},
+         "name": "$helper11",
+         "body": {"tag": "reference", "name": "$helper9"}}},
        "tag": "select",
        "no": {"value": "0", "tag": "constant"},
        "condition": {"value": true, "tag": "bool"}},
@@ -649,65 +216,16 @@
    {"tag": "eq",
     "right":
     {"yes":
-     {"value": {"tag": "reference", "name": "expected"},
-      "tag": "let",
-      "name": "$helper0",
+     {"tag": "sharedLets",
       "body":
-      {"value": {"tag": "reference", "name": "request.amount"},
-       "tag": "let",
-       "name": "$helper1",
-       "body":
-       {"value": {"tag": "reference", "name": "request.okay"},
-        "tag": "let",
-        "name": "$helper2",
-        "body":
-        {"value":
-         {"value": {"tag": "reference", "name": "$helper1"},
-          "tag": "let",
-          "name": "$helper3",
-          "body":
-          {"value": {"tag": "reference", "name": "$helper2"},
-           "tag": "let",
-           "name": "$helper4",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper3"},
-            "tag": "let",
-            "name": "$helper5",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper4"},
-             "tag": "let",
-             "name": "$helper6",
-             "body": {"tag": "reference", "name": "$helper7"}}}}},
-         "tag": "let",
-         "name": "$helper9",
-         "body":
-         {"value":
-          {"value": {"tag": "reference", "name": "$helper1"},
-           "tag": "let",
-           "name": "$helper3",
-           "body":
-           {"value": {"tag": "reference", "name": "$helper2"},
-            "tag": "let",
-            "name": "$helper4",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper3"},
-             "tag": "let",
-             "name": "$helper5",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper4"},
-              "tag": "let",
-              "name": "$helper6",
-              "body": {"tag": "reference", "name": "$helper8"}}}}},
-          "tag": "let",
-          "name": "$helper10",
-          "body":
-          {"value":
-           {"value": {"tag": "reference", "name": "$helper9"},
-            "type": "UIntRange<256>",
-            "tag": "cast"},
-           "tag": "let",
-           "name": "$helper11",
-           "body": {"tag": "reference", "name": "$helper10"}}}}}}},
+      {"tag": "lets",
+       "body": {"tag": "reference", "name": "$helper10"},
+       "bindings":
+       [["$helper10", {"tag": "reference", "name": "$helper8"}],
+        ["$helper11",
+         {"value": {"tag": "reference", "name": "$helper9"},
+          "type": "UIntRange<256>",
+          "tag": "cast"}]]}},
      "tag": "select",
      "no": {"value": "0", "tag": "constant"},
      "condition": {"value": true, "tag": "bool"}},
@@ -715,65 +233,16 @@
     {"value":
      {"value":
       {"yes":
-       {"value": {"tag": "reference", "name": "expected"},
-        "tag": "let",
-        "name": "$helper0",
+       {"tag": "sharedLets",
         "body":
-        {"value": {"tag": "reference", "name": "request.amount"},
-         "tag": "let",
-         "name": "$helper1",
-         "body":
-         {"value": {"tag": "reference", "name": "request.okay"},
-          "tag": "let",
-          "name": "$helper2",
-          "body":
-          {"value":
-           {"value": {"tag": "reference", "name": "$helper1"},
-            "tag": "let",
-            "name": "$helper3",
-            "body":
-            {"value": {"tag": "reference", "name": "$helper2"},
-             "tag": "let",
-             "name": "$helper4",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper3"},
-              "tag": "let",
-              "name": "$helper5",
-              "body":
-              {"value": {"tag": "reference", "name": "$helper4"},
-               "tag": "let",
-               "name": "$helper6",
-               "body": {"tag": "reference", "name": "$helper7"}}}}},
-           "tag": "let",
-           "name": "$helper9",
-           "body":
-           {"value":
-            {"value": {"tag": "reference", "name": "$helper1"},
-             "tag": "let",
-             "name": "$helper3",
-             "body":
-             {"value": {"tag": "reference", "name": "$helper2"},
-              "tag": "let",
-              "name": "$helper4",
-              "body":
-              {"value": {"tag": "reference", "name": "$helper3"},
-               "tag": "let",
-               "name": "$helper5",
-               "body":
-               {"value": {"tag": "reference", "name": "$helper4"},
-                "tag": "let",
-                "name": "$helper6",
-                "body": {"tag": "reference", "name": "$helper8"}}}}},
-            "tag": "let",
-            "name": "$helper10",
-            "body":
-            {"value":
-             {"value": {"tag": "reference", "name": "$helper9"},
-              "type": "UIntRange<256>",
-              "tag": "cast"},
-             "tag": "let",
-             "name": "$helper11",
-             "body": {"tag": "reference", "name": "$helper10"}}}}}}},
+        {"tag": "lets",
+         "body": {"tag": "reference", "name": "$helper10"},
+         "bindings":
+         [["$helper10", {"tag": "reference", "name": "$helper8"}],
+          ["$helper11",
+           {"value": {"tag": "reference", "name": "$helper9"},
+            "type": "UIntRange<256>",
+            "tag": "cast"}]]}},
        "tag": "select",
        "no": {"value": "0", "tag": "constant"},
        "condition": {"value": true, "tag": "bool"}},

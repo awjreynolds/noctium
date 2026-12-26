@@ -1,6 +1,10 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
-export pure circuit encode(value: JubjubScalar): Bytes<32> {
-  return serialize<JubjubScalar, 32>(value);
+export pure circuit encode(value: JubjubScalar): Bytes<34> {
+  return serialize<JubjubScalar, 34>(value);
+}
+
+export pure circuit decode(wire: Bytes<34>): JubjubScalar {
+  return deserialize<JubjubScalar, 34>(wire);
 }

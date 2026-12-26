@@ -42,7 +42,7 @@ theorem lower_scalar_operations_admitted
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects
         entry.effectGuards inputPlan = .ok (plan, boundaries) ∧
       inputPlan.operations =
@@ -54,18 +54,18 @@ theorem lower_scalar_operations_admitted
   obtain ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted, effectsAccepted⟩ :=
     GenericStateAdmissionPrefix.lower_input_prefix state entry plan lowered
   have operationsExact := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    entry.circuit.inputs {} inputPlan
     inputsAccepted compatible
   have inputPlanOperations :
       inputPlan.operations =
         entry.circuit.inputs.flatMap Impact.publicInputScalarOperations := by
     simpa using operationsExact
   have initialSupported :
-      ∀ operation ∈ ({pagedBindings := entry.pagedBindings} : Impact.Plan).operations,
+      ∀ operation ∈ ({} : Impact.Plan).operations,
         GenericStateOps.ScalarOperation operation := by
     simp
   have prefixSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    entry.circuit.inputs {} inputPlan
     inputsAccepted compatible initialSupported
   have planSupported := GenericStateOps.evalPlan_supported ctx env plan native evaluated
   exact ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted,
@@ -97,7 +97,7 @@ theorem lower_public_input_only_scalar_supported
     have planEq : inputPlan = plan := congrArg Prod.fst pairEq
     exact congrArg (fun candidate : Impact.Plan => candidate.operations) planEq.symm
   have inputSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    entry.circuit.inputs {} inputPlan
     inputsAccepted compatible (by simp)
   rw [operationsEq]
   exact inputSupported

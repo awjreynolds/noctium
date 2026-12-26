@@ -39,6 +39,10 @@ class ConstructorDeployment(unittest.TestCase):
         self.assertEqual([row["seedValue"] for row in result["taggedDeployActions"]["cases"]],
                          ["0", "19", "65535"])
 
+    def test_report_names_the_test_that_the_replay_runs(self):
+        replay = ROOT / "scripts/proofs/check-sdk-initializer-deployment.sh"
+        self.assertIn(f"test_name={CHECK['REPLAY_TEST']}", replay.read_text().splitlines())
+
     def test_changed_registry(self):
         self.registry.write_bytes(self.registry.read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "registry pin mismatch"):

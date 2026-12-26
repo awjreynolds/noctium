@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -59,5 +60,8 @@ fn copied_values_preserve_checks_disclosure_and_guarded_effects() {
             if enabled { state("9") } else { initial.clone() }
         );
     }
-    assert!(check(&execute(true, "8"), &ir).is_err());
+    refused(
+        execute(true, "8").preimage.check(&ir),
+        "Failed direct assertion",
+    );
 }

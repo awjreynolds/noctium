@@ -7,6 +7,7 @@ namespace Noctium.Verification.ScalarGuardedCellOperationAdmission
 
 open Backend GenericStateCellAdmission GenericStateOps ScalarNormalization
 open ScalarOperationSyntax (AdmittedOps)
+open ScalarCellOperationAdmission (append_scalar_cell_bounded)
 
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
@@ -50,7 +51,7 @@ private theorem previous_scalar_groups_admitted {operations : List Impact.Op}
       ∀ field ∈ group, ScalarExpression field := by
   intro operation member
   exact ScalarCellOperationAdmission.operation_groups_admitted operation
-    (previous operation member).1 (previous operation member).2
+    (previous operation member).1 (previous operation member).2.1
 
 private theorem fields_of_groups_transport
     {left right : List Impact.Op} (same : left = right)
@@ -66,10 +67,11 @@ private theorem admittedOps_of_groups
     {operations : List Impact.Op}
     (supported : ∀ operation ∈ operations, ScalarOperation operation)
     (groups : ∀ operation ∈ operations, ∀ group ∈ operation.fieldGroups,
-      ∀ field ∈ group, ScalarExpression field) :
+      ∀ field ∈ group, ScalarExpression field)
+    (bounded : ∀ operation ∈ operations, Bounded operation) :
     AdmittedOps operations := by
   intro operation member
-  refine ⟨supported operation member, ?_⟩
+  refine ⟨supported operation member, ?_, bounded operation member⟩
   intro field fieldMember
   exact ScalarOperationSyntax.field_of_group (groups operation member) fieldMember
 
@@ -77,7 +79,7 @@ private theorem admittedOps_of_groups
 field admission. Guarded writes admit the exact totalized operand selected by
 the accepted append, and guarded reads retain the raw read operation fields. -/
 theorem append_cell_fields_admitted
-    (state : List StateDecl) (before after : Impact.Plan) (effect : Effect)
+    (state : List StateDecl) [FlatRoot state] (before after : Impact.Plan) (effect : Effect)
     (guard : Option (Expr .bool))
     (source : ScalarCellEffect state effect)
     (operand : ScalarCellSourceReads.ScalarCellOperand effect)
@@ -87,6 +89,8 @@ theorem append_cell_fields_admitted
     AdmittedOps after.operations := by
   have previousSupported := previous_scalar_supported previous
   have previousGroups := previous_scalar_groups_admitted previous
+  have previousBounded : ∀ operation ∈ before.operations, Bounded operation :=
+    fun operation member => (previous operation member).2.2
   have afterSupported :=
     GenericStateCellAdmission.append_cell_effect_with_activity_scalar_supported
       state before after effect guard source accepted previousSupported
@@ -99,6 +103,9 @@ theorem append_cell_fields_admitted
       state effect source operand before raw rawAccepted previousSupported previousGroups
     have afterGroups := fields_of_groups_transport sameOperations rawGroups
     exact admittedOps_of_groups afterSupported afterGroups
+      (sameOperations ▸ append_scalar_cell_bounded state effect source operand before raw
+        rawAccepted
+        previousSupported previousBounded)
   | some condition =>
     cases source with
     | readCell name destination ty scalar declaration =>
@@ -112,6 +119,9 @@ theorem append_cell_fields_admitted
         previousSupported previousGroups
       have afterGroups := fields_of_groups_transport sameOperations rawGroups
       exact admittedOps_of_groups afterSupported afterGroups
+        (sameOperations ▸ append_scalar_cell_bounded state (.readCell name destination ty)
+          readSource operand before raw rawAccepted
+          previousSupported previousBounded)
     | writeCell name ty expression scalar declaration =>
       obtain ⟨binder, _fresh, raw, rawAccepted, sameOperations⟩ :=
         Impact.appendEffectWithActivity_writeCell_value
@@ -137,5 +147,8 @@ theorem append_cell_fields_admitted
         previousSupported previousGroups
       have afterGroups := fields_of_groups_transport sameOperations rawGroups
       exact admittedOps_of_groups afterSupported afterGroups
+        (sameOperations ▸ append_scalar_cell_bounded state (.writeCell name ty stored)
+          storedSource storedAdmitted before raw rawAccepted
+          previousSupported previousBounded)
 
 end Noctium.Verification.ScalarGuardedCellOperationAdmission

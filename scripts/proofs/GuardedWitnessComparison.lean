@@ -44,12 +44,12 @@ private def bytes (content : String) := (content ++ "\n").toUTF8.data
 including the distinction between compressed and pretty-printed JSON. -/
 def emitted (mode : Zkir.Rewrites) : Option Files := do
   let ep := Passes.pruneEntrypoint claimEntry
-  let profile := TargetProfile.selected321
+  let profile := TargetProfile.current
   let (plan, relation) ← (Zkir.lowerPrunedEntrypoint GuardedWitness.state ep mode).toOption
   let impact ← (Compiler.nativePlanJsonChecked profile `GuardedWitness GuardedWitness.state
-    GuardedWitness.constructor ep plan Bool.false [] (some relation)).toOption
+    GuardedWitness.constructor ep plan Bool.false).toOption
   let compiled ← (Witness.compile guardedWitnessProgram "claim" "guardedWitnessValues"
-    "" mode [] profile).toOption
+    "" mode []).toOption
   let bound ← (Witness.bindEntrypoint compiled relation "GuardedWitness" ep.name
     "GuardedWitness.claim.zkir" profile.name
     ((plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).flatMap (·.bindings))
@@ -64,6 +64,7 @@ private def parse (raw : Array UInt8) : Except String Json := do
 def operation (files : Files) : _root_.Bool :=
   match parse files.impact, parse files.relation, parse files.control with
   | .ok raw, .ok call, .ok control =>
+      Verification.NativeRelationJson.currentPlan raw ["returns"] &&
       Verification.ImpactScheduleComparison.«matches» 4 raw GuardedWitnessImpact.referencePlan &&
       GuardedWitnessRelation.checked call && GuardedWitnessControl.checked control
   | _, _, _ => Bool.false
@@ -86,8 +87,9 @@ theorem check_sound {baseline optimized : Files} (ok : check baseline optimized 
   unfold operation at op
   split at op
   · obtain ⟨native, host⟩ := Bool.and_eq_true_iff.mp op
-    obtain ⟨ledger, relation⟩ := Bool.and_eq_true_iff.mp native
-    exact ⟨_, _, _, by assumption, by assumption, by assumption, ledger, relation, host⟩
+    obtain ⟨plan, relation⟩ := Bool.and_eq_true_iff.mp native
+    exact ⟨_, _, _, by assumption, by assumption, by assumption,
+      Bool.and_eq_true_iff.mp plan, relation, host⟩
   · contradiction
 
 run_cmd do
@@ -165,6 +167,8 @@ private def controls (files : Files) : Except String (List (String × Files)) :=
   let switched ← replace impact "operations" (.arr (ops.set! 0 crossed))
   if operation {files with impact := bytes switched.compress} then
     throw "schedule checker accepted a crossed public input"
+  Verification.NativeRelationJson.refuseLayouts
+    (fun plan => operation {files with impact := bytes plan.compress}) impact
   pure [("changed source binding", rebound),
     ("dropped assertion", {unguarded with relation := bytes dropped.pretty}),
     ("changed write", {files with impact := bytes changed.compress})]

@@ -18,8 +18,9 @@ MODULE = "proofs.PrivateClaimVerification"
 OPERATION = "PrivateClaim.claim"
 SELECTED = {"operation": OPERATION, "contract": "PrivateClaim", "entrypoint": "claim", "circuit": "claimRelation",
             "policy": f"{NS}.policy", "functionalProof": f"{NS}.functional", "privacyProof": f"{NS}.privacy"}
-TARGET = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+CURRENT_TARGET = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))["CURRENT"]
+TARGET = ROOT / CURRENT_TARGET.profile_path
+TARGET_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 MODEL_PIN = ROOT / "proofs/PrivateClaimVerification.model.sha256"
 MODEL_ROOTS = ["Noctium.Verification.FunctionalObligation", "Noctium.Verification.PrivacyObligation",
                f"{NS}.policy"]

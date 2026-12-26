@@ -210,15 +210,18 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
             if let Some((_, trace)) = &mut fixture {
                 trace.record(&plan, after, &second, &final_run)?;
             }
-            if let Some(srs) = std::env::var_os("NOCTIUM_BURN_FROM_PROOF_SRS") {
-                prove_burn_history(
-                    &circuit,
-                    &state,
-                    &execution,
-                    &final_run,
-                    std::path::Path::new(&srs),
-                )?;
-            }
+            let srs = std::env::var_os("NOCTIUM_BURN_FROM_PROOF_SRS").ok_or_else(|| {
+                anyhow::anyhow!(
+                    "missing input: set NOCTIUM_BURN_FROM_PROOF_SRS to the K16 parameter file bls_midnight_2p16"
+                )
+            })?;
+            prove_burn_history(
+                &circuit,
+                &state,
+                &execution,
+                &final_run,
+                std::path::Path::new(&srs),
+            )?;
             let end = &final_run.after.state;
             let (spent_end, owned_end, memo_end) = escrow(end);
             assert_eq!(decrypt_small(spent_end, spender_scalar, 64), 0);

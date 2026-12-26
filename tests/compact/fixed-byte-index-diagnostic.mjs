@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath, noctium] = process.argv.slice(2);
 assert.ok(compactc && runtimePath && noctium,
-  'usage: node tests/compact/fixed-byte-index-diagnostic.mjs <compactc-0.36.1> <compact-runtime-0.21.0> <noctium>');
+  'usage: node tests/compact/fixed-byte-index-diagnostic.mjs <compactc-0.38.0> <compact-runtime-0.23.0> <noctium>');
 const compactVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compactVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compactVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const noctiumBinary = resolve(noctium);
 const runtimeVersion = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version;
-assert.equal(runtimeVersion, '0.21.0');
+assert.equal(runtimeVersion, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const leanVersionOutput = execFileSync('lake', ['env', 'lean', '--version'], { cwd: root, encoding: 'utf8' }).trim();
@@ -20,7 +20,7 @@ assert.match(leanVersionOutput, /version 4\.35\.0/);
 const leanVersion = '4.35.0';
 const compactSource = readFileSync(join(root, 'tests/compact/FixedByteIndexDiagnostic.compact'), 'utf8');
 const leanSource = readFileSync(join(root, 'tests/FixedByteIndexDiagnostic.lean'), 'utf8');
-const profile = join(root, 'profiles/midnight-ledger-9-zkir-3.2.1-target.json');
+const profile = join(root, 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json');
 const leanEnv = { ...process.env, LEAN_PATH: resolve(dirname(noctiumBinary), '../lib/lean') };
 const experiments = join(root, 'build/experiments');
 mkdirSync(experiments, { recursive: true });
@@ -32,7 +32,7 @@ function compile(kind, label, source) {
   const name = kind === 'compact' ? 'FixedByteIndexDiagnostic.compact' : 'FixedByteIndexDiagnostic.lean';
   writeFileSync(join(dir, name), source);
   const command = kind === 'compact'
-    ? [compactc, ['--skip-zk', name, 'output']]
+    ? [compactc, ['--feature-ledger-10', '--skip-zk', name, 'output']]
     : [noctiumBinary, ['compile', name, '--target', profile, '--emit', 'ledger', '--output', 'output']];
   const result = spawnSync(command[0], command[1], {
     cwd: dir, env: kind === 'lean' ? leanEnv : process.env, encoding: 'utf8',
@@ -42,8 +42,8 @@ function compile(kind, label, source) {
     dir, output: join(dir, 'output'),
     status: result.status, stdout: result.stdout, stderr: result.stderr,
     command: kind === 'compact'
-      ? 'compactc --skip-zk FixedByteIndexDiagnostic.compact output'
-      : 'noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output',
+      ? 'compactc --feature-ledger-10 --skip-zk FixedByteIndexDiagnostic.compact output'
+      : 'noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output output',
   };
 }
 
@@ -91,7 +91,7 @@ try {
   assert.ok(existsSync(join(leanPositive.output, 'FixedByteIndexDiagnostic.selected.zkir')));
 
   const cargoArgs = ['test', '--locked', '--offline', '--manifest-path',
-    join(root, 'runtime/Cargo.toml'), '--no-default-features', '--features', 'zkir-321',
+    join(root, 'runtime/Cargo.toml'),
     '--test', 'fixed_byte_index_diagnostic', '--no-run', '--message-format=json'];
   const nativeBuild = spawnSync('cargo', cargoArgs, { cwd: root, encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024 });
@@ -111,7 +111,7 @@ try {
   assert.equal(nativeTest.status, 0, nativeTest.stdout + nativeTest.stderr);
   assert.match(nativeTest.stdout, /test emitted_fixed_byte_index_returns_99 \.\.\. ok/);
 
-  const runtimeLink = join(compactPositive.output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(compactPositive.output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -155,7 +155,7 @@ try {
       noctium: { command: leanPositive.command, inputType: nativeCircuit.inputs[0].type,
         outputType: nativeCircuit.outputs[0].type, result: 99,
         execution: 'Fresh emitted Impact/ZKIR relation prepared and checked by Rust runtime; public return result is 99',
-        nativeCommand: 'cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture' },
+        nativeCommand: 'cargo test --locked --offline --manifest-path runtime/Cargo.toml --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture' },
     },
     rejected: { original, shifted },
   };

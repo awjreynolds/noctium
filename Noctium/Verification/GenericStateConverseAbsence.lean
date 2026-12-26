@@ -25,8 +25,8 @@ theorem source_requireAbsent_native (ctx : EvalContext)
     (modulus : ctx.modulus = Field.modulus) :
     ∃ slot key, state.findIdx? (·.name == name) = some slot ∧
       base.operations.mapM (GenericStateOps.evalOp ctx candidateEnv) =
-        .ok (GenericStateVM.requireAbsentOps slot (scalar (number keyTy key))) ∧
-      run (GenericStateVM.requireAbsentOps slot (scalar (number keyTy key)))
+        .ok (GenericStateVM.requireAbsentOps slot (storedCell keyTy key)) ∧
+      run (GenericStateVM.requireAbsentOps slot (storedCell keyTy key))
         ⟨[.vector slots], reads⟩ = some ⟨[.vector slots], reads ++ [boolean false]⟩ ∧
       sourceAfter = (sourceEnv, current) := by
   obtain ⟨key, entries, keyEval, canonical, lookup, missing, sourceShape⟩ :=
@@ -45,7 +45,7 @@ theorem source_requireAbsent_native (ctx : EvalContext)
     declaration name keyTy valueTy entries declarationAt named kind encoded lookup
   have absent := sourceMap_absent keyTy valueTy entries nativeEntries key canonical mapped missing
   exact ⟨slot, key, located, segmentEval,
-    GenericStateVM.requireAbsent_exact slots slot nativeEntries (scalar (number keyTy key))
+    GenericStateVM.requireAbsent_exact slots slot nativeEntries (storedCell keyTy key)
       reads slotFound absent, sourceShape⟩
 
 private theorem bind_ok {α β : Type} {first : Except ε α} {next : α → Except ε β}
@@ -103,7 +103,7 @@ theorem source_requireAbsent_chunk (ctx : EvalContext)
     source_requireAbsent_native ctx sourceEnv candidateEnv state current slots name keyTy valueTy
       keyExpr admission sourceAfter base reads sourceStep candidateAgreement declaration declared
       named kind emptyCompiled encoded modulus
-  refine ⟨GenericStateVM.requireAbsentOps slot (scalar (number keyTy key)), ?_, nativeRun, shape⟩
+  refine ⟨GenericStateVM.requireAbsentOps slot (storedCell keyTy key), ?_, nativeRun, shape⟩
   rw [operations, List.drop_left]
   change (base.operations.mapM (GenericStateOps.evalOp ctx candidateEnv)).map (fun result => (none, result)) = _
   rw [evaluated]

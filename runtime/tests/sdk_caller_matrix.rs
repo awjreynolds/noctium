@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
 use anyhow::{Context, Result, ensure};
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
+use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan, artifacts::digest, check, create_state, field_value, prepare,
@@ -16,14 +17,14 @@ use onchain_runtime::{
 use rand::rngs::OsRng;
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
-use std::{collections::BTreeMap, env, fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 use transient_crypto::{
     curve::Fr,
     proofs::{ParamsVerifier, ProverKey, VerifierKey, Zkir},
 };
 
 const STEM: &str = "TypedWitness.PairCaller.forward";
-const K8_SHA256: &str = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
+const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const ACTIVE: [Option<usize>; 12] = [None; 12];
 type Record = BTreeMap<String, Value>;
 
@@ -61,7 +62,7 @@ impl Caller {
         );
         let zkir = fs::read(dir.join(format!("{STEM}.zkir")))?;
         let circuit = IrSource::load(zkir.as_slice())?;
-        ensure!(circuit.k() == 8, "expected the PairCaller K8 circuit");
+        ensure!(circuit.k() == 9, "expected the PairCaller K9 circuit");
         Ok(Self { plan, circuit })
     }
 
@@ -70,7 +71,7 @@ impl Caller {
         row: Row,
         route: [u8; 32],
         initial: &ChargedState<Db>,
-        prover: Option<&mut CallerProver>,
+        prover: &mut CallerProver,
     ) -> Result<()> {
         let execution = prepare(
             &self.plan,
@@ -116,9 +117,7 @@ impl Caller {
         assert_eq!(preimage.public_transcript_outputs, route_fields);
         let statement = caller_statement(own, route_fields, bytes32_limbs(selector.0), linked);
         assert_eq!(preimage.public_transcript_inputs, statement[2..]);
-        if let Some(prover) = prover {
-            prover.verify(&self.circuit, &execution, statement)?;
-        }
+        prover.verify(&self.circuit, &execution, statement)?;
         Ok(())
     }
 }
@@ -141,7 +140,7 @@ fn caller_statement(
     #[rustfmt::skip]
     let statement = [
         f(0), own,
-        f(48), f(80), f(1), field_tag, f(0),
+        f(48), f(80), f(1), f(1), f(0),
         f(12), f(1), f(32), route_high, route_low,
         f(64), f(128), f(1), f(1), f(3), f(48), f(4),
         f(16), f(1), f(3), f(32), f(32), field_tag, route_high, route_low,
@@ -206,11 +205,11 @@ struct CallerProver {
 impl CallerProver {
     fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
         let srs =
-            fs::read(path).with_context(|| format!("read K8 parameters at {}", path.display()))?;
-        let parameters = TrustedParameters::from_bytes(&srs, circuit.k(), K8_SHA256)?;
+            fs::read(path).with_context(|| format!("read K9 parameters at {}", path.display()))?;
+        let parameters = TrustedParameters::from_bytes(&srs, circuit.k(), SRS_SHA256)?;
         let verifier_parameters = ParamsVerifier::read(srs.as_slice())?;
         let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
-        // Independent key digests from the pinned 3.2.1 CLI.
+        // Independent key digests from the pinned ZKIR compiler.
         let mut prover_bytes = Vec::new();
         let mut verifier_bytes = Vec::new();
         tagged_serialize(&prover_key, &mut prover_bytes)?;
@@ -256,17 +255,23 @@ impl CallerProver {
 }
 
 #[test]
-#[ignore = "requires generated caller artifacts and a Lean caller matrix"]
+#[ignore = "needs WitnessSource output, a Lean caller matrix and the K9 parameters"]
 fn caller_processor_matrix() -> Result<()> {
-    let artifacts =
-        env::var_os("NOCTIUM_PAIR_ARTIFACT_DIR").context("missing caller artifact directory")?;
-    let caller = Caller::load(Path::new(&artifacts))?;
-    let mut prover = env::var_os("NOCTIUM_PAIR_CALLER_PROOF_SRS")
-        .map(|path| CallerProver::new(&caller.circuit, Path::new(&path)))
-        .transpose()?;
-    let matrix = fs::read_to_string(
-        env::var_os("NOCTIUM_CALLER_MATRIX").context("missing caller matrix path")?,
+    let caller = Caller::load(&input_path(
+        "NOCTIUM_PAIR_ARTIFACT_DIR",
+        "the ledger and witness output of tests/WitnessSource.lean",
+    ))?;
+    let mut prover = CallerProver::new(
+        &caller.circuit,
+        &input_path(
+            "NOCTIUM_PAIR_CALLER_PROOF_SRS",
+            "the K9 parameter file bls_midnight_2p9",
+        ),
     )?;
+    let matrix = fs::read_to_string(input_path(
+        "NOCTIUM_CALLER_MATRIX",
+        "the Caller matrix of scripts/proofs/emit-processor-matrix.sh",
+    ))?;
     let mut lines = matrix.lines();
     let mut checked = 0;
     let routes: [[u8; 32]; 2] = [
@@ -297,7 +302,7 @@ fn caller_processor_matrix() -> Result<()> {
                             "unexpected or repeated caller matrix row {row:?}"
                         );
                         caller
-                            .inspect(row, route, &initial, prover.as_mut())
+                            .inspect(row, route, &initial, &mut prover)
                             .with_context(label)?;
                         checked += 1;
                     }
@@ -308,10 +313,8 @@ fn caller_processor_matrix() -> Result<()> {
     ensure!(lines.next().is_none(), "extra caller matrix row");
     assert_eq!(checked, 72);
     println!("\nPairCaller inspected {checked} claims");
-    if let Some(prover) = prover {
-        let verified = prover.verified;
-        assert_eq!(verified, 72, "incomplete caller proof coverage");
-        println!("PairCaller K8 verified {verified}");
-    }
+    let verified = prover.verified;
+    assert_eq!(verified, 72, "incomplete caller proof coverage");
+    println!("PairCaller K9 verified {verified}");
     Ok(())
 }

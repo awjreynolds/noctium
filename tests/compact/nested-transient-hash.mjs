@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/nested-transient-hash.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nested-transient-hash.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -21,9 +21,9 @@ const scratch = mkdtempSync(join(experiments, 'nested-transient-hash-'));
 try {
   const generated = join(scratch, 'compact');
   execFileSync(compactc, [
-    '--skip-zk', join(root, 'tests/compact/NestedTransientHash.compact'), generated,
+    '--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/NestedTransientHash.compact'), generated,
   ], { encoding: 'utf8' });
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -58,7 +58,7 @@ try {
   const changedOrderHash = pureCircuits.hashNested(changedOrder);
   assert.equal(changedOrderHash, 16758168218473546073028353208286085426324112504107359563775906790860030679182n);
   assert.notEqual(changedOrderHash, actual);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   console.log(JSON.stringify({ compiler: compilerVersion, runtime: runtime.versionString,
     orderedLeaves: ['Field 11', 'Bytes<2> 0x1234', 'Boolean true', 'Uint<16> 513',
       'Field 31', 'Field 41', 'Field 42', 'Field 99'],

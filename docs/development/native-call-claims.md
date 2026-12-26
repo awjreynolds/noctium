@@ -1,5 +1,8 @@
 # Native call-claim references
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 The direct contract entrypoint path supports Midnight's call-claim operation:
 
 ```lean
@@ -93,7 +96,7 @@ term's checks run before the claim. The branch condition and private
 operands require disclosure at the public claim sink. Pure helper
 declarations reject a reachable claim, including through a nested helper.
 
-Compact 0.36.1 compiles a guarded call inside an internal helper and rejects
+Compact 0.38.0 compiles a guarded call inside an internal helper and rejects
 the same case with an undisclosed target. Noctium's fresh native replay
 assembles the guarded scalar call with its checked callee. Changing the
 selector, address or expected return makes assembly reject. The disabled
@@ -101,10 +104,7 @@ branch records no claim. [Lean fixture](../../tests/ContractCaller.lean) ·
 [Native test](../../runtime/tests/native_composition.rs) ·
 [Compact source](../../tests/compact/HelperContractCall.compact)
 
-The funded payment example attached two K9 proofs and finalized in one
-localnet transaction at block 31967. The Rust client checked one call event
-per address and matched both finalized states to their exact deployment
-bytes. Two compiles reproduced all 27 selected files. [Aggregate composition receipt](native-aggregate-composition-receipt.json)
+Finalized calls need evidence on Ledger 10.
 
 ### Share a named call interface
 
@@ -140,14 +140,11 @@ assembles the compiled caller and callee and rejects a changed result. The
 [Compact oracle](../../tests/compact/NamedInterface.compact) checks
 matching declarations and incompatible signatures against the pinned compiler.
 Run `python3 tests/compact/contract-interfaces.py /path/to/compactc` with
-Compact 0.36.1.
+Compact 0.38.0.
 [Compact contract types](https://docs.midnight.network/compact/reference/compact-reference#contract-types)
 
-The qualified payment caller and callee emitted byte-identical ZKIR and
-Impact plans to the direct-call version. Both proofs finalized in one
-Ledger 9 localnet transaction at height 10. The native client matched
-both finalized state byte strings to their expected values.
-[Named-interface composition receipt](named-interface-composition-receipt.json)
+The payment caller and callee emit byte-identical ZKIR and Impact plans to the
+direct-call version. Finalized calls need evidence on Ledger 10.
 
 The [stateful pair fixture](../../tests/ContractInterfaceComposition.lean)
 passed a grouped `UInt 8` and `Bool` through a named interface. The caller read
@@ -158,7 +155,7 @@ The receipt uses the ZKIR 3.2.1 target with `--emit ledger --emit witness`
 and `--dedup-range-checks`.
 [Stateful composition receipt](named-interface-stateful-composition-receipt.json)
 
-With Compact 0.36.1 and runtime 0.21.0, the grouped `readPair` comparator
+With Compact 0.38.0 and runtime 0.23.0, the grouped `readPair` comparator
 returned `[7n, true]` and stored `saved = 7n` in memory. This checks the grouped
 argument and return behavior. The Noctium receipt covers atomic state updates
 across two deployed contracts.
@@ -207,12 +204,10 @@ calls the value's `update` method through a root record-valued Map, a root
 scalar-valued Map and a record-valued Map under a Bytes32 parent. The source
 checker rejects a key reference from a different interface.
 
-The funded case deployed the checked root Map state and called `update(7)`
-through the stored value. Ledger 9.1.0.1 finalized both deployments and the
-composed call. The caller state stayed byte-for-byte equal to its initialized
-state, and the callee total became seven. The harness rejected a changed
-target, method selector and expected result before proving.
-[Finalized receipt](typed-reference-record-key-localnet-receipt.json) · [Funded test](../../runtime/tests/native_composition.rs)
+The funded case deploys the checked root Map state and calls `update(7)`
+through the stored value. The harness rejects a changed target, method selector
+and expected result before proving. Finalized calls need evidence on Ledger 10.
+[Funded test](../../runtime/tests/native_composition.rs)
 
 A method's nominal UInt parameters and results keep their declared types
 through a `ContractRef` call. The compiler checks each field before building
@@ -243,13 +238,9 @@ native case checks the selector against `EntryPointBuf::ep_hash`, runs a
 secret-authorized registry rotation, assembles a call to the second deployment
 address and rejects the stale address and a wrong operation. [Midnight selector implementation](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-state/src/state.rs#L912-L918) · [SHA-256 standard](https://csrc.nist.gov/pubs/fips/180-4/upd1/final)
 
-On localnet, the first routed call finalized at block 28361, the registry
-update at 28364, and the second routed call at 28367. The caller used one
-deployment throughout. Each composed transaction updated its selected callee's
-`stored` cell to 200. The native proof SDK checked each selected bundle against
-the verifier installed at its address and operation. A wrong selector, a
-wrong callee bundle and the stale address all rejected before proving.
-[Registry qualification receipt](native-registry-receipt.json)
+The native proof SDK checks each selected bundle against the verifier installed
+at its address and operation. The routed calls before and after a registry
+update need evidence on Ledger 10.
 
 ### Require the immediate contract caller
 
@@ -274,12 +265,10 @@ actual parent in the assembled call forest before proving. A root call and a
 different parent fail this check. This path authenticates the parent address.
 The pinned ledger does not supply a parent operation name to the callee.
 
-The funded case attached two K8 proofs and finalized at localnet block 28533.
-The node replayed the guard against the actual parent before the callee balance
-moved from 10 to 13. In-process checks reject a missing caller, a user address
-with identical bytes, and a host-supplied parent that differs from the call
-forest. The inactive guard skips all three Impact operation groups and the five
-caller value fields. [Caller qualification receipt](native-caller-receipt.json)
+In-process checks reject a missing caller, a user address with identical bytes,
+and a host-supplied parent that differs from the call forest. The inactive
+guard skips all three Impact operation groups and the five caller value fields.
+Finalized calls need evidence on Ledger 10.
 
 ## Assemble a native call forest
 
@@ -316,11 +305,8 @@ leaf in layout order. The callee binds the group to its typed provider input.
 Automatic bundle discovery and claim statements inside helper bodies remain
 open. The reference state interpreter rejects active call claims.
 
-The hosted pair-argument fixture finalized at localnet block 32173 with two
-K8 proofs. Its provider received the typed record and returned a private reply.
-The node accepted both calls and the callee's `total` moved from 1 to 14. The
-host's staged write stayed in the test invocation. Two builds reproduced all
-15 selected compiler files. [Aggregate argument receipt](native-aggregate-argument-receipt.json)
+In the hosted pair-argument fixture, the provider receives the typed record and
+returns a private reply. Finalized calls need evidence on Ledger 10.
 
 ## Reproduce a strict block-time callee claim
 
@@ -336,24 +322,21 @@ ledger transaction.
 
 ```sh
 lake env lean --run NoctiumMain.lean compile tests/StrictBlockTimeCall.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
   --output build/experiments/1770-block-time-call/native
-"$COMPACTC_0361" --skip-zk tests/compact/StrictBlockTimeCall.compact \
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/StrictBlockTimeCall.compact \
   build/experiments/1770-block-time-call/compact
-mkdir -p build/experiments/1770-block-time-call/compact/node_modules/@midnight-ntwrk
-ln -s "$COMPACT_RUNTIME_0210" \
-  build/experiments/1770-block-time-call/compact/node_modules/@midnight-ntwrk/compact-runtime
-NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME_0210" \
+mkdir -p build/experiments/1770-block-time-call/compact/node_modules/@midnightntwrk
+ln -s "$COMPACT_RUNTIME" \
+  build/experiments/1770-block-time-call/compact/node_modules/@midnightntwrk/compact-runtime-v2
+NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME" \
   node tests/compact/strict-block-time-call.mjs \
   build/experiments/1770-block-time-call/compact
 NOCTIUM_STRICT_BLOCK_TIME_CALL_DIR="$PWD/build/experiments/1770-block-time-call/native" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 --test native_strict_block_time_call \
+  --test native_strict_block_time_call \
   strict_callee_result_binds_checked_claim_and_shared_clock -- --ignored --exact
 ```
-
-The [retained context, commands and artifact identities](strict-block-time-call-receipt.json)
-identify this replay.
 
 ## Prove a composed intent
 
@@ -361,36 +344,29 @@ identify this replay.
 `proof::PreparedComposition::from_intent` freezes the assembled intent.
 Pass a host-authenticated ledger snapshot and a `CompositionMaterial` for
 each call in intent order. Each selection contains its authenticated public
-bundle and trusted proof parameters. The SDK compares the bundle's ledger
-parameters with the snapshot, allowing the fee prices to change per block.
+bundle and trusted proof parameters. The gas of every call follows from the
+ledger parameters in the snapshot.
 The bundle's verifier key must match the operation installed at the call's
 address and entrypoint. These checks precede proof requests.
 
 `prove_locally` uses host-provided entropy. `prove` accepts a host-authorized
 proof service. Each proof binds its own call statement and the shared intent
-commitment. The SDK verifies every response, attaches the native V3 proofs
+commitment. The SDK verifies every response, attaches the native V4 proofs
 and verifies the attached statements again before returning a proved intent.
 
-The focused case generated keys from fresh Lean exports and attached k=9 and
-k=8 proofs to one intent. A snapshot with the caller's key installed for the
+The focused case generated keys from fresh Lean exports and attached both
+proofs to one intent. A snapshot with the caller's key installed for the
 callee rejected before proving. The sealed transaction passed the pinned
 ledger's in-process verification with fee balancing disabled.
 
-To reproduce, compile [the caller](../../tests/NativeCallClaims.lean) and
-[the callee](../../tests/NativeReturns.lean) with the ZKIR 3.2.1 target.
-Generate keys with the pinned [native ZKIR tool](native-toolchain.md).
-Assemble the two [public bundles](portable-artifacts.md) as `caller-bundle`
-and `callee-bundle`, selecting `claim` and `advance` respectively, with
-identical ledger parameters. Set `NOCTIUM_COMPOSITION_BUNDLES` to their
-absolute parent path. Supply the independently trusted manifest digests as
-`NOCTIUM_COMPOSITION_CALLER_SHA256` and `NOCTIUM_COMPOSITION_CALLEE_SHA256`.
-Set `NOCTIUM_COMPOSITION_SRS` to the public SRS directory and provide the
-k9 and k8 digests as `NOCTIUM_COMPOSITION_CALLER_SRS_SHA256` and
-`NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256`.
+One command generates keys for [the caller](../../tests/NativeCallClaims.lean)
+and [the callee](../../tests/NativeReturns.lean), attaches both proofs and runs
+the call on a disposable node. It also gives the node the same call with the two
+valid proofs exchanged and requires a refusal.
 
 ```sh
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 --test native_composition -- --include-ignored
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  native-composition-receipt
 ```
 
 ## Prove calls with separate witness owners
@@ -433,64 +409,16 @@ callee, an owner proving the wrong slot, and both proofs replayed under
 a different intent commitment. This first qualification used two owner values
 in one process. [Separate-owner receipt](independent-composition-receipt.json)
 
-The next run used two Rust processes. Each generated its credential preimage
-and communication opening locally, fetched its own finalized contract state
-and verified the installed key. The coordinator exchanged a 1,840-byte public
-draft and accepted two 3,852-byte proofs. Both calls finalized in one extrinsic
-at block 30556, with the callee balance at 13 and count at 1. The checks rejected
-an altered draft digest, a wrong owner slot and replay under a different intent
-commitment. [Cross-process receipt](composition-transport-receipt.json)
+Two processes can each generate their credential preimage and communication
+opening, fetch their own contract state and prove their own slot. The checks
+reject an altered draft digest, a wrong owner slot and replay under a different
+intent commitment. Finalized calls need evidence on Ledger 10.
 
-The archived block 30432 also has a focused offline proof replay. Supply the
-pinned extrinsic as `extrinsic.scale`, the caller and callee tagged contract
-states at that block as `caller.state` and `callee.state`, and the public K9
-and K7 SRS as `bls_midnight_2p9` and `bls_midnight_2p7`. The replay checks their
-receipt digests, reconstructs both public statements from the sealed
-transaction, and verifies both V3 proofs with the installed keys. Changes to
-the statement, proof order or verifier key reject. SRS substitutions reject at
-the digest and degree check because the universal verifier powers are shared.
-
-The key identity checks also require the requested operation to exist and bind
-lookup to the exact retained state bytes. The test rejects a missing entrypoint
-and a state with an added operation, even though the original `claim` verifier
-key remains present.
+One command repeats the funded run with two processes on a disposable node.
 
 ```sh
-NOCTIUM_ARCHIVED_COMPOSITION_DIR=/path/to/block-30432 \
-  cargo test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features \
-  --features localnet,zkir-321 --test archived_composition_proofs -- \
-  retained_composition_proofs_verify_against_their_installed_keys_and_historical_srs --ignored --exact
-```
-
-The archived verifier keys also regenerate from the receipt-pinned ZKIR and
-SRS. Use the native 3.2.1 `zkir` binary with SHA-256
-`7396c9a368e70fb66cb91f39d1508c9f983cacc8d3bc27f7a94e12d9fe327c40`.
-Set `MIDNIGHT_PP` to the parameter directory for each operation during key
-generation. The caller uses K9 and the callee uses K7.
-
-```sh
-mkdir -p "$KEYS/caller" "$KEYS/callee"
-MIDNIGHT_PP="$CALLER_SRS_DIR" zkir compile "$CIRCUITS/IndependentCaller.claim.zkir" \
-  "$KEYS/caller/IndependentCaller.claim.prover" "$KEYS/caller/IndependentCaller.claim.verifier"
-MIDNIGHT_PP="$CALLEE_SRS_DIR" zkir compile "$CIRCUITS/IndependentCallee.advance.zkir" \
-  "$KEYS/callee/IndependentCallee.advance.prover" "$KEYS/callee/IndependentCallee.advance.verifier"
-```
-
-Set `NOCTIUM_ARCHIVED_REGENERATED_KEYS_DIR` to `$KEYS` when running the replay
-test above. Each regenerated verifier was 1,353 bytes and matched the exact
-tagged key installed for its operation. Both crossed key comparisons failed.
-[Receipt pins](independent-composition-receipt.json)
-
-To run the funded case, compile and bundle `IndependentCaller.claim` at K9 and
-`IndependentCallee.advance` at K7 from the fixture. Name the public bundles
-`caller-bundle` and `callee-bundle`. Set the same manifest, SRS and node
-variables described above and below. Run this one test on the isolated
-development chain.
-
-```sh
-cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --test native_composition \
-  independent_processes_compose_on_localnet -- --ignored --nocapture
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  independent-composition-receipt
 ```
 
 ### Prove a callee through the C ABI
@@ -505,29 +433,21 @@ installed verifier, and returns a detached proof. Free the owner and both
 result tokens. Hosts authenticate their snapshot and approve the full draft.
 The Rust coordinator continues to attach the proofs and submit the intent.
 
-Build the C++ callee for the same funded test. Set `LIBDIR` to the directory
-holding the Cargo output for this build.
+In the C++ run, the callee's test worker passes its inputs and finalized
+snapshot to the [linked C++ process](../../runtime/tests/native_composition/cpp_owner.cpp)
+over a private pipe. The coordinator receives the public offer and detached
+proof. The caller continues to use the Rust SDK. One command builds the C++
+process and repeats the run on a disposable node.
 
 ```sh
-cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --lib
-c++ -std=c++17 -Wall -Wextra -Werror runtime/tests/native_composition/cpp_owner.cpp \
-  -L"$LIBDIR" -lnoctium_runtime -Wl,-rpath,"$LIBDIR" -o "$LIBDIR/cpp-composition-owner"
-export NOCTIUM_COMPOSITION_CPP_OWNER="$LIBDIR/cpp-composition-owner"
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  composition-cpp-localnet-receipt
 ```
 
-Run `independent_processes_compose_on_localnet` with the same bundle and
-network settings. The callee's test worker passes its inputs and finalized
-snapshot to the linked C++ process over a private pipe. The coordinator
-receives the public offer and detached proof. The caller continues to use
-the Rust SDK. Durable composition recovery and foreign coordinator APIs
-remain open.
+Durable composition recovery and foreign coordinator APIs remain open.
 
-The Rust caller and linked C++ callee finalized together on Ledger 9 at block
-113. The callee rejected the wrong slot and an altered draft, then proved its
-own slot and rejected a second proof. The caller's state matched its deployment
-bytes. The callee's balance moved from 10 to 13 and its count from 0 to 1.
-[Finalized receipt and build pins](composition-cpp-localnet-receipt.json)
+The linked C++ callee rejects the wrong slot and an altered draft, proves its
+own slot and rejects a second proof. Finalized calls need evidence on Ledger 10.
 
 ## Fund and observe on localnet
 
@@ -539,51 +459,24 @@ extrinsic, one `TxApplied`, the expected call-event count for each address,
 and each predicted state at the inclusion block. The receipt exposes the
 first call's state and a map of the other finalized contract states.
 
-The [funded qualification receipt](native-composition-receipt.json) records
-both deployments and the composed transaction finalized at block 27627.
-The caller's state matched its deployment bytes and the callee's balance
-moved from 10 to 13 with count 1. The same extrinsic contained both call
-events and one successful ledger outcome. Rust funded, proved, sealed,
-submitted and observed the transaction.
+The composed payment transaction needs evidence on Ledger 10.
 
 The native Rust host controls submission and retries for composed calls.
 The single-contract private journal and C/C++ client flow still cover one
 operation at a time.
 
-For the funded check, use the two bundles above with ledger parameters
-captured from the selected localnet. Use the public development genesis and
-a local SRS cache with the pinned DUST artifacts. Set
-`NOCTIUM_COMPOSITION_NODE` to the development node's loopback HTTP RPC
-endpoint, then run:
+The same command runs the other funded cases. The registry case changes the
+stored route between two calls. The caller case checks the parent that the
+ledger authenticates.
 
 ```sh
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --test native_composition \
-  composed_intent_finalizes_both_contract_states_on_localnet -- --ignored --nocapture
-```
-
-For the registry case, compile `tests/TypedCallArguments.lean` with the same
-profile. Build `caller-bundle` for `TypedCaller.claim`, `rotate-bundle` for
-`TypedCaller.rotateRoute` and `callee-bundle` for `TypedCallArguments.store`.
-Pin each manifest as above, using `NOCTIUM_COMPOSITION_ROTATE_SHA256` for the
-rotation bundle. The route and callee use K11, and the rotation uses K8. Pin the
-rotation parameters with `NOCTIUM_COMPOSITION_ROTATE_SRS_SHA256`.
-
-```sh
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --test native_composition \
-  registry_rotation_routes_two_finalized_calls_without_redeploying -- --ignored --nocapture
-```
-
-For the authenticated-caller case, compile `tests/ContractCaller.lean` with
-the same profile. Build `caller-bundle` for `ForwardingCaller.forward` and
-`callee-bundle` for `ProtectedCallee.move`. Both use K8. Use the same bundle,
-SRS and node environment variables as the two-operation funded check.
-
-```sh
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet --test native_composition \
-  composed_call_finalizes_with_a_ledger_authenticated_parent -- --ignored --nocapture
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  native-registry-receipt \
+  native-caller-receipt \
+  typed-reference-record-key-localnet-receipt \
+  native-aggregate-composition-receipt \
+  native-typed-caller-localnet-receipt \
+  named-interface-stateful-composition-receipt
 ```
 
 ## Two-level immediate caller forest
@@ -600,20 +493,18 @@ matching. Swapping the two child commitments fails claim matching. Giving C
 grandparent A as its caller fails the call-forest context check even when the
 claimed return is adjusted to match A.
 
-The retained [source, context, tree and artifact identities](../../tests/immediate-caller-forest-evidence.json)
-record the exact addresses, guards, call order and Impact/ZKIR hashes. Replay
-the focused checks with pinned Compact compiler and runtime paths:
+[The Compact program](../../tests/compact/immediate-caller-forest.mjs) checks the
+caller contexts and guards. [The native test](../../runtime/tests/native_immediate_caller_forest.rs)
+checks the tree. Run both with the pinned Compact compiler and runtime paths:
 
 ```sh
 lake exe noctium compile tests/ImmediateCallerForest.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
   --output build/experiments/1792-immediate-caller-forest/native
 node tests/compact/immediate-caller-forest.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
-  build/experiments/1792-immediate-caller-forest/native
+  "$COMPACTC" "$COMPACT_RUNTIME"
 NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR="$PWD/build/experiments/1792-immediate-caller-forest/native" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 \
   --test native_immediate_caller_forest \
   two_level_caller_forest_binds_immediate_parents_results_and_effects \
   -- --ignored --exact

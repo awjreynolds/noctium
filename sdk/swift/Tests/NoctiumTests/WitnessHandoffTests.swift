@@ -46,8 +46,8 @@ final class WitnessHandoffTests: XCTestCase {
             "abiVersion": 1,
             "policy": [
                 "networkId": "undeployed", "genesis": String(repeating: "8", count: 64),
-                "specVersion": 2001100, "transactionVersion": 4,
-                "profile": "midnight-ledger-9-zkir-3.2.1", "maxDust": "10000000000000000000000",
+                "specVersion": 3000000, "transactionVersion": 4,
+                "profile": "midnight-ledger-10-zkir-4.0.0-rc.2", "maxDust": "10000000000000000000000",
             ] as [String: Any],
             "capabilities": ["chain": "chain", "funding": "wallet", "signing": "signer", "journal": "store"],
         ])
@@ -102,7 +102,7 @@ final class WitnessHandoffTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard let directory = environment["NOCTIUM_SWIFT_PROOF_FIXTURE"],
               let corpus = environment["NOCTIUM_SWIFT_CROSS_HOST_CORPUS"] else {
-            throw XCTSkip("Set NOCTIUM_SWIFT_PROOF_FIXTURE and NOCTIUM_SWIFT_CROSS_HOST_CORPUS for K7")
+            throw XCTSkip("Set NOCTIUM_SWIFT_PROOF_FIXTURE and NOCTIUM_SWIFT_CROSS_HOST_CORPUS")
         }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
         let descriptor = try Data(contentsOf: root.appendingPathComponent("target.json"))
@@ -118,7 +118,7 @@ final class WitnessHandoffTests: XCTestCase {
         begin["hostContext"] = context
         let target = try NativeWitness(
             targetDescriptor: descriptor, initialState: Data(#"{"state":{"total":"0"}}"#.utf8),
-            parameters: Data(contentsOf: root.appendingPathComponent("srs")),
+            chainParameters: ChainParameters.fromFile(), parameters: Data(contentsOf: root.appendingPathComponent("srs")),
             plan: Data(contentsOf: control), begin: encode(begin)
         )
         return (target, try encode(options))

@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::zkir::IrSource;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare};
+use refusal::{refused, refused_in};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -52,7 +53,10 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
                 coin_structure::contract::ContractAddress::default(),
             )
             .unwrap();
-            assert!(check(&forged, &circuit).is_err());
+            refused(
+                forged.preimage.check(&circuit),
+                "Communications commitment mismatch",
+            );
         }
     }
     for (plan_json, circuit_json, name, expected) in [
@@ -83,16 +87,19 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
         check(&execution, &circuit).unwrap();
         assert_eq!(execution.returns_json()[name], json!(expected));
         execution.preimage.private_transcript[0] = Fr::from(0u64);
-        assert!(check(&execution, &circuit).is_err());
-        assert!(
+        refused(
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
+        refused(
             prepare(
                 &plan,
                 &BTreeMap::from([("enabled".into(), json!(false))]),
                 &initial,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            "helper assertion failed",
         );
     }
 }
@@ -192,9 +199,10 @@ fn lazy_boolean_gates_skip_inactive_uint1_narrowing() -> anyhow::Result<()> {
         json!(false),
         "the forged active input keeps the accepted public result"
     );
-    assert!(
-        check(&active_and, &circuit).is_err(),
-        "native relation rejects active UInt1 narrowing even when the public result stays unchanged"
+    refused_in(
+        "native relation rejects active UInt1 narrowing even when the public result stays unchanged",
+        active_and.preimage.check(&circuit),
+        "Bit bound failed",
     );
 
     for (and_enabled, or_enabled, nested_outer, nested_inner) in [
@@ -292,7 +300,7 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
 }
 
 #[test]
-#[ignore = "requires fresh LazyConditional artifacts and official K7 parameters"]
+#[ignore = "requires fresh LazyConditional artifacts and official K9 parameters"]
 fn lazy_conditional_bounded_join_generates_and_binds_native_proof() -> anyhow::Result<()> {
     use futures::executor::block_on;
     use noctium_runtime::proof::TrustedParameters;
@@ -306,13 +314,13 @@ fn lazy_conditional_bounded_join_generates_and_binds_native_proof() -> anyhow::R
         env::var_os("NOCTIUM_LAZY_CONDITIONAL_PROOF_PARAMETERS_DIR")
             .expect("NOCTIUM_LAZY_CONDITIONAL_PROOF_PARAMETERS_DIR"),
     );
-    let plan: Plan = serde_json::from_slice(
-        &fs::read(directory.join("LazyConditional.branches.impact.json"))?,
-    )?;
-    let relation = IrSource::load(
-        fs::File::open(directory.join("LazyConditional.branches.zkir"))?,
-    )?;
-    assert_eq!(relation.k(), 7);
+    let plan: Plan = serde_json::from_slice(&fs::read(
+        directory.join("LazyConditional.branches.impact.json"),
+    )?)?;
+    let relation = IrSource::load(fs::File::open(
+        directory.join("LazyConditional.branches.zkir"),
+    )?)?;
+    assert_eq!(relation.k(), 9);
     let execution = prepare(
         &plan,
         &BTreeMap::from([
@@ -327,11 +335,11 @@ fn lazy_conditional_bounded_join_generates_and_binds_native_proof() -> anyhow::R
     assert_eq!(execution.returns_json()["boundedResult"], json!("3"));
     check(&execution, &relation)?;
 
-    let parameter_bytes = fs::read(parameter_directory.join("bls_midnight_2p7"))?;
+    let parameter_bytes = fs::read(parameter_directory.join("bls_midnight_2p9"))?;
     let parameters = TrustedParameters::from_bytes(
         &parameter_bytes,
-        7,
-        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        9,
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
@@ -342,11 +350,10 @@ fn lazy_conditional_bounded_join_generates_and_binds_native_proof() -> anyhow::R
     let (commitment, _) = execution.preimage.communications_commitment.unwrap();
     assert_eq!(statement.get(1), Some(&commitment));
     statement[1] = commitment + Fr::from(1u64);
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .is_err(),
-        "proof must bind the original communications commitment"
+    refused_in(
+        "proof must bind the original communications commitment",
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()),
+        "Invalid outer proof",
     );
     Ok(())
 }

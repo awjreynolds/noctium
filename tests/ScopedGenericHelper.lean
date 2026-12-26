@@ -49,7 +49,7 @@ private def wrongArity := source [.cast .native (.ref "small")]
 
 noctium_witness_circuit scopedCompare from generic(scopedSource) entry "compare"
 
-/- error: arity -/
+/-- error: no compatible helper overload -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMissingArgument from generic(wrongArity) entry "compare"
 

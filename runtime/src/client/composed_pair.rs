@@ -21,7 +21,7 @@ impl Writer {
     }
 
     fn namespace(&self) -> Result<String> {
-        let journal: serde_json::Value =
+        let journal: Private<serde_json::Value> =
             serde_json::from_slice(&self.attempt.record.journal).map_err(|_| Error::Identity)?;
         journal["namespace"]
             .as_str()
@@ -247,9 +247,12 @@ impl ComposedPair {
         }
         let tx = self.writers[0].attempt.transaction();
         match chain.observe(&tx).await.map_err(|_| Error::Uncertain)? {
-            Observation::Pending | Observation::Merged => return Ok(None),
+            Observation::Pending => return Ok(None),
+            Observation::Merged => return Err(Error::IncludedElsewhere),
             Observation::Partial(_) => return Err(Error::Receipt),
-            Observation::Diverged => return Err(Error::Uncertain),
+            Observation::Superseded => return Err(Error::StateSuperseded),
+            Observation::FailedInPart => return Err(Error::FailedInPart),
+            Observation::ReportedExpired => return Err(Error::ReportedExpired),
             Observation::Rejected => {
                 self.reject(store).await?;
                 return Err(Error::Rejected);

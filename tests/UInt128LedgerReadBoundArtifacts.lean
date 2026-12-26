@@ -21,7 +21,7 @@ private def exactUInt128ReadArtifacts : IO Unit := do
   checkArtifact s!"{directory}/optimized/{stem}.zkir" operation.optimized.pretty
   let some sourceEntry := UInt128BoundProbe.entrypoints.find? (·.name == "readSupply")
     | throw (IO.userError "UInt128BoundProbe is missing readSupply")
-  let expectedImpact := Compiler.nativePlanJson TargetProfile.selected321
+  let expectedImpact := Compiler.nativePlanJson TargetProfile.current
     (Lean.Name.mkSimple "UInt128BoundProbe") UInt128BoundProbe.state
     UInt128BoundProbe.constructor (Passes.pruneEntrypoint sourceEntry) operation.plan
     _root_.Bool.false

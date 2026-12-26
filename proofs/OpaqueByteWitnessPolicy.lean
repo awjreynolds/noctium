@@ -58,11 +58,11 @@ def checked_roundtrip : Prop :=
         decodeOpaqueBytes atom = some bs
 
 open NativeState (Slot)
-open OpaqueByteCellPreservation (Projection TargetUnbound Represents nativeWriteOperations
+open OpaqueByteCellPreservation (Projection Represents nativeWriteOperations
   nativeReadOperations sourceWriteState)
 open OpaqueByteCellRoundtrip (AtomRepresents)
 
-/-- For an ordinary unpaged slot, the source write, native write and encoded
+/-- For any slot, the source write, native write and encoded
 atom agree. Reading leaves the updated state intact and appends its projection. -/
 def write_read_roundtrip : Prop :=
   ∀ {f : Files} {d : Decoded},
@@ -74,7 +74,7 @@ def write_read_roundtrip : Prop :=
       (oldProjection newProjection : Projection) (reads : List NativeState.Cell),
       AtomRepresents ctx name slot source nativeSlots oldBytes oldProjection oldAtom →
       RawBinding ctx (.opaqueBytes newBytes) newAtom newBytes newProjection →
-      TargetUnbound ctx name → slot < Field.modulus →
+      slot < Field.modulus →
       let env := ("disclosedBytes", Value.opaqueBytes newBytes) :: inputs id (.opaqueBytes newBytes)
       let updated := sourceWriteState source name newBytes
       let slots := nativeSlots.set slot (.cell (NativeState.field newProjection))

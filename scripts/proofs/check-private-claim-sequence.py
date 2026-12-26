@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""Compare fresh PrivateClaim source execution with the 3.2.1 native state trace."""
+"""Compare fresh PrivateClaim source execution with the ZKIR 4 native state trace.
+
+The checker and the ledger are the locked packages of scripts/zkir. Run `npm ci --ignore-scripts
+--prefix scripts/zkir` first. The native tool is the one that scripts/zkir/published_tool.py gets.
+"""
 from __future__ import annotations
 import argparse
-import base64
 import hashlib
 import json
-import os
 import re
+import runpy
 import subprocess
-import tarfile
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TARBALL_SHA256 = "f2f4d6c1aaa85e2d9cec1c9f204f4f47ae5c7650ef170a68b1675441ea037133"
-CHECKER_WASM_SHA256 = "3568fafaf225469dbbd038b0236d1b6b76e0da19da565caba33efe2ceb682cfc"
-NATIVE_ZKIR_SHA256 = "7396c9a368e70fb66cb91f39d1508c9f983cacc8d3bc27f7a94e12d9fe327c40"
-REBUILT_MANIFEST = "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b"
-REBUILT_BINARY = "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+PACKAGES = ROOT / "scripts/zkir/node_modules/@midnightntwrk"
+CHECKER, LEDGER = PACKAGES / "zkir-v4", PACKAGES / "ledger-v10"
+CHECKER_VERSION, LEDGER_VERSION = "4.0.0-rc.2", "1.0.0-rc.2"
+CHECKER_FILES = "de1fa59da94b7b095de7b2ed10d828f4efafbc55a8a84b67453ee93dd1c6a3bb"
+LEDGER_FILES = "9660f7880b320b007c54d4c0aaab1b40aa5623b84c0d3bec2eb9ec15a619519b"
+CHECKER_WASM = "cefd2c8505a15b39c4bc6247933c9729e81c8c4b290ea9558abac7e7c7379fb4"
+published_program = runpy.run_path(str(ROOT / "scripts/zkir/published_tool.py"))["published_program"]
 SOURCE_PATHS = ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean"]
 APPROVED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -28,24 +32,30 @@ class CheckFailure(Exception):
         self.classification, self.boundary, self.step, self.field = classification, boundary, step, field
 
 
-def digest(path: Path, algorithm: str = "sha256") -> str:
-    h = hashlib.new(algorithm)
+def digest(path: Path) -> str:
     with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
+        return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def verify_native(binary: Path, manifest: Path | None) -> str:
-    """Keep the historical binary and separately measured local build distinct."""
-    expected = NATIVE_ZKIR_SHA256
-    if manifest is not None:
-        if digest(manifest) != REBUILT_MANIFEST:
-            raise CheckFailure("infrastructure-failure", "native-zkir-build-manifest")
-        expected = REBUILT_BINARY
-    if digest(binary) != expected:
-        raise CheckFailure("infrastructure-failure", "native-zkir-pin")
-    return expected
+def verify_native(binary: Path) -> str:
+    """Return the digest of the program that Midnight published, and refuse any other file."""
+    try:
+        return published_program(binary)[1]["sha256"]
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise CheckFailure("infrastructure-failure", "native-zkir-pin") from error
+
+
+def package_digest(package: Path) -> str:
+    """Return one digest for the names and the contents of all files of a package."""
+    files = {str(path.relative_to(package)): digest(path)
+             for path in package.rglob("*") if path.is_file()}
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def verify_package(package: Path, expected: str, boundary: str) -> None:
+    """Accept only the files that the published package holds."""
+    if package_digest(package) != expected:
+        raise CheckFailure("infrastructure-failure", boundary)
 
 
 def run(args: list[str], cwd: Path, *, timeout: int = 240, allow_failure: bool = False) -> subprocess.CompletedProcess[str]:
@@ -58,29 +68,6 @@ def run(args: list[str], cwd: Path, *, timeout: int = 240, allow_failure: bool =
     if result.returncode and not allow_failure:
         raise CheckFailure("infrastructure-failure", "command-result")
     return result
-
-
-def verify_tar_package(tarball: Path, package_dir: Path, boundary: str) -> None:
-    try:
-        with tarfile.open(tarball, "r:gz") as archive:
-            expected: set[str] = set()
-            for member in archive.getmembers():
-                if not member.isfile() or not member.name.startswith("package/"):
-                    continue
-                relative = member.name.removeprefix("package/")
-                parts = Path(relative).parts
-                if not parts or ".." in parts:
-                    raise CheckFailure("infrastructure-failure", boundary)
-                expected.add(Path(*parts).as_posix())
-                extracted = archive.extractfile(member)
-                path = package_dir / Path(*parts)
-                if extracted is None or not path.is_file() or path.read_bytes() != extracted.read():
-                    raise CheckFailure("infrastructure-failure", boundary, field=relative)
-            actual = {path.relative_to(package_dir).as_posix() for path in package_dir.rglob("*") if path.is_file()}
-            if not expected or actual != expected:
-                raise CheckFailure("infrastructure-failure", boundary, field="package-file-set")
-    except (OSError, tarfile.TarError) as error:
-        raise CheckFailure("infrastructure-failure", boundary) from error
 
 
 def source_fixture(values: dict[str, object]) -> str:
@@ -171,9 +158,9 @@ FAILURES = {
 def expected_sample(plan: Path, call: Path) -> dict:
     return {
         "status": "passed", "classification": "candidate-match", "witnessValuesReported": False,
-        "nativeChecker": {"packageVersion": "3.2.1", "wasmSha256": CHECKER_WASM_SHA256,
+        "nativeChecker": {"packageVersion": CHECKER_VERSION, "wasmSha256": CHECKER_WASM,
                           "assignmentAccepted": True, "activeImpactGroups": 21, "wrongExpectedReadRejected": True},
-        "ledger": {"packageVersion": "1.0.2", "stateQueryExecuted": True, "transcriptApplied": True},
+        "ledger": {"packageVersion": LEDGER_VERSION, "stateQueryExecuted": True, "transcriptApplied": True},
         "artifact": {"planSha256": digest(plan), "callSha256": digest(call)},
         "sourceVsNative": {"traceSteps": 5, "tracesEqual": True, "publicOutputEqual": True,
                            "projectedStateEqual": True,
@@ -219,14 +206,8 @@ def main() -> int:
     parser.add_argument("--lake-cache-root", type=Path, required=True)
     parser.add_argument("--noctium", type=Path, required=True)
     parser.add_argument("--native-zkir", type=Path, required=True)
-    parser.add_argument("--native-build-manifest", type=Path,
-                        help="select the separately pinned macOS 3.2.1 rebuild used for funded mint")
-    parser.add_argument("--checker-package", type=Path, required=True)
-    parser.add_argument("--checker-tarball", type=Path, required=True)
-    parser.add_argument("--ledger-package", type=Path, required=True)
-    parser.add_argument("--ledger-tarball", type=Path, required=True)
     a = parser.parse_args()
-    for name in ["lake_cache_root", "noctium", "native_zkir", "checker_package", "checker_tarball", "ledger_package", "ledger_tarball"]:
+    for name in ["lake_cache_root", "noctium", "native_zkir"]:
         setattr(a, name, getattr(a, name).resolve())
     try:
         paths = [str(path.relative_to(ROOT)) for path in (ROOT / "Noctium").rglob("*.lean")] + SOURCE_PATHS
@@ -234,24 +215,11 @@ def main() -> int:
             if (ROOT / source).read_bytes() != (a.lake_cache_root / source).read_bytes():
                 raise CheckFailure("infrastructure-failure", "lean-cache-source-mismatch", field=source)
 
-        checker_metadata = json.loads((a.checker_package / "package.json").read_text())
-        ledger_metadata = json.loads((a.ledger_package / "package.json").read_text())
-        lock = json.loads((ROOT / "scripts/zkir/package-lock.json").read_text())
-        if checker_metadata.get("version") != "3.2.1" or digest(a.checker_tarball) != TARBALL_SHA256:
-            raise CheckFailure("infrastructure-failure", "official-checker-pin")
-        verify_tar_package(a.checker_tarball, a.checker_package, "official-checker-package-members")
-        wasm = a.checker_package / "midnight_zkir_wasm_bg.wasm"
-        wasm_sha = digest(wasm)
-        if wasm_sha != CHECKER_WASM_SHA256:
-            raise CheckFailure("infrastructure-failure", "official-checker-wasm")
-        sri = lock["packages"]["node_modules/@midnight-ntwrk/ledger-v9"]["integrity"].removeprefix("sha512-")
-        actual_sri = base64.b64encode(hashlib.sha512(a.ledger_tarball.read_bytes()).digest()).decode()
-        if ledger_metadata.get("version") != "1.0.2" or actual_sri != sri:
-            raise CheckFailure("infrastructure-failure", "ledger-package-pin")
-        verify_tar_package(a.ledger_tarball, a.ledger_package, "ledger-package-members")
-        native_pin = verify_native(a.native_zkir, a.native_build_manifest)
-        checker = a.checker_package / "midnight_zkir_wasm_fs.js"
-        ledger_module = a.ledger_package / "midnight_ledger_wasm_v9_fs.js"
+        verify_package(CHECKER, CHECKER_FILES, "official-checker-pin")
+        verify_package(LEDGER, LEDGER_FILES, "ledger-package-pin")
+        native_sha = verify_native(a.native_zkir)
+        checker = CHECKER / "midnight_zkir_wasm_fs.js"
+        ledger_module = LEDGER / "midnight_ledger_wasm_v10_fs.js"
         if not checker.is_file() or not ledger_module.is_file():
             raise CheckFailure("infrastructure-failure", "pinned-module-missing")
 
@@ -296,7 +264,7 @@ def main() -> int:
 
             emitted = scratch / "emitted"
             compiled = run([str(a.noctium), "compile", "examples/PrivateClaim.lean", "--target",
-                            "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)],
+                            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--output", str(emitted)],
                            a.lake_cache_root, allow_failure=True)
             if compiled.returncode:
                 raise CheckFailure("candidate-difference", "noctium-emission")
@@ -306,7 +274,7 @@ def main() -> int:
 
             native = run([str(a.native_zkir), "mock-compile", str(call)], a.lake_cache_root, allow_failure=True)
             if native.returncode:
-                raise CheckFailure("checker-rejection", "native-zkir-3.2.1-mock-compile")
+                raise CheckFailure("checker-rejection", "native-zkir-mock-compile")
             expected = expected_sample(plan, call)
             sample = run(["node", str(ROOT / "tests/private-claim-sequence-checker.mjs"), "compare",
                           str(ledger_module), str(checker), str(plan), str(call), str(fixture)],
@@ -315,21 +283,15 @@ def main() -> int:
 
             summary = {
                 "status": "passed",
-                "scope": "fresh PrivateClaim source acceptance and replay vs official 3.2.1 Impact/native state trace",
+                "scope": "fresh PrivateClaim source acceptance and replay vs official ZKIR 4 Impact/native state trace",
                 "sourceTrace": {"effectOrderKernelChecked": True, "acceptedOutputAndSuccessorKernelChecked": True,
                                 "sourceReplayRejectedKernelChecked": True},
                 "comparison": report["sourceVsNative"],
                 "acceptedState": report["acceptedState"],
                 "replay": report["replay"],
-                "nativeChecker": {"nativeCliSha256": native_pin,
-                                  "buildManifestSha256": REBUILT_MANIFEST if a.native_build_manifest else None,
-                                  "packageVersion": "3.2.1", "wasmSha256": wasm_sha,
-                                  "assignmentAccepted": True,
-                                  "archiveMemberBytesCompared": True,
-                                  "wrongExpectedReadRejected": report["nativeChecker"]["wrongExpectedReadRejected"],
+                "nativeChecker": {**report["nativeChecker"], "nativeCliSha256": native_sha,
                                   "nativeCliMockCompileAccepted": True},
-                "ledgerAdapter": {"packageVersion": ledger_metadata["version"], "lockfileSriValidated": True,
-                                  "archiveMemberBytesCompared": True},
+                "ledgerAdapter": {"packageVersion": LEDGER_VERSION},
                 "artifacts": report["artifact"],
                 "failureClassification": {"checkerRejectionControl": "wrong expected read",
                                           "candidateDifferenceControl": report["replay"]["controlDivergence"],

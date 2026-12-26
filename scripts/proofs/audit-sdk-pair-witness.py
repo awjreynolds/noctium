@@ -112,7 +112,7 @@ def run(work, bundle, registry, auditor, env, *, preflight=False):
     auditor = auditor.resolve(strict=True)
     require(auditor.is_file(), "missing PairWitness public auditor")
     auditor_pin = file_digest(auditor)
-    srs = work / "params" / REPLAY["SRS_NAME"]
+    srs = work / "params" / "bls_midnight_2p9"
     with COUNTER["CHAIN"]["disposable_node"]("noctium-sdk-pair-audit-", separate_relay_bridge=True) as endpoint:
         require(endpoint == AUDIT["ENDPOINT"], "wrong PairWitness endpoint")
         start = AUDIT["capture_start"](endpoint)

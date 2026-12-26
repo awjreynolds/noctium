@@ -2,7 +2,7 @@
 
 ## Shielded burn address return
 
-Compact 0.36.1 returns `shieldedBurnAddress()` as the logical object
+Compact 0.38.0 returns `shieldedBurnAddress()` as the logical object
 `{is_left: true, left: {bytes: zero32}, right: {bytes: zero32}}`. The
 existing Noctium helper retains this three-field type, including both nominal
 address payloads, and exposes it through a composite return view.
@@ -40,7 +40,7 @@ ShieldedBurn relation has k=10 and 675 rows. The packed relation text grows
 from 2,920 bytes to about 5.5 KB while cutting the constraint rows.
 
 The Rust artifact test checks the pinned zero wallet address in the logical
-schema, generates and verifies a native proof with the official k8 SRS, and
+schema, generates and verifies a native proof with the official K9 SRS, and
 rejects a changed return commitment. State remains unchanged and no ledger
 effect is produced. The matrix tracks shielded settlement under its own entries.
 

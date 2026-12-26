@@ -90,7 +90,7 @@ private def scalarMapRun (key value : Nat) (enabled : _root_.Bool) :=
       state.maps.lookup "balances" == some []
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRootMapKey where
   map balances : Amount => Native
@@ -101,7 +101,7 @@ noctium_contract RejectWrongRootMapKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawRootMapKey where
   map balances : Amount => Native
@@ -112,7 +112,7 @@ noctium_contract RejectRawRootMapKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalRootMapValueErasure where
   map balances : Amount => Native
@@ -122,7 +122,7 @@ noctium_contract RejectNominalRootMapValueErasure where
   end
 end
 
-/- error: nominal Field effects require a direct scalar Cell write -/
+/-- error: nominal Field effects require a direct scalar Cell write -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalRootMapGuard where
   map balances : Amount => Native
@@ -132,7 +132,7 @@ noctium_contract RejectNominalRootMapGuard where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawRootMapConstructorKey where
   map balances : Amount => Native

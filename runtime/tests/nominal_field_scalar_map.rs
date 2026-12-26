@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use futures::executor::block_on;
 use noctium_runtime::{
     Db, Execution, Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{
@@ -65,14 +66,14 @@ fn root_map_with_nominal_field_key_replays_insert_default_remove_lifecycle() {
 }
 
 #[test]
-#[ignore = "requires the pinned k8 SRS in NOCTIUM_ROOT_MAP_K8_SRS"]
+#[ignore = "requires the pinned K9 SRS in NOCTIUM_ROOT_MAP_SRS"]
 fn root_map_lifecycle_proves_and_binds_the_statement() {
-    const K: u8 = 8;
-    const K8_SRS_SHA256: &str = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
-    let srs_path = std::env::var_os("NOCTIUM_ROOT_MAP_K8_SRS")
-        .expect("set NOCTIUM_ROOT_MAP_K8_SRS to the pinned k8 SRS");
+    const K: u8 = 9;
+    const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+    let srs_path = std::env::var_os("NOCTIUM_ROOT_MAP_SRS")
+        .expect("set NOCTIUM_ROOT_MAP_SRS to the pinned K9 SRS");
     let srs = std::fs::read(srs_path).unwrap();
-    let parameters = TrustedParameters::from_bytes(&srs, K, K8_SRS_SHA256).unwrap();
+    let parameters = TrustedParameters::from_bytes(&srs, K, SRS_SHA256).unwrap();
     let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
 
     let circuit = IrSource::load(CIRCUIT).unwrap();
@@ -92,9 +93,8 @@ fn root_map_lifecycle_proves_and_binds_the_statement() {
 
     let mut changed_statement = statement;
     changed_statement[0] = changed_statement[0] + Fr::from(1u64);
-    assert!(
-        verifier
-            .verify(&verifier_parameters, &proof, changed_statement.into_iter())
-            .is_err()
+    refused(
+        verifier.verify(&verifier_parameters, &proof, changed_statement.into_iter()),
+        "Invalid outer proof",
     );
 }

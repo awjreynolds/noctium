@@ -9,6 +9,12 @@ noctium_circuit mixedRecordCellResetInputs where
   public enabled : Bool
 end
 
+noctium_circuit mixedRecordCellWriteInputs where
+  public enabled : Bool
+  public active : Bool
+  public amount : UInt 16
+end
+
 noctium_contract MixedRecordCellReset where
   cell typedMemo : struct TypedMemo {
     active : Bool
@@ -26,6 +32,16 @@ noctium_contract MixedRecordCellReset where
     initialize fixedBytesMemo := fields(true, bytes(4, "seed"), 1027)
   end
 
+  entry writeMemo uses mixedRecordCellWriteInputs where
+    if enabled then {
+      write typedMemo := fields(active, amount)
+    } else {
+    }
+    read typedMemo as typedObserved
+    return typedActiveAfterWrite : Bool := typedObserved_active
+    return typedAmountAfterWrite : UInt 16 := typedObserved_amount
+  end
+
   entry clearMemos uses mixedRecordCellResetInputs where
     when enabled reset typedMemo
     when enabled reset fixedBytesMemo
@@ -39,10 +55,23 @@ noctium_contract MixedRecordCellReset where
   end
 end
 
-private def mixedRecordCellResetEntry : Entrypoint :=
-  match MixedRecordCellReset.entrypoints.find? (·.name == "clearMemos") with
+private def mixedRecordCellEntry (name : String) : Entrypoint :=
+  match MixedRecordCellReset.entrypoints.find? (·.name == name) with
   | some found => found
   | none => {name := "missing", circuit := {name := "missing"}}
+
+private def mixedRecordCellResetEntry := mixedRecordCellEntry "clearMemos"
+private def mixedRecordCellWriteEntry := mixedRecordCellEntry "writeMemo"
+
+#guard match mixedRecordCellWriteEntry.effects, mixedRecordCellWriteEntry.effectGuards with
+  | [.writeCompositePath "typedMemo" [] (.structure typedId) values, .readCompositePath ..],
+      [some _, none] =>
+      typedId == "MixedRecordCellReset.TypedMemo" &&
+      (match values with
+      | [.mk .bool (.ref "active"), .mk (.uint 65535) (.ref "amount")] => Bool.true
+      | _ => Bool.false)
+  | _, _ => Bool.false
+#guard (mixedRecordCellWriteEntry.validate Capabilities.source MixedRecordCellReset.state).isOk
 
 #guard (mixedRecordCellResetEntry.validate Capabilities.source MixedRecordCellReset.state).isOk
 #guard match MixedRecordCellReset.state with

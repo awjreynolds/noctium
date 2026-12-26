@@ -85,7 +85,7 @@ private def compiledInspect := Noctium.Witness.compile inspectLimits.__program
       compiled.circuit.privateOrigins.any (fun origin => origin.2 == .provider)
   | .error _ => Bool.false
 
-/- error: witness parameter 'CompositeWitnessArguments.inspect.payload' requires codec -/
+/-- error: witness parameter 'CompositeWitnessArguments.inspect.payload' requires codec -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit requiresDeclaredCodec using aliasLimitsWire where
   public payload : Payload aliasLimitsWire
@@ -93,7 +93,7 @@ noctium_witness_circuit requiresDeclaredCodec using aliasLimitsWire where
   output accepted : Bool := disclose(witness inspect(payload, amount))
 end
 
-/- error: witness callback aggregate argument must use the declared Payload codec -/
+/-- error: witness callback aggregate argument must use the declared Payload codec -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where
   public payload : Payload otherWire
@@ -101,7 +101,7 @@ noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where
   output accepted : Bool := disclose(witness inspect(payload, amount))
 end
 
-/- error: witness parameter 'CompositeWitnessArguments.inspect.payload' has conflicting codecs -/
+/-- error: witness parameter 'CompositeWitnessArguments.inspect.payload' has conflicting codecs -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsConflictingCodec using limitsWire, conflictingLimitsWire where
   public payload : Payload limitsWire

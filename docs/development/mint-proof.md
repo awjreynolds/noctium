@@ -1,5 +1,8 @@
 # Checking ConfidentialToken.mint
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Run the local check from the repository root with the pinned Lean toolchain and Python 3.
 
 ```sh
@@ -41,7 +44,7 @@ settlement require separate evidence.
 
 ## Native result
 
-The [relation decoder](../../proofs/ConfidentialTokenMintRelation.lean) checks 317 typed instructions. The [Impact decoder](../../proofs/ConfidentialTokenMintImpactPlan.lean) checks 60 scheduled operations, 15 reads, nine guards and two call inputs. These checks cover specific projections. The host pins the complete files, including state and constructor metadata.
+The [relation decoder](../../proofs/ConfidentialTokenMintRelation.lean) checks 317 typed instructions. The [Impact decoder](../../proofs/ConfidentialTokenMintImpactPlan.lean) checks 60 scheduled operations, 15 reads, nine guards and two call inputs. These checks cover specific projections. The decoder requires the state layout and the exact list of plan fields. It does not read the plan's `state` declaration or its constructor. The host pins the complete files, including both.
 
 [Native meaning](../../proofs/ConfidentialTokenMintNativeMeaning.lean) models arbitrary assignments with explicit hash and curve oracles. The public tape ends with the old supply. The last six of 75 padded Impact groups encode the supply operations. [Supply equivalence](../../proofs/ConfidentialTokenMintNativeBridge.lean) relates source suffix success to existence of a satisfying assignment for 15 selected rows and an aligned VM trace for the last six operations. The checks reject a widened result, changed slot and altered amount reference.
 
@@ -63,7 +66,7 @@ The encoder requires twelve slots, unique byte keys and valid entries across the
 
 ### Comparison reuse and processor execution
 
-The replay compiles the token twice on 3.2.1, first with the default range
+The replay compiles the token twice, first with the default range
 and assertion passes and then with `--dedup-range-checks`. The second mode
 also reuses identical comparisons. Mint has one less-than instruction.
 The [comparison proof](../../proofs/ConfidentialTokenMintComparison.lean)
@@ -293,26 +296,20 @@ python3 -B scripts/proofs/run-native-assurance.py confidential_token \
 
 #### Coordinate admission
 
-The native `check` accepts some pairs that the Lean predicate
-`Noctium.Jubjub.pointValid` rejects. On ZKIR revision `7a51b33` with
-`midnight-circuits` 7.3.0, `from_coordinates` recovers the point from y and
-the lowest bit of x. It ignores the rest of x and stores the recovered
-point. For the generator `(x, y)`, the pair `(x + 2, y)` stores the
-generator and `(x + 1, y)` stores its negation. An earlier version of this
-page reported such an acceptance without recording the pair or revision.
+On ZKIR 4.0.0-rc.2, the native `check` and the Lean predicate
+`Noctium.Jubjub.pointValid` agree on every pair in the table. ZKIR 3.2.1
+did not reject every wrong x: `from_coordinates` recovered the point from y
+and the lowest bit of x, ignored the rest of x and stored the recovered
+point.
 
-A verified proof still requires exact coordinates. The circuit constrains
-both inputs to equal the constructed point, and proofs for changed pairs
-fail verification. Noctium's compiler also reads each constructed point
-back and compares both coordinates, so `check` rejects changed pairs in
-compiled contracts.
+The circuit also constrains both inputs to equal the constructed point.
+Noctium's compiler reads each constructed point back and compares both
+coordinates.
 
 | Pair | `from_coordinates` in `check` | Verified proof | Typed point input, Noctium host and stored cell | Lean |
 | --- | --- | --- | --- | --- |
 | Subgroup point or identity | Accept | Accept | Accept | True |
-| Wrong x for the y of a non-identity subgroup point | **Accept, store the recovered point** | Reject | Reject | False |
-| Even nonzero x, y = 1 | **Accept, store the identity** | Reject | Reject | False |
-| Odd x, y = 1 | Reject | No proof | Reject | False |
+| Wrong x for the y of a subgroup point | Reject | No proof | Reject | False |
 | Off the curve, other rows excluded | Reject | No proof | Reject | False |
 | Order 2, 4 or 8, or a subgroup point plus order 2 | Reject | No proof | Reject | False |
 
@@ -322,23 +319,18 @@ constraints: it proves the point is eight times a point on the curve.
 
 Compressed encodings follow separate decoders. The ledger byte decoder and
 the `from_bytes` instruction reject an unreduced y and an identity with
-its sign bit set. The upstream ledger library's typed value decoder has the
-same tolerance for a changed x as `from_coordinates`. Noctium's host does
-not use it to admit contract inputs or stored cells.
+its sign bit set.
 
-The Lean model describes admission by exact membership, so it does not
-describe an isolated `from_coordinates` in `check`. The mint theorems keep
+The Lean model describes admission by exact membership. The mint theorems keep
 their premises. For every tested pair, the coordinate law in `OracleLaws`
-holds when the context uses `Noctium.Jubjub.pointValid`. It fails if VM
-acceptance alone defines membership. The history replay avoids this by requiring the
-returned pair to match the request.
+holds when the context uses `Noctium.Jubjub.pointValid`. The history replay
+requires the returned pair to match the request.
 
 Run the controls with
 
 ```bash
-NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS=/path/to/bls_midnight_2p6 \
+NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS=/path/to/bls_midnight_2p9 \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 \
   --test jubjub_coordinate_admission -- --include-ignored
 ```
 
@@ -389,8 +381,8 @@ valid inputs, and successful hash calls return 32 bytes. These are laws of
 the evaluation context. Each successful history replay proves these laws
 for its own recorded table and uses the agreement theorem to derive the
 tagged result. The four examples do not establish these laws for arbitrary
-Rust inputs. The [coordinate controls](#coordinate-admission) record where
-native admission differs from the model.
+Rust inputs. The [coordinate controls](#coordinate-admission) compare native
+admission with the model on selected pairs.
 
 [checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
 starts from a successful typed execution of the checked mint program.
@@ -455,7 +447,7 @@ NOCTIUM_MINT_ARTIFACTS="$(mktemp -d "$PWD/build/experiments/mint-native.XXXXXX")
 export NOCTIUM_MINT_ARTIFACTS
 trap 'rm -rf -- "$NOCTIUM_MINT_ARTIFACTS"' EXIT
 lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$NOCTIUM_MINT_ARTIFACTS"
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$NOCTIUM_MINT_ARTIFACTS"
 python3 -B scripts/proofs/run-native-assurance.py confidential_token \
@@ -467,7 +459,7 @@ The second mint advances supply from 10 to 17. The test constructs the 300 publi
 
 Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-processor-histories.sh` to replay all four memo and epoch presence combinations using the comparison-enabled build and the pinned upstream ZKIR processor. Each history produces a 300-field public statement, matching activity positions and a verified K15 proof for supply 17. The focused controls reject a stale epoch, changed pending read, swapped binding and commitment, and changed public supply. The replay compares the prover's complete public field vector and 75 skip positions with the independently built Impact statement. It writes the call header, three distinct ordered transcript streams, active groups, and proof outputs into temporary JSON cases. The replay prints public summaries, hashes and stream lengths. The exit trap removes temporary cases, including private inputs.
 
-The same replay now runs the decoded 317 rows in Lean for all four cases. Lean computes scalar wires and sends only Jubjub and SHA-256 requests to a local sidecar built from the pinned zkir-321 off-circuit primitives. An explicit `Admission` binds the three header fields and all ordered tapes. Each finished Lean run consumes its tapes and matches the Rust prover's 300 fields, 75 skip positions and every padded Impact group. Mutations of an oracle response, an active field and each tape's length reject. The sidecar and its JSON serialization remain a trusted bridge. This concrete agreement does not prove a universal Rust VM refinement or compiler preservation.
+The same replay now runs the decoded 317 rows in Lean for all four cases. Lean computes scalar wires and sends only Jubjub and SHA-256 requests to a local sidecar built from the pinned ZKIR 4.0.0-rc.2 off-circuit primitives. An explicit `Admission` binds the three header fields and all ordered tapes. Each finished Lean run consumes its tapes and matches the Rust prover's 300 fields, 75 skip positions and every padded Impact group. Mutations of an oracle response, an active field and each tape's length reject. The sidecar and its JSON serialization remain a trusted bridge. This concrete agreement does not prove a universal Rust VM refinement or compiler preservation. These results are from ZKIR 3.2.1. The replay is not repeated yet on ZKIR 4.0.0-rc.2.
 
 The four diagnostic histories use a zero binding input and zero opening.
 The [linked intent replay](confidential-token.md#offline-proofs-for-one-linked-intent)
@@ -476,23 +468,8 @@ unfunded transaction.
 
 ## Clean local network replay
 
-On 2026-12-16 the full checker passed on a clean checkout of
-`1308c45ceff83c50cea7bf732c09f896c4bf9462`. The run rebuilt the source
-proof, checked four K15 processor histories, emitted fresh artifacts and
-ran a disposable development network. The token and caller deployments
-finalized at heights 11 and 14. Registration followed at 18 and
-the linked caller and mint operation at 23. The observer checked
-the installed verifier keys against both authenticated bundles and
-the two final contract states. All five subprocesses exited
-successfully. The canonical public report SHA-256 was
-`1d5a7c82944422a7e2419fa88e1c95301d1c8cb4bbf0b0d2674121b74f6b7781`.
-The report excludes raw receipts and private history payloads.
-
-The later [funded replay](confidential-token.md#funded-cross-contract-mint-on-localnet)
-at `82cfcfb4` checked the sealed statements and both V3 proofs directly.
-That run focused on the funded observer and did not repeat the four histories.
-
-On the qualified development host, run the following in a clean checkout
+To rebuild the source proof, check the processor histories and run a funded
+observer on the local net, run the following in a clean checkout
 at the repository root or directly under `build/worktrees/`. The local
 environment needs the pinned development images, the reviewed ZKIR tool,
 the three authenticated mint bundles and the official proof parameters.
@@ -508,15 +485,8 @@ basis. Its default check leaves a new revision pending. Only a successful
 full replay supplies the local network observation for the tested revision.
 Heights and report digests vary between independent networks.
 
-On 18 December 2026, the full development run at clean revision
-`1468616c3f7e4d94f84ceb48b2b485268dcaa829` finalized the token and caller
-deployments at blocks 22 and 25. Registration finalized at 29 and the
-linked call at 34. Lean and Rust agreed on four processor histories.
-The same revision passed offline report verification with SHA-256
-`404417942ddbfd3c85e1ded557bb9aa5cc372f4940114c77ef6acded6f7984d8`.
-The local report belongs to this revision. The run leaves production
-issuance policy, broader processor and compiler proofs, privacy review
-and independent reproduction open.
+The case record keeps the status `pending_exact_head_replay`. It names no full run on the
+current target.
 
 ### Save and review a public mint report
 
@@ -586,10 +556,12 @@ checks the pinned bytes in a fresh Lean kernel. Four tests change the
 selected roles, declarations, field premise or axiom list before export.
 
 The same command compares the fresh caller and mint Impact plans, ZKIR
-relations and target with the [pinned funded report](funded-mint-receipts.json).
-The historical compiler revisions identify the recorded builds. Matching
+relations and target with the funded run in the
+[recorded mint replays](mint-replays-2026-12-18.json). It refuses the record
+when one byte of any of these files changes.
+The recorded compiler revisions identify the recorded builds. Matching
 bytes do not authenticate the present compiler or its inputs. The
-[manual workflow](../../.github/workflows/foundation-source-evidence.yml)
+[weekly workflow](../../.github/workflows/foundation-source-evidence.yml)
 runs these checks without a wallet or ledger.
 
 Run `bash scripts/proofs/replay-mint-pair-history.sh --with-native` to
@@ -640,9 +612,13 @@ The [source error proofs](../../proofs/ConfidentialTokenMintRunFailure.lean)
 show how a successful circuit followed by a failing guard or effect returns
 the exact error through `mintEntry.run`. The evaluator returns no successor
 state. The maximum-supply example reaches the guard successfully, then
-rejects a one-unit increase. Run `scripts/proofs/replay-mint-native-release.sh`
+rejects a one-unit increase. Run `scripts/proofs/replay-observer-policy.sh`
 to rebuild these proofs and scan their axioms. Ledger rollback lies outside
 this result.
+
+[mint_refuses_uninitialized](../../proofs/ConfidentialTokenMintGuardCompleteness.lean)
+proves that a mint fails unless the entering `initialized` flag is true. It
+does not name the error text.
 
 The [host-control replay](../../runtime/src/witness_execution.rs) uses the
 [complete authenticated 16-operation bundle set](mint-full-bundles.md) and
@@ -656,23 +632,6 @@ refusal, and a corrected value-1 call completes and prepares. No proof,
 journal commit, ledger submission or finality occurs in this replay. It
 records the actual host failure phases and token rollback, not a full
 privacy statement for other observers.
-
-On 2026-12-14, a clean checkout of `ee3c6c07` with ConfidentialToken source
-SHA-256 `0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95`
-authenticated all 16 operation bundles and replayed the funded localnet
-observer with a temporary vendor-link launcher. Four finalized receipts
-covered three operations. The composed-call receipt passed nine mutation
-rejection checks across eight classes. The focused host rollback test
-passed with overflow, stale epoch, invalid pending state and corrected retry.
-The public observer report has SHA-256
-`ba782a5028417565830cdddbab5236ec1e54f35efa583abf25f9e6a738c419c5`.
-The sanitized local evidence summary is
-`build/experiments/98-exact-head/evidence-summary.json`, SHA-256
-`52ba556d6fe5cc59792eb617c005d9ddb843c810c1239893ce54105596ac72f5`.
-Generated bundles and isolated caches were removed after the replay. The
-assurance launcher now links the vendored Rust sources into its temporary
-checkout (`295f1e70`). The processor proof dependency and full release
-qualification remain open.
 
 For the host-state failure test, use the [complete bundle replay](mint-full-bundles.md)
 from the repository root. The command checks both Rust tests by name and

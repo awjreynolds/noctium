@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Execution, Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -108,7 +109,10 @@ fn native_getter_results_bind_post_effect_values_and_reject_forgery() {
                 ),
                 randomness,
             ));
-            assert!(forged.check(&advance_circuit).is_err());
+            refused(
+                forged.check(&advance_circuit),
+                "Public transcript input mismatch",
+            );
         }
         state = execution.after.state;
     }
@@ -129,16 +133,31 @@ fn native_getter_results_bind_post_effect_values_and_reject_forgery() {
         ),
         randomness,
     ));
-    assert!(result.preimage.check(&getter_circuit).is_err());
-    assert!(check(&result, &getter_circuit).is_err());
+    refused(
+        result.preimage.check(&getter_circuit),
+        "Communications commitment mismatch",
+    );
+    refused(
+        check(&result, &getter_circuit),
+        "call arguments or returns differ from the committed communication",
+    );
     let mut forged_plan = getter.clone();
     forged_plan.returns[0].expression = Expr::Constant {
         value: "999".into(),
     };
     let forged = prepare(&forged_plan, &inputs(0, false), &state, params, address).unwrap();
-    assert!(forged.preimage.check(&getter_circuit).is_err());
-    assert!(check(&forged, &getter_circuit).is_err());
+    refused(
+        forged.preimage.check(&getter_circuit),
+        "Communications commitment mismatch",
+    );
+    refused(
+        check(&forged, &getter_circuit),
+        "native circuit assertion or preimage check failed",
+    );
     let mut mistyped = getter.clone();
     mistyped.returns[1].ty = "Native".into();
-    assert!(prepare(&mistyped, &inputs(0, false), &state, params, address).is_err());
+    refused(
+        prepare(&mistyped, &inputs(0, false), &state, params, address),
+        "call return type mismatch",
+    );
 }

@@ -87,14 +87,14 @@ private def echo (x : Scalar) : Groups :=
   [[scalar 16, one, one, tag, x], [scalar 12, one, tag, x]]
 
 private def memberGroups (a : Assignment) (slot : Nat) (out : Scalar) : Groups :=
-  [[scalar 48], [scalar 80, one, tag, scalar slot], scalar 16 :: one :: key a,
+  [[scalar 48], [scalar 80, one, one, scalar slot], scalar 16 :: one :: key a,
     [scalar 24], [scalar 12, one, one, out]]
 
 private def masked (enabled : Scalar) (fields : List Scalar) :=
   if enabled = one then fields else List.replicate fields.length zero
 
 private def resetGroups (slot : Nat) (active : Scalar) (keyFields value : List Scalar) : Groups :=
-  [masked active [scalar 112, one, tag, scalar slot],
+  [masked active [scalar 112, one, one, scalar slot],
    masked active (scalar 16 :: one :: keyFields),
    masked active value, masked active [scalar 146]]
 
@@ -102,11 +102,11 @@ private def prefixGroups (a : Assignment) : Groups :=
   echo (a "%v1") ++ echo (a "%v2") ++ echo (a "%input_previousC1X") ++
   echo (a "%input_previousC1Y") ++ echo (a "%input_previousC2X") ++
   echo (a "%input_previousC2Y") ++ echo (a "%input_epoch") ++
-  [[scalar 48], [scalar 80, one, tag, scalar 5], [scalar 12, one, tag, a "%input_isInitialized"]] ++
+  [[scalar 48], [scalar 80, one, one, scalar 5], [scalar 12, one, one, a "%input_isInitialized"]] ++
   memberGroups a 0 (a "%v126") ++
-  [[scalar 48], [scalar 81, one, tag, zero] ++ key a,
+  [[scalar 48], [scalar 81, one, one, zero] ++ key a,
    [scalar 12, scalar 2, tag, tag, a "%input_recipientKey_x", a "%input_recipientKey_y"],
-   [scalar 48], [scalar 81, one, tag, scalar 2] ++ key a,
+   [scalar 48], [scalar 81, one, one, scalar 2] ++ key a,
    [scalar 12, scalar 4, tag, tag, tag, tag, a "%input_previousPending_c1x",
     a "%input_previousPending_c1y", a "%input_previousPending_c2x", a "%input_previousPending_c2y"]]
 
@@ -119,14 +119,14 @@ private def epochGroups (a : Assignment) : Groups :=
     ([17, 1, 1, 8, 0].map scalar)
 
 private def writeGroups (a : Assignment) (epoch : Scalar) : Groups :=
-  [[scalar 113, one, tag, scalar 4] ++ key a, [scalar 14, one], [scalar 146], [scalar 48],
-   [scalar 81, one, tag, scalar 4] ++ key a, [scalar 12, one, scalar 8, epoch],
-   [scalar 113, one, tag, scalar 3] ++ key a, [scalar 48], [scalar 80, one, one, scalar 2],
+  [[scalar 113, one, one, scalar 4] ++ key a, [scalar 14, one], [scalar 146], [scalar 48],
+   [scalar 81, one, one, scalar 4] ++ key a, [scalar 12, one, scalar 8, epoch],
+   [scalar 113, one, one, scalar 3] ++ key a, [scalar 48], [scalar 80, one, one, scalar 2],
    [scalar 14, one], [scalar 17, scalar 51, one, scalar 3, tag, tag, tag,
      a "%v114", a "%v115", a "%v116", zero, zero],
    [scalar 64], [scalar 16, one, one, one, scalar 2], [scalar 64], [scalar 145], [scalar 64],
    [scalar 16, one, one, one, one], [scalar 64], [scalar 147],
-   [scalar 112, one, tag, scalar 2], scalar 16 :: one :: key a,
+   [scalar 112, one, one, scalar 2], scalar 16 :: one :: key a,
    [scalar 17, one, scalar 4, tag, tag, tag, tag, a "%v110", a "%v111", a "%v112", a "%v113"],
    [scalar 146]] ++ supplyProgram.groups a
 

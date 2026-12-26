@@ -20,7 +20,10 @@ require, sha256 = SIZE["require"], SIZE["sha256"]
 ROOT = SIZE["ROOT"]
 OP = "BoundedScalars.apply"
 SOURCE = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e"
-MANIFEST = "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208"
+MANIFESTS = {
+    "baseline": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
+    "optimized": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
+}
 IMPACT = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c"
 CIRCUITS = {
     "baseline": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
@@ -35,7 +38,7 @@ def circuit(directory: Path, mode: str) -> tuple[dict, dict]:
     bound = SIZE["bind_operation"](directory, SIZE["PROFILE"], SIZE["PROFILE_PIN"],
                                    "BoundedScalars", "apply")
     files = {item["role"]: item for item in bound["artifacts"]}
-    require(bound["manifest"]["sha256"] == MANIFEST, f"changed {mode} manifest")
+    require(bound["manifest"]["sha256"] == MANIFESTS[mode], f"changed {mode} manifest")
     require(files["impact"]["sha256"] == IMPACT, f"changed {mode} Impact")
     raw = (directory / files["zkir"]["file"]).read_bytes()
     require(sha256(raw) == files["zkir"]["sha256"] == CIRCUITS[mode], f"wrong {mode} circuit")
@@ -60,7 +63,7 @@ def check_reuse(before: dict, after: dict) -> None:
     require(after == {**before, "instructions": rows}, "expected only two comparison replacements")
 
 
-def compare(root: Path, tool: Path | None, pin: str | None) -> dict:
+def compare(root: Path, program: Path | None) -> dict:
     require(sha256((ROOT / "examples/BoundedScalars.lean").read_bytes()) == SOURCE,
             "changed BoundedScalars source")
     directories = {name: root / ("bs-" + name) for name in CIRCUITS}
@@ -69,11 +72,10 @@ def compare(root: Path, tool: Path | None, pin: str | None) -> dict:
         programs[mode], costs[mode] = circuit(directory, mode)
     check_reuse(programs["baseline"], programs["optimized"])
     result = {"operation": OP, "modes": SIZE["MODES"], "sourceSha256": SOURCE,
-              "profileSha256": SIZE["PROFILE_PIN"], "manifestSha256": MANIFEST,
+              "profileSha256": SIZE["PROFILE_PIN"], "manifestSha256": MANIFESTS,
               "impactSha256": IMPACT, "comparisonCopies": [12, 16]}
-    if tool is not None:
-        expected_pin = SIZE["MACOS_ARM64_SIZER"] if pin is None else pin
-        binary, identity = SIZE["checked_sizer"](tool.resolve(strict=True), expected_pin)
+    if program is not None:
+        binary, identity = SIZE["published_program"](program)
         scratch = ROOT / "build/experiments"
         scratch.mkdir(parents=True, exist_ok=True)
         for mode, directory in directories.items():
@@ -81,9 +83,9 @@ def compare(root: Path, tool: Path | None, pin: str | None) -> dict:
             require(measured["sha256"] == CIRCUITS[mode], f"changed {mode} circuit during sizing")
             costs[mode].update(measured)
         require(sha256(binary.read_bytes()) == identity["sha256"], "changed native sizer")
-        require(costs["baseline"]["k"] == costs["optimized"]["k"] == 7
-                and costs["baseline"]["rows"] == 119 and costs["optimized"]["rows"] == 107,
-                "unexpected K7 comparison sizes")
+        require(costs["baseline"]["k"] == costs["optimized"]["k"] == 9
+                and costs["baseline"]["rows"] == 91 and costs["optimized"]["rows"] == 79,
+                "unexpected K9 comparison sizes")
         result.update(tool=identity, method="zkir mock-compile")
     return {**result, **costs}
 
@@ -101,12 +103,13 @@ def timing_summary(log: Path) -> dict:
     report = SIZE["strict_json"](reports[0][len(start):], log.name)
     expected = {
         "operation": OP, "sourceSha256": SOURCE, "profileSha256": SIZE["PROFILE_PIN"],
-        "manifestSha256": MANIFEST, "impactSha256": IMPACT, "zkirSha256": list(CIRCUITS.values()),
+        "manifestSha256": list(MANIFESTS.values()), "impactSha256": IMPACT,
+        "zkirSha256": list(CIRCUITS.values()),
         "verifierKeySha256": [
             "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
             "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda",
         ],
-        "srsSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         "statementSha256": "de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54",
         "measurement": "Instant around native prove call only; key generation outside timing",
         "rssScope": "peak child process includes circuit, SRS, key, preparation, proof, verification and runtime",
@@ -146,16 +149,12 @@ def timing_summary(log: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("root", type=Path)
-    parser.add_argument("tool", type=Path, nargs="?")
-    parser.add_argument("--sizer-sha256", help="Independently vetted bin/zkir SHA-256. "
-                        "The default pins one observed macOS ARM64 build.")
+    parser.add_argument("program", type=Path, nargs="?", help="the published zkir-v4 program")
     parser.add_argument("--timings", type=Path, metavar="COST_LOG",
                         help="Validate a local measure_cost log from the documented single-threaded run.")
     args = parser.parse_args()
-    if args.sizer_sha256 is not None and args.tool is None:
-        parser.error("--sizer-sha256 requires the native build directory")
     try:
-        result = compare(args.root, args.tool, args.sizer_sha256)
+        result = compare(args.root, args.program)
         if args.timings is not None:
             result["timing"] = timing_summary(args.timings)
         print(json.dumps(result, sort_keys=True, indent=2))

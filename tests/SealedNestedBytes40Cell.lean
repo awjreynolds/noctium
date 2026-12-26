@@ -31,7 +31,7 @@ noctium_contract SealedNestedBytes40Cell where
   end
 end
 
-/- error: sealed state 'record' cannot be written by an entrypoint -/
+/-- sealed state 'record' cannot be written by an entrypoint -/
 #guard_msgs (substring := true) in
 noctium_contract RejectSealedNestedBytes40Write where
   sealed cell record : struct NestedRecord {

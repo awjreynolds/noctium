@@ -21,9 +21,12 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AUDIT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 RECORD = "7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7"
 SYNTHETIC = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+LEDGER_PACKAGE = next(release for release in json.loads((ROOT / "midnight-releases.json").read_bytes())["releases"]
+                      if release["name"] == "ledger")["npm"]["@midnightntwrk/ledger-v10"]
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 NEGATIVES = ("secret", "path", "direction", "root", "nullifier")
 COUNTS = dict(operations=21, guaranteedOperations=21, fallibleOperations=0, activityGroups=21,
               privateInputCount=5, publicTranscriptInputCount=75, publicTranscriptOutputCount=6)
@@ -53,13 +56,22 @@ def valid_sha(value):
 
 def audit(raw):
     record = read(AUDIT["CURRENT"], RECORD)
-    AUDIT["check"](record, read(AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]), read(AUDIT["HISTORICAL"]))
+    AUDIT["check"](record, read(AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]))
     AUDIT["check_raw"](raw, record)
     return record
 
 
+def keep_ledger_package(packages):
+    packages[""]["dependencies"].pop("@midnightntwrk/zkir-v4")
+    packages.pop("node_modules/@midnightntwrk/zkir-v4")
+    require(packages[""]["dependencies"] == {"@midnightntwrk/ledger-v10": LEDGER_PACKAGE["version"]})
+    installed = packages["node_modules/@midnightntwrk/ledger-v10"]
+    require(all(installed[name] == value for name, value in LEDGER_PACKAGE.items()))
+    return packages
+
+
 def generate(work, raw, fixture):
-    # Mirror the offline ledger-v9-only installation in prepare-private-claim-proof.sh.
+    # Install only the ledger-v10 package of scripts/zkir, offline.
     # Preserve the JS verifier's relative createRequire() and record paths so
     # it cannot prefer an unrelated checkout installation over the staged one.
     tool = work / "node/scripts/zkir"
@@ -69,26 +81,21 @@ def generate(work, raw, fixture):
     for name in ("private-claim-current-state.mjs", "private-claim-current.json"):
         shutil.copyfile(ROOT / "tests" / name, tests / name)
     lock = read(ROOT / "scripts/zkir/package-lock.json")
-    packages = lock["packages"]
-    packages[""]["dependencies"].pop("@midnightntwrk/zkir-v3")
-    packages.pop("node_modules/@midnightntwrk/zkir-v3")
-    require(packages[""]["dependencies"] == {"@midnight-ntwrk/ledger-v9": "1.0.2"})
-    require(packages["node_modules/@midnight-ntwrk/ledger-v9"]["integrity"] ==
-            "sha512-nofPTT1yL4fc655pJcZ5cVuCoUXfugMVrp1y7XsAlZLuEnLCTgcDVsCF5yd0dgZTbz9neaZv9rOVT78f8pGJYQ==")
+    packages = keep_ledger_package(lock["packages"])
     (tool / "package.json").write_text(json.dumps(packages[""]))
     (tool / "package-lock.json").write_text(json.dumps(lock))
     shutil.copyfile(ROOT / "scripts/zkir/claim-config.mjs", tool / "claim-config.mjs")
     subprocess.run(["npm", "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
                    cwd=tool, capture_output=True, check=True, timeout=90)
-    ledger = tool / "node_modules/@midnight-ntwrk/ledger-v9"
-    require(ledger.resolve(strict=True) == ledger and read(ledger / "package.json")["version"] == "1.0.2")
+    ledger = tool / "node_modules/@midnightntwrk/ledger-v10"
+    require(ledger.resolve(strict=True) == ledger and read(ledger / "package.json")["version"] == LEDGER_PACKAGE["version"])
     subprocess.run(["node", "claim-config.mjs", fixture / "synthetic-claim.json"], cwd=tool,
                    capture_output=True, check=True, timeout=60)
     require(digest(fixture / "synthetic-claim.json") == SYNTHETIC)
     result = subprocess.run(["node", "private-claim-current-state.mjs", "--raw", raw],
                             cwd=tests, capture_output=True, check=True, timeout=90)
     require(result.stdout.strip() == b"PrivateClaim state replay passed. One public nullifier inserted, "
-            b"eight altered inputs rejected.")
+            b"11 altered inputs rejected.")
 
 
 def target_bytes(material):
@@ -136,7 +143,7 @@ def prepare_fixture(work, raw, material):
 def build_checker(cargo):
     result = subprocess.run([
         "cargo", "+1.100.0", "build", "--locked", "--offline", "--target", "aarch64-apple-darwin",
-        "--no-default-features", "--features", "zkir-321", "--manifest-path", "runtime/Cargo.toml",
+        "--manifest-path", "runtime/Cargo.toml",
         "--bin", "noctium-runtime", "--message-format=json"],
         env=dict(os.environ, CARGO_TARGET_DIR=str(cargo), MACOSX_DEPLOYMENT_TARGET="13.0"),
         cwd=ROOT, capture_output=True, timeout=1200, check=True)
@@ -154,10 +161,11 @@ def stage_states(work, raw, fixture, record):
     (state / "zkir").mkdir(parents=True)
     (state / "native-contract.json").write_text(json.dumps(dict(address=deployment["address"])))
     for name, source in (("source-plan.json", "bundle/plan/entrypoint.impact.json"),
+                         ("noctium.json", "bundle/schema/noctium.json"),
                          ("zkir/claim.zkir", "bundle/circuit/entrypoint.zkir"),
-                         ("ledger.params", "bundle/parameters/ledger.params"),
                          ("runtime-config.json", "synthetic-claim.json")):
         shutil.copyfile(fixture / source, state / name)
+    shutil.copyfile(raw / "material/chain.params", state / "ledger.params")
     for role, filename, observation in zip(("deployment", "call"), ("initial-state.bin", "predicted-state.bin"),
                                            record["audit"]["observations"], strict=True):
         receipt = deployment[role]["receipt"]
@@ -184,7 +192,7 @@ def replay_states(checker, state, material):
     positive = invoke()
     require(positive.returncode == 0)
     result = json.loads(positive.stdout, object_pairs_hook=unique)
-    expected = dict(runtime="native Rust", nodeInvoked=False, runtimeProfile=PROFILE, zkirRelease="3.2.1",
+    expected = dict(runtime="native Rust", nodeInvoked=False, runtimeProfile=PROFILE, zkirRelease="4.0.0-rc.2",
                     ledgerRevision=material["ledgerRevision"], zkirRevision=material["nativeSourceRevision"],
                     scope="plan evaluation, native state/transcripts, budgeting, checker preimage, "
                           "official circuit checking; no proof or transaction submission",
@@ -214,6 +222,14 @@ def replay_states(checker, state, material):
                 deployment="retained audited address", counts=COUNTS, negativeCases=list(NEGATIVES),
                 initialAccepted=True, exactStateTransition=True, negativeControls=len(NEGATIVES),
                 replayRejected=True, stateUnchangedOnRejection=True, trailingBytesRefused=True, nodeInvoked=False)
+
+
+def bundle_compiler(fixture, record):
+    """Return the compiler of the fixture's bundle. The reviewed specification must name it."""
+    manifest = read(fixture / "bundle/manifest.json", record["material"]["manifestSha256"])
+    compiler = IDENTITY["manifest_compiler"]({"native-bundle": manifest})
+    IDENTITY["check_compiler"](record["specification"], compiler)
+    return compiler
 
 
 def host_report(host, report, material):
@@ -246,6 +262,7 @@ def replay(work, raw, *, mode="both", swift_only=False, aar=None, aar_sha256=Non
     record = audit(raw)
     material = record["material"]
     fixture, pins = prepare_fixture(work, raw, material)
+    compiler = bundle_compiler(fixture, record)
     state = stage_states(work, raw, fixture, record)
     cargo = work / "cargo"
     reports = {}
@@ -274,6 +291,7 @@ def replay(work, raw, *, mode="both", swift_only=False, aar=None, aar_sha256=Non
     require(audit(raw) == record)
     return dict(scope="offline PrivateClaim development proofs and retained state replay",
                 operation="PrivateClaim.claim", profile=PROFILE, k=9, reviewedRecordSha256=RECORD,
+                compilerDigest=compiler,
                 auditedSourceCommit=record["audit"]["sourceAudit"]["sourceCommit"],
                 deploymentSha256=record["deploymentSha256"], syntheticInputsSha256=SYNTHETIC,
                 nativeManifestSha256=material["manifestSha256"], proverKeySha256=material["proverKeySha256"],

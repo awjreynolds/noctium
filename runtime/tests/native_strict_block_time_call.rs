@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::{hash::HashOutput, time::Timestamp};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -11,6 +11,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -54,7 +55,7 @@ fn caller_inputs(
 }
 
 #[test]
-#[ignore = "requires fresh StrictBlockTimeCall Ledger 9 / ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh StrictBlockTimeCall artifacts"]
 fn strict_callee_result_binds_checked_claim_and_shared_clock() {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_STRICT_BLOCK_TIME_CALL_DIR")
@@ -133,10 +134,9 @@ fn strict_callee_result_binds_checked_claim_and_shared_clock() {
 
         if time == 9 && enabled {
             let stale_context = context(callee_state.clone(), callee_address, 10);
-            assert!(
-                stale_context
-                    .query(&callee.program, None, &params.cost_model.runtime_cost_model,)
-                    .is_err()
+            refused(
+                stale_context.query(&callee.program, None, &params.cost_model.runtime_cost_model),
+                "mismatch between expected",
             );
             let stale_child = CheckedNativeCall {
                 execution: &callee,
@@ -145,7 +145,7 @@ fn strict_callee_result_binds_checked_claim_and_shared_clock() {
                 entry_point: EntryPointBuf(b"observe".to_vec()),
                 communication_commitment_rand: Fr::from(101u64),
             };
-            assert!(
+            refused(
                 assemble_checked_calls(
                     &[
                         CheckedNativeCall {
@@ -155,13 +155,13 @@ fn strict_callee_result_binds_checked_claim_and_shared_clock() {
                             entry_point: EntryPointBuf(b"claim".to_vec()),
                             communication_commitment_rand: Fr::from(73u64),
                         },
-                        stale_child
+                        stale_child,
                     ],
                     params,
                     1_800_000_000,
                     &mut OsRng,
-                )
-                .is_err()
+                ),
+                "native execution does not replay from the supplied context",
             );
             let wrong_claim = prepare_with_context(
                 &caller_plan,
@@ -178,7 +178,7 @@ fn strict_callee_result_binds_checked_claim_and_shared_clock() {
                 entry_point: EntryPointBuf(b"claim".to_vec()),
                 communication_commitment_rand: Fr::from(73u64),
             };
-            assert!(
+            refused(
                 assemble_checked_calls(
                     &[
                         wrong_parent,
@@ -188,13 +188,13 @@ fn strict_callee_result_binds_checked_claim_and_shared_clock() {
                             initial_context: context(callee_state.clone(), callee_address, 9),
                             entry_point: EntryPointBuf(b"observe".to_vec()),
                             communication_commitment_rand: Fr::from(101u64),
-                        }
+                        },
                     ],
                     params,
                     1_800_000_000,
                     &mut OsRng,
-                )
-                .is_err()
+                ),
+                "contract claim has no matching later call in this intent",
             );
         }
     }

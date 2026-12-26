@@ -1,6 +1,6 @@
 /- Numeric encodings used by Midnight's impact binding preimage.
 
-At midnight-ledger commit `a2b30128ca4b660b73a068e29b56b48ede8c9a74`,
+At midnight-ledger commit `e95ea686c5c586be7607af360b24f8e296cf6114`,
 `Serializable for u64` uses `via_scale!`, which encodes a `ScaleBigInt` in
 SCALE compact form. `CostDuration` serializes transparently through its inner
 `u64`, and `RunningCost` serializes its fields in declaration order. -/

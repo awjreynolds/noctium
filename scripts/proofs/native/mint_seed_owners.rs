@@ -29,9 +29,10 @@ fn artifacts_directory() -> anyhow::Result<std::path::PathBuf> {
 #[test]
 #[ignore = "internal mint-only producer for the offline composition check"]
 fn owner() -> anyhow::Result<()> {
-    if std::env::var_os(OWNER).is_none() {
-        return Ok(());
-    }
+    ensure!(
+        std::env::var_os(OWNER).is_some(),
+        "{OWNER}: only confidential_token_mint_independent_seed_offers starts this test"
+    );
     let [address_hex, recipient_hex, state_hex]: [String; 3] =
         serde_json::from_reader(std::io::stdin().lock())?;
     let address = ContractAddress(HashOutput(

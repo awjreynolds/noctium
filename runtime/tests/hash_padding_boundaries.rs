@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::zkir::IrSource;
-use noctium_runtime::{check, create_state, prepare, Expr, Plan};
-use serde_json::{json, Value};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare};
+use refusal::refused;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha512};
 use sha3::Keccak256;
 use std::collections::BTreeMap;
@@ -14,10 +15,12 @@ fn boundary_hashes_match_compact_and_standard_digests() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_HASH_PADDING_DIR")?);
     let oracle: Value =
         serde_json::from_slice(&fs::read(std::env::var("NOCTIUM_HASH_PADDING_COMPACT")?)?)?;
-    assert!(oracle["compactVersion"]
-        .as_str()
-        .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c")));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compactVersion"]
+            .as_str()
+            .is_some_and(|pin| pin.starts_with("0.38.0 (d542da7d7"))
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["wrongWidthRejected"], true);
     let rows = oracle["results"].as_array().expect("Compact results");
     let widths = [
@@ -66,14 +69,16 @@ fn boundary_hashes_match_compact_and_standard_digests() -> anyhow::Result<()> {
             if changed {
                 let previous = original_digest.take().expect("original digest");
                 assert_ne!(digest, previous);
-                assert!(prepare(
-                    &plan,
-                    &input(&payload[..width - 1]),
-                    &state,
-                    params,
-                    address
-                )
-                .is_err());
+                refused(
+                    prepare(
+                        &plan,
+                        &input(&payload[..width - 1]),
+                        &state,
+                        params,
+                        address,
+                    ),
+                    "invalid input 'payload': byte input length mismatch",
+                );
 
                 let mut forged = plan.clone();
                 let output = forged
@@ -90,7 +95,10 @@ fn boundary_hashes_match_compact_and_standard_digests() -> anyhow::Result<()> {
                     altered.returns_json()["digest"],
                     execution.returns_json()["digest"]
                 );
-                assert!(check(&altered, &circuit).is_err());
+                refused(
+                    altered.preimage.check(&circuit),
+                    "Communications commitment mismatch",
+                );
             } else {
                 original_digest = Some(digest);
             }

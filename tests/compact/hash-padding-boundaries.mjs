@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { versionString } from '@midnight-ntwrk/compact-runtime';
+import { versionString } from '@midnightntwrk/compact-runtime-v2';
 import { pureCircuits } from './compact/contract/index.js';
 
 const compactVersion = process.argv[2];
-assert.match(compactVersion, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(versionString, '0.21.0');
+assert.match(compactVersion, /^0\.38\.0 \(d542da7d7/);
+assert.equal(versionString, '0.23.0');
 
 const metadata = readFileSync(new URL('./compact/compiler/contract-info.json', import.meta.url));
 const { circuits } = JSON.parse(metadata);

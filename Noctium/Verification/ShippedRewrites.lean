@@ -12,8 +12,8 @@ namespace Noctium.Verification.ShippedRewrites
 open Lean Backend NativeRelation NativeRelationJson
 open RangeDedup (nonRange nonAssert)
 
-/-- The mode an ordinary build selects for the pinned 3.2.1 profile when no
-rewrite option is given. The replay script compares its bytes with the CLI. -/
+/-- The mode an ordinary build selects when no rewrite
+option is given. The replay script compares its bytes with the CLI. -/
 abbrev defaultRewrites : Zkir.Rewrites := .rangeAndAssertions
 
 /-- The rewrite pipeline of `defaultRewrites`, in production order. -/
@@ -109,7 +109,7 @@ theorem lowerEntrypoint_shipped_rows {state : List StateDecl} {entry : Entrypoin
     (rewritesOff : Zkir.lowerEntrypoint state entry = .ok baseline)
     (lowered : Zkir.lowerEntrypoint state entry defaultRewrites = .ok shipped) :
     ∃ plan expected rows,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate expected baseline = .ok () ∧
       Native.validate {expected with assertions := expected.assertions.eraseDups} shipped =

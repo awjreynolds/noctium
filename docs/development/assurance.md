@@ -13,6 +13,19 @@ theorems include:
 - [`reuseComparisons_preserves_decoded`](../../Noctium/Verification/RangeDedup.lean)
   shows that comparison reuse preserves satisfying assignments of decoded
   scalar instructions, given earlier range checks.
+- [`entrypoint_reuse_shipped`](../../Noctium/Verification/ReuseShipped.lean) shows
+  that each cached row reused in an ordinary build of a ledger call can be undone,
+  one at a time, without changing what the shipped rows accept.
+  [`entrypoint_open_shipped`](../../Noctium/Verification/ReuseShipped.lean) shows
+  the same for each opened point.
+  [`entrypoint_unshared`](../../Noctium/Verification/ReuseApartLedger.lean) relates
+  the shipped rows to a build that reuses none of them, for a call that passes an
+  executable scope check. Byte leaves and byte packing are covered one place at a
+  time. `entrypoint_visits_inside` in
+  [ReuseDepth](../../Noctium/Verification/ReuseDepth.lean) lists those places in a
+  ledger call that passes the same check. The
+  [readiness record](zkir-optimization-readiness.md#what-the-reuse-theorems-say)
+  gives the premises and what stays open.
 - [`source_native_iff`](../../proofs/GuardedWitnessOperation.lean),
   [`mint_preservation`](../../proofs/ConfidentialTokenMintPreservation.lean) and
   [`iff_source`](../../proofs/ConfidentialTokenBurnSoundness.lean) relate source
@@ -44,9 +57,7 @@ The native ZKIR lowerer applies the proven pass before relation and entrypoint l
 
 ## Current differential evidence
 
-The [native backend spike](backend-spike.md) records official ZKIR 3.2.0 checking, native key generation, and a 3,852-byte proof for the actual two-level claim relation. The proof server performs native cryptographic self-verification. Altering the secret, sibling, direction, root, or nullifier caused direct assertion failure. Native CPU hash values and emitted circuit relations have finite conformance checks. These checks do not establish equivalence for every field value or source program.
-
-The [direct Impact conformance harness](direct-impact.md) checks the Lean-generated native transcript with the ledger package and official ZKIR preprocessor. It rejects wrong witnesses, mismatched public or stored state values, and replay. The corrected direct transcript fixture has k=9, a 2,610-byte binary circuit, one activity group per VM operation, and the mandatory call communication commitment. The [source-driven native run](native-localnet.md) uses actual ledger parameters and the official transcript partitioner, and records finalized deployment and claim acceptance plus invalid-input and replay checks. This is finite execution evidence, not a compiler correspondence proof.
+The [first native run](native-localnet.md) on Ledger 9 records finalized deployment and claim acceptance on the local net. This is finite execution evidence for an earlier target, not a compiler correspondence proof.
 
 The earlier [local contract receipts](localnet-receipts.json) describe a historical packaging experiment. That backend has been removed. Current acceptance must use the native route and its own exact source, key, transaction, and receipt evidence. Public-network qualification remains separate.
 
@@ -64,12 +75,41 @@ These checks establish source-only guarantees. Independently reviewed specificat
 
 The [standalone claim lowering proofs](private-claim-lowering-proofs.md) now establish soundness for arbitrary satisfying native assignments and completeness for eligible actual source executions, under an explicit hash agreement. A kernel-checked decoder certificate binds a freshly emitted quoted JSON tree to an independently specified target graph. The returned nullifier is authenticated by its final public Impact group. Standalone Output alone is a host observation. This selected relation proof does not establish byte-parser/build provenance, full contract-call state/transcript preservation or deployed identity. Those gates remain open.
 
+## Unproved functions in the compiled circuit check
+
+The compiler checks each lowered circuit against the typed source before it returns the circuit. Three functions of [this check](../../Noctium/Backend/NativeMeaning.lean) have two definitions. The theorems use the reference definition. The attribute `implemented_by` makes compiled code run a faster version, which uses object addresses. No theorem says that the two versions agree, so the faster versions are trusted code.
+
+| Function | What it decides | Effect of a wrong result in compiled code | Present tests |
+| --- | --- | --- | --- |
+| `Term.equal` | Whether two symbolic values are the same. It also decides `==` on them. | The check could accept a row that differs from the source. | [ScalarNormalization](../../tests/ScalarNormalization.lean) compares all pairs of 15 small values with a derived equality. [NativeProducer](../../tests/NativeProducer.lean) compares all pairs of 22 small values, separately built chains of `add` at depths 1, 100 and 1000, and two more pairs. |
+| `Term.dagStats` | The number of nodes and edges in a set of values | The check could apply its size limits wrongly. | One comparison with the reference in NativeProducer. That reference also uses the fast `Term.equal`. |
+| `Term.boundsCovered` | Whether the circuit has every range limit that the source needs | The check could miss an absent range constraint. | One accepted and one refused case in NativeProducer. |
+
+`Term.equal` changes its method after 256 pairs of nodes. Only the test at depth 1000 is made for the second method, with one equal and one unequal pair. No direct test of that method uses `hash`, `bytes`, `select` or shared objects. The tests of `Term.dagStats` and `Term.boundsCovered` use only small values. The remaining cases in NativeProducer run the whole check, and do not test the result of each function separately.
+
+These claims depend on the three functions when their check runs as compiled code:
+
+- Every claim for a program with the premise that the lowerer returned its circuit, such as `lowerCircuit circuit = .ok json`. In the [composition inventory](../compatibility/compositions.md) these are `circuit-*`, `entrypoint-*`, `guarded-*` and `comparison-reuse`. `scalar-folding` depends only on `Term.equal`.
+- The shipped-artifact checks, [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean), because they lower the source again. `HelperShipped.bytes_follow_helper` uses the unguarded check.
+- The `native_decide` results in [ScalarValidatedProgram](../../tests/ScalarValidatedProgram.lean) and [BoundedScalarsOpcodeProfile](../../tests/scalars/BoundedScalarsOpcodeProfile.lean). These are tests, and the axiom policy above refuses such a proof.
+
+These do not depend on them:
+
+- The theorems themselves, and every premise that the kernel evaluates. The kernel uses the reference definitions.
+- The whole-call check behind `effect-call`, `effect-call-context` and `helper-call`, the caller check in [CallCertificate](../../Noctium/Verification/CallCertificate.lean), and the helper check behind `helper-circuit` and `helper-entrypoint`. Their compiled code never calls the three functions. They still trust compiled Lean when they run as compiled code.
+
+A contract with private witnesses holds lowered witness circuits, so a program that builds the whole contract value also runs the three functions. The whole-call check takes only the state declarations and the entrypoint.
+
+A search of `Noctium/` and `proofs/` on 2026-12-24 found no other `implemented_by`, and no `csimp`, `extern` or `opaque` declaration. A walk through the definitions that Lean loads for the compiler and the checks named here gave the same three functions. The lists above come from the calls in the compiled code. The other `unsafe` definitions implement source, compiler and proof commands, and no theorem is about them. Lean's own library has replacements of this kind, which are part of the trust in compiled Lean.
+
+A `partial` function has a similar limit: the kernel cannot evaluate it, and no theorem describes its result. The lowerer reaches two, `layoutReturnFieldTypes` and `layoutByteRanges`, for composite returns. The helper check reaches `sourceLeafTypes`, `sourceLeafPaths` and `sequenceSubtype`.
+
 ## Unproved compiler and external boundaries
 
 The following work remains before claiming full semantic preservation:
 
 - Prove the ZKIR operation mapping, Native arithmetic and boolean representation, output/public-input binding, and witness ordering against a model of the accepted target semantics.
-- Prove common-subexpression elimination preserves the generated circuit and transcript. Its current implementation uses serialized operation keys and exact input references. It is exercised by the native conformance fixtures, but has no Lean proof.
+- Prove that the pinned executor meets the premises of the Lean theorems about common-subexpression elimination. Its current implementation uses serialized operation keys and exact input references, and the native conformance fixtures exercise it. Two theorems cover a ledger call that an ordinary build accepts. `entrypoint_reuse_shipped` shows that undoing one reuse of a cached row leaves the behavior of the shipped rows unchanged. `entrypoint_unshared` compares the shipped rows with a build that reuses no row, opened point or gate. If the pruned call passes the executable scope check `wellScoped`, both accept the same source inputs and show the same input stream, transcript and returned values. Both theorems are about an evaluator that meets `RangeRule`: a value that passes a range check passes every wider one. The second also needs `Lawful`. No theorem shows that the executor meets these two premises, or that every accepted ledger call passes the scope check.
 - Prove the native Impact plan, field encodings, state layout, guards, and writes match the reference transition, including failure atomicity.
 - Prove the native runtime plan materialization and ledger-parameter budgeting preserve the Lean state-transition semantics. Native acceptance experiments are recorded separately from formal correspondence.
 - Preserve the scoped source privacy theorem through native public inputs, state, activity groups and communication commitments. Extend obligations as events, calls, structured control and additional types become supported.

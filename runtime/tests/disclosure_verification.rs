@@ -1,52 +1,91 @@
-//! Real native verification, separate from evaluator/preprocessing checks.
-use noctium_runtime::canonical_field;
-use serialize::tagged_deserialize;
-use sha2::{Digest, Sha256};
-use std::{fs, path::PathBuf};
-use transient_crypto::proofs::{ParamsVerifier, Proof, VerifierKey};
+#[path = "common/refusal.rs"]
+mod refusal;
+use futures::executor::block_on;
+use noctium_runtime::{proof::TrustedParameters, zkir::IrSource};
+use rand::rngs::OsRng;
+use refusal::{refused, refused_in};
+use std::{borrow::Cow, env, fs, path::PathBuf};
+use transient_crypto::{
+    curve::Fr,
+    proofs::{KeyLocation, ParamsVerifier, Proof, ProofPreimage, Zkir},
+};
+
+const K9_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+const BINDING: u64 = 7;
+
+fn release(secret: u64, expected: u64, released: u64) -> ProofPreimage {
+    ProofPreimage {
+        inputs: vec![],
+        private_transcript: vec![Fr::from(secret)],
+        public_transcript_inputs: vec![Fr::from(expected), Fr::from(released)],
+        public_transcript_outputs: vec![Fr::from(expected)],
+        binding_input: Fr::from(BINDING),
+        communications_commitment: None,
+        key_location: KeyLocation(Cow::Borrowed("authorizedRelease")),
+        inner_proofs: vec![],
+    }
+}
+
+fn authorized_release() -> IrSource {
+    let directory = PathBuf::from(
+        env::var_os("NOCTIUM_DISCLOSURE_DIR")
+            .expect("set NOCTIUM_DISCLOSURE_DIR to the output of examples/Disclosure.lean"),
+    );
+    IrSource::load(fs::File::open(directory.join("authorizedRelease.zkir")).unwrap()).unwrap()
+}
 
 #[test]
-#[ignore = "requires source-generated disclosure keys, native proof and pinned k5 parameters"]
-fn authorized_release_proof_binds_every_public_field() {
-    let directory = PathBuf::from(
-        std::env::var_os("NOCTIUM_DISCLOSURE_FIXTURE")
-            .expect("set NOCTIUM_DISCLOSURE_FIXTURE to the qualified material directory"),
-    );
-    let key_bytes = fs::read(directory.join("authorizedRelease.verifier")).unwrap();
-    let mut key_reader = key_bytes.as_slice();
-    let key: VerifierKey = tagged_deserialize(&mut key_reader).unwrap();
-    assert!(key_reader.is_empty());
-    let proof_bytes = fs::read(directory.join("authorizedRelease.proof")).unwrap();
-    let mut proof_reader = proof_bytes.as_slice();
-    let versioned: ledger::structure::ProofVersioned =
-        tagged_deserialize(&mut proof_reader).unwrap();
-    assert!(proof_reader.is_empty());
-    let proof = match versioned {
-        ledger::structure::ProofVersioned::V2(proof) => proof,
-        _ => panic!("expected the qualified native v2 proof representation"),
-    };
-    let parameter_bytes = fs::read(directory.join("bls_midnight_2p5")).unwrap();
-    assert_eq!(
-        hex::encode(Sha256::digest(&parameter_bytes)),
-        "0a1c9229f315fc1868ff25f668fb83aec4d09f4f23a706b5197c692c619d72c6"
-    );
-    let parameters = ParamsVerifier::read(parameter_bytes.as_slice()).unwrap();
-    // Binding input, public parameter Impact, explicitly released output Impact.
-    let statement = vec![canonical_field("42").unwrap(); 3];
-    key.verify(&parameters, &proof, statement.iter().copied())
-        .unwrap();
-    for index in 0..statement.len() {
-        let mut changed = statement.clone();
-        changed[index] = canonical_field("43").unwrap();
-        assert!(
-            key.verify(&parameters, &proof, changed.into_iter())
-                .is_err()
+#[ignore = "requires fresh examples/Disclosure.lean output in NOCTIUM_DISCLOSURE_DIR"]
+fn authorized_release_refuses_a_value_other_than_the_secret() {
+    let circuit = authorized_release();
+    release(42, 42, 42).check(&circuit).unwrap();
+    for (secret, expected, released, reason) in [
+        (43, 42, 42, "Failed direct assertion"),
+        (42, 42, 43, "Public transcript input mismatch"),
+        (256, 256, 256, "Bit bound failed"),
+    ] {
+        refused_in(
+            format!("secret {secret}, expected {expected}, released {released}"),
+            release(secret, expected, released).check(&circuit),
+            reason,
         );
     }
-    let mut damaged = Proof(proof.0.clone());
-    *damaged.0.last_mut().unwrap() ^= 1;
-    assert!(
-        key.verify(&parameters, &damaged, statement.into_iter())
-            .is_err()
+}
+
+#[test]
+#[ignore = "requires fresh examples/Disclosure.lean output and the K9 parameters"]
+fn authorized_release_proof_binds_every_public_field() {
+    let circuit = authorized_release();
+    let bytes = fs::read(
+        env::var_os("NOCTIUM_DISCLOSURE_PROOF_PARAMETERS")
+            .expect("set NOCTIUM_DISCLOSURE_PROOF_PARAMETERS to the K9 parameter file"),
+    )
+    .unwrap();
+    let parameters = TrustedParameters::from_bytes(&bytes, circuit.k(), K9_SHA256).unwrap();
+    let verifier_parameters = ParamsVerifier::read(bytes.as_slice()).unwrap();
+    let (prover, verifier) = block_on(circuit.keygen(&parameters)).unwrap();
+    let (proof, statement, _) =
+        block_on(circuit.prove(OsRng, &parameters, prover, &release(42, 42, 42))).unwrap();
+    assert_eq!(statement, [BINDING, 42, 42].map(Fr::from));
+    verifier
+        .verify(&verifier_parameters, &proof, statement.iter().copied())
+        .unwrap();
+    for (index, field) in ["binding input", "public parameter", "released output"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut changed = statement.clone();
+        changed[index] = Fr::from(43u64);
+        refused_in(
+            field,
+            verifier.verify(&verifier_parameters, &proof, changed.into_iter()),
+            "Invalid outer proof",
+        );
+    }
+    let mut damaged = Proof::from_bytes(proof.bytes.clone());
+    *damaged.bytes.last_mut().unwrap() ^= 1;
+    refused(
+        verifier.verify(&verifier_parameters, &damaged, statement.into_iter()),
+        "Invalid outer proof",
     );
 }

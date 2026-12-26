@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the retained ConstructorPreflight deploy and inspect identities offline.
 
-The three reports record separate runs on disposable Ledger 9 nodes. The
+The three reports record separate runs on disposable nodes. The
 pinned deployment report and existing replay validators connect their states
 to the fixture deploy actions and verifier. This check does not authenticate
 a current chain, regenerate a verifier, or qualify a deployment for release.
@@ -66,9 +66,9 @@ def deployment_identity(sample, index, target, registry_sha256):
             and init_artifacts == init["artifactSha256"],
             "wrong finalized constructor or inspection artifact identity")
     require(sample["rustReplay"] == {
-        "test": "assembly::tests::constructor_deployment_bytes_match_both_targets",
-        "k": 7,
-        "srsSha256": BUILDER["K7_SRS"],
+        "test": BUILDER["REPLAY_TEST"],
+        "k": 9,
+        "srsSha256": BUILDER["K9_SRS"],
         "inspectVerifierSha256": BUILDER["INSPECT_VERIFIER"],
     }, "wrong finalized inspection verifier identity")
     return {INIT_OP: init_artifacts, INSPECT_OP: artifacts}
@@ -120,7 +120,7 @@ def check(index, target, registry_sha256, *, root=ROOT):
         "inspectSuccessorSha256": FINALITY["SPENT"][case["seedValue"]][1],
     } for case in cases]
     return {
-        "scope": "retained-disposable-ledger-9-finality",
+        "scope": "retained-disposable-finality",
         "genesis": FINALITY["AUDIT"]["GENESIS"],
         "releaseCredit": False,
         "registrySha256": registry_sha256,
@@ -145,7 +145,7 @@ def check_registry(registry):
     return check({
         INIT_OP: {**index[INIT_OP], "artifactSha256": {k: v for k, v in files.items() if k != selected["zkir"]}},
         INSPECT_OP: {**selected, "artifactSha256": files},
-    }, {"name": "midnight-ledger-9-zkir-3.2.1", "sha256": document["targetSha256"]}, registry_sha)
+    }, {"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": document["targetSha256"]}, registry_sha)
 
 
 def main():

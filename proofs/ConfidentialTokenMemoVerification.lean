@@ -271,7 +271,7 @@ theorem entrypoint_success_from_checked_steps
     (disclosureIsOk : (Disclosure.entrypoint selected).isOk = Bool.true)
     (circuitResult : selected.circuit.run ctx env = .ok outputs)
     (effectsResult : runEffectsWithGuardsAndEnv
-      {ctx with pagedBindings := selected.pagedBindings, pagedBindingsV2 := selected.pagedBindingsV2}
+      ctx
       selected.effects selected.effectGuards
       (outputs ++ env) ({state with
         unshieldedInputs := []
@@ -387,7 +387,7 @@ theorem effects_failure_propagates
     (disclosureIsOk : (Disclosure.entrypoint selected).isOk = Bool.true)
     (circuitResult : selected.circuit.run ctx env = .ok outputs)
     (effectsFailure : runEffectsWithGuardsAndEnv
-      {ctx with pagedBindings := selected.pagedBindings, pagedBindingsV2 := selected.pagedBindingsV2}
+      ctx
       selected.effects selected.effectGuards
       (outputs ++ env) ({state with
         unshieldedInputs := []

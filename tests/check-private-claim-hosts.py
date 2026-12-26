@@ -13,7 +13,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 RECORD = "7e5f46b35f56e2f5d16b0a7b288ac32e30d12b1826345c9176539fc680a40fe7"
 INPUTS = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 MODES = {"swift": ("swift",), "both": ("swift", "android"), "rust-cpp": ("rust", "cpp"),
          "all": ("swift", "android", "cpp", "rust")}
 PLATFORMS = {
@@ -110,6 +110,7 @@ def check(raw, *, mode="both", android_aar_sha256=None, cpp_library_sha256=None,
     expected = dict(
         scope="offline PrivateClaim development proofs and retained state replay",
         operation="PrivateClaim.claim", profile=PROFILE, k=9, reviewedRecordSha256=RECORD,
+        compilerDigest=digest(record["specification"]["compilerDigest"]),
         auditedSourceCommit=audit["sourceAudit"]["sourceCommit"], deploymentSha256=record["deploymentSha256"],
         syntheticInputsSha256=INPUTS, nativeManifestSha256=material["manifestSha256"],
         proverKeySha256=material["proverKeySha256"], verifierKeySha256=material["verifierKeySha256"],

@@ -1,0 +1,8 @@
+id: test-only-attribute
+language: rust
+rule:
+  kind: attribute_item
+  any:
+    - regex: '^#\[(\w+::)*test(\(.*\))?\]$'
+    - regex: '^#\[cfg\(\s*test\s*\)\]$'
+    - regex: '^#\[cfg\(\s*all\((([^()]|\([^()]*\))*,)?\s*test\s*(,|\)\s*\)\]$)'

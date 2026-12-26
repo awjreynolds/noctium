@@ -1,6 +1,10 @@
 # Native ZKIR 3.2.1 qualification
 
-Checked on 2026-11-16. This document preserves the earlier experimental native-toolchain qualification, separate from the existing [default profile](../../profiles/midnight-ledger-9.json) and its [3.2.0 localnet evidence](native-localnet.md). The [experimental manifest](../../profiles/midnight-ledger-9-zkir-3.2.1.json) records the source pin and limited qualification scope. At the time of this experiment, the Lean target selector accepted the existing default target. The later [selectable-profile integration](zkir-3.2.1-integrated.md) records a separate exact-commit build and qualification. No Compact compiler or runtime was installed or invoked for these checks.
+The commands on this page need the commit that recorded this run,
+[`4ab9e1ddd6b1ce267b2ace9892524fdd87a81df3`](https://github.com/awjreynolds/noctium/tree/4ab9e1ddd6b1ce267b2ace9892524fdd87a81df3).
+The current bootstrap script builds only the current ZKIR.
+
+Checked on 2026-11-16. This document preserves the earlier experimental native-toolchain qualification, separate from the existing default profile and its [3.2.0 localnet evidence](native-localnet.md). At the time of this experiment, the Lean target selector accepted the existing default target. The later [selectable-profile integration](zkir-3.2.1-integrated.md) records a separate exact-commit build and qualification. No Compact compiler or runtime was installed or invoked for these checks.
 
 ## Upstream identity
 
@@ -32,6 +36,8 @@ The existing positional-directory invocation still selects 3.2.0. `--version` ac
 
 The 3.2.1 release fixes chip selection when curve types arise inside a circuit. The previous scan missed types introduced through operations such as `JubjubScalarFromNative`, `EcMulGenerator` and `LoadConstant`. The new type-inference pass tracks every intermediate and enables its chip. The release changes no IR language syntax and preserves previously working keys. [Release description](https://github.com/midnightntwrk/midnight-zkir/releases/tag/zkir-3.2.1), [type-inference implementation](https://github.com/midnightntwrk/midnight-zkir/blob/7a51b3385bbf4bce3604df87a7c70867c9ab43c0/zkir/src/type_inference.rs), [chip selection](https://github.com/midnightntwrk/midnight-zkir/blob/7a51b3385bbf4bce3604df87a7c70867c9ab43c0/zkir/src/ir_vm.rs#L1629).
 
+Both circuits below are written by hand for ZKIR 4.0. The first checks an upstream key-generation fault and the second fixes a meaning independently of any compiler, so compiler output cannot replace them. [profiles.rs](../../runtime/tests/profiles.rs) loads both with ZKIR 4.0.0-rc.2 and checks which inputs it accepts. The measurements in this section are from the 3.2.0 and 3.2.1 versions of the circuits.
+
 [jubjub-intermediate.zkir](../../tests/zkir321/jubjub-intermediate.zkir) takes a Native scalar and produces an intermediate Jubjub scalar and generator multiple. Its input signature contains no Jubjub type. Independent native 3.2.0 keygen exits 101 with `ZkStdLibArch must enable jubjub`. The clean tagged 3.2.1 executable succeeds at k=10, 684 rows. This reproduces the actual upstream key-generation failure. The official 3.2.1 checker accepts input 7. Its WASM prover generated a 4,085-byte standalone proof with SHA-256 `056026cf178102002ee91f5d71219f4309727b443e14461306a5973fb0751733`. This Jubjub relation was not deployed or accepted by the ledger. Noctium's frontend has no Jubjub source type, so this fixture establishes backend regression coverage only.
 
 The Boolean deserialization correction belongs to Compact 0.36.1 lowering, separate from the ZKIR patch. The downcast unsigned range changes from 8 to 255. The reference regression short-circuits `flag || deserialize<Boolean,1>(output)`. Treating 8 as a maximum value instead of an eight-bit range excluded valid bytes before the Boolean validity check. [Exact reference patch](https://github.com/LFDT-Minokawa/compact/compare/compactc-v0.36.0...compactc-v0.36.1), [corrected lowering](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/analysis-passes/expand-serialize.ss).
@@ -56,14 +62,6 @@ The existing actual Lean source circuit and symbolic ledger plan were reused wit
 | Standalone native claim proof from this run | `7efdd33a494fc326cc55bf886a652e3b3bb1c9961f4c9482e9084aa6f86c46a8` |
 
 Both new key hashes equal the existing working 3.2.0 claim keys. This confirms the release's backward-compatible-key statement for this selected circuit. Different randomness produces different proof bytes.
-
-Run the independent new checker against assembled artifacts:
-
-```sh
-node tests/zkir321/check-native-claim.mjs \
-  /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js \
-  /private/tmp/noctium-zkir321-qualification/artifacts
-```
 
 The local ledger run uses the existing isolated Noctium development node on port 19944 and proof server on port 16300. Its genesis is `0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`, runtime spec 2001100, transaction version 4. The published development wallet funds the run. No authzk service or wallet is changed.
 

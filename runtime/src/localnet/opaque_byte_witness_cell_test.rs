@@ -4,6 +4,7 @@ use crate::{
     control::Session,
     host::{self, Capability, Limits, Operation, Provider},
     proof::{ContractOperationTarget, LocalProver, TrustedParameters, WitnessContractTarget},
+    refusal::refused,
     witness_execution::GeneratedBinding,
     zkir::IrSource,
 };
@@ -21,8 +22,8 @@ use transient_crypto::{curve::Fr, fab::AlignedValueExt, proofs::Zkir};
 
 const PROVIDER: &str = "OpaqueByteWitnessCell.readPrivateBytes";
 const OP: &str = "noctium.witness.OpaqueByteWitnessCell.readPrivateBytes.v1";
-const SRS: &str = "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df";
-const MANIFEST: &str = "80d17cb23ff6619a87f90cf5da6e7bacd0ad5362b5e07273962c795f65897493";
+const K: u8 = 9;
+const MANIFEST: &str = "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df";
 
 fn opaque(bytes: &[u8]) -> Json {
     json!({"kind": "opaqueBytes", "values": bytes})
@@ -53,17 +54,12 @@ async fn bundles(work: &Path, params: &TrustedParameters) -> anyhow::Result<Cont
         part(
             Role::Profile,
             "target.json",
-            root.join("profiles/midnight-ledger-9-zkir-3.2.1-target.json"),
+            root.join("profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"),
         );
         part(
             Role::Abi,
-            "noctium_runtime.h",
-            root.join("runtime/include/noctium_runtime.h"),
-        );
-        part(
-            Role::LedgerParameters,
-            "ledger.params",
-            root.join("tests/deployment57-public/ledger.params"),
+            "noctium_native.h",
+            root.join("runtime/include/noctium_native.h"),
         );
         part(
             Role::Toolchain,
@@ -83,30 +79,18 @@ async fn bundles(work: &Path, params: &TrustedParameters) -> anyhow::Result<Cont
             part(role, &name, selected.join(&name));
         }
         let circuit = IrSource::load(fs::read(selected.join(format!("{stem}.zkir")))?.as_slice())?;
-        ensure!(circuit.k() == 6);
-        let (prover, verifier) = circuit.keygen(params).await?;
-        let mut pk = vec![];
-        let mut vk = vec![];
-        serialize::tagged_serialize(&prover, &mut pk)?;
-        serialize::tagged_serialize(&verifier, &mut vk)?;
-        for (role, suffix, bytes) in [
-            (Role::ProverKey, "prover", pk),
-            (Role::VerifierKey, "verifier", vk),
-        ] {
-            let key = work.join(format!("{entry}.{suffix}"));
-            fs::File::create_new(&key)
-                .and_then(|mut file| std::io::Write::write_all(&mut file, &bytes))?;
-            part(role, &format!("entrypoint.{suffix}"), key);
-        }
+        ensure!(circuit.k() == K);
         let destination = work.join(entry);
         let manifest = artifacts::assemble(
             Recipe {
-                schema_version: 1,
-                compiler_revision: env::var("NOCTIUM_CELL_REVISION")?,
+                schema_version: artifacts::SCHEMA_VERSION,
+                compiler_digest: env::var("NOCTIUM_CELL_COMPILER_DIGEST")?,
                 files,
             },
+            params,
             &destination,
-        )?;
+        )?
+        .manifest;
         let pin = digest(&artifacts::manifest_bytes(&manifest)?);
         verified.push(artifacts::verify(&destination, Some(&pin))?);
     }
@@ -173,10 +157,9 @@ fn witness(
             value,
         )
     };
-    ensure!(
-        session
-            .resume_typed(reply(json!({"kind":"opaqueString","value":"x"}))?)
-            .is_err()
+    refused(
+        session.resume_typed(reply(json!({"kind":"opaqueString","value":"x"}))?),
+        "invalid opaque byte object",
     );
     ensure!(session.advance()? == request);
     session.resume_typed(reply(opaque(bytes))?)?;
@@ -229,8 +212,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
         env::var("NOCTIUM_CELL_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
     )?;
-    let params = cache.parameters(6).await?;
-    ensure!(params.sha256() == SRS);
+    let params = cache.parameters(K).await?;
     let set = bundles(&work, &params).await?;
     let pins: BTreeMap<_, _> = set
         .iter()
@@ -245,7 +227,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
     let plan: crate::Plan = serde_json::from_slice(read.file(Role::Plan)?)?;
     let circuit = IrSource::load(read.file(Role::Circuit)?)?;
     let live = if funded {
-        Some(FundedLedgerTest::connect("http://127.0.0.1:19944", &cache).await?)
+        Some(FundedLedgerTest::connect("http://127.0.0.1:29944", &cache).await?)
     } else {
         None
     };
@@ -259,6 +241,10 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
             .checked_add(1800)
             .context("expiry")?,
         None => 1_900_000_000,
+    };
+    let chain_parameters = match &live {
+        Some(net) => net.node.sync()?.state.parameters.clone(),
+        None => storage::arena::Sp::new(ledger::structure::INITIAL_PARAMETERS.clone()),
     };
     let mut rng = StdRng::from_entropy();
     let target = WitnessContractTarget::from_state_config(
@@ -304,14 +290,14 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
                     &plan,
                     &inputs,
                     state,
-                    &ledger::structure::INITIAL_PARAMETERS,
+                    &chain_parameters,
                     address,
                 )?;
                 ensure!(crate::check(&execution, &circuit)? == execution.activity_schedule);
                 ensure!(execution.returns_json()["payload"] == opaque(bytes));
                 ensure!(execution.preimage.public_transcript_outputs == [projection]);
             }
-            let prepared = op.prepare_call(&mut current, &params, inputs, &mut rng)?;
+            let prepared = op.prepare_call(&mut current, &params, inputs, &chain_parameters, &mut rng)?;
             let native: crate::assembly::NativeIntent =
                 native_decode(&prepared.private_intent_bytes()?)?;
             let Some(ContractAction::Call(call)) = native.actions.get(0) else {
@@ -382,7 +368,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
     }
     println!(
         "OPAQUE_CELL_RESULT {}",
-        json!({"compilerRevision":env::var("NOCTIUM_CELL_REVISION")?,"manifestSha256":pins, "funded":funded, "receipts":receipts, "verifiedProofs":4, "payloads":[[],[0,255,0]], "codec":"suffix-01-v1"})
+        json!({"compilerDigest":env::var("NOCTIUM_CELL_COMPILER_DIGEST")?,"manifestSha256":pins, "funded":funded, "receipts":receipts, "verifiedProofs":4, "payloads":[[],[0,255,0]], "codec":"suffix-01-v1"})
     );
     Ok(())
 }

@@ -25,7 +25,7 @@ end
   compiled.toOption.map (fun source => source.calls.map (·.name)) ==
     some ["foldSeed", "foldLeft", "foldRight"]
 
-/- error: sequence length -/
+/-- error: fold sequence lengths must match -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUnequalPairedFold where
   output result : Native := fold(7, [vector(1, 2), vector(3)],

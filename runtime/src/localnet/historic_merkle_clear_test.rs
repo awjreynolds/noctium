@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
+    client::ReceiptCheckReason,
     proof::WitnessContractTarget,
     zkir::IrSource,
 };
@@ -74,11 +75,7 @@ fn receipt(value: &FinalizedReceipt) -> Json {
 fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> {
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-        let endpoint = setting("NOCTIUM_HISTORIC_CLEAR_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected isolated development node"
-        );
+        let endpoint = live_endpoint()?;
         let bundle_path = setting("NOCTIUM_HISTORIC_CLEAR_BUNDLES")?;
         let pins: BTreeMap<String, String> =
             serde_json::from_str(&setting("NOCTIUM_HISTORIC_CLEAR_MANIFESTS")?)?;
@@ -173,10 +170,13 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
                 .map_err(|_| anyhow::anyhow!("invalid Historic Merkle address"))?,
         ));
         let mut current = Some(deployed);
-        let first_inputs = BTreeMap::from([(
-            "leafHash".into(),
-            json!({"kind":"bytes","values":vec![1u8; 32]}),
-        )]);
+        let hash_inputs = |byte: u8| {
+            BTreeMap::from([(
+                "leafHash".into(),
+                json!({"kind":"bytes","values":vec![byte; 32]}),
+            )])
+        };
+        let first_inputs = hash_inputs(1);
         let first_snapshot = funded.node.sync()?;
         let first_execution = crate::prepare(
             &hash_plan,
@@ -262,7 +262,11 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
         );
 
         let mut read_receipts = Vec::new();
-        for (root, expected) in [(second_root, true), (first_root, false)] {
+        let mut refusals = crate::refusal::Refusals::default();
+        for (root, expected, case) in [
+            (second_root, true, "a changed answer for the current root"),
+            (first_root, false, "a changed answer for the prior root"),
+        ] {
             let inputs = BTreeMap::from([("expectedRoot".into(), json!(root))]);
             let snapshot = funded.node.sync()?;
             let mut execution = crate::prepare(
@@ -283,9 +287,10 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
                 "read-only result is not bound in the public transcript"
             );
             execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
-            ensure!(
-                crate::check(&execution, &read_circuit).is_err(),
-                "altered read-only root result passed the native checker"
+            refusals.add(
+                case,
+                execution.preimage.check(&read_circuit),
+                "Public transcript input mismatch",
             );
             let (bound, receipt) = funded
                 .call_with_bound(&read, &mut current, &read_parameters, inputs)
@@ -297,16 +302,71 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
             );
             read_receipts.push((bound, receipt));
         }
+        let [(current_read, current_receipt), (prior_read, prior_receipt)] =
+            read_receipts.as_slice()
+        else {
+            anyhow::bail!("expected two read-only calls");
+        };
+        current_read.check_receipt(current_receipt)?;
+        prior_read.check_receipt(prior_receipt)?;
         ensure!(
-            read_receipts[0]
-                .0
-                .check_receipt(&read_receipts[1].1)
-                .is_err()
-                && read_receipts[1]
-                    .0
-                    .check_receipt(&read_receipts[0].1)
-                    .is_err(),
-            "substituted read-only receipt was accepted"
+            [
+                current_read.check_receipt_detailed(prior_receipt),
+                prior_read.check_receipt_detailed(current_receipt),
+            ] == [
+                Err(ReceiptCheckReason::TransactionIdentity),
+                Err(ReceiptCheckReason::InclusionHeight),
+            ],
+            "a later receipt was not refused as another transaction, or an earlier one by its height"
+        );
+        let mut filled = cleared;
+        let mut appends_after_clear = Vec::new();
+        for (byte, step) in [(2, 0), (3, 1)] {
+            let expected = &oracle["appendsAfterClear"][step];
+            let inputs = hash_inputs(byte);
+            let snapshot = funded.node.sync()?;
+            let execution = crate::prepare(
+                &hash_plan,
+                &inputs,
+                &filled.data,
+                &snapshot.state.parameters,
+                address,
+            )?;
+            ensure!(
+                crate::check(&execution, &hash_circuit)? == execution.activity_schedule,
+                "an append after the clear failed the native relation"
+            );
+            let (bound, appended) = funded
+                .call_with_bound(&append_hash, &mut current, &hash_parameters, inputs)
+                .await?;
+            filled = native_decode(&appended.contract_state)?;
+            let (root, cursor, history) = historic_state(&filled)?;
+            let expected_history: BTreeSet<String> =
+                serde_json::from_value(expected["history"].clone())?;
+            ensure!(
+                bound.expected_state() == appended.contract_state.as_slice()
+                    && filled.data.get_ref() == execution.after.state.get_ref()
+                    && expected["root"] == root
+                    && expected["cursor"] == cursor
+                    && expected_history == history,
+                "an append after the clear differs from Compact"
+            );
+            appends_after_clear.push(receipt(&appended));
+        }
+        ensure!(
+            oracle["appendsAfterClear"][1]["cursor"] == "4",
+            "the Compact appends did not fill the tree"
+        );
+        refusals.add(
+            "a fifth append to the full tree",
+            crate::prepare(
+                &hash_plan,
+                &hash_inputs(4),
+                &filled.data,
+                &funded.node.sync()?.state.parameters,
+                address,
+            ),
+            "MerkleTree is full",
         );
         let evidence = json!({
             "profile":crate::profile::NAME,
@@ -325,7 +385,7 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
             "historyAfterClear":[second_root],
             "currentRootRead":true,
             "priorRootRead":false,
-            "alteredReadResultsRejected":true,
+            "refused":refusals.reasons(),
             "substitutedReadReceiptsRejected":true,
             "deployment":receipt(&deployment),
             "firstAppend":receipt(&first_receipt),
@@ -333,6 +393,8 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
             "clearHistory":receipt(&clear_receipt),
             "currentRootCheck":receipt(&read_receipts[0].1),
             "priorRootCheck":receipt(&read_receipts[1].1),
+            "compactAppendsAfterClear":oracle["appendsAfterClear"],
+            "appendsAfterClear":appends_after_clear,
         });
         println!("{evidence}");
         if let Some(path) = env::var_os("NOCTIUM_HISTORIC_CLEAR_EVIDENCE") {

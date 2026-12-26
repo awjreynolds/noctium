@@ -1,59 +1,31 @@
 {
-  "schemaVersion": 1,
-  "issue": 1869,
-  "replay": {
-    "sourceRevision": "247b5898c0b142570f45d0eabf7563da1f9563af",
-    "launcher": "tests/compact/replay-nested-fixed-byte-record-map-lookup-abi.sh"
+  "schemaVersion": 2,
+  "scope": "C snapshot lookups below a record key with fixed bytes, compared with Compact. The plan is a retained fixture",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "revision": "1e7d271548672627d779273d5af0c692dc7bd567",
+  "recordedOn": "2026-12-24",
+  "check": "compact_snapshot_lookups",
+  "outcome": "passed",
+  "compact": {
+    "version": "0.36.1 (7fa3a117c 2026-11-11)",
+    "sha256": {
+      "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+      "compactc.bin": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48"
+    }
   },
-  "baseRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "toolchains": {
-    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
-    "compactRuntime": "0.21.0",
-    "rust": "1.100.0",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1"
+  "programs": {
+    ".lake/build/bin/noctium": "638b244b70ab9683a2c3c1954ead30e4c74305b730314b0a4b01b107061acbd3",
+    "build/native-220/local/target/debug/build/noctium-runtime/323f73171c17009f/out/nested_fixed_byte_record_map_lookup_abi-323f73171c17009f": "5f30fb33ce43f59cd01adcc5169a31655e4bf461b5e81172b5d64f1488bef5c6",
+    "build/native-220/local/target/debug/build/noctium-runtime/d57d9a6de10e36c1/out/qualified_coin_snapshot_membership_abi-d57d9a6de10e36c1": "abcdec299f658d04915329ae867819aaf352db534eaffb26de3091771d874ed4"
   },
-  "sha256": {
-    "rustLookupTest": "a696251e5ef5f933f8050a68fc51cd9d7c69fea114f6b4a133148fd87af41a78",
-    "compactRunner": "38a74af96f63d18d604f7f1a8ebff8dcd381cb8c6b1d7062ce762fa3fb5381c0",
-    "compactOracle": "6f0d006ff3bc3b4b9d8a632f46151024fec20b99f2121dc9dd5c8e259396fb5c",
-    "compactMembershipControl": "0302dfbf6bb587045f2b6769b0bed235166d015bc7b4d10bc7d7703f1b9b98b7",
-    "plan": "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6",
-    "populatedSnapshot": "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0",
-    "emptySnapshot": "9b400c85a40e9a8b8f6c7808b315261124d65223e326ce6b2d71339285494c22"
-  },
-  "request": {
-    "name": "records",
-    "keys": [{"type": "Bytes<32>", "value": "owner byte repeated 32 times"}],
-    "key": {"tag": {"kind": "bytes", "values": [7]}, "id": "33 bytes, 03 repeated 32 times, then the selected final byte"},
-    "trustedPlanSha256": "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6",
-    "trustedPopulatedStateSha256": "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0"
-  },
-  "observed": {
-    "owner01Id04": {"found": true, "value": {"accepted": false, "code": "303"}},
-    "owner01Id06": {"found": true, "value": {"accepted": false, "code": "606"}},
-    "owner02Id04": {"found": true, "value": {"accepted": true, "code": "909"}},
-    "initializedOwnerMissingFinalKey": {"found": false, "value": null},
-    "emptyInitializedOwnerMissingFinalKey": {"found": false, "value": null},
-    "successStatus": 0,
-    "invalidStatus": 1,
-    "invalidResultToken": 0,
-    "missingOwnerRejected": true,
-    "malformed32ByteIdRejected": true,
-    "changedTrustedStateDigestRejected": true
-  },
-  "compactMapping": "The pinned Compact control reports member(firstId) false after removal and performs strict lookup only for present lateId, yielding code 303. The C snapshot ABI wraps absence of the final key under an initialized owner as found false with null value. It does not claim a Compact strict lookup return for the absent key.",
-  "environment": {
-    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
-    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
-    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
-  },
-  "commands": {
-    "compact": "mkdir -p build/experiments/1869-map-lookup-abi && node tests/compact/swift-nested-fixed-byte-record-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/1869-map-lookup-abi/compact.json",
-    "oracleComparison": "diff -u <(jq -S . sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json) <(jq -S . build/experiments/1869-map-lookup-abi/compact.json)",
-    "rust": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_fixed_byte_record_map_lookup_abi -- --nocapture"
-  },
-  "focusedRustResult": "1 passed, 0 failed",
-  "scope": "Read-only C snapshot ABI and pinned Compact parity. No funded submission."
+  "sourceSha256": {
+    "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs": "a696251e5ef5f933f8050a68fc51cd9d7c69fea114f6b4a133148fd87af41a78",
+    "tests/compact-snapshot-lookups.sh": "623762b9f91426b0816a9f77b65589977d7a7262e2fc3c60fd10315ddf707843",
+    "tests/compact/swift-nested-fixed-byte-record-map.mjs": "38a74af96f63d18d604f7f1a8ebff8dcd381cb8c6b1d7062ce762fa3fb5381c0",
+    "runtime/tests/fixtures/nested-fixed-byte-record-map/compact-0.36.1.json": "0302dfbf6bb587045f2b6769b0bed235166d015bc7b4d10bc7d7703f1b9b98b7",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json": "6f0d006ff3bc3b4b9d8a632f46151024fec20b99f2121dc9dd5c8e259396fb5c",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json": "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state": "9b400c85a40e9a8b8f6c7808b315261124d65223e326ce6b2d71339285494c22",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state": "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0"
+  }
 }

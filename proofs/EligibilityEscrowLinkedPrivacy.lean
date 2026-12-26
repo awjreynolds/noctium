@@ -27,7 +27,7 @@ def observe (ctx : EvalContext) (s : State) (q : Request) (child : Child) :
 variable {ctx otherCtx : EvalContext} {h otherHash : Hash} {s : State}
     {q r : Request} {child otherChild : Child} {after otherAfter : Owners}
 
-private theorem read_registry_route (a : Agreement ctx h q) :
+private theorem read_registry_route (_ : Agreement ctx h q) :
     runEffectsWithEnv ctx (vault.effects.take 1)
       (vaultInputsFor q.opening.val q.beneficiary.val q.tag.val)
       (vaultStateFor s.address.bytes s.locked.val) =
@@ -38,7 +38,7 @@ private theorem read_registry_route (a : Agreement ctx h q) :
   have bytes : s.address.bytes.all (· ≤ 255) = Bool.true := by
     simp only [List.all_eq_true, decide_eq_true_eq]
     exact fun byte hb => Nat.le_of_lt_succ (s.address.bounded byte hb)
-  rw [first, Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx a.legacy a.v2]
+  rw [first, Verification.SourceEffects.runEffectsWithEnv_cons_step ctx]
   simp [runEffectWithEnv, vaultRequest, vaultInputsFor, vaultStateFor, Value.as,
     Value.pack, canonical_eq, List.lookup_cons, s.address.size, bytes]
   rfl
@@ -62,7 +62,7 @@ theorem successful_observation (agreement : Agreement ctx h q)
       (vaultRequest s.address.bytes q.opening.val q.beneficiary.val q.tag.val) = .ok claim :=
     EscrowVaultAddress.source_claim ctx s.address q.opening q.beneficiary q.tag digest
       modulus agreement.transient
-  obtain ⟨outputs, release⟩ := vault_release_ctx ctx modulus agreement.legacy agreement.v2
+  obtain ⟨outputs, release⟩ := vault_release_ctx ctx modulus
     s.address.bytes s.locked.val q.opening.val q.beneficiary.val q.tag.val
     positive (Nat.le_sub_one_of_lt bound) q.beneficiary.isLt
   have ran := committed
@@ -124,7 +124,7 @@ private def first : Request := ⟨scalar 11, scalar 7, scalar 33, scalar 9⟩
 private def second : Request := ⟨scalar 12, scalar 7, scalar 33, scalar 11⟩
 
 private theorem fixture_agreement (request : Request) : Agreement fixtureContext fixtureHash request :=
-  ⟨⟨rfl, fun _ _ _ => rfl⟩, rfl, rfl, rfl⟩
+  ⟨⟨rfl, fun _ _ _ => rfl⟩, rfl⟩
 
 set_option maxRecDepth 6000 in
 /-- A constant test oracle gives two distinct openings and credentials the

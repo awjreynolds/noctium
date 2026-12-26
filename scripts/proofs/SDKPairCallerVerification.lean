@@ -52,7 +52,7 @@ private def layout (plan : Json) : Except String Unit := do
   unless (← plan.getObjValAs? String "contractName") == "TypedWitness.PairCaller" &&
       (← plan.getObjValAs? String "entrypoint") == "forward" &&
       (← plan.getObjValAs? String "nativeCircuitFile") == "TypedWitness.PairCaller.forward.zkir" &&
-      (← plan.getObjValAs? String "target") == "midnight-ledger-9-zkir-3.2.1" &&
+      (← plan.getObjValAs? String "target") == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
       (← plan.getObjVal? "guards") == (json% []) &&
       (← plan.getObjVal? "state") == (json% [{"kind":{"cell":"Bytes<32>"},"name":"route"}]) &&
       (← plan.getObjVal? "circuit") == (json% {

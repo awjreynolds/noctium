@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::QueryContext;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -42,8 +43,8 @@ fn same_color_receives_preserve_u64_endpoint_and_retry_after_overflow() -> anyho
         env::var_os("NOCTIUM_COMPOSED_RECEIVE_U64_ENDPOINT_COMPACT")
             .expect("set fresh pinned Compact endpoint output"),
     )?)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let color = "01".repeat(32);
     assert_eq!(oracle["color"], color);
     let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
@@ -112,9 +113,10 @@ fn same_color_receives_preserve_u64_endpoint_and_retry_after_overflow() -> anyho
                 .position(|value| *value == first_field)
                 .expect("first amount transcript slot");
             execution.preimage.public_transcript_inputs[slot] = Fr::from(u64::MAX - 1);
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "changed first bound amount"
+            refused_in(
+                "changed first bound amount",
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
             );
         }
         let effects = source
@@ -152,7 +154,10 @@ fn same_color_receives_preserve_u64_endpoint_and_retry_after_overflow() -> anyho
     let source = QueryContext::new(state, ContractAddress::default());
     let mut before = Vec::new();
     tagged_serialize(&source.effects, &mut before)?;
-    assert!(prepare_with_context(&plan, &inputs(MAX, "1"), source.clone(), params).is_err());
+    refused(
+        prepare_with_context(&plan, &inputs(MAX, "1"), source.clone(), params),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     let mut after = Vec::new();
     tagged_serialize(&source.effects, &mut after)?;
     assert_eq!(after, before, "rejected caller tagged effects");

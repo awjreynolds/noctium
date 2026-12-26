@@ -7,14 +7,16 @@ private one-time claim on a local development network. It describes Noctium
 1. [Build the compiler and check a contract](#build-the-compiler)
 2. [Learn the contract language](language.md)
 3. [Read the diagnostics](diagnostics.md)
-4. [Prove a property of one operation](proofs.md)
-5. [Run a private claim on a local network](local-claim.md)
-6. [Try a proof exercise](exercises/README.md)
+4. [Prove a property of your own contract](first-proof.md)
+5. [Look up the proof commands](proofs.md)
+6. [Run a private claim on a local network](local-claim.md)
+7. [Try a proof exercise](exercises/README.md)
 
 Each page says which commands its author ran. The
 [guide test](../../tests/test_guide_examples.py) compiles every Lean example
 in these pages and compares each rejection quoted on the diagnostics page with
-the compiler's output.
+the compiler's output. It runs locally or in a workflow started by hand, not on
+pull requests.
 
 ## Build the compiler
 
@@ -33,7 +35,7 @@ lake exe noctium compile examples/BoundedScalars.lean --output build/bounded
 prints this line and exits 0:
 
 ```text
-checked 1 circuit(s), 1 contract(s); target midnight-ledger-9 (source-baseline-unqualified)
+checked 1 circuit(s), 1 contract(s); target midnight-ledger-10-zkir-4.0.0-rc.2 (unqualified)
 ```
 
 `compile` does the same work and writes four files: `boundedRelation.zkir`,
@@ -44,38 +46,34 @@ Test the exit status in scripts. A failing `check` can print a `checked …`
 line for the circuits it accepted before the error. Lean diagnostics go to
 standard output and command-line errors go to standard error.
 
+Keep your own contract inside the clone, for example
+`examples/MyContract.lean`, and run every command from the repository root.
+
 Compile only Lean source you trust. Importing a Lean module can run its
 elaboration code.
 
-## Choose a profile
+## The target profile
 
 A profile pins the ledger, the circuit format and the native components.
-`lake exe noctium profiles` lists the two selectable profiles.
+Noctium has one profile. `lake exe noctium profiles` prints it.
 
 | Profile | Manifest | Circuit format | Status |
 | --- | --- | --- | --- |
-| `midnight-ledger-9` (default) | [profiles/midnight-ledger-9.json](../../profiles/midnight-ledger-9.json) | ZKIR 3.2.0 | `source-baseline-unqualified` |
-| `midnight-ledger-9-zkir-3.2.1` | [profiles/midnight-ledger-9-zkir-3.2.1-target.json](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json) | ZKIR 3.2.1 | `selected-native-subset-qualified` |
+| `midnight-ledger-10-zkir-4.0.0-rc.2` | [profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json](../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json) | ZKIR 4.0.0-rc.2 | `unqualified` |
 
-Both pin ledger 9.1.0.1, circuits 7.3.0, zkStdlib 2.4.0, proof server 9.0.0
-and on-chain runtime 4.0.1. The status names are narrow. "Qualified" covers
-the [tested 3.2.1 subset](../development/zkir-3.2.1-integrated.md), and
-"unqualified" makes no claim for the profile as a whole.
+It pins ledger 10.1.0.0-rc.2, circuits 8.0.0-rc.2, zkStdlib 3.0.0-rc.2, proof
+server 10.0.0-rc.2 and on-chain runtime 5.0.0-rc.2. These are release
+candidates that Midnight published. "Unqualified" makes no claim for the
+profile as a whole. Tests, receipts and measurements in this repository that
+name ZKIR 3.2.0 or 3.2.1 belong to earlier targets, which the compiler refuses.
 
-```sh
-lake exe noctium check examples/BoundedScalars.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json
-```
-
-Select the file ending in `-target.json`. The file
-`profiles/midnight-ledger-9-zkir-3.2.1.json` records an earlier experiment and
-the compiler rejects it as a target. A source file can
-[require a profile](language.md#versions-and-targets).
+`check` and `compile` use this profile when `--target` is absent. A source file
+can [require a profile](language.md#versions-and-targets).
 
 ## Choose outputs
 
-`--emit` selects a role and repeats. Without it, a contract compiles to its
-ledger and standalone relations.
+`--emit` selects a role and repeats. Without it, the compiler writes every role
+that applies to the source.
 
 | Role | Files | Purpose |
 | --- | --- | --- |
@@ -86,7 +84,7 @@ ledger and standalone relations.
 | `specialization` | `.specialization.json` | Generic instances |
 | `observations` | `.observations.json` | Declared observations |
 
-A contract whose entrypoint calls a host witness needs both roles:
+To write only what an entrypoint with a host witness needs, name both roles:
 
 ```sh
 lake exe noctium compile examples/PrivateStateCounter.lean \
@@ -131,9 +129,6 @@ before relying on a contract.
   runtime, so there is no adapter to configure. Compact is a
   [comparison reference](../compatibility/comparison.md). Most compared
   features are still marked unverified, and this guide claims no parity.
-- **ZKIR 3.3.0.** The
-  [continuation profile](../../profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json)
-  is local and unqualified. `noctium profiles` omits it.
 
 The [language page](language.md#capabilities-and-evidence) links each language
 area to its evidence. The [roadmap](../ROADMAP.md) lists open work.

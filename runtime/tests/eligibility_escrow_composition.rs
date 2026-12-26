@@ -1,13 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
 //! Two independently prepared operations in one checked native intent.
-use base_crypto::hash::HashOutput;
+use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, field_value, prepare,
+    check, create_state, field_decimal, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::{
@@ -39,7 +37,7 @@ fn assert_public_u64(plan: &Plan, state: &ChargedState<Db>, name: &str, value: u
     let StateValue::Cell(actual) = cells.get(slot).expect("declared public cell") else {
         panic!("expected {name} cell")
     };
-    assert_eq!(**actual, field_value(Fr::from(value)), "{name}");
+    assert_eq!(**actual, AlignedValue::from(value), "{name}");
 }
 
 fn claim_must_fail(result: anyhow::Result<noctium_runtime::assembly::NativeIntent>) {

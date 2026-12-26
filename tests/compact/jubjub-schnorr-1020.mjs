@@ -7,11 +7,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/jubjub-schnorr-1020.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/jubjub-schnorr-1020.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compact = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compact, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compact, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -20,9 +20,9 @@ const scratch = mkdtempSync(join(experiments, '1784-jubjub-schnorr-1020-'));
 try {
   const source = join(root, 'tests/compact/JubjubSchnorr1020.compact');
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(resolve(runtimeDirectory), runtimeLink, 'dir');
 
@@ -49,7 +49,7 @@ try {
 
   const largerSource = join(scratch, 'JubjubSchnorr1021.compact');
   writeFileSync(largerSource, readFileSync(source, 'utf8').replaceAll('1020', '1021'));
-  const larger = spawnSync(compactc, ['--skip-zk', largerSource, join(scratch, 'larger')],
+  const larger = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', largerSource, join(scratch, 'larger')],
     { encoding: 'utf8' });
   assert.equal(larger.status, 0, 'pinned Compact source rejected Vector<1021, Field>');
 

@@ -87,7 +87,7 @@ end
 #guard RecordConstructor.entrypoints.all fun operation =>
   (Backend.Zkir.lowerEntrypoint RecordConstructor.state operation).isOk
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongRecordConstructorCellAlias where
   cell position : struct Position { amount : RecordAmount }
@@ -96,7 +96,7 @@ noctium_contract WrongRecordConstructorCellAlias where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongRecordConstructorMapRawValue where
   tree positions : Bytes32 => struct Position { amount : RecordAmount }
@@ -105,7 +105,7 @@ noctium_contract WrongRecordConstructorMapRawValue where
   end
 end
 
-/- error: duplicate constructor initializer for 'position' -/
+/-- error: duplicate constructor initializer for 'position' -/
 #guard_msgs (substring := true) in
 noctium_contract DuplicateRecordConstructorCell where
   cell position : struct Position { active : Bool }

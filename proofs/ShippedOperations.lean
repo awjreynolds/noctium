@@ -108,15 +108,14 @@ def assignment (inputs : Inputs) : Assignment := fun name =>
 source executions, for every hash, canonical input and admitted state. The
 final state and the returned values are both part of the correspondence. -/
 def Exact (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
-  ∃ call plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ call,
     decodeScalarCallBytes bytes = .ok call ∧
     ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
       ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
         (slots next : List NativeState.Slot) (returned : List Scalar),
         CanonicalInputs operation.source.circuit values inputs →
         AdmittedState operation.state initial slots →
-        (Accepted operation.source call plan ctx hash values slots next returned ↔
+        (Accepted operation.source call hash values slots next returned ↔
           ∃ result after, operation.source.run ctx values initial = .ok (result, after) ∧
             GenericStateEncoding.encodeState operation.state after = some next ∧
             returned = returnedValues operation.source result)
@@ -144,15 +143,14 @@ theorem transcript_apply_exact {bytes : ArtifactBytes.Bytes}
 /-- `Exact` for an operation whose effects run under guards. Acceptance is
 stated over the guarded rows and the public transcript the bytes consume. -/
 def GuardedExact (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
-  ∃ rows plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ rows,
     (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
     ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
       ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
         (slots next : List NativeState.Slot) (returned : List Scalar),
         CanonicalInputs operation.source.circuit values inputs →
         AdmittedState operation.state initial slots →
-        (ShippedGuardedCertificate.Accepted operation.source bytes rows plan ctx hash values slots
+        (ShippedGuardedCertificate.Accepted operation.source bytes rows hash values slots
             next returned ↔
           ∃ result after, operation.source.run ctx values initial = .ok (result, after) ∧
             GenericStateEncoding.encodeState operation.state after = some next ∧
@@ -176,15 +174,14 @@ nothing for `rejected`. -/
 def Decides (operation : Operation) (bytes : ArtifactBytes.Bytes)
     (inputs rejected : Inputs) (slots next : List NativeState.Slot)
     (returned : List Scalar) : Prop :=
-  ∃ call plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ call,
     decodeScalarCallBytes bytes = .ok call ∧
     ∀ hash,
-      Accepted operation.source call plan (context hash) hash (values inputs) slots next
+      Accepted operation.source call hash (values inputs) slots next
         returned ∧
-      (∀ successor other, Accepted operation.source call plan (context hash) hash (values inputs)
+      (∀ successor other, Accepted operation.source call hash (values inputs)
         slots successor other → successor = next ∧ other = returned) ∧
-      ∀ successor other, ¬ Accepted operation.source call plan (context hash) hash
+      ∀ successor other, ¬ Accepted operation.source call hash
         (values rejected) slots successor other
 
 private def runTo (operation : Operation) (hash : Hash) (inputs : Inputs)
@@ -223,11 +220,11 @@ private theorem decides {operation : Operation} {bytes : ArtifactBytes.Bytes}
     (runs : ∀ hash, runTo operation hash inputs initial = some (next, returned))
     (fails : ∀ hash, runTo operation hash rejected initial = none) :
     Decides operation bytes inputs rejected slots next returned := by
-  obtain ⟨call, plan, planned, parsed, exact⟩ := checked_bytes_accepted_iff accepted
+  obtain ⟨call, parsed, exact⟩ := checked_bytes_accepted_iff accepted
   have source hash successor other :=
     (exact _ _ (context_agrees hash) _ _ _ _ successor other canonical admitted).trans
       runTo_eq.symm
-  refine ⟨call, plan, planned, parsed, fun hash => ⟨(source hash _ _).mpr (runs hash),
+  refine ⟨call, parsed, fun hash => ⟨(source hash _ _).mpr (runs hash),
     fun successor other execution => ?_, fun successor other execution => ?_⟩⟩
   · simpa [runs hash, eq_comm] using (source hash successor other).mp execution
   · have ran := runTo_eq.mpr
@@ -293,8 +290,9 @@ private def boundedInputs (expected left right : Nat) : Inputs :=
 
 private def supplyInputs (amount : Nat) : Inputs := [("amount", .uint (2 ^ 128 - 1) amount)]
 
-private def storedCell (value : Nat) : List NativeState.Slot :=
-  [.cell (NativeState.field (scalar value))]
+/-- One cell of `width` bytes. -/
+private def storedCell (width value : Nat) : List NativeState.Slot :=
+  [.cell (NativeState.sized width (scalar value))]
 
 /-- The standalone relation file of the circuit that `BoundedScalars.apply` uses. -/
 theorem bounded_circuit_exact {bytes : ArtifactBytes.Bytes}
@@ -313,7 +311,7 @@ theorem bounded_circuit_exact {bytes : ArtifactBytes.Bytes}
 theorem bounded_apply_decides {bytes : ArtifactBytes.Bytes}
     (accepted : check boundedApply.state boundedApply.source bytes = _root_.Bool.true) :
     Decides boundedApply bytes (boundedInputs 510 255 255) (boundedInputs 509 255 255)
-      (storedCell 0) (storedCell 510) [] := by
+      (storedCell 2 0) (storedCell 2 510) [] := by
   refine decides (initial := {cells := [("total", .uint 510 0)]}) accepted
     (canonicalInputs ?_ ?_ ?_ ?_) (canonicalInputs ?_ ?_ ?_ ?_) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     (fun _ => ?_) (fun _ => ?_)
@@ -324,7 +322,7 @@ The default passes leave this relation unchanged. -/
 theorem supply_add_decides {bytes : ArtifactBytes.Bytes}
     (accepted : check supplyAdd.state supplyAdd.source bytes = _root_.Bool.true) :
     Decides supplyAdd bytes (supplyInputs 5) (supplyInputs (2 ^ 128 - 1))
-      (storedCell 1) (storedCell 6) [] := by
+      (storedCell 16 1) (storedCell 16 6) [] := by
   refine decides (initial := {cells := [("totalSupply", .uint (2 ^ 128 - 1) 1)]}) accepted
     (canonicalInputs ?_ ?_ ?_ ?_) (canonicalInputs ?_ ?_ ?_ ?_) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     (fun _ => ?_) (fun _ => ?_)
@@ -335,7 +333,7 @@ returns it. It rejects an amount that overflows the stored total. -/
 theorem transcript_apply_decides {bytes : ArtifactBytes.Bytes}
     (accepted : check transcriptApply.state transcriptApply.source bytes = _root_.Bool.true) :
     Decides transcriptApply bytes [("delta", .uint 255 5)] [("delta", .uint 255 255)]
-      (storedCell 65500) (storedCell 65505) [scalar 65505] := by
+      (storedCell 2 65500) (storedCell 2 65505) [scalar 65505] := by
   refine decides (initial := {cells := [("total", .uint 65535 65500)]}) accepted
     (canonicalInputs ?_ ?_ ?_ ?_) (canonicalInputs ?_ ?_ ?_ ?_) ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     (fun _ => ?_) (fun _ => ?_)
@@ -347,11 +345,10 @@ without them is refused. -/
 def GuardedDecides (operation : Operation) (bytes : ArtifactBytes.Bytes)
     (slots : List NativeState.Slot)
     (calls : List (Inputs × Option (List NativeState.Slot × List Scalar))) : Prop :=
-  ∃ rows plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ rows,
     (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
     ∀ hash, ∀ call ∈ calls, ∀ successor returned,
-      ShippedGuardedCertificate.Accepted operation.source bytes rows plan (context hash) hash
+      ShippedGuardedCertificate.Accepted operation.source bytes rows hash
         (values call.1) slots successor returned ↔ call.2 = some (successor, returned)
 
 private theorem guardedDecides {operation : Operation} {bytes : ArtifactBytes.Bytes}
@@ -364,9 +361,9 @@ private theorem guardedDecides {operation : Operation} {bytes : ArtifactBytes.By
       CanonicalInputs operation.source.circuit (values call.1) (assignment call.1))
     (runs : ∀ hash, ∀ call ∈ calls, runTo operation hash call.1 initial = call.2) :
     GuardedDecides operation bytes slots calls := by
-  obtain ⟨rows, plan, planned, parsed, exact⟩ :=
+  obtain ⟨rows, parsed, exact⟩ :=
     ShippedGuardedCertificate.checked_bytes_accepted_iff accepted
-  refine ⟨rows, plan, planned, parsed, fun hash call inside successor returned => ?_⟩
+  refine ⟨rows, parsed, fun hash call inside successor returned => ?_⟩
   rw [← runs hash call inside]
   exact (exact _ _ (context_agrees hash) _ _ _ _ successor returned (canonical call inside)
     admitted).trans runTo_eq.symm
@@ -381,7 +378,9 @@ theorem guarded_round_trip_decides {bytes : ArtifactBytes.Bytes}
     (accepted : ShippedGuardedCertificate.check guardedRoundTrip.state guardedRoundTrip.source
       bytes = _root_.Bool.true) :
     GuardedDecides guardedRoundTrip bytes [.map []] [
-      (roundTripInputs _root_.Bool.true, some ([.map [(scalar 7, scalar 5)]], [scalar 5])),
+      (roundTripInputs _root_.Bool.true,
+        some ([.map [(NativeState.field (scalar 7), NativeState.sized 1 (scalar 5))]],
+          [scalar 5])),
       (roundTripInputs _root_.Bool.false, some ([.map []], [scalar 0]))] := by
   refine guardedDecides (initial := {maps := [("balances", [])]}) accepted
     ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ ?_ ?_
@@ -398,8 +397,10 @@ private def partialInputs (enabled checkEnabled : _root_.Bool) (left right : Nat
   [("enabled", .bool enabled), ("checkEnabled", .bool checkEnabled), ("left", .uint 255 left),
     ("right", .uint 255 right), ("wide", .native 3), ("approved", .bool enabled)]
 
-private def partialCells (contents : List Nat) : List NativeState.Slot :=
-  contents.map fun value => .cell (NativeState.field (scalar value))
+/-- Four one-byte integers and the Native cell `valid`. -/
+private def partialCells (integers : List Nat) (valid : Nat) : List NativeState.Slot :=
+  (integers.map fun value => .cell (NativeState.sized 1 (scalar value))) ++
+    [.cell (NativeState.field (scalar valid))]
 
 /-- `partialUpdate` subtracts 2 from 1 under a guard. The call is accepted and
 changes nothing when the guard is false, and refused when it is true. With 3
@@ -408,12 +409,12 @@ by the guarded requirement alone. -/
 theorem partial_update_decides {bytes : ArtifactBytes.Bytes}
     (accepted : ShippedGuardedCertificate.check partialUpdate.state partialUpdate.source
       bytes = _root_.Bool.true) :
-    GuardedDecides partialUpdate bytes (partialCells [0, 0, 0, 0, 0]) [
+    GuardedDecides partialUpdate bytes (partialCells [0, 0, 0, 0] 0) [
       (partialInputs _root_.Bool.false _root_.Bool.false 1 2,
-        some (partialCells [0, 0, 0, 0, 0], [])),
+        some (partialCells [0, 0, 0, 0] 0, [])),
       (partialInputs _root_.Bool.true _root_.Bool.true 1 2, none),
       (partialInputs _root_.Bool.true _root_.Bool.true 3 2,
-        some (partialCells [1, 3, 7, 1, 3], [])),
+        some (partialCells [1, 3, 7, 1] 3, [])),
       (partialInputs _root_.Bool.false _root_.Bool.true 1 2, none)] := by
   refine guardedDecides (initial := {cells := [("underflowed", .uint 255 0),
       ("narrowed", .uint 7 0), ("asserted", .uint 7 0), ("shadowed", .uint 255 0),

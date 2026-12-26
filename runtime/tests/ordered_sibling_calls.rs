@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -82,67 +80,17 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
 -> Result<()> {
     let root = PathBuf::from(std::env::var("NOCTIUM_ORDERED_SIBLING_CALLS_DIR")?);
     let oracle: Json = serde_json::from_reader(fs::File::open(root.join("compact-oracle.json"))?)?;
-    let evidence: Json = serde_json::from_str(include_str!(
-        "../../tests/ordered-sibling-calls-evidence.json"
-    ))?;
-    let source_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    for (name, path) in [
-        (
-            "leanSource",
-            source_root.join("tests/OrderedSiblingCalls.lean"),
-        ),
-        (
-            "compactCalleeSource",
-            source_root.join("tests/compact/OrderedSiblingCallee.compact"),
-        ),
-        (
-            "compactCallerSource",
-            source_root.join("tests/compact/OrderedSiblingCaller.compact"),
-        ),
-        (
-            "compactRunner",
-            source_root.join("tests/compact/ordered-sibling-calls.mjs"),
-        ),
-        (
-            "calleePlan",
-            root.join("OrderedSiblingCallee.advance.impact.json"),
-        ),
-        (
-            "calleeCircuit",
-            root.join("OrderedSiblingCallee.advance.zkir"),
-        ),
-        (
-            "callerPlan",
-            root.join("OrderedSiblingCaller.run.impact.json"),
-        ),
-        ("callerCircuit", root.join("OrderedSiblingCaller.run.zkir")),
-        ("metadata", root.join("noctium.json")),
-    ] {
-        assert_eq!(
-            hex::encode(Sha256::digest(fs::read(path)?)),
-            evidence["artifactSha256"][name].as_str().unwrap()
-        );
-    }
     assert!(
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["initialTotal"], "10");
     assert_eq!(oracle["increments"], json!(["2", "3"]));
     assert_eq!(oracle["observations"], json!(["12", "15"]));
     assert_eq!(oracle["staleSecond"], "13");
-    assert_eq!(oracle["callerAddress"], evidence["callerAddress"]);
-    assert_eq!(oracle["calleeAddress"], evidence["calleeAddress"]);
-    assert_eq!(oracle["selector"], evidence["selector"]);
-    assert_eq!(oracle["observations"], evidence["compact"]["observations"]);
-    assert_eq!(oracle["staleSecond"], evidence["compact"]["staleSecond"]);
-    assert_eq!(
-        oracle["generatedJsSha256"],
-        evidence["compactGeneratedJsSha256"]
-    );
 
     let (parent_plan, parent_relation) = load(&root, "OrderedSiblingCaller.run")?;
     let (callee_plan, callee_relation) = load(&root, "OrderedSiblingCallee.advance")?;
@@ -272,14 +220,6 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
         .composition_offer(&INITIAL_PARAMETERS)?
         .commitment();
     assert_ne!(first_commitment, second_commitment);
-    assert_eq!(
-        format!("{first_commitment:?}"),
-        evidence["native"]["commitments"][0].as_str().unwrap()
-    );
-    assert_eq!(
-        format!("{second_commitment:?}"),
-        evidence["native"]["commitments"][1].as_str().unwrap()
-    );
     for (index, claim) in claims.iter().enumerate() {
         let (sequence, address, selector, commitment) = (***claim).into_inner();
         assert_eq!(sequence, index as u64);
@@ -429,7 +369,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     ] {
         assert_eq!(
             PreparedComposition::from_intent(intent.clone(), ledger, &selections).err(),
-            Some(expected),
+            Some(expected.clone()),
         );
         assert_eq!(
             futures::executor::block_on(restored.prove_call(
@@ -440,7 +380,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
                 OsRng
             ))
             .err(),
-            Some(expected),
+            Some(expected.clone()),
         );
         assert_eq!(
             coordinator.attach(&responses, ledger, &selections).err(),

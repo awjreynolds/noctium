@@ -1,6 +1,6 @@
 # PrivateClaim K9 SDK receipt replay
 
-The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-9-zkir-3.2.1`. The SDK targets are Rust, C++ and Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.
+The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-10-zkir-4.0.0-rc.2`. The SDK targets are Rust, C++ and Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.
 
 ## Retained development evidence
 
@@ -46,7 +46,7 @@ It grants no release approval.
 
 ## Offline preflight
 
-Use Python 3.11 or later and the [reviewed deployment audit directory](private-claim-deployment-audit.md). In this worktree the directory is `build/experiments/bb9-claim-deploy`. The runner checks the reviewed record, native bundle, public K9 proving parameters, and pinned synthetic fixture. It also checks K13 funding parameters and the three `dust/10/spend.*` files under the audit directory's `params/`. Supply `--funding-cache` if the funding files live elsewhere.
+Use Python 3.11 or later and the [reviewed deployment audit directory](private-claim-deployment-audit.md). In this worktree the directory is `build/experiments/bb9-claim-deploy`. The runner checks the reviewed record, native bundle, public K9 proving parameters, and pinned synthetic fixture. It also checks K12 funding parameters and the three `dust/11/spend.*` files under the audit directory's `params/`. Supply `--funding-cache` if the funding files live elsewhere.
 
 ```sh
 claim_raw="$PWD/build/experiments/bb9-claim-deploy"
@@ -93,7 +93,7 @@ source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 claim_auditor_target=$(mktemp -d "$PWD/build/experiments/private-claim-auditor.XXXXXX")
 CARGO_TARGET_DIR="$claim_auditor_target" cargo +1.100.0 build --offline --locked \
-  --manifest-path runtime/Cargo.toml --no-default-features --features localnet,zkir-321 \
+  --manifest-path runtime/Cargo.toml --features localnet \
   --example sdk_private_claim_receipt_audit
 claim_auditor="$claim_auditor_target/debug/examples/sdk_private_claim_receipt_audit"
 shasum -a 256 "$claim_auditor"
@@ -123,9 +123,9 @@ bytes.
 desktop=$(mktemp -d "$PWD/build/experiments/k9-desktop.XXXXXX")
 export CARGO_TARGET_DIR="$desktop/cargo"
 cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
-  --no-default-features --features localnet,zkir-321 --example sdk_private_claim_localnet
+  --features localnet --example sdk_private_claim_localnet
 cargo +1.100.0 rustc --locked --offline --manifest-path runtime/Cargo.toml \
-  --lib --no-default-features --features localnet,zkir-321 --crate-type cdylib
+  --lib --features localnet --crate-type cdylib
 rust_host="$CARGO_TARGET_DIR/debug/examples/sdk_private_claim_localnet"
 cpp_runtime="$CARGO_TARGET_DIR/debug/libnoctium_runtime.dylib"
 cpp_host="$desktop/native_client_cpp_smoke"
@@ -162,7 +162,7 @@ The default mobile pair continues to use `--mode both`.
 ## Recover a Rust call after losing the submission reply
 
 Use the Rust executable and auditor pins from the build steps above.
-Choose a fresh output path. Use the K13 funding cache from the preflight.
+Choose a fresh output path. Use the K12 funding cache from the preflight.
 
 ```sh
 python3 -B scripts/proofs/replay-private-claim-receipts.py --raw "$claim_raw" \

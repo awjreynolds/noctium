@@ -92,7 +92,7 @@ private def updateContext : EvalContext := {
   | .error _ => _root_.Bool.false
 
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongOuterAlias where
   tree holdings : OwnerId => AssetId => Native
@@ -102,7 +102,7 @@ noctium_contract RejectWrongOuterAlias where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongInnerAlias where
   tree holdings : OwnerId => AssetId => Native

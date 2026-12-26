@@ -32,62 +32,6 @@ theorem readMap_in_readChunks (effects : List Effect) (ordinal : Nat)
     (destination, valueTy) ∈ (readChunks effects ordinal).flatten := by
   exact readChunk_member effects ordinal _ _ member (by intro; simp [effectReadChunk])
 
-private theorem readChunkWithPagedMarker_member (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) (ordinal : Nat) (effect : Effect)
-    (metadata : ReadMetadata) (member : effect ∈ effects)
-    (produces : ∀ position,
-      metadata ∈ (GenericStateGuardTape.effectReadChunkWithPagedMarkers
-        bindings effect position).map GenericStateCheckedReadTrace.readMetadata) :
-    metadata ∈ (ScalarSourceReadTape.readChunksWithPagedMarkers
-      bindings effects ordinal).flatten := by
-  induction effects generalizing ordinal with
-  | nil => cases member
-  | cons head rest ih =>
-    simp only [ScalarSourceReadTape.readChunksWithPagedMarkers,
-      GenericStateGuardTape.readChunksWithPagedMarkers, List.flatten_cons]
-    rcases List.mem_cons.mp member with first | later
-    · subst head
-      exact List.mem_append_left _ (produces ordinal)
-    · exact List.mem_append_right _
-        (ih (ordinal + (GenericStateGuardTape.effectReadChunkWithPagedMarkers
-          bindings head ordinal).length) later)
-
-private theorem readCell_in_readChunksWithPagedMarkers (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) (ordinal : Nat)
-    (name destination : String) (ty : Ty)
-    (member : Effect.readCell name destination ty ∈ effects) :
-    (destination, ty) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal).flatten := by
-  apply readChunkWithPagedMarker_member bindings effects ordinal _ _ member
-  intro position
-  change (destination, ty) ∈
-    (GenericStateGuardTape.effectReadChunkWithPagedMarkers bindings
-      (.readCell name destination ty) position).map
-      GenericStateCheckedReadTrace.readMetadata
-  apply List.mem_map.mpr
-  refine ⟨{name := destination, ty := ty}, ?_, rfl⟩
-  simp [GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.boundPagedMarkerReadChunk,
-    GenericStateCheckedReadTrace.effectReadChunk]
-
-private theorem readMap_in_readChunksWithPagedMarkers (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) (ordinal : Nat)
-    (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
-    (member : Effect.readMap name destination keyTy valueTy key ∈ effects) :
-    (destination, valueTy) ∈
-      (ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal).flatten := by
-  apply readChunkWithPagedMarker_member bindings effects ordinal _ _ member
-  intro position
-  change (destination, valueTy) ∈
-    (GenericStateGuardTape.effectReadChunkWithPagedMarkers bindings
-      (.readMap name destination keyTy valueTy key) position).map
-      GenericStateCheckedReadTrace.readMetadata
-  apply List.mem_map.mpr
-  refine ⟨{name := destination, ty := valueTy}, ?_, rfl⟩
-  simp [GenericStateGuardTape.effectReadChunkWithPagedMarkers,
-    GenericStateGuardTape.boundPagedMarkerReadChunk,
-    GenericStateCheckedReadTrace.effectReadChunk]
-
 /-- A source cell read selects its exact typed candidate from the accepted
 plan's post-public reads. The candidate still needs the checked native state
 read to authenticate its value. -/
@@ -109,15 +53,14 @@ theorem readCell_candidate (state : List StateDecl) (entry : Entrypoint)
       Canonical ty candidate ∧
       sourceScalar? ty candidate = some (witness ("%input_" ++ destination)) := by
   obtain ⟨inputPlan, prefixAccepted, sourceMember⟩ :=
-    ScalarSourceReadTape.lower_read_metadata_with_paged_markers_source_member
+    ScalarSourceReadTape.lower_read_metadata_source_member
       state entry plan accepted scope
   have prefixLength :=
     GenericStateAdmissionPrefix.publicInputPlan_readCount_from entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan (by rfl) prefixAccepted
+      {} inputPlan (by rfl) prefixAccepted
   rw [← prefixLength] at decoded distinct
   obtain ⟨read, readMember, readName, readTy⟩ := sourceMember destination ty
-    (readCell_in_readChunksWithPagedMarkers inputPlan.pagedBindings entry.effects
-      inputPlan.reads.length name destination ty member)
+    (readCell_in_readChunks entry.effects inputPlan.reads.length name destination ty member)
   subst destination
   subst ty
   exact GenericStateReadEnvironment.read_candidate_from_decoded_reads base
@@ -145,15 +88,14 @@ theorem readMap_candidate (state : List StateDecl) (entry : Entrypoint)
       Canonical ty candidate ∧
       sourceScalar? ty candidate = some (witness ("%input_" ++ destination)) := by
   obtain ⟨inputPlan, prefixAccepted, sourceMember⟩ :=
-    ScalarSourceReadTape.lower_read_metadata_with_paged_markers_source_member
+    ScalarSourceReadTape.lower_read_metadata_source_member
       state entry plan accepted scope
   have prefixLength :=
     GenericStateAdmissionPrefix.publicInputPlan_readCount_from entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan (by rfl) prefixAccepted
+      {} inputPlan (by rfl) prefixAccepted
   rw [← prefixLength] at decoded distinct
   obtain ⟨read, readMember, readName, readTy⟩ := sourceMember destination ty
-    (readMap_in_readChunksWithPagedMarkers inputPlan.pagedBindings entry.effects
-      inputPlan.reads.length name destination keyTy ty key member)
+    (readMap_in_readChunks entry.effects inputPlan.reads.length name destination keyTy ty key member)
   subst destination
   subst ty
   exact GenericStateReadEnvironment.read_candidate_from_decoded_reads base

@@ -192,14 +192,6 @@ private partial def analyzeTerm (fuel : Nat) (program : Program) (prepared : Pre
     pure (makeValue info.ty [merge (payloadOrigins left) (payloadOrigins right)]
       (merge left.indexOrigins right.indexOrigins) (merge left.tagOrigins right.tagOrigins)
       (merge left.controlOrigins right.controlOrigins))
-  | .poseidonPermutationV1 _ a b c => do
-    let a ← analyzeTerm fuel program prepared scope env span a
-    let b ← analyzeTerm fuel program prepared scope env span b
-    let c ← analyzeTerm fuel program prepared scope env span c
-    pure (makeValue info.ty [merge (payloadOrigins a) (merge (payloadOrigins b) (payloadOrigins c))]
-      (merge a.indexOrigins (merge b.indexOrigins c.indexOrigins))
-      (merge a.tagOrigins (merge b.tagOrigins c.tagOrigins))
-      (merge a.controlOrigins (merge b.controlOrigins c.controlOrigins)))
   | .curve _ arguments | .bytes _ arguments => do
     let values ← arguments.mapM (analyzeTerm fuel program prepared scope env span)
     pure (makeValue info.ty [values.foldl (fun result value => merge result (payloadOrigins value)) []]
@@ -384,9 +376,8 @@ private partial def analyzeBody (fuel : Nat) (program : Program) (prepared : Pre
       else do
         -- Branch-local bindings leave scope here. The continuation sees the original environment.
         let restFlow ← analyzeBody fuel program prepared declaration env rest
-        let restReturns := if branchReturns.isEmpty then restFlow.returns else
-          restFlow.returns.map fun value => addControl value (allOrigins conditionValue)
-        pure {returns := branchReturns ++ restReturns, continues := restFlow.continues}
+        -- A return in the branch already adds the condition to the merged control of the result.
+        pure {returns := branchReturns ++ restFlow.returns, continues := restFlow.continues}
   | .stage _ _ _ value :: rest => do
     discard (analyzeTerm fuel program prepared declaration.id.scope env span value)
     analyzeBody fuel program prepared declaration env rest
@@ -420,7 +411,8 @@ private partial def analyzeBody (fuel : Nat) (program : Program) (prepared : Pre
     discard (analyzeTerm fuel program prepared declaration.id.scope env span commitment)
     analyzeBody fuel program prepared declaration env rest
   | .forRange .. :: _ =>
-    throw {span, message := "unexpanded finite loop reached component disclosure analysis"}
+    throw {span, message :=
+      "portable control capability unavailable: loops containing only assertions"}
 end
 
 private def outputName (program : Program) (entry : Export) : String := Id.run do

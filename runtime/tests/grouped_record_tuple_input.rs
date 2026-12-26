@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Plan, check,
@@ -9,6 +9,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -174,6 +175,9 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )?;
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

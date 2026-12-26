@@ -1,6 +1,10 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/foreign_cells.rs"]
+mod foreign_cells;
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use base_crypto::fab::AlignedValue;
+use foreign_cells::compact_cell;
 use noctium_runtime::{
     Db, Plan, Value, check,
     constructor::construct_state,
@@ -10,6 +14,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use storage::arena::Sp;
@@ -123,13 +128,7 @@ fn foreign_cell(value: &StateValue<Db>, ty: ForeignType) -> Json {
     let mut fields = Vec::new();
     value.value_only_field_repr(&mut fields);
     let decoded = ForeignValue::decode(ty, &fields).unwrap();
-    let atoms: Vec<_> = decoded
-        .encode()
-        .unwrap()
-        .into_iter()
-        .map(field_value)
-        .collect();
-    assert_eq!(**value, AlignedValue::concat(atoms.iter()));
+    assert_eq!(**value, compact_cell(ty, &decoded.encode().unwrap()));
     Value::Foreign(decoded).public_json()
 }
 
@@ -184,7 +183,7 @@ fn replace_nested_cell(
     slot: usize,
     outer_key: &AlignedValue,
     inner_key: &AlignedValue,
-    fields: &[Fr],
+    cell: AlignedValue,
 ) -> ChargedState<Db> {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
@@ -196,9 +195,7 @@ fn replace_nested_cell(
     let StateValue::Map(inner) = &*parent else {
         panic!("expected inner tree map")
     };
-    let atoms: Vec<_> = fields.iter().copied().map(field_value).collect();
-    let cell = StateValue::Cell(Sp::new(AlignedValue::concat(atoms.iter())));
-    let inner = inner.insert(inner_key.clone(), cell);
+    let inner = inner.insert(inner_key.clone(), StateValue::Cell(Sp::new(cell)));
     let outer = outer.insert(outer_key.clone(), StateValue::Map(inner));
     ChargedState::new(StateValue::Array(
         array.insert(slot, StateValue::Map(outer)).unwrap(),
@@ -237,7 +234,10 @@ fn foreign_tree_leaves_roundtrip_on_nested_native_maps() {
     assert_eq!(check(&first, &circuit).unwrap(), first.activity_schedule);
     let original = first.preimage.public_transcript_outputs[0];
     first.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-    assert!(check(&first, &circuit).is_err());
+    refused(
+        first.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     let state_a = first.after.state.clone();
     assert_tree_sizes(&state_a, scalar_slot, &owner_key, 1, 1);
     assert_tree_sizes(&state_a, curve_slot, &domain_a_key, 1, 1);
@@ -381,7 +381,7 @@ fn foreign_tree_leaves_roundtrip_on_nested_native_maps() {
         scalar_slot,
         &owner_key,
         &domain_a_key,
-        &[Fr::from(1u64)],
+        field_value(Fr::from(1u64)),
     );
     assert!(
         prepare(

@@ -25,7 +25,7 @@ private def shieldedBurnValueFixture : Entrypoint := {
 
 private def shieldedBurnFixturePlan : Except String Json := do
   let plan ← (Backend.Impact.lower [] shieldedBurnValueFixture).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `ShieldedBurnAddress
+  pure (Compiler.nativePlanJson TargetProfile.current `ShieldedBurnAddress
     [] none shieldedBurnValueFixture plan)
 
 #guard shieldedBurnAddress.walletBranch
@@ -87,7 +87,7 @@ private def shieldedBurnLogicalLayout : _root_.Bool :=
 
 private def packedShieldedBurnPlan : Except String Lean.Json := do
   let plan ← (Backend.Impact.lower [] shieldedBurnReturnEntry).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `ShieldedBurnAddress
+  pure (Compiler.nativePlanJson TargetProfile.current `ShieldedBurnAddress
     [] none shieldedBurnReturnEntry plan)
 
 #guard match packedShieldedBurnPlan with
@@ -178,16 +178,16 @@ private def packedReturnOverwidthByteRejected : _root_.Bool := Id.run do
 #guard packedReturnOverwidthByteRejected
 
 noctium_circuit shieldedBurnInputs where
-  private nonce : Bytes32
-  private color : Bytes32
-  private amount : UInt 128
-  output burnKey : Bytes32 := shieldedBurnKey()
+  private offered : OfferedCoin
 end
 
-/-- error: relayShieldedImmediate expects ContractAddress, got ZswapCoinPublicKey -/
-#guard_msgs (substring := true) in
-noctium_contract WrongShieldedBurnAddress where
-  entry relay uses shieldedBurnInputs where
-    relayShieldedImmediate(disclose(nonce), disclose(color), disclose(amount), shieldedBurnKey())
+noctium_contract ShieldedBurn where
+  entry burn uses shieldedBurnInputs arguments [offered] where
+    receiveCoin(disclose(offered), anyColor) as coin
+    sendCoin(coin, shieldedBurnKey(), coin_value) as (burned, change)
+    discard change
   end
 end
+
+#guard ShieldedBurn.entrypoints.all fun item =>
+  (Backend.Impact.lower ShieldedBurn.state item).isOk

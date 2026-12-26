@@ -68,7 +68,7 @@ theorem validated_state_types (state : List StateDecl) (ep : Entrypoint)
     state ?_ stateChecked
   intro decl step success
   cases decl with
-  | mk name kind sealed span alignment =>
+  | mk name kind sealed span =>
     cases kind with
     | cell ty =>
       dsimp only [StateDecl.kind] at success

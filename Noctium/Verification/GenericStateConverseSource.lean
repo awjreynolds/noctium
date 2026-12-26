@@ -13,10 +13,6 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 open ScalarSourceReadTape (CanonicalReadAt sourceReadValuesCanonical)
 open ScalarCellWitnessReadSeed (seedReadValues)
 
-private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
-  {({ctx with pagedBindings := entry.pagedBindings}) with
-    pagedBindingsV2 := entry.pagedBindingsV2}
-
 def ReadDestinationAgrees (effect : Effect) (after : SourceEffects.Frame)
     (candidate : EvalEnv) : Prop :=
   match effect with
@@ -64,17 +60,8 @@ private theorem require_frame (ctx : EvalContext) (guard : Option (Expr .bool))
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
-      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
-          [some condition] [(.require required, 0)] = .ok () :=
-        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
-          [some condition] [(.require required, 0)] (by
-            intro item member _
-            have itemEq : item = (.require required, 0) := by
-              simpa using member
-            cases itemEq
-            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       rw [GuardedSourceEffects.step_guard_error ctx condition (.require required) (env, current)
-        message (.require condition required) pageWritePreflight evaluated] at success
+        message (.require condition required) evaluated] at success
       cases success
     | ok selected =>
       change runEffectsWithGuardsAndEnv ctx [.require required] [some condition]
@@ -93,7 +80,8 @@ private theorem step_read_and_encoding (ctx : EvalContext) (state : List StateDe
     (admitted : ScalarEffect state effect) (scope : GuardedScalarReadEffect guard effect)
     (encoded : encodeState state before.2 = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (slotBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus)
+    (slotBound : state.length ≤ Backend.Impact.rootSegmentLength)
+    (modulus : ctx.modulus = Field.modulus)
     (success : GuardedSourceEffects.step ctx guard effect before = .ok after) :
     CanonicalReadAt effect after ∧ ∃ nextSlots, encodeState state after.2 = some nextSlots := by
   cases validated with
@@ -156,7 +144,8 @@ private theorem canonical_fold (ctx : EvalContext) (state : List StateDecl) (ent
     {types finalTypes : TypeEnv} {items : List (Effect × Nat)}
     (validated : GuardValidatedEffects state entry types items finalTypes)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (slotBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus) :
+    (slotBound : state.length ≤ Backend.Impact.rootSegmentLength)
+    (modulus : ctx.modulus = Field.modulus) :
     ∀ (before after : SourceEffects.Frame) (slots : List Slot),
       (∀ item ∈ items, ScalarEffect state item.1) →
       GuardedScalarReadEffects entry.effectGuards items →
@@ -192,7 +181,7 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
     (admitted : AdmittedState state initial slots) (modulus : ctx.modulus = Field.modulus)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∀ outputs, entry.circuit.run ctx values = .ok outputs →
-      sourceReadValuesCanonical (entryEffectContext ctx entry)
+      sourceReadValuesCanonical ctx
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) := by
@@ -208,8 +197,7 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
   obtain ⟨_, validated, _⟩ := lower_validated_guarded_effects_and_returns state ep plan lowered scalarEffects
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan lowered effects
   have encoded := admitted.encoded
-  let sourceCtx := entryEffectContext ctx entry
-  exact canonical_fold sourceCtx state ep validated admitted.distinctDeclarations admitted.slotBound
+  exact canonical_fold ctx state ep validated admitted.distinctDeclarations admitted.slotBound
     modulus _ (finalEnv, next) slots
     (fun item present => effects item.1 (List.fst_mem_of_mem_zipIdx present)) scope encoded folded
 
@@ -226,11 +214,11 @@ theorem source_assignment_of_entry_run (ctx : EvalContext) (state : List StateDe
     let reads := plan.reads.drop cutoff
     ∃ outputs finalEnv returned records readValues,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
+      entry.evalReturns ctx finalEnv =
         .ok returned ∧ result = outputs ++ returned ∧
-      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-        (entryEffectContext ctx entry)
-        entry.effectGuards entry.pagedBindings entry.effects.zipIdx cutoff
+      ScalarSourceReadTape.sourceReadInputs
+        ctx
+        entry.effectGuards entry.effects.zipIdx cutoff
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (records, (finalEnv, next)) ∧

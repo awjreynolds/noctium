@@ -64,7 +64,7 @@ def successor (s : Snapshot) (i : Inputs) (v : Values) (res : Prepare.Result) (r
     (Settlement.replace s.balances res.address (Settlement.coordinates res.curve.first res.curve.second))
     (scalar (s.roots.supply.val - i.amount.val))
     (Reads.trace reads res.address v.keyFields v.balance ++
-      [.scalar (NativeState.field (scalar s.roots.supply.val))])
+      [.scalar (NativeState.sized 16 (scalar s.roots.supply.val))])
 
 theorem fields {c : CurveWitness.Curve} {w : Witness} (b : CurveWitness.Bound i v c w) :
     ReadCircuit.successor w.native = Settlement.coordinates c.first c.second := by
@@ -134,7 +134,7 @@ theorem source_match {p : Prepared} {env outputs : EvalEnv} {next : LedgerState}
     ∃ t, SourceState.prepare next = some t ∧
       successor p.snapshot i p.values p.result reads =
         machine t (Reads.trace reads p.result.address p.values.keyFields p.values.balance ++
-          [.scalar (NativeState.field (scalar p.snapshot.roots.supply.val))]) := by
+          [.scalar (NativeState.sized 16 (scalar p.snapshot.roots.supply.val))]) := by
   obtain ⟨snap, _, loaded⟩ := prepared ok
   obtain ⟨caller, _, _, curve⟩ := Prepare.prepared loaded
   have keyOK : byteKey p.result.address = Bool.true := by

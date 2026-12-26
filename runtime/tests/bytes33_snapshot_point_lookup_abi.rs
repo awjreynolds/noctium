@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
@@ -76,8 +74,8 @@ fn bytes33_point_lookup_preserves_overwrite_and_final_octet() -> Result<()> {
     let state = fs::read(directory.join("populated.state"))?;
     let before = state.clone();
     let oracle: Value = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let entries = oracle["bytes33PageEntries"].as_array().unwrap();
     assert_eq!(entries.len(), 3);
     let digest = artifacts::digest(&state);

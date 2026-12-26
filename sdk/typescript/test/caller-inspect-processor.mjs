@@ -11,7 +11,7 @@ const caller = await loadPairBinding(fixture,
 const inspect = await loadPairBinding(fixture,
   join(fixture, "ctor/bindings/typescript/ConstructorPreflight.inspect.ts"),
   "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562")
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 assert.deepEqual(caller.binding, { contract: "TypedWitness.PairCaller", entrypoint: "forward", profile })
 assert.deepEqual(inspect.binding, { contract: "ConstructorPreflight", entrypoint: "inspect", profile })
 

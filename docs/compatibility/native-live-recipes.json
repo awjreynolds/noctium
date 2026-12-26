@@ -1,0 +1,1742 @@
+{
+ "docs/development/native-counter-amounts-localnet-receipt.json": {
+  "test": "counter_amounts_finalize_dynamic_updates_on_ledger",
+  "prefix": "NOCTIUM_COUNTER_AMOUNTS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "apply": "tests/CounterAmounts.lean#CounterAmounts.apply",
+   "reduce": "tests/CounterAmounts.lean#CounterAmounts.reduce",
+   "guarded": "tests/CounterAmounts.lean#CounterAmounts.guarded"
+  },
+  "expect": {
+   "refused": {
+    "a reduction of a Counter that does not exist": "missing map path key"
+   }
+  }
+ },
+ "docs/development/native-counter-read-reset-localnet-receipt.json": {
+  "test": "counter_reads_and_resets_finalize_on_ledger",
+  "prefix": "NOCTIUM_COUNTER_TRANSITIONS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "bump": "tests/NativeCounter.lean#NativeCounter.bump",
+   "guarded": "tests/NativeCounter.lean#NativeCounter.guarded",
+   "readCounters": "tests/NativeCounter.lean#NativeCounter.readCounters",
+   "readTotal": "tests/NativeCounter.lean#NativeCounter.readTotal",
+   "reduce": "tests/NativeCounter.lean#NativeCounter.reduce",
+   "resetCounters": "tests/NativeCounter.lean#NativeCounter.resetCounters"
+  },
+  "expect": {
+   "readsUnchanged": true,
+   "exactPredictedStateAccepted": true,
+   "resetPreservedSibling": true,
+   "refused": {
+    "a read of a Counter that does not exist": "missing map path key",
+    "a reset below a parent that does not exist": "native state prefix rejected"
+   }
+  }
+ },
+ "docs/development/native-counter-compare-localnet-receipt.json": {
+  "test": "counter_comparison_finalizes_on_ledger",
+  "prefix": "NOCTIUM_COUNTER_COMPARE",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inspect": "tests/CounterCompare.lean#CounterCompare.inspect",
+   "seedNested": "tests/CounterCompare.lean#CounterCompare.seedNested",
+   "inspectNested": "tests/CounterCompare.lean#CounterCompare.inspectNested"
+  },
+  "expect": {
+   "nestedReadStateUnchanged": true,
+   "exactPredictedStateAccepted": true,
+   "refused": {
+    "a comparison of a Counter that does not exist": "missing map path key"
+   }
+  }
+ },
+ "docs/development/native-cell-reset-localnet-receipt.json": {
+  "test": "cell_resets_finalize_canonical_defaults_on_ledger",
+  "prefix": "NOCTIUM_CELL_RESET",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seed": "tests/NativeCellReset.lean#NativeCellReset.seed",
+   "clear": "tests/NativeCellReset.lean#NativeCellReset.clear"
+  },
+  "expect": {
+   "inactiveClearPreservedExactState": true,
+   "resetCellsMatchedCanonicalFabDefaults": true
+  }
+ },
+ "docs/development/native-map-reset-localnet-receipt.json": {
+  "test": "native_map_reset_finalizes_an_exact_empty_state",
+  "prefix": "NOCTIUM_MAP_RESET",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seed": "tests/NativeMapReset.lean#NativeMapReset.seed",
+   "clearMap": "tests/NativeMapReset.lean#NativeMapReset.clearMap"
+  },
+  "expect": {
+   "exactEmptyStateAccepted": true,
+   "finalEntries": 0
+  }
+ },
+ "docs/development/nested-map-reset-localnet-receipt.json": {
+  "test": "nested_map_reset_retains_initialized_empty_parent_and_sibling",
+  "prefix": "NOCTIUM_NESTED_MAP_RESET",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seedNested": "tests/NativeMapReset.lean#NativeNestedMapReset.seedNested",
+   "clearInner": "tests/NativeMapReset.lean#NativeNestedMapReset.clearInner"
+  },
+  "expect": {
+   "inactiveMissingParentWasNoOp": true,
+   "activeMissingParentInitializedEmptyMap": true,
+   "selectedInnerMapResetAndSiblingPreserved": true
+  }
+ },
+ "docs/development/nested-map-remove-localnet-receipt.json": {
+  "test": "nested_map_remove_finalizes_and_preserves_siblings",
+  "prefix": "NOCTIUM_MAP_REMOVE",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seed": "tests/NativeMapRemove.lean#NativeMapRemove.seed",
+   "remove": "tests/NativeMapRemove.lean#NativeMapRemove.remove",
+   "removeOwner": "tests/NativeMapRemove.lean#NativeMapRemove.removeOwner"
+  },
+  "expect": {
+   "siblingRecordsPreserved": true,
+   "exactPredictedStateAccepted": true,
+   "refused": {
+    "a removal below a parent that does not exist": "native state transcript rejected (spent nullifier or state mismatch)"
+   }
+  }
+ },
+ "docs/development/native-map-default-localnet-receipt.json": {
+  "test": "native_map_default_inserts_and_preserves_siblings",
+  "prefix": "NOCTIUM_MAP_DEFAULT",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "appendHistoric": "tests/NativeMapDefault.lean#NativeMapDefault.appendHistoric",
+   "checkHistoricZero": "tests/NativeMapDefault.lean#NativeMapDefault.checkHistoricZero",
+   "clear": "tests/NativeMapDefault.lean#NativeMapDefault.clear",
+   "defaultHistoric": "tests/NativeMapDefault.lean#NativeMapDefault.defaultHistoric",
+   "defaultValue": "tests/NativeMapDefault.lean#NativeMapDefault.defaultValue",
+   "defaults": "tests/NativeMapDefault.lean#NativeMapDefault.defaults",
+   "missingParent": "tests/NativeMapDefault.lean#NativeMapDefault.missingParent",
+   "resetHistoric": "tests/NativeMapDefault.lean#NativeMapDefault.resetHistoric",
+   "seed": "tests/NativeMapDefault.lean#NativeMapDefault.seed"
+  },
+  "expect": {
+   "missingKeyInsertedAsZero": true,
+   "nonzeroKeyReplacedWithZero": true,
+   "siblingValuesPreserved": true
+  }
+ },
+ "docs/development/native-block-time-localnet-receipt.json": {
+  "test": "native_block_time_strict_edges_finalize_without_state_changes",
+  "prefix": "NOCTIUM_BLOCK_TIME",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "checkTime": "tests/NativeBlockTime.lean#NativeBlockTime.checkTime"
+  },
+  "expect": {
+   "operation": "checkTime"
+  }
+ },
+ "docs/development/opaque-cells-localnet-receipt.json": {
+  "test": "opaque_root_cells_finalize_typed_store_and_reads",
+  "prefix": "NOCTIUM_OPAQUE_CELLS_FUNDED",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "store-bundle": "tests/OpaqueCells.lean#OpaqueCells.store",
+   "readText-bundle": "tests/OpaqueCells.lean#OpaqueCells.readText",
+   "readBytes-bundle": "tests/OpaqueCells.lean#OpaqueCells.readBytes"
+  },
+  "expect": {
+   "readStateBytesUnchanged": true
+  }
+ },
+ "docs/development/opaque-cell-reset-localnet-receipt.json": {
+  "test": "guarded_opaque_cell_resets_finalize_on_development_ledger",
+  "prefix": "NOCTIUM_OPAQUE_RESET_FUNDED",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seed-bundle": "tests/OpaqueCellReset.lean#OpaqueCellReset.seed",
+   "clear-bundle": "tests/OpaqueCellReset.lean#OpaqueCellReset.clear"
+  },
+  "expect": {
+   "inactivePreservedExactSeededState": true,
+   "activeRestoredExactEmptyState": true,
+   "bothReturnsBoundPerGuard": true
+  }
+ },
+ "docs/development/native-set-funded-operations-receipt.json": {
+  "test": "native_sets_finalize_on_funded_ledger",
+  "prefix": "NOCTIUM_NATIVE_SET",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inspect": "tests/NativeSet.lean#NativeSet.inspect",
+   "update": "tests/NativeSet.lean#NativeSet.update"
+  },
+  "expect": {
+   "duplicateInsertionUnchanged": true,
+   "rootAndNestedSetsMatchedExactAfterState": true,
+   "refused": {
+    "an inspection of a bucket that does not exist": "missing map path key"
+   }
+  }
+ },
+ "docs/development/native-contract-address-localnet-receipt.json": {
+  "test": "kernel_self_uses_target_address_and_skips_state_when_inactive",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "identify": "tests/NativeContractAddress.lean#NativeContractAddress.identify"
+  },
+  "env": {
+   "NOCTIUM_KERNEL_SELF_NODE": "{node}",
+   "NOCTIUM_KERNEL_SELF_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_KERNEL_SELF_BUNDLE": "{bundle.identify}",
+   "NOCTIUM_KERNEL_SELF_MANIFEST_SHA256": "{pin.identify}"
+  },
+  "expect": {
+   "activeStateBindsTargetAddress": true,
+   "inactiveStateUnchanged": true
+  }
+ },
+ "docs/development/native-user-caller-localnet-receipt.json": {
+  "test": "signed_unshielded_spend_authenticates_the_finalized_user_caller",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "observe": "tests/NativeUserCaller.lean#NativeUserCaller.observe"
+  },
+  "env": {
+   "NOCTIUM_USER_CALLER_NODE": "{node}",
+   "NOCTIUM_USER_CALLER_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_USER_CALLER_BUNDLE": "{bundle.observe}",
+   "NOCTIUM_USER_CALLER_MANIFEST": "{pin.observe}"
+  },
+  "expect": {
+   "sameOwnerPrincipalReturned": true,
+   "ordinaryFundingRejectedCallerOffer": true,
+   "refused": {
+    "a signature by a key that does not own the NIGHT": "supplied signing key does not match verifying key",
+    "a return that is larger than the spent NIGHT": "InvalidOffer",
+    "a second use of the spent NIGHT": "SpendNotInSnapshot"
+   }
+  }
+ },
+ "docs/development/failed-user-call-localnet-receipt.json": {
+  "test": "failed_user_call_returns_the_night_and_keeps_the_fee",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "claim": "tests/UserClaim.lean#UserClaim.claim"
+  },
+  "env": {
+   "NOCTIUM_USER_CALLER_NODE": "{node}",
+   "NOCTIUM_USER_CALLER_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_USER_CALLER_BUNDLE": "{bundle.claim}",
+   "NOCTIUM_USER_CALLER_MANIFEST": "{pin.claim}"
+  },
+  "expect": {
+   "failedClaimOutcome": "FailedInPart",
+   "failedCallParts": [
+    "fallible"
+   ],
+   "contractUnchangedByFailedClaim": true,
+   "nightBalanceUnchanged": true,
+   "spentNightCameBackAsNewCoin": true
+  },
+  "partial": 1
+ },
+ "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
+  "test": "root_fixed_byte_record_valued_map_finalizes_on_funded_ledger",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "update": "tests/RootFixedByteRecordValuedMap.lean#RootFixedByteRecordValuedMap.update"
+  },
+  "env": {
+   "NOCTIUM_ROOT_RECORD_MAP_NODE": "{node}",
+   "NOCTIUM_ROOT_RECORD_MAP_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_ROOT_RECORD_MAP_BUNDLE": "{bundle.update}",
+   "NOCTIUM_ROOT_RECORD_MAP_MANIFEST": "{pin.update}"
+  },
+  "expect": {
+   "exactLateByteKeyAndRecordValue": true,
+   "refused": {
+    "a key of 32 bytes instead of 33": "invalid input 'lateId': byte input length mismatch"
+   }
+  },
+  "asserted": {
+   "finalizedStateMatchesPreparation": "finalized state differs from preparation"
+  }
+ },
+ "docs/development/native-typed-caller-localnet-receipt.json": {
+  "test": "composed_call_claims_typed_caller_outputs_and_rejects_a_wrong_parent",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/NativeCallerComposition.lean#CallerReporter.forward",
+   "callee-bundle": "tests/NativeCallerComposition.lean#ComposedCallerLookup.lookup"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "refused": {
+    "a caller that expects another parent": "contract claim has no matching later call in this intent"
+   }
+  },
+  "program": "native_composition"
+ },
+ "docs/development/named-interface-stateful-composition-receipt.json": {
+  "test": "interface_selected_aggregate_call_observes_both_states_and_rejects_mismatch",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "caller-bundle": "tests/ContractInterfaceComposition.lean#PairInterfaceCaller.claim",
+   "callee-bundle": "tests/ContractInterfaceComposition.lean#PairInterfaceTarget.claim"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "calls": "1",
+   "refused": {
+    "a caller that claims another result": "contract claim has no matching later call in this intent"
+   }
+  },
+  "program": "native_composition"
+ },
+ "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json": {
+  "test": "funded_mint_to_second_contract_settles_both_balances",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "mint": "tests/NativeUnshieldedMintRecipient.lean#NativeUnshieldedMintRecipient.mint",
+   "acceptMint": "tests/NativeUnshieldedMintRecipient.lean#NativeUnshieldedMintRecipient.acceptMint"
+  },
+  "env": {
+   "NOCTIUM_OTHER_CONTRACT_MINT_NODE": "{node}",
+   "NOCTIUM_OTHER_CONTRACT_MINT_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_OTHER_CONTRACT_MINT_BUNDLES": "{bundles}",
+   "NOCTIUM_OTHER_CONTRACT_MINT_MANIFEST": "{pin.mint}",
+   "NOCTIUM_OTHER_CONTRACT_RECEIVE_MANIFEST": "{pin.acceptMint}"
+  },
+  "expect": {
+   "mismatchedDestinationRejected": true,
+   "issuerBalance": "0"
+  }
+ },
+ "docs/development/private-record-stage-localnet-receipt.json": {
+  "test": "private_record_stage_commits_once_after_finality",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "advance": "tests/PrivateStateMixed.lean#PrivateStateMixed.Meter.advance",
+   "conditional": "tests/PrivateStateMixed.lean#PrivateStateMixed.Meter.advanceConditional"
+  },
+  "env": {
+   "NOCTIUM_PRIVATE_RECORD_STAGE_NODE": "{node}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_BUNDLE": "{bundle.advance}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_MANIFEST_SHA256": "{pin.advance}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_JOURNAL": "{journal}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_CONDITIONAL_BUNDLE": "{bundle.conditional}",
+   "NOCTIUM_PRIVATE_RECORD_STAGE_CONDITIONAL_MANIFEST_SHA256": "{pin.conditional}"
+  },
+  "expect": {
+   "cancelledBeforeSubmission": true,
+   "repeatedCasReceiptIdempotent": true,
+   "refused": {
+    "a changed stored value in the private transcript": "Failed direct assertion"
+   }
+  },
+  "program": "private_record_stage_localnet"
+ },
+ "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json": {
+  "test": "writable_nested_bytes40_lifecycle_finalizes",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "writeRecord": "tests/NestedFixedBytesRecordCell.lean#NestedFixedBytesRecordCell.writeRecord",
+   "inspect": "tests/NestedFixedBytesRecordCell.lean#NestedFixedBytesRecordCell.inspect",
+   "clearRecord": "tests/NestedFixedBytesRecordCell.lean#NestedFixedBytesRecordCell.clearRecord"
+  },
+  "env": {
+   "NOCTIUM_NESTED_BYTES40_NODE": "{node}",
+   "NOCTIUM_NESTED_BYTES40_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_NESTED_BYTES40_JOURNAL": "{journal}",
+   "NOCTIUM_NESTED_BYTES40_WRITERECORD_BUNDLE": "{bundle.writeRecord}",
+   "NOCTIUM_NESTED_BYTES40_WRITERECORD_MANIFEST_SHA256": "{pin.writeRecord}",
+   "NOCTIUM_NESTED_BYTES40_INSPECT_BUNDLE": "{bundle.inspect}",
+   "NOCTIUM_NESTED_BYTES40_INSPECT_MANIFEST_SHA256": "{pin.inspect}",
+   "NOCTIUM_NESTED_BYTES40_CLEARRECORD_BUNDLE": "{bundle.clearRecord}",
+   "NOCTIUM_NESTED_BYTES40_CLEARRECORD_MANIFEST_SHA256": "{pin.clearRecord}"
+  },
+  "expect": {
+   "refused": {
+    "a payload of 39 bytes instead of 40": "invalid input 'payloadArg': byte input length mismatch",
+    "a changed packed input": "Public transcript input mismatch for input 11; expected: Some(20212223), computed: Some(21212223)"
+   }
+  },
+  "program": "nested_fixed_bytes_cell_localnet",
+  "nest": "report"
+ },
+ "docs/development/sealed-nested-bytes40-localnet-receipt.json": {
+  "program": "sealed_nested_bytes40_localnet",
+  "test": "sealed_nested_bytes40_neighbor_finalizes",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "touch": "tests/SealedNestedBytes40Cell.lean#SealedNestedBytes40Cell.touch"
+  },
+  "env": {
+   "NOCTIUM_SEALED_NESTED_BYTES40_RPC": "{node}",
+   "NOCTIUM_SEALED_NESTED_BYTES40_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_SEALED_NESTED_BYTES40_BUNDLE": "{bundle.touch}",
+   "NOCTIUM_SEALED_NESTED_BYTES40_MANIFEST_SHA256": "{pin.touch}"
+  },
+  "expect": {
+   "constructorStateMatchedDeployment": true,
+   "sealedSlotUnchanged": true,
+   "neighbor": "37",
+   "refused": {
+    "a payload of 39 bytes instead of 40": "byte input length mismatch"
+   }
+  },
+  "nest": "report"
+ },
+ "tests/standard-event-catalog-localnet-evidence.json": {
+  "test": "standard_event_catalog_finalizes_all_logs",
+  "prefix": "NOCTIUM_STANDARD_EVENTS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "logSpend": "examples/StandardEvents.lean#StandardEvents.Token.logSpend",
+   "logCatalog": "examples/StandardEvents.lean#StandardEvents.Token.logCatalog",
+   "logHelperSpend": "examples/StandardEvents.lean#StandardEvents.Token.logHelperSpend"
+  },
+  "expect": {
+   "allElevenFinalizedLogsMatchPinnedCompact": true,
+   "stateUnchanged": true
+  },
+  "nest": "report"
+ },
+ "tests/standard-event-flag-branches-localnet-evidence.json": {
+  "test": "standard_event_flag_branches_finalize_on_localnet",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "emitFlagBranches": "tests/StandardEventFlagBranches.lean#EventFlagBranches.emitFlagBranches"
+  },
+  "env": {
+   "NOCTIUM_EVENT_FLAG_BUNDLE": "{bundle.emitFlagBranches}",
+   "NOCTIUM_EVENT_FLAG_MANIFEST": "{pin.emitFlagBranches}",
+   "NOCTIUM_EVENT_FLAG_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_EVENT_FLAG_NODE": "{node}"
+  },
+  "expect": {
+   "stateUnchanged": true
+  },
+  "nest": "report"
+ },
+ "tests/standard-helper-event-localnet-evidence.json": {
+  "test": "standard_event_helper_finalizes_logs",
+  "prefix": "NOCTIUM_STANDARD_EVENTS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "logSpend": "examples/StandardEvents.lean#StandardEvents.Token.logSpend",
+   "logCatalog": "examples/StandardEvents.lean#StandardEvents.Token.logCatalog",
+   "logHelperSpend": "examples/StandardEvents.lean#StandardEvents.Token.logHelperSpend"
+  },
+  "expect": {
+   "exactFinalizedEventBytesChecked": true
+  },
+  "nest": "receipts"
+ },
+ "docs/development/native-tagged-settlement-localnet-receipt.json": {
+  "test": "native_client",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "call": "tests/NativeTaggedSettlement.lean#NativeTaggedSettlement.settle"
+  },
+  "client": {
+   "inputs": {
+    "domain": {
+     "kind": "bytes",
+     "values": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+     ]
+    }
+   },
+   "state": {}
+  },
+  "expect": {}
+ },
+ "docs/development/nested-merkle-localnet-receipt.json": {
+  "test": "native_client",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "call": "tests/NestedMerkle.lean#NativeNestedMerkle.setupAndAppend"
+  },
+  "client": {
+   "inputs": {
+    "owner": {
+     "kind": "bytes",
+     "values": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    "bucket": "7",
+    "leafHash": {
+     "kind": "bytes",
+     "values": [
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+     ]
+    },
+    "leaf": "9"
+   },
+   "state": {
+    "ordinary": [],
+    "archives": []
+   }
+  },
+  "expect": {}
+ },
+ "docs/development/native-set-localnet-receipt.json": {
+  "test": "native_client",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "call": "tests/NativeSet.lean#NativeSet.update"
+  },
+  "client": {
+   "inputs": {
+    "bucket": "1",
+    "tag": {
+     "kind": "bytes",
+     "values": [
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7
+     ]
+    },
+    "adding": true,
+    "removing": false,
+    "clearing": false
+   },
+   "state": {
+    "registered": [],
+    "groups": []
+   }
+  },
+  "expect": {}
+ },
+ "tests/standard-helper-event-indexer-evidence.json": {
+  "test": "standard_event_helper_finalizes_logs",
+  "prefix": "NOCTIUM_STANDARD_EVENTS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "logSpend": "examples/StandardEvents.lean#StandardEvents.Token.logSpend",
+   "logCatalog": "examples/StandardEvents.lean#StandardEvents.Token.logCatalog",
+   "logHelperSpend": "examples/StandardEvents.lean#StandardEvents.Token.logHelperSpend"
+  },
+  "expect": {
+   "exactFinalizedEventBytesChecked": true
+  },
+  "nest": "receipts",
+  "indexer": true
+ },
+ "docs/development/nested-record-map-localnet-receipt.json": {
+  "test": "nested_record_map_finalizes_and_preserves_outer_and_inner_siblings",
+  "prefix": "NOCTIUM_NESTED_RECORD_MAP",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "initializeOwner": "tests/NestedRecordMap.lean#NestedRecordMap.initializeOwner",
+   "upsert": "tests/NestedRecordMap.lean#NestedRecordMap.upsert",
+   "lookup": "tests/NestedRecordMap.lean#NestedRecordMap.lookup",
+   "removeMemo": "tests/NestedRecordMap.lean#NestedRecordMap.removeMemo"
+  },
+  "expect": {
+   "finalOwners": 2,
+   "nativeStateMatchedEveryFinalizedReceipt": true,
+   "memosAfterRemoval": {
+    "ownerOne": 11,
+    "ownerOneRemoved": null,
+    "ownerTwo": 99
+   }
+  },
+  "env": {
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  }
+ },
+ "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json": {
+  "test": "standalone_merkle_root_check_finalizes_without_state_change",
+  "prefix": "NOCTIUM_STANDALONE_MERKLE_ROOT",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "fullStatus": "tests/MerkleTree.lean#NativeMerkleTree.fullStatus",
+   "resetAndCheck": "tests/MerkleTree.lean#NativeMerkleTree.resetAndCheck",
+   "append": "tests/MerkleTree.lean#NativeMerkleTree.append",
+   "checkCurrent": "tests/MerkleTree.lean#NativeMerkleTree.checkCurrent",
+   "appendAndCheck": "tests/MerkleTree.lean#NativeMerkleTree.appendAndCheck"
+  },
+  "expect": {
+   "stateUnchanged": true
+  },
+  "env": {
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "nest": "report"
+ },
+ "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
+  "test": "populated_root_merkle_reset_finalizes_exact_empty_state",
+  "prefix": "NOCTIUM_ROOT_MERKLE_RESET",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "fullStatus": "tests/MerkleTree.lean#NativeMerkleTree.fullStatus",
+   "resetAndCheck": "tests/MerkleTree.lean#NativeMerkleTree.resetAndCheck",
+   "append": "tests/MerkleTree.lean#NativeMerkleTree.append",
+   "checkCurrent": "tests/MerkleTree.lean#NativeMerkleTree.checkCurrent",
+   "appendAndCheck": "tests/MerkleTree.lean#NativeMerkleTree.appendAndCheck"
+  },
+  "expect": {
+   "wrongPopulatedStateRejected": true,
+   "resetMatchesExactDeploymentState": true,
+   "refused": {
+    "a changed result of the reset": "Public transcript input mismatch for input 32; expected: Some(-), computed: Some(01)"
+   }
+  },
+  "env": {
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  }
+ },
+ "docs/development/historic-merkle-clear-localnet-receipt.json": {
+  "test": "root_historic_merkle_clear_finalizes_and_binds_reads",
+  "prefix": "NOCTIUM_HISTORIC_CLEAR",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "appendHash": "tests/HistoricMerkle.lean#NativeHistoricMerkle.appendHash",
+   "appendField": "tests/HistoricMerkle.lean#NativeHistoricMerkle.appendField",
+   "writeHashIndex": "tests/HistoricMerkle.lean#NativeHistoricMerkle.writeHashIndex",
+   "writeFieldIndex": "tests/HistoricMerkle.lean#NativeHistoricMerkle.writeFieldIndex",
+   "checkDigest": "tests/HistoricMerkle.lean#NativeHistoricMerkle.checkDigest",
+   "checkRootOnly": "tests/HistoricMerkle.lean#NativeHistoricMerkle.checkRootOnly",
+   "appendAndCheck": "tests/HistoricMerkle.lean#NativeHistoricMerkle.appendAndCheck",
+   "guardedClearHistory": "tests/HistoricMerkle.lean#NativeHistoricMerkle.guardedClearHistory",
+   "clearHistory": "tests/HistoricMerkle.lean#NativeHistoricMerkle.clearHistory",
+   "resetTree": "tests/HistoricMerkle.lean#NativeHistoricMerkle.resetTree"
+  },
+  "inputs": {
+   "oracle": {
+    "tree": {
+     "compact.json": {
+      "compact": "historic-merkle.mjs",
+      "arguments": [],
+      "contract": "HistoricMerkle.compact"
+     }
+    },
+    "select": "compact.json"
+   }
+  },
+  "env": {
+   "NOCTIUM_HISTORIC_CLEAR_ORACLE": "{input.oracle}",
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "expect": {
+   "substitutedReadReceiptsRejected": true,
+   "currentRootRead": true,
+   "priorRootRead": false,
+   "refused": {
+    "a changed answer for the current root": "Public transcript input mismatch for input 18; expected: Some(01), computed: Some(-)",
+    "a changed answer for the prior root": "Public transcript input mismatch for input 18; expected: Some(-), computed: Some(01)",
+    "a fifth append to the full tree": "MerkleTree is full"
+   }
+  }
+ },
+ "tests/native-verifier-key-replacement-localnet-evidence.json": {
+  "test": "finalizes_atomic_replacement_and_rejects_removed_key",
+  "prefix": "NOCTIUM_VERIFIER_MAINTENANCE",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "prior": "tests/verifier-maintenance/prior/VerifierMaintenance.lean#VerifierMaintenance.updateValue",
+   "replacement": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean#VerifierMaintenance.updateValue",
+   "sibling": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean#VerifierMaintenance.readValue"
+  },
+  "env": {
+   "NOCTIUM_VERIFIER_MAINTENANCE_PINS": "{pins}",
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "expect": {
+   "oldProofRejected": true,
+   "staleCounterRejected": true
+  },
+  "compare": [
+   "scripts/zkir/check-verifier-key-maintenance.mjs",
+   "{log}",
+   "{bundle.prior}/keys/entrypoint.verifier",
+   "{bundle.replacement}/keys/entrypoint.verifier",
+   "{bundle.sibling}/keys/entrypoint.verifier"
+  ],
+  "nest": "result"
+ },
+ "tests/native-ir-maintenance-localnet-evidence.json": {
+  "test": "finalizes_ir_insert_and_remove",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "update": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean#VerifierMaintenance.updateValue"
+  },
+  "env": {
+   "NOCTIUM_IR_MAINTENANCE_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_IR_MAINTENANCE_BUNDLE": "{bundle.update}",
+   "NOCTIUM_IR_MAINTENANCE_MANIFEST": "{pin.update}",
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "expect": {
+   "staleCounterRejected": true
+  },
+  "with": [
+   "insert_and_remove_one_authenticated_ir"
+  ],
+  "compare": [
+   "scripts/zkir/check-ir-maintenance.mjs",
+   "{log}",
+   "{log}"
+  ],
+  "nest": "result"
+ },
+ "docs/development/independent-composition-receipt.json": {
+  "test": "independent_processes_compose_on_localnet",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/IndependentComposition.lean#IndependentCaller.claim",
+   "callee-bundle": "tests/IndependentComposition.lean#IndependentCallee.advance"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "proverProcesses": 2,
+   "refused": {
+    "an offer without its callee": "noctium_proof_InvalidIntent",
+    "a changed draft": "noctium_proof_BindingMismatch",
+    "proofs that bind another intent commitment": "noctium_proof_InvalidProof"
+   }
+  },
+  "program": "native_composition",
+  "asserted": {
+   "wrongOwnerSlotRefused": "a proof for the slot of the other owner"
+  }
+ },
+ "docs/development/composition-cpp-localnet-receipt.json": {
+  "test": "independent_processes_compose_on_localnet",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/IndependentComposition.lean#IndependentCaller.claim",
+   "callee-bundle": "tests/IndependentComposition.lean#IndependentCallee.advance"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CPP_OWNER": "{input.owner}"
+  },
+  "expect": {
+   "proverProcesses": 2,
+   "refused": {
+    "an offer without its callee": "noctium_proof_InvalidIntent",
+    "a changed draft": "noctium_proof_BindingMismatch",
+    "proofs that bind another intent commitment": "noctium_proof_InvalidProof"
+   },
+   "proverHosts": [
+    "Rust",
+    "C++"
+   ]
+  },
+  "program": "native_composition",
+  "asserted": {
+   "wrongOwnerSlotRefused": "a proof for the slot of the other owner"
+  },
+  "inputs": {
+   "owner": {
+    "tree": {
+     "": {
+      "script": "bash tests/composition-cpp.sh {output}"
+     }
+    },
+    "select": "host"
+   }
+  }
+ },
+ "docs/development/native-composition-receipt.json": {
+  "test": "composed_intent_finalizes_both_contract_states_on_localnet",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/NativeCallClaims.lean#NativeCallClaims.claim",
+   "callee-bundle": "tests/NativeReturns.lean#NativeReturns.advance"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "balance": "13"
+  },
+  "program": "native_composition"
+ },
+ "docs/development/native-registry-receipt.json": {
+  "test": "registry_rotation_routes_two_finalized_calls_without_redeploying",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "caller-bundle": "tests/TypedCallArguments.lean#TypedCaller.claim",
+   "callee-bundle": "tests/TypedCallArguments.lean#TypedCallArguments.store",
+   "rotate-bundle": "tests/TypedCallArguments.lean#TypedCaller.rotateRoute"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}",
+   "NOCTIUM_COMPOSITION_ROTATE_SHA256": "{pin.rotate-bundle}",
+   "NOCTIUM_COMPOSITION_ROTATE_SRS_SHA256": "{srs.rotate-bundle}"
+  },
+  "expect": {
+   "stored": "200",
+   "refused": {
+    "the claimed operation under another entry point": "native entrypoint differs from the checked relation",
+    "a wrong selector": "contract claim has no matching later call in this intent",
+    "the bundle of another callee": "noctium_proof_BindingMismatch",
+    "a stale registry route": "contract claim has no matching later call in this intent"
+   }
+  },
+  "program": "native_composition"
+ },
+ "docs/development/native-caller-receipt.json": {
+  "test": "composed_call_finalizes_with_a_ledger_authenticated_parent",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/ContractCaller.lean#ForwardingCaller.forward",
+   "callee-bundle": "tests/ContractCaller.lean#ProtectedCallee.move"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "balance": "13"
+  },
+  "program": "native_composition"
+ },
+ "docs/development/typed-reference-record-key-localnet-receipt.json": {
+  "test": "stored_typed_contract_reference_finalizes_record_key_route",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "caller-bundle": "tests/TypedContractReference.lean#TypedRefRecordKeyCaller.forward",
+   "callee-bundle": "tests/TypedContractReference.lean#TypedRefTarget.update"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}",
+   "NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR": "{input.compiled}"
+  },
+  "expect": {
+   "callerStateUnchanged": true,
+   "calleeTotal": "7",
+   "refused": {
+    "a call of the record key and not of the stored target": "contract claim has no matching later call in this intent",
+    "the declared operation under another entry point": "native entrypoint differs from the checked relation",
+    "a call of an operation that the reference does not declare": "contract claim has no matching later call in this intent",
+    "a caller that expects another result": "contract claim has no matching later call in this intent"
+   }
+  },
+  "program": "native_composition",
+  "inputs": {
+   "compiled": {
+    "tree": {
+     "": {
+      "emit": "tests/TypedContractReference.lean",
+      "roles": [
+       "ledger"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "docs/development/native-aggregate-composition-receipt.json": {
+  "test": "composed_call_finalizes_with_named_aggregate_results",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "caller-bundle": "examples/AggregateSerialization.lean#AggregateSerialization.PaymentCaller.claim",
+   "callee-bundle": "examples/AggregateSerialization.lean#AggregateSerialization.Codec.inspectPayment"
+  },
+  "env": {
+   "NOCTIUM_COMPOSITION_NODE": "{node}",
+   "NOCTIUM_COMPOSITION_SRS": "{cache}",
+   "NOCTIUM_COMPOSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_COMPOSITION_CALLER_SHA256": "{pin.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLER_SRS_SHA256": "{srs.caller-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SHA256": "{pin.callee-bundle}",
+   "NOCTIUM_COMPOSITION_CALLEE_SRS_SHA256": "{srs.callee-bundle}"
+  },
+  "expect": {
+   "independentProvers": false
+  },
+  "program": "native_composition"
+ },
+ "docs/development/directed-disclosure-receipt.json": {
+  "test": "directed_disclosure_on_localnet",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "publish": "examples/DirectedDisclosure.lean#DirectedDisclosure.Inbox.publish"
+  },
+  "env": {
+   "NOCTIUM_DISCLOSURE_NODE": "{node}",
+   "NOCTIUM_DISCLOSURE_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_DISCLOSURE_BUNDLE": "{bundle.publish}",
+   "NOCTIUM_DISCLOSURE_MANIFEST_SHA256": "{pin.publish}"
+  },
+  "expect": {
+   "recipientRecovered": true,
+   "wrongKeyRejected": true,
+   "refused": {
+    "a recipient that is not the receiver": "noctium_proof_InvalidPrivateInput",
+    "a zero nonce": "noctium_proof_InvalidPrivateInput"
+   }
+  },
+  "program": "directed_disclosure"
+ },
+ "docs/development/guarded-ledger-localnet-receipts.json": {
+  "test": "nested_guarded_witness_finalizes_on_localnet",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "advance": "tests/GuardedLedgerLocalnet.lean#GuardedLedgerLocalnet.advance"
+  },
+  "env": {
+   "NOCTIUM_GUARD_NODE": "{node}",
+   "NOCTIUM_GUARD_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_GUARD_BUNDLE": "{bundle.advance}",
+   "NOCTIUM_GUARD_MANIFEST_SHA256": "{pin.advance}",
+   "NOCTIUM_GUARD_JOURNAL": "{journal}"
+  },
+  "expect": {
+   "refused": {
+    "a bound that does not fit its type": "unsigned value outside declared type",
+    "an expected balance that is wrong": "Failed direct assertion",
+    "a changed public transcript": "Public transcript input mismatch for input 0; expected: Some(11), computed: Some(10)"
+   }
+  },
+  "program": "guarded_ledger_localnet"
+ },
+ "docs/development/native-checkpoint-partial-localnet-receipt.json": {
+  "test": "checkpoint_prefix_finalizes_as_partial_and_recovers_with_private_writes_staged",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "apply": "tests/NativeCheckpointPartial.lean#NativeCheckpointPartial.apply"
+  },
+  "env": {
+   "NOCTIUM_CHECKPOINT_NODE": "{node}",
+   "NOCTIUM_CHECKPOINT_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_CHECKPOINT_BUNDLE": "{bundle.apply}",
+   "NOCTIUM_CHECKPOINT_MANIFEST_SHA256": "{pin.apply}",
+   "NOCTIUM_CHECKPOINT_JOURNAL": "{journal}"
+  },
+  "expect": {
+   "recoveredPartial": true,
+   "privateStoreUnchanged": true,
+   "pendingBeforeBroadcast": true,
+   "feeSpentInFinalizedState": true
+  },
+  "program": "native_checkpoint_partial",
+  "partial": 1
+ },
+ "docs/development/native-checkpoint-localnet-receipt.json": {
+  "test": "native_client",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "apply": "tests/NativeCheckpoint.lean#NativeCheckpoint.apply"
+  },
+  "expect": {},
+  "client": {
+   "inputs": {
+    "enabled": true
+   },
+   "state": {
+    "firstMark": "0",
+    "secondMark": "0"
+   }
+  }
+ },
+ "tests/native-second-authority-rotation-state-fixture.json": {
+  "test": "finalizes_two_authority_rotations_after_a_key_replacement",
+  "prefix": "NOCTIUM_AUTHORITY_STATE",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "prior": "tests/verifier-maintenance/prior/VerifierMaintenance.lean#VerifierMaintenance.updateValue",
+   "replacement": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean#VerifierMaintenance.updateValue",
+   "sibling": "tests/verifier-maintenance/replacement/VerifierMaintenance.lean#VerifierMaintenance.readValue"
+  },
+  "env": {
+   "NOCTIUM_AUTHORITY_STATE_PINS": "{pins}",
+   "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "expect": {
+   "authorityCounters": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  "nest": "authorityStateFixture"
+ },
+ "docs/development/private-claim-deployment-audit-receipt.json": {
+  "test": "actual_public_identity_join_rejects_refreshed_manifests_and_revision_mutants",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "claim": "examples/PrivateClaim.lean#PrivateClaim.claim",
+   "other": "tests/NativeCaller.lean#NativeCaller.lookup"
+  },
+  "env": {
+   "NOCTIUM_DEPLOYMENT_NODE": "{node}",
+   "NOCTIUM_DEPLOYMENT_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_DEPLOYMENT_COMPILED": "{bundle.claim}",
+   "NOCTIUM_DEPLOYMENT_COMPILED_SHA256": "{pin.claim}",
+   "NOCTIUM_DEPLOYMENT_OTHER": "{bundle.other}",
+   "NOCTIUM_DEPLOYMENT_OTHER_SHA256": "{pin.other}",
+   "NOCTIUM_DEPLOYMENT_WORK": "{journal}"
+  },
+  "expect": {
+   "currentOperationRevisionMatched": true,
+   "publicOnly": true
+  },
+  "program": "deployment_audit"
+ },
+ "tests/fixtures/caller-artifact/finalized-receipt.json": {
+  "test": "caller_bundle_binds_absent_context_and_finalized_state",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "lookup": "tests/NativeCaller.lean#NativeCaller.lookup"
+  },
+  "env": {
+   "NOCTIUM_CALLER_ARTIFACT_NODE": "{node}",
+   "NOCTIUM_CALLER_ARTIFACT_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_CALLER_ARTIFACT_BUNDLE": "{bundle.lookup}",
+   "NOCTIUM_CALLER_ARTIFACT_PIN": "{pin.lookup}"
+  },
+  "expect": {
+   "caller": "absent",
+   "recordedBeforeCall": true,
+   "recordedAfterCall": false,
+   "deployedVerifierMatchesBundle": true,
+   "wrongCallerRejected": true,
+   "alteredPinRejected": true,
+   "changedStatementRejected": true
+  }
+ },
+ "docs/development/native-token-balance-transition-localnet-receipt.json": {
+  "test": "funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "mint": "tests/NativeTokenBalanceTransition.lean#NativeTokenBalanceTransition.mint",
+   "acceptMint": "tests/NativeTokenBalanceTransition.lean#NativeTokenBalanceTransition.acceptMint",
+   "inspect": "tests/NativeTokenBalanceTransition.lean#NativeTokenBalanceTransition.inspect"
+  },
+  "env": {
+   "NOCTIUM_BALANCE_TRANSITION_NODE": "{node}",
+   "NOCTIUM_BALANCE_TRANSITION_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_BALANCE_TRANSITION_BUNDLES": "{bundles}",
+   "NOCTIUM_BALANCE_TRANSITION_MINT_MANIFEST": "{pin.mint}",
+   "NOCTIUM_BALANCE_TRANSITION_RECEIVE_MANIFEST": "{pin.acceptMint}",
+   "NOCTIUM_BALANCE_TRANSITION_INSPECT_MANIFEST": "{pin.inspect}"
+  },
+  "expect": {
+   "secondBalance": "18",
+   "recordedAfterCall": "18",
+   "staleExactRejectedAtNativeQuery": true,
+   "flippedPredicateRejectedAtNativeQuery": true,
+   "unchangedPredicateAcceptedAtNativeQuery": true
+  }
+ },
+ "docs/development/native-tagged-accumulation-localnet-receipt.json": {
+  "test": "funded_tagged_accumulation_balances_and_rejects_wrong_amount",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inputsOnly": "tests/NativeTaggedAccumulation.lean#NativeTaggedAccumulation.inputsOnly",
+   "outputsOnly": "tests/NativeTaggedAccumulation.lean#NativeTaggedAccumulation.outputsOnly",
+   "settle": "tests/NativeTaggedAccumulation.lean#NativeTaggedAccumulation.settle"
+  },
+  "env": {
+   "NOCTIUM_TAGGED_ACCUMULATION_NODE": "{node}",
+   "NOCTIUM_TAGGED_ACCUMULATION_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_TAGGED_ACCUMULATION_BUNDLES": "{bundles}",
+   "NOCTIUM_TAGGED_ACCUMULATION_INPUTS_MANIFEST": "{pin.inputsOnly}",
+   "NOCTIUM_TAGGED_ACCUMULATION_OUTPUTS_MANIFEST": "{pin.outputsOnly}",
+   "NOCTIUM_TAGGED_ACCUMULATION_SETTLE_MANIFEST": "{pin.settle}"
+  },
+  "expect": {
+   "taggedTotals": {
+    "unshieldedInput": "24",
+    "unshieldedOutput": "7",
+    "shieldedInput": "30",
+    "shieldedOutput": "7"
+   },
+   "finalizedBalance": {
+    "unshielded": "17",
+    "shielded": "23"
+   },
+   "wrongAmountRejectedAt": "bound-transaction-funding"
+  }
+ },
+ "docs/development/tagged-recipient-collision-localnet-receipt.json": {
+  "test": "funded_tagged_recipient_collision_preserves_spends",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "distribute": "tests/TaggedRecipientCollision.lean#TaggedRecipientCollision.distribute",
+   "accept": "tests/TaggedRecipientCollision.lean#TaggedRecipientCollision.accept"
+  },
+  "env": {
+   "NOCTIUM_RECIPIENT_COLLISION_NODE": "{node}",
+   "NOCTIUM_RECIPIENT_COLLISION_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_RECIPIENT_COLLISION_BUNDLES": "{bundles}",
+   "NOCTIUM_RECIPIENT_COLLISION_DISTRIBUTE_MANIFEST": "{pin.distribute}",
+   "NOCTIUM_RECIPIENT_COLLISION_ACCEPT_MANIFEST": "{pin.accept}"
+  },
+  "expect": {
+   "sameBytesUserClaim": "3",
+   "userOutputConfirmed": true,
+   "taggedClaims": 4
+  }
+ },
+ "docs/development/native-unshielded-recipient-mint-localnet-receipt.json": {
+  "test": "funded_recipient_mint_distinguishes_contract_and_user_with_same_address_bytes",
+  "prefix": "NOCTIUM_FUNDED_RECIPIENT_MINT",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "mint": "tests/NativeUnshieldedMintRecipient.lean#NativeUnshieldedMintRecipient.mint",
+   "acceptMint": "tests/NativeUnshieldedMintRecipient.lean#NativeUnshieldedMintRecipient.acceptMint"
+  },
+  "expect": {
+   "contractBalance": "7",
+   "finalizedUserOutput": {
+    "index": 0,
+    "value": "7"
+   }
+  }
+ },
+ "docs/development/generic-jubjub-point-cell-localnet-receipt.json": {
+  "test": "generic_jubjub_point_cell_finalizes_funded_update",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "read": "tests/modules/GenericJubjubCell.lean#GenericJubjubPointCell.read",
+   "update": "tests/modules/GenericJubjubCell.lean#GenericJubjubPointCell.update"
+  },
+  "env": {
+   "NOCTIUM_JUBJUB_POINT_FUNDED_NODE": "{node}",
+   "NOCTIUM_JUBJUB_POINT_FUNDED_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_JUBJUB_POINT_FUNDED_READ_BUNDLE": "{bundle.read}",
+   "NOCTIUM_JUBJUB_POINT_FUNDED_READ_SHA256": "{pin.read}",
+   "NOCTIUM_JUBJUB_POINT_FUNDED_UPDATE_BUNDLE": "{bundle.update}",
+   "NOCTIUM_JUBJUB_POINT_FUNDED_UPDATE_SHA256": "{pin.update}"
+  },
+  "expect": {
+   "readCircuitChecked": true,
+   "readMatchesUpdatedPoint": true
+  }
+ },
+ "docs/development/list-isempty-localnet-receipt.json": {
+  "test": "list_is_empty_finalizes_zero_width_and_nested_record_reads",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "seed": "tests/ListIsEmptyParity.lean#ListIsEmptyParity.seed",
+   "inspect": "tests/ListIsEmptyParity.lean#ListIsEmptyParity.inspect"
+  },
+  "env": {
+   "NOCTIUM_LIST_EMPTY_NODE": "{node}",
+   "NOCTIUM_LIST_EMPTY_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_LIST_EMPTY_BUNDLES": "{bundles}",
+   "NOCTIUM_LIST_EMPTY_SHA256": "{pins}"
+  },
+  "expect": {
+   "returns": {
+    "emptyBytesResult": true,
+    "oneEmptyByteResult": false,
+    "emptyRecordListResult": true,
+    "populatedRecordListResult": false,
+    "missingRecordListResult": false
+   },
+   "activeAbsentPathRejectedBeforeSubmission": true
+  }
+ },
+ "docs/development/guarded-two-checkpoints-localnet-receipt.json": {
+  "test": "two_guarded_checkpoints_finalize_exact_ordered_writes",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "apply": "tests/GuardedTwoCheckpoints.lean#GuardedTwoCheckpoints.apply"
+  },
+  "env": {
+   "NOCTIUM_TWO_CHECKPOINTS_FUNDED_NODE": "{node}",
+   "NOCTIUM_TWO_CHECKPOINTS_FUNDED_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_TWO_CHECKPOINTS_FUNDED_BUNDLE": "{bundle.apply}",
+   "NOCTIUM_TWO_CHECKPOINTS_FUNDED_PIN": "{pin.apply}"
+  },
+  "expect": {
+   "return": "3",
+   "changedMarkerRejectedBeforeSigning": true,
+   "changedReturnRejectedBeforeSigning": true,
+   "deployedVerifierMatchesBundle": true
+  }
+ },
+ "docs/development/sealed-map-localnet-receipt.json": {
+  "test": "sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get",
+  "prefix": "NOCTIUM_SEALED_MAP_FUNDED",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "get": "tests/SealedMapConstructor.lean#SealedMapConstructor.get",
+   "touch": "tests/SealedMapConstructor.lean#SealedMapConstructor.touch"
+  },
+  "expect": {
+   "deploymentMatchedExactConstructState": true,
+   "getFinalizedStateMatchedExactConstructState": true,
+   "neighboringEmptySealedMapPreserved": true
+  }
+ },
+ "docs/development/sealed-set-localnet-receipt.json": {
+  "test": "sealed_root_set_constructor_finalizes_exact_immutable_state",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inspect": "tests/SealedRootSetConstructor.lean#SealedRootSetConstructor.inspect"
+  },
+  "env": {
+   "NOCTIUM_SEALED_SET_FUNDED_NODE": "{node}",
+   "NOCTIUM_SEALED_SET_FUNDED_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_SEALED_SET_FUNDED_BUNDLE": "{bundle.inspect}",
+   "NOCTIUM_SEALED_SET_FUNDED_MANIFEST": "{pin.inspect}"
+  },
+  "expect": {
+   "constructStateMatchedDeployment": true,
+   "inspectPreservedExactStateBytes": true
+  }
+ },
+ "docs/development/sealed-counter-list-localnet-receipt.json": {
+  "test": "sealed_counter_list_constructor_finalizes_exact_immutable_state",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inspect": "tests/SealedRootCounterListConstructor.lean#SealedCounterListConstructor.inspect"
+  },
+  "env": {
+   "NOCTIUM_SEALED_ADTS_FUNDED_NODE": "{node}",
+   "NOCTIUM_SEALED_ADTS_FUNDED_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_SEALED_ADTS_FUNDED_BUNDLE": "{bundle.inspect}",
+   "NOCTIUM_SEALED_ADTS_FUNDED_MANIFEST": "{pin.inspect}"
+  },
+  "expect": {
+   "constructStateMatchedDeployment": true,
+   "inspectPreservedExactStateBytes": true
+  }
+ },
+ "docs/development/record-constructor-localnet-receipt.json": {
+  "test": "funded_record_constructor_deploys_and_reads_initialized_state",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "inspect": "tests/RecordConstructor.lean#RecordConstructor.inspect"
+  },
+  "env": {
+   "NOCTIUM_RECORD_CONSTRUCTOR_FUNDED_NODE": "{node}",
+   "NOCTIUM_RECORD_CONSTRUCTOR_FUNDED_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_RECORD_CONSTRUCTOR_FUNDED_BUNDLE": "{bundle.inspect}",
+   "NOCTIUM_RECORD_CONSTRUCTOR_FUNDED_MANIFEST_SHA256": "{pin.inspect}"
+  },
+  "expect": {
+   "checkedReturns": {
+    "cellAmount": "19",
+    "cellCount": "7",
+    "cellActive": true,
+    "mapAmount": "19",
+    "mapCount": "7",
+    "mapActive": true
+   },
+   "stateUnchanged": true
+  }
+ },
+ "docs/development/root-fixed-byte-record-set-localnet-receipt.json": {
+  "test": "root_fixed_byte_record_set_finalizes_on_funded_ledger",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "update": "tests/RootFixedByteRecordSet.lean#RootFixedByteRecordSet.update"
+  },
+  "env": {
+   "NOCTIUM_ROOT_RECORD_SET_NODE": "{node}",
+   "NOCTIUM_ROOT_RECORD_SET_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_ROOT_RECORD_SET_BUNDLE": "{bundle.update}",
+   "NOCTIUM_ROOT_RECORD_SET_MANIFEST": "{pin.update}"
+  },
+  "expect": {
+   "returns": {
+    "first": true,
+    "late": true,
+    "firstAfter": false,
+    "lateAfter": true,
+    "count": "1"
+   },
+   "exactLateByteMember": true,
+   "wrongWidthRejectedBeforeSubmission": true
+  }
+ },
+ "docs/development/nominal-field-record-set-localnet-receipt.json": {
+  "test": "nominal_field_record_set_finalizes_mutations_on_funded_ledger",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "update": "tests/NominalFieldRecordSet.lean#NominalFieldRecordSet.RecordSet.update"
+  },
+  "env": {
+   "NOCTIUM_NOMINAL_RECORD_SET_NODE": "{node}",
+   "NOCTIUM_NOMINAL_RECORD_SET_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_NOMINAL_RECORD_SET_BUNDLE": "{bundle.update}",
+   "NOCTIUM_NOMINAL_RECORD_SET_MANIFEST": "{pin.update}"
+  },
+  "expect": {
+   "exactAlignedFieldMemberAfterInsert": true,
+   "exactAlignedFieldMemberAbsentAfterRemove": true
+  }
+ },
+ "docs/development/two-parent-record-map-funded-localnet-receipt.json": {
+  "test": "two_parent_record_defaults_finalize_without_changing_siblings",
+  "prefix": "NOCTIUM_TWO_PARENT_RECORD_FUNDED",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "setup": "tests/TwoParentRecordMap.lean#TwoParentRecordMap.setup",
+   "defaultMemo": "tests/TwoParentRecordMap.lean#TwoParentRecordMap.defaultMemo",
+   "upsert": "tests/TwoParentRecordMap.lean#TwoParentRecordMap.upsert",
+   "inspect": "tests/TwoParentRecordMap.lean#TwoParentRecordMap.inspect"
+  },
+  "expect": {
+   "siblingValues": [
+    [
+     1,
+     11,
+     true,
+     22
+    ],
+    [
+     2,
+     10,
+     true,
+     99
+    ]
+   ],
+   "refused": {
+    "defaultMemo below a missing owner": "native map membership query rejected",
+    "defaultMemo below a missing group": "native map membership query rejected",
+    "upsert below a missing owner": "native map membership query rejected",
+    "upsert below a missing group": "native map membership query rejected",
+    "an altered typed code": "Public transcript input mismatch for input 70; expected: Some(29), computed: Some(2a)"
+   }
+  }
+ },
+ "docs/development/record-map-collections-localnet-receipt.json": {
+  "test": "record_map_collections_finalize_distinct_keys_noop_and_reset",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "update": "tests/RecordMapCollections.lean#RecordMapCollections.update"
+  },
+  "env": {
+   "NOCTIUM_RECORD_MAP_COLLECTIONS_NODE": "{node}",
+   "NOCTIUM_RECORD_MAP_COLLECTIONS_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_RECORD_MAP_COLLECTIONS_BUNDLE": "{bundle.update}",
+   "NOCTIUM_RECORD_MAP_COLLECTIONS_MANIFEST": "{pin.update}"
+  },
+  "expect": {
+   "distinctKeysDifferByActiveBool": true,
+   "inactiveUpdatePreservedExactFinalizedBytes": true,
+   "resetFinalizedBothMapsEmpty": true
+  }
+ },
+ "tests/fixtures/checkpoint-artifact/finalized-receipt.json": {
+  "test": "checkpoint_bundle_binds_proof_key_and_finalized_call",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "apply": "tests/NativeCheckpoint.lean#NativeCheckpoint.apply"
+  },
+  "env": {
+   "NOCTIUM_CHECKPOINT_ARTIFACT_NODE": "{node}",
+   "NOCTIUM_CHECKPOINT_ARTIFACT_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_CHECKPOINT_ARTIFACT_BUNDLE": "{bundle.apply}",
+   "NOCTIUM_CHECKPOINT_ARTIFACT_PIN": "{pin.apply}"
+  },
+  "expect": {
+   "deployedVerifierMatchesBundle": true,
+   "otherOperationKeyRejected": true,
+   "wrongProfileRejected": true,
+   "changedStatementRejected": true
+  }
+ },
+ "docs/development/mixed-record-cell-reset-localnet-receipt.json": {
+  "test": "guarded_record_cell_writes_and_resets_finalize",
+  "prefix": "NOCTIUM_RECORD_CELL_GUARDS",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "writeMemo": "tests/MixedRecordCellReset.lean#MixedRecordCellReset.writeMemo",
+   "clearMemos": "tests/MixedRecordCellReset.lean#MixedRecordCellReset.clearMemos"
+  },
+  "expect": {
+   "disabledCallsKeptTheState": true,
+   "enabledCallsStoredBothFields": true
+  }
+ },
+ "docs/development/shielded-mint-totals-localnet-receipt.json": {
+  "test": "funded_two_domain_shielded_mints_match_control",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "accumulate": "tests/ShieldedMintTotals.lean#ShieldedMintTotals.accumulate"
+  },
+  "env": {
+   "NOCTIUM_SHIELDED_MINT_TOTALS_NODE": "{node}",
+   "NOCTIUM_SHIELDED_MINT_TOTALS_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_SHIELDED_MINT_TOTALS_BUNDLE": "{bundle.accumulate}",
+   "NOCTIUM_SHIELDED_MINT_TOTALS_MANIFEST_SHA256": "{pin.accumulate}"
+  },
+  "expect": {
+   "stateUnchanged": true,
+   "otherDomainTotal": "3",
+   "settlementOutputs": 0
+  }
+ },
+ "docs/development/merkle-writes-localnet-receipt.json": {
+  "test": "each_merkle_write_finalizes_the_compact_root",
+  "prefix": "NOCTIUM_MERKLE_WRITES",
+  "roles": [
+   "ledger"
+  ],
+  "entries": {
+   "setup": "tests/TypedMerkleLeaves.lean#NativeTypedMerkleLeaves.setup",
+   "append": "tests/TypedMerkleLeaves.lean#NativeTypedMerkleLeaves.append",
+   "setIndex": "tests/TypedMerkleLeaves.lean#NativeTypedMerkleLeaves.setIndex",
+   "setDefault": "tests/TypedMerkleLeaves.lean#NativeTypedMerkleLeaves.setDefault",
+   "setHash": "tests/TypedMerkleLeaves.lean#NativeTypedMerkleLeaves.setHash"
+  },
+  "expect": {
+   "refused": {
+    "append to a full tree": "MerkleTree is full",
+    "an index at the capacity": "MerkleTree insertion index exceeds its capacity"
+   }
+  }
+ },
+ "docs/development/typed-witness-block-time-localnet-receipt.json": {
+  "test": "rust_typed_witness_block_time_uses_finalized_node_context",
+  "roles": [
+   "ledger",
+   "witness"
+  ],
+  "entries": {
+   "checkTime": "tests/TypedWitnessBlockTime.lean#TypedWitnessBlockTime.checkTime"
+  },
+  "env": {
+   "NOCTIUM_BLOCK_TIME_WITNESS_NODE": "{node}",
+   "NOCTIUM_BLOCK_TIME_PARAMETER_CACHE": "{cache}",
+   "NOCTIUM_BLOCK_TIME_WITNESS_BUNDLE": "{bundle.checkTime}",
+   "NOCTIUM_BLOCK_TIME_WITNESS_MANIFEST_SHA256": "{pin.checkTime}",
+   "NOCTIUM_BLOCK_TIME_WITNESS_JOURNAL": "{journal}"
+  },
+  "expect": {
+   "sourceResult": "14",
+   "refused": {
+    "a proof without the finalized block": "noctium_proof_InvalidPrivateInput"
+   }
+  },
+  "program": "typed_witness_localnet"
+ }
+}

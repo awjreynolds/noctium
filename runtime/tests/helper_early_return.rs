@@ -1,15 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-const PLAN: &str = include_str!(
-    "fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json"
-);
-const CIRCUIT: &[u8] = include_bytes!(
-    "fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir"
-);
+const PLAN: &str =
+    include_str!("fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json");
+const CIRCUIT: &[u8] =
+    include_bytes!("fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir");
 
 fn inputs(early: bool, amount: u64) -> BTreeMap<String, serde_json::Value> {
     BTreeMap::from([
@@ -36,7 +35,10 @@ fn typed_helper_early_return_skips_failing_continuation() {
         let mut altered = plan.clone();
         altered.returns[0].expression = Expr::Constant { value: "18".into() };
         let forged = prepare(&altered, &supplied, &initial, params, address).unwrap();
-        assert!(check(&forged, &circuit).is_err());
+        refused(
+            forged.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
 
     assert!(prepare(&plan, &inputs(false, 8), &initial, params, address).is_err());

@@ -92,7 +92,7 @@
       "entering totalSupply is a UInt128",
       "recipient is 32 bytes and value is a UInt128",
       "for the decryption result: the recipient key belongs to the stated secret, the entering pending ciphertext decrypts to the old amount and entering supply covers that amount",
-      "for the memo and epoch result: the memos and creditEpochs map roots exist, with optional recipient entries"
+      "for the memo and epoch result and the decision view: the memos and creditEpochs map roots exist, with optional recipient entries"
     ],
     "enabledWhen": [
       "the contract is initialized and the recipient is registered",
@@ -188,7 +188,7 @@
   ],
   "openQuestions": [
     "Who may mint? The public source has no caller-authority check: any caller able to satisfy the listed checks can create supply. A deployment needs a separate rule or a changed contract.",
-    "Is the evidence for Jubjub coordinate admission enough? One native helper outside the circuit ignores most of x. Real proofs, Noctium's host and the compiled storage circuit rejected every wrong pair tested, but agreement with the model's membership rule for all inputs is not proved.",
+    "Is the evidence for Jubjub coordinate admission enough? On ZKIR 4.0.0-rc.2 the native check and Noctium's host agree with the model's membership rule on every pair tested, but agreement for all inputs is not proved.",
     "Is a zero-value mint intended? The source does not refuse one.",
     "Is publishing the exact minted amount through totalSupply accepted? The value input is private, but the supply change reveals it.",
     "Is it accepted that a private value can change the public success bit through the supply cap?"
@@ -243,6 +243,18 @@
         "kind": "universal",
         "propositionSha256": "d5f5ecaeba70f9e0c8e9aae04886c36626481e16edfe89f592621e6560a159e7",
         "modelSha256": "660c1a3d28c71d928694ad3feafa3a762f671fbf6006e92c057af4727cdecae0",
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ]
+      },
+      {
+        "channel": "mint.source",
+        "declaration": "OpenZeppelinPort.ConfidentialTokenMintGuardCompleteness.mint_refuses_uninitialized",
+        "kind": "universal",
+        "propositionSha256": "not recorded yet",
+        "modelSha256": "not recorded yet",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -316,7 +328,7 @@
         "covers": "modeled processor credit and the exact emitted files. Needs a reviewed model digest."
       },
       {
-        "command": "bash scripts/proofs/replay-mint-native-release.sh",
+        "command": "bash scripts/proofs/replay-observer-policy.sh",
         "covers": "decision observer against the modeled native public fields"
       }
     ]

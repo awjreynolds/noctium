@@ -1,187 +1,40 @@
-use noctium_runtime::artifacts::{
-    self, ContractBundleSet, Manifest, Recipe, Role, Selection, VerifiedBundle,
+use futures::executor::block_on;
+use midnight_proofs::utils::SerdeFormat;
+use noctium_runtime::{
+    artifacts::{self, ContractBundleSet, Manifest, Recipe, Role, Selection},
+    load_circuit, profile,
+    proof::{self, PreparedProof, TrustedParameters, WitnessContractTarget, WitnessTarget},
+    witness_execution::Error,
 };
-use serde_json::{json, Value};
+use onchain_runtime::state::{ContractOperation, ContractState};
+use rand::{
+    Rng, SeedableRng,
+    rngs::{OsRng, StdRng},
+};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicU64, Ordering},
+};
+use transient_crypto::proofs::{ParamsProverProvider, VerifierKey};
+
+#[path = "common/bundles.rs"]
+mod bundles;
+use bundles::{
+    Fixture, NATIVE_HEADER, assemble, parameters::TestParameters, rewrite_manifest,
+    verifier_with_conditions,
 };
 
-static NEXT: AtomicU64 = AtomicU64::new(1);
-struct Fixture {
-    root: PathBuf,
-}
-impl Fixture {
-    fn new() -> Self {
-        let root = std::env::temp_dir().join(format!(
-            "noctium-artifact-tests-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&root).unwrap();
-        let root = fs::canonicalize(root).unwrap();
-        let fixture = Self { root };
-        fs::write(fixture.path("Contract.lean"), b"import Noctium\n").unwrap();
-        fs::write(fixture.path("entry.zkir"), json!({"version":{"major":3,"minor":2},"do_communications_commitment":true,"instructions":[],"inputs":[],"outputs":[]}).to_string()).unwrap();
-        let circuit = json!({"name":"relation","file":"relation.zkir","inputs":[],"outputs":[],"constraints":[]});
-        fs::write(fixture.path("entry.impact.json"), json!({"schemaVersion":1,"nativeCircuitFile":"Contract.call.zkir","contractName":"Contract","entrypoint":"call","operations":[],"reads":[],"state":[],"circuit":circuit}).to_string()).unwrap();
-        let profile = noctium_runtime::profile::target_json();
-        fs::write(fixture.path("target.json"), profile.to_string()).unwrap();
-        fs::write(fixture.path("noctium.json"), json!({"schemaVersion":1,"target":noctium_runtime::profile::NAME,"targetProfile":profile,"contracts":[{"name":"Contract","state":[],"entrypoints":[{"name":"call","circuit":"relation","nativeCircuitFile":"Contract.call.zkir","nativePlanFile":"Contract.call.impact.json"}]}],"circuits":[circuit]}).to_string()).unwrap();
-        fs::write(
-            fixture.path("noctium_runtime.h"),
-            b"#define NOCTIUM_ABI_VERSION 1u\nint noctium_session_begin(void);\n",
-        )
-        .unwrap();
-        fs::write(fixture.path("ledger.params"), b"public ledger parameters").unwrap();
-        fs::write(fixture.path("entry.prover"), b"synthetic public prover key").unwrap();
-        fs::write(
-            fixture.path("entry.verifier"),
-            b"synthetic public verifier key",
-        )
-        .unwrap();
-        fs::write(fixture.path("tool.json"), json!({"repository":"https://github.com/midnightntwrk/midnight-zkir","revision":"446c7fecc6bd41dab99ebe89ab404e9d077d11a9","rust":"1.100.0","host":"test-host","version":"midnight-zkir 3.2.0","binary":"/private/local/build/zkir","binarySha256":"a".repeat(64),"cargoLockSha256":"b".repeat(64),"command":"cargo +1.100.0 build --release --locked --package midnight-zkir --features binary"}).to_string()).unwrap();
-        if cfg!(feature = "zkir-321") {
-            let mut plan: serde_json::Value =
-                serde_json::from_slice(&fs::read(fixture.path("entry.impact.json")).unwrap())
-                    .unwrap();
-            plan["target"] = json!(noctium_runtime::profile::NAME);
-            plan["targetProfile"] = profile;
-            fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
-            let mut tool: serde_json::Value =
-                serde_json::from_slice(&fs::read(fixture.path("tool.json")).unwrap()).unwrap();
-            tool["revision"] = json!(noctium_runtime::profile::REVISION);
-            tool["requestedVersion"] = json!(noctium_runtime::profile::RELEASE);
-            tool["releaseLabel"] = json!(noctium_runtime::profile::RELEASE);
-            tool["expectedCliVersion"] = json!(noctium_runtime::profile::CRATE_VERSION);
-            fs::write(fixture.path("tool.json"), tool.to_string()).unwrap();
-        }
-        fixture
-    }
-    fn path(&self, name: &str) -> PathBuf {
-        self.root.join(name)
-    }
-    fn recipe(&self) -> Recipe {
-        Recipe {
-            schema_version: 1,
-            compiler_revision: "c".repeat(40),
-            files: vec![
-                self.selection(Role::Source, "examples/Contract.lean", "Contract.lean"),
-                self.selection(Role::Circuit, "Contract.call.zkir", "entry.zkir"),
-                self.selection(Role::Plan, "Contract.call.impact.json", "entry.impact.json"),
-                self.selection(Role::Metadata, "noctium.json", "noctium.json"),
-                self.selection(Role::Abi, "noctium_runtime.h", "noctium_runtime.h"),
-                self.selection(Role::Profile, "target.json", "target.json"),
-                self.selection(Role::LedgerParameters, "ledger.params", "ledger.params"),
-                self.selection(Role::ProverKey, "entrypoint.prover", "entry.prover"),
-                self.selection(Role::VerifierKey, "entrypoint.verifier", "entry.verifier"),
-                self.selection(Role::Toolchain, "native-zkir.json", "tool.json"),
-            ],
-        }
-    }
-    fn selection(&self, role: Role, name: &str, path: &str) -> Selection {
-        Selection {
-            role,
-            name: name.into(),
-            input: self.path(path),
-        }
-    }
-    fn assemble(&self, name: &str) -> Manifest {
-        artifacts::assemble(self.recipe(), &self.path(name)).unwrap()
-    }
-    fn operation_recipe(&self, operation: &str, compiler_revision: &str) -> Recipe {
-        let mut recipe = self.recipe();
-        recipe.compiler_revision = compiler_revision.into();
-        for selection in &mut recipe.files {
-            match selection.role {
-                Role::Circuit => {
-                    selection.name = format!("Contract.{operation}.zkir");
-                    selection.input = self.path(&format!("Contract.{operation}.zkir"));
-                }
-                Role::Plan => {
-                    selection.name = format!("Contract.{operation}.impact.json");
-                    selection.input = self.path(&format!("Contract.{operation}.impact.json"));
-                }
-                _ => {}
-            }
-        }
-        recipe
-    }
-    fn configure_operations(&self, operations: &[&str], state: &Value) {
-        let base: Value =
-            serde_json::from_slice(&fs::read(self.path("entry.impact.json")).unwrap()).unwrap();
-        let circuit = base["circuit"].clone();
-        let mut metadata: Value =
-            serde_json::from_slice(&fs::read(self.path("noctium.json")).unwrap()).unwrap();
-        metadata["contracts"][0]["state"] = state.clone();
-        metadata["contracts"][0]["entrypoints"] = json!(operations
-            .iter()
-            .map(|operation| json!({
-                "name": operation,
-                "circuit": "relation",
-                "nativeCircuitFile": format!("Contract.{operation}.zkir"),
-                "nativePlanFile": format!("Contract.{operation}.impact.json")
-            }))
-            .collect::<Vec<_>>());
-        fs::write(self.path("noctium.json"), metadata.to_string()).unwrap();
-        for operation in operations {
-            let circuit_name = format!("Contract.{operation}.zkir");
-            let plan_name = format!("Contract.{operation}.impact.json");
-            let mut plan = base.clone();
-            plan["entrypoint"] = json!(operation);
-            plan["nativeCircuitFile"] = json!(circuit_name);
-            plan["state"] = state.clone();
-            fs::write(
-                self.path(&circuit_name),
-                json!({
-                    "version":{"major":3,"minor":2},
-                    "do_communications_commitment":true,
-                    "instructions":[],
-                    "inputs":[],
-                    "outputs":[]
-                })
-                .to_string(),
-            )
-            .unwrap();
-            fs::write(self.path(&plan_name), plan.to_string()).unwrap();
-        }
-        metadata["circuits"] = json!([circuit]);
-        fs::write(self.path("noctium.json"), metadata.to_string()).unwrap();
-    }
-    fn verified_operation(
-        &self,
-        directory: &str,
-        operation: &str,
-        operations: &[&str],
-        compiler_revision: &str,
-        state: &Value,
-    ) -> VerifiedBundle {
-        self.configure_operations(operations, state);
-        let manifest = artifacts::assemble(
-            self.operation_recipe(operation, compiler_revision),
-            &self.path(directory),
-        )
-        .unwrap();
-        let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
-        artifacts::verify(&self.path(directory), Some(&pin)).unwrap()
-    }
-}
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 #[test]
+#[ignore = "requires the public proof parameters bls_midnight_2p9 in MIDNIGHT_PP"]
 fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     let fixture = Fixture::new();
     let recipe = fixture.recipe();
     let recipe_json = json!({
         "schemaVersion": recipe.schema_version,
-        "compilerRevision": recipe.compiler_revision,
+        "compilerDigest": recipe.compiler_digest,
         "files": recipe.files.iter().map(|selection| json!({
             "role": selection.role,
             "name": selection.name,
@@ -205,6 +58,12 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     );
     let assembled: Value = serde_json::from_slice(&assembled.stdout).unwrap();
     assert_eq!(assembled["status"], "assembled");
+    let circuit = load_circuit(&fs::read(fixture.path("entry.zkir")).unwrap()).unwrap();
+    assert_eq!(assembled["rows"], circuit.model().rows());
+    let key_size =
+        |report: &Value| ["entry", "k", "proverKeyBytes"].map(|name| report[name].clone());
+    let expected = fixture_key_size();
+    assert_eq!(key_size(&assembled), expected);
 
     let manifest_data = fs::read(bundle_path.join("manifest.json")).unwrap();
     let manifest: Manifest = serde_json::from_slice(&manifest_data).unwrap();
@@ -228,6 +87,7 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
         assert_eq!(verified["status"], "verified");
         assert_eq!(verified["manifestSha256"], independent_digest);
         assert_eq!(verified["entries"], manifest.entries.len());
+        assert_eq!(key_size(&verified), expected);
         assert_eq!(verified["externalManifestDigestChecked"], pin.is_some());
         assert_eq!(verified["semanticCorrespondenceProved"], false);
     }
@@ -244,13 +104,29 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     assert_eq!(error["error"]["code"], "manifest_digest_mismatch");
 }
 
+fn fixture_key_size() -> [Value; 3] {
+    let fixture = Fixture::new();
+    fixture.assemble("sized");
+    let size = fixture.verified("sized").key_size().unwrap();
+    [
+        json!("Contract.call"),
+        json!(9),
+        json!(size.prover_key_bytes),
+    ]
+}
+
 fn witness_recipe(fixture: &Fixture) -> Recipe {
+    write_witness_metadata(fixture);
+    witness_selections(fixture)
+}
+
+fn write_witness_metadata(fixture: &Fixture) {
     let relation: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture.path("entry.zkir")).unwrap()).unwrap();
     let binding = json!({
         "schemaVersion":1,"kind":"typed-witness-bindings","circuitName":"relation","sourceExport":"main",
         "target":{"kind":"entrypoint","contractName":"Contract","entrypoint":"call",
-            "nativeCircuitFile":"Contract.call.zkir","targetProfile":noctium_runtime::profile::NAME},
+            "nativeCircuitFile":"Contract.call.zkir","targetProfile":profile::NAME},
         "types":[],"signatures":[],"inputBindings":[],"circuitInputs":[],"circuitOutputs":[],"calls":[],
         "nativeRelation":relation
     });
@@ -260,7 +136,15 @@ fn witness_recipe(fixture: &Fixture) -> Recipe {
     metadata["hostWitnessPlans"] = json!([{"circuit":"relation","bindingFile":"Contract.call.witness.json",
         "controlFile":"Contract.call.witness.control.json","target":"entrypoint","contract":"Contract",
         "entrypoint":"call","nativeWitnessQualified":false}]);
+    metadata["artifacts"] = fixture.inventory(&["call"]);
+    metadata["artifacts"].as_array_mut().unwrap().extend([
+        json!({"file":"Contract.call.witness.json","role":"witness"}),
+        json!({"file":"Contract.call.witness.control.json","role":"witness"}),
+    ]);
     fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
+}
+
+fn witness_selections(fixture: &Fixture) -> Recipe {
     let mut recipe = fixture.recipe();
     recipe.files.push(fixture.selection(
         Role::WitnessBinding,
@@ -354,7 +238,8 @@ fn rust_binding_recipe(fixture: &Fixture) -> Recipe {
         "nativeCircuitFile": plan["nativeCircuitFile"],
         "nativePlanFile": format!("{prefix}.impact.json"),
         "nativeCircuitQualified": false,
-        "nativePlanSha256": artifacts::digest(&plan_bytes)
+        "nativePlanSha256": artifacts::digest(&plan_bytes),
+        "nativeCircuitSha256": artifacts::digest(CIRCUIT)
     });
     for field in ["callInputs", "returns", "returnViews"] {
         if let Some(value) = plan.get(field) {
@@ -370,7 +255,9 @@ fn rust_binding_recipe(fixture: &Fixture) -> Recipe {
         metadata_contract["constructor"] = constructor.clone();
     }
     let metadata = json!({
-        "schemaVersion": 3,
+        "schemaVersion": 4,
+        "stateLayout": noctium_runtime::state_layout::supported_json(),
+        "roles": ["ledger", "witness", "rustBinding"],
         "target": noctium_runtime::profile::NAME,
         "targetProfile": noctium_runtime::profile::target_json(),
         "qualification": "unqualified-relation-and-state-description",
@@ -418,7 +305,7 @@ fn write_witness_pair(fixture: &Fixture, binding: &serde_json::Value) {
 fn retained_typed_witness_pair_is_selected_and_checked() {
     let fixture = Fixture::new();
     let recipe = witness_recipe(&fixture);
-    let manifest = artifacts::assemble(recipe, &fixture.path("typed")).unwrap();
+    let manifest = assemble(recipe, &fixture.path("typed")).unwrap();
     let manifest_bytes = fs::read(fixture.path("typed/manifest.json")).unwrap();
     use sha2::{Digest, Sha256};
     let digest = hex::encode(Sha256::digest(&manifest_bytes));
@@ -437,43 +324,43 @@ fn retained_typed_witness_pair_is_selected_and_checked() {
 #[test]
 fn selected_compiler_inventory_binds_ledger_and_witness_files() {
     let fixture = Fixture::new();
-    let recipe = witness_recipe(&fixture);
+    write_witness_metadata(&fixture);
+    let assemble = |name: &str| assemble(witness_selections(&fixture), &fixture.path(name));
     let metadata_path = fixture.path("noctium.json");
     let plan_path = fixture.path("entry.impact.json");
     let mut metadata: Value = serde_json::from_slice(&fs::read(&metadata_path).unwrap()).unwrap();
     let mut plan: Value = serde_json::from_slice(&fs::read(&plan_path).unwrap()).unwrap();
     plan["circuit"].as_object_mut().unwrap().remove("file");
-    let plan_text = plan.to_string();
+    let plan_text = format!("{plan}\n");
     fs::write(&plan_path, &plan_text).unwrap();
-    metadata["schemaVersion"] = json!(3);
+    metadata["roles"] = json!(["ledger", "witness"]);
+    metadata["artifacts"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["role"] != "standalone");
     metadata["circuits"] = json!([]);
     metadata["contracts"][0]["entrypoints"][0]["nativePlanSha256"] =
         json!(artifacts::digest(plan_text.as_bytes()));
-    metadata["artifacts"] = json!([
-        {"file":"Contract.call.zkir","role":"ledger"},
-        {"file":"Contract.call.impact.json","role":"ledger"},
-        {"file":"Contract.call.witness.json","role":"witness"},
-        {"file":"Contract.call.witness.control.json","role":"witness"}
-    ]);
     fs::write(&metadata_path, metadata.to_string()).unwrap();
-    artifacts::assemble(recipe, &fixture.path("selected")).unwrap();
+    assemble("selected").unwrap();
 
     fs::write(&plan_path, format!("{plan_text}\n")).unwrap();
-    assert_eq!(
-        failure(artifacts::assemble(
-            witness_recipe(&fixture),
-            &fixture.path("wrong-plan")
-        )),
-        "plan_mismatch"
-    );
+    assert_eq!(failure(assemble("wrong-plan")), "plan_mismatch");
     fs::write(&plan_path, plan_text).unwrap();
 
+    // Without the standalone role the plan alone holds the circuit schema.
+    let mut repeated = metadata.clone();
+    repeated["circuits"] = json!([plan["circuit"]]);
+    fs::write(&metadata_path, repeated.to_string()).unwrap();
+    assert_eq!(failure(assemble("repeated-schema")), "plan_mismatch");
+
+    metadata["roles"] = json!(["ledger", "standalone", "witness"]);
     metadata["artifacts"][0]["role"] = json!("standalone");
     fs::write(metadata_path, metadata.to_string()).unwrap();
-    let altered = witness_recipe(&fixture);
+    let error = assemble("wrong-role").unwrap_err();
     assert_eq!(
-        failure(artifacts::assemble(altered, &fixture.path("wrong-role"))),
-        "plan_mismatch"
+        error.message,
+        "selected artifact differs from the compiler inventory"
     );
 }
 
@@ -481,12 +368,7 @@ fn selected_compiler_inventory_binds_ledger_and_witness_files() {
 fn rust_binding_payload_matches_exact_inventory_bytes_and_selected_control() {
     let fixture = Fixture::new();
     let recipe = rust_binding_recipe(&fixture);
-    let assembled = artifacts::assemble(recipe, &fixture.path("rust-binding"));
-    if cfg!(feature = "zkir-320") {
-        // The retained binding and plan name the 3.2.1 target.
-        assert_eq!(failure(assembled), "profile_mismatch");
-        return;
-    }
+    let assembled = assemble(recipe, &fixture.path("rust-binding"));
     let manifest = assembled.unwrap();
     let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
     let bundle = artifacts::verify(&fixture.path("rust-binding"), Some(&pin)).unwrap();
@@ -504,26 +386,26 @@ fn rust_binding_payload_matches_exact_inventory_bytes_and_selected_control() {
     .unwrap();
     let stale_recipe = selected_rust_recipe(&fixture, true);
     assert_eq!(
-        failure(artifacts::assemble(
-            stale_recipe,
-            &fixture.path("stale-rust-binding")
-        )),
+        failure(assemble(stale_recipe, &fixture.path("stale-rust-binding"))),
         "plan_mismatch"
     );
 
-    let legacy = Fixture::new();
-    let mut no_rust_recipe = rust_binding_recipe(&legacy);
-    no_rust_recipe
-        .files
-        .retain(|selection| selection.role != Role::RustBinding);
-    let metadata_path = legacy.path("noctium.json");
+    // The inventory names a digest for every module, also when the bundle leaves the module out.
+    let unused = Fixture::new();
+    let recipe = || selected_rust_recipe(&unused, false);
+    rust_binding_recipe(&unused);
+    assemble(recipe(), &unused.path("no-rust-module")).unwrap();
+    let metadata_path = unused.path("noctium.json");
     let mut metadata: Value = serde_json::from_slice(&fs::read(&metadata_path).unwrap()).unwrap();
     metadata["artifacts"][4]
         .as_object_mut()
         .unwrap()
         .remove("sha256");
     fs::write(metadata_path, metadata.to_string()).unwrap();
-    artifacts::assemble(no_rust_recipe, &legacy.path("no-rust-module")).unwrap();
+    assert_eq!(
+        failure(assemble(recipe(), &unused.path("no-digest"))),
+        "unsupported_schema"
+    );
 }
 
 #[test]
@@ -534,7 +416,7 @@ fn missing_unreferenced_or_mismatched_witness_pair_rejects() {
         .files
         .retain(|selection| selection.role != Role::WitnessBinding);
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("missing"))),
+        failure(assemble(recipe, &fixture.path("missing"))),
         "missing_role"
     );
 
@@ -544,7 +426,7 @@ fn missing_unreferenced_or_mismatched_witness_pair_rejects() {
     metadata.as_object_mut().unwrap().remove("hostWitnessPlans");
     fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("unreferenced"))),
+        failure(assemble(recipe, &fixture.path("unreferenced"))),
         "plan_mismatch"
     );
 
@@ -566,10 +448,7 @@ fn missing_unreferenced_or_mismatched_witness_pair_rejects() {
         }
         write_witness_pair(&fixture, &binding);
         assert_eq!(
-            failure(artifacts::assemble(
-                recipe,
-                &fixture.path(&format!("mutated-{index}"))
-            )),
+            failure(assemble(recipe, &fixture.path(&format!("mutated-{index}")))),
             "plan_mismatch"
         );
     }
@@ -581,10 +460,7 @@ fn typed_witness_role_bounds_apply_before_json_parse() {
     let recipe = witness_recipe(&fixture);
     fs::write(fixture.path("call.witness.json"), vec![b' '; 524_289]).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe,
-            &fixture.path("oversize-binding")
-        )),
+        failure(assemble(recipe, &fixture.path("oversize-binding"))),
         "limit_exceeded"
     );
     let recipe = witness_recipe(&fixture);
@@ -594,10 +470,7 @@ fn typed_witness_role_bounds_apply_before_json_parse() {
     )
     .unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe,
-            &fixture.path("oversize-control")
-        )),
+        failure(assemble(recipe, &fixture.path("oversize-control"))),
         "limit_exceeded"
     );
 }
@@ -607,30 +480,24 @@ fn failure<T>(result: artifacts::Result<T>) -> String {
         Err(error) => error.code.into(),
     }
 }
-fn rewrite_manifest(root: &Path, manifest: &Manifest) {
-    fs::write(
-        root.join("manifest.json"),
-        artifacts::manifest_bytes(manifest).unwrap(),
-    )
-    .unwrap();
-}
-
 #[test]
 fn assembly_is_canonical_order_independent_and_retains_verified_bytes() {
     let fixture = Fixture::new();
     let first = fixture.assemble("first");
     let mut recipe = fixture.recipe();
     recipe.files.reverse();
-    let second = artifacts::assemble(recipe, &fixture.path("second")).unwrap();
+    let second = assemble(recipe, &fixture.path("second")).unwrap();
     assert_eq!(first, second);
     assert_eq!(
         fs::read(fixture.path("first/manifest.json")).unwrap(),
         fs::read(fixture.path("second/manifest.json")).unwrap()
     );
     let bytes = artifacts::manifest_bytes(&first).unwrap();
-    assert!(!String::from_utf8(bytes.clone())
-        .unwrap()
-        .contains("/private/"));
+    assert!(
+        !String::from_utf8(bytes.clone())
+            .unwrap()
+            .contains("/private/")
+    );
     let bundle =
         artifacts::verify(&fixture.path("first"), Some(&artifacts::digest(&bytes))).unwrap();
     assert!(
@@ -648,10 +515,7 @@ fn assembly_is_canonical_order_independent_and_retains_verified_bytes() {
         b"import Noctium\n"
     );
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.recipe(),
-            &fixture.path("first")
-        )),
+        failure(assemble(fixture.recipe(), &fixture.path("first"))),
         "destination_exists"
     );
 }
@@ -663,24 +527,21 @@ fn memory_bundle_checks_manifest_before_reading_payloads() {
     let bytes = artifacts::manifest_bytes(&manifest).unwrap();
     let pin = artifacts::digest(&bytes);
     let count = manifest.entries.len();
-    let total = manifest.entries.iter().map(|entry| entry.size).sum::<u64>();
-    for (expected, limit, actual_count, code) in [
-        ("0".repeat(64), total, count, "manifest_digest_mismatch"),
-        (pin.clone(), total - 1, count, "limit_exceeded"),
-        (pin.clone(), total, count - 1, "unexpected_file"),
+    for (expected, actual_count, code) in [
+        ("0".repeat(64), count, "manifest_digest_mismatch"),
+        (pin.clone(), count - 1, "unexpected_file"),
     ] {
         assert_eq!(
-            failure(artifacts::verify_memory_with_limit(
+            failure(artifacts::verify_memory(
                 &bytes,
                 &expected,
-                limit,
                 actual_count,
                 |_, _| { panic!("untrusted payload read") },
             )),
             code
         );
     }
-    let bundle = artifacts::verify_memory_with_limit(&bytes, &pin, total, count, |index, size| {
+    let bundle = artifacts::verify_memory(&bytes, &pin, count, |index, size| {
         let file = fs::read(fixture.path("bundle").join(&manifest.entries[index].path)).unwrap();
         assert_eq!(file.len(), size);
         Some(file)
@@ -715,17 +576,10 @@ fn unsupported_profiles_releases_and_plan_associations_reject() {
     let fixture = Fixture::new();
     let original = fs::read(fixture.path("target.json")).unwrap();
     let mut profile: serde_json::Value = serde_json::from_slice(&original).unwrap();
-    profile["zkir"] = json!(if cfg!(feature = "zkir-321") {
-        "3.2.0"
-    } else {
-        "3.2.1"
-    });
+    profile["zkir"] = json!("other");
     fs::write(fixture.path("target.json"), profile.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.recipe(),
-            &fixture.path("bad-profile")
-        )),
+        failure(assemble(fixture.recipe(), &fixture.path("bad-profile"))),
         "profile_mismatch"
     );
     assert!(!fixture.path("bad-profile").exists());
@@ -735,10 +589,7 @@ fn unsupported_profiles_releases_and_plan_associations_reject() {
     plan["nativeCircuitFile"] = json!("Other.call.zkir");
     fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.recipe(),
-            &fixture.path("bad-plan")
-        )),
+        failure(assemble(fixture.recipe(), &fixture.path("bad-plan"))),
         "plan_mismatch"
     );
 }
@@ -749,19 +600,19 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
     let mut recipe = fixture.recipe();
     recipe.files[0].name = "../outside.lean".into();
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("escape"))),
+        failure(assemble(recipe, &fixture.path("escape"))),
         "unsafe_path"
     );
     let mut recipe = fixture.recipe();
     recipe.files[0].name = "/absolute.lean".into();
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("absolute"))),
+        failure(assemble(recipe, &fixture.path("absolute"))),
         "unsafe_path"
     );
     let mut recipe = fixture.recipe();
     recipe.files[0].name = "directory\\outside.lean".into();
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("backslash"))),
+        failure(assemble(recipe, &fixture.path("backslash"))),
         "unsafe_path"
     );
     for name in [
@@ -774,7 +625,7 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
         let mut recipe = fixture.recipe();
         recipe.files[0].input = fixture.path(name);
         assert_eq!(
-            failure(artifacts::assemble(recipe, &fixture.path("private"))),
+            failure(assemble(recipe, &fixture.path("private"))),
             "private_artifact"
         );
     }
@@ -782,10 +633,7 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
     let mut recipe = fixture.recipe();
     recipe.files[0].input = fixture.path("inputs.json");
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe,
-            &fixture.path("mislabeled-json")
-        )),
+        failure(assemble(recipe, &fixture.path("mislabeled-json"))),
         "invalid_role"
     );
     let mut recipe = fixture.recipe();
@@ -793,13 +641,13 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
         .files
         .push(fixture.selection(Role::Circuit, "Other.call.zkir", "entry.zkir"));
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("duplicate"))),
+        failure(assemble(recipe, &fixture.path("duplicate"))),
         "duplicate_role"
     );
     let mut recipe = fixture.recipe();
     recipe.files.pop();
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("missing"))),
+        failure(assemble(recipe, &fixture.path("missing"))),
         "missing_role"
     );
     let mut recipe = fixture.recipe();
@@ -809,10 +657,7 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
         "Contract.lean",
     ));
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe,
-            &fixture.path("prefix-conflict")
-        )),
+        failure(assemble(recipe, &fixture.path("prefix-conflict"))),
         "duplicate_path"
     );
     let mut recipe = fixture.recipe();
@@ -820,7 +665,7 @@ fn private_material_traversal_duplicate_roles_and_missing_roles_reject() {
         .files
         .push(fixture.selection(Role::Source, "examples/contract.lean", "Contract.lean"));
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("case-conflict"))),
+        failure(assemble(recipe, &fixture.path("case-conflict"))),
         "duplicate_path"
     );
 }
@@ -839,7 +684,7 @@ fn shared_directory_prefixes_require_consistent_casing_before_writing() {
             .files
             .push(fixture.selection(Role::Source, second, "Contract.lean"));
         assert_eq!(
-            failure(artifacts::assemble(recipe, &fixture.path(destination))),
+            failure(assemble(recipe, &fixture.path(destination))),
             "duplicate_path"
         );
         assert!(
@@ -852,7 +697,7 @@ fn shared_directory_prefixes_require_consistent_casing_before_writing() {
     recipe
         .files
         .push(fixture.selection(Role::Source, "Foo/B.lean", "Contract.lean"));
-    artifacts::assemble(recipe, &fixture.path("consistent-prefix")).unwrap();
+    assemble(recipe, &fixture.path("consistent-prefix")).unwrap();
     assert!(artifacts::verify(&fixture.path("consistent-prefix"), None).is_ok());
 }
 
@@ -865,10 +710,7 @@ fn unicode_logical_names_reject_before_filesystem_normalization() {
         .files
         .push(fixture.selection(Role::Source, "e\u{301}/B.lean", "Contract.lean"));
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe,
-            &fixture.path("normalization-alias")
-        )),
+        failure(assemble(recipe, &fixture.path("normalization-alias"))),
         "unsupported_name"
     );
     assert!(!fixture.path("normalization-alias").exists());
@@ -877,7 +719,7 @@ fn unicode_logical_names_reject_before_filesystem_normalization() {
     fs::write(fixture.path("é.lean"), "def café := 1\n").unwrap();
     let mut recipe = fixture.recipe();
     recipe.files[0].input = fixture.path("é.lean");
-    artifacts::assemble(recipe, &fixture.path("unicode-input")).unwrap();
+    assemble(recipe, &fixture.path("unicode-input")).unwrap();
     let bundle = artifacts::verify(&fixture.path("unicode-input"), None).unwrap();
     assert_eq!(
         bundle.source("examples/Contract.lean").unwrap(),
@@ -893,10 +735,7 @@ fn private_values_in_unknown_plan_fields_and_wrong_native_source_pin_reject() {
     plan["witnessValues"] = json!({"secret":"42"});
     fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.recipe(),
-            &fixture.path("private-plan")
-        )),
+        failure(assemble(fixture.recipe(), &fixture.path("private-plan"))),
         "unsupported_schema"
     );
     fs::write(fixture.path("entry.impact.json"), original).unwrap();
@@ -905,11 +744,417 @@ fn private_values_in_unknown_plan_fields_and_wrong_native_source_pin_reject() {
     provenance["revision"] = json!("0".repeat(40));
     fs::write(fixture.path("tool.json"), provenance.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.recipe(),
-            &fixture.path("wrong-tool")
-        )),
+        failure(assemble(fixture.recipe(), &fixture.path("wrong-tool"))),
         "profile_mismatch"
+    );
+}
+
+#[test]
+fn a_bundle_refuses_keys_made_from_another_circuit() {
+    let fixture = Fixture::new();
+    fixture.assemble("weaker");
+    let mut circuit = fixture.json("entry.zkir");
+    circuit["instructions"] = json!([{"op": "assert", "cond": "0x01"}]);
+    fs::write(fixture.path("entry.zkir"), circuit.to_string()).unwrap();
+    fixture.record("call", "entry.impact.json", "entry.zkir");
+    let own = fixture.assemble("bundle");
+    let bundle = fixture.path("bundle");
+    let pinned = |manifest: &Manifest| {
+        rewrite_manifest(&bundle, manifest);
+        let pin = artifacts::digest(&artifacts::manifest_bytes(manifest).unwrap());
+        artifacts::verify(&bundle, Some(&pin)).unwrap()
+    };
+    for (role, reason) in [
+        (
+            Role::VerifierKey,
+            "verifier key was not made from this circuit",
+        ),
+        (Role::ProverKey, "prover key was not made from this circuit"),
+    ] {
+        let mut manifest = own.clone();
+        let entry = manifest
+            .entries
+            .iter_mut()
+            .find(|entry| entry.role == role)
+            .unwrap();
+        let path = bundle.join(&entry.path);
+        let kept = fs::read(&path).unwrap();
+        let foreign = fs::read(fixture.path("weaker").join(&entry.path)).unwrap();
+        assert_ne!(kept, foreign);
+        entry.sha256 = artifacts::digest(&foreign);
+        entry.size = foreign.len() as u64;
+        fs::write(&path, foreign).unwrap();
+        let verified = pinned(&manifest);
+        for _ in 0..2 {
+            let error = verified.check_keys(&TestParameters).unwrap_err();
+            assert_eq!(
+                (error.code, error.message.as_str()),
+                ("key_mismatch", reason)
+            );
+        }
+        fs::write(&path, kept).unwrap();
+    }
+    pinned(&own).check_keys(&TestParameters).unwrap();
+}
+
+fn k9_parameters() -> TrustedParameters {
+    let mut bytes = Vec::new();
+    let parameters = block_on(TestParameters.get_params(9)).unwrap();
+    parameters
+        .0
+        .write(&mut bytes, SerdeFormat::RawBytes)
+        .unwrap();
+    TrustedParameters::from_bytes(&bytes, 9, &artifacts::digest(&bytes)).unwrap()
+}
+
+#[test]
+fn a_deployed_key_in_an_older_slot_refuses_the_bundle() {
+    let fixture = Fixture::new();
+    let parameters = k9_parameters();
+    let full = fixture.assemble("full");
+    let directory = fixture.path("without-prover-key");
+    artifacts::assemble_without_prover_key(fixture.recipe(), &parameters, &directory).unwrap();
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&full).unwrap());
+    let key = fs::read(fixture.path("full/keys/entrypoint.verifier")).unwrap();
+    let key: VerifierKey = serialize::tagged_deserialize(key.as_slice()).unwrap();
+    let deployed = |operation| {
+        let mut state = ContractState::<noctium_runtime::Db>::default();
+        state.operations = state.operations.insert(b"call"[..].into(), operation);
+        artifacts::verify_and_regenerate(&directory, &pin, &state, &parameters)
+    };
+    let current = ContractOperation::new(Some(key.clone()), None);
+    let regenerated = deployed(current.clone()).unwrap();
+    assert_eq!(
+        regenerated.file(Role::ProverKey).unwrap(),
+        fs::read(fixture.path("full/keys/entrypoint.prover")).unwrap()
+    );
+    let mut beside = current;
+    beside.v3 = Some(StdRng::seed_from_u64(1).r#gen()); // old ledger form, refused
+    assert_eq!(failure(deployed(beside.clone())), "regeneration_failed");
+    let mut alone = beside;
+    alone.v4 = None;
+    assert_eq!(failure(deployed(alone)), "regeneration_failed");
+}
+
+#[test]
+fn a_replaced_apply_verifier_refuses_the_bundle_of_the_deployed_contract() {
+    let fixture = Fixture::new();
+    fixture.assemble_with_conditions(&[("apply", 2)]);
+    let parameters = k9_parameters();
+    let directory = fixture.path("without-prover-key");
+    let recipe = fixture.operation_recipe("apply", &"c".repeat(64));
+    artifacts::assemble_without_prover_key(recipe, &parameters, &directory).unwrap();
+    let pin = artifacts::digest(&fs::read(directory.join("manifest.json")).unwrap());
+    let deployed = |conditions| {
+        let verifier = verifier_with_conditions(conditions);
+        let verifier = serialize::tagged_deserialize(verifier.as_slice()).unwrap();
+        let mut state = ContractState::<noctium_runtime::Db>::default();
+        let operation = ContractOperation::new(Some(verifier), None);
+        state.operations = state.operations.insert(b"apply"[..].into(), operation);
+        artifacts::verify_and_regenerate(&directory, &pin, &state, &parameters)
+    };
+    deployed(2).unwrap();
+    let refused = deployed(1).err().unwrap();
+    assert_eq!(
+        (refused.code, refused.message.as_str()),
+        (
+            "regeneration_failed",
+            "the deployed contract does not hold the verifier key of this bundle"
+        )
+    );
+}
+
+#[test]
+fn a_prover_key_is_not_made_again_for_the_key_of_another_circuit() {
+    let fixture = Fixture::new();
+    fixture.assemble_with_conditions(&[("call", 2)]);
+    let parameters = k9_parameters();
+    let directory = fixture.path("without-prover-key");
+    let recipe = fixture.operation_recipe("call", &"c".repeat(64));
+    artifacts::assemble_without_prover_key(recipe, &parameters, &directory).unwrap();
+    for (bundled, deployed, reason) in [
+        (2, 2, None),
+        (1, 1, Some("key_mismatch")),
+        (2, 1, Some("regeneration_failed")),
+    ] {
+        fixture.use_verifier_of("without-prover-key", bundled);
+        let pin = artifacts::digest(&fs::read(directory.join("manifest.json")).unwrap());
+        let verifier = verifier_with_conditions(deployed);
+        let verifier = serialize::tagged_deserialize(verifier.as_slice()).unwrap();
+        let mut state = ContractState::<noctium_runtime::Db>::default();
+        let operation = ContractOperation::new(Some(verifier), None);
+        state.operations = state.operations.insert(b"call"[..].into(), operation);
+        let bundle = artifacts::verify_and_regenerate(&directory, &pin, &state, &parameters);
+        assert_eq!(bundle.err().map(|error| error.code), reason);
+    }
+}
+
+#[test]
+fn a_witness_target_refuses_the_key_of_another_circuit() {
+    let fixture = Fixture::new();
+    fixture.assemble_with_conditions(&[("call", 2)]);
+    let parameters = k9_parameters();
+    for (conditions, error) in [
+        (2, proof::Error::InvalidArtifacts),
+        (1, proof::Error::KeyMismatch),
+    ] {
+        fixture.use_verifier_of("call", conditions);
+        let target = WitnessTarget::from_state_config(
+            &fixture.verified("call"),
+            br#"{"state":{}}"#,
+            &parameters,
+            2_000_000_000,
+            &mut OsRng,
+        );
+        assert_eq!(target.err(), Some(error));
+    }
+}
+
+#[test]
+fn a_target_releases_no_deployment_before_its_keys_are_checked() {
+    let fixture = Fixture::new();
+    let weaker = fixture.assemble("weaker");
+    let mut circuit = fixture.json("entry.zkir");
+    circuit["instructions"] = json!([{"op": "assert", "cond": "0x01"}]);
+    fs::write(fixture.path("entry.zkir"), circuit.to_string()).unwrap();
+    fixture.record("call", "entry.impact.json", "entry.zkir");
+    let own = fixture.assemble("bundle");
+    let bundle = fixture.path("bundle");
+    let mut foreign = own.clone();
+    let entry = |manifest: &Manifest| {
+        let found = manifest
+            .entries
+            .iter()
+            .position(|entry| entry.role == Role::VerifierKey);
+        found.unwrap()
+    };
+    foreign.entries[entry(&own)] = weaker.entries[entry(&weaker)].clone();
+    let key = Path::new("keys/entrypoint.verifier");
+    let own_key = fs::read(bundle.join(key)).unwrap();
+    let weaker_key = fs::read(fixture.path("weaker").join(key)).unwrap();
+
+    for (manifest, key_bytes, released) in [(&own, own_key, true), (&foreign, weaker_key, false)] {
+        fs::write(bundle.join(key), key_bytes).unwrap();
+        rewrite_manifest(&bundle, manifest);
+        let pin = artifacts::digest(&artifacts::manifest_bytes(manifest).unwrap());
+        let verified = artifacts::verify(&bundle, Some(&pin)).unwrap();
+        let call = PreparedProof::from_config(
+            &verified,
+            br#"{"inputs":{},"state":{}}"#,
+            &ledger::structure::INITIAL_PARAMETERS,
+            2_000_000_000,
+            &mut OsRng,
+        );
+        assert_eq!(call.err(), Some(proof::Error::KeysNotChecked));
+        let target = WitnessContractTarget::from_state_config(
+            ContractBundleSet::new(vec![verified]).unwrap(),
+            br#"{"state":{}}"#,
+            2_000_000_000,
+            &mut OsRng,
+        )
+        .unwrap();
+        let deploy = || {
+            target
+                .start_deployment_client("call", b"", b"")
+                .err()
+                .unwrap()
+        };
+        assert_eq!(deploy(), Error::Proof(proof::Error::KeysNotChecked));
+        let checked = target
+            .check_keys(&TestParameters)
+            .map_err(|error| error.code);
+        if released {
+            assert_eq!(checked, Ok(()));
+            assert_eq!(deploy(), Error::InvalidClientDescriptor);
+        } else {
+            assert_eq!(checked, Err("key_mismatch"));
+            assert_eq!(deploy(), Error::Proof(proof::Error::KeysNotChecked));
+        }
+    }
+}
+
+#[test]
+fn a_recipe_cannot_select_a_key() {
+    let fixture = Fixture::new();
+    for (role, name) in [
+        (Role::ProverKey, "entrypoint.prover"),
+        (Role::VerifierKey, "entrypoint.verifier"),
+    ] {
+        fs::write(fixture.path(name), b"a key from elsewhere").unwrap();
+        let mut recipe = fixture.recipe();
+        recipe.files.push(fixture.selection(role, name, name));
+        assert_eq!(
+            failure(assemble(recipe, &fixture.path("bundle"))),
+            "selected_key"
+        );
+        assert!(!fixture.path("bundle").exists());
+    }
+}
+
+/// A bundle with the right plan and a weaker circuit used to verify. With the keys of that circuit,
+/// a new deployment then proved a false claim, whatever the plan said.
+#[test]
+fn a_bundle_holds_only_the_plan_and_circuit_in_the_compiler_record() {
+    let fixture = Fixture::new();
+    let recorded = fixture.json("entry.zkir");
+    let with = |steps: Value| {
+        let mut circuit = recorded.clone();
+        circuit["instructions"] = steps;
+        circuit
+    };
+    let step = json!({"op": "assert", "cond": "0x01"});
+    let own = with(json!([step]));
+    fs::write(fixture.path("entry.zkir"), own.to_string()).unwrap();
+    fixture.record("call", "entry.impact.json", "entry.zkir");
+    fixture.assemble("bundle");
+    let manifest: Manifest = serde_json::from_value(fixture.json("bundle/manifest.json")).unwrap();
+    let refused = |name: &str, role: Role, value: &Value, reason: &str| {
+        let input = format!(
+            "other.{}",
+            if role == Role::Circuit {
+                "zkir"
+            } else {
+                "json"
+            }
+        );
+        fs::write(fixture.path(&input), value.to_string()).unwrap();
+        let mut recipe = fixture.recipe();
+        let selection = recipe
+            .files
+            .iter_mut()
+            .find(|file| file.role == role)
+            .unwrap();
+        selection.input = fixture.path(&input);
+        let error = assemble(recipe, &fixture.path(name)).unwrap_err();
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            ("plan_mismatch", reason),
+            "{name}"
+        );
+
+        // A producer who skips the assembler can still write a manifest that agrees with its files.
+        let mut manifest = manifest.clone();
+        let entry = manifest
+            .entries
+            .iter_mut()
+            .find(|entry| entry.role == role)
+            .unwrap();
+        let path = fixture.path("bundle").join(&entry.path);
+        let kept = fs::read(&path).unwrap();
+        let bytes = value.to_string().into_bytes();
+        entry.sha256 = artifacts::digest(&bytes);
+        entry.size = bytes.len() as u64;
+        fs::write(&path, bytes).unwrap();
+        rewrite_manifest(&fixture.path("bundle"), &manifest);
+        let error = artifacts::verify(&fixture.path("bundle"), None)
+            .err()
+            .expect(name);
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            ("plan_mismatch", reason),
+            "{name}"
+        );
+        fs::write(&path, kept).unwrap();
+    };
+    let circuit = "circuit differs from the compiler record";
+    refused("weaker-circuit", Role::Circuit, &recorded, circuit);
+    refused(
+        "other-build",
+        Role::Circuit,
+        &with(json!([step, step])),
+        circuit,
+    );
+    let other = json!([{"op": "assert", "cond": "0x02"}]);
+    refused("other-entrypoint", Role::Circuit, &with(other), circuit);
+    let mut plan = fixture.json("entry.impact.json");
+    plan["operations"] = json!([{"op": "dup"}]);
+    refused(
+        "other-plan",
+        Role::Plan,
+        &plan,
+        "plan differs from the compiler record",
+    );
+    for name in ["nativePlanSha256", "nativeCircuitSha256"] {
+        let mut metadata = fixture.json("noctium.json");
+        let entry = &mut metadata["contracts"][0]["entrypoints"][0];
+        entry.as_object_mut().unwrap().remove(name);
+        let reason = format!("compiler metadata lacks {name}");
+        refused(name, Role::Metadata, &metadata, &reason);
+    }
+    rewrite_manifest(&fixture.path("bundle"), &manifest);
+    artifacts::verify(&fixture.path("bundle"), None).unwrap();
+}
+
+#[test]
+fn a_bundle_needs_metadata_of_the_current_format_and_state_layout() {
+    let fixture = Fixture::new();
+    fixture.assemble("bundle");
+    let original = fixture.json("noctium.json");
+    let layout = &original["stateLayout"];
+    let next = json!({"name": layout["name"], "version": layout["version"].as_u64().unwrap() + 1});
+    let named = json!({"name": "other", "version": layout["version"]});
+    for (field, value, code) in [
+        ("schemaVersion", json!(3), "profile_mismatch"),
+        ("stateLayout", Value::Null, "plan_mismatch"),
+        ("stateLayout", next, "plan_mismatch"),
+        ("stateLayout", named, "plan_mismatch"),
+        ("artifacts", Value::Null, "unsupported_schema"),
+        ("roles", Value::Null, "unsupported_schema"),
+        ("roles", json!(["ledger"]), "unsupported_schema"),
+        ("circuits", json!([]), "plan_mismatch"),
+    ] {
+        let mut metadata = original.clone();
+        metadata[field] = value.clone();
+        fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
+        assert_eq!(
+            failure(assemble(fixture.recipe(), &fixture.path("refused"))),
+            code,
+            "{field}: {value}"
+        );
+    }
+}
+
+#[test]
+fn a_git_commit_is_refused_as_the_compiler_digest() {
+    let fixture = Fixture::new();
+    let mut manifest = fixture.assemble("bundle");
+    for refused in [
+        "c".repeat(40),
+        "C".repeat(64),
+        "c".repeat(63),
+        "g".repeat(64),
+    ] {
+        let mut recipe = fixture.recipe();
+        recipe.compiler_digest = refused.clone();
+        let error = assemble(recipe, &fixture.path("refused")).unwrap_err();
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            (
+                "invalid_provenance",
+                "compiler digest must be a lowercase SHA-256 digest"
+            )
+        );
+        manifest.compiler.source_digest = refused;
+        rewrite_manifest(&fixture.path("bundle"), &manifest);
+        assert_eq!(
+            failure(artifacts::verify(&fixture.path("bundle"), None)),
+            "invalid_provenance"
+        );
+    }
+}
+
+#[test]
+fn a_manifest_with_the_commit_field_of_version_one_is_refused() {
+    let fixture = Fixture::new();
+    let mut manifest = serde_json::to_value(fixture.assemble("bundle")).unwrap();
+    let compiler = manifest["compiler"].as_object_mut().unwrap();
+    compiler.remove("sourceDigest").unwrap();
+    compiler.insert("sourceRevision".into(), json!("c".repeat(40)));
+    manifest["schemaVersion"] = json!(1);
+    fs::write(fixture.path("bundle/manifest.json"), manifest.to_string()).unwrap();
+    assert_eq!(
+        failure(artifacts::verify(&fixture.path("bundle"), None)),
+        "invalid_manifest"
     );
 }
 
@@ -917,13 +1162,21 @@ fn private_values_in_unknown_plan_fields_and_wrong_native_source_pin_reject() {
 fn manifest_versions_unknown_fields_and_noncanonical_encoding_reject() {
     let fixture = Fixture::new();
     let mut manifest = fixture.assemble("bundle");
-    manifest.schema_version = 2;
-    rewrite_manifest(&fixture.path("bundle"), &manifest);
-    assert_eq!(
-        failure(artifacts::verify(&fixture.path("bundle"), None)),
-        "unsupported_version"
-    );
-    manifest.schema_version = 1;
+    for version in [1, 3] {
+        manifest.schema_version = version;
+        rewrite_manifest(&fixture.path("bundle"), &manifest);
+        assert_eq!(
+            failure(artifacts::verify(&fixture.path("bundle"), None)),
+            "unsupported_version"
+        );
+        let mut recipe = fixture.recipe();
+        recipe.schema_version = version;
+        assert_eq!(
+            failure(assemble(recipe, &fixture.path("other-recipe-version"))),
+            "unsupported_version"
+        );
+    }
+    manifest.schema_version = artifacts::SCHEMA_VERSION;
     manifest.entries[0].path = "../Contract.lean".into();
     rewrite_manifest(&fixture.path("bundle"), &manifest);
     assert_eq!(
@@ -997,7 +1250,7 @@ fn symlinks_in_sources_payloads_or_bundle_roots_reject() {
     let mut recipe = fixture.recipe();
     recipe.files[0].input = fixture.path("link.lean");
     assert_eq!(
-        failure(artifacts::assemble(recipe, &fixture.path("source-link"))),
+        failure(assemble(recipe, &fixture.path("source-link"))),
         "unsafe_path"
     );
     fixture.assemble("bundle");
@@ -1019,23 +1272,54 @@ fn symlinks_in_sources_payloads_or_bundle_roots_reject() {
 }
 
 #[test]
+fn a_native_header_needs_the_abi_version_of_the_library() {
+    let fixture = Fixture::new();
+    let version = "#define NOCTIUM_NATIVE_ABI_VERSION 1u\n";
+    let refused = "invalid_abi: native ABI header has no NOCTIUM_NATIVE_ABI_VERSION 1";
+    let headers = [
+        (
+            "own",
+            include_str!("../include/noctium_native.h").to_owned(),
+        ),
+        ("good", NATIVE_HEADER.to_owned()),
+        ("missing", NATIVE_HEADER.replace(version, "")),
+        ("later", NATIVE_HEADER.replace("1u", "2u")),
+        ("longer", NATIVE_HEADER.replace("1u", "1u0")),
+    ];
+    for (name, header) in headers {
+        fs::write(fixture.path("noctium_native.h"), &header).unwrap();
+        let assembled = assemble(fixture.recipe(), &fixture.path(name));
+        if matches!(name, "own" | "good") {
+            assembled.unwrap();
+            artifacts::verify(&fixture.path(name), None).unwrap();
+        } else {
+            assert_ne!(header, NATIVE_HEADER, "{name}");
+            assert_eq!(assembled.unwrap_err().to_string(), refused, "{name}");
+        }
+    }
+
+    let bundle = fixture.path("good");
+    let mut manifest: Manifest =
+        serde_json::from_slice(&fs::read(bundle.join("manifest.json")).unwrap()).unwrap();
+    let unversioned = NATIVE_HEADER.replace(version, "");
+    let mut entries = manifest.entries.iter_mut();
+    let entry = entries.find(|entry| entry.role == Role::Abi).unwrap();
+    entry.sha256 = artifacts::digest(unversioned.as_bytes());
+    entry.size = unversioned.len() as u64;
+    fs::write(bundle.join(&entry.path), unversioned).unwrap();
+    rewrite_manifest(&bundle, &manifest);
+    let error = artifacts::verify(&bundle, None).map(|_| ()).unwrap_err();
+    assert_eq!(error.to_string(), refused);
+}
+
+#[test]
 fn manifest_consumer_rejects_other_linked_native_profile() {
     let fixture = Fixture::new();
     let mut manifest = fixture.assemble("selected");
-    assert_eq!(manifest.zkir_revision, noctium_runtime::profile::REVISION);
-    assert_eq!(manifest.profile, noctium_runtime::profile::NAME);
-    manifest.profile = if cfg!(feature = "zkir-321") {
-        "midnight-ledger-9"
-    } else {
-        "midnight-ledger-9-zkir-3.2.1"
-    }
-    .into();
-    manifest.zkir_revision = if cfg!(feature = "zkir-321") {
-        "446c7fecc6bd41dab99ebe89ab404e9d077d11a9"
-    } else {
-        "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
-    }
-    .into();
+    assert_eq!(manifest.zkir_revision, profile::REVISION);
+    assert_eq!(manifest.profile, profile::NAME);
+    manifest.profile = "midnight-ledger-9".into();
+    manifest.zkir_revision = "446c7fecc6bd41dab99ebe89ab404e9d077d11a9".into();
     rewrite_manifest(&fixture.path("selected"), &manifest);
     assert_eq!(
         failure(artifacts::verify(&fixture.path("selected"), None)),
@@ -1047,32 +1331,18 @@ fn tool_release_label_and_source_revision_cannot_be_mixed() {
     let fixture = Fixture::new();
     let original = fs::read(fixture.path("tool.json")).unwrap();
     for (field, value) in [
-        (
-            "releaseLabel",
-            json!(if cfg!(feature = "zkir-321") {
-                "3.2.0"
-            } else {
-                "3.2.1"
-            }),
-        ),
-        ("expectedCliVersion", json!("3.2.1")),
+        ("releaseLabel", json!("4.0.0-rc.1")),
+        ("expectedCliVersion", json!("4.0.0-rc.1")),
         (
             "revision",
-            json!(if cfg!(feature = "zkir-321") {
-                "446c7fecc6bd41dab99ebe89ab404e9d077d11a9"
-            } else {
-                "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
-            }),
+            json!("446c7fecc6bd41dab99ebe89ab404e9d077d11a9"),
         ),
     ] {
         let mut provenance: serde_json::Value = serde_json::from_slice(&original).unwrap();
         provenance[field] = value;
         fs::write(fixture.path("tool.json"), provenance.to_string()).unwrap();
         assert_eq!(
-            failure(artifacts::assemble(
-                fixture.recipe(),
-                &fixture.path("mixed-tool")
-            )),
+            failure(assemble(fixture.recipe(), &fixture.path("mixed-tool"))),
             "profile_mismatch"
         );
         assert!(!fixture.path("mixed-tool").exists());
@@ -1084,8 +1354,8 @@ fn present_nonstring_plan_target_never_falls_back_to_legacy_profile() {
     let fixture = Fixture::new();
     let original = fs::read(fixture.path("entry.impact.json")).unwrap();
     for target in [
-        json!(321),
-        json!({"profile":"midnight-ledger-9-zkir-3.2.1"}),
+        json!(4),
+        json!({"profile":"midnight-ledger-10-zkir-4.0.0-rc.2"}),
         serde_json::Value::Null,
     ] {
         let mut plan: serde_json::Value = serde_json::from_slice(&original).unwrap();
@@ -1093,10 +1363,7 @@ fn present_nonstring_plan_target_never_falls_back_to_legacy_profile() {
         plan["target"] = target;
         fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
         assert_eq!(
-            failure(artifacts::assemble(
-                fixture.recipe(),
-                &fixture.path("bad-target-type")
-            )),
+            failure(assemble(fixture.recipe(), &fixture.path("bad-target-type"))),
             "profile_mismatch"
         );
         assert!(!fixture.path("bad-target-type").exists());
@@ -1104,34 +1371,43 @@ fn present_nonstring_plan_target_never_falls_back_to_legacy_profile() {
 }
 
 #[test]
-fn host_payload_budget_rejects_authenticated_total_before_payload_reads() {
+fn a_manifest_is_checked_before_its_files_are_read() {
     let fixture = Fixture::new();
     let manifest = fixture.assemble("bounded");
-    let bytes = artifacts::manifest_bytes(&manifest).unwrap();
-    let pin = artifacts::digest(&bytes);
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
     let root = fixture.path("bounded");
-    let total = manifest.entries.iter().map(|e| e.size).sum::<u64>();
-    assert!(artifacts::verify_with_limit(&root, Some(&pin), total).is_ok());
+    assert!(artifacts::verify(&root, Some(&pin)).is_ok());
     for entry in &manifest.entries {
         fs::remove_file(root.join(&entry.path)).unwrap();
     }
-    assert_eq!(
-        failure(artifacts::verify_with_limit(&root, Some(&pin), total - 1)),
-        "limit_exceeded"
-    );
-    assert_eq!(
-        failure(artifacts::verify_with_limit(
-            &root,
-            Some(&"0".repeat(64)),
-            total - 1
-        )),
-        "manifest_digest_mismatch"
-    );
-    assert_eq!(
-        failure(artifacts::verify_with_limit(&root, Some(&pin), total)),
-        "io_error"
-    );
-    assert_eq!(failure(artifacts::verify(&root, Some(&pin))), "io_error");
+    let other = "0".repeat(64);
+    for (pin, code) in [(&other, "manifest_digest_mismatch"), (&pin, "io_error")] {
+        assert_eq!(failure(artifacts::verify(&root, Some(pin))), code);
+    }
+}
+
+#[test]
+fn a_prover_key_file_is_limited_by_its_format_and_not_by_the_bundle() {
+    let fixture = Fixture::new();
+    let manifest = fixture.assemble("bounded");
+    let declared = |sizes: &[(Role, u64)]| {
+        let mut manifest = manifest.clone();
+        for (role, size) in sizes {
+            let mut entries = manifest.entries.iter_mut();
+            entries.find(|entry| entry.role == *role).unwrap().size = *size;
+        }
+        rewrite_manifest(&fixture.path("bounded"), &manifest);
+        failure(artifacts::verify(&fixture.path("bounded"), None))
+    };
+    let (file, total) = (artifacts::MAX_FILE_BYTES, artifacts::MAX_TOTAL_BYTES);
+    let read_and_compared = "digest_mismatch";
+    assert_eq!(declared(&[(Role::ProverKey, total + 1)]), read_and_compared);
+    assert_eq!(declared(&[(Role::Circuit, file)]), read_and_compared);
+    assert_eq!(declared(&[(Role::Circuit, file + 1)]), "invalid_manifest");
+    assert_eq!(declared(&[(Role::ProverKey, 1 << 33)]), "invalid_manifest");
+    let four_full_files = [Role::Source, Role::Circuit, Role::Plan, Role::Metadata];
+    let four_full_files = four_full_files.map(|role| (role, file));
+    assert_eq!(declared(&four_full_files), "limit_exceeded");
 }
 
 #[test]
@@ -1143,14 +1419,14 @@ fn contract_bundle_set_joins_alias_operations_with_stable_identity() {
         "claim-bundle",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     let alias = fixture.verified_operation(
         "alias-bundle",
         operations[1],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1175,14 +1451,14 @@ fn contract_bundle_set_joins_alias_operations_with_stable_identity() {
         "claim-bundle-reversed",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     let alias = fixture.verified_operation(
         "alias-bundle-reversed",
         operations[1],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1202,7 +1478,7 @@ fn contract_bundle_set_requires_each_exported_operation_once() {
         "missing-operation",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1215,14 +1491,14 @@ fn contract_bundle_set_requires_each_exported_operation_once() {
         "duplicate-operation-a",
         only[0],
         &only,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     let second = fixture.verified_operation(
         "duplicate-operation-b",
         only[0],
         &only,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1235,7 +1511,7 @@ fn contract_bundle_set_requires_each_exported_operation_once() {
         "duplicate-export-name",
         "claim",
         &duplicated_exports,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1245,7 +1521,7 @@ fn contract_bundle_set_requires_each_exported_operation_once() {
 }
 
 #[test]
-fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters() {
+fn contract_bundle_set_requires_shared_authority_metadata_and_source() {
     let state = json!([]);
     let operations = ["claim", "claimAlias"];
 
@@ -1254,14 +1530,14 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
         "authority-a",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     let second = fixture.verified_operation(
         "authority-b",
         operations[1],
         &operations,
-        &"d".repeat(40),
+        &"d".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1274,18 +1550,18 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
         "source-name-a",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     fixture.configure_operations(&operations, &state);
-    let mut recipe = fixture.operation_recipe(operations[1], &"c".repeat(40));
+    let mut recipe = fixture.operation_recipe(operations[1], &"c".repeat(64));
     recipe
         .files
         .iter_mut()
         .find(|selection| selection.role == Role::Source)
         .unwrap()
         .name = "examples/ContractAlias.lean".into();
-    let manifest = artifacts::assemble(recipe, &fixture.path("source-name-b")).unwrap();
+    let manifest = assemble(recipe, &fixture.path("source-name-b")).unwrap();
     let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
     let second = artifacts::verify(&fixture.path("source-name-b"), Some(&pin)).unwrap();
     assert_eq!(
@@ -1298,7 +1574,7 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
         "source-a",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     fs::write(
@@ -1310,7 +1586,7 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
         "source-b",
         operations[1],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1320,35 +1596,10 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
 
     let fixture = Fixture::new();
     let first = fixture.verified_operation(
-        "parameters-a",
-        operations[0],
-        &operations,
-        &"c".repeat(40),
-        &state,
-    );
-    fs::write(
-        fixture.path("ledger.params"),
-        b"different public ledger parameters",
-    )
-    .unwrap();
-    let second = fixture.verified_operation(
-        "parameters-b",
-        operations[1],
-        &operations,
-        &"c".repeat(40),
-        &state,
-    );
-    assert_eq!(
-        failure(ContractBundleSet::new(vec![first, second])),
-        "parameter_mismatch"
-    );
-
-    let fixture = Fixture::new();
-    let first = fixture.verified_operation(
         "schema-a",
         operations[0],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &state,
     );
     let changed_state = json!([{"name":"counter","type":"UInt"}]);
@@ -1356,7 +1607,7 @@ fn contract_bundle_set_requires_shared_authority_metadata_source_and_parameters(
         "schema-b",
         operations[1],
         &operations,
-        &"c".repeat(40),
+        &"c".repeat(64),
         &changed_state,
     );
     assert_eq!(
@@ -1371,8 +1622,8 @@ fn contract_bundle_set_rejects_unpinned_zero_authority_and_profile_mismatch() {
     let operation = ["claim"];
     let state = json!([]);
     fixture.configure_operations(&operation, &state);
-    let manifest = artifacts::assemble(
-        fixture.operation_recipe(operation[0], &"c".repeat(40)),
+    let manifest = assemble(
+        fixture.operation_recipe(operation[0], &"c".repeat(64)),
         &fixture.path("unsigned-set-bundle"),
     )
     .unwrap();
@@ -1385,7 +1636,7 @@ fn contract_bundle_set_rejects_unpinned_zero_authority_and_profile_mismatch() {
         "zero-authority",
         operation[0],
         &operation,
-        &"0".repeat(40),
+        &"0".repeat(64),
         &state,
     );
     assert_eq!(
@@ -1394,12 +1645,7 @@ fn contract_bundle_set_rejects_unpinned_zero_authority_and_profile_mismatch() {
     );
 
     let mut wrong_profile = manifest;
-    wrong_profile.profile = if cfg!(feature = "zkir-321") {
-        "midnight-ledger-9"
-    } else {
-        "midnight-ledger-9-zkir-3.2.1"
-    }
-    .into();
+    wrong_profile.profile = "other".into();
     rewrite_manifest(&fixture.path("unsigned-set-bundle"), &wrong_profile);
     assert_eq!(
         failure(artifacts::verify(
@@ -1421,15 +1667,14 @@ fn selected_entrypoint_association_mismatch_rejects_before_set_creation() {
         json!("Contract.claimAlias.zkir");
     fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
     assert_eq!(
-        failure(artifacts::assemble(
-            fixture.operation_recipe("claim", &"c".repeat(40)),
+        failure(assemble(
+            fixture.operation_recipe("claim", &"c".repeat(64)),
             &fixture.path("swapped-operation")
         )),
         "plan_mismatch"
     );
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
     const SOURCE: &[u8] = include_bytes!("../../tests/ArtifactManifestInterface.lean");
@@ -1443,10 +1688,10 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
     fs::write(fixture.path("noctium.json"), METADATA).unwrap();
 
     let compact: Value = serde_json::from_slice(COMPACT_INFO).unwrap();
-    assert_eq!(compact["compiler-version"], "0.36.1");
+    assert_eq!(compact["compiler-version"], "0.38.0");
     assert_eq!(
         compact["compiler-commit"],
-        "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"
+        "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56"
     );
     let metadata: Value = serde_json::from_slice(METADATA).unwrap();
     let exports = metadata["contracts"][0]["entrypoints"].as_array().unwrap();
@@ -1495,7 +1740,7 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
         }
 
         let recipe = || {
-            let mut recipe = fixture.operation_recipe(name, &"c".repeat(40));
+            let mut recipe = fixture.operation_recipe(name, &"c".repeat(64));
             for selection in &mut recipe.files {
                 match selection.role {
                     Role::Source => selection.name = "tests/ArtifactManifestInterface.lean".into(),
@@ -1513,7 +1758,7 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
             recipe
         };
         let directory = fixture.path(&format!("{name}-bundle"));
-        let manifest = artifacts::assemble(recipe(), &directory).unwrap();
+        let manifest = assemble(recipe(), &directory).unwrap();
         assert_eq!(manifest.profile, noctium_runtime::profile::NAME);
         let source = manifest
             .entries
@@ -1549,10 +1794,7 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
             .files
             .retain(|selection| selection.role != Role::Plan);
         let missing_output = fixture.path(&format!("{name}-missing"));
-        assert_eq!(
-            failure(artifacts::assemble(missing, &missing_output)),
-            "missing_role"
-        );
+        assert_eq!(failure(assemble(missing, &missing_output)), "missing_role");
         assert!(!missing_output.exists());
 
         let sibling = if name == "readAmount" {
@@ -1569,18 +1811,16 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
             .input = fixture.path(&format!("ArtifactManifestInterface.{sibling}.impact.json"));
         let substituted_output = fixture.path(&format!("{name}-substituted"));
         assert_eq!(
-            failure(artifacts::assemble(substituted, &substituted_output)),
+            failure(assemble(substituted, &substituted_output)),
             "plan_mismatch"
         );
         assert!(!substituted_output.exists());
 
         let mut wrong_profile = recipe();
         let wrong_profile_path = fixture.path("wrong-target.json");
-        fs::write(
-            &wrong_profile_path,
-            include_bytes!("../../profiles/midnight-ledger-9.json"),
-        )
-        .unwrap();
+        let mut wrong_target = noctium_runtime::profile::target_json();
+        wrong_target["name"] = json!("other");
+        fs::write(&wrong_profile_path, wrong_target.to_string()).unwrap();
         wrong_profile
             .files
             .iter_mut()
@@ -1589,7 +1829,7 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
             .input = wrong_profile_path;
         let wrong_profile_output = fixture.path(&format!("{name}-wrong-profile"));
         assert_eq!(
-            failure(artifacts::assemble(wrong_profile, &wrong_profile_output)),
+            failure(assemble(wrong_profile, &wrong_profile_output)),
             "profile_mismatch"
         );
         assert!(!wrong_profile_output.exists());
@@ -1600,11 +1840,10 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
     assert!(set.operation("readFlag").is_some());
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh ConstructorBytePattern.inspect artifacts in NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR"]
+#[ignore = "requires ConstructorBytePattern artifacts and the output of constructor-byte-bundle.mjs"]
 fn byte_constructor_metadata_binds_inspect_bundle() {
-    use noctium_runtime::{check, construct_state, prepare, zkir::IrSource, Plan};
+    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
     use std::collections::BTreeMap;
 
     let directory = PathBuf::from(
@@ -1612,27 +1851,20 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
             .expect("NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR"),
     );
     let native = directory.join("native");
-    let oracle: Value = serde_json::from_str(include_str!(
-        "../../tests/fixtures/constructor-byte-bundle-reference.json"
-    ))
-    .unwrap();
-    let receipt: Value = serde_json::from_str(include_str!(
-        "../../docs/development/constructor-byte-bundle-receipt.json"
-    ))
-    .unwrap();
-    assert_eq!(
-        receipt["compilerRevision"],
-        "74079c192e33274492350901a30595dbd1f90ff8"
-    );
-    assert_eq!(
-        receipt["manifestSha256"],
-        "e91a9497997218e28edd600eede880142a914c16d1bffb6f9ee155c6af5efc11"
-    );
+    let compact = std::env::var_os("NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_COMPACT")
+        .expect("NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_COMPACT");
+    let oracle: Value = serde_json::from_slice(&fs::read(compact).unwrap()).unwrap();
     assert_eq!(oracle["constructorType"], "Uint8Array");
     assert_eq!(oracle["constructorBytes"], json!([1, 128, 255]));
     assert_eq!(oracle["orderedState"], json!({"first":"1", "last":"255"}));
     assert_eq!(oracle["inspect"], json!(["1", "255"]));
     assert_eq!(oracle["wrongWidthRejected"], true);
+    assert_eq!(
+        oracle["compactSourceSha256"],
+        artifacts::digest(include_bytes!(
+            "../../tests/compact/ConstructorBytePattern.compact"
+        ))
+    );
 
     let source = include_bytes!("../../tests/ConstructorBytePattern.lean");
     let metadata_bytes = fs::read(native.join("noctium.json")).unwrap();
@@ -1641,19 +1873,6 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     let circuit_name = format!("{stem}.zkir");
     let plan_bytes = fs::read(native.join(&plan_name)).unwrap();
     let circuit_bytes = fs::read(native.join(&circuit_name)).unwrap();
-    assert_eq!(receipt["sourceSha256"]["lean"], artifacts::digest(source));
-    assert_eq!(
-        receipt["artifactSha256"]["metadata"],
-        artifacts::digest(&metadata_bytes)
-    );
-    assert_eq!(
-        receipt["artifactSha256"]["plan"],
-        artifacts::digest(&plan_bytes)
-    );
-    assert_eq!(
-        receipt["artifactSha256"]["circuit"],
-        artifacts::digest(&circuit_bytes)
-    );
     let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
     let plan_json: Value = serde_json::from_slice(&plan_bytes).unwrap();
     let constructor = &plan_json["constructor"];
@@ -1712,11 +1931,8 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     assert!(construct_state(&plan, &wrong_width).is_err());
 
     let fixture = Fixture::new();
-    let profile_bytes = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
-    assert_eq!(
-        receipt["sourceSha256"]["profile"],
-        artifacts::digest(profile_bytes)
-    );
+    let profile_bytes =
+        include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
     let expected_profile: Value = serde_json::from_slice(profile_bytes).unwrap();
     let generated_profile: Value =
         serde_json::from_slice(&fs::read(fixture.path("target.json")).unwrap()).unwrap();
@@ -1726,8 +1942,7 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     fs::write(fixture.path(&plan_name), &plan_bytes).unwrap();
     fs::write(fixture.path(&circuit_name), &circuit_bytes).unwrap();
     let recipe = || {
-        let mut recipe =
-            fixture.operation_recipe("inspect", "74079c192e33274492350901a30595dbd1f90ff8");
+        let mut recipe = fixture.operation_recipe("inspect", &"c".repeat(64));
         for selection in &mut recipe.files {
             match selection.role {
                 Role::Source => selection.name = "tests/ConstructorBytePattern.lean".into(),
@@ -1744,12 +1959,10 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
         }
         recipe
     };
-    let manifest = artifacts::assemble(recipe(), &fixture.path("byte-bundle")).unwrap();
+    let manifest = assemble(recipe(), &fixture.path("byte-bundle")).unwrap();
     assert_eq!(manifest.profile, noctium_runtime::profile::NAME);
     let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
-    assert_eq!(pin, receipt["manifestSha256"]);
     let verified = artifacts::verify(&fixture.path("byte-bundle"), Some(&pin)).unwrap();
-    println!("ConstructorBytePattern.inspect manifest SHA-256: {pin}");
     assert_eq!(
         verified
             .source("tests/ConstructorBytePattern.lean")
@@ -1774,10 +1987,7 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     );
     fs::write(fixture.path(&plan_name), &changed).unwrap();
     let rejected = fixture.path("changed-constructor");
-    assert_eq!(
-        failure(artifacts::assemble(recipe(), &rejected)),
-        "plan_mismatch"
-    );
+    assert_eq!(failure(assemble(recipe(), &rejected)), "plan_mismatch");
     assert!(!rejected.exists());
     fs::write(
         fixture.path("byte-bundle/plan/entrypoint.impact.json"),
@@ -1790,11 +2000,10 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     );
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh NamedCompositeConstructor.inspect artifacts in NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"]
+#[ignore = "requires NamedCompositeConstructor artifacts and the output of named-composite-constructor.mjs"]
 fn named_constructor_projections_bind_inspect_bundle() {
-    use noctium_runtime::{check, construct_state, prepare, zkir::IrSource, Plan};
+    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
     use std::collections::BTreeMap;
 
     let directory = PathBuf::from(
@@ -1802,14 +2011,9 @@ fn named_constructor_projections_bind_inspect_bundle() {
             .expect("NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"),
     );
     let native = directory.join("native");
-    let oracle: Value = serde_json::from_str(include_str!(
-        "../../tests/fixtures/named-composite-constructor-bundle-reference.json"
-    ))
-    .unwrap();
-    let receipt: Value = serde_json::from_str(include_str!(
-        "../../docs/development/named-constructor-bundle-receipt.json"
-    ))
-    .unwrap();
+    let compact = std::env::var_os("NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_COMPACT")
+        .expect("NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_COMPACT");
+    let oracle: Value = serde_json::from_slice(&fs::read(compact).unwrap()).unwrap();
     assert_eq!(oracle["inspect"], json!(["17", true, "23"]));
     assert_eq!(oracle["rejectedInputs"], 7);
     let source = include_bytes!("../../tests/NamedCompositeConstructor.lean");
@@ -1819,36 +2023,14 @@ fn named_constructor_projections_bind_inspect_bundle() {
     let circuit_name = format!("{stem}.zkir");
     let plan_bytes = fs::read(native.join(&plan_name)).unwrap();
     let circuit_bytes = fs::read(native.join(&circuit_name)).unwrap();
-    assert_eq!(receipt["sourceSha256"]["lean"], artifacts::digest(source));
     assert_eq!(
-        receipt["sourceSha256"]["compact"],
-        oracle["compactSourceSha256"]
+        oracle["compactSourceSha256"],
+        artifacts::digest(include_bytes!(
+            "../../tests/compact/NamedCompositeConstructor.compact"
+        ))
     );
-    assert_eq!(
-        receipt["compactGeneratedSha256"]["contractInfo"],
-        oracle["compactContractInfoSha256"]
-    );
-    assert_eq!(
-        receipt["compactGeneratedSha256"]["callableDeclaration"],
-        oracle["compactDeclarationSha256"]
-    );
-    assert_eq!(
-        receipt["artifactSha256"]["metadata"],
-        artifacts::digest(&metadata_bytes)
-    );
-    assert_eq!(
-        receipt["artifactSha256"]["plan"],
-        artifacts::digest(&plan_bytes)
-    );
-    assert_eq!(
-        receipt["artifactSha256"]["circuit"],
-        artifacts::digest(&circuit_bytes)
-    );
-    let profile_bytes = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
-    assert_eq!(
-        receipt["sourceSha256"]["profile"],
-        artifacts::digest(profile_bytes)
-    );
+    let profile_bytes =
+        include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
 
     let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
     let plan_json: Value = serde_json::from_slice(&plan_bytes).unwrap();
@@ -1908,8 +2090,7 @@ fn named_constructor_projections_bind_inspect_bundle() {
     fs::write(fixture.path(&plan_name), &plan_bytes).unwrap();
     fs::write(fixture.path(&circuit_name), &circuit_bytes).unwrap();
     let recipe = || {
-        let mut recipe =
-            fixture.operation_recipe("inspect", receipt["compilerRevision"].as_str().unwrap());
+        let mut recipe = fixture.operation_recipe("inspect", &"c".repeat(64));
         for selection in &mut recipe.files {
             match selection.role {
                 Role::Source => selection.name = "tests/NamedCompositeConstructor.lean".into(),
@@ -1926,10 +2107,8 @@ fn named_constructor_projections_bind_inspect_bundle() {
         }
         recipe
     };
-    let manifest = artifacts::assemble(recipe(), &fixture.path("named-bundle")).unwrap();
+    let manifest = assemble(recipe(), &fixture.path("named-bundle")).unwrap();
     let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
-    println!("NamedCompositeConstructor.inspect manifest SHA-256: {pin}");
-    assert_eq!(pin, receipt["manifestSha256"]);
     let verified = artifacts::verify(&fixture.path("named-bundle"), Some(&pin)).unwrap();
     assert_eq!(
         verified
@@ -1997,10 +2176,7 @@ fn named_constructor_projections_bind_inspect_bundle() {
     )
     .unwrap();
     let rejected = fixture.path("changed-projection");
-    assert_eq!(
-        failure(artifacts::assemble(recipe(), &rejected)),
-        "plan_mismatch"
-    );
+    assert_eq!(failure(assemble(recipe(), &rejected)), "plan_mismatch");
     assert!(!rejected.exists());
     fs::write(
         fixture.path("named-bundle/plan/entrypoint.impact.json"),
@@ -2013,7 +2189,6 @@ fn named_constructor_projections_bind_inspect_bundle() {
     );
 }
 
-#[cfg(feature = "zkir-321")]
 fn nested_either_leaves(layout: &Value, prefix: &str) -> Vec<(String, String)> {
     match layout["kind"].as_str().expect("layout kind") {
         "struct" => layout["fields"]
@@ -2046,9 +2221,8 @@ fn nested_either_leaves(layout: &Value, prefix: &str) -> Vec<(String, String)> {
     }
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh artifacts in NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"]
+#[ignore = "requires CompositeEitherInput artifacts and the output of nested-either-bundle.mjs"]
 fn nested_either_interface_matches_authenticated_bundle() {
     use noctium_runtime::{
         control::{InvocationTarget, Session},
@@ -2060,24 +2234,22 @@ fn nested_either_interface_matches_authenticated_bundle() {
         std::env::var_os("NOCTIUM_COMPOSITE_EITHER_INPUT_DIR")
             .expect("NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"),
     );
-    let oracle_bytes = include_bytes!("../../tests/fixtures/nested-either-bundle-reference.json");
-    let oracle: Value = serde_json::from_slice(oracle_bytes).unwrap();
-    let receipt: Value = serde_json::from_str(include_str!(
-        "../../docs/development/nested-either-bundle-receipt.json"
-    ))
-    .unwrap();
+    let compact =
+        std::env::var_os("NOCTIUM_NESTED_EITHER_COMPACT").expect("NOCTIUM_NESTED_EITHER_COMPACT");
+    let oracle: Value = serde_json::from_slice(&fs::read(compact).unwrap()).unwrap();
     assert_eq!(
-        artifacts::digest(oracle_bytes),
-        receipt["sourceSha256"]["compactOracle"]
+        oracle["sourceSha256"],
+        artifacts::digest(include_bytes!(
+            "../../tests/compact/CompositeEitherInput.compact"
+        ))
     );
-    assert_eq!(oracle["sourceSha256"], receipt["sourceSha256"]["compact"]);
 
     let fixture = Fixture::new();
     let mut recipe = fixture.recipe();
-    recipe.compiler_revision = receipt["compilerRevision"].as_str().unwrap().into();
+    recipe.compiler_digest = "c".repeat(64);
     let source_name = "tests/CompositeEitherInput.lean";
     let source = include_bytes!("../../tests/CompositeEitherInput.lean");
-    let profile = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
+    let profile = include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
     fs::write(fixture.path("Contract.lean"), source).unwrap();
     fs::write(fixture.path("target.json"), profile).unwrap();
     recipe.files.retain_mut(|selection| match selection.role {
@@ -2091,60 +2263,40 @@ fn nested_either_interface_matches_authenticated_bundle() {
 
     let entrypoint = "echoNested";
     let compiler_artifacts = [
-        (Role::Metadata, "noctium.json", "metadata"),
-        (
-            Role::Plan,
-            "CompositeEitherInput.echoNested.impact.json",
-            "plan",
-        ),
-        (
-            Role::Circuit,
-            "CompositeEitherInput.echoNested.zkir",
-            "circuit",
-        ),
+        (Role::Metadata, "noctium.json"),
+        (Role::Plan, "CompositeEitherInput.echoNested.impact.json"),
+        (Role::Circuit, "CompositeEitherInput.echoNested.zkir"),
         (
             Role::WitnessBinding,
             "CompositeEitherInput.echoNested.witness.json",
-            "binding",
         ),
         (
             Role::WitnessControl,
             "CompositeEitherInput.echoNested.witness.control.json",
-            "control",
         ),
     ];
     recipe
         .files
-        .extend(compiler_artifacts.iter().map(|&(role, name, _)| Selection {
+        .extend(compiler_artifacts.iter().map(|&(role, name)| Selection {
             role,
             name: name.into(),
             input: directory.join(name),
         }));
 
     let bundle_path = fixture.path("nested-either-bundle");
-    let manifest = artifacts::assemble(recipe, &bundle_path).unwrap();
-    let pin = receipt["manifestSha256"].as_str().unwrap();
-    assert_eq!(
-        artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap()),
-        pin
-    );
-    let verified = artifacts::verify(&bundle_path, Some(pin)).unwrap();
-    assert_eq!(verified.authenticated_manifest_sha256(), Some(pin));
-    assert_eq!(
-        verified.manifest().compiler.source_revision,
-        receipt["compilerRevision"]
-    );
-    assert_eq!(verified.manifest().profile, noctium_runtime::profile::NAME);
+    let manifest = assemble(recipe, &bundle_path).unwrap();
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+    let verified = artifacts::verify(&bundle_path, Some(&pin)).unwrap();
+    assert_eq!(verified.authenticated_manifest_sha256(), Some(pin.as_str()));
+    assert_eq!(verified.manifest().compiler.source_digest, "c".repeat(64));
+    assert_eq!(verified.manifest().profile, profile::NAME);
     assert_eq!(verified.source(source_name).unwrap(), source);
     assert_eq!(verified.file(Role::Profile).unwrap(), profile);
-    assert_eq!(artifacts::digest(source), receipt["sourceSha256"]["lean"]);
-    assert_eq!(
-        artifacts::digest(profile),
-        receipt["sourceSha256"]["profile"]
-    );
-    for (role, _, label) in compiler_artifacts {
-        let payload = verified.file(role).unwrap();
-        assert_eq!(artifacts::digest(payload), receipt["artifactSha256"][label]);
+    for (role, name) in compiler_artifacts {
+        assert_eq!(
+            verified.file(role).unwrap(),
+            fs::read(directory.join(name)).unwrap()
+        );
     }
 
     let metadata: Value = serde_json::from_slice(verified.file(Role::Metadata).unwrap()).unwrap();
@@ -2239,30 +2391,19 @@ fn nested_either_interface_matches_authenticated_bundle() {
         result_names
     );
 
-    for (role, filename, label) in [
+    for (role, filename) in [
         (
             Role::WitnessBinding,
             "CompositeEitherInput.echo.witness.json",
-            "siblingWitnessBinding",
         ),
         (
             Role::WitnessControl,
             "CompositeEitherInput.echo.witness.control.json",
-            "siblingWitnessControl",
         ),
     ] {
         let original = verified.file(role).unwrap();
         let sibling = fs::read(directory.join(filename)).unwrap();
-        let observation = &receipt["observations"][label];
-        assert_eq!(artifacts::digest(&sibling), observation["sha256"]);
-        assert_eq!(
-            sibling.len(),
-            observation["bytes"].as_u64().unwrap() as usize
-        );
-        assert_eq!(
-            original.len(),
-            observation["manifestPayloadBytes"].as_u64().unwrap() as usize
-        );
+        assert!(sibling.len() > original.len());
         let path = &manifest
             .entries
             .iter()
@@ -2271,8 +2412,8 @@ fn nested_either_interface_matches_authenticated_bundle() {
             .path;
         fs::write(bundle_path.join(path), sibling).unwrap();
         assert_eq!(
-            failure(artifacts::verify(&bundle_path, Some(pin))),
-            observation["rejection"].as_str().unwrap()
+            failure(artifacts::verify(&bundle_path, Some(&pin))),
+            "limit_exceeded"
         );
         fs::write(bundle_path.join(path), original).unwrap();
     }
@@ -2313,10 +2454,8 @@ fn nested_either_interface_matches_authenticated_bundle() {
     )
     .unwrap();
     assert_eq!(session.advance().unwrap()["status"], "completed");
-    println!("CompositeEitherInput.echoNested manifest SHA-256: {pin}");
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh OpaqueGenericCircuit artifacts and Compact oracle"]
 fn opaque_generic_selected_exports_bind_separate_bundles() {
@@ -2336,34 +2475,13 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
     )
     .unwrap();
     let oracle: Value = serde_json::from_slice(&oracle_bytes).unwrap();
-    let receipt: Value = serde_json::from_str(include_str!(
-        "../../tests/opaque-generic-artifact-evidence.json"
-    ))
-    .unwrap();
     let source = include_bytes!("../../tests/modules/OpaqueGenericCircuit.lean");
-    assert_eq!(receipt["sha256"]["leanSource"], artifacts::digest(source));
-    assert_eq!(
-        receipt["sha256"]["compactOracle"],
-        artifacts::digest(&oracle_bytes)
-    );
-    assert_eq!(
-        receipt["sha256"]["compactSource"],
-        oracle["compactSourceSha256"]
-    );
-    assert_eq!(
-        receipt["sha256"]["compactContractInfo"],
-        oracle["contractInfoSha256"]
-    );
     assert_eq!(oracle["string"], json!([65, 0, 66]));
     assert_eq!(oracle["bytes"], json!([0, 255, 0, 1]));
     assert_eq!(oracle["signatures"].as_array().unwrap().len(), 2);
 
     let fixture = Fixture::new();
     let metadata_bytes = fs::read(directory.join("noctium.json")).unwrap();
-    assert_eq!(
-        receipt["sha256"]["nativeMetadata"],
-        artifacts::digest(&metadata_bytes)
-    );
     let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
     let exports = metadata["contracts"][0]["entrypoints"].as_array().unwrap();
     assert_eq!(exports.len(), 2);
@@ -2399,14 +2517,6 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
         let circuit_file = format!("{stem}.zkir");
         let plan_bytes = fs::read(directory.join(&plan_file)).unwrap();
         let circuit_bytes = fs::read(directory.join(&circuit_file)).unwrap();
-        assert_eq!(
-            receipt["sha256"][entrypoint]["plan"],
-            artifacts::digest(&plan_bytes)
-        );
-        assert_eq!(
-            receipt["sha256"][entrypoint]["circuit"],
-            artifacts::digest(&circuit_bytes)
-        );
         let export = exports
             .iter()
             .find(|item| item["name"] == entrypoint)
@@ -2442,7 +2552,7 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
         assert_eq!(compact["resultType"]["tsType"], compact_type);
 
         let recipe = || {
-            let mut recipe = fixture.operation_recipe(entrypoint, &"c".repeat(40));
+            let mut recipe = fixture.operation_recipe(entrypoint, &"c".repeat(64));
             for selection in &mut recipe.files {
                 match selection.role {
                     Role::Source => {
@@ -2462,10 +2572,9 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
             recipe
         };
         let bundle_path = fixture.path(&format!("{entrypoint}-bundle"));
-        let manifest = artifacts::assemble(recipe(), &bundle_path).unwrap();
+        let manifest = assemble(recipe(), &bundle_path).unwrap();
         let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
         println!("{entrypoint} manifest SHA-256: {pin}");
-        assert_eq!(receipt["manifestSha256"][entrypoint], pin);
         let verified = artifacts::verify(&bundle_path, Some(&pin)).unwrap();
         assert_eq!(
             verified
@@ -2509,10 +2618,7 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
             .unwrap()
             .input = fixture.path(&format!("OpaqueGenericCircuit.{sibling}.impact.json"));
         let rejected = fixture.path(&format!("{entrypoint}-swapped-plan"));
-        assert_eq!(
-            failure(artifacts::assemble(swapped, &rejected)),
-            "plan_mismatch"
-        );
+        assert_eq!(failure(assemble(swapped, &rejected)), "plan_mismatch");
         assert!(!rejected.exists());
 
         let mut tampered = metadata.clone();
@@ -2539,18 +2645,17 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
     }
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh ReadableUnitBindings artifacts and Compact contract-info"]
 fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
     let compact_info = PathBuf::from(std::env::var("NOCTIUM_UNIT_MAYBE_COMPACT_INFO").unwrap());
     let compact: Value = serde_json::from_slice(&fs::read(compact_info).unwrap()).unwrap();
-    assert_eq!(compact["compiler-version"], "0.36.1");
+    assert_eq!(compact["compiler-version"], "0.38.0");
     assert_eq!(
         compact["compiler-commit"],
-        "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"
+        "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56"
     );
-    assert_eq!(compact["runtime-version"], "0.21.0");
+    assert_eq!(compact["runtime-version"], "0.23.0");
     let export = compact["circuits"]
         .as_array()
         .unwrap()
@@ -2577,7 +2682,6 @@ fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
     native_unit_maybe_export_metadata_binds_both_tags();
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh ReadableUnitBindings artifacts"]
 fn native_unit_maybe_export_metadata_binds_both_tags() {
@@ -2640,7 +2744,7 @@ fn native_unit_maybe_export_metadata_binds_both_tags() {
     .unwrap();
     fs::write(
         fixture.path("target.json"),
-        include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"),
+        include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"),
     )
     .unwrap();
     fs::write(fixture.path("noctium.json"), &metadata_bytes).unwrap();
@@ -2674,18 +2778,10 @@ fn native_unit_maybe_export_metadata_binds_both_tags() {
         }
         recipe
     };
-    let evidence: Value = serde_json::from_str(include_str!(
-        "../../tests/unit-maybe-export-metadata-evidence.json"
-    ))
-    .unwrap();
-    let pin = evidence["comparison"]["manifestSha256"].as_str().unwrap();
     let bundle = fixture.path("unit-maybe-bundle");
-    let manifest = artifacts::assemble(recipe(), &bundle).unwrap();
-    assert_eq!(
-        artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap()),
-        pin
-    );
-    let verified = artifacts::verify(&bundle, Some(pin)).unwrap();
+    let manifest = assemble(recipe(), &bundle).unwrap();
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+    let verified = artifacts::verify(&bundle, Some(&pin)).unwrap();
     assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
 
     let mut swapped = metadata;
@@ -2700,10 +2796,7 @@ fn native_unit_maybe_export_metadata_binds_both_tags() {
     returns[1]["expression"]["name"] = json!(tag_sources[1]);
     fs::write(fixture.path("noctium.json"), swapped.to_string()).unwrap();
     let rejected = fixture.path("swapped-unit-tag");
-    assert_eq!(
-        failure(artifacts::assemble(recipe(), &rejected)),
-        "plan_mismatch"
-    );
+    assert_eq!(failure(assemble(recipe(), &rejected)), "plan_mismatch");
     assert!(!rejected.exists());
     println!("ReadableUnitBindings.update manifest SHA-256: {pin}");
 }

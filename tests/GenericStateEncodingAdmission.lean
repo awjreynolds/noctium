@@ -20,7 +20,7 @@ private def initialState : LedgerState := {
 
 -- Slots follow declaration order, independent of association-list order.
 #guard decide (encodeInitialState declarations initialState = some [
-  .cell (field (scalar 4)), .cell (field one), .cell (field (scalar 17))
+  .cell (sized 1 (scalar 4)), .cell (boolean true), .cell (field (scalar 17))
 ])
 
 -- Both native-field and bounded-UInt canonical checks run before admission.

@@ -6,28 +6,39 @@ import runpy
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-pair-registration.py"))
 REPLAY = CHECKER["replay"]
 CHECK_RECEIPT = CHECKER["check_replay_receipt"]
-RETAINED = (ROOT / CHECKER["REPLAY_RECEIPT"]).read_bytes()
-RECEIPT = json.loads(RETAINED)
-ARTIFACTS = {op: subject["artifactSha256"] for op, subject in RECEIPT["operations"].items()}
+RECEIPTS = runpy.run_path(str(ROOT / "tests/sdk_registration_receipts.py"))
+COMMITTED = json.loads((ROOT / CHECKER["REPLAY_RECEIPT"]).read_bytes())
+ARTIFACTS = {op: subject["artifactSha256"] for op, subject in COMMITTED["operations"].items()}
+RECEIPT = {
+    "schemaVersion": 2, "registrySha256": CHECKER["SDK"]["registry_pin"],
+    "operations": {op: {"entrypointIndex": 0, "artifactSha256": pins} for op, pins in ARTIFACTS.items()},
+    "sourceReportSha256": CHECKER["PAIR_SOURCE"]["REPORT"], "proofReportSha256": CHECKER["REPORT"],
+    "diagnosticSha256": CHECKER["digest"](CHECKER["DIAGNOSTIC"]), **RECEIPTS["RUN"]}
+RETAINED = RECEIPTS["NAMED"]["render"](RECEIPT)
 PROOF_REPORT = (ROOT / CHECKER["RETAINED"]).read_bytes()
 SOURCE_REPORT = (ROOT / CHECKER["PAIR_SOURCE"]["RETAINED"]).read_bytes()
 
 
-class PairRegistrationTest(unittest.TestCase):
+class CommittedEvidence(unittest.TestCase):
     def test_retained_evidence(self):
         CHECKER["check_inputs"](ROOT)
-        self.assertEqual(CHECK_RECEIPT(ROOT, ARTIFACTS), RECEIPT)
+        self.assertEqual(CHECK_RECEIPT(ROOT, ARTIFACTS), COMMITTED)
         self.assertEqual([row["declaration"] for row in json.loads(PROOF_REPORT)["evidence"]], [
             "Noctium.SDKPairRegistration.preservation",
             "Noctium.SDKPairRegistration.witness_preservation",
             "Noctium.SDKPairRegistration.arguments_preservation",
         ])
+
+
+class PairRegistrationTest(unittest.TestCase):
+    def setUp(self):
+        self.path = RECEIPTS["name_as_current"](self, CHECKER, RETAINED)
 
     def test_receipt_requires_both_complete_artifact_maps(self):
         witness, arguments = CHECKER["OPERATIONS"]
@@ -35,25 +46,49 @@ class PairRegistrationTest(unittest.TestCase):
         crossed = {witness: ARTIFACTS[arguments], arguments: ARTIFACTS[witness]}
         incomplete = {witness: {name: pin for name, pin in witness_artifacts.items() if name != "noctium.json"},
                       arguments: ARTIFACTS[arguments]}
+        self.assertEqual(CHECK_RECEIPT(ROOT, ARTIFACTS), RECEIPT)
         for submitted in ({witness: witness_artifacts}, crossed, incomplete):
             with self.subTest(submitted=submitted), self.assertRaisesRegex(ValueError, "selected artifacts"):
                 CHECK_RECEIPT(ROOT, submitted)
 
     def test_receipt_requires_pinned_regular_file(self):
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            path = root / CHECKER["REPLAY_RECEIPT"]
-            path.parent.mkdir(parents=True)
-            (root / CHECKER["RETAINED"]).write_bytes(PROOF_REPORT)
-            with self.assertRaisesRegex(ValueError, "missing regular file"):
-                CHECK_RECEIPT(root, ARTIFACTS)
-            path.symlink_to(ROOT / CHECKER["REPLAY_RECEIPT"])
-            with self.assertRaisesRegex(ValueError, "missing regular file"):
-                CHECK_RECEIPT(root, ARTIFACTS)
-            path.unlink()
-            path.write_bytes(RETAINED + b" \n")
-            with self.assertRaisesRegex(ValueError, "unexpected pair registration replay receipt"):
-                CHECK_RECEIPT(root, ARTIFACTS)
+        self.path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing regular file"):
+            CHECK_RECEIPT(ROOT, ARTIFACTS)
+        self.path.symlink_to(ROOT / CHECKER["RETAINED"])
+        with self.assertRaisesRegex(ValueError, "missing regular file"):
+            CHECK_RECEIPT(ROOT, ARTIFACTS)
+        self.path.unlink()
+        self.path.write_bytes(RETAINED + b" \n")
+        with self.assertRaisesRegex(ValueError, "unexpected pair registration replay receipt"):
+            CHECK_RECEIPT(ROOT, ARTIFACTS)
+
+    def test_each_changed_value_is_refused_under_its_own_digest(self):
+        paths = set()
+        for path, raw in RECEIPTS["faults"](RECEIPT):
+            paths.add(path[0])
+            RECEIPTS["name_as_current"](self, CHECKER, raw)
+            with self.subTest(path=path):
+                if path == ("compilerDigest",):
+                    CHECK_RECEIPT(ROOT, ARTIFACTS)
+                    with self.assertRaisesRegex(ValueError, "another compilerDigest"):
+                        self.exercise_replay()
+                else:
+                    with self.assertRaisesRegex(ValueError, "selected artifacts|no commit|old target"):
+                        CHECK_RECEIPT(ROOT, ARTIFACTS)
+        self.assertEqual(paths, set(RECEIPT))
+
+    def test_a_missing_or_malformed_run_is_refused(self):
+        for key, raw in RECEIPTS["bad_runs"](RECEIPT):
+            RECEIPTS["name_as_current"](self, CHECKER, raw)
+            with self.subTest(key=key, raw=raw), self.assertRaisesRegex(
+                    ValueError, f"does not name its {key}|no {key}|old target"):
+                CHECK_RECEIPT(ROOT, ARTIFACTS)
+
+    def test_an_old_receipt_is_refused_after_the_new_one_is_written(self):
+        old = {key: value for key, value in RECEIPT.items() if key not in RECEIPTS["RUN"]}
+        RECEIPTS["name_as_current"](self, CHECKER, RECEIPTS["NAMED"]["render"](old))
+        self.exercise_replay(drift="old receipt", text="old record format", written=True)
 
     def test_snapshot_reads_both_claim_bindings_and_rejects_symlinks(self):
         digest = CHECKER["digest"]
@@ -72,12 +107,15 @@ class PairRegistrationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "symlink_pair_registration_artifact_path"):
                 CHECKER["artifact_snapshot"](directory)
 
-    def exercise_replay(self, *, failed_step=None, drift=None):
+    def exercise_replay(self, *, failed_step=None, drift=None, text=None, written=False):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve() / "pair-registration"
             directory.mkdir()
             receipt = directory / CHECKER["REPLAY_FILENAME"]
             events = []
+            later, crossed = RECEIPTS["LATER"], RECEIPTS["RUN"]
+            runs = {"uncommitted": [ValueError("uncommitted source changes")],
+                    "commit": [later, crossed]}.get(drift, [later, later])
 
             def validate(root):
                 self.assertEqual(root, ROOT)
@@ -89,7 +127,7 @@ class PairRegistrationTest(unittest.TestCase):
                 self.assertEqual(artifacts, directory)
                 events.append("snapshot")
                 result = deepcopy(ARTIFACTS)
-                if drift == "initial artifact" or (drift == "artifact" and events.count("snapshot") == 2):
+                if drift == "artifact" and events.count("snapshot") == 2:
                     result[CHECKER["OPERATIONS"][1]]["noctium.json"] = "0" * 64
                 return result
 
@@ -132,15 +170,18 @@ class PairRegistrationTest(unittest.TestCase):
 
             with patch.dict(REPLAY.__globals__, {"check_inputs": validate, "artifact_snapshot": snapshot}), \
                     patch.dict(CHECKER["VERIFY"], {"audit_report": audit}), \
+                    patch.dict(CHECKER["NAMED"], committed_identity=Mock(side_effect=runs)), \
                     patch.object(subprocess, "run", side_effect=launch):
                 if failed_step or drift:
                     error = subprocess.CalledProcessError if failed_step == "compile" else ValueError
-                    with self.assertRaises(error):
+                    with self.assertRaisesRegex(error, text):
                         REPLAY(directory, directory, "/mock/leanexport")
-                    self.assertFalse(receipt.exists())
+                    self.assertEqual(receipt.exists(), written)
+                    if written:
+                        self.assertEqual(receipt.read_bytes(), RECEIPTS["later"](RETAINED))
                 else:
                     REPLAY(directory, directory, "/mock/leanexport")
-                    self.assertEqual(receipt.read_bytes(), RETAINED)
+                    self.assertEqual(receipt.read_bytes(), RECEIPTS["later"](RETAINED))
         return events
 
     def test_success_emits_exact_receipt_after_audit(self):
@@ -148,14 +189,26 @@ class PairRegistrationTest(unittest.TestCase):
                          ["inputs", "snapshot", "compile", "syntax", "driver", "audit", "inputs", "snapshot"])
 
     def test_failed_checks_emit_no_receipt(self):
-        for step in ("compile", "syntax", "driver", "audit"):
+        self.exercise_replay()
+        for step, text in (
+            ("compile", "returned non-zero exit status 1"),
+            ("syntax", "unexpected pair source syntax report"),
+            ("driver", "registration driver did not confirm both compiled pair claims"),
+            ("audit", "proof audit rejected"),
+        ):
             with self.subTest(step=step):
-                events = self.exercise_replay(failed_step=step)
+                events = self.exercise_replay(failed_step=step, text=text)
                 self.assertEqual(events[-1], step)
-        for drift in ("source", "artifact", "report"):
+        for drift, text in (
+            ("source", "changed source after audit"),
+            ("artifact", "artifacts changed during"),
+            ("report", "proof report changed after its audit"),
+            ("commit", "checkout changed during"),
+        ):
             with self.subTest(drift=drift):
-                self.exercise_replay(drift=drift)
-        self.assertEqual(self.exercise_replay(drift="initial artifact"), ["inputs", "snapshot"])
+                self.exercise_replay(drift=drift, text=text)
+        self.assertEqual(self.exercise_replay(
+            drift="uncommitted", text="uncommitted source changes"), [])
 
 
 if __name__ == "__main__":

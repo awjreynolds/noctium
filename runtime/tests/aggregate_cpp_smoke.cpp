@@ -1,4 +1,3 @@
-#include "noctium_runtime.h"
 #include "noctium_aggregate.h"
 #include <cassert>
 #include <cctype>
@@ -23,39 +22,39 @@ static Bytes hex(const std::string &source){
 }
 static Bytes take(uint64_t token){
   size_t length=0,written=99;
-  assert(noctium_aggregate_buffer_length(token,&length)==NOCTIUM_OK);
+  assert(noctium_aggregate_buffer_length(token,&length)==NOCTIUM_AGGREGATE_OK);
   assert(length>0);Bytes output(length,0xa5);
-  assert(noctium_aggregate_buffer_copy(token,output.data(),length-1,&written)==NOCTIUM_BUFFER_TOO_SMALL);
+  assert(noctium_aggregate_buffer_copy(token,output.data(),length-1,&written)==NOCTIUM_AGGREGATE_BUFFER_TOO_SMALL);
   assert(written==0&&output[0]==0xa5);
-  assert(noctium_aggregate_buffer_copy(token,output.data(),output.size(),&written)==NOCTIUM_OK);
+  assert(noctium_aggregate_buffer_copy(token,output.data(),output.size(),&written)==NOCTIUM_AGGREGATE_OK);
   assert(written==output.size());
-  assert(noctium_aggregate_buffer_free(token)==NOCTIUM_OK);
-  assert(noctium_aggregate_buffer_free(token)==NOCTIUM_INVALID_HANDLE);
-  assert(noctium_aggregate_buffer_length(token,&length)==NOCTIUM_INVALID_HANDLE&&length==0);
+  assert(noctium_aggregate_buffer_free(token)==NOCTIUM_AGGREGATE_OK);
+  assert(noctium_aggregate_buffer_free(token)==NOCTIUM_AGGREGATE_INVALID_HANDLE);
+  assert(noctium_aggregate_buffer_length(token,&length)==NOCTIUM_AGGREGATE_INVALID_HANDLE&&length==0);
   return output;
 }
 static Bytes encode(const std::string &schema,const std::string &value){
   uint64_t token=99;
   assert(noctium_aggregate_encode(reinterpret_cast<const uint8_t*>(schema.data()),schema.size(),
-    reinterpret_cast<const uint8_t*>(value.data()),value.size(),&token)==NOCTIUM_OK);
+    reinterpret_cast<const uint8_t*>(value.data()),value.size(),&token)==NOCTIUM_AGGREGATE_OK);
   assert(token!=0);return take(token);
 }
 static std::string decode(const std::string &schema,const Bytes &wire){
   uint64_t token=99;
   assert(noctium_aggregate_decode(reinterpret_cast<const uint8_t*>(schema.data()),schema.size(),
-    wire.data(),wire.size(),&token)==NOCTIUM_OK);
+    wire.data(),wire.size(),&token)==NOCTIUM_AGGREGATE_OK);
   Bytes result=take(token);return std::string(result.begin(),result.end());
 }
 static void reject_wire(const std::string &schema,const Bytes &wire){
   uint64_t token=99;
   assert(noctium_aggregate_decode(reinterpret_cast<const uint8_t*>(schema.data()),schema.size(),
-    wire.data(),wire.size(),&token)==NOCTIUM_INVALID_ARGUMENT);
+    wire.data(),wire.size(),&token)==NOCTIUM_AGGREGATE_INVALID_ARGUMENT);
   assert(token==0);
 }
 static void reject_value(const std::string &schema,const std::string &value){
   uint64_t token=99;
   assert(noctium_aggregate_encode(reinterpret_cast<const uint8_t*>(schema.data()),schema.size(),
-    reinterpret_cast<const uint8_t*>(value.data()),value.size(),&token)==NOCTIUM_INVALID_ARGUMENT);
+    reinterpret_cast<const uint8_t*>(value.data()),value.size(),&token)==NOCTIUM_AGGREGATE_INVALID_ARGUMENT);
   assert(token==0);
 }
 static size_t leaves_offset(const Bytes &wire){
@@ -79,8 +78,8 @@ int main(int argc,char **argv){
   std::string unknown=value;const size_t final=unknown.find_last_of('}');assert(final!=std::string::npos);
   unknown.insert(final,",\"unknown\":null");reject_value(schema,unknown);
   uint64_t cleared=99;
-  assert(noctium_aggregate_encode(nullptr,1,nullptr,1,&cleared)==NOCTIUM_INVALID_ARGUMENT&&cleared==0);
-  assert(noctium_aggregate_encode(nullptr,1,nullptr,1,nullptr)==NOCTIUM_INVALID_ARGUMENT);
+  assert(noctium_aggregate_encode(nullptr,1,nullptr,1,&cleared)==NOCTIUM_AGGREGATE_INVALID_ARGUMENT&&cleared==0);
+  assert(noctium_aggregate_encode(nullptr,1,nullptr,1,nullptr)==NOCTIUM_AGGREGATE_INVALID_ARGUMENT);
   const std::string enum_schema=R"({"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;e11:Host.ChoiceNoctiumCompositeLayoutV1;0;1;E11:Host.Choice2;V4:None0;V4:Some1;f5:valuesU255;","layout":{"kind":"enum","id":"Host.Choice","variants":[{"name":"None","fields":[]},{"name":"Some","fields":[{"name":"value","layout":{"kind":"scalar","leaf":{"kind":"uint","maximum":"255"}}}]}]},"counts":{"leaves":2,"expandedNodes":4,"layoutNodes":4}})";
   const std::string none=R"({"kind":"enum","id":"Host.Choice","variant":"None","fields":[]})";
   const Bytes empty=encode(enum_schema,none);

@@ -8,7 +8,7 @@ import {join} from "node:path"
 import {test} from "node:test"
 import {fileURLToPath} from "node:url"
 import {isMainThread, Worker, workerData} from "node:worker_threads"
-import {k7} from "./proof/k7.mjs"
+import {scalarFixture} from "./proof/scalar-fixture.mjs"
 
 const encode = value => Buffer.from(JSON.stringify(value))
 const sha = bytes => createHash("sha256").update(bytes).digest("hex")
@@ -20,13 +20,16 @@ const request = {...identity, schema: "UIntRange<256>", arguments: [{name: "seed
 const hidden = {...identity, namespace: "noctium", arguments: {seed: "7"}, invocationWrites: {private: "excluded"}}
 
 // The worker loads this module through createRequire as its test addon.
-let raw, resumed
+let raw, resumed, used
 export function loadRuntime() {}
+export function checkChainParameters(bytes) {
+  if (bytes.toString() === "refused") throw Object.assign(Error("refused"), {status: workerData.refusal})
+}
 export function contextBegin() { return 1 }
 export function controlBegin() { return 2 }
 export function controlAdvance() {
-  if (resumed) {
-    assert.ok(resumed.every(byte => byte === 0))
+  if (resumed || !workerData.publicRequest) {
+    assert.ok(!resumed || resumed.every(byte => byte === 0))
     return encode({status: "completed", ...workerData.completion})
   }
   return encode({abiVersion: workerData.abi, status: "need_host", request: workerData.publicRequest})
@@ -43,14 +46,21 @@ export function controlResume(_, bytes) {
   resumed = bytes
   return encode({})
 }
-export function proofBegin() { return 3 }
+export function proofBegin(...args) {
+  const [details, target, control, chainParameters, srs, entropy] = args
+  assert.equal(args.length, 6)
+  assert.equal(JSON.parse(details).abiVersion, 1)
+  assert.deepEqual([target, control, srs.toString(), entropy.length], [1, 2, "stub", 32])
+  used = chainParameters
+  return 3
+}
 export function proofAdvance() {
   return encode({status: "need_proof", requestId: 7, operation: "prove", capability: "host.prover", profile: "test"})
 }
 export function proofRequest() { return 4 }
 export function localProve() { return 5 }
 export function proofResume() {
-  return encode({status: "proved", publicIntentHex: "01", publicIntentSha256: sha(Buffer.from([1]))})
+  return encode({status: "proved", publicIntentHex: used.toString("hex"), publicIntentSha256: sha(used)})
 }
 export function controlFree() { workerData.effects[0]++ }
 export function contextFree() {
@@ -74,7 +84,7 @@ function fixture(t) {
     writeFileSync(join(dir, path), bytes)
     return {path, sha256: sha(bytes)}
   }
-  const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
+  const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
   const manifest = encode({profile: binding.profile, entries: [
     artifact("plan", "plan/entrypoint.impact.json", "impact.json"),
     artifact("witness", "witness/entrypoint.control.json", "witness.control.json")
@@ -82,7 +92,7 @@ function fixture(t) {
   writeFileSync(join(dir, "manifest.json"), manifest)
   const srsPath = join(dir, "srs")
   writeFileSync(srsPath, "stub")
-  return {...k7, binding, addonPath: fileURLToPath(import.meta.url), bundleDirectory: dir,
+  return {...scalarFixture, binding, addonPath: fileURLToPath(import.meta.url), bundleDirectory: dir,
     srsPath, trustedManifestSha256: sha(manifest), proofParametersSha256: sha("stub")}
 }
 
@@ -90,13 +100,15 @@ if (isMainThread) test("Node checks pinned callback identity before requesting a
   {timeout: 15000}, async t => {
     const config = fixture(t)
     const error = {kind: "error", code: "invalid_reply"}
-    async function start(pub = {}, priv = {}, startup = {}, abi = 1, validReply = false, completion = {abiVersion: 1}) {
+    async function start(pub = {}, priv = {}, startup = {}, abi = 1, validReply = false, completion = {abiVersion: 1},
+      chainParameters = Buffer.from("chain"), refusal) {
       const effects = new Uint8Array(new SharedArrayBuffer(4))
       const worker = new Worker(new URL("../../node/proof-worker.mjs", import.meta.url), {
-        workerData: {...config, effects, abi, completion, publicRequest: {...request, ...pub}, hidden: {...hidden, ...priv},
-          hostContext: {...k7.hostContext, attemptId, ...startup}}
+        workerData: {...config, effects, abi, completion, refusal, publicRequest: {...request, ...pub}, hidden: {...hidden, ...priv},
+          hostContext: {...scalarFixture.hostContext, attemptId, ...startup}}
       })
       const messages = []
+      worker.postMessage({kind: "start", chainParameters})
       worker.on("message", message => {
         messages.push(message)
         if (message.kind === "witness")
@@ -142,7 +154,45 @@ if (isMainThread) test("Node checks pinned callback identity before requesting a
       })
     }
     assert.deepEqual(await start({}, {}, {}, 1, true), {
-      messages: [witness, {kind: "proving"}, {kind: "verified", publicIntent: Uint8Array.of(1)}],
+      messages: [witness, {kind: "proving"}, {kind: "verified", publicIntent: new Uint8Array(Buffer.from("chain"))}],
       effects: [0, 0, 1, 1]
     })
+    for (const [refusal, code] of [[8, "invalid_value"], [7, "unavailable_capability"]]) {
+      assert.deepEqual(await start({}, {}, {}, 1, true, {abiVersion: 1}, Buffer.from("refused"), refusal), {
+        messages: [{kind: "error", code}], effects: [0, 0, 0, 0]
+      })
+    }
   })
+
+if (isMainThread) test("the Node host asks for the chain parameters once in every proof", {timeout: 15000}, async t => {
+  const {openProofHost} = await import("../../node/proof.mjs")
+  const {binding, ...config} = fixture(t)
+  const options = {...config, binding, runtimePath: config.addonPath}
+  for (const chainParameters of [undefined, Uint8Array.of(1), "chain"])
+    assert.throws(() => openProofHost({...options, chainParameters}), {code: "invalid_value"})
+  assert.throws(() => openProofHost(options), {code: "invalid_value"})
+  const respond = () => assert.fail("a refused proof called a witness")
+  const call = {public: {expected: "14"}, private: {seed: "7"}, respond}
+  const failing = [
+    [() => undefined, "invalid_value"], [() => new Uint8Array(), "invalid_value"], [() => [1], "invalid_value"],
+    [() => "chain", "invalid_value"], [() => { throw Error("private") }, "provider_failed"],
+    [async () => { throw Error("private") }, "provider_failed"]
+  ]
+  for (const [read, code] of failing) {
+    let reads = 0
+    const adapter = openProofHost({...options, chainParameters: () => { reads++; return read() }})
+    try {
+      await assert.rejects(adapter.transport.prove(call, {onProgress: respond}),
+        error => error.code === code && error.message === code && !("cause" in error))
+      assert.equal(reads, 1)
+    } finally { await adapter.close() }
+  }
+  const sent = [Uint8Array.of(1, 2), Uint8Array.of(3, 4)]
+  let reads = 0
+  const adapter = openProofHost({...options, completion: {abiVersion: 1},
+    effects: new Uint8Array(new SharedArrayBuffer(4)), chainParameters: async () => sent[reads++]})
+  t.after(() => adapter.close())
+  for (const publicIntent of sent)
+    assert.deepEqual(await adapter.transport.prove(call), {publicIntent, result: null})
+  assert.equal(reads, 2)
+})

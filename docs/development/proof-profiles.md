@@ -1,5 +1,9 @@
 # Shared proof profile reports
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+Steps that run a ZKIR 3.2 tool or checker do not accept current output.
+
 The [public mint summary](mint-proof.md#save-and-review-a-public-mint-report)
 uses a separate schema, `noctium-mint-assurance-v1`. Its replay evidence
 supports bounded claims. A shared proof profile also requires declaration
@@ -22,6 +26,11 @@ model, proof-export, and artifact identities. Missing gates require a repair
 action. JSON and Markdown render from the same validated in-memory report.
 Outputs contain no timestamps or temporary paths.
 
+In these reports, source means the typed program after elaboration. No general theorem
+relates it to the text. Some fixed fixtures are also compared with their parsed text, such
+as [PrivateClaim and BoundedScalars](../../proofs/FoundationSourceBridge.lean) and
+[ScalarWitness](sdk-operation-coverage.md#scalarwitness-source-and-successive-calls).
+
 ## ConfidentialToken.mint kernel replay
 
 The mint profile checks four statements. Each statement definition serves
@@ -36,12 +45,10 @@ as its own policy. The exported propositions include the premises below.
 
 The [packed theorem](mint-proof.md#one-accepted-processor-run) uses a Lean
 model of VM execution. The kernel checks its proof under the listed
-premises. The [coordinate controls](mint-proof.md#coordinate-admission) show
-where the native VM differs from the model. Outside the circuit,
-`from_coordinates` ignores all of x except its lowest bit. Real proofs and
-Noctium's host reject every tested wrong pair, and the compiled storage
-circuit rejects a changed x. The tests found no effect on a contract. Agreement
-with the Rust VM for all inputs is not proved.
+premises. The [coordinate controls](mint-proof.md#coordinate-admission) compare
+the native VM with the model on 14 coordinate pairs. On ZKIR 4.0.0-rc.2, both
+accept the three valid points and refuse the 11 wrong pairs. Agreement with the Rust VM for all inputs is not
+proved.
 
 From the repository root, use Python 3.11 or newer and the pinned Lean toolchain.
 The local statement export for this revision has SHA-256
@@ -174,7 +181,7 @@ Six cover [raw configuration bytes](bounded-scalars-policy.md#from-raw-configura
 including escaped duplicate names and a well-formed but incorrect sum.
 Four cover [replay after intervening claims](private-claim-proofs.md#replay-after-intervening-claims).
 Nine cover [linked VM executions](private-claim-native-state-proofs.md#linked-claim-executions).
-The script compiles both contracts for Ledger 9, checks the emitted plans and
+The script compiles both contracts, checks the emitted plans and
 relations, runs two linked claims and generates 27 parsed scalar cases and 16 raw
 configurations. The [Rust replay](../../tests/scalars/replay-bounded-scalars.sh)
 checks both sets against the runtime.
@@ -279,7 +286,7 @@ assurance role and Foundation prerequisite in CI, run
 bash scripts/proofs/replay-foundation-source-profile.sh strict-v1
 ```
 
-The [manual CI workflow](../../.github/workflows/foundation-source-evidence.yml)
+The [weekly CI workflow](../../.github/workflows/foundation-source-evidence.yml)
 offers the same two policies. Choose strict-v1 for full review. Runs for
 different policies do not cancel each other. Both run the profile rejection
 tests. During replay the private-claim audit also checks the
@@ -370,6 +377,26 @@ excludes failures. The vault artifact match gives no source proof for `EscrowVau
 The [joined authorization and payout proof](eligibility-escrow.md#joined-authorization-and-payout)
 runs separately in the composition replay.
 
+## Pinned proof exports
+
+A replay compares the SHA-256 digest of each Lean export with a pinned value. A change in the
+compiler or in a shared proof module can change an export, so its pin becomes stale. Pull requests
+do not run the replays. The Foundation source evidence workflow runs each of them once a week.
+[proof-export-pins.json](../compatibility/proof-export-pins.json) lists every pinned export with the
+replay that rebuilds it.
+
+```bash
+python3 -B scripts/proofs/check-export-pins.py
+python3 -B scripts/proofs/check-export-pins.py --rebuild
+python3 -B scripts/proofs/check-export-pins.py --rebuild linked-escrow corpus
+```
+
+The first command needs no Lean and takes about 3 seconds. It fails for a new pin that is not in the
+list, for a copy of a pin with an old value and for a replay without a scheduled run. It cannot find
+a stale pin. `--rebuild` runs every replay in the list, or only the named ones, and continues after
+a failure. A replay stops at its first stale pin, so run it again after you correct one.
+`sdk-operations` needs the [three inputs](sdk-operation-coverage.md#reproduce-the-review) in the environment.
+
 ## Scope and limits
 
 The BoundedScalars profile includes the freshly replayed source functional and
@@ -406,6 +433,12 @@ binder names and reducibility hints. The audit runs
 [`BoundedScalarsModelReview.lean`](../../proofs/BoundedScalarsModelReview.lean)
 to check the original byte limit and assertion updates starting from an
 empty list. The equivalence excludes arbitrary duplicate initial lists.
+
+On 24 December 2026 a fresh replay changed only the operation model and
+wrapper export digests again. Putting the two old digests back gives the old
+four files byte for byte. The compiler's coin list fix changed five definitions
+in the exported model and added two. None of them is a statement of this profile.
+
 The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,
 Quot.sound]`.
@@ -414,8 +447,8 @@ Quot.sound]`.
 | --- | --- | --- | --- | --- |
 | `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
 | `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
-| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8` | `a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859` |
-| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8` | `a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859` |
+| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `fe2a2052541e79a590c7755bbee1e2ce52b57e03239ec60d325730383d3db7af` | `67742ce22608ebc44d20feb36d99887cd235bfebc2082c629473e9f1297a208e` |
+| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `fe2a2052541e79a590c7755bbee1e2ce52b57e03239ec60d325730383d3db7af` | `67742ce22608ebc44d20feb36d99887cd235bfebc2082c629473e9f1297a208e` |
 
 The operation rows name the audited wrapper declarations. Each wrapper has the
 original theorem's type and a proof term referring to that theorem. The
@@ -438,10 +471,10 @@ The four output files have the following SHA-256 digests.
 
 | Output | SHA-256 |
 | --- | --- |
-| `report.json` | `3d95b9294790504fed157fd503e10907aa0467eca75e1fa687420eb7dda89402` |
-| `report.md` | `ea7b3255775e8a85c1e3ef5d10494404c41d45bfc674bd6e8e7941b24e5819da` |
-| `proof-profile.json` | `b51e8782cb0e4d1d6461e986d5e2071ca36796887e63ff5d6110783c1c311125` |
-| `proof-profile.md` | `b556d8de861fa48243f95b24fc60bc0060b1f5b40f57ae625a3460d1a1dad75f` |
+| `report.json` | `7ef6d0f1fe8dba3d0899aa3a90faad791965fea6d3a46ee014f05e7d994bb571` |
+| `report.md` | `fbfae9fa71ed378ae84219b0151de60b6ac4f5724d7a4847ee1d2155983b1c33` |
+| `proof-profile.json` | `3200a21051f29d6861d3d1922e6ad5874a2f63830f1da29fee9b7672d6f41bcf` |
+| `proof-profile.md` | `63159d30158fd54794e2d71793bcf53a836f8e1db8086d820629953bb5267c68` |
 
 On 16 December 2026 the sequential replay took about 448 seconds. The
 parallel replay took 210 seconds on the same 48 GiB Mac. All four files
@@ -457,11 +490,15 @@ a time on a machine with less memory.
 ## ScalarWitness.claim development profile
 
 Run from the repository root with the pinned Lean toolchain and Python 3.11
-or later. Choose a new output directory.
+or later, with the [three inputs](sdk-operation-coverage.md#reproduce-the-review). Choose a new output directory.
 
 ```sh
 bash scripts/proofs/replay-sdk-scalar.sh build/experiments/scalar-audit
 ```
+
+The command stops at once if the source part of the
+[ScalarWitness review](sdk-operation-coverage.md#the-two-parts-of-the-scalarwitness-review) is not
+signed. Add `--first-pass` to make the report that a reviewer reads. That pass ends with an error.
 
 The command compiles [WitnessSource](../../tests/WitnessSource.lean) and
 checks the generated SDK inventory, the 30 decoded ZKIR instructions and the
@@ -487,13 +524,10 @@ The [source model](../../proofs/SDKScalarPolicy.lean) selects entrypoint zero
 of TypedWitness.ScalarWitness. The export includes both name projections so
 the kernel identifies the contract and entrypoint. The checker rejects an
 unresolved subject. The two model SHA-256 values are development pins.
-The [agent development review](sdk-scalar-policy-review.json) records
-the exact scope at revision `ae0e66e0`. A separate agent checked the source
-and native models, all 22 WitnessSource artifacts, the 12 K7 payloads and
-the two historical host projections. The checker requires the reviewed
-report, operation and model hashes. A changed subject or broader observer
-requires another review. This unsigned record describes the reviewed
-development specification only. The release policy gate stays open.
+The program needs a new development review on Ledger 10. The source part of the
+[review](sdk-scalar-policy-review.json) records the exact scope: the report, the operation, the
+models and the nine named source files. A changed subject or broader observer requires another review.
+The review describes the development specification only. The release policy gate stays open.
 
 The [caller observer](../../proofs/SDKScalarObserver.lean) separately models
 a failure as absence of a result. For equal public inputs, this observer
@@ -502,7 +536,7 @@ from 14 to 13 changes the success signal at the same seed. This excludes
 an unconditional claim about failed calls. The observer proof runs during
 compilation and has its own axiom check outside the four exported roles.
 
-The [native model](../../proofs/SDKScalarImpact.lean) uses one field cell and
+The [native model](../../proofs/SDKScalarImpact.lean) uses one byte cell and
 the checked ordered schedule. It assumes the JSON reader and decoder match
 the intended Midnight interpretation. The report leaves independent policy
 review, upstream synthesis and processor correspondence, provider traffic,
@@ -518,9 +552,8 @@ python3 -B scripts/proofs/verify-proof-profile.py --operation TypedWitness.Scala
   --report-dir build/experiments/scalar-audit --require-all
 ```
 
-The first command checks both report files, local sources, the target and
-both [four-run projections](typescript-sdk-replay.md#receipt-identity-across-restarts). The second
-requires all gates and exits 1 for policy review, processor, host and
+The first command checks both report files, local sources, the target and the source part of
+the review. The second requires all gates and exits 1 for policy review, processor, host and
 deployment. The Foundation registry still contains only PrivateClaim.claim
 and BoundedScalars.apply.
 
@@ -547,10 +580,10 @@ Run the focused [Rust host cases](../../runtime/tests/witness_host.rs) with
 
 ```sh
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test witness_host scalar
+  --test witness_host scalar
 ```
 
-The 3.2.1 case checks each pending retry, the separation of argument
+The case checks each pending retry, the separation of argument
 schemas from private values and a repeated success notification after the
 last write. The case invokes the host directly. The localnet replay
 separately exercises the full application. Neither proves the Rust
@@ -573,7 +606,8 @@ ledger and context agree on the disclosed result and final ledger. A failed
 call reveals a different outcome. The provider sees the request.
 
 The [native bridge](../../proofs/SDKPairWitnessBridge.lean) uses typed
-private fields, UInt8 public operands and one prior UInt8 cell. The checker
+private fields, any field value for the two plan operands and one prior
+UInt8 cell. An operand of 256 or more is never accepted. The checker
 regenerates the production circuit and Impact plan, compares the exact
 bytes and checks all 36 instructions and five operations. The source result
 has two fields. The native call commits no arguments or return values.
@@ -615,7 +649,7 @@ the provider response (14, true) stages `cache/last = 14`. A wrong amount
 or false flag refuses completion.
 
 The historical 47-instruction control and the current 36-instruction
-control embed different native relations. The current Ledger 9 lowering
+control embed different native relations. The current lowering
 removes nine repeated range checks and two repeated assertions. Each
 fixture uses its own circuit in the control test. The current Rust test
 rejects the old binding. The comparisons cover selected executions,
@@ -623,29 +657,27 @@ without establishing universal host or ABI conformance.
 
 ### PairWitness native proof
 
-The manual ZKIR 3.2.1 workflow downloads and checks the official K7
+The manual workflow downloads and checks the official K9
 parameters, then runs the [Rust proof test](../../runtime/tests/witness_checker.rs)
-against the SDK replay's fresh artifacts. For the same test offline, set
-`NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the absolute path of the K7 file
-before running `scripts/proofs/replay-sdk-scalar.sh`. Without this input,
-the script runs three host and assembly checks and the Lean replay.
+against the SDK replay's fresh artifacts. For the same test offline, run
+`scripts/proofs/replay-sdk-scalar.sh` with the [three inputs](sdk-operation-coverage.md#reproduce-the-review).
 
 On 18 December 2026 the CLI and Rust generated the same keys from the
 36-instruction circuit. The prover used fresh randomness. The verifier
 accepted the original statement and rejected a change to its first public
 push from 14 to 13. The test also rejected a mismatched reply amount and
-a false flag. A separate run rejected K8 parameters.
+a false flag. A separate run on ZKIR 3.2.1 rejected K8 parameters.
 
 | Input or product | SHA-256 |
 | --- | --- |
 | 3.2.1 CLI | `79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc` |
 | Call | `7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab` |
-| K7 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+| K7, ZKIR 3.2.1 | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
 | Prover key | `6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45` |
 | Verifier key | `09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd` |
 
-To repeat the independent key generation, put the K7 file named
-`bls_midnight_2p7` and the generated call in a fresh directory. From
+To repeat the independent key generation, put the K9 file named
+`bls_midnight_2p9` and the generated call in a fresh directory. From
 there run the following with the reviewed CLI.
 
 ```sh
@@ -710,21 +742,21 @@ Impact Popeq operation. The caller's 36-field statement binds the route,
 entrypoint and callee commitment. Changing the opening, argument order,
 return, route or entrypoint invalidated verification.
 
-To run the linked proof offline, supply both reviewed parameter files and
-choose a new output directory.
+To run the linked proof offline, supply both reviewed parameter files and the
+boundary report, and choose a new output directory.
 
 ```sh
-export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$PARAMETERS/bls_midnight_2p7"
-export NOCTIUM_PAIR_CALLER_PROOF_SRS="$PARAMETERS/bls_midnight_2p8"
+export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$PARAMETERS/bls_midnight_2p9"
+export NOCTIUM_PAIR_CALLER_PROOF_SRS="$PARAMETERS/bls_midnight_2p9"
+export NOCTIUM_SDK_BOUNDARY_REPORT="$PWD/build/experiments/sdk-boundaries.json"
+bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
 bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-linked
 python3 -B tests/check-retained-proof-profiles.py --sdk-only --scalar build/experiments/sdk-linked
 ```
 
-The workflow checks all eight named Rust tests with both parameters.
-K7 alone selects seven tests, including ScalarWitness, the callee and inspect proofs. With neither
-file, three host and assembly checks run. The harness rejects K8 alone.
+The replay runs all named Rust tests. It stops when one of the parameter files is missing.
 
-| Product | Callee K7 | Caller K8 |
+| Product on ZKIR 3.2.1 | Callee K7 | Caller K8 |
 | --- | --- | --- |
 | Rows | 108 | 234 |
 | Prover key SHA-256 | `a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc` | `0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e` |
@@ -756,7 +788,7 @@ The [decoded proof](../../proofs/SDKConstructorInspectOperation.lean)
 checks both directions for the matched 23-instruction program and 11
 Impact operations. The driver compares both generated files and exercises
 33 refusals. The [Rust replay](../../runtime/tests/constructor_preflight.rs)
-initializes state from seeds 0, 19 and 65535. Each 78-row K7 proof verifies
+initializes state from seeds 0, 19 and 65535. Each K9 proof verifies
 against a separately reconstructed statement. All 24 altered statements
 fail. Disabled calls, spent state and seed 65536 also fail.
 
@@ -875,13 +907,13 @@ the bytes for seed 19.
 
 Run `bash tests/typescript-bindings.sh --native-constructor` after installing
 the SDK dependencies, building the compiler and caching the locked Rust
-dependencies for ZKIR 3.2.1. This check compiles the generated TypeScript
+dependencies. This check compiles the generated TypeScript
 binding and compares its ordered JSON records byte for byte with the Lean
 driver output from the same generated Impact plan. The Rust test pins the
 plan digest and places each unchanged TypeScript record in the private
 configuration's `state` field alongside empty `inputs`. The parser and
 initializer must produce the expected state at each position. Missing and
-extra records fail. The [native proof workflow](../../.github/workflows/zkir321-proof-smoke.yml)
+extra records fail. The [native proof workflow](../../.github/workflows/native-proofs.yml)
 runs this check. The standalone Rust replay builds its own inputs.
 
 The same command sends the generated records for seeds 0, 19 and 65535
@@ -894,7 +926,7 @@ each seed, the amount stays fixed and `spent` changes from false to true.
 The client rejects an amount reply in the Boolean slot and a return
 with leading zeroes. The recovery receipt metadata is synthetic. This
 check covers the wire format and excludes ledger finality. The separate
-K7 test proves and verifies the three successful inspections.
+K9 test proves and verifies the three successful inspections.
 
 For each seed, the test builds an independent two-cell array containing the seed and a
 zero spent flag. Both paths use the Ledger 9 tagged serializer with default
@@ -909,7 +941,7 @@ installed keys and transaction data outside this check. The separate [constructo
 covers artifact bytes for this fixture. General deployment qualification
 remains open.
 
-The [K7 deployment replay](sdk-initializer-deployment.json) uses the
+The [deployment replay](sdk-initializer-deployment.json) uses the
 pinned constructor fixture and compares all 65,536 generated TypeScript
 frames with the Lean oracle before deployment preparation. The
 [Rust test](../../runtime/src/assembly.rs) checks the complete frame
@@ -930,7 +962,7 @@ changes each address. The comparison uses the same Ledger 9 serializer on both p
 [deployment checker](../../scripts/proofs/check-sdk-initializer-deployment.py)
 verifies the registry, embedded schema, target and artifact pins and
 recomputes the corpus digest and the three addresses from the exported
-public deploy action files. The K7 runtime path exercises local action
+public deploy action files. The K9 runtime path exercises local action
 preparation. Consensus acceptance, finalized identity and release approval
 require separate evidence.
 
@@ -973,11 +1005,11 @@ The [Rust checker](../../runtime/tests/witness_checker.rs) checks the
 six private slots, one public output and five ordered groups of the
 30-instruction ScalarWitness program. It compares all 20 transcript fields
 with the executed ledger operations for three inputs. An alternate valid
-seed succeeds. A seed above 255 fails. With K7 parameters, the checker
+seed succeeds. A seed above 255 fails. With K9 parameters, the checker
 proves the case with expected value 14, seed 7 and prior total 19.
 Changing any of the 22 statement fields breaks verification. This case
 uses a diagnostic zero opening and binding. The independent CLI and Rust
-generated the same 80-row keys.
+generated the same keys.
 
 | Key | SHA-256 |
 | --- | --- |
@@ -989,23 +1021,21 @@ authenticated deployment require separate evidence.
 
 ### Independently decode both public states
 
-The [Ledger 9 checker](../../scripts/proofs/check-sdk-scalar-state.mjs)
-uses version 1.0.2 of the JavaScript ledger package. It decodes and
-re-encodes both 1,482-byte states. Replacing the initial total of 0
-with 14 must reproduce every byte of the final state. The operation
-set, installed verifier, balances and maintenance authority stay fixed.
+The [state checker](../../scripts/proofs/check-sdk-scalar-state.mjs) uses the JavaScript
+ledger package of the target. It decodes and re-encodes the state after the deployment, the
+first call and the second call, and compares each with the
+[recorded states](../../tests/fixtures/scalar-witness/states.json). Replacing the total 0 with 14
+must reproduce every byte of the second state, and replacing it with 18 every byte of the third.
+The operation set, installed verifier, balances and maintenance authority stay fixed.
 
 ```sh
 npm ci --prefix scripts/zkir --ignore-scripts --no-audit --no-fund
 node tests/check-sdk-scalar-state.mjs --report "$report" --bundle "$NOCTIUM_REPLAY_FIXTURE/bundle"
 ```
 
-Use the output directory from the SDK replay for `report`. Omit
-`--bundle` to check only tracked fixtures and the supplied report.
-The historical bundle uses a different source and ABI. The checker
-compares only shared payloads across versions, then validates the new
-manifest against the SDK profile. These checks do not authenticate a
-live receipt or establish the identity of a current deployment.
+Use the output directory from the SDK replay for `report`. Omit both options to check only the
+tracked fixtures. The checker validates the bundle manifest against the SDK profile. These
+checks do not authenticate a live receipt or establish the identity of a current deployment.
 
 The [statement proof](../../proofs/SDKScalarStatement.lean) places the
 binding and communication commitment ahead of the 20 ledger fields.
@@ -1015,10 +1045,10 @@ The driver checks six splits for each processor case, then rejects
 51 changes to private slots, the public output, ledger fields, full
 statement and widths. The proof does not derive the commitments.
 
-With K7 parameters, the Rust processor writes its three synthetic transcripts
+With K9 parameters, the Rust processor writes its three synthetic transcripts
 to fresh scratch. Lean independently reconstructs and compares every byte,
 including 22 statement fields and 50 changes. Both accept the in-range seed
-change and reject the other 49. Without K7 the Lean controls run alone.
+change and reject the other 49. Without them the Lean controls run alone.
 These examples do not prove general processor agreement.
 
 Run `bash scripts/proofs/replay-sdk-boundaries.sh` to export and kernel-check
@@ -1045,29 +1075,18 @@ every exchange of records between hosts with overlapping block ranges.
 
 ### ScalarWitness development edition
 
-Fresh qualification uses the [cell reply edition](sdk-scalar-edition-cell-reply.json).
-Only the source digest of `sdk/typescript/src/binding.ts` changed from the
-[unique configuration edition](sdk-scalar-edition-unique-config.json).
-The audit checks the compiled binding against the selected source edition.
-
-For the unique configuration edition, only the digest of `runtime/src/lib.rs` changed from the read guard edition.
-The runtime now rejects duplicate input and state names during private
-configuration parsing. The five retained read guard, journal and terminal
-reports still require their original edition. The checker rejects exchanges
-between current and historical pins.
-
-The [read guard edition](sdk-scalar-edition-read-guard.json) differs from the
-[earlier edition](sdk-scalar-edition-v1.json) only in the source digest of
-`sdk/typescript/src/binding.ts`. Each record links the six emitted
-files, 27 source digests, four development proof roles, nine ABI declarations
-and five statement declarations to one K7 comparison. The
+The current edition is the [Big Bang 17 record](sdk-scalar-edition-bigbang-17.json). It links the
+six emitted files, the source digests, four development proof roles, nine ABI declarations and
+five statement declarations to one processor comparison. The
 [offline checker](../../scripts/proofs/check-sdk-scalar-edition.py) compares
 existing inputs to the reviewed bytes. The enclosing replay generates
-fresh kernel exports and the comparison file.
+fresh kernel exports and the comparison file. An edition names the commit,
+compiler and target of the checkout that measured it. A later replay may have another commit. Every
+other value must be the same. See
+[how to write a new edition](typescript-sdk-replay.md#write-a-new-edition).
 
-Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the absolute path of the K7 SRS
-and `NOCTIUM_PAIR_CALLER_PROOF_SRS` to the K8 SRS for the caller proof.
-Use a new output directory.
+Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` and `NOCTIUM_PAIR_CALLER_PROOF_SRS` to the
+absolute path of the K9 parameters. Use a new output directory.
 
 ```sh
 mkdir -p build/experiments
@@ -1076,10 +1095,8 @@ bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
 bash scripts/proofs/replay-sdk-scalar.sh build/experiments/sdk-profile
 ```
 
-The edition check runs when both the K7 comparison and the boundary
-report are available. The TypeScript qualification supplies both. The
-source-only replay omits this comparison. Neither path discharges the
-ABI witness role or establishes a deployed identity.
+Every full replay ends with the edition check. The check does not discharge the
+ABI witness role or establish a deployed identity.
 
 ### PairCaller route reconstruction
 
@@ -1088,11 +1105,11 @@ The [inverse](../../proofs/SDKPairCallerReconstruction.lean) recovers the
 holds one byte and the low limb holds 31. Reconstruction does not assume
 hash injectivity. Source inspection separately assumes agreement with the
 hash oracle on the recovered input. No routing or remote execution follows
-from this result. The K8 test checks a nonuniform route before proving the
+from this result. The K9 test checks a nonuniform route before proving the
 original assembled pair. Width and Boolean controls recompute the digest
 so a stale commitment cannot explain rejection.
 
-With K8 enabled, Rust writes both synthetic preparations to private scratch.
+With the K9 parameters set, Rust writes both synthetic preparations to private scratch.
 Lean independently builds 12 ordered groups per preparation and checks the
 36 statement fields for the assembled caller. Two measured digest constants
 are explicit sample inputs. The comparison includes the binding and empty
@@ -1216,10 +1233,9 @@ development edition unchanged.
 
 ### Regenerating the ScalarWitness verifier
 
-The K7 branch of `bash scripts/proofs/replay-sdk-scalar.sh NEW_DIRECTORY`
+`bash scripts/proofs/replay-sdk-scalar.sh NEW_DIRECTORY`
 runs the [key check](../../runtime/tests/sdk_scalar_key.rs) against freshly
-emitted ZKIR and Impact files. Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the
-K7 parameter file. The source, target, metadata, operation bytes and public
+emitted ZKIR and Impact files. The source, target, metadata, operation bytes and public
 parameters have separate pins.
 
 Two fresh emissions reproduced the tagged verifier digest
@@ -1228,7 +1244,7 @@ Rebuilding the complete state with this key and totals 0 and 14 matched
 both retained 1,482-byte states. The test rejects a valid PairWitness key,
 swapped totals, trailing state bytes, the 3.2.0 profile and the wrong K.
 The [public audit](typescript-sdk-replay.md#independent-receipt-audit-18-december-2026)
-separately checked the same state digests against four development ledgers.
+separately checks the same state digests against each development ledger.
 The key test does not establish parameter provenance, reproduce randomized
 proofs or qualify other operations.
 

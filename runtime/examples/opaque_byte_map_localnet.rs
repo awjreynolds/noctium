@@ -1,4 +1,4 @@
-//! Opt-in Ledger 9 qualification for public OpaqueBytes Map storage and reads.
+//! Opt-in local-network qualification for public OpaqueBytes Map storage and reads.
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -558,6 +558,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     };
 
     let setup = host.setup(&address)?;
+    target.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let deployment = target.start_deployment_client("store", &descriptor, &setup)?;
     let (_, _, current, deploy_receipt) = host.finish(deployment, &address, "Deploy").await?;
 
@@ -577,6 +578,7 @@ async fn run(configuration: Configuration) -> Result<()> {
         &mut state_token,
         &store_parameters,
         store_inputs,
+        &host.node.sync()?.state.parameters,
         &mut OsRng,
     )?;
     ensure!(
@@ -629,8 +631,13 @@ async fn run(configuration: Configuration) -> Result<()> {
     let read_operation =
         target.operation("read", &read_parameters, live.block.tblock.to_secs() + 1800)?;
     let mut state_token = Some(current);
-    let read_prepared =
-        read_operation.prepare_call(&mut state_token, &read_parameters, read_inputs, &mut OsRng)?;
+    let read_prepared = read_operation.prepare_call(
+        &mut state_token,
+        &read_parameters,
+        read_inputs,
+        &host.node.sync()?.state.parameters,
+        &mut OsRng,
+    )?;
     ensure!(
         state_token.is_none(),
         "read preparation did not consume its state token"

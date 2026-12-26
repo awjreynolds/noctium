@@ -6,11 +6,10 @@ namespace Noctium.Verification.GuardedMapReadAuthentication
 open Backend NativeRelation NativeState ScalarNormalization
 
 private theorem sourceStep_eq_runEffectWithEnv (ctx : EvalContext)
-    (effect : Effect) (env : EvalEnv) (state : LedgerState)
-    (noWriteTarget : effect.writeTarget = none) :
+    (effect : Effect) (env : EvalEnv) (state : LedgerState) :
     SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
   unfold SourceEffects.step
-  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
+  exact runEffectsWithEnv_singleton ctx effect env state
 
 private theorem guarded_chunk (ctx : EvalContext) (env : EvalEnv)
     (state : List StateDecl) (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
@@ -53,7 +52,7 @@ theorem active_readMap_candidate_source_step (ctx : EvalContext)
     (checked : NativeState.run segment ⟨[.vector slots], reads⟩ = some after) :
     runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key] [some guard]
       sourceEnv current = .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) ∧
-    after = ⟨[.vector slots], reads ++ [field (scalar (GenericStateEncoding.number valueTy candidate))]⟩ := by
+    after = ⟨[.vector slots], reads ++ [GenericStateEncoding.storedCell valueTy candidate]⟩ := by
   obtain ⟨emittedKey, keyEval, raw, appended, sameOps⟩ := guarded_chunk ctx candidateEnv state
     name destination keyTy valueTy key keyAdmission guard before plan (guardAgreement.symm.trans active)
     modulus compiled
@@ -68,7 +67,7 @@ theorem active_readMap_candidate_source_step (ctx : EvalContext)
   have sourceRun : runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
       sourceEnv current = .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) := by
     rw [← sourceStep_eq_runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
-      sourceEnv current (by rfl)]
+      sourceEnv current]
     exact authenticated.1
   exact ⟨sourceRun, authenticated.2⟩
 
@@ -95,11 +94,12 @@ theorem source_active_readMap_emitted (ctx : EvalContext)
     ∃ (slot : Nat) (resolved : keyTy.Denote) (value : valueTy.Denote),
       state.findIdx? (·.name == name) = some slot ∧
       (plan.operations.drop before.operations.length).mapM (GenericStateOps.evalOp ctx candidateEnv) =
-        .ok (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy resolved))
-          (scalar (GenericStateEncoding.number valueTy value))) ∧
-      NativeState.run (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy resolved))
-        (scalar (GenericStateEncoding.number valueTy value))) ⟨[.vector slots], reads⟩ =
-          some ⟨[.vector slots], reads ++ [field (scalar (GenericStateEncoding.number valueTy value))]⟩ ∧
+        .ok (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy resolved)
+          (GenericStateEncoding.storedCell valueTy value)) ∧
+      NativeState.run
+        (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy resolved)
+        (GenericStateEncoding.storedCell valueTy value)) ⟨[.vector slots], reads⟩ =
+          some ⟨[.vector slots], reads ++ [GenericStateEncoding.storedCell valueTy value]⟩ ∧
       sourceAfter = ((destination, Value.pack valueTy value) :: sourceEnv, current) := by
   obtain ⟨emittedKey, keyEval, raw, appended, sameOps⟩ := guarded_chunk ctx candidateEnv state
     name destination keyTy valueTy key keyAdmission guard before plan (guardAgreement.symm.trans active)
@@ -110,7 +110,7 @@ theorem source_active_readMap_emitted (ctx : EvalContext)
   have sourceStepFold : SourceEffects.step ctx (.readMap name destination keyTy valueTy key)
       (sourceEnv, current) = .ok sourceAfter := by
     rw [sourceStep_eq_runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
-      sourceEnv current (by rfl)]
+      sourceEnv current]
     exact sourceStep
   exact GenericStateMapReadAuthentication.source_readMap_chunk ctx sourceEnv candidateEnv
     state current slots name destination keyTy valueTy key emittedKey keyAdmission

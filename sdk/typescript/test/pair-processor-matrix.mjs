@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises"
 import { resolve, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { loadPairBinding } from "./load-pair-binding.mjs"
-import { k7 } from "./proof/k7.mjs"
+import { scalarFixture } from "./proof/scalar-fixture.mjs"
 
 const [fixturePath, bundlesPath] = process.argv.slice(2)
 assert.ok(fixturePath && bundlesPath && process.argv.length === 4,
@@ -25,6 +25,8 @@ const load = path => import(pathToFileURL(path))
 const { AuthenticatedWitness, initSync } = await load(join(wasm, "noctium_witness.js"))
 initSync({ module: await readFile(join(wasm, "noctium_witness_bg.wasm")) })
 const srs = await readFile(join(fixture, "web/srs"))
+const chainParameters = await readFile(new URL(
+  "../../../runtime/tests/fixtures/ledger-parameters/development.params", import.meta.url))
 const contracts = [
   { name: "PairWitness", directory: "pair-witness", namedResult: false,
     bindingSha256: "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00",
@@ -62,13 +64,13 @@ async function checkContract({ name, directory, namedResult, bindingSha256, mani
   const contract = `TypedWitness.${name}`
   const { binding, client } = await loadPairBinding(fixture,
     join(fixture, "compiled/bindings/typescript", `${contract}.claim.ts`), bindingSha256)
-  assert.deepEqual(binding, { contract, entrypoint: "claim", profile: "midnight-ledger-9-zkir-3.2.1" })
+  assert.deepEqual(binding, { contract, entrypoint: "claim", profile: "midnight-ledger-10-zkir-4.0.0-rc.2" })
   const bundle = resolve(bundlesPath, directory)
   const manifest = await readFile(join(bundle, "manifest.json"))
   assert.equal(digest(manifest), manifestSha256, `wrong ${name} bundle`)
   const payloads = await Promise.all(JSON.parse(manifest).entries.map(({ path }) => readFile(join(bundle, path))))
   const descriptor = encode({ abiVersion: 1, profile: binding.profile, trustedManifestSha256: manifestSha256,
-    proofParametersSha256: k7.proofParametersSha256, k: k7.k, ttl: k7.ttl })
+    proofParametersSha256: scalarFixture.proofParametersSha256, k: scalarFixture.k, ttl: scalarFixture.ttl })
   const host = { binding, sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, capabilities: ["prove"] }
   const counts = { completed: 0, failed: 0 }
   for (const [index, row] of rows.entries()) {
@@ -90,7 +92,7 @@ async function checkContract({ name, directory, namedResult, bindingSha256, mani
           hostContext: { ...context, attemptId } })
         let witness
         try {
-          witness = new AuthenticatedWitness(descriptor, manifest, payloads, srs, initial, begin)
+          witness = new AuthenticatedWitness(descriptor, manifest, payloads, chainParameters, srs, initial, begin)
         } finally {
           initial.fill(0)
           begin.fill(0)

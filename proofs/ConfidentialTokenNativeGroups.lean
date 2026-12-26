@@ -94,16 +94,25 @@ inductive Part where
   /-- A Boolean that the circuit normalizes before it publishes it. -/
   | flag (a : Operand)
   | coordinate (point : String) (second : _root_.Bool)
+  /-- The field difference of two wires. -/
+  | difference (a b : Operand)
   deriving DecidableEq, Repr
 
 def Part.read (w : Witness) : Part → Scalar
   | .operand a => a.read w.native
   | .flag a => if a.read w.native = one then one else zero
   | .coordinate p second => scalar (if second then (w.point p).2 else (w.point p).1)
+  | .difference a b => scalar ((a.read w.native).val +
+      (scalar (Field.modulus - (b.read w.native).val)).val)
 
 abbrev lit (n : Nat) : Part := .operand (.immediate (scalar n))
 
 def fieldTag : Nat := Field.modulus - 2
+
+def tagOf : ConfidentialTokenMintImpactPlan.Alignment → Option Nat
+  | .field => some fieldTag
+  | .bytes width => some width
+  | .bit | .bytes32 | .u64 => none
 
 /-- The published fields of one aligned term. A Boolean needs its own constraint row, and
 the low limb of an address needs its range row. -/
@@ -117,15 +126,21 @@ def limbs (steps : List Step) (Γ : Symbols) :
   | .field, .ref x => match Γ.lookup x with
     | some (.native, .field a) => some [lit 1, lit fieldTag, .operand a]
     | _ => none
-  | .field, .field n => some [lit 1, lit fieldTag, lit n]
+  | alignment, .field n => (tagOf alignment).map fun tag => [lit 1, lit tag, lit n]
   | .field, .coordinate i (.ref x) => match Γ.lookup x with
     | some (.jubjubPoint, .point p) =>
       if i < 2 then some [lit 1, lit fieldTag, .coordinate p (i == 1)] else none
     | _ => none
-  | .field, .cast .native (.ref x) => match Γ.lookup x with
-    | some (.uint _, .field a) => some [lit 1, lit fieldTag, .operand a]
-    | some (.bool, .field a) => some [lit 1, lit fieldTag, .flag a]
-    | _ => none
+  | alignment, .cast .native (.ref x) =>
+    (tagOf alignment).bind fun tag => match Γ.lookup x with
+      | some (.uint _, .field a) => some [lit 1, lit tag, .operand a]
+      | some (.bool, .field a) => some [lit 1, lit tag, .flag a]
+      | _ => none
+  | alignment, .cast .native (.usub _ (.ref x) (.ref y)) =>
+    (tagOf alignment).bind fun tag => match Γ.lookup x, Γ.lookup y with
+      | some (.uint _, .field a), some (.uint _, .field b) =>
+        some [lit 1, lit tag, .difference a b]
+      | _, _ => none
   | .bit, .ref x => match Γ.lookup x with
     | some (.bool, .field a) => some [lit 1, lit 1, .flag a]
     | _ => none
@@ -145,7 +160,7 @@ def recordParts (Γ : Symbols) (args : List Term) : Option (List Part) := do
   return lit values.length :: List.replicate values.length (lit fieldTag) ++ values
 
 def indexParts (slot : Nat) (path : _root_.Bool) (keys : List (List Part)) : List Part :=
-  [lit ((if path then 0x70 else 0x50) + keys.length), lit 1, lit fieldTag, lit slot] ++
+  [lit ((if path then 0x70 else 0x50) + keys.length), lit 1, lit 1, lit slot] ++
     keys.flatten
 
 def pushParts (storage : _root_.Bool) (parts : List Part) : List Part :=
@@ -200,6 +215,10 @@ def carries (steps : List Step) (g : Operand) (part : Part) (wire : Operand) : _
   | .coordinate p second => steps.any fun step => match step with
     | .base (.shared (.intoCoordinates p' x y)) =>
       p' = p && .reference (if second then y else x) = wire
+    | _ => Bool.false
+  | .difference a b => steps.any fun step => match step with
+    | .base (.shared (.scalar (.add a' (.reference n) d))) =>
+      a' = a && .reference d = wire && steps.contains (instr (.neg b n))
     | _ => Bool.false
 
 /-- A condition that compares one Boolean name with a constant. The emitted form of a
@@ -323,10 +342,16 @@ private def framed (storage : Option _root_.Bool) (fields : List Scalar) : List 
   | none => scalar 0x0c :: fields
   | some flag => push flag fields
 
-private theorem native_cell {storage : Option _root_.Bool} {n : Nat} {c : Concrete}
-    (made : aligned storage .field (.native n) = some c) :
-    concreteGroups c = [framed storage [one, scalar fieldTag, scalar n]] := by
-  cases storage <;> cases made <;> rfl
+private theorem native_cell {storage : Option _root_.Bool} {n tag : Nat} {c : Concrete}
+    {alignment : ConfidentialTokenMintImpactPlan.Alignment} (tagged : tagOf alignment = some tag)
+    (made : aligned storage alignment (.native n) = some c) :
+    concreteGroups c = [framed storage [one, scalar tag, scalar n]] := by
+  cases alignment <;> cases tagged
+  · cases storage <;> cases made <;> rfl
+  · unfold aligned at made
+    dsimp only at made
+    split at made <;> cases made
+    cases storage <;> rfl
 
 private theorem bool_cell {storage : Option _root_.Bool} {b : _root_.Bool} {c : Concrete}
     (made : aligned storage .bit (.bool b) = some c) :
@@ -355,6 +380,27 @@ private theorem cast_value {t : Term} {v : Value} {env : EvalEnv}
   rw [Option.ite_none_right_eq_some] at value
   exact ⟨u, n, at_, number, (Option.some.inj value.2).symm⟩
 
+/-- A subtraction that runs on the host has the field difference as its value. -/
+private theorem difference_value {modulus maximum p q : Nat} {m n : Nat} {u : Value} {r : Nat}
+    (value : ImpactScalarPrimitives.unsignedBinary modulus maximum .sub (.uint m p) (.uint n q) =
+      some u) (number : ImpactScalarPrimitives.scalarNumber? u = some r)
+    (small : q < Field.modulus) :
+    scalar r = scalar (p + (scalar (Field.modulus - q)).val) := by
+  unfold ImpactScalarPrimitives.unsignedBinary at value
+  iterate 5 obtain ⟨_, _, value⟩ := Option.bind_eq_some_iff.mp value
+  dsimp only at value
+  split at value
+  · cases value
+  obtain ⟨d, ran, value⟩ := Option.bind_eq_some_iff.mp value
+  iterate 2 obtain ⟨_, _, value⟩ := Option.bind_eq_some_iff.mp value
+  cases ran
+  cases value
+  cases number
+  apply Fin.ext
+  change (p - q) % Field.modulus = (p + (Field.modulus - q) % Field.modulus) % Field.modulus
+  rw [Nat.add_mod_mod, show p + (Field.modulus - q) = p - q + Field.modulus by omega,
+    Nat.add_mod_right]
+
 private theorem cell_read {storage : Option _root_.Bool} {t : Term} {parts : List Part}
     {alignment : ConfidentialTokenMintImpactPlan.Alignment} {v : Value} {c : Concrete}
     (holds : ∀ step ∈ steps, Holds ctx hash w step)
@@ -373,12 +419,12 @@ private theorem cell_read {storage : Option _root_.Bool} {t : Term} {parts : Lis
   · split at found <;> cases found
     rename_i at_
     rw [(ref_value at_ value).1] at made
-    rw [native_cell made]
+    rw [native_cell rfl made]
     simp only [List.map_cons, List.map_nil, Part.read, Operand.read, scalar_val]; rfl
-  · cases found
+  · obtain ⟨tag, tagged, rfl⟩ := Option.map_eq_some_iff.mp found
     rw [evaluate, ImpactScalarPrimitives.nativeLiteral, Option.ite_none_right_eq_some] at value
     rw [← Option.some.inj value.2] at made
-    rw [native_cell made]; rfl
+    rw [native_cell tagged made]; rfl
   · split at found <;> try contradiction
     rename_i at_
     rw [Option.ite_none_right_eq_some] at found
@@ -387,17 +433,28 @@ private theorem cell_read {storage : Option _root_.Bool} {t : Term} {parts : Lis
     obtain ⟨u, point, value⟩ := Option.bind_eq_some_iff.mp value
     cases (ref_value at_ point).1
     dsimp only [Rep.value] at value
-    split at value <;> cases value <;> rw [native_cell made] <;> rfl
-  · split at found <;> cases found
+    split at value <;> cases value <;> rw [native_cell rfl made] <;> rfl
+  · obtain ⟨tag, tagged, found⟩ := Option.bind_eq_some_iff.mp found
+    split at found <;> cases found
     all_goals
       rename_i a at_
       obtain ⟨u, n, inner, number, rfl⟩ := cast_value value
       rw [(ref_value at_ inner).1] at number
       cases number
-      rw [native_cell made]
+      rw [native_cell tagged made]
     · simp only [List.map_cons, List.map_nil, Part.read, Operand.read, scalar_val]; rfl
     · by_cases on : a.read w.native = one <;> simp only [List.map_cons, List.map_nil, Part.read,
         on, decide_true, decide_false, ite_true, ite_false, Bool.false_eq_true] <;> rfl
+  · obtain ⟨tag, tagged, found⟩ := Option.bind_eq_some_iff.mp found
+    split at found <;> cases found
+    rename_i at_ at_'
+    obtain ⟨u, n, inner, number, rfl⟩ := cast_value value
+    rw [evaluate] at inner
+    obtain ⟨p, left, inner⟩ := Option.bind_eq_some_iff.mp inner
+    obtain ⟨q, right, inner⟩ := Option.bind_eq_some_iff.mp inner
+    rw [(ref_value at_ left).1, (ref_value at_' right).1] at inner
+    rw [native_cell tagged made, difference_value inner number (Fin.isLt _)]
+    rfl
   · split at found <;> cases found
     rename_i a at_
     rw [(ref_value at_ value).1] at made
@@ -595,6 +652,18 @@ private theorem carries_read {g : Operand} {part : Part} {wire : Operand}
     cases second
     · exact both _ (List.mem_cons_self ..)
     · exact both _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))
+  | difference a b =>
+    simp only [carries, List.any_eq_true] at carried
+    obtain ⟨step, inside, carried⟩ := carried
+    split at carried <;> try contradiction
+    rename_i n d
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.contains_iff_mem] at carried
+    obtain ⟨⟨rfl, rfl⟩, negated⟩ := carried
+    have opposite : w.native n = _ := defined negated _ (List.mem_singleton_self _)
+    have sum : w.native d = _ := defined inside _ (List.mem_singleton_self _)
+    change w.native d = _
+    rw [sum]
+    simp only [Operand.read, opposite, Part.read]
 
 private theorem equal_bool {modulus : Nat} {a : Value} {b r : _root_.Bool}
     (same : ImpactScalarPrimitives.equal modulus a (.bool b) = some (.bool r)) :

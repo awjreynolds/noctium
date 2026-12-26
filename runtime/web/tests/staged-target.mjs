@@ -11,7 +11,7 @@ assert.ok(wasmDirectory && bundles, "expected the WASM and K6 bundle directories
 const {initSync, BrowserContractTarget} = await import(pathToFileURL(resolve(wasmDirectory, "noctium_witness.js")))
 initSync({module: readFileSync(join(wasmDirectory, "noctium_witness_bg.wasm"))})
 
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const pins = {
   replacement: "d9418909f8ecc3a8e3550636904e21117f7783e9fe6ff6e7dc0e0e4ce9ae1597",
@@ -33,7 +33,7 @@ const all = ["replacement", "sibling", "prior"]
 const state = encode({state: {saved: "0"}})
 const client = encode({
   abiVersion: 1,
-  policy: {networkId: "undeployed", genesis: "1".repeat(64), specVersion: 2001100, transactionVersion: 4,
+  policy: {networkId: "undeployed", genesis: "1".repeat(64), specVersion: 3000000, transactionVersion: 4,
     profile, maxDust: "1"},
   capabilities: {chain: "chain", funding: "wallet", signing: "signer", journal: "store"}
 })

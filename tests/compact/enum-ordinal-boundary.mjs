@@ -7,38 +7,38 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/enum-ordinal-boundary.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/enum-ordinal-boundary.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
 mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'enum-ordinal-boundary-'));
 const members = count => Array.from({ length: count }, (_, index) => `V${index}`).join(', ');
-const preamble = `pragma language_version 0.28;\nimport CompactStandardLibrary;\n\n` +
+const preamble = `pragma language_version 0.30;\nimport CompactStandardLibrary;\n\n` +
   `enum Kind256 { ${members(256)} }\n` +
   `enum Kind257 { ${members(257)} }\n\n`;
 const validSource = preamble + `
-export pure circuit compare(input: Bytes<2>): [Bytes<1>, Bytes<2>, Kind257] {
-  return [serialize<Kind256, 1>(Kind256.V255),
-    serialize<Kind257, 2>(Kind257.V256),
-    deserialize<Kind257, 2>(input)];
+export pure circuit compare(input: Bytes<4>): [Bytes<3>, Bytes<4>, Kind257] {
+  return [serialize<Kind256, 3>(Kind256.V255),
+    serialize<Kind257, 4>(Kind257.V256),
+    deserialize<Kind257, 4>(input)];
 }
 `;
 const invalidSource = preamble + `
-export pure circuit invalid(): Bytes<1> {
-  return serialize<Kind257, 1>(Kind257.V256);
+export pure circuit invalid(): Bytes<3> {
+  return serialize<Kind257, 3>(Kind257.V256);
 }
 `;
 const compile = (name, text) => {
   const source = join(scratch, `${name}.compact`);
   const output = join(scratch, name);
   writeFileSync(source, text);
-  const result = spawnSync(compactc, ['--skip-zk', source, output], { encoding: 'utf8' });
+  const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, output], { encoding: 'utf8' });
   return { output, status: result.status, diagnostic: (result.stderr || result.stdout).trim() };
 };
 try {
@@ -46,24 +46,25 @@ try {
   assert.equal(valid.status, 0, valid.diagnostic);
   const invalid = compile('EnumOrdinalBoundaryInvalid', invalidSource);
   assert.equal(invalid.status, 255);
-  assert.match(invalid.diagnostic, /actual serialized size 2 exceeds specified length 1/);
+  assert.match(invalid.diagnostic, /actual serialized size 4 exceeds specified length 3/);
   assert.equal(existsSync(invalid.output), false);
 
-  const runtimeLink = join(valid.output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(valid.output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(valid.output, 'contract/index.js')).href);
   const cases = [
-    { input: [255, 0], decoded: 255 },
-    { input: [0, 1], decoded: 256 },
+    { input: [0, 0, 255, 0], decoded: 255 },
+    { input: [0, 0, 0, 1], decoded: 256 },
   ];
   for (const testCase of cases) {
     const [encoded255, encoded256, decoded] = pureCircuits.compare(Uint8Array.from(testCase.input));
-    assert.deepEqual(encoded255, Uint8Array.of(255));
-    assert.deepEqual(encoded256, Uint8Array.of(0, 1));
+    assert.deepEqual(encoded255, Uint8Array.of(0, 0, 255));
+    assert.deepEqual(encoded256, Uint8Array.of(0, 0, 0, 1));
     assert.equal(decoded, testCase.decoded);
   }
-  for (const invalidBytes of [[255, 255], [1, 1]]) {
+  const invalidInputs = [[0, 0, 255, 255], [0, 0, 1, 1], [1, 0, 255, 0], [0, 1, 255, 0]];
+  for (const invalidBytes of invalidInputs) {
     assert.throws(() => pureCircuits.compare(Uint8Array.from(invalidBytes)));
   }
   console.log(JSON.stringify({
@@ -73,11 +74,11 @@ try {
       valid: createHash('sha256').update(validSource).digest('hex'),
       invalid: createHash('sha256').update(invalidSource).digest('hex'),
     },
-    ordinal255: [255],
-    ordinal256: [0, 1],
+    ordinal255: [0, 0, 255],
+    ordinal256: [0, 0, 0, 1],
     cases,
-    invalidInputs: [[255, 255], [1, 1]],
-    invalidSerialization: 'actual serialized size 2 exceeds specified length 1',
+    invalidInputs,
+    invalidSerialization: 'actual serialized size 4 exceeds specified length 3',
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

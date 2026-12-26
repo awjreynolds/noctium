@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-features=zkir-321
+features=
 if [[ ${1:-} == --localnet ]]; then
-  features+=,localnet
+  features=localnet
   shift
 fi
 if (( $# != 1 )); then
@@ -36,7 +36,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/aar/jni/arm64-v8a"
 sources=("$sdk/WitnessSession.kt" "$sdk/NativeWitness.kt" "$sdk/LedgerSnapshot.kt")
 cflags=()
-if [[ $features == *,localnet ]]; then
+if [[ -n $features ]]; then
   cflags+=(-DNOCTIUM_LOCALNET)
   sources+=("$sdk/DevelopmentTransaction.kt")
 fi
@@ -45,7 +45,7 @@ archive="$(
   CC_aarch64_linux_android="$clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
     CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$clang" \
     cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
-      --no-default-features --features "$features" --target aarch64-linux-android \
+      --features "$features" --target aarch64-linux-android \
       --crate-type staticlib --message-format=json-render-diagnostics |
     python3 -c '
 import json
@@ -87,7 +87,7 @@ cat > "$stage/aar/proguard.txt" <<'EOF'
 }
 EOF
 (cd "$stage/aar" && zip -q -r ../noctium.aar .)
-if [[ $features == *,localnet ]]; then
+if [[ -n $features ]]; then
   python3 -B "$sdk/tests/check-android-aar.py" --localnet "$stage/noctium.aar" >/dev/null
 else
   python3 -B "$sdk/tests/check-android-aar.py" "$stage/noctium.aar" >/dev/null

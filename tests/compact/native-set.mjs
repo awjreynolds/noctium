@@ -119,4 +119,4 @@ assert.deepEqual(afterReset, {
 });
 assert.equal(ledger(state).registered.member(tagA), false);
 assert.equal(ledger(state).groups.lookup(2n).member(tagB), true);
-console.log('Compact 0.36.1 matched the six Set transitions and guarded inspections');
+console.log('Compact 0.38.0 matched the six Set transitions and guarded inspections');

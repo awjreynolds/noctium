@@ -8,7 +8,7 @@ work=$(cd "${1:?pass the prepared SDK directory}" && pwd -P)
 export NOCTIUM_PAIR_ARTIFACT_DIR="$work/compiled"
 export NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$work/ctor"
 export NOCTIUM_CONSTRUCTOR_PROOF_SRS="$work/web/srs"
-export NOCTIUM_PAIR_CALLER_PROOF_SRS="${NOCTIUM_REPLAY_PARAMETERS:?set the replay parameters directory}/bls_midnight_2p8"
+export NOCTIUM_PAIR_CALLER_PROOF_SRS="${NOCTIUM_REPLAY_PARAMETERS:?set the replay parameters directory}/bls_midnight_2p9"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/caller-inspect.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
@@ -57,12 +57,12 @@ PY
 archive=$(verify_inputs)
 for name in caller inspect; do
   cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test "sdk_${name}_matrix" \
+    --test "sdk_${name}_matrix" \
     -- --ignored --exact --test-threads=2 --nocapture --color never --format pretty "${name}_processor_matrix" | tee "$scratch/$name.log"
   grep -Fxq "test ${name}_processor_matrix ... ok" "$scratch/$name.log"
 done
-grep -Fxq 'PairCaller K8 verified 72' "$scratch/caller.log"
-grep -Fxq 'ConstructorPreflight K7 verified 6 rejected 18' "$scratch/inspect.log"
+grep -Fxq 'PairCaller K9 verified 72' "$scratch/caller.log"
+grep -Fxq 'ConstructorPreflight K9 verified 6 rejected 18' "$scratch/inspect.log"
 node sdk/typescript/test/caller-inspect-processor.mjs "$work" | tee "$scratch/abi.json"
 expected='{"typeScriptAbi":{"PairCaller":{"inputFrames":72},"ConstructorPreflight":{"inputFrames":24,"decodedResultFixtures":6}}}'
 [[ $(cat "$scratch/abi.json") == "$expected" ]]

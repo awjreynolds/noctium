@@ -12,9 +12,7 @@ SOURCE = "proofs/SDKScalarCompilerAgreement.lean"
 SOURCE_SHA256 = "4346ebe64c865e654a3c5ad7e647b666154d5697a59622c2b1460c07d35c1de4"
 FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
-EDITION = "docs/development/sdk-scalar-edition-cell-reply.json"
 SUPPORT = {
-    EDITION: "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed",
     "Noctium/Frontend/Core.lean":
         "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
     "Noctium/Helpers.lean":

@@ -12,17 +12,21 @@ import http.client
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
 ENDPOINT = "http://127.0.0.1:39944"
-GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-SRS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-STATES = {
-    "Deploy": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
-    "Call": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
-}
-SECOND_CALL_STATE = "ade9cb741907bddbc1f834e4dd6977425092b89dc272b5b8ae05116ec59bbb5c"
+CHAIN = runpy.run_path(str(Path(__file__).resolve().parents[1] / "development_chain.py"))
+GENESIS = CHAIN["GENESIS"]
+SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+STATE_FOLDER = "tests/fixtures/scalar-witness"
+STATE_RECORD = f"{STATE_FOLDER}/states.json"
+STATE_FILES = {"deploy": f"{STATE_FOLDER}/deployment.bin", "call": f"{STATE_FOLDER}/call.bin"}
+RECORD = json.loads((Path(__file__).resolve().parents[2] / STATE_RECORD).read_bytes())
+STATES = {"Deploy": RECORD["deploymentSha256"], "Call": RECORD["callSha256"]}
+SECOND_CALL_STATE = RECORD["secondCallSha256"]
+STATE_BYTES = RECORD["stateBytes"]
 DIGESTS = {"transactionId", "contractAddress", "blockHash", "finalizedHash",
            "extrinsicHash", "contractStateSha256"}
 FIELDS = DIGESTS | {"event", "height", "finalizedHeight", "extrinsicIndex"}
@@ -206,7 +210,7 @@ def capture_start(endpoint):
 
 def check_state(row, block_hash):
     state = binary(rpc("midnight_contractState", [row["contractAddress"], "0x" + block_hash]))
-    require(len(state) == 1482 and hashlib.sha256(state).hexdigest() == row["contractStateSha256"])
+    require(len(state) == STATE_BYTES and hashlib.sha256(state).hexdigest() == row["contractStateSha256"])
 
 
 def check_receipt_chain(row):

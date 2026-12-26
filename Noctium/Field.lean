@@ -2,7 +2,7 @@ import Lean
 
 namespace Noctium.Field
 
-/-- BLS12-381 scalar modulus used by the ledger 9 ZKIR Native field. -/
+/-- BLS12-381 scalar modulus used by the ledger 10 ZKIR Native field. -/
 def modulus : Nat :=
   52435875175126190479447740508185965837690552500527637822603658699938581184513
 

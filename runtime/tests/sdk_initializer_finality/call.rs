@@ -1,10 +1,10 @@
-use super::VERIFIER;
 use anyhow::{Context, Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Db, Plan,
     artifacts::digest,
     assembly::{CheckedNativeCall, assemble_checked_calls},
+    circuit_keys::CircuitKeys,
     client::Snapshot,
     deployment_audit::{decode, encode},
     funding::CONTRACT_SEGMENT,
@@ -14,7 +14,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::{
     context::QueryContext,
-    state::{ContractState, EntryPointBuf},
+    state::{ContractOperation, ContractState, EntryPointBuf},
 };
 use rand::{RngCore, rngs::OsRng};
 use serde_json::json;
@@ -31,6 +31,7 @@ pub(super) struct InspectMaterial {
     pub(super) plan: Plan,
     pub(super) impact: Vec<u8>,
     pub(super) circuit: IrSource,
+    pub(super) operation: ContractOperation,
     pub(super) verifier_params: ParamsVerifier,
     parameters: TrustedParameters,
     keys: ProvingKeyMaterial,
@@ -50,15 +51,15 @@ impl InspectMaterial {
         let plan: Plan = serde_json::from_slice(&impact)?;
         let circuit = IrSource::load(zkir.as_slice())?;
         ensure!(
-            plan.entrypoint == "inspect" && circuit.k() == 7,
+            plan.entrypoint == "inspect" && circuit.k() == 9,
             "wrong inspect target"
         );
 
         let srs = fs::read(env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?;
         let parameters = TrustedParameters::from_bytes(
             &srs,
-            7,
-            "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+            9,
+            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         )?;
         let verifier_params = ParamsVerifier::read(srs.as_slice())?;
         let (pk, vk) = circuit.keygen(&parameters).await?;
@@ -67,13 +68,10 @@ impl InspectMaterial {
             verifier_key: encode(&vk)?,
             ir_source: encode(&circuit)?,
         };
-        ensure!(
-            digest(&keys.prover_key)
-                == "2fb3cbf72ff4b751805d2a81397ac782642caa6e0cea9d57f911557efcb5423e"
-                && digest(&keys.verifier_key) == VERIFIER,
-            "wrong inspect key material"
-        );
+        let checked = CircuitKeys::derive("inspect", &circuit, &parameters)?;
+        checked.check(&keys.prover_key, &keys.verifier_key)?;
         Ok(Self {
+            operation: checked.verifier_key().operation(),
             impact,
             plan,
             circuit,
@@ -108,7 +106,7 @@ impl InspectMaterial {
             .get(&entry_point)
             .context("inspect operation slot")?;
         ensure!(
-            encode(operation.v3_vk().context("inspect verifier slot")?)? == self.keys.verifier_key,
+            *operation == self.operation,
             "installed inspect verifier differs from the generated key"
         );
 

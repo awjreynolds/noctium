@@ -81,14 +81,14 @@ def decodeAndOutput (instructions : Array Json) : Except String AndOutput := do
   else
     throw "Native output must name the Bool encode result"
 
-/-- Decode a standalone ZKIR 3.2 root with no declared inputs, one Native
+/-- Decode a standalone ZKIR 4.0 root with no declared inputs, one Native
 output, and exactly the scoped instruction fragment. Output authentication and
 communications commitments stay outside this relation. -/
 def decodeAndOutputRoot (json : Json) : Except String AndOutput := do
   exactFields json ["version", "inputs", "outputs", "do_communications_commitment", "instructions"]
   let version ← json.getObjVal? "version"
   exactFields version ["major", "minor"]
-  ensure ((← naturalField version "major") == 3 && (← naturalField version "minor") == 2)
+  ensure ((← naturalField version "major") == 4 && (← naturalField version "minor") == 0)
     "unsupported native producer IR version"
   let inputs ← arrayField json "inputs"
   ensure inputs.isEmpty "typed Bool root inputs are unsupported"
@@ -166,7 +166,7 @@ private def outputInstruction : Json := Json.mkObj [
 
 private def root (instructions : Array Json) : Json := Json.mkObj [
   ("version", Json.mkObj [
-    ("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+    ("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]), ("outputs", Json.arr #[nativeType]),
   ("do_communications_commitment", toJson false), ("instructions", Json.arr instructions)]
 

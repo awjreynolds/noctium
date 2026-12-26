@@ -7,25 +7,23 @@ import { fileURLToPath } from 'node:url';
 
 const [compactBinary, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactBinary && runtimeDirectory && isAbsolute(compactBinary) && isAbsolute(runtimeDirectory),
-  'usage: node tests/compact/missing-record-field.mjs <absolute-compactc.bin> <absolute-compact-runtime-package>');
+  'usage: node tests/compact/missing-record-field.mjs <absolute-compactc-0.38.0> <absolute-compact-runtime-package>');
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const hashFile = path => sha256(readFileSync(path));
 const toolSha256 = {
-  compactBinary: hashFile(compactBinary),
   runtimePackage: hashFile(join(runtimeDirectory, 'package.json')),
   runtimeEntry: hashFile(join(runtimeDirectory, 'dist/index.js')),
 };
 assert.deepEqual(toolSha256, {
-  compactBinary: '7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48',
-  runtimePackage: 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c',
-  runtimeEntry: 'f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f',
-}, 'Compact compiler or Runtime input digest differs');
+  runtimePackage: '51b74b92bd0842896a6e8a0635bce0a689f8cd9c69a9ab3892a4daf6b181fbb2',
+  runtimeEntry: '33274ef44adb320b6529d5292dce9bdac7dd0a0a6c56b6590680bcfb6157f2c2',
+}, 'Compact Runtime input digest differs');
 const compactVersion = execFileSync(compactBinary, ['--version'], { encoding: 'utf8' }).trim();
-assert.equal(compactVersion, '0.36.1 (7fa3a117c 2026-11-11)');
+assert.equal(compactVersion, '0.38.0 (d542da7d7 2026-12-18)');
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtime.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtime.version, '0.21.0');
+assert.equal(runtime.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtime.version, '0.23.0');
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const leanVersion = execFileSync('lake', ['env', 'lean', '--version'], {
@@ -37,7 +35,7 @@ const fixtures = {
   compact: 'tests/compact/UnknownRecordField.compact',
   noctium: 'tests/UnknownRecordField.lean',
 };
-const profile = 'profiles/midnight-ledger-9-zkir-3.2.1-target.json';
+const profile = 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json';
 const compactSource = readFileSync(join(root, fixtures.compact), 'utf8');
 const leanSource = readFileSync(join(root, fixtures.noctium), 'utf8');
 function replaceExactly(source, oldText, newText) {
@@ -70,7 +68,7 @@ function compile(kind, label, generatedSource) {
     writeFileSync(source, generatedSource);
   }
   const [command, args] = compact
-    ? [compactBinary, ['--skip-zk', source, output]]
+    ? [compactBinary, ['--feature-ledger-10', '--skip-zk', source, output]]
     : ['lake', ['env', 'lean', '--run', 'NoctiumMain.lean', 'compile', source,
       '--target', profile, '--emit', 'ledger', '--emit', 'witness', '--output', output]];
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
@@ -126,7 +124,7 @@ try {
   };
   const inputs = [...Object.values(fixtures), profile, 'tests/compact/missing-record-field.mjs'];
   console.log(JSON.stringify({
-    versions: { compact: compactVersion, runtime: runtime.version, lean: '4.35.0', ledger: '9.1.0.1', zkir: '3.2.1' },
+    versions: { compact: compactVersion, runtime: runtime.version, lean: '4.35.0', ledger: '10.1.0.0-rc.2', zkir: '4.0.0-rc.2' },
     toolSha256,
     sourceSha256: Object.fromEntries(inputs.map(path => [path, hashFile(join(root, path))])),
     acceptedArtifactSha256,

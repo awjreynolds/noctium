@@ -5,7 +5,7 @@ import { isMainThread, parentPort, Worker } from "node:worker_threads"
 
 // Both the source tree and the installed SDK place host adapters beside typescript/.
 const root = new URL("../../", import.meta.resolve("@noctium/sdk"))
-const identity = {profile: "midnight-ledger-9-zkir-3.2.1", attemptId: "a".repeat(64),
+const identity = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: "a".repeat(64),
   contractAddress: "b".repeat(64), event: "Call"}
 const transactionId = "c".repeat(64)
 const wire = value => Buffer.from(JSON.stringify(value))
@@ -52,11 +52,13 @@ async function probe(adapter) {
     await assert.rejects(attempt.recover("d".repeat(64)), {code: "uncertain", attemptId: identity.attemptId})
     assert.deepEqual(calls.splice(0), ["restore"])
   }
+  // Restoring a cancelled attempt reports uncertain, as proofs/SDKTransactionSurface.lean states.
   for (const phase of ["Prepared", "Cancelled", "PartiallyAccepted", "Conflicted", "Rejected"]) {
     reply = wire({...identity, abiVersion: 1, status: "step_done", busy: false, phase,
       durableAcknowledged: true, transactionId})
-    const code = phase === "Conflicted" ? "conflicted" : phase === "Rejected" ? "rejected" : "uncertain"
-    await assert.rejects(attempt.recover(transactionId), {code, attemptId: identity.attemptId})
+    const code = {PartiallyAccepted: "failed_in_part", Conflicted: "conflicted", Rejected: "rejected"}[phase] ?? "uncertain"
+    await assert.rejects(attempt.recover(transactionId), {code, attemptId: identity.attemptId,
+      ...(phase === "PartiallyAccepted" && {guaranteedPartApplied: true})})
     assert.deepEqual(calls.splice(0), ["restore"])
   }
 }

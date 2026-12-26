@@ -1,15 +1,23 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/constraints.rs"]
+mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
+use constraints::Relation;
 use noctium_runtime::{
     Plan, check,
     control::{InvocationTarget, Session},
     create_state, host, prepare,
     zkir::IrSource,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 use transient_crypto::curve::Fr;
 
 fn portable_fixture(
@@ -93,7 +101,7 @@ fn named_proof_unit_enforces_the_predicate_without_effects_or_returns() -> anyho
     assert_eq!(accepted.after.state, state);
 
     let rejected = prepare_for(false)?;
-    assert!(check(&rejected, &circuit).is_err());
+    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
     Ok(())
 }
 
@@ -157,12 +165,15 @@ fn nested_unit_assertion_blocks_the_continuation_on_false() -> anyhow::Result<()
         );
     }
 
-    assert!(prepare_for(true, false, true).is_err());
-    assert!(prepare_for(true, true, false).is_err());
+    refused(prepare_for(true, false, true), "helper assertion failed");
+    refused(prepare_for(true, true, false), "helper assertion failed");
 
-    let mut relation_rejection = prepare_for(true, true, true)?;
-    relation_rejection.preimage.public_transcript_inputs[1] = Fr::from(0u64);
-    assert!(check(&relation_rejection, &circuit).is_err());
+    let accepted = prepare_for(true, true, true)?;
+    let relation = Relation::new(&fs::read(directory.join(format!("{stem}.zkir")))?);
+    for name in ["%input_allowed", "%input_secondAllowed"] {
+        let altered = relation.with_public(&accepted, name, Fr::from(0u64));
+        refused(altered.check(&circuit), "Failed direct assertion");
+    }
     Ok(())
 }
 
@@ -206,16 +217,21 @@ fn conditional_unit_assertions_check_only_the_selected_branch() -> anyhow::Resul
         (true, false, true, "positive arm denied"),
         (false, true, false, "negative arm denied"),
     ] {
-        assert!(prepare_for(choice, first, second).is_err());
+        refused(
+            prepare_for(choice, first, second),
+            "helper assertion failed",
+        );
         let failed = run_portable_fixture(&directory, stem, inputs(choice, first, second))?;
         assert_eq!(failed["status"], "failed");
         assert_eq!(failed["error"]["message"], message);
     }
 
-    let mut relation_rejection = prepare_for(true, true, false)?;
-    assert!(relation_rejection.preimage.public_transcript_inputs.len() >= 3);
-    relation_rejection.preimage.public_transcript_inputs[1] = Fr::from(0u64);
-    assert!(check(&relation_rejection, &circuit).is_err());
+    let relation = Relation::new(&fs::read(directory.join(format!("{stem}.zkir")))?);
+    for (choice, name) in [(true, "%input_first"), (false, "%input_second")] {
+        let accepted = prepare_for(choice, choice, !choice)?;
+        let altered = relation.with_public(&accepted, name, Fr::from(0u64));
+        refused(altered.check(&circuit), "Failed direct assertion");
+    }
     Ok(())
 }
 
@@ -248,7 +264,7 @@ fn unit_helper_argument_assertion_rejects_false_and_binds_the_input() -> anyhow:
     );
     assert!(accepted.preimage.inputs.is_empty());
     assert!(accepted.preimage.private_transcript.is_empty());
-    assert!(prepare_for(false).is_err());
+    refused(prepare_for(false), "helper assertion failed");
     let failed = run_portable_fixture(
         &directory,
         stem,
@@ -257,10 +273,9 @@ fn unit_helper_argument_assertion_rejects_false_and_binds_the_input() -> anyhow:
     assert_eq!(failed["status"], "failed");
     assert_eq!(failed["error"]["message"], "helper argument denied");
 
-    let mut relation_rejection = accepted;
-    assert!(!relation_rejection.preimage.public_transcript_inputs.is_empty());
-    relation_rejection.preimage.public_transcript_inputs[0] = Fr::from(0u64);
-    assert!(check(&relation_rejection, &circuit).is_err());
+    let relation = Relation::new(&fs::read(directory.join(format!("{stem}.zkir")))?);
+    let altered = relation.with_public(&accepted, "%input_allowed", Fr::from(0u64));
+    refused(altered.check(&circuit), "Failed direct assertion");
     Ok(())
 }
 
@@ -296,11 +311,11 @@ fn nested_unit_tuple_assertions_preserve_left_to_right_order() -> anyhow::Result
         assert_eq!(failed["error"]["message"], message);
     }
 
-    let relation: Json = serde_json::from_slice(&fs::read(circuit_path)?)?;
+    let relation: Json = serde_json::from_slice(&fs::read(&circuit_path)?)?;
     let completion = invocation.private_completion(&relation)?;
     let native_inputs = serde_json::from_value(completion["inputs"].clone())?;
     let state = create_state(&plan, &BTreeMap::new())?;
-    let mut accepted = prepare(
+    let accepted = prepare(
         &plan,
         &native_inputs,
         &state,
@@ -313,10 +328,10 @@ fn nested_unit_tuple_assertions_preserve_left_to_right_order() -> anyhow::Result
         BTreeMap::from([("result".into(), json!("7"))])
     );
 
-    // The first Impact push has four framing fields before the value of `first`.
-    let first = &mut accepted.preimage.public_transcript_inputs[4];
-    assert_eq!(*first, Fr::from(1u64));
-    *first = Fr::from(0u64);
-    assert!(check(&accepted, &circuit).is_err());
+    let relation = Relation::new(&fs::read(&circuit_path)?);
+    for name in ["%input_first", "%input_second"] {
+        let altered = relation.with_public(&accepted, name, Fr::from(0u64));
+        refused(altered.check(&circuit), "Failed direct assertion");
+    }
     Ok(())
 }

@@ -1,5 +1,8 @@
 # Committed getter results
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Entrypoints return named Native, Bool, bounded UInt, fixed Bytes, Jubjub and
 supported foreign-curve values. Helper entrypoints also return checked composite
 values. Return expressions resolve after state effects, including ledger reads after writes.
@@ -114,7 +117,7 @@ layout order. Explicit `disclose` still governs releases from its fields.
 Two builds at compiler revision `0ede45d` reproduced all 12 selected compiler
 files, including the generated Rust binding. The authenticated Rust witness
 API completed the provider call, generated the K9 proof for
-`HostedCallArguments.review` (159 rows), verified it and attached it to the
+`HostedCallArguments.review`, verified it and attached it to the
 native intent. The bundle manifest SHA-256 was
 `9a600a97daa29d304e39e04b1979d8dc7d892887f9f2cb969483515cd26d71ee`.
 This qualification ends at the proved intent.
@@ -195,8 +198,8 @@ The paired `tests/compact/MixedOpaqueReturns.compact` circuit returns a supplied
 Bytes32 digest, JubjubScalar, derived JubjubPoint and marker Field in that order.
 Its `mixed-opaque-returns.mjs` runner hashes the same 32-byte secret as Noctium,
 then checks the typed Compact result. This comparison isolates the returned ABI;
-the native checker verifies SHA-256 separately. The two pinned Compact 0.36.1
-(`7fa3a117c`) and Runtime 0.21.0 cases are:
+the native checker verifies SHA-256 separately. The two pinned Compact 0.38.0
+(`d542da7d7`) and Runtime 0.23.0 cases are:
 
 | Secret | Scalar | Digest | Point `(x, y)` |
 | --- | --- | --- | --- |
@@ -222,12 +225,12 @@ they are `5`,
 the `q−1` scalar, the second point coordinates, and `7`. The retained fixture
 path remains a separate control.
 
-With `COMPACTC_0361` and `COMPACT_RUNTIME_0210` set to the pinned compiler and
+With `COMPACTC` and `COMPACT_RUNTIME` set to the pinned compiler and
 runtime package paths, reproduce this comparison in a fresh directory:
 
 ```sh
 mkdir -p build/experiments/mixed-opaque-returns/native
-node tests/compact/mixed-opaque-returns.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+node tests/compact/mixed-opaque-returns.mjs "$COMPACTC" "$COMPACT_RUNTIME" \
   > build/experiments/mixed-opaque-returns/compact.json
 lake build Noctium.Cli Noctium.Frontend Noctium.Compiler
 lake env lean tests/NativeOpaqueReturns.lean
@@ -235,12 +238,12 @@ lake env lean tests/FlatFabTuple.lean
 lake env lean tests/CurveDefaults.lean
 lake env lean tests/JubjubGroupParity.lean
 lake env lean --run NoctiumMain.lean compile tests/NativeOpaqueReturns.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output build/experiments/mixed-opaque-returns/native
 NOCTIUM_NATIVE_OPAQUE_RETURNS_DIR="$PWD/build/experiments/mixed-opaque-returns/native" \
 NOCTIUM_NATIVE_OPAQUE_RETURNS_COMPACT="$PWD/build/experiments/mixed-opaque-returns/compact.json" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test native_opaque_returns
+    --test native_opaque_returns -- --include-ignored
 ```
 
 `tests/NativeBytes.lean`, `tests/ForeignOperations.lean` and `tests/Curve25519.lean`

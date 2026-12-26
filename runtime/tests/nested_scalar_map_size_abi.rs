@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
@@ -159,8 +157,8 @@ fn nested_scalar_map_size_and_emptiness_match_compact_snapshot() -> Result<()> {
     let directory = env::var("NOCTIUM_NESTED_MAP_SIZE_DIR")?;
     let oracle: Value =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_NESTED_MAP_SIZE_COMPACT")?)?)?;
-    assert_eq!(oracle["compactVersion"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compactVersion"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let observations = oracle["observations"]
         .as_array()
         .expect("Compact observations");

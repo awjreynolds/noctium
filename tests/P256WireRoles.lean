@@ -6,17 +6,17 @@ open scoped Noctium
 open Noctium
 
 noctium_circuit p256WireRolesInputs where
-  private frame : Bytes 32
+  private frame : Bytes 34
   let base : Secp256r1Base := deserialize(Secp256r1Base, frame)
   let scalar : Secp256r1Scalar := deserialize(Secp256r1Scalar, frame)
-  output baseWire : Bytes 32 := disclose(serialize(base, 32))
-  output scalarWire : Bytes 33 := disclose(serialize(scalar, 33))
+  output baseWire : Bytes 34 := disclose(serialize(base, 34))
+  output scalarWire : Bytes 35 := disclose(serialize(scalar, 35))
 end
 
 noctium_contract P256WireRoles where
   entry roundTrip uses p256WireRolesInputs where
-    return baseBytes : Bytes 32 := baseWire
-    return scalarBytes : Bytes 33 := scalarWire
+    return baseBytes : Bytes 34 := baseWire
+    return scalarBytes : Bytes 35 := scalarWire
   end
 end
 

@@ -1,5 +1,9 @@
 # Checked composite values and native qualification
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+Steps that run a ZKIR 3.2 tool or checker do not accept current output.
+
 `Noctium.Types.Values` consumes the `CheckedLayout` result from composite type compilation. `CompiledType` stores the exact compiler-result equality and canonical type fingerprint. Construction checks nominal identity, field order, scalar bounds and fixed lengths. `TypedValue` stores its successful flattening equality. `unflattenChecked` reconstructs a value and records equality with the supplied canonical leaves. Projection and decomposition compile the selected logical type again, preserving nominal identities.
 
 `ValueExpressions` validates aggregate literal and scalar-expression construction. Its native witness view uses the same checked layout to emit scalar constraints, enum tag constraints and zero-padding constraints. Enum payload constraints apply under the selected variant. A Bool payload uses a UInt1 cast of `select(active, payload, 0)`. A Bool cast would test truthiness and would accept an invalid value such as 2. A Native payload in another variant retains its full field range.
@@ -48,34 +52,35 @@ A readable conditional between a fixed vector and a tuple of equal length select
 
 `Noctium.Backend.AggregateFixture` calls the existing `Zkir.lowerCircuit` producer. The fixture includes a tuple, nominal struct, fixed vector, enum, bytes, unit and a zero-length vector. Private witness leaves and a private index feed the relation. Public expected leaves are asserted equal to the computed leaves. Outputs use explicit disclosure. The existing producer binds the public expected sequence and disclosed result sequence through Impact.
 
-The pinned ZKIR 3.2.1 checker passed 14 raw-witness cases. Three valid cases cover the nested value, a full-width Native enum payload and an empty enum variant. Eleven rejecting cases cover changed public leaves, changed bound outputs, invalid enum tags, active Bool/UInt violations, nonzero padding, index bounds, incorrect selection and scalar/byte bounds. The checker bypasses the Lean evaluator.
+The ZKIR 4.0.0-rc.2 checker passed 14 raw-witness cases. Three valid cases cover the nested value, a full-width Native enum payload and an empty enum variant. Eleven rejecting cases cover changed public leaves, changed bound outputs, invalid enum tags, active Bool/UInt violations, nonzero padding, index bounds, incorrect selection and scalar/byte bounds. The checker bypasses the Lean evaluator.
 
-The independent pinned native CLI compiled the relation at `k=8`, 184 rows. The existing loopback native proof server returned a self-verified 3,468-byte proof. `tests/composite-values/qualification-evidence.json` records the source, binary, checker, compiler and proof hashes. This evidence qualifies the typed backend's standalone relation. Ledger acceptance, component disclosure analysis and aggregate source routes belong to later work.
+The relation uses k=9 with ZKIR 4.0.0-rc.2. The checker result qualifies the typed backend's standalone relation. Ledger acceptance, component disclosure analysis and aggregate source routes belong to later work.
 
 ## Reproduce
 
-With the pinned toolchains and existing proof service:
+With the pinned toolchains and existing proof service. `OTHER.verifier` is the verifier key of any
+other circuit. The program fails unless the service refuses it:
 
 ```sh
 lake build Noctium.Backend.AggregateFixture Noctium.Types.ValueSchema Noctium.Types.ValueViews
 lake env lean tests/CompositeValues.lean
 lake env lean --run tests/CompositeValues.lean /private/tmp/noctium-aggregate-codec
 lake env lean --run Noctium/Backend/AggregateFixture.lean /private/tmp/noctium-aggregate-native
-node tests/composite-values/qualify.mjs /private/tmp/noctium-aggregate-native /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js check
-/private/tmp/noctium-native-zkir-321/bin/zkir compile /private/tmp/noctium-aggregate-native/aggregate.zkir /private/tmp/noctium-aggregate-native/aggregate.prover /private/tmp/noctium-aggregate-native/aggregate.verifier
-node tests/composite-values/qualify.mjs /private/tmp/noctium-aggregate-native /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js prove
+node tests/composite-values/qualify.mjs /private/tmp/noctium-aggregate-native check
+zkir-v4 compile /private/tmp/noctium-aggregate-native/aggregate.zkir /private/tmp/noctium-aggregate-native/aggregate.prover /private/tmp/noctium-aggregate-native/aggregate.verifier
+node tests/composite-values/qualify.mjs /private/tmp/noctium-aggregate-native prove OTHER.verifier
 ```
 
 Run the Rust gate from `runtime`:
 
 ```sh
-RUSTUP_HOME=/private/tmp/noctium-rustup CARGO_HOME=/private/tmp/noctium-cargo CARGO_TARGET_DIR=/private/tmp/noctium-rust-runtime-321-target /private/tmp/noctium-cargo/bin/cargo +1.100.0 test --no-default-features --features zkir-321 --test aggregates
+RUSTUP_HOME=/private/tmp/noctium-rustup CARGO_HOME=/private/tmp/noctium-cargo CARGO_TARGET_DIR="$PWD/target" /private/tmp/noctium-cargo/bin/cargo +1.100.0 test --test aggregates
 ```
 
-Build the host library with the same environment and `cargo +1.100.0 build --no-default-features --features zkir-321`, then run the C++ gate from the repository root:
+Build the host library with the same environment and `cargo +1.100.0 build`, then run the C++ gate from the repository root:
 
 ```sh
-/usr/bin/clang++ -std=c++17 runtime/tests/aggregate_cpp_smoke.cpp -Iruntime/include -L/private/tmp/noctium-rust-runtime-321-target/debug -lnoctium_runtime -Wl,-rpath,/private/tmp/noctium-rust-runtime-321-target/debug -o /private/tmp/noctium-aggregate-cpp-smoke
+/usr/bin/clang++ -std=c++17 runtime/tests/aggregate_cpp_smoke.cpp -Iruntime/include -Lruntime/target/debug -lnoctium_runtime -Wl,-rpath,"$PWD/runtime/target/debug" -o /private/tmp/noctium-aggregate-cpp-smoke
 /private/tmp/noctium-aggregate-cpp-smoke runtime/tests/fixtures/aggregates/schema.json runtime/tests/fixtures/aggregates/value.json runtime/tests/fixtures/aggregates/wire.hex
 ```
 
@@ -89,9 +94,8 @@ let constructed := record(Payload readingWire, {
 })
 ```
 
-Supply each declared field once. Initializers execute once in the codec's
-declaration order, which matches the pinned Compact 0.36.1 executable. Bind
-effectful values before the constructor to choose their execution order.
+Supply each declared field once. Initializers execute once in the order you
+write them, as in Compact 0.38.0. The record keeps the codec's field order.
 The result carries the codec's nominal type. Private components still require
 explicit disclosure at public sinks. [Source fixture](../../tests/ReadableRecordConstruction.lean)
 
@@ -102,9 +106,9 @@ let updated := record(Payload readingWire, {..previous, active := enabled})
 ```
 
 The base evaluates once, even when every field has an override. Overrides
-evaluate afterward in declaration order. Inherited fields keep their disclosure
+evaluate afterward in the order you write them. Inherited fields keep their disclosure
 requirements. Replaced fields take the origins of their new values. The pinned
-Compact 0.36.1 comparison checks the returned value and provider call order.
+Compact 0.38.0 comparison checks the returned value and provider call order.
 [Compact comparison](../../tests/compact/readable-record-construction.mjs)
 
 ## Construct a tuple in a readable circuit

@@ -1,8 +1,6 @@
 //! Replay one public synthetic claim twice, retaining state only on successful checks.
 use anyhow::{Context, Result, ensure};
-use noctium_runtime::{
-    Plan, canonical_field, check, create_state, field_value, prepare, zkir::IrSource,
-};
+use noctium_runtime::{canonical_field, check, create_state, field_value, load_files, prepare};
 use onchain_runtime::state::StateValue;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -17,9 +15,12 @@ fn main() -> Result<()> {
         "../../tests/fixtures/private-claim-replay.json"
     ))?;
     let inputs: BTreeMap<String, Value> = serde_json::from_value(fixture["inputs"].clone())?;
-    let plan: Plan =
-        serde_json::from_slice(&fs::read(directory.join("PrivateClaim.claim.impact.json"))?)?;
-    let ir = IrSource::load(fs::File::open(directory.join("PrivateClaim.claim.zkir"))?)?;
+    let read = |name: &str| fs::read(directory.join(name));
+    let (plan, ir) = load_files(
+        &read("noctium.json")?,
+        &read("PrivateClaim.claim.impact.json")?,
+        &read("PrivateClaim.claim.zkir")?,
+    )?;
     let nullifier = canonical_field(
         inputs["suppliedNullifier"]
             .as_str()
@@ -80,7 +81,7 @@ fn main() -> Result<()> {
             anyhow::bail!("missing spent map")
         };
         let spent = map.get(&field_value(nullifier)).is_some_and(
-            |value| matches!(&*value, StateValue::Cell(cell) if **cell == field_value(1u64.into())),
+            |value| matches!(&*value, StateValue::Cell(cell) if **cell == true.into()),
         );
         ensure!(map.size() == usize::from(spent), "unexpected spent entries");
         rows.push(json!({"accepted": accepted, "spent": spent}));

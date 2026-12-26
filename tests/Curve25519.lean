@@ -20,11 +20,11 @@ noctium_circuit curve25519Operations where
   let pointResult : Curve25519Point := foreignAdd(curveMul(point, scalar), curveMulGenerator(scalar))
   let pointBytes : Bytes 32 := foreignToBytes(pointResult)
   let baseBytes : Bytes 32 := foreignToBytes(base)
-  let roundtripPoint : Curve25519Point := foreignFromBytes(Curve25519Point, foreignToBytes(point))
+  let roundtripPoint : Curve25519Point := fromBytes(Curve25519Point, foreignToBytes(point))
   let identityX : Curve25519Base := curveX(curve25519Identity())
   let identityY : Curve25519Base := curveY(curve25519Identity())
-  let rawBase : Curve25519Base := foreignFromBytes(Curve25519Base, rawBytes)
-  let rawScalar : Curve25519Scalar := foreignFromBytes(Curve25519Scalar, rawBytes)
+  let rawBase : Curve25519Base := reduceBytes(Curve25519Base, rawBytes)
+  let rawScalar : Curve25519Scalar := reduceBytes(Curve25519Scalar, rawBytes)
   assert eq(baseResult, expectedBase)
   assert eq(rawScalar, expectedRawScalar)
   assert eq(pointResult, expectedPoint)
@@ -34,8 +34,8 @@ noctium_circuit curve25519Operations where
   assert eq(curveFromCoordinates(curve25519Base(0), curve25519Base(1)), curve25519Identity())
   assert eq(identityX, curve25519Base(0))
   assert eq(identityY, curve25519Base(1))
-  assert eq(foreignFromBytes(Curve25519Point, pointBytes), pointResult)
-  assert eq(foreignFromBytes(Curve25519Base, baseBytes), base)
+  assert eq(fromBytes(Curve25519Point, pointBytes), pointResult)
+  assert eq(fromBytes(Curve25519Base, baseBytes), base)
   output baseResultValue : Curve25519Base := disclose(baseResult)
   output scalarResultValue : Curve25519Scalar := disclose(scalarResult)
   output pointResultValue : Curve25519Point := disclose(pointResult)
@@ -64,7 +64,7 @@ noctium_contract Curve25519 where
     read storedPoint as storedPointRead
     insert storedPoints[7] := disclose(pointResultValue)
     read storedPoints[7] as mapPointRead
-    when disclose(decodeGuard) write guardedPoint := disclose(foreignFromBytes(Curve25519Point, bytes(32, "")))
+    when disclose(decodeGuard) write guardedPoint := disclose(fromBytes(Curve25519Point, bytes(32, "")))
     read guardedPoint as guardedPointRead
     return baseResult : Curve25519Base := baseResultValue
     return scalarResult : Curve25519Scalar := scalarResultValue

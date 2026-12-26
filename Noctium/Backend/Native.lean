@@ -4,7 +4,7 @@ open Lean
 
 namespace Noctium.Backend.Native
 
-def inventoryRevision : String := "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
+def inventoryRevision : String := "57039d9cb4648424f563197b07be89dd198df704"
 
 inductive OperandRule where
   | typedIdentity | nativeUnary | nativeBinary | nativeVector | booleanAssertion | nativeSelect
@@ -131,11 +131,11 @@ def instructionNames : List String :=
    "from_bytes",
    "reverse",
    "bytes_into_natives",
-   "bytes_from_natives"]
-
-/-- The local extension is excluded from the pinned 3.2 inventory above. -/
-def continuationInstructionNames : List String :=
-  instructionNames ++ ["poseidon_permutation_v1"]
+   "bytes_from_natives",
+   "prepare_verification",
+   "inner_proof",
+   "accumulate",
+   "verify_accumulator"]
 
 def valueTypeNames : List String :=
   ["Native",
@@ -152,7 +152,8 @@ def valueTypeNames : List String :=
    "Secp256r1Scalar",
    "Curve25519Point",
    "Curve25519Base",
-   "Curve25519Scalar"]
+   "Curve25519Scalar",
+   "Accumulator"]
 
 private def scalar (operands : OperandRule) (privacy : PrivacyRule)
     (precondition : Precondition) (binding : BindingRule)
@@ -160,7 +161,7 @@ private def scalar (operands : OperandRule) (privacy : PrivacyRule)
   {operands, encoding := .canonicalNative, privacy, precondition, binding, fields}
 
 def instructionSupport (opcode : String) : Except String Support :=
-  if !instructionNames.contains opcode && opcode != "poseidon_permutation_v1" then
+  if !instructionNames.contains opcode then
     .error s!"unknown native instruction '{opcode}'"
   else .ok <| match opcode with
   | "add" | "mul" => .supported <|
@@ -203,8 +204,6 @@ def instructionSupport (opcode : String) : Except String Support :=
     {descriptor with encoding := .qualifiedTypedValues}
   | "transient_hash" => .supported <|
     scalar .nativeVector .propagateAll .canonicalNative .none ["inputs", "output"]
-  | "poseidon_permutation_v1" => .supported <|
-    scalar .nativeVector .propagateAll .canonicalNative .none ["inputs", "outputs"]
   | "sha512" | "keccak256" => .supported <|
     let descriptor := scalar .fixedByteHash .propagateAll .fixedByteHashPreimage .sourceHashTerm
       ["alignment", "inputs", "output"]

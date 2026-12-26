@@ -1,12 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{check, create_state, prepare_with_context, zkir::IrSource, Plan};
+use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -86,7 +87,10 @@ fn unshielded_send_credits_only_the_current_contract() -> anyhow::Result<()> {
                 Fr::from(1u64)
             );
             execution.preimage.public_transcript_outputs[3] = Fr::from(0u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
     Ok(())
@@ -182,7 +186,10 @@ fn unshielded_send_preserves_full_width_and_recipient_tag() -> anyhow::Result<()
                 Fr::from(1u64)
             );
             execution.preimage.public_transcript_outputs[3] = Fr::from(0u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
     Ok(())

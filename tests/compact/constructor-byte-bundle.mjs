@@ -7,11 +7,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/constructor-byte-bundle.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/constructor-byte-bundle.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const packageInfo = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(packageInfo.version, '0.21.0');
+assert.equal(packageInfo.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/ConstructorBytePattern.compact');
@@ -20,9 +20,9 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, '1780-constructor-byte-bundle-'));
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(resolve(runtimeDirectory), runtimeLink, 'dir');
 
@@ -31,8 +31,8 @@ try {
     /initialState\(context: __compactRuntime\.ConstructorContext<PS>,\s*source_0: Uint8Array\): Promise<__compactRuntime\.ConstructorResult<PS>>/);
   const contractInfoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
   const contractInfo = JSON.parse(contractInfoBytes);
-  assert.equal(contractInfo['compiler-version'], '0.36.1');
-  assert.equal(contractInfo['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(contractInfo['compiler-version'], '0.38.0');
+  assert.equal(contractInfo['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   const inspect = contractInfo.circuits.find(circuit => circuit.name === 'inspect');
   assert.deepEqual(inspect.arguments, []);
   assert.deepEqual(inspect['result-type'], {

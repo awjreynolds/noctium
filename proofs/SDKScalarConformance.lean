@@ -30,7 +30,7 @@ theorem callback_frame (h : SDKScalarHostInputs.Invocation) (r : Request) :
     exact d
 
 def readback : NativeState.Machine → Option (Fin 256)
-  | ⟨[.vector [.cell ⟨.field, n⟩]], _⟩ =>
+  | ⟨[.vector [.cell ⟨.bytes 1, n⟩]], _⟩ =>
     if bound : n.val < 256 then some ⟨n.val, bound⟩ else none
   | _ => none
 
@@ -40,7 +40,7 @@ theorem successor_readback (n : Fin 256) :
     subject.entry.circuit.outputs.map (fun o => (o.name, o.ty)) = [("result", .uint 255)] ∧
     subject.entry.callInputs = [] ∧ subject.entry.returns = [] := by
   refine ⟨?_, rfl, SDKScalarABI.source_layout.2⟩
-  simp [readback, successor, NativeState.field, embed, n.isLt]
+  simp [readback, successor, SDKScalarImpact.stored, NativeState.sized, embed, n.isLt]
 
 def claim (control : Json) (h : SDKScalarHostInputs.Invocation) : Option (Unit × Fin 256) := do
   let r ← project h >>= decode
@@ -78,7 +78,8 @@ theorem agreement (control plan call : Json) (ok : checked control = Bool.true)
       rfl, (successor_readback r.expected).1⟩
   · rintro ⟨r, after, host, _, _, native, _⟩
     obtain ⟨valid, same, _⟩ := (native_iff plan call matched relation hash r old _ _ _).mp native
-    exact ⟨r, host, valid, same.symm⟩
+    have same := congrArg (fun y : Scalar => y.val) same.symm
+    exact ⟨r, host, valid, Fin.ext same⟩
 
 /-- Malformed invocations have no conforming request. For a decoded request,
 refusal rules out every source success and every candidate native transition. -/
@@ -100,10 +101,7 @@ theorem refused (control plan call : Json) (ok : checked control = Bool.true)
     constructor
     · exact fun out next source => invalid ((accepted ctx modulus r old out next).mp source).1
     · intro given proposed after native
-      have raw := (SDKScalarReconstruction.accepted_raw_iff plan call matched relation hash
-        _ _ _ _ _ _).mp native
-      rw [raw.2.2.1, raw.2.2.2.1] at native
-      exact invalid ((native_iff plan call matched relation hash r old r.expected r.expected after).mp
+      exact invalid ((native_iff plan call matched relation hash r old given proposed after).mp
         native).1
   · intro denied
     cases result : claim control h with

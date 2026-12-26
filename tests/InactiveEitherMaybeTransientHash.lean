@@ -29,7 +29,7 @@ noctium_witness_circuit hashInactiveValue using valueWire where
   output valueDigest : Native := disclose(transientHashValue(value))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'value.is_left' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitHashRelease using valueWire where
   private value : Payload valueWire

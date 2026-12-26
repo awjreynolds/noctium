@@ -6,10 +6,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/nominal-field-cells.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nominal-field-cells.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimePath);
-assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(), /^0\.36\.1 \(7fa3a117c/);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(), /^0\.38\.0 \(d542da7d7/);
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const source = fileURLToPath(new URL('NominalFieldCells.compact', import.meta.url));
 const experiments = resolve(dirname(source), '../../build/experiments');
@@ -17,8 +17,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'nominal-field-cells-'));
 try {
   const generated = join(scratch, 'generated');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const link = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(runtimeDirectory, link, 'dir');
 
@@ -48,7 +48,7 @@ try {
   const wrong = valid.replace('next + (raw as Amount)', 'other');
   assert.notEqual(wrong, valid);
   writeFileSync(wrongAlias, wrong);
-  const rejected = spawnSync(compactc, ['--skip-zk', wrongAlias, join(scratch, 'invalid')], { encoding: 'utf8' });
+  const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', wrongAlias, join(scratch, 'invalid')], { encoding: 'utf8' });
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr + rejected.stdout, /incompatible|expected.*Amount|Count/);
   console.log('Pinned Compact matched the constructor, both Cell write outcomes, and alias rejection.');

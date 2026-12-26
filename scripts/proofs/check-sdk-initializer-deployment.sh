@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ $# == 2 || ( $# == 3 && $3 == --exhaustive ) ]] || exit 2
 scratch=${1:?absolute scalar replay directory}
-srs=${2:?K7 proof parameters}
+srs=${2:?K9 proof parameters}
 [[ "$scratch" == /* && -f "$srs" ]] || exit 2
 if [[ "$srs" != /* ]]; then srs="$PWD/$srs"; fi
 ctor="$scratch/ctor"
@@ -17,18 +17,21 @@ unset NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS
 if [[ ${3:-} == --exhaustive ]]; then
   export NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS="$work/corpus.bin"
 fi
-test_name=assembly::tests::constructor_deployment_bytes_match_both_targets
+test_name=assembly::tests::constructor_deployment_bytes_match_the_sdk_frames
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --lib \
+  --lib \
   -- --ignored --exact --color never --format pretty "$test_name" | tee "$work/replay.log"
 grep -Fxq "test $test_name ... ok" "$work/replay.log"
 inputs=("$scratch/sdk-registry.json" "$ctor" "$NOCTIUM_CONSTRUCTOR_SDK_FRAMES" "$NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")
-python3 -B tests/check-sdk-initializer-deployment.py "${inputs[@]}"
+status=0
+python3 -B tests/check-sdk-initializer-deployment.py "${inputs[@]}" || status=$?
 python3 -B scripts/proofs/check-sdk-initializer-deployment.py "${inputs[@]}" \
-  --verify docs/development/sdk-initializer-deployment.json --output "$work/report.json"
+  --verify docs/development/sdk-initializer-deployment.json --output "$work/report.json" || status=$?
 if [[ -n "${NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS:-}" ]]; then
   inputs=("$NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS" "$NOCTIUM_CONSTRUCTOR_SDK_FRAMES" "$NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")
   python3 -B scripts/proofs/check-sdk-deployment-corpus.py "${inputs[@]}" \
-    --verify docs/development/sdk-deployment-corpus.json --output "$work/corpus.json"
-  python3 -B tests/check-sdk-deployment-corpus.py "${inputs[@]}"
+    --sample-report "$work/report.json" \
+    --verify docs/development/sdk-deployment-corpus.json --output "$work/corpus.json" || status=$?
+  python3 -B tests/check-sdk-deployment-corpus.py "${inputs[@]}" || status=$?
 fi
+exit "$status"

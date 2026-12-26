@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -92,7 +93,10 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     let mut full = read(&state);
     assert_eq!(full.returns_json()["fullStatus"], true);
     full.preimage.public_transcript_outputs[0] = 0u64.into();
-    assert!(check(&full, &full_circuit).is_err());
+    refused(
+        full.preimage.check(&full_circuit),
+        "Public transcript input mismatch",
+    );
     let before_full_append = state_bytes(&state);
     let Err(error) = prepare(&append, &args(5), &state, params, address) else {
         panic!("the fifth append must fail")
@@ -121,7 +125,10 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
         1u64.into()
     );
     matching_empty.preimage.public_transcript_outputs[0] = 0u64.into();
-    assert!(check(&matching_empty, &check_circuit).is_err());
+    refused(
+        matching_empty.preimage.check(&check_circuit),
+        "Public transcript input mismatch",
+    );
     assert_eq!(
         read_root(true, "1", &initial).returns_json()["isValid"],
         false
@@ -158,7 +165,10 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
         state_bytes(&initial)
     );
     reset_result.preimage.public_transcript_outputs[0] = 1u64.into();
-    assert!(check(&reset_result, &reset_circuit).is_err());
+    refused(
+        reset_result.preimage.check(&reset_circuit),
+        "Public transcript input mismatch",
+    );
 }
 
 #[test]

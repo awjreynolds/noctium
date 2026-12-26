@@ -10,7 +10,7 @@ import traceback
 import unittest
 from unittest.mock import Mock, patch
 
-from tests.test_sdk_pair_finality import CHECK, ROOT, digest, sample
+from tests.test_sdk_pair_finality import CHECK, ROOT, digest, sample, synthetic_config
 
 
 class ComposedReceipt(unittest.TestCase):
@@ -27,24 +27,58 @@ class ComposedReceipt(unittest.TestCase):
                     "contractStateSha256": digest(206)},
             result={"total": "14", "route": arguments["contractAddress"]},
         )
+        self.validate(self.report)
 
     def validate(self, report):
         return CHECK["validate"](report, self.source, composed=True)
 
-    def test_independent_ledger_reuses_artifacts_and_changes_identities(self):
+    def recovered(self, *, interrupted=False):
+        summary = CHECK["INTERRUPTED" if interrupted else "RECOVERY"]
+        audit = CHECK["inclusion_audit"](CHECK["SDK"]["encoded"](self.report))
+        return {**self.report, "inclusionAudit": audit, "recovery": dict(summary)}
+
+    def test_retained_recovery_binds_the_call_the_separate_reader_and_the_recovery(self):
         docs = ROOT / "docs/development"
-        original = CHECK["load"](docs / "sdk-pair-composed-call.json")
-        raw = (docs / "sdk-pair-cold-audit.json").read_bytes()
-        self.assertEqual(CHECK["digest"](raw), "bad34f32adb487849d2fe44ccb6e420b4c04c2fecf6621a907a2d37d31f34fb2")
-        audited = json.loads(raw)
-        first = original["deployments"][0]
-        source = {"sourceSha256": first["sourceSha256"], "manifestSha256": first["compilerManifestSha256"],
-                  "files": {item["operation"] + suffix: item[key] for item in original["deployments"]
-                            for suffix, key in ((".impact.json", "planSha256"), (".zkir", "circuitSha256"))}}
-        runs = [CHECK["validate"](report, source, composed=True) for report in (original, audited)]
-        self.assertEqual([row["height"] for row in runs[1]], ["5", "8", "11", "11"])
+        reports = {name: CHECK["load"](docs / f"sdk-pair-callee-{name}.json")
+                   for name in ("recovery", "interruption")}
+        runs = []
+        for name, report in reports.items():
+            first = report["deployments"][0]
+            source = {
+                "sourceSha256": first["sourceSha256"], "manifestSha256": first["compilerManifestSha256"],
+                "files": {item["operation"] + suffix: item[key] for item in report["deployments"]
+                          for suffix, key in ((".impact.json", "planSha256"), (".zkir", "circuitSha256"))}}
+            runs.append(CHECK["validate_recovered"](report, source, interrupted=name == "interruption"))
+            self.assertEqual(report["call"]["event"], "Call", name)
+            self.assertEqual(report["result"]["total"], "14", name)
+            self.assertEqual(report["inclusionAudit"]["case"], CHECK["COLD_AUDIT"], name)
+            self.assertEqual(report["recovery"]["privateCommits"], 1, name)
+            self.assertEqual(report["recovery"]["terminalExchanges"], 0, name)
         for key in ("transactionId", "intentId", "contractAddress", "extrinsicHash"):
             self.assertTrue({row[key] for row in runs[0]}.isdisjoint(row[key] for row in runs[1]), key)
+
+    def test_record_refuses_a_changed_call_reader_or_recovery(self):
+        validate, record = CHECK["validate_recovered"], self.recovered()
+        self.assertEqual(validate(record, self.source), self.validate(self.report))
+        reader = "the separate reader did not confirm this composed call"
+        audit = record["inclusionAudit"]
+        for name, changed, text in (
+            ("call", {**record, "call": {**record["call"], "transactionId": digest(999)}}, reader),
+            ("callee", {**record, "callee": {**record["callee"], "contractStateSha256": digest(999)}}, reader),
+            ("result", {**record, "result": {**record["result"], "total": "15"}},
+             "unexpected composed call successor"),
+            ("reader missing", {k: v for k, v in record.items() if k != "inclusionAudit"}, reader),
+            ("reader case", {**record, "inclusionAudit": {**audit, "case": CHECK["COMPOSE"]}}, reader),
+            ("reader input", {**record, "inclusionAudit": {**audit, "inclusionSha256": digest(999)}}, reader),
+            ("recovery missing", {k: v for k, v in record.items() if k != "recovery"},
+             "wrong pair recovery summary"),
+            ("recovery commits", {**record, "recovery": {**record["recovery"], "privateCommits": 2}},
+             "wrong pair recovery summary"),
+            ("old network", {**record, "profile": "midnight-ledger-9-zkir-3.2.1"},
+             "wrong pair deployment network or profile"),
+        ):
+            with self.subTest(changed=name), self.assertRaisesRegex(ValueError, text):
+                validate(changed, self.source)
 
     def test_one_inclusion_two_addresses(self):
         first, second, primary, secondary = self.validate(self.report)
@@ -52,14 +86,14 @@ class ComposedReceipt(unittest.TestCase):
         self.assertEqual(secondary, {**primary, **self.report["callee"]})
         self.assertEqual((primary["contractAddress"], secondary["contractAddress"]),
                          (second["contractAddress"], first["contractAddress"]))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong pair deployment network or profile"):
             CHECK["validate"](self.report, self.source)
 
     def test_cold_audit_uses_validated_snapshot_and_propagates_failure(self):
         with tempfile.TemporaryDirectory() as work:
             env = {"NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE": "submitter.json"}
             def observe(case, settings):
-                self.assertEqual(case, "localnet::tests::sdk_pair_deployment::sdk_pair_cold_audit")
+                self.assertEqual(case, "localnet::tests::sdk_pair_deployment::sdk_pair_state_audit")
                 path = Path(settings["NOCTIUM_SDK_PAIR_DEPLOY_EVIDENCE"])
                 self.assertEqual(path.parent, Path(work))
                 self.assertEqual(json.loads(path.read_bytes()), self.report)
@@ -76,17 +110,18 @@ class ComposedReceipt(unittest.TestCase):
             registry = work / "registry.json"
             registry.write_text(json.dumps({"sources": [self.source]}))
             pin = CHECK["digest"](registry.read_bytes())
-            k7 = work / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+            k7 = work / "build/verified-params/bls_midnight_2p9"
             k7.parent.mkdir(parents=True)
             k7.write_bytes(b"test")
             (work / "params").mkdir()
             evidence = self.report if composed else sample()[0]
-            payload = {k: v for k, v in evidence.items() if k not in ("start", "registrySha256")}
+            payload = {k: v for k, v in evidence.items() if k not in ("start", "compilerDigest", "registrySha256")}
             (work / "deployments.json").write_text(json.dumps(payload))
+            _, settings, _ = synthetic_config(work)
             chain = Mock()
             counter = CHECK["COUNTER"]
             with (
-                patch.dict(CHECK["run"].__globals__, check_config=lambda path: {}, run_case=run_case,
+                patch.dict(CHECK["run"].__globals__, check_config=lambda path: settings, run_case=run_case,
                            **overrides),
                 patch.dict(CHECK["SDK"], registry_pin=pin),
                 patch.dict(CHECK["AUDIT"], capture_start=lambda url: self.report["start"],
@@ -120,7 +155,7 @@ class ComposedReceipt(unittest.TestCase):
             self.assertEqual(len(calls), 7)
             (compose, submit), (cold, observe), *restarts = [call.args for call in calls[2:]]
             self.assertEqual(compose, CHECK["COMPOSE"])
-            self.assertTrue(cold.endswith("::sdk_pair_cold_audit"))
+            self.assertTrue(cold.endswith("::sdk_pair_state_audit"))
             journal = Path(submit[CHECK["JOURNAL_ENV"]])
             self.assertEqual(journal.parent, work.resolve())
             self.assertTrue(journal.is_dir())
@@ -130,13 +165,15 @@ class ComposedReceipt(unittest.TestCase):
             path = observe[CHECK["EVIDENCE_ENV"]]
             self.assertNotEqual(path, submit[CHECK["EVIDENCE_ENV"]])
             verified = {**self.report, "registrySha256": pin}
-            self.assertEqual(json.loads(Path(path).read_bytes()), verified)
+            observed = Path(path)
+            self.assertEqual(json.loads(observed.read_bytes()), verified)
             self.assertEqual(restarts, [(CHECK["RESUME"], {
                 **observe, CHECK["JOURNAL_ENV"]: str(journal), CHECK["RESTART_ENV"]: stage,
             }) for stage in ("drop-cas", "commit", "terminal")])
             summary = {"boundary": "calleeAccepted", "lostCasReply": True,
                        "privateCommits": 1, "terminalExchanges": 0}
-            self.assertEqual(result, {**verified, "recovery": summary})
+            audit = {"case": CHECK["COLD_AUDIT"], "inclusionSha256": CHECK["digest"](observed.read_bytes())}
+            self.assertEqual(result, {**verified, "inclusionAudit": audit, "recovery": summary})
             self.assertEqual(CHECK["validate_recovered"](result, self.source), self.validate(verified))
 
     def test_interruption_requires_real_writer_before_recovery(self):
@@ -155,12 +192,12 @@ class ComposedReceipt(unittest.TestCase):
         with self.live_run(collect, interrupted=True, restart_binary=lambda env: binary,
                            interrupt_writer=stop) as (run, _, _, _):
             result = run()
-        self.assertEqual(stages[3:], ["sdk_pair_cold_audit", "kill-cas", "commit", "terminal"])
+        self.assertEqual(stages[3:], ["sdk_pair_state_audit", "kill-cas", "commit", "terminal"])
         self.assertEqual(result["recovery"], {**CHECK["RECOVERY"], "writerExit": "SIGKILL",
                                               "checkpoint": "afterCasSyncBeforeReply"})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
             CHECK["validate_recovered"](result, self.source)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
             CHECK["validate_recovered"]({**self.report, "recovery": CHECK["RECOVERY"]},
                                         self.source, interrupted=True)
         stages.clear()
@@ -168,7 +205,7 @@ class ComposedReceipt(unittest.TestCase):
                            interrupt_writer=Mock(side_effect=ValueError("missing checkpoint"))) as (run, _, _, _):
             with self.assertRaisesRegex(ValueError, "missing checkpoint"):
                 run()
-        self.assertEqual(stages[-1], "sdk_pair_cold_audit")
+        self.assertEqual(stages[-1], "sdk_pair_state_audit")
         with self.live_run(collect, composed=False, interrupted=True) as (run, _, _, _):
             with self.assertRaisesRegex(ValueError, "requires a composed call"):
                 run()
@@ -184,15 +221,20 @@ class ComposedReceipt(unittest.TestCase):
                         stdout="".join(json.dumps(item) + "\n" for item in rows))):
                     return CHECK["restart_binary"]({})
             self.assertEqual(select(row), binary)
-            for changed in ({"profile": {"test": False}}, {"target": {"name": "other"}},
-                            {"manifest_path": "other/Cargo.toml"}, {"reason": "other"},
-                            {"executable": str(binary.parent / "missing")}):
-                with self.subTest(changed=changed), self.assertRaises(ValueError):
+            count = "expected one runtime test binary"
+            for changed, text in (
+                ({"profile": {"test": False}}, count),
+                ({"target": {"name": "other"}}, count),
+                ({"manifest_path": "other/Cargo.toml"}, count),
+                ({"reason": "other"}, count),
+                ({"executable": str(binary.parent / "missing")}, "missing runtime test executable"),
+            ):
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, text):
                     select({**row, **changed})
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "expected one runtime test binary"):
                 select(row, row)
             binary.chmod(0o600)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "missing runtime test executable"):
                 select(row)
 
     def test_restart_stops_on_failure(self):
@@ -217,7 +259,7 @@ class ComposedReceipt(unittest.TestCase):
             seen = []
 
             def invoke(case, env):
-                if case.endswith("::sdk_pair_cold_audit"):
+                if case.endswith("::sdk_pair_state_audit"):
                     phase = "cold"
                 elif case == CHECK["RESUME"]:
                     phase = env[CHECK["RESTART_ENV"]]
@@ -268,39 +310,75 @@ class ComposedReceipt(unittest.TestCase):
 
     def test_recovered_summary_is_exact_and_typed(self):
         validate_recovered = CHECK["validate_recovered"]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
             validate_recovered(self.report, self.source)
         valid = {"boundary": "calleeAccepted", "lostCasReply": True, "privateCommits": 1, "terminalExchanges": 0}
         for key, value in (("boundary", "published"), ("lostCasReply", 1), ("privateCommits", True),
                            ("terminalExchanges", False), ("journal", "/private")):
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "wrong pair recovery summary"),
+            ):
                 validate_recovered({**self.report, "recovery": {**valid, key: value}}, self.source)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong pair deployment network or profile"):
             self.validate({**self.report, "recovery": valid})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "unexpected composed call successor"):
             validate_recovered({**self.report, "result": {}, "recovery": valid}, self.source)
 
     def test_crossed_calls(self):
         arguments, caller = (entry["receipt"] for entry in self.report["deployments"])
+        primary = "unexpected primary call receipt"
+        shared = "invalid ScalarWitness finality evidence"
+        successor = "unexpected composed call successor"
         for field, changes in (
-            ("call", {"contractAddress": arguments["contractAddress"], "contractStateBytes": 1,
-                      "contractStateSha256": digest(500), "event": "Deploy", "height": "8",
-                      "transactionId": arguments["transactionId"], "intentId": caller["intentId"],
-                      "extrinsicHash": caller["extrinsicHash"], "blockHash": caller["finalizedHash"]}),
-            ("callee", {"contractAddress": caller["contractAddress"], "contractStateBytes": True,
-                        "contractStateSha256": arguments["contractStateSha256"], "transactionId": digest(207)}),
-            ("result", {"route": caller["contractAddress"], "total": "0"}),
+            (
+                "call",
+                {
+                    "contractAddress": (arguments["contractAddress"], primary),
+                    "contractStateBytes": (1, primary),
+                    "contractStateSha256": (digest(500), shared),
+                    "event": ("Deploy", shared),
+                    "height": ("8", "unexpected composition height"),
+                    "transactionId": (arguments["transactionId"], shared),
+                    "intentId": (caller["intentId"], "reused deployment intent"),
+                    "extrinsicHash": (caller["extrinsicHash"], shared),
+                    "blockHash": (caller["finalizedHash"], shared),
+                },
+            ),
+            (
+                "callee",
+                {
+                    "contractAddress": (caller["contractAddress"], successor),
+                    "contractStateBytes": (True, successor),
+                    "contractStateSha256": (arguments["contractStateSha256"], successor),
+                    "transactionId": (digest(207), successor),
+                },
+            ),
+            (
+                "result",
+                {"route": (caller["contractAddress"], successor), "total": ("0", successor)},
+            ),
         ):
-            for key, value in changes.items():
-                with self.subTest(field=field, key=key), self.assertRaises(ValueError):
+            for key, (value, text) in changes.items():
+                with self.subTest(field=field, key=key), self.assertRaisesRegex(ValueError, text):
                     changed = copy.deepcopy(self.report)
                     changed[field][key] = value
                     self.validate(changed)
 
     def test_incomplete_composition(self):
         for key in ("result", "call", "callee"):
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "wrong pair deployment network or profile"),
+            ):
                 self.validate({k: v for k, v in self.report.items() if k != key})
         self.report["deployments"].reverse()
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError,
+            r"wrong deployed operation, state or key for TypedWitness\.PairCallArguments\.claim",
+        ):
             self.validate(self.report)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -104,6 +104,7 @@ async function propose(config, journal) {
   const {attemptId, action, setup, call, spent, client: descriptor, target: {ttl, profile},
     deployment: {contractAddress}} = config
   const clientDescriptor = encode(descriptor)
+  const {networkId, maxDust} = descriptor.policy
   stage = "import_records"
   await importRecords(journal, config.records)
   stage = "restore_target"
@@ -152,8 +153,8 @@ async function propose(config, journal) {
   async function refuseAttempt(probe, id, approve, code, nativeError) {
     const requests = []
     try {
-      await refused(() => browserMaintenanceAttempt({client: probe, profile, attemptId: id, contractAddress, approve,
-        checkpoint: forbidden("checkpoint"), ...services(journal, requests)}).submit(), sdkError(code))
+      await refused(() => browserMaintenanceAttempt({client: probe, profile, attemptId: id, contractAddress,
+        networkId, maxDust, approve, checkpoint: forbidden("checkpoint"), ...services(journal, requests)}).submit(), sdkError(code))
       if (nativeError) check(decode(probe.poll()).error === nativeError, "refused for another reason")
       check(!requests.includes(SUBMIT) && !requests.includes(CAS), "refused attempt changed the ledger or state")
       for (const key of ["attempt/" + id, "state/maintenance-" + id])
@@ -184,15 +185,15 @@ async function propose(config, journal) {
     await refused(() => authorizeBrowserMaintenance({...old, setup: probe.setup, authorize: reuse}),
       sdkError("signing_refused"))
     refusals.push("crossedUpdate")
-    // The old signature still matches the old state. Ledger validation of the sealed
-    // transaction against the current chain state must refuse the repeated update.
+    // The old signature still matches the old state. Rust applies the funded transaction to
+    // the current chain state and must refuse the repeated update before asking for a signature.
     stage = "refuse_spent_update"
     client = await authorizeBrowserMaintenance({...old, setup: probe.setup,
       authorize: async () => unhex(spent.signatureHex)})
     const asked = []
     await refuseAttempt(client, probe.id, ({operation}) => { asked.push(operation); return true }, undefined,
       "noctium_client_InvalidTransaction")
-    check(same(asked, [FUND, SIGN]), "spent update stopped early")
+    check(same(asked, [FUND]), "spent update reached the signer")
     refusals.push("spentUpdate")
   }
 
@@ -204,7 +205,7 @@ async function propose(config, journal) {
   const {journal: store, provider} = services(journal, requests)
   let checkpoint
   stage = "submit"
-  await browserMaintenanceAttempt({client, profile, attemptId, contractAddress, journal: store,
+  await browserMaintenanceAttempt({client, profile, attemptId, contractAddress, networkId, maxDust, journal: store,
     async provider(operation, ...rest) {
       const reply = await provider(operation, ...rest)
       if (operation !== SUBMIT) return reply

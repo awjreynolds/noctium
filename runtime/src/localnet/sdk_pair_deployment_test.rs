@@ -20,8 +20,6 @@ use std::{
 
 const ENDPOINT: &str = "http://127.0.0.1:39944";
 const WITNESS_SOURCE: &str = "tests/WitnessSource.lean";
-const RUNTIME_CODE: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
-const RUNTIME_METADATA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
 
 struct Operation {
     name: &'static str,
@@ -140,13 +138,21 @@ fn sdk_pair_deployment_bundle_preflight() -> anyhow::Result<()> {
     let path = env::var("NOCTIUM_SDK_PAIR_DEPLOY_CONFIG")?;
     let config: DeploymentConfig = serde_json::from_slice(&fs::read(path)?)?;
     verified_bundles(&config)?;
-    assert!(BoundBundle::open(&config.witness, &ARGUMENTS).is_err());
-    assert!(BoundBundle::open(&config.arguments, &CALLER).is_err());
+    for (pin, operation) in [(&config.witness, &ARGUMENTS), (&config.arguments, &CALLER)] {
+        crate::refusal::refused_in(
+            operation.name,
+            BoundBundle::open(pin, operation),
+            "crossed deployment bundle operation",
+        );
+    }
     let crossed_pin = BundlePin {
         bundle: config.witness.bundle,
         manifest_sha256: config.arguments.manifest_sha256,
     };
-    assert!(BoundBundle::open(&crossed_pin, &WITNESS).is_err());
+    crate::refusal::refused(
+        BoundBundle::open(&crossed_pin, &WITNESS),
+        "manifest differs from trusted external digest",
+    );
     Ok(())
 }
 
@@ -218,7 +224,6 @@ fn check_deployment_order(receipts: &[&FinalizedReceipt; 3]) -> anyhow::Result<(
 fn check_initial_cell(state: &ContractState<Db>, summary: &Json) -> anyhow::Result<()> {
     use base_crypto::{fab::AlignedValue, hash::HashOutput};
     use onchain_runtime::state::StateValue;
-    use transient_crypto::curve::Fr;
 
     let StateValue::Array(slots) = state.data.get_ref() else {
         anyhow::bail!("expected pair ledger array");
@@ -228,7 +233,7 @@ fn check_initial_cell(state: &ContractState<Db>, summary: &Json) -> anyhow::Resu
         anyhow::bail!("expected pair ledger cell");
     };
     let expected = if summary == &json!({"total": "0"}) {
-        crate::field_value(Fr::from(0u64))
+        AlignedValue::from(0u8)
     } else {
         let route = summary["route"]
             .as_str()
@@ -259,7 +264,7 @@ fn check_cells(
 fn check_verifier_bytes(installed: &[u8], expected: &[u8]) -> anyhow::Result<String> {
     ensure!(
         installed == expected,
-        "installed V3 verifier differs from authenticated bundle"
+        "installed V4 verifier differs from authenticated bundle"
     );
     Ok(artifacts::digest(installed))
 }
@@ -282,8 +287,8 @@ fn check_installed_operation(
         "unexpected legacy verifier or IR"
     );
     let verifier = operation
-        .v3_vk()
-        .context("expected installed V3 verifier")?;
+        .v4_vk()
+        .context("expected installed V4 verifier")?;
     check_verifier_bytes(&encode(verifier)?, expected)
 }
 
@@ -380,10 +385,7 @@ fn sdk_pair_deployed_identity() -> anyhow::Result<()> {
         )?;
         let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
         let (code, metadata) = funded.node.runtime_fingerprint();
-        ensure!(
-            code == RUNTIME_CODE && metadata == RUNTIME_METADATA,
-            "unexpected development runtime"
-        );
+        funded.node.check_development_runtime()?;
         let zero = BTreeMap::from([("total".into(), json!("0"))]);
         let (witness, first) = deploy(&funded, witness, &WITNESS, &zero, json!(zero)).await?;
         let (arguments, second) =
@@ -422,7 +424,7 @@ fn fixture_policy() -> NetworkPolicy {
     NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: crate::profile::NAME.into(),
         max_dust: 1,
@@ -461,19 +463,40 @@ fn verify_pair_finalized_receipts_reject_wrong_network_and_crossed_order() -> an
     check_deployment_order(&[&first, &second, &third])?;
     let mut crossed = second.clone();
     crossed.contract_address.clone_from(&first.contract_address);
-    assert!(check_deployment_order(&[&first, &crossed, &third]).is_err());
-    assert!(check_deployment_order(&[&second, &first, &third]).is_err());
+    refused(
+        check_deployment_order(&[&first, &crossed, &third]),
+        "crossed or repeated pair deployment receipt",
+    );
+    refused(
+        check_deployment_order(&[&second, &first, &third]),
+        "crossed or repeated pair deployment receipt",
+    );
     crossed = first.clone();
     crossed.chain.genesis = hex::encode([9; 32]);
-    assert!(check_receipt(&crossed, &fixture_policy()).is_err());
+    refused(
+        check_receipt(&crossed, &fixture_policy()),
+        "noctium_client_Network",
+    );
     crossed = first.clone();
     crossed.event = ContractEvent::Call;
-    assert!(check_receipt(&crossed, &fixture_policy()).is_err());
+    refused(
+        check_receipt(&crossed, &fixture_policy()),
+        "wrong finalized deployment event",
+    );
     crossed = first.clone();
     crossed.finalized_height += 1;
-    assert!(check_receipt(&crossed, &fixture_policy()).is_err());
-    assert!(require_loopback("http://127.0.0.1:39944/").is_err());
-    assert!(require_loopback("http://midnight.example:39944").is_err());
+    refused(
+        check_receipt(&crossed, &fixture_policy()),
+        "wrong finalized deployment heights",
+    );
+    refused(
+        require_loopback("http://127.0.0.1:39944/"),
+        "expected the disposable development endpoint",
+    );
+    refused(
+        require_loopback("http://midnight.example:39944"),
+        "expected the disposable development endpoint",
+    );
     Ok(())
 }
 
@@ -486,11 +509,17 @@ fn verify_pair_state_rejects_crossed_route_and_changed_total() -> anyhow::Result
     let mut state = ContractState::<Db>::default();
     state.data = crate::create_state(&plan, &total("0"))?;
     check_cells(&state, &plan, &total("0"))?;
-    assert!(check_cells(&state, &plan, &total("1")).is_err());
+    refused(
+        check_cells(&state, &plan, &total("1")),
+        "wrong finalized pair state cells",
+    );
 
     check_initial_cell(&state, &json!({"total":"0"}))?;
     state.data = crate::create_state(&plan, &total("1"))?;
-    assert!(check_initial_cell(&state, &json!({"total":"0"})).is_err());
+    refused(
+        check_initial_cell(&state, &json!({"total":"0"})),
+        "wrong aligned initial ledger value",
+    );
 
     plan.state[0].name = "route".into();
     plan.state[0].kind = json!({"cell": "Bytes<32>"});
@@ -500,7 +529,10 @@ fn verify_pair_state_rejects_crossed_route_and_changed_total() -> anyhow::Result
     state.data = crate::create_state(&plan, &values)?;
     check_initial_cell(&state, &json!({"route":hex::encode(&bytes)}))?;
     let reversed: Vec<_> = bytes.iter().rev().copied().collect();
-    assert!(check_initial_cell(&state, &json!({"route":hex::encode(reversed)})).is_err());
+    refused(
+        check_initial_cell(&state, &json!({"route":hex::encode(reversed)})),
+        "wrong aligned initial ledger value",
+    );
     let witness = fixture_receipt(7);
     let arguments = fixture_receipt(14);
     let mut caller = fixture_receipt(21);
@@ -512,8 +544,14 @@ fn verify_pair_state_rejects_crossed_route_and_changed_total() -> anyhow::Result
         &plan,
         &caller_state(&arguments.contract_address)?,
     )?;
-    assert!(check_cells(&finalized, &plan, &caller_state(&witness.contract_address)?).is_err());
-    assert!(caller_state(&"AB".repeat(32)).is_err());
+    refused(
+        check_cells(&finalized, &plan, &caller_state(&witness.contract_address)?),
+        "wrong finalized pair state cells",
+    );
+    refused(
+        caller_state(&"AB".repeat(32)),
+        "expected a canonical 32-byte hex identity",
+    );
     Ok(())
 }
 
@@ -528,12 +566,21 @@ fn verify_pair_pins_and_installed_verifier_require_exact_identity() -> anyhow::R
     serde_json::from_value::<DeploymentConfig>(both.clone())?;
     let mut missing = both;
     missing.as_object_mut().unwrap().remove(CALLER.name);
-    assert!(serde_json::from_value::<DeploymentConfig>(missing).is_err());
-    assert!(check_installed_operation(&ContractState::default(), "claim", b"verifier").is_err());
+    refused(
+        serde_json::from_value::<DeploymentConfig>(missing),
+        "missing field `TypedWitness.PairCaller.forward`",
+    );
+    refused(
+        check_installed_operation(&ContractState::default(), "claim", b"verifier"),
+        "unexpected finalized operation map",
+    );
     assert_eq!(
         check_verifier_bytes(b"verifier", b"verifier")?,
         artifacts::digest(b"verifier")
     );
-    assert!(check_verifier_bytes(b"verifier", b"verifieq").is_err());
+    refused(
+        check_verifier_bytes(b"verifier", b"verifieq"),
+        "installed V4 verifier differs from authenticated bundle",
+    );
     Ok(())
 }

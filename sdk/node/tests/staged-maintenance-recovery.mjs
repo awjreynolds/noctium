@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -28,6 +29,16 @@ function rejectsHandle(open, status) {
   try {
     assert.throws(() => { unexpected = open(); }, {status});
   } finally { unexpected?.close(); }
+}
+
+// Broadcast in Rust and discard its reply, as a process lost at this point would.
+// The addon calls live here so the installed package has no way to drop a reply.
+function broadcastWithoutReply(client, pending, localnet) {
+  assert.ok(client.advance().equals(pending));
+  const addon = createRequire(import.meta.url)(requiredPath('NOCTIUM_REPLAY_ADDON'));
+  const request = addon.clientRequest(client.active());
+  try { addon.serviceFree(addon.localnetResolve(localnet.active(), request, false, Buffer.alloc(0))); }
+  finally { addon.serviceFree(request); }
 }
 
 async function replay(input, submit) {
@@ -187,7 +198,7 @@ async function replay(input, submit) {
         if (expected.operation === 'chain.submit.v1') {
           stage = 'drop_submit_acknowledgement';
           assert.equal(next, requests.length);
-          client.resolveWithDroppedSubmitAcknowledgement(pending, host);
+          broadcastWithoutReply(client, pending, host);
           stateBytes.fill(0);
           parentPort.postMessage({report: {attemptId, transactionId, submissionStatus: 'ReplyDropped'}});
           process.exit(LOST_ACK_EXIT);

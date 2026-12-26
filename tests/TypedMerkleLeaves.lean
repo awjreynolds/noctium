@@ -10,6 +10,11 @@ noctium_circuit typedMerkleInputs where
   public enabled : Bool
 end
 
+noctium_circuit typedMerkleHashInputs where
+  private leafHash : Bytes32
+  private position : UInt 64
+end
+
 noctium_contract NativeTypedMerkleLeaves where
   merkleTree ordinary : 2 of Bool
   tree archives : Bytes32 => HistoricMerkleTree 2 of Bool
@@ -26,6 +31,10 @@ noctium_contract NativeTypedMerkleLeaves where
   entry setIndex uses typedMerkleInputs where
     when enabled insertLeafIndex ordinary at disclose(position) := disclose(leaf)
     when enabled insertLeafIndex archives[disclose(owner)] at disclose(position) := disclose(leaf)
+  end
+
+  entry setHash uses typedMerkleHashInputs where
+    insertHashIndex ordinary at disclose(position) := disclose(leafHash)
   end
 
   entry setDefault uses typedMerkleInputs where

@@ -1,5 +1,9 @@
 # Typed named helpers
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+Steps that run a ZKIR 3.2 tool or checker do not accept current output.
+
 Issue 41 uses structured Lean source declarations, without a Compact dependency.
 `Noctium.Helpers.Program` contains lexical scopes, typed named declarations and
 monomorphic exports. `noctium_helper_circuit name from program entry "export"`
@@ -86,11 +90,11 @@ relation or JavaScript contract. Noctium also reports the failed entrypoint
 registration and absence of a circuit after the recursion error. The test
 does not claim equivalent diagnostic location granularity.
 
-Replay with the pinned Compact 0.36.1 compiler and runtime 0.21.0 paths:
+Replay with the pinned Compact 0.38.0 compiler and runtime 0.23.0 paths:
 
 ```sh
 lake build noctium Noctium:shared
-node tests/compact/mutual-helper-recursion.mjs COMPACTC_0_36_1 COMPACT_RUNTIME_0_21_0
+node tests/compact/mutual-helper-recursion.mjs "$COMPACTC" "$COMPACT_RUNTIME"
 ```
 
 Each replay creates and removes its own directory under `build/experiments/`.
@@ -205,48 +209,29 @@ qualification for the composed/direct source pair lives in
 records acceptance and rejection evidence separately from Lean unit checks.
 
 
-The tracked [qualification evidence](../../tests/helpers/qualification-evidence.json)
-records identical direct/helper JSON and binary relations at k=4 with ten rows.
-For each relation, the pinned 3.2.1 checker accepted valid and zero cases and
-rejected wrong secrets, public inputs and public outputs. The native proof
-service generated and self-verified a 3,468-byte proof for each relation.
-These are scalar fixture results, separate from general compiler preservation
-or ledger correspondence proofs.
-
-The qualification parameter cache lacked k=4 parameters. The fixture used the
-pinned library's `ParamsKZG::downsize(4)` on an existing official k=5 file.
-The public preparation utility checks the parent SHA-256, decodes the parent
-parameters and refuses to replace a different existing output. Reproduce this
-step against the same cache with:
-
-```sh
-cargo +1.100.0 run --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 \
-  --example qualify_helper_parameters -- \
-  /private/tmp/noctium-proof-params/bls_midnight_2p5 \
-  /private/tmp/noctium-proof-params/bls_midnight_2p4
-```
-
-The 6,532-byte parent SHA-256 is
-`0a1c9229f315fc1868ff25f668fb83aec4d09f4f23a706b5197c692c619d72c6`.
-The derived 3,460-byte k=4 SHA-256 is
-`232f401fad10c7ddf8828d2aa4c85c6506c5da09795998cecaeb9f75fc8f6ada`.
-This is fixture parameter preparation, not a new trusted ceremony. Trust in
-the parent ceremony stays external.
+With ZKIR 4.0.0-rc.2 the helper and direct relations are identical and use k=9, the
+smallest size of that release. For each relation the official checker accepted valid and
+zero cases and rejected wrong secrets, public inputs and public outputs. Proof server
+10.0.0-rc.2 generated and verified a 2,609-byte proof for each, and refused the same
+request with the verifier key of another circuit. These are scalar
+fixture results, separate from general compiler preservation or ledger correspondence
+proofs. The [output of that run](../../tests/helpers/helper-prove-evidence.json), made on
+2026-12-25 with `qualify.mjs DIRECTORY prove OTHER.verifier`, names the circuits,
+cases and proofs by SHA-256. A new run also names its commit, and `prove` refuses
+uncommitted changes outside `docs`.
 
 Regenerate source artifacts through the matching target:
 
 ```sh
 lake exe noctium compile tests/HelperSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --output /private/tmp/noctium-helper-source-321
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
+  --output /private/tmp/noctium-helper-source
 ```
 
-Generate the relation keys with the pinned 3.2.1 tool and the prepared parameter
-cache. Run `node tests/helpers/qualify.mjs DIRECTORY PINNED_CHECKER_MODULE check`
-for checker cases, or replace `check` with `prove` after key generation.
-Proof mode uses the local proof service at `http://127.0.0.1:16300` by default.
-`NOCTIUM_PROOF_SERVER` selects another loopback service. The qualification
-service used `/private/tmp/noctium-proof-params` as its host parameter cache.
-See the [matching native profile instructions](zkir-3.2.1-integrated.md) for
-profile and tool identity requirements.
+Generate the relation keys with the ZKIR 4.0.0-rc.2 tool and `MIDNIGHT_PP` set to a folder
+with Midnight's `bls_midnight_2p9`. Run `node tests/helpers/qualify.mjs DIRECTORY check`
+for checker cases, or replace `check` with `prove OTHER.verifier` after key generation.
+`OTHER.verifier` is the verifier key of any other circuit. The program fails unless the
+service refuses it.
+Proof mode uses the local proof service at `http://127.0.0.1:26300` by default.
+`NOCTIUM_PROOF_SERVER` selects another loopback service.

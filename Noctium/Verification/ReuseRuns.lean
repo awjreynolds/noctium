@@ -89,7 +89,7 @@ theorem reads_at {assignment : Values} : ∀ {names : List String} {values : Lis
     obtain ⟨_, _, rfl, _, rest⟩ := reads_cons.mp given
     exact reads_at rest (by simpa using left) (by simpa using right)
 
-/-- The four facts about one step from `state`. -/
+/-- What is known about one step from `state`. -/
 structure Run [Texts α] (evaluate : Evaluator) (layout : String → Json) (names : List String)
     (values : List Value) (results : List Value) (fact : α → Prop) (state : LowerState)
     (output : α × LowerState) : Prop where
@@ -98,6 +98,9 @@ structure Run [Texts α] (evaluate : Evaluator) (layout : String → Json) (name
   clean : ¬ Rejected output.2
   below : ∀ text ∈ texts output.1, Below output.2.next text
   fact : fact output.1
+  /-- No new row is an input, an Impact group or an output. -/
+  quiet : ∃ added, output.2.instructions.toList = state.instructions.toList ++ added ∧
+    ∀ raw ∈ added, observed raw = false
   /-- Security direction. -/
   sound : ∀ assignment, Accepts evaluate assignment output.2.instructions.toList →
     readTexts assignment names = some values →
@@ -130,6 +133,7 @@ theorem Runs.pure [Texts α] {value : α} {fact : α → Prop} (holds : fact val
     grows := Grows.refl _
     below := fun text member => (known text member).elim (below text) (· _)
     fact := holds
+    quiet := ⟨[], (List.append_nil _).symm, nofun⟩
     sound := fun assignment _ given => reads assignment given
     complete := fun assignment accepted _ => ⟨assignment, fun _ _ => rfl, accepted⟩ }
 
@@ -161,9 +165,14 @@ theorem Runs.chain [Texts α] [Texts β] {first : StateM LowerState α}
     clean := two.clean
     below := two.below
     fact := two.fact
+    quiet := ?_
     sound := fun assignment accepted held => two.sound assignment accepted
       (reads assignment (one.sound assignment (shorter two.grows accepted) held) held)
     complete := fun assignment accepted held => ?_ }
+  · obtain ⟨added, rows, quiet⟩ := one.quiet
+    obtain ⟨more, others, silent⟩ := two.quiet
+    refine ⟨added ++ more, others.trans (by rw [rows, List.append_assoc]), ?_⟩
+    exact fun raw member => (List.mem_append.mp member).elim (quiet raw) (silent raw)
   obtain ⟨extended, same, done⟩ := one.complete assignment accepted held
   have still : readTexts extended names = some values := by rw [same.reads below, held]
   obtain ⟨final, more, done⟩ := two.complete extended done
@@ -292,6 +301,11 @@ private theorem clean_push {state : LowerState} (clean : ¬ Rejected state) {raw
     simp
     rfl
 
+private theorem quiet_push {rows : Array Json} {raw : Json} (quiet : observed raw = false) :
+    ∃ added, (rows.push raw).toList = rows.toList ++ added ∧
+      ∀ found ∈ added, observed found = false :=
+  ⟨[raw], Array.toList_push, fun found member => by rwa [List.mem_singleton.mp member]⟩
+
 /-- The row a key reads back to holds exactly when its outputs have the values
 the evaluator gives. -/
 private theorem keyed_holds {key : Zkir.ExpressionKey} {outs : List String}
@@ -321,7 +335,7 @@ private theorem single_reads (assignment : Values) (index : Nat) :
   simp [readTexts, ReuseReroute.readText_fresh]
 
 /-- A key outside the grouped families has its one row in the output. -/
-private theorem simple_row {state : LowerState} {key : Zkir.ExpressionKey} {out : String}
+theorem simple_row {state : LowerState} {key : Zkir.ExpressionKey} {out : String}
     (simple : compound key = false) (justified : Justified layout state key out) :
     ∃ outs, outs[position key]? = some out ∧
       keyRow layout key outs ∈ state.instructions.toList := by
@@ -334,7 +348,7 @@ private theorem simple_row {state : LowerState} {key : Zkir.ExpressionKey} {out 
     have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
     simp [compound, plain] at simple
   | boolGate =>
-    rename_i opcode _ _ _ _ _ _
+    rename_i opcode _ _ _ _ _ _ _
     have parts := tagged opcode "typed_bool" (by decide)
     have tag : "typed_bool" ++ ":" = "typed_bool:" := by decide
     rw [tag] at parts
@@ -350,8 +364,7 @@ theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Va
     (ordinary : ∀ out, Ordinary (row out)) (real : ∀ out, row out ≠ Json.null) :
     Runs evaluate layout names values (cachedRow key row) [result] fun _ => True := by
   intro state traced clean below
-  unfold Keeps at keeps
-  obtain ⟨after, grows, known⟩ := keeps state traced (.inr trivial) below
+  obtain ⟨after, grows, known⟩ := keeps.at state traced (.inr trivial) below
   obtain ⟨body, found, plain, _⟩ := keyed_holds (evaluate := evaluate) (outs := [""])
     (assignment := fun _ => .native 0) (by rw [reads]; exact real "")
   have spelled : ∀ out, row out = body.row [out] := fun out => by
@@ -377,6 +390,7 @@ theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Va
     rw [run] at after grows known ⊢
     refine {
       traced := after, grows, clean, below := known, fact := trivial
+      quiet := ⟨[], by simp⟩
       sound := fun assignment accepted given => ?_
       complete := fun assignment accepted _ => ⟨assignment, fun _ _ => rfl, accepted⟩ }
     have member := ScalarValidationMeaning.lookup_member hit
@@ -406,6 +420,7 @@ theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Va
     refine {
       traced := after, grows, below := known, fact := trivial
       clean := clean_push clean (ordinary _)
+      quiet := quiet_push (by rw [spelled]; exact (plain.unobserved _).2)
       sound := fun assignment accepted given => ?_
       complete := fun assignment accepted given =>
         ⟨assign assignment (freshName state.next) result, ?_, ?_⟩ }
@@ -514,8 +529,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     rw [(plain.unobserved outs).1, run, plain.outputs]
     simp [Body.names, eq_comm]
   intro state traced clean below
-  unfold Keeps at keeps
-  obtain ⟨after, grows, known⟩ := keeps state traced (.inr trivial) below
+  obtain ⟨after, grows, known⟩ := keeps.at state traced (.inr trivial) below
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
   · have run : (encodeCachedOutputs opcode inputField value keys).run state =
         ((keys.map fun key => state.expressions.lookup key).filterMap id, state) := by
@@ -525,6 +539,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     obtain ⟨length, found⟩ := lookups hit
     refine {
       traced := after, grows, clean, below := known, fact := length
+      quiet := ⟨[], by simp⟩
       sound := fun assignment accepted given => reads_list (length.trans width.symm) ?_
       complete := fun assignment accepted _ => ⟨assignment, fun _ _ => rfl, accepted⟩ }
     intro index left right
@@ -558,6 +573,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     refine {
       traced := after, grows, below := known, fact := listed
       clean := clean_push clean ?_
+      quiet := quiet_push (plain.unobserved outs).2
       sound := fun assignment accepted given => reads_list (listed.trans width.symm) ?_
       complete := fun assignment accepted given => ⟨fill assignment state.next results, ?_, ?_⟩ }
     · show ReuseSemantics.opcode (body.row outs) ≠ _

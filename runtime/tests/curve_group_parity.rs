@@ -1,15 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/curve_returns.rs"]
 mod curve_returns;
+#[path = "common/refusal.rs"]
+mod refusal;
 
+use futures::executor::block_on;
 use noctium_runtime::{
     Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use rand::rngs::OsRng;
+use refusal::refused_in;
 use serde_json::Value as Json;
-use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
@@ -84,9 +85,9 @@ fn native_curve_group_overloads_match_pinned_compact() -> anyhow::Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let cases = oracle["cases"].as_array().expect("Compact cases array");
     assert_eq!(cases.len(), 72);
 
@@ -238,6 +239,14 @@ fn scalar(entry: &str, number: &BigUint) -> Json {
     serde_json::json!({"kind":"foreign", "type":ty, "bytes":bytes})
 }
 
+fn noncanonical_scalar(entry: &str) -> &'static str {
+    if entry == "jubjubGroup" {
+        "Jubjub scalar out of range"
+    } else {
+        "foreign bytes are not canonical"
+    }
+}
+
 #[test]
 #[ignore = "requires fresh CurveGroupParity artifacts"]
 fn curve_group_results_bind_independent_boundary_vectors() -> anyhow::Result<()> {
@@ -340,14 +349,26 @@ fn curve_group_results_bind_independent_boundary_vectors() -> anyhow::Result<()>
             } else {
                 "secp256k1Group"
             };
-            for (name, value) in [
-                ("other", group_points(different)[1].clone()),
-                ("scalar", scalar(different, &n)),
-                ("scalar", scalar(entry, &q)),
+            let (other_curve, other_scalar) = if entry == "jubjubGroup" {
+                ("invalid JubjubPoint object", "invalid JubjubScalar object")
+            } else {
+                (
+                    "invalid foreign value object",
+                    "invalid foreign value object",
+                )
+            };
+            for (name, value, reason) in [
+                ("other", group_points(different)[1].clone(), other_curve),
+                ("scalar", scalar(different, &n), other_scalar),
+                ("scalar", scalar(entry, &q), noncanonical_scalar(entry)),
             ] {
                 let mut invalid = supplied.clone();
                 invalid.insert(name.into(), value);
-                assert!(run(&invalid).is_err(), "{entry} accepted invalid {name}");
+                refused_in(
+                    format!("{entry} {name}"),
+                    run(&invalid),
+                    &format!("invalid input '{name}': {reason}"),
+                );
             }
         }
     }
@@ -358,120 +379,114 @@ fn curve_group_results_bind_independent_boundary_vectors() -> anyhow::Result<()>
 #[ignore = "requires fresh CurveGroupParity artifacts"]
 fn curve_group_inputs_reject_the_first_noncanonical_scalar() -> anyhow::Result<()> {
     let directory = artifact_directory();
-    let oracle: Json = serde_json::from_slice(&fs::read(compact_results())?)?;
     for (entry, order) in GROUP_ORDERS {
-        let case = oracle["cases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|case| case["entry"] == entry)
-            .expect("family vector");
-        let mut supplied = inputs(&case["inputs"]);
-        let scalar = scalar(entry, &BigUint::parse_bytes(order.as_bytes(), 10).unwrap());
-        supplied.insert("scalar".into(), scalar);
-        let stem = format!("CurveGroupParity.{entry}");
-        let plan: Plan =
-            serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+        let [zero, generator, ..] = group_points(entry);
+        let order = BigUint::parse_bytes(order.as_bytes(), 10).unwrap();
+        let plan: Plan = serde_json::from_slice(&fs::read(
+            directory.join(format!("CurveGroupParity.{entry}.impact.json")),
+        )?)?;
         let initial = create_state(&plan, &BTreeMap::new())?;
-        assert!(
+        let run = |number: &BigUint| {
             prepare(
                 &plan,
-                &supplied,
+                &BTreeMap::from([
+                    ("point".into(), generator.clone()),
+                    ("other".into(), zero.clone()),
+                    ("scalar".into(), scalar(entry, number)),
+                ]),
                 &initial,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
             )
-            .is_err(),
-            "{entry} accepted scalar order"
-        );
+        };
+        run(&(&order - 1u8))?;
+        refused_in(entry, run(&order), noncanonical_scalar(entry));
     }
     Ok(())
 }
 
-#[test]
-#[ignore = "requires fresh CurveGroupParity artifacts, pinned Compact results, and official SRS files"]
-fn native_curve_group_proofs_bind_compact_matched_results() -> anyhow::Result<()> {
-    use futures::executor::block_on;
-
+fn group_proof_binds_its_results(entry: &str) -> anyhow::Result<()> {
     let directory = artifact_directory();
-    let srs_directory = proof_parameters_directory();
-    let oracle: Json = serde_json::from_slice(&fs::read(compact_results())?)?;
-    let cases = oracle["cases"].as_array().expect("Compact cases array");
+    let stem = format!("CurveGroupParity.{entry}");
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let k = relation.k();
+    let (_, srs_hash) = OFFICIAL_GROUP_SRS
+        .into_iter()
+        .find(|(supported, _)| *supported == k)
+        .unwrap_or_else(|| panic!("{entry} needs k={k}, which has no pinned parameters"));
+    let parameter_bytes =
+        fs::read(proof_parameters_directory().join(format!("bls_midnight_2p{k}")))?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, k, srs_hash)?;
+    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
 
-    for entry in [
-        "jubjubGroup",
-        "secp256k1Group",
-        "secp256r1Group",
-        "curve25519Group",
-    ] {
-        let family = entry.strip_suffix("Group").expect("group entry");
-        let case_id = format!("{family}-point-1-scalar-2");
-        let case = cases
-            .iter()
-            .find(|case| case["id"] == case_id)
-            .unwrap_or_else(|| panic!("missing Compact proof vector {case_id}"));
-        let stem = format!("CurveGroupParity.{entry}");
-        let plan: Plan =
-            serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
-        let relation = IrSource::load(relation_bytes.as_slice())?;
-        let k = relation.k();
-        let srs_hash = OFFICIAL_GROUP_SRS
-            .iter()
-            .find_map(|(supported_k, hash)| (*supported_k == k).then_some(*hash))
-            .unwrap_or_else(|| panic!("no pinned group SRS is available for {entry} at k={k}"));
-        let parameter_bytes = fs::read(srs_directory.join(format!("bls_midnight_2p{k}")))?;
-        assert_eq!(hex::encode(Sha256::digest(&parameter_bytes)), srs_hash);
-        let parameters = TrustedParameters::from_bytes(&parameter_bytes, k, srs_hash)?;
-        let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
+    let [_, generator, double, triple, four, _, negated] = group_points(entry);
+    let execution = prepare(
+        &plan,
+        &BTreeMap::from([
+            ("point".into(), double.clone()),
+            ("other".into(), generator),
+            ("scalar".into(), scalar(entry, &2u8.into())),
+        ]),
+        &create_state(&plan, &BTreeMap::new())?,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    let returns = execution.returns_json();
+    assert_eq!(returns["resultAdded"], triple);
+    assert_eq!(returns["resultMultiplied"], four);
+    assert_eq!(returns["resultGenerated"], double);
+    assert_eq!(
+        returns.get("resultNegated"),
+        (entry == "jubjubGroup").then_some(&negated)
+    );
 
-        let initial = create_state(&plan, &BTreeMap::new())?;
-        let execution = prepare(
-            &plan,
-            &inputs(&case["inputs"]),
-            &initial,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
-        )?;
-        assert_eq!(
-            check(&execution, &relation)?,
-            execution.activity_schedule,
-            "{entry}"
-        );
-        assert_eq!(
-            execution.returns_json(),
-            returns(&case["expected"]),
-            "{entry}"
-        );
+    let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
+    assert_eq!(activity, execution.activity_schedule);
+    verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
 
-        let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-        let (proof, statement, activity) =
-            block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
-        assert_eq!(activity, execution.activity_schedule, "{entry}");
-        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
-
-        let (commitment, _) = execution
-            .preimage
-            .communications_commitment
-            .expect("public group results have a communication commitment");
-        assert_eq!(statement.get(1), Some(&commitment), "{entry}");
-        let mut changed_statement = statement;
-        changed_statement[1] = commitment + Fr::from(1u64);
-        assert!(
-            verifier_key
-                .verify(
-                    &verifier_parameters,
-                    &proof,
-                    changed_statement.iter().copied(),
-                )
-                .is_err(),
-            "{entry} proof accepted an altered public result commitment"
-        );
-
-        println!(
-            "{entry} proof passed: k={k}, srs_sha256={srs_hash}, proof_bytes={}, altered_return_commitment=rejected",
-            proof.0.len()
+    let (commitment, _) = execution
+        .preimage
+        .communications_commitment
+        .expect("the results have a communications commitment");
+    assert_eq!(statement.get(1), Some(&commitment));
+    for index in 0..statement.len() {
+        let mut changed = statement.clone();
+        changed[index] = changed[index] + Fr::from(1u64);
+        refused_in(
+            format!("{entry} public value {index}"),
+            verifier_key.verify(&verifier_parameters, &proof, changed.into_iter()),
+            "Invalid outer proof",
         );
     }
+    println!("{entry}: k={k}, public values={}", statement.len());
     Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh CurveGroupParity artifacts and the K11 parameters"]
+fn jubjub_group_proof_binds_its_results() -> anyhow::Result<()> {
+    group_proof_binds_its_results("jubjubGroup")
+}
+
+#[test]
+#[ignore = "requires fresh CurveGroupParity artifacts and the K15 parameters"]
+fn secp256k1_group_proof_binds_its_results() -> anyhow::Result<()> {
+    group_proof_binds_its_results("secp256k1Group")
+}
+
+#[test]
+#[ignore = "requires fresh CurveGroupParity artifacts and the K16 parameters"]
+fn secp256r1_group_proof_binds_its_results() -> anyhow::Result<()> {
+    group_proof_binds_its_results("secp256r1Group")
+}
+
+#[test]
+#[ignore = "requires fresh CurveGroupParity artifacts and the K17 parameters"]
+fn curve25519_group_proof_binds_its_results() -> anyhow::Result<()> {
+    group_proof_binds_its_results("curve25519Group")
 }

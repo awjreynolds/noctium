@@ -23,7 +23,7 @@ against the expected ledgers. Controls change beneficiary 7 to 8 and
 locked balance 42 to 41. The public bundle omits the private owner offers,
 so the auditor relies on the owner processes for the snapshot comparison.
 
-The auditor takes pinned source revision, manifest digests, circuit and impact
+The auditor takes the pinned compiler digest, manifest digests, circuit and impact
 digests, official SRS digests, and verifier-key digests from the local build.
 The replay supplies the observed contract addresses, transaction and intent
 IDs, inclusion block, and both poststate digests. The auditor derives identities
@@ -69,37 +69,12 @@ development node. Its source and artifact pins come from the local build. The
 run does not certify a second author's build, a public network, or consensus
 outside the selected node.
 
-## Repeat run at 4ed93393
-
-The [second public receipt](eligibility-escrow-funded-4ed93393.json) records
-one synthetic development intent included and finalized at height 11. The
-live audit above checked both installed operations, both proofs and both
-finalized states. The owner snapshot, direct state and vault-key substitution checks
-were added after this run. The post-finality checks retried each operation locally
-against paid state. They do not demonstrate an additional on-chain rejection.
-
-Run the compact comparison from the repository root.
-
-```sh
-python3 -B scripts/proofs/compare-funded-escrow-receipts.py \
-  --historical docs/development/eligibility-escrow-funded-receipt.json \
-  --fresh docs/development/eligibility-escrow-funded-4ed93393.json \
-  --fresh-sha256 06ca3df63838b32be5bda42d0d05178e53b5ed6d8ba17154e4ed7ebbcb3930a9
-```
-
-The comparison checks both file digests and 23 stable fields, including
-runtime identity, circuit pins, statement widths and recorded retry outcomes.
-Only the live audit verifies proofs and queries the ledger. Neither receipt
-establishes independent authorship or production deployment.
-
 ## Owner and installed-state checks at bd1a92cc
 
-The [third receipt](eligibility-escrow-funded-bd1a92cc.json) records a
+The [second receipt](eligibility-escrow-funded-bd1a92cc.json) records a
 separate synthetic intent finalized at height 11. Both owner snapshot hashes
 matched the finalized deployments. The independent audit checked both
 entering and paid ledgers, rejected the substituted verifier, wrong
 beneficiary and wrong locked amount, and verified both included proofs.
-
-Run `python3 -B tests/test_compare_funded_escrow_receipts.py` to check
-all three receipt digests, the two repeat revisions and distinct transaction,
-extrinsic and intent IDs. Each repeat agrees with the original on 23 fields.
+The same project made both runs, so neither receipt establishes independent
+authorship or production deployment.

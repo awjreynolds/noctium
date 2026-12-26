@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -17,4 +17,4 @@ for (const enabled of [true, false]) {
   assert.equal(values.secondMark, 2n);
   assert.equal(after.callProofDataTrace.at(-1).publicTranscript.filter((value) => value === 'ckpt').length, Number(enabled));
 }
-console.log('Compact 0.36.1 matched state, return and guarded checkpoint presence');
+console.log('Compact 0.38.0 matched state, return and guarded checkpoint presence');

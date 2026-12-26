@@ -18,7 +18,10 @@ SUMMARY = "5ff3a38a2f7af54f07809405133124446a87af6d22c482d139f14ac711e40fc6"
 IMAGE = "rust@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94"
 INDEX = "index.crates.io-1949cf8c6b5b557f"
 DATABASES = {"midnight-ledger": "midnight-ledger-b2f9c59d942dfdca",
-             "midnight-zkir": "midnight-zkir-d3b0dbbf065d6ece"}
+             "midnight-zkir": "midnight-zkir-d3b0dbbf065d6ece",
+             "midnight-zk": "midnight-zk-b91f4e86e00d7dd0",
+             "sha3-circuit": "sha3-circuit-416d69310c68d095",
+             "blake2b_halo2": "blake2b_halo2-b32e9f40ced4a324"}
 CASE = "emitted_scalar_key_matches_both_retained_states"
 RUST = "rustc 1.100.0 (0ef1bc386 2026-11-09)"
 HOST = "host: aarch64-unknown-linux-gnu"
@@ -45,10 +48,10 @@ def dependencies(work, cache):
         source = package.get("source")
         if not source:
             continue
-        if source.startswith("git+https://github.com/midnightntwrk/"):
+        if source.startswith("git+https://github.com/"):
             url, commit = source.split("#")
-            project, rev = url.rsplit("/", 1)[1].split("?rev=")
-            require(project in DATABASES and commit == rev and len(commit) == 40,
+            project = url.rsplit("/", 1)[1].split("?")[0]
+            require(project in DATABASES and len(commit) == 40,
                     "unexpected Git dependency")
             git.setdefault(DATABASES[project], set()).add(commit)
             continue
@@ -78,6 +81,16 @@ def dependencies(work, cache):
     return {"lockedCrates": crates, "gitCommits": sorted(c for commits in git.values() for c in commits)}
 
 
+def key_checks(source, key):
+    record = (source / COLD["STATE_RECORD"]).read_bytes()
+    require(json.loads(record)["verifierKeySha256"] == key["verifierKeySha256"],
+            "recorded verifier key differs from the macOS result")
+    pins = {"runtime/tests/sdk_scalar_key.rs": key["testSourceSha256"], "runtime/Cargo.lock": key["cargoLockSha256"],
+            COLD["STATE_RECORD"]: digest(record)}
+    pins.update({COLD["STATE_FILES"][state]: pin for state, pin in key["stateSha256"].items()})
+    return {f"source/{name}": pin for name, pin in pins.items()}
+
+
 def inputs(work, args):
     summary = json.loads(VERIFY["checked"](args.summary, SUMMARY))
     registry = VERIFY["checked"](args.report / "sdk-registry.json", COLD["SDK"]["registry_pin"])
@@ -101,13 +114,7 @@ def inputs(work, args):
     require(COLD["verify_inventory"](registry, work / "WitnessSource", work / "ConstructorPreflight")
             == summary["emissionSha256"], "different SDK inventory")
     key = summary["keyRegeneration"]
-    checks["source/runtime/tests/sdk_scalar_key.rs"] = key["testSourceSha256"]
-    verifier = f'const VERIFIER_SHA: &str = "{key["verifierKeySha256"]}";'
-    require(verifier in (source / "runtime/tests/sdk_scalar_key.rs").read_text().splitlines(),
-            "Rust verifier pin differs from the macOS result")
-    checks["source/runtime/Cargo.lock"] = key["cargoLockSha256"]
-    for state, pin in key["stateSha256"].items():
-        checks[f"source/tests/witness62-public/states/321-{state}.bin"] = pin
+    checks.update(key_checks(source, key))
     require(key["parametersSha256"] == COLD["SRS"], "changed K7 parameters")
     (work / "srs").write_bytes(VERIFY["checked"](args.srs, COLD["SRS"]))
     checks["srs"] = COLD["SRS"]
@@ -155,7 +162,7 @@ run_test() {
     export NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="/inputs/$1"
     export NOCTIUM_PAIR_WITNESS_PROOF_SRS="/inputs/$2"
     cargo test --locked --offline --jobs 1 --manifest-path source/runtime/Cargo.toml \
-        --no-default-features --features zkir-321 --test sdk_scalar_key \
+        --test sdk_scalar_key \
         -- --ignored --exact "$3" --color never --format pretty
 }
 echo 'BEGIN positive'

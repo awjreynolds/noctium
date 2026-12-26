@@ -37,7 +37,9 @@ private def issue70UndisclosedHashKey : Entrypoint :=
     | other => other}
 
 #guard match Disclosure.entrypoint issue70UndisclosedHashKey with
-  | .error _ => Bool.true
+  | .error diagnostic =>
+    diagnostic.message.startsWith "undisclosed private parameter 'secret' at " &&
+      (diagnostic.message.splitOn " reaches public map write key 'registered';").length == 2
   | .ok _ => Bool.false
 
 private def issue70Replace (value : Json) (name : String) (replacement : Json) : Json :=
@@ -62,13 +64,13 @@ private def issue70MutateInstructions (program : Json) (transform : Array Json �
   let instructions := (program.getObjValD "instructions").getArr?.toOption.getD #[]
   issue70Replace program "instructions" (Json.arr (transform instructions))
 
-private def issue70ProducerRejects (transform : Json → Json) : _root_.Bool :=
+private def issue70ProducerRejects (transform : Json → Json) (text : String) : _root_.Bool :=
   match Backend.Native.expectedEntrypoint Issue70PersistentHash.state issue70HashEntry with
   | .error _ => _root_.Bool.false
   | .ok expected => match Backend.Zkir.lowerEntrypoint Issue70PersistentHash.state issue70HashEntry with
     | .error _ => _root_.Bool.false
     | .ok program => match Backend.Native.validate expected (transform program) with
-      | .error _ => _root_.Bool.true
+      | .error message => message.endsWith text
       | .ok _ => _root_.Bool.false
 
 private def issue70HashAsNativeArithmetic (program : Json) : Json :=
@@ -102,6 +104,10 @@ private def issue70WrongHashAlignment (program : Json) : Json :=
     else instruction
 
 #guard issue70ProducerRejects issue70HashAsNativeArithmetic
+  "native equality/add operands have different typed values"
 #guard issue70ProducerRejects issue70HashAsConstraint
+  "native instruction operand must have Native type"
 #guard issue70ProducerRejects issue70ShortBytePacking
+  "byte encode chunk count mismatch"
 #guard issue70ProducerRejects issue70WrongHashAlignment
+  "byte hash aligned field count mismatch"

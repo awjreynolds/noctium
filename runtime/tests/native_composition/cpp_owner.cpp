@@ -51,14 +51,14 @@ int main() {
     const auto descriptor = receive(65536);
     auto inputs = receive(mib);
     const auto state = receive(mib);
-    const auto ledger_parameters = receive(mib);
+    const auto chain_parameters = receive(mib);
     const auto proof_parameters = receive(128 * mib);
     Bytes entropy(32);
     assert(getentropy(entropy.data(), entropy.size()) == 0);
     uint64_t owner = 0, offer = 0;
     const auto status = noctium_native_composition_owner_begin(
         descriptor.data(), descriptor.size(), inputs.data(), inputs.size(),
-        state.data(), state.size(), ledger_parameters.data(), ledger_parameters.size(),
+        state.data(), state.size(), chain_parameters.data(), chain_parameters.size(),
         proof_parameters.data(), proof_parameters.size(), entropy.data(), entropy.size(),
         &owner, &offer);
     wipe(inputs);

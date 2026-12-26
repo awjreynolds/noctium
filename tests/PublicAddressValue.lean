@@ -31,7 +31,7 @@ noctium_witness_circuit asUser using UserAddress.codec, PublicAddress.codec, Con
   }))
 end
 
-/- error: record field 'left' has the wrong Payload type -/
+/-- error: record field 'left' has the wrong Payload type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUserInContractArm using UserAddress.codec, PublicAddress.codec where
   public address : Payload UserAddress.codec

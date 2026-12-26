@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -32,8 +33,8 @@ fn explicit_uint_to_named_field_helper_matches_compact() -> Result<()> {
     );
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compact.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compact.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(
         oracle
             .cases
@@ -103,9 +104,10 @@ fn explicit_uint_to_named_field_helper_matches_compact() -> Result<()> {
     assert_eq!(plan.call_inputs, ["units", "amount"]);
     assert_eq!(changed.preimage.inputs, [Fr::from(255u64), Fr::from(23u64)]);
     changed.preimage.inputs[0] = Fr::from(256u64);
-    assert!(
-        check(&changed, &relation).is_err(),
-        "native relation accepted an altered UInt8 input"
+    refused_in(
+        "native relation accepted an altered UInt8 input",
+        changed.preimage.check(&relation),
+        "Bit bound failed",
     );
     Ok(())
 }

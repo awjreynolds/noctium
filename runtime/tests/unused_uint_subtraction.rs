@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use refusal::{refused, refused_in};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::Path};
 use transient_crypto::curve::Fr;
@@ -82,15 +83,6 @@ fn accepted(
     Ok(execution)
 }
 
-fn rejected(plan: &Plan, circuit: &IrSource, left: u8, right: u8, enabled: Option<bool>) {
-    if let Ok(execution) = run(plan, left, right, enabled) {
-        assert!(
-            check(&execution, circuit).is_err(),
-            "underflow must fail native checking"
-        );
-    }
-}
-
 #[test]
 #[ignore = "requires fresh UnusedUintSubtraction artifacts in NOCTIUM_UNUSED_UINT_SUB_DIR"]
 fn discarded_underflow_and_guard_are_bound_by_native_relations() -> anyhow::Result<()> {
@@ -101,12 +93,29 @@ fn discarded_underflow_and_guard_are_bound_by_native_relations() -> anyhow::Resu
     let (guarded_plan, guarded_circuit) = fixture(&directory, "guarded")?;
     accepted(&discard_plan, &discard_circuit, 0, 0, None)?;
     accepted(&discard_plan, &discard_circuit, 255, 0, None)?;
-    rejected(&discard_plan, &discard_circuit, 3, 5, None);
+    refused_in(
+        "discarded underflow",
+        run(&discard_plan, 3, 5, None)?
+            .preimage
+            .check(&discard_circuit),
+        "Bit bound failed",
+    );
 
     let inactive = accepted(&guarded_plan, &guarded_circuit, 3, 5, Some(false))?;
     let inactive_control = accepted(&guarded_plan, &guarded_circuit, 255, 0, Some(false))?;
     let active = accepted(&guarded_plan, &guarded_circuit, 255, 0, Some(true))?;
-    rejected(&guarded_plan, &guarded_circuit, 3, 5, Some(true));
+    refused_in(
+        "guarded underflow",
+        run(&guarded_plan, 3, 5, Some(true)),
+        "unsigned subtraction underflow",
+    );
+    let mut replaced = active.preimage.clone();
+    assert_eq!(
+        replaced.private_transcript,
+        [Fr::from(255u64), Fr::from(0u64)]
+    );
+    replaced.private_transcript = vec![Fr::from(3u64), Fr::from(5u64)];
+    refused(replaced.check(&guarded_circuit), "Bit bound failed");
 
     // The public guard is a relation input. Changing it for a valid inactive
     // call with underflowing operands must make the original witness invalid.
@@ -125,16 +134,22 @@ fn discarded_underflow_and_guard_are_bound_by_native_relations() -> anyhow::Resu
         "expected two public guard bindings"
     );
     for position in guard_positions {
-        assert_eq!(inactive.preimage.public_transcript_inputs[position], Fr::from(0u64));
+        assert_eq!(
+            inactive.preimage.public_transcript_inputs[position],
+            Fr::from(0u64)
+        );
         let mut altered_guard = inactive.preimage.clone();
         altered_guard.public_transcript_inputs[position] = Fr::from(1u64);
-        assert!(altered_guard.check(&guarded_circuit).is_err());
+        refused(
+            altered_guard.check(&guarded_circuit),
+            "Public transcript input mismatch",
+        );
     }
 
     let mut altered_result = inactive.preimage.clone();
     assert!(!altered_result.public_transcript_outputs.is_empty());
     altered_result.public_transcript_outputs[0] =
         altered_result.public_transcript_outputs[0] + Fr::from(1u64);
-    assert!(altered_result.check(&guarded_circuit).is_err());
+    refused(altered_result.check(&guarded_circuit), "Bit bound failed");
     Ok(())
 }

@@ -299,7 +299,7 @@ private def nestedFixedByteRecordMapScenario : Except String _root_.Bool := do
         valueEnvironment valueType)), ..}] =>
       (LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType 1).isOk &&
       (LedgerValueType.recordMapKeyFieldsAtDepth recordKeyEnvironment recordKeyType 1).isOk &&
-      (LedgerValueType.ledgerRecordWriteFields valueEnvironment valueType).isOk
+      (LedgerValueType.ledgerRecordFields valueEnvironment valueType).isOk
   | _ => _root_.Bool.false
 
 #guard match LedgerValueType.validate Capabilities.source

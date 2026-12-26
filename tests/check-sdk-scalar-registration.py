@@ -43,11 +43,12 @@ def copy_files(source, target, paths):
 def input_controls(checker, artifacts, work):
     check_inputs = checker["check_inputs"]
     check_inputs(ROOT, artifacts)
-    edition = checker["BODY"]["EDITION"]
-    files = json.loads((ROOT / edition).read_bytes())["artifacts"]["sha256"]
+    _, files = checker["SDK"]["emitted_operation"](artifacts, OPERATION)
     assert len(files) == 6 and CONTROL in files
     copy = work / "artifacts"
     copy_files(artifacts, copy, files)
+    rejects(ValueError, lambda: check_inputs(ROOT, copy), "missing registry")
+    copy_files(artifacts.parent, work, ["sdk-registry.json"])
     check_inputs(ROOT, copy)
     for name in files:
         target = copy / name
@@ -70,16 +71,24 @@ def input_controls(checker, artifacts, work):
     driver.unlink()
     rejects(ValueError, lambda: check_inputs(shadow, copy), "missing registration driver")
     copy_files(ROOT, shadow, [driver.relative_to(shadow)])
-    with (shadow / edition).open("ab") as changed:
-        changed.write(b" ")
-    rejects(ValueError, lambda: check_inputs(shadow, copy), "changed edition")
+    registry = work / "sdk-registry.json"
+    reviewed = registry.read_bytes()
+    registry.write_bytes(reviewed + b" ")
+    rejects(ValueError, lambda: check_inputs(ROOT, copy), "changed registry")
+    registry.write_bytes(reviewed)
     return copy
 
 
 def replay_controls(checker, artifacts, work):
     replay, check_inputs = checker["replay"], checker["check_inputs"]
-    report = (ROOT / checker["RETAINED"]).read_bytes()
-    assert digest(report) == checker["REPORT"]
+    retained = (ROOT / checker["RETAINED"]).read_bytes()
+    assert digest(retained) == checker["REPORT"]
+    render = checker["NAMED"]["render"]
+    audit = json.loads(retained)
+    del audit["commit"]
+    report = json.dumps(audit, sort_keys=True).encode()
+    receipt = json.loads((ROOT / checker["REPLAY_RECEIPT"]).read_bytes())
+    run = {**{key: receipt[key] for key in checker["NAMED"]["IDENTITY"]}, "commit": "1" * 40}
     outputs = [(ROOT / checker[key]["RETAINED"]).read_bytes() for key in ("WRAPPER", "BODY")]
     outputs.extend([checker["DIAGNOSTIC"], *EXPORTS, report])
     model_pin, proof_pin = map(digest, EXPORTS)
@@ -127,10 +136,12 @@ def replay_controls(checker, artifacts, work):
             return subprocess.CompletedProcess(command, 0, value)
 
         with patch.dict(replay.__globals__, {"check_inputs": validate, "MODEL": model_pin, "PROOFS": proof_pin}), \
+                patch.dict(checker["NAMED"], committed_identity=lambda _: run), \
                 patch.object(subprocess, "run", side_effect=launch):
             if error_at is None and crossed is None and not drift:
                 replay(directory, artifacts, EXPORTER)
-                assert (directory / "report.json").read_bytes() == report
+                assert (directory / "report.json").read_bytes() == render({**audit, "commit": run["commit"]})
+                assert json.loads((directory / "replay.json").read_bytes()) == {**receipt, **run}
                 assert events == ["inputs", *range(6), "inputs"]
                 return
             rejects(error_type, lambda: replay(directory, artifacts, EXPORTER), name)

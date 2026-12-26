@@ -36,7 +36,7 @@ trap 'rm -rf "$scratch"' EXIT
       lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/PrivateClaimHistory.lean
     fi
   done
-  target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+  target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
   for contract in PrivateClaim BoundedScalars; do
     .lake/build/bin/noctium compile "examples/$contract.lean" --target "$target" \
       --emit ledger --output "$scratch/$contract"

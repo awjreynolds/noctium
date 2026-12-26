@@ -1,5 +1,8 @@
 # Big Bang 13 maintenance proposals from Node
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 Building on [Big Bang 12](big-bang-12-handoff.md), a Node worker now
 proposes a verifier replacement or a contract lock. The contract's owner
 signs outside JavaScript. The worker then funds, approves, checkpoints and

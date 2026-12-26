@@ -55,7 +55,7 @@ private theorem reencode {accounts counters : NativeEscrow.Entries} {n : DebitWi
 
 private theorem vector {accounts counters : NativeEscrow.Entries} {n : DebitWitness.Amount}
     {final : Ledger} (frame : Successor.Frame r.ledger final)
-    (supply : final[6]? = some (.cell (fieldCell n.val)))
+    (supply : final[6]? = some (.cell (uint128Cell n.val)))
     (accountAt : final[7]? = some (.map accounts))
     (counterAt : final[8]? = some (.map counters)) :
     final = ({ r with supply := n, accounts := accounts, epochs := counters } : Roots).ledger := by

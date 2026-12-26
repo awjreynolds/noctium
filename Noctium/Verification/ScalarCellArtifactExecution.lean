@@ -13,155 +13,6 @@ open NativePrivacy
 open ScalarCellSourceReads ScalarLedgerWitnessPreflight
 open ScalarValidationOpcodeProfile (checkedScalarOpcodeProfile)
 
-private def entryEffectContext (ctx : EvalContext) (ep : Entrypoint) : EvalContext :=
-  {({ctx with pagedBindings := ep.pagedBindings}) with
-    pagedBindingsV2 := ep.pagedBindingsV2}
-
-private def pagedBindingContext (ctx : EvalContext) (bindings : List PagedOpaqueBinding)
-    (bindingsV2 : List PagedOpaqueV2Binding) : EvalContext :=
-  {({ctx with pagedBindings := bindings}) with pagedBindingsV2 := bindingsV2}
-
-private theorem scalarExpr_eval_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (env : EvalEnv) {ty : Ty}
-    (expression : Expr ty) (supported : ScalarExpression expression) :
-    expression.eval (pagedBindingContext ctx bindings bindingsV2) env =
-      expression.eval ctx env := by
-  exact Expr.eval_pagedBindingMaps ctx env bindings bindingsV2 expression
-
-private theorem runConstraints_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (env : EvalEnv) (conditions : List (Expr .bool))
-    (supported : ∀ condition ∈ conditions, ScalarExpression condition) :
-    runConstraints (pagedBindingContext ctx bindings bindingsV2) env conditions =
-      runConstraints ctx env conditions := by
-  induction conditions with
-  | nil => rfl
-  | cons condition rest ih =>
-    have head := scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env condition
-      (supported condition (by simp))
-    have restSupported : ∀ item ∈ rest, ScalarExpression item := by
-      intro item hmem
-      exact supported item (List.mem_cons_of_mem _ hmem)
-    have tail := ih restSupported
-    cases evaluation : condition.eval ctx env with
-    | error message => simp [runConstraints, head, evaluation]
-    | ok value =>
-      cases value <;> simp [runConstraints, head, evaluation, tail]
-
-private theorem evalOutputs_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (env : EvalEnv) (outItems : List Output)
-    (supported : ∀ outItem ∈ outItems, ScalarExpression outItem.value) :
-    outItems.mapM (evalOutput (pagedBindingContext ctx bindings bindingsV2) env) =
-      outItems.mapM (evalOutput ctx env) := by
-  induction outItems with
-  | nil => rfl
-  | cons outItem rest ih =>
-    have headEval := scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env outItem.value
-      (supported outItem (by simp))
-    have head : evalOutput (pagedBindingContext ctx bindings bindingsV2) env outItem =
-        evalOutput ctx env outItem := by
-      simp [evalOutput, headEval]
-    have restSupported : ∀ item ∈ rest, ScalarExpression item.value := by
-      intro item hmem
-      exact supported item (List.mem_cons_of_mem _ hmem)
-    have tail := ih restSupported
-    simp only [List.mapM_cons, head, tail]
-
-private theorem circuit_run_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (circuit : Circuit)
-    (values result : EvalEnv) (inputs : Assignment)
-    (modulus : ctx.modulus = Field.modulus)
-    (admittedInputs : CanonicalInputs circuit values inputs)
-    (admitted : ScalarCircuitAdmission circuit)
-    (success : circuit.run ctx values = .ok result) :
-    circuit.run (pagedBindingContext ctx bindings bindingsV2) values = .ok result := by
-  let effectCtx := pagedBindingContext ctx bindings bindingsV2
-  have validation : circuit.validate (evaluationCapabilities ctx) = .ok () := by
-    cases validationResult : circuit.validate (evaluationCapabilities ctx) with
-    | error diagnostic => simp [Circuit.run, validationResult, Bind.bind, Except.bind] at success
-    | ok validationValue =>
-      have valueEq : validationValue = () := Subsingleton.elim _ _
-      rw [valueEq] at validationResult
-  have targetValidation : circuit.validate (evaluationCapabilities effectCtx) = .ok () := by
-        simpa [effectCtx, pagedBindingContext, evaluationCapabilities] using validation
-  obtain ⟨sourceConstraints, sourceOutputs⟩ :=
-    ScalarNormalization.circuit_run_steps ctx circuit values result success
-  have targetConstraints : runConstraints effectCtx values circuit.constraints = .ok () := by
-    rw [show runConstraints effectCtx values circuit.constraints =
-      runConstraints ctx values circuit.constraints by
-        simpa [effectCtx, pagedBindingContext] using runConstraints_pagedBindings ctx bindings bindingsV2 values
-          circuit.constraints admitted.constraints]
-    exact sourceConstraints
-  have targetOutputs : circuit.outputs.mapM (evalOutput effectCtx values) = .ok result := by
-    rw [show circuit.outputs.mapM (evalOutput effectCtx values) =
-      circuit.outputs.mapM (evalOutput ctx values) by
-        simpa [effectCtx, pagedBindingContext] using evalOutputs_pagedBindings ctx bindings bindingsV2 values
-          circuit.outputs (fun outputBinding hmem =>
-            (admitted.outputs outputBinding hmem).choose_spec)]
-    exact sourceOutputs
-  have targetModulus : effectCtx.modulus = Field.modulus := by
-    simpa [effectCtx, pagedBindingContext] using modulus
-  simpa [effectCtx] using ScalarNormalization.circuit_run_preflight effectCtx targetModulus
-    circuit values result inputs admittedInputs targetValidation targetConstraints targetOutputs
-
-private theorem sourceRun_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (sourceEntry : Entrypoint)
-    (values result : EvalEnv) (initial next : LedgerState) (inputs : Assignment)
-    (modulus : ctx.modulus = Field.modulus)
-    (admittedInputs : CanonicalInputs sourceEntry.circuit values inputs)
-    (admitted : ScalarCircuitAdmission sourceEntry.circuit)
-    (success : sourceEntry.run ctx values initial = .ok (result, next)) :
-    sourceEntry.run (pagedBindingContext ctx bindings bindingsV2) values initial =
-      .ok (result, next) := by
-  obtain ⟨outputs, _, _, circuitSuccess, _, _, _⟩ :=
-    ScalarLedgerWitnessSource.entrypoint_run_steps ctx sourceEntry values result initial next success
-  have scopedCircuitSuccess := circuit_run_pagedBindings ctx bindings bindingsV2
-    sourceEntry.circuit values outputs
-    inputs modulus admittedInputs admitted circuitSuccess
-  unfold Entrypoint.run at success ⊢
-  cases disclosure : Disclosure.entrypoint sourceEntry with
-  | error _ => simp [disclosure, Bind.bind, Except.bind] at success
-  | ok accepted =>
-    cases accepted
-    rw [circuitSuccess] at success
-    rw [scopedCircuitSuccess]
-    cases ctx
-    simp only [disclosure, pagedBindingContext, Bind.bind, Except.bind,
-      Pure.pure, Except.pure] at success ⊢
-    exact success
-
-private theorem evalReturns_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (sourceEntry : Entrypoint) (env : EvalEnv)
-    (supported : ∀ outItem ∈ sourceEntry.returns,
-      ∃ _ : ScalarType outItem.ty, ScalarExpression outItem.value) :
-    Entrypoint.evalReturns (pagedBindingContext ctx bindings bindingsV2) sourceEntry env =
-      Entrypoint.evalReturns ctx sourceEntry env := by
-  cases sourceEntry with
-  | mk name circuit callInputs callInputViews effects returnBindings returnViews span effectSpans
-      effectGuards pagedBindings pagedBindingsV2 =>
-    induction returnBindings with
-    | nil => rfl
-    | cons outItem rest ih =>
-      obtain ⟨_, expressionSupported⟩ := supported outItem (by simp)
-      have headEval := scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env outItem.value
-        expressionSupported
-      have restSupported : ∀ item ∈ rest,
-          ∃ _ : ScalarType item.ty, ScalarExpression item.value := by
-        intro item hmem
-        exact supported item (List.mem_cons_of_mem _ hmem)
-      have tailEval := ih restSupported
-      simp only [Entrypoint.evalReturns] at tailEval
-      simp only [Entrypoint.evalReturns, List.mapM_cons]
-      rw [tailEval]
-      rw [headEval]
-      simp only [canonical_eq]
-      simp [pagedBindingContext] <;> rfl
-
 private theorem except_bind_ok {α β ε} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
     (first >>= next) = .ok result ↔
@@ -367,7 +218,7 @@ private theorem singletonFieldGroupCount (operations : List Impact.Op)
     have restCount := ih restSingle
     simpa [operationSingle, restCount] using (Nat.add_comm 1 rest.length)
 
-private theorem expected_all_active_group_guards (state : List StateDecl)
+private theorem expected_all_active_group_guards (state : List StateDecl) [FlatRoot state]
     (sourceEntry : Entrypoint) (expected : Backend.Native.Expected) (plan : Impact.Plan)
     (keyWidth : Nat → Option Nat)
     (lowered : Impact.lower state sourceEntry = .ok plan)
@@ -460,16 +311,13 @@ private theorem clearedGuardAt (sourceEntry : Entrypoint) (index : Nat) :
   simp [Entrypoint.effectGuardAt, withoutEffectGuards]
 
 private theorem validate_withoutEffectGuards (caps : Capabilities) (state : List StateDecl)
-    (sourceEntry : Entrypoint) (guards : AllNoneEffectGuards sourceEntry)
-    (noPagedBindings : sourceEntry.pagedBindings = []) :
+    (sourceEntry : Entrypoint) (guards : AllNoneEffectGuards sourceEntry) :
     (withoutEffectGuards sourceEntry).validate caps state = sourceEntry.validate caps state := by
   have prechecks : Entrypoint.validateEffectPrechecks caps state (withoutEffectGuards sourceEntry) =
       Entrypoint.validateEffectPrechecks caps state sourceEntry := by
-    cases sourceEntry with
-    | mk name circuit callInputs callInputViews effects returns returnViews span effectSpans effectGuards pagedBindings =>
-      have noBindings : pagedBindings = [] := noPagedBindings
-      simp [Entrypoint.validateEffectPrechecks, withoutEffectGuards, guards.1, noBindings]
-      all_goals rfl
+    unfold Entrypoint.validateEffectPrechecks
+    rw [guards.1]
+    rfl
   have checkEffect (effect : Effect) (index : Nat) (env : TypeEnv) :
       Entrypoint.validateEffectStep caps state (withoutEffectGuards sourceEntry) effect index env =
         Entrypoint.validateEffectStep caps state sourceEntry effect index env := by
@@ -490,7 +338,7 @@ private theorem disclosure_withoutEffectGuards (sourceEntry : Entrypoint)
   rfl
 
 private theorem lower_withoutEffectGuards (state : List StateDecl) (sourceEntry : Entrypoint)
-    (guards : AllNoneEffectGuards sourceEntry) (noPagedBindings : sourceEntry.pagedBindings = []) :
+    (guards : AllNoneEffectGuards sourceEntry) :
     Impact.lower state (withoutEffectGuards sourceEntry) = Impact.lower state sourceEntry := by
   have append (initial : Impact.Plan) :
       Impact.appendEffectsGuardedWithBoundaries state sourceEntry.effects [] initial =
@@ -500,18 +348,18 @@ private theorem lower_withoutEffectGuards (state : List StateDecl) (sourceEntry 
       Bool.true_or, ite_true, List.getElem?_nil, Option.getD_none,
       GuardedEffectEvaluation.all_none_guard_at sourceEntry.effectGuards guards.2]
   unfold Impact.lower Impact.lowerWithEffectBoundaries
-  rw [validate_withoutEffectGuards _ _ sourceEntry guards noPagedBindings,
+  rw [validate_withoutEffectGuards _ _ sourceEntry guards,
     disclosure_withoutEffectGuards sourceEntry guards]
   rw [show Impact.sourceNames (withoutEffectGuards sourceEntry) = Impact.sourceNames sourceEntry from rfl]
   simp only [withoutEffectGuards, append]
   rfl
 
 private theorem expected_withoutEffectGuards (state : List StateDecl) (sourceEntry : Entrypoint)
-    (guards : AllNoneEffectGuards sourceEntry) (noPagedBindings : sourceEntry.pagedBindings = []) :
+    (guards : AllNoneEffectGuards sourceEntry) :
     Native.expectedEntrypoint state (withoutEffectGuards sourceEntry) =
       Native.expectedEntrypoint state sourceEntry := by
-  simp only [Native.expectedEntrypoint,
-    lower_withoutEffectGuards state sourceEntry guards noPagedBindings]
+  simp only [Native.expectedEntrypoint, Impact.lowerLedger,
+    lower_withoutEffectGuards state sourceEntry guards]
   rfl
 
 private theorem run_withoutEffectGuards (ctx : EvalContext) (sourceEntry : Entrypoint)
@@ -529,23 +377,19 @@ private theorem run_withoutEffectGuards (ctx : EvalContext) (sourceEntry : Entry
   rfl
 
 private theorem lowerZkir_withoutEffectGuards (state : List StateDecl) (sourceEntry : Entrypoint)
-    (guards : AllNoneEffectGuards (Passes.pruneEntrypoint sourceEntry))
-    (noPagedBindings : (Passes.pruneEntrypoint sourceEntry).pagedBindings = []) :
+    (guards : AllNoneEffectGuards (Passes.pruneEntrypoint sourceEntry)) :
     Zkir.lowerEntrypoint state (withoutEffectGuards sourceEntry) = Zkir.lowerEntrypoint state sourceEntry := by
   change (Zkir.lowerPrunedEntrypoint state (withoutEffectGuards (Passes.pruneEntrypoint sourceEntry)) >>= _) =
     (Zkir.lowerPrunedEntrypoint state (Passes.pruneEntrypoint sourceEntry) >>= _)
   simp only [Zkir.lowerPrunedEntrypoint,
-    lower_withoutEffectGuards _ _ guards noPagedBindings,
-    expected_withoutEffectGuards _ _ guards noPagedBindings]
+    lower_withoutEffectGuards _ _ guards,
+    expected_withoutEffectGuards _ _ guards]
   rfl
 
 /-- Compose checked byte parsing and independent build identity with the
 scalar-cell source proof. The call bytes retain the raw header. The plan
 bytes must parse to the full emitted plan tree and pass the operation schedule
-check. Source reads use the entry-scoped paged bindings installed by
-`Entrypoint.run`. Other context-dependent facts remain stated at the caller
-context and follow from scalar-expression invariance. The result concerns
-Lean's byte and VM models. -/
+check. The result concerns Lean's byte and VM models. -/
 theorem lowerEntrypoint_checked_artifact_execution
     (profile : TargetProfile) (contractName : Name) (ctor : Option Constructor)
     (standaloneFile : _root_.Bool)
@@ -584,7 +428,7 @@ theorem lowerEntrypoint_checked_artifact_execution
       planTree (ArtifactBytes.tree callBytes) build ArtifactBytes.parse (ArtifactCertificate.Authenticated authority) ∧
     ∃ expected outputs finalEnv entries assignment readValues operations finalSlots returned,
       Native.expectedEntrypoint declarations (Passes.pruneEntrypoint ep) = .ok expected ∧
-      sourceReadInputs (entryEffectContext ctx ep)
+      sourceReadInputs ctx
         ep.effects (Impact.publicInputReadCount ep.circuit.inputs)
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
@@ -614,57 +458,30 @@ theorem lowerEntrypoint_checked_artifact_execution
       GenericStateEncoding.encodeState declarations next = some finalSlots ∧
       ep.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
       call.body.returns assignment = returned.map (fun binding => scalar (valueNumber binding.2)) := by
+  have : FlatRoot declarations := ⟨admittedState.slotBound⟩
   -- Reuse the empty-guard proof after transporting the actual lowering and source run.
   let plain := withoutEffectGuards ep
-  let effectCtx := entryEffectContext ctx ep
   have prunedGuards : AllNoneEffectGuards (Passes.pruneEntrypoint ep) := guards
-  have noPlainBindings : (Passes.pruneEntrypoint ep).pagedBindings =
-      [] := GenericStateAcceptedSoundness.lower_no_paged_bindings declarations
-        (Passes.pruneEntrypoint ep) plan planAccepted
   have plainLowered : Zkir.lowerEntrypoint declarations plain = .ok (ArtifactBytes.tree callBytes) :=
-    (lowerZkir_withoutEffectGuards declarations ep prunedGuards noPlainBindings).trans lowered
+    (lowerZkir_withoutEffectGuards declarations ep prunedGuards).trans lowered
   have plainPlan : Impact.lower declarations (Passes.pruneEntrypoint plain) = .ok plan :=
-    (lower_withoutEffectGuards declarations (Passes.pruneEntrypoint ep) prunedGuards
-      noPlainBindings).trans planAccepted
-  have effectImplementation : HashAgreement effectCtx hash := by
-    refine ⟨?_, ?_⟩
-    · change ctx.modulus = Field.modulus
-      exact implementation.modulus
-    · intro domain left right
-      change ctx.poseidon2 domain left right = Except.ok (hash [domain, left, right])
-      exact implementation.calls domain left right
-  have effectSuccess : ep.run effectCtx values initial = .ok (result, next) := by
-    simpa [effectCtx, entryEffectContext, pagedBindingContext] using sourceRun_pagedBindings ctx
-      ep.pagedBindings ep.pagedBindingsV2 ep values result
-      initial next inputs implementation.modulus admittedInputs circuitAdmission success
-  have plainRun : plain.run effectCtx values initial = .ok (result, next) :=
-    (run_withoutEffectGuards effectCtx ep guards values initial).trans effectSuccess
-  have plainContextBindings : effectCtx.pagedBindings = plain.pagedBindings := rfl
+    (lower_withoutEffectGuards declarations (Passes.pruneEntrypoint ep) prunedGuards).trans planAccepted
+  have plainRun : plain.run ctx values initial = .ok (result, next) :=
+    (run_withoutEffectGuards ctx ep guards values initial).trans success
   obtain ⟨callParsed, decoded⟩ := ScalarCellZkirByteBinding.checked_tree callDecoded
   obtain ⟨expected, outputs, finalEnv, entries, assignment, readValues, operations, finalSlots, _,
     returned, expectedAccepted, circuitRun, tape, _, satisfies, arguments, readDecoded,
     evaluated, nativeRun, _, _, _, encoded, groups, groupMeaning, returnEvaluated,
     resultShape, returns, typedFrame⟩ :=
     ScalarCellNativeTranscript.lowerEntrypoint_checked_native_transcript
-      effectCtx hash effectImplementation declarations plain plan values result initial next inputs initialSlots
+      ctx hash implementation declarations plain plan values result initial next inputs initialSlots
       plainLowered decoded plainPlan opcodeProfile admittedInputs circuitAdmission returnScope
-      rfl cellScope cellOperands admittedState plainContextBindings plainRun
-  obtain ⟨sourceOutputs, _, _, sourceCircuitRun, _, _, _⟩ :=
-    ScalarLedgerWitnessSource.entrypoint_run_steps ctx ep values result initial next success
-  have sourceCircuitScoped := circuit_run_pagedBindings ctx ep.pagedBindings ep.pagedBindingsV2
-    ep.circuit values
-    sourceOutputs inputs implementation.modulus admittedInputs circuitAdmission sourceCircuitRun
-  have circuitRunScoped : ep.circuit.run effectCtx values = .ok outputs := by
+      rfl cellScope cellOperands admittedState plainRun
+  have circuitRunScoped : ep.circuit.run ctx values = .ok outputs := by
     simpa [plain, withoutEffectGuards] using circuitRun
-  have sameOutputs : outputs = sourceOutputs :=
-    Except.ok.inj (circuitRunScoped.symm.trans sourceCircuitScoped)
-  have circuitRunCaller : ep.circuit.run ctx values = .ok outputs := by
-    rw [sameOutputs]
-    exact sourceCircuitRun
   have expectedActual : Native.expectedEntrypoint declarations (Passes.pruneEntrypoint ep) =
       .ok expected :=
-    (expected_withoutEffectGuards declarations (Passes.pruneEntrypoint ep) prunedGuards
-      noPlainBindings).symm.trans
+    (expected_withoutEffectGuards declarations (Passes.pruneEntrypoint ep) prunedGuards).symm.trans
       expectedAccepted
   have plainExpected : Native.expectedEntrypoint declarations
       (Passes.pruneEntrypoint plain) = .ok expected := expectedAccepted
@@ -715,37 +532,22 @@ theorem lowerEntrypoint_checked_artifact_execution
     exact False.elim impossible
   have operationAdmission := ScalarGuardedPlanAdmission.lower_admitted_ops declarations
     (Passes.pruneEntrypoint plain) plan plainPlan compatible scalarEffects guardScope
-  have evalPlanContextEq := GenericStateAcceptedSoundness.evalPlan_pagedBindings
-    ctx ep.pagedBindings ep.pagedBindingsV2 ((outputs ++ values) ++ readValues) plan operationAdmission
-  have evaluatedCaller : GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan =
-      .ok operations := by
-    rw [← evalPlanContextEq]
-    exact evaluated
   have guardedEval := ScalarCellImpactByteEvaluation.guarded_evalPlan_eq_scalarCell
     declarations (Passes.pruneEntrypoint plain) plan ctx ((outputs ++ values) ++ readValues)
     plainPlan rfl cellScope
-  rw [evaluatedCaller] at guardedEval
+  rw [evaluated] at guardedEval
   dsimp only [plain, withoutEffectGuards] at readDecoded nativeRun
-  have returnPlainEq : Entrypoint.evalReturns effectCtx plain finalEnv =
-      Entrypoint.evalReturns effectCtx ep finalEnv := rfl
-  have returnContextEq : Entrypoint.evalReturns effectCtx plain finalEnv =
-      Entrypoint.evalReturns ctx ep finalEnv := by
-    rw [returnPlainEq]
-    simpa [effectCtx, entryEffectContext, pagedBindingContext] using evalReturns_pagedBindings ctx ep.pagedBindings
-      ep.pagedBindingsV2 ep finalEnv returnScope
-  change Entrypoint.evalReturns effectCtx plain finalEnv = .ok returned at returnEvaluated
-  rw [returnContextEq] at returnEvaluated
   have checkedCandidates : GenericStateCheckedSchedule.CheckedPlan ctx ep plan values assignment
       initialSlots ⟨[.vector finalSlots],
         ScalarCellNativePublicPrefix.sourcePublicCells ep.circuit.inputs inputs ++
           ScalarCellNativeTrace.tapeCells entries⟩ := by
     simpa [GenericStateCheckedSchedule.CheckedPlan, GuardedScalarCandidateState.runCheckedCandidates,
-      circuitRunCaller, readDecoded, guardedEval, Except.toOption, GenericStateEncoding.initial,
+      circuitRunScoped, readDecoded, guardedEval, Except.toOption, GenericStateEncoding.initial,
       -List.append_assoc] using nativeRun
   obtain ⟨minimum, byteAgrees⟩ := ScalarCellImpactByteEvaluation.evaluations_fromBytes_agree
     profile contractName declarations ctor (Passes.pruneEntrypoint plain) plan standaloneFile
     ctx implementation.modulus (ImpactTypedEnvironment.of_normalization typedEnvironment)
-    keyWidth planAdmitted budget planBytes plainPlan rfl cellScope planMatched evaluatedCaller
+    keyWidth planAdmitted budget planBytes plainPlan rfl cellScope planMatched evaluated
   refine ⟨⟨planParsed, callParsed, authenticated⟩, expected, outputs, finalEnv, entries, assignment,
     readValues, operations, finalSlots, returned, expectedActual, tape, ?_, arguments, readDecoded,
     checkedCandidates, ⟨minimum, ?_⟩, encoded, returnEvaluated, resultShape, returns⟩

@@ -64,7 +64,7 @@ end
 
 noctium_implements NominalUIntInterfaceTarget implements NominalUIntInterface
 
-/- error: nominal UInt interface values require a typed contract reference -/
+/-- error: nominal UInt interface values require a typed contract reference -/
 #guard_msgs (substring := true) in
 noctium_circuit rawNominalInterfaceCommitment where
   output commitment : Native :=
@@ -97,7 +97,7 @@ noctium_contract WrongNominalInterfaceArgument where
   end
 end
 
-/- error: entry 'update' does not match interface 'NominalUIntInterface' -/
+/-- error: entry 'update' does not match interface 'NominalUIntInterface' -/
 #guard_msgs (substring := true) in
 noctium_implements WrongNominalInterfaceArgument implements NominalUIntInterface
 
@@ -112,7 +112,7 @@ noctium_contract WrongNominalInterfaceResult where
   end
 end
 
-/- error: entry 'update' does not match interface 'NominalUIntInterface' -/
+/-- error: entry 'update' does not match interface 'NominalUIntInterface' -/
 #guard_msgs (substring := true) in
 noctium_implements WrongNominalInterfaceResult implements NominalUIntInterface
 
@@ -128,13 +128,13 @@ noctium_contract NominalUIntInterfaceDirectCaller where
   end
 end
 
-/- error: Noctium expression type mismatch -/
 noctium_circuit wrongNominalInterfaceCallArgument where
   private target : ContractRef NominalUIntInterface
   private amount : TypedRefCount
   private expected : TypedRefAmount
 end
 
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalInterfaceCallArgument where
   entry call uses wrongNominalInterfaceCallArgument where
@@ -142,13 +142,13 @@ noctium_contract WrongNominalInterfaceCallArgument where
   end
 end
 
-/- error: Noctium expression type mismatch -/
 noctium_circuit wrongNominalInterfaceCallResult where
   private target : ContractRef NominalUIntInterface
   private amount : TypedRefAmount
   private expected : TypedRefCount
 end
 
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalInterfaceCallResult where
   entry call uses wrongNominalInterfaceCallResult where
@@ -175,6 +175,7 @@ noctium_circuit wrongNominalGroupedInterfaceCallArgument where
   private expected : TypedRefAmount
 end
 
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalGroupedInterfaceCallArgument where
   entry call uses wrongNominalGroupedInterfaceCallArgument where
@@ -189,6 +190,7 @@ noctium_circuit wrongNominalGroupedInterfaceCallResult where
   private expected : TypedRefCount
 end
 
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalGroupedInterfaceCallResult where
   entry call uses wrongNominalGroupedInterfaceCallResult where
@@ -221,7 +223,7 @@ noctium_contract WrongInterfaceEchoTarget where
   end
 end
 
-/- error: entry 'echo' does not match interface 'TypedRefEcho' -/
+/-- error: entry 'echo' does not match interface 'TypedRefEcho' -/
 #guard_msgs (substring := true) in
 noctium_implements WrongInterfaceEchoTarget implements TypedRefEcho
 
@@ -236,7 +238,7 @@ noctium_contract WrongInterfaceEchoResultTarget where
   end
 end
 
-/- error: entry 'echo' does not match interface 'TypedRefEcho' -/
+/-- error: entry 'echo' does not match interface 'TypedRefEcho' -/
 #guard_msgs (substring := true) in
 noctium_implements WrongInterfaceEchoResultTarget implements TypedRefEcho
 
@@ -250,7 +252,7 @@ noctium_contract RawBytesEchoTarget where
   end
 end
 
-/- error: entry 'echo' does not match interface 'TypedRefEcho' -/
+/-- error: entry 'echo' does not match interface 'TypedRefEcho' -/
 #guard_msgs (substring := true) in
 noctium_implements RawBytesEchoTarget implements TypedRefEcho
 
@@ -296,7 +298,7 @@ noctium_circuit wrongTypedEchoArgumentInputs where
   private expected : ContractRef TypedRefUpdate
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedEchoArgumentCaller where
   entry forward uses wrongTypedEchoArgumentInputs where
@@ -311,7 +313,7 @@ noctium_circuit wrongTypedEchoResultInputs where
   private expected : ContractRef TypedRefOther
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedEchoResultCaller where
   entry forward uses wrongTypedEchoResultInputs where
@@ -326,7 +328,7 @@ noctium_circuit rawTypedEchoArgumentInputs where
   private expected : ContractRef TypedRefUpdate
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract RawTypedEchoArgumentCaller where
   entry forward uses rawTypedEchoArgumentInputs where
@@ -341,7 +343,7 @@ noctium_circuit rawTypedEchoResultInputs where
   private expected : Bytes32
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract RawTypedEchoResultCaller where
   entry forward uses rawTypedEchoResultInputs where
@@ -563,7 +565,7 @@ noctium_contract TypedRefDeepListCaller where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefNestedMapCaller where
   tree routes : Bytes32 => struct Route {
@@ -575,7 +577,7 @@ noctium_contract WrongTypedRefNestedMapCaller where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefNestedListCaller where
   tree routes : Bytes32 => List struct Route {
@@ -587,7 +589,7 @@ noctium_contract WrongTypedRefNestedListCaller where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefDeepMapCaller where
   tree routes : Bytes32 => Bytes32 => struct Route {
@@ -599,7 +601,7 @@ noctium_contract WrongTypedRefDeepMapCaller where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefDeepListCaller where
   tree routes : Bytes32 => Bytes32 => List struct Route {
@@ -611,7 +613,7 @@ noctium_contract WrongTypedRefDeepListCaller where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefRecord where
   cell route : struct Route {
@@ -635,7 +637,7 @@ noctium_contract TypedRefDirectCaller where
   end
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'target' -/
 #guard_msgs (substring := true) in
 noctium_contract UndisclosedTypedRefTarget where
   entry forward uses typedRefPrivateTarget where
@@ -643,7 +645,7 @@ noctium_contract UndisclosedTypedRefTarget where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefList where
   list routes : ContractRef TypedRefOther
@@ -652,7 +654,7 @@ noctium_contract WrongTypedRefList where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefConstructor where
   cell route : ContractRef TypedRefUpdate
@@ -661,7 +663,7 @@ noctium_contract WrongTypedRefConstructor where
   end
 end
 
-/- error: has no entry 'close' -/
+/-- has no entry 'close' -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedRefMethod where
   cell route : ContractRef TypedRefUpdate
@@ -671,7 +673,7 @@ noctium_contract WrongTypedRefMethod where
   end
 end
 
-/- error: typed contract references require the interface-based claimContractCall form -/
+/-- error: typed contract references require the interface-based claimContractCall form -/
 #guard_msgs (substring := true) in
 noctium_contract RawSelectorForTypedRef where
   entry forward uses typedRefPrivateTarget where
@@ -774,7 +776,7 @@ noctium_circuit typedRefRecordKeyWrongKeyInputs where
   private replacement : ContractRef TypedRefUpdate
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract TypedRefRecordKeyWrongInterfaceKey where
   tree routes : struct Key {
@@ -794,7 +796,7 @@ noctium_circuit typedRefRecordKeyWrongValueInputs where
   private replacement : ContractRef TypedRefOther
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract TypedRefRecordKeyWrongInterfaceValue where
   tree routes : struct Key {
@@ -814,7 +816,7 @@ noctium_circuit typedRefRecordKeyRawKeyInputs where
   private replacement : ContractRef TypedRefUpdate
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract TypedRefRecordKeyRawKey where
   tree routes : struct Key {

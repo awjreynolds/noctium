@@ -1,14 +1,22 @@
+#[path = "common/saved_files.rs"]
+mod saved_files;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, create_state,
     field_value, native_ffi, prepare, profile, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use saved_files::{export_or_compare, swift_fixture};
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, PoisonError},
+};
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::curve::Fr;
+
+static ONE_READ_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 struct Snapshot {
     plan: Vec<u8>,
@@ -21,6 +29,7 @@ impl Snapshot {
             "schemaVersion": 1,
             "target": profile::NAME,
             "targetProfile": profile::target_json(),
+            "stateLayout": noctium_runtime::state_layout::supported_json(),
             "state": [{"name":"count", "kind":kind}],
         }))
         .unwrap();
@@ -67,6 +76,9 @@ impl Snapshot {
         plan_sha256: &str,
         state_sha256: &str,
     ) -> Result<Value, i32> {
+        let _turn = ONE_READ_AT_A_TIME
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let request = self.request(name, keys, plan_sha256, state_sha256);
         let mut token = u64::MAX;
         let status = unsafe {
@@ -192,15 +204,14 @@ fn tagged(state: ChargedState<Db>) -> Vec<u8> {
     bytes
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn source_emitted_counter_snapshots_match_compact_getters() {
     let oracle: Value = serde_json::from_str(include_str!(
-        "fixtures/native-counter-snapshot/compact-0.36.1.json"
+        "fixtures/native-counter-snapshot/compact-0.38.0.json"
     ))
     .unwrap();
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["snapshots"].as_array().unwrap().len(), 3);
 
     let bump_plan: Plan = serde_json::from_slice(&source_artifact("bump", "impact.json")).unwrap();
@@ -210,15 +221,10 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
     )
     .unwrap();
     let read_plan = source_artifact("readCounters", "impact.json");
-    let fixture_dir = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_FIXTURES_DIR");
-    if let Some(directory) = &fixture_dir {
-        std::fs::create_dir_all(directory).unwrap();
-        std::fs::write(std::path::Path::new(directory).join("plan.impact.json"), &read_plan)
-            .unwrap();
-    }
     let read: Plan = serde_json::from_slice(&read_plan).unwrap();
     let read_circuit = IrSource::load(source_artifact("readCounters", "zkir").as_slice()).unwrap();
     let mut first_snapshot = None;
+    let mut saved = vec![("plan.impact.json".to_owned(), read_plan.clone())];
 
     for (step, expected) in ["bump", "reduce", "resetCounters"]
         .into_iter()
@@ -260,13 +266,7 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
             plan: read_plan.clone(),
             state: tagged(state.clone()),
         };
-        if let Some(directory) = &fixture_dir {
-            std::fs::write(
-                std::path::Path::new(directory).join(format!("{step}.state")),
-                &snapshot.state,
-            )
-            .unwrap();
-        }
+        saved.push((format!("{step}.state"), snapshot.state.clone()));
         for (name, keys, value) in [
             ("total", vec![], expected["ledgerGetters"][0].clone()),
             (
@@ -285,6 +285,16 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
             first_snapshot = Some(snapshot);
         }
     }
+
+    let files: Vec<(&str, &[u8])> = saved
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    export_or_compare(
+        "NOCTIUM_SWIFT_COUNTER_SNAPSHOT_FIXTURE",
+        &swift_fixture("CounterSnapshot"),
+        &files,
+    );
 
     let snapshot = first_snapshot.unwrap();
     assert_eq!(
@@ -338,6 +348,7 @@ fn reads_root_and_nested_counters_as_decimal_strings() {
 #[test]
 fn rejects_unpinned_wrong_type_missing_and_misaligned_counters() {
     let snapshot = Snapshot::new(counter_schema(), counter(1));
+    assert_eq!(snapshot.call("count", vec![]).unwrap()["value"], "1");
     assert_eq!(
         snapshot.call("absent", vec![]),
         Err(native_ffi::INVALID_ARGUMENT)
@@ -372,14 +383,34 @@ fn rejects_unpinned_wrong_type_missing_and_misaligned_counters() {
 
     let nested = Snapshot::new(
         json!({"tree":{"map":["Bytes<32>",{"counter":true}]}}),
-        StateValue::Map(HashMap::new()),
+        StateValue::Map(HashMap::new().insert(AlignedValue::from([7u8; 32]), counter(1))),
     );
     assert_eq!(
-        nested.call("count", vec![bytes32_key(7)]),
+        nested.call("count", vec![bytes32_key(7)]).unwrap()["value"],
+        "1"
+    );
+    assert_eq!(
+        nested.call("count", vec![bytes32_key(8)]),
         Err(native_ffi::INVALID_ARGUMENT)
     );
     assert_eq!(
         nested.call("count", vec![json!({"type":"Native","value":"7"})]),
+        Err(native_ffi::INVALID_ARGUMENT)
+    );
+}
+
+#[test]
+fn a_counter_read_refuses_a_plan_without_its_state_layout() {
+    let snapshot = Snapshot::new(counter_schema(), counter(1));
+    assert_eq!(snapshot.call("count", vec![]).unwrap()["value"], "1");
+    let mut plan: Value = serde_json::from_slice(&snapshot.plan).unwrap();
+    plan.as_object_mut().unwrap().remove("stateLayout").unwrap();
+    let unmarked = Snapshot {
+        plan: serde_json::to_vec(&plan).unwrap(),
+        ..snapshot
+    };
+    assert_eq!(
+        unmarked.call("count", vec![]),
         Err(native_ffi::INVALID_ARGUMENT)
     );
 }

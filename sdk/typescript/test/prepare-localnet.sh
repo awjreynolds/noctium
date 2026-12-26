@@ -12,10 +12,11 @@ case "$policy" in
   sdk-development-v1|sdk-strict-v1) ;;
   *) echo "Unknown SDK qualification policy" >&2; exit 2 ;;
 esac
-fixture="${NOCTIUM_REPLAY_FIXTURE:?Set the absolute K7 fixture directory}"
+fixture="${NOCTIUM_REPLAY_FIXTURE:?Set the absolute ScalarWitness fixture directory}"
 export NOCTIUM_SDK_BOUNDARY_REPORT="$work/sdk-boundaries.json"
 bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
-NOCTIUM_PAIR_WITNESS_PROOF_SRS="$fixture/web/srs" bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
+NOCTIUM_PAIR_WITNESS_PROOF_SRS="$fixture/web/srs" NOCTIUM_PAIR_CALLER_PROOF_SRS="$fixture/web/srs" \
+  bash scripts/proofs/replay-sdk-scalar.sh "$work/scalar-profile"
 python3 -B scripts/proofs/sdk-operation-coverage.py "$work/scalar-profile" \
   --policy "$policy" > "$work/sdk-coverage.json"
 bash sdk/typescript/test/prepare-replay-build.sh "$work" "$@"

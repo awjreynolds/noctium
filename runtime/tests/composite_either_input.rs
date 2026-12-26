@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -172,17 +173,24 @@ fn readable_composite_either_input_preserves_both_arms_and_discloses_tag() -> Re
         let altered = prepare(&changed, &inputs, &initial, params, address)?;
         assert_ne!(altered.after.state.get_ref(), expected_after.get_ref());
         assert_eq!(altered.returns_json(), execution.returns_json());
-        assert!(
-            check(&altered, &circuit).is_err(),
-            "accepted a flipped ledger tag"
+        refused_in(
+            "accepted a flipped ledger tag",
+            altered.preimage.check(&circuit),
+            "Public transcript input mismatch",
         );
     }
 
     let mut malformed_tag = either(&either_id, false, left.clone(), right.clone());
     malformed_tag["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, "echo", malformed_tag).is_err());
+    refused(
+        wire_session(&control, "echo", malformed_tag),
+        "aggregate Boolean is not a JSON boolean",
+    );
     let malformed_arm = either(&either_id, false, left, bool_vector(&[true]));
-    assert!(wire_session(&control, "echo", malformed_arm).is_err());
+    refused(
+        wire_session(&control, "echo", malformed_arm),
+        "aggregate vector length mismatch",
+    );
     Ok(())
 }
 

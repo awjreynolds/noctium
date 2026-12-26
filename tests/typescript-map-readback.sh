@@ -20,10 +20,10 @@ mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
 )
 sdk="$PWD/sdk/typescript"
 .lake/build/bin/noctium compile examples/PrivateClaim.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/claim"
 NOCTIUM_SDK_MAP_REPLAY="$scratch" cargo +1.100.0 test --offline --locked \
-  --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+  --manifest-path runtime/Cargo.toml \
   --test sdk_map_lookup -- --include-ignored --color never --format pretty | tee "$scratch/tests.log"
 grep -Fxq 'test generated_private_claim_map_readback ... ok' "$scratch/tests.log"
 "$sdk/node_modules/.bin/tsc" -p "$sdk/tsconfig.json"

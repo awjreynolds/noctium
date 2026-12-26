@@ -10,15 +10,12 @@ noctium_circuit scalarByteValues where
   private empty0 : Bytes 0
   private nativeEnabled : Bool
   private scalarEnabled : Bool
-  let first32 : Bytes32 := sliceBytes(wide64, 0, 32)
-  assert eq(fromBytes(Native, first32), fromBytes32(Native, first32))
-  assert eq(fromBytes(JubjubScalar, first32), fromBytes32(JubjubScalar, first32))
-  output decodedNative64 : Native := disclose(fromBytes(Native, wide64))
-  output decodedScalar64 : Native := disclose(jubjubScalarToNative(fromBytes(JubjubScalar, wide64)))
-  output decodedNative1024 : Native := disclose(fromBytes(Native, maximum1024))
-  output decodedScalar1024 : Native := disclose(jubjubScalarToNative(fromBytes(JubjubScalar, maximum1024)))
-  output decodedEmptyNative : Native := disclose(fromBytes(Native, assertThen(nativeEnabled, empty0)))
-  output decodedEmptyScalar : Native := disclose(jubjubScalarToNative(fromBytes(JubjubScalar,
+  output decodedNative64 : Native := disclose(reduceBytes(Native, wide64))
+  output decodedScalar64 : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar, wide64)))
+  output decodedNative1024 : Native := disclose(reduceBytes(Native, maximum1024))
+  output decodedScalar1024 : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar, maximum1024)))
+  output decodedEmptyNative : Native := disclose(reduceBytes(Native, assertThen(nativeEnabled, empty0)))
+  output decodedEmptyScalar : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar,
     assertThen(scalarEnabled, empty0))))
 end
 

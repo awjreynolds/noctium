@@ -1,22 +1,22 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts as artifact_tools, check,
+    Db, Execution, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_list_head,
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Execution, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -34,11 +34,13 @@ fn compact_oracle() -> Json {
         .expect("set pinned Compact output in NOCTIUM_NESTED_OPAQUE_LISTS_COMPACT");
     let oracle: Json = serde_json::from_slice(&fs::read(path).expect("read Compact output"))
         .expect("parse Compact output");
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     oracle
 }
 
@@ -167,7 +169,10 @@ impl DeepListSnapshot {
         contract.data = state;
         let mut snapshot = Vec::new();
         tagged_serialize(&contract, &mut snapshot).expect("tagged two-parent List snapshot");
-        Self { plan, state: snapshot }
+        Self {
+            plan,
+            state: snapshot,
+        }
     }
 
     fn head(&self, keys: &[Json]) -> Result<Json, i32> {
@@ -291,9 +296,10 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
         ContractAddress::default(),
     )?;
     tampered.preimage.public_transcript_inputs[transcript_index] = projection + Fr::from(1u64);
-    assert!(
-        check(&tampered, &push_circuit).is_err(),
-        "changed bound payload must reject"
+    refused_in(
+        "changed bound payload must reject",
+        tampered.preimage.check(&push_circuit),
+        "Public transcript input mismatch",
     );
 
     let sibling_push = run(
@@ -421,9 +427,11 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
         .expect("two-parent List declaration");
     deep_map.kind["tree"]["map"][1]["map"][0] = json!("Bytes<31>");
     let error = create_state(&malformed_plan, &config).expect_err("mixed key width rejected");
-    assert!(error
-        .to_string()
-        .contains("OpaqueString Lists require a root or up to two Bytes32 Map keys"));
+    assert!(
+        error
+            .to_string()
+            .contains("OpaqueString Lists require a root or up to two Bytes32 Map keys")
+    );
 
     let mut state = final_pop.after.state;
     let clear_a = run(&clear, &clear_circuit, path_a, "", &state);

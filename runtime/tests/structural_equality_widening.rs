@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -90,8 +88,13 @@ fn assert_equal(
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
 
-    let mut session =
-        wire_session(&control, entrypoint, &format!("{attempt:064x}"), left, right)?;
+    let mut session = wire_session(
+        &control,
+        entrypoint,
+        &format!("{attempt:064x}"),
+        left,
+        right,
+    )?;
     let completed = session.advance()?;
     assert_eq!(completed["status"], "completed");
     assert_eq!(completed["result"], expected);

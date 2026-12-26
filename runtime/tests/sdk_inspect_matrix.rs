@@ -1,13 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
+#[path = "common/input.rs"]
+mod input;
 
 use anyhow::{Context as _, Result, ensure};
 use base_crypto::fab::AlignedValue;
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
+use input::input_path;
 use noctium_runtime::{
     Execution, Plan, check, constructor::deployment_state, field_value, parse_private_config,
     prepare, proof::TrustedParameters, zkir::IrSource,
@@ -22,7 +23,7 @@ use transient_crypto::{
 };
 
 const SEEDS: [u16; 6] = [0, 1, 255, 256, 32768, 65535];
-const K7_SHA256: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const NATIVE_REFUSAL: &str = "native circuit assertion or preimage check failed";
 
 struct InspectProver {
@@ -37,9 +38,9 @@ struct InspectProver {
 impl InspectProver {
     fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
         let k = circuit.k();
-        ensure!(k == 7, "expected the K7 inspect circuit, got K{k}");
+        ensure!(k == 9, "expected the K9 inspect circuit, got K{k}");
         let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
-        let parameters = TrustedParameters::from_bytes(&bytes, k, K7_SHA256)?;
+        let parameters = TrustedParameters::from_bytes(&bytes, k, SRS_SHA256)?;
         let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
         let (proving_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
         Ok(Self {
@@ -140,13 +141,13 @@ impl Row {
             f(16), f(1), f(1), tag, allow,
             f(12), f(1), tag, allow,
             f(48),
-            f(80), f(1), tag, f(0),
-            f(12), f(1), tag, amount,
+            f(80), f(1), f(1), f(0),
+            f(12), f(1), f(2), amount,
             f(48),
-            f(80), f(1), tag, f(1),
-            f(12), f(1), tag, spent,
-            f(16), f(1), f(1), tag, f(1),
-            f(17), f(1), f(1), tag, f(1),
+            f(80), f(1), f(1), f(1),
+            f(12), f(1), f(1), spent,
+            f(16), f(1), f(1), f(1), f(1),
+            f(17), f(1), f(1), f(1), f(1),
             f(145),
         ];
         fields
@@ -231,7 +232,7 @@ fn check_cells(snapshot: &Snapshot, seed: u16, spent: bool) -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires generated ConstructorPreflight artifacts and a Lean inspect matrix"]
+#[ignore = "needs ConstructorPreflight output, a Lean inspect matrix and the K9 parameters"]
 fn inspect_processor_matrix() -> Result<()> {
     let dir = env::var_os("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")
         .context("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR must point to the constructor artifacts")?;
@@ -241,9 +242,13 @@ fn inspect_processor_matrix() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&impact)?;
     assert_eq!(plan.entrypoint, "inspect");
     let circuit = IrSource::load(zkir.as_slice())?;
-    let mut prover = env::var_os("NOCTIUM_CONSTRUCTOR_PROOF_SRS")
-        .map(|path| InspectProver::new(&circuit, Path::new(&path)))
-        .transpose()?;
+    let mut prover = InspectProver::new(
+        &circuit,
+        &input_path(
+            "NOCTIUM_CONSTRUCTOR_PROOF_SRS",
+            "the K9 parameter file bls_midnight_2p9",
+        ),
+    )?;
     let matrix = fs::read_to_string(
         env::var_os("NOCTIUM_INSPECT_MATRIX")
             .context("NOCTIUM_INSPECT_MATRIX must point to the generated inspect matrix TSV")?,
@@ -293,11 +298,9 @@ fn inspect_processor_matrix() -> Result<()> {
                         "{}",
                         label()
                     );
-                    if let Some(prover) = &mut prover {
-                        prover
-                            .verify(&circuit, &accepted, statement)
-                            .with_context(label)?;
-                    }
+                    prover
+                        .verify(&circuit, &accepted, statement)
+                        .with_context(label)?;
                 } else {
                     let state = if spent {
                         &accepted.after.state
@@ -307,9 +310,7 @@ fn inspect_processor_matrix() -> Result<()> {
                     let execution = prepare_call(state, allow).with_context(label)?;
                     row.check_outcome(&execution, &circuit, expected)
                         .with_context(label)?;
-                    if let Some(prover) = &mut prover {
-                        prover.reject(&circuit, &execution).with_context(label)?;
-                    }
+                    prover.reject(&circuit, &execution).with_context(label)?;
                 }
             }
         }
@@ -320,12 +321,10 @@ fn inspect_processor_matrix() -> Result<()> {
         )?;
     }
     ensure!(lines.next().is_none(), "extra inspect matrix row");
-    if let Some(prover) = prover {
-        let verified = prover.verified;
-        assert_eq!(verified, 6, "incomplete inspect proof coverage");
-        let rejected = prover.rejected;
-        assert_eq!(rejected, 18, "incomplete inspect rejection coverage");
-        println!("\nConstructorPreflight K7 verified {verified} rejected {rejected}");
-    }
+    let verified = prover.verified;
+    assert_eq!(verified, 6, "incomplete inspect proof coverage");
+    let rejected = prover.rejected;
+    assert_eq!(rejected, 18, "incomplete inspect rejection coverage");
+    println!("\nConstructorPreflight K9 verified {verified} rejected {rejected}");
     Ok(())
 }

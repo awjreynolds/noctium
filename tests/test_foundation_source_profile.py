@@ -38,17 +38,18 @@ class FoundationSourceProfileTests(unittest.TestCase):
         plan_name = f"{contract}.{entrypoint}.impact.json"
         target_bytes = (ROOT / self.profile["targetProfile"]["path"]).read_bytes()
         target_profile = json.loads(target_bytes)
-        circuit = encoded({"version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
+        circuit = encoded({"version": {"major": 4, "minor": 0}, "inputs": [], "outputs": [],
                            "instructions": [{"op": "input"}], "do_communications_commitment": True})
         plan = encoded({"schemaVersion": 1, "contractName": contract, "entrypoint": entrypoint,
                         "nativeCircuitFile": circuit_name, "target": self.target["name"],
                         "targetProfile": target_profile, "circuit": {"name": operation["circuit"]}})
         manifest = encoded({
-            "schemaVersion": 3, "target": self.target["name"], "targetProfile": target_profile,
+            "schemaVersion": 4, "roles": ["ledger"], "target": self.target["name"], "targetProfile": target_profile,
             "contracts": [{"name": contract, "entrypoints": [{
                 "name": entrypoint, "circuit": operation["circuit"],
                 "nativeCircuitFile": circuit_name, "nativePlanFile": plan_name,
                 "nativePlanSha256": hashlib.sha256(plan).hexdigest(),
+                "nativeCircuitSha256": hashlib.sha256(circuit).hexdigest(),
             }]}],
             "artifacts": [{"file": circuit_name, "role": "ledger"},
                           {"file": plan_name, "role": "ledger"}],
@@ -272,7 +273,7 @@ class FoundationSourceProfileTests(unittest.TestCase):
             lines = err.getvalue().splitlines()
             self.assertEqual(len(lines), 18)
             for name in reports:
-                prefix = f"strict-v1 foundation-source-v1 midnight-ledger-9-zkir-3.2.1 {name} "
+                prefix = f"strict-v1 foundation-source-v1 midnight-ledger-10-zkir-4.0.0-rc.2 {name} "
                 for spec in self.profile["assuranceRoles"]:
                     if spec["name"] not in ("source-policy", "privacy", "artifact-bytes"):
                         self.assertIn(prefix + spec["name"] + ": " + spec["repairAction"], lines)
@@ -316,6 +317,21 @@ class FoundationSourceProfileTests(unittest.TestCase):
              patch.object(sys, "argv", arguments), redirect_stderr(stderr):
             self.assertEqual(PROFILE.main(), 1)
         self.assertIn("foundation_profile_pin_mismatch", stderr.getvalue())
+
+    def test_rejects_a_target_outside_the_release_list(self):
+        current = PROFILE.CURRENT_TARGET
+        for change in ({"ledger": "10.1.0.0-rc.1"}, {"zkir": "4.0.0-rc.1"}, {"zkir_commit": "0" * 40}):
+            with self.subTest(change=change), \
+                    patch.object(PROFILE, "CURRENT_TARGET", current._replace(**change)):
+                with self.assertRaisesRegex(ValueError, "foundation_profile_target_not_in_release_list"):
+                    PROFILE.profile_data()
+
+    def test_names_the_listed_target(self):
+        listed = PROFILE.CURRENT_TARGET
+        block = self.profile["targetProfile"]
+        self.assertEqual((block["path"], block["name"], block["ledger"], block["zkir"]),
+                         (listed.profile_path, listed.name, listed.ledger, listed.zkir))
+        self.assertIn(f"ZKIR {listed.zkir} target", str(PROFILE.fail("X", "artifact")))
 
     def test_cli_rejects_duplicate_operation_arguments(self):
         reports, artifacts = self.inputs()
@@ -397,17 +413,24 @@ class FoundationSourceProfileTests(unittest.TestCase):
             name = operation["operation"]
             directory = artifacts[name]
             circuit = directory / (name + ".zkir")
-            initial, report = circuit.read_bytes(), reports[name].read_bytes()
+            manifest = directory / "noctium.json"
+            files = [circuit, manifest, reports[name]]
+            initial = [path.read_bytes() for path in files]
             circuit.write_bytes(encoded({"instructions": []}))
-            # Recompute every digest in the report against the changed file.
+            # Recompute every digest in the manifest and the report against the changed file.
+            forged = json.loads(manifest.read_bytes())
+            forged["contracts"][0]["entrypoints"][0]["nativeCircuitSha256"] = hashlib.sha256(
+                circuit.read_bytes()).hexdigest()
+            manifest.write_bytes(encoded(forged))
             reports[name].write_bytes(encoded(self.report_fixture(operation, directory)))
             with self.assertRaisesRegex(ValueError, "unreviewed_native_identity"):
                 PROFILE.run_profile(reports, artifacts)
-            circuit.write_bytes(initial)
-            reports[name].write_bytes(report)
+            for path, original in zip(files, initial, strict=True):
+                path.write_bytes(original)
 
     def test_rejects_changed_source_or_exclusions(self):
         reports, artifacts = self.inputs()
+        PROFILE.run_profile(reports, artifacts)
         with patch.dict(PROFILE.SOURCE_PINS["PrivateClaim.claim"], {"examples/PrivateClaim.lean": "0" * 64}):
             with self.assertRaisesRegex(ValueError, "reviewed_source_mismatch"):
                 PROFILE.run_profile(reports, artifacts)

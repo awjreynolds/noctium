@@ -1,16 +1,15 @@
 import { SdkError, type Receipt, type Request } from "@noctium/sdk"
-import { openRecoveryHost, openResultCallHost, openResultTransactionHost } from "@noctium/sdk/transaction-host"
+import {
+  openRecoveryHost, openTransactionHost, type CallWorker, type RecoveryWorker, type TransactionWorker
+} from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./TypedWitness.PairCallArguments.claim.js"
 
 export { binding as pairBinding }
 
-type FreshWorker = Parameters<typeof openResultTransactionHost>[1]
-type CallWorker = Parameters<typeof openResultCallHost>[1]
-type RestoreWorker = Parameters<typeof openRecoveryHost>[1]
 const generated = {binding, result: schema.result}
 
-export async function deployPair(worker: FreshWorker) {
-  const opened = openResultTransactionHost(generated, worker)
+export async function deployPair(worker: TransactionWorker) {
+  const opened = openTransactionHost(generated, worker)
   try {
     return await client(opened.host, ["transact"], opened.transport).deploy({})
   } finally {
@@ -35,7 +34,7 @@ export async function submitPair(worker: CallWorker, attemptId: string) {
       }
     }
   }
-  const opened = openResultCallHost(generated, worker, attemptId)
+  const opened = openTransactionHost(generated, worker, {attemptId})
   try {
     const app = client(opened.host, ["transact"], opened.transport)
     try {
@@ -53,7 +52,7 @@ export async function submitPair(worker: CallWorker, attemptId: string) {
   }
 }
 
-export async function recoverPair(worker: RestoreWorker, deploymentReceipt: Receipt) {
+export async function recoverPair(worker: RecoveryWorker, deploymentReceipt: Receipt) {
   const opened = openRecoveryHost({binding, state: schema.state}, worker)
   try {
     const app = client(opened.host, ["recover", "read"], opened.transport)

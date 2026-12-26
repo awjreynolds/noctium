@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
@@ -19,9 +17,7 @@ fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
 
 fn contract_fixture(directory: &PathBuf, contract: &str, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("{contract}.{entry}");
-    let plan = serde_json::from_reader(File::open(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
@@ -104,7 +100,10 @@ fn check_map(
     let lookup = fixture(&directory, lookup_entry)?;
     assert_same_map_schema(&put.0, &lookup.0);
     assert!(put.0.returns.is_empty(), "put has no returns");
-    assert!(put.0.return_views.is_empty(), "put has no composite returns");
+    assert!(
+        put.0.return_views.is_empty(),
+        "put has no composite returns"
+    );
 
     let insert = |state: &ChargedState<Db>, enabled, suffix, amount: u64, active| {
         let mut inputs = key(suffix);
@@ -174,9 +173,10 @@ fn check_record_key_map() -> Result<()> {
     };
     let read = |state: &ChargedState<Db>, active, epoch, expected: u16| {
         let execution = run(&lookup, &record_key(active, epoch), state)?;
-        assert_eq!(execution.returns_json(), BTreeMap::from([
-            ("result".into(), json!(expected.to_string())),
-        ]));
+        assert_eq!(
+            execution.returns_json(),
+            BTreeMap::from([("result".into(), json!(expected.to_string())),])
+        );
         assert_eq!(execution.after.state, *state);
         Ok::<_, anyhow::Error>(())
     };
@@ -216,11 +216,21 @@ fn check_record_key_receipt_map() -> Result<()> {
     let lookup = fixture(&directory, "lookupRecordKeyReceipt")?;
     assert_same_map_schema(&put.0, &lookup.0);
     assert!(put.0.returns.is_empty(), "put has no returns");
-    assert!(put.0.return_views.is_empty(), "put has no composite returns");
-    assert_eq!(lookup.0.return_views.len(), 1, "lookup groups its record return");
+    assert!(
+        put.0.return_views.is_empty(),
+        "put has no composite returns"
+    );
+    assert_eq!(
+        lookup.0.return_views.len(),
+        1,
+        "lookup groups its record return"
+    );
     assert_eq!(lookup.0.return_views[0].name, "result");
     assert_eq!(
-        lookup.0.return_views[0].schema.pointer("/layout/id").and_then(Json::as_str),
+        lookup.0.return_views[0]
+            .schema
+            .pointer("/layout/id")
+            .and_then(Json::as_str),
         Some("GenericRecordMap.Receipt"),
     );
     assert_eq!(lookup.0.return_views[0].fields.len(), 2);
@@ -230,7 +240,10 @@ fn check_record_key_receipt_map() -> Result<()> {
         inputs.extend([
             ("enabled".into(), json!(enabled)),
             ("next.amount".into(), json!(amount.to_string())),
-            ("next.active".into(), json!(if next_active { "1" } else { "0" })),
+            (
+                "next.active".into(),
+                json!(if next_active { "1" } else { "0" }),
+            ),
         ]);
         let execution = run(&put, &inputs, state)?;
         assert!(execution.returns_json().is_empty(), "put has no returns");

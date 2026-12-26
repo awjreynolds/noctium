@@ -30,13 +30,13 @@
   },
   "tests/EndVectorSliceInvalid.lean": {
     "errors": [
-      "slice requires start \u2264 stop \u2264 sequence length"
+      "slice requires start ≤ stop ≤ sequence length"
     ],
     "reason": "The compiler must reject this source."
   },
   "tests/EnumOrdinalBoundaryInvalid.lean": {
     "errors": [
-      "wire codec requires a byte length from 2 through 1024"
+      "wire codec requires a byte length from 4 through 1024"
     ],
     "reason": "The compiler must reject this source."
   },
@@ -48,7 +48,7 @@
   },
   "tests/FixedBytesCodecPaddingInvalid.lean": {
     "errors": [
-      "deserialize requires at least 33 bytes"
+      "deserialize requires at least 35 bytes"
     ],
     "reason": "The compiler must reject this source."
   },
@@ -109,7 +109,7 @@
   },
   "tests/TwoByteUintCodecInvalid.lean": {
     "errors": [
-      "serialize requires a byte length from 2 through 1024"
+      "serialize requires a byte length from 4 through 1024"
     ],
     "reason": "The compiler must reject this source."
   },
@@ -145,13 +145,25 @@
   },
   "tests/ZeroWidthByteToField.lean": {
     "errors": [
-      "fromBytesChecked requires at least one byte"
+      "fromBytes requires a byte length from 1 through 1024"
     ],
     "reason": "The compiler must reject this source."
   },
   "tests/ZeroWidthFieldToByte.lean": {
     "errors": [
       "toBytes requires a byte width from 1 through 1024"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/component-disclosure/unauthorized-private-state.lean": {
+    "errors": [
+      "undisclosed private private-state read 'account.balance'"
+    ],
+    "reason": "The compiler must reject this source."
+  },
+  "tests/component-disclosure/unauthorized.lean": {
+    "errors": [
+      "undisclosed private parameter 'payload.balance'"
     ],
     "reason": "The compiler must reject this source."
   }

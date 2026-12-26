@@ -1,9 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{
-    Db, Plan, check, constructor::deployment_state, prepare, zkir::IrSource,
-};
+use noctium_runtime::{Db, Plan, check, constructor::deployment_state, prepare, zkir::IrSource};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
@@ -44,6 +41,10 @@ fn encoded<T: Serializable + Tagged>(value: &T) -> Vec<u8> {
     let mut bytes = Vec::new();
     tagged_serialize(value, &mut bytes).unwrap();
     bytes
+}
+
+fn stored_cells(amount: u16, spent: u8) -> [AlignedValue; 2] {
+    [amount.into(), spent.into()]
 }
 
 fn write(root: &Path, name: &str, bytes: &[u8]) {
@@ -111,16 +112,10 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
 
     let fixture = Fixture::new();
     write(&fixture.0, "source-plan.json", &plan_bytes);
-    write(
-        &fixture.0,
-        "zkir/inspect.zkir",
-        &circuit_bytes,
-    );
-    write(
-        &fixture.0,
-        "ledger.params",
-        &encoded(parameters),
-    );
+    let metadata = fs::read(artifacts.join("noctium.json")).unwrap();
+    write(&fixture.0, "noctium.json", &metadata);
+    write(&fixture.0, "zkir/inspect.zkir", &circuit_bytes);
+    write(&fixture.0, "ledger.params", &encoded(parameters));
     write(
         &fixture.0,
         "native-contract.json",
@@ -144,11 +139,7 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     initial_contract.data = initial;
     let mut predicted_contract = initial_contract.clone();
     predicted_contract.data = execution.after.state;
-    write(
-        &fixture.0,
-        "initial-state.bin",
-        &encoded(&initial_contract),
-    );
+    write(&fixture.0, "initial-state.bin", &encoded(&initial_contract));
     write(
         &fixture.0,
         "predicted-state.bin",
@@ -167,7 +158,10 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     assert_eq!(result["initialStateMatches"], json!(true));
     assert_eq!(result["predictedStateMatches"], json!(true));
     assert_eq!(result["validCheck"], json!(true));
-    assert_eq!(result["negativeChecks"][0]["name"], json!("call-not-allowed"));
+    assert_eq!(
+        result["negativeChecks"][0]["name"],
+        json!("call-not-allowed")
+    );
     assert_eq!(result["negativeChecks"][0]["rejected"], json!(true));
     assert_eq!(result["replayRejected"], json!(true));
     assert_eq!(result["stateUnchangedOnRejection"], json!(true));
@@ -204,11 +198,10 @@ fn generated_constructor_initial_bytes_cover_uint16() -> anyhow::Result<()> {
 }
 
 fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
-    use noctium_runtime::{artifacts::digest, field_value};
+    use noctium_runtime::artifacts::digest;
     use onchain_runtime::state::{ChargedState, StateValue};
     use sha2::{Digest, Sha256};
     use storage::arena::Sp;
-    use transient_crypto::curve::Fr;
 
     let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
@@ -276,14 +269,14 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         state.data = data;
         encoded(&state)
     };
-    let reference = |amount: u64, spent: u64| {
-        let cells = [amount, spent].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+    let reference = |amount: u16, spent: u8| {
+        let cells = stored_cells(amount, spent).map(|cell| StateValue::Cell(Sp::new(cell)));
         bytes(ChargedState::new(StateValue::Array(cells.to_vec().into())))
     };
     // Pin the shared serializer independently of the per-seed layout comparison.
     let mut corpus = Sha256::new();
     let mut lines = frames.map(str::lines);
-    for seed in 0..=u64::from(u16::MAX) {
+    for seed in 0..=u16::MAX {
         let actual = if let Some(rows) = &mut lines {
             let row = rows
                 .next()
@@ -291,10 +284,10 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
             let config = parse(row)?;
             bytes(deployment_state(&plan, &config.state)?)
         } else {
-            bytes(initialize(seed)?)
+            bytes(initialize(seed.into())?)
         };
         assert_eq!(actual, reference(seed, 0), "seed {seed}");
-        corpus.update(seed.to_le_bytes());
+        corpus.update(u64::from(seed).to_le_bytes());
         corpus.update((actual.len() as u64).to_le_bytes());
         corpus.update(&actual);
     }
@@ -318,7 +311,7 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
 #[ignore = "requires fresh generated SDK constructor and inspection frames"]
 fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
-    use noctium_runtime::{field_value, parse_private_config};
+    use noctium_runtime::parse_private_config;
     use onchain_runtime::state::{ChargedState, StateValue};
     use std::io::{BufRead, BufReader};
     use std::sync::mpsc::sync_channel;
@@ -334,21 +327,20 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
         let amount = sdk["initialAmount"]
             .as_str()
             .unwrap()
-            .parse::<u64>()
+            .parse::<u16>()
             .unwrap();
-        let spent = u64::from(sdk["spent"].as_bool().unwrap());
+        let spent = u8::from(sdk["spent"].as_bool().unwrap());
         assert_eq!(cells.len(), 2, "inspection state {amount}, spent {spent}");
-        for (slot, expected) in [amount, spent].into_iter().enumerate() {
+        for (slot, expected) in stored_cells(amount, spent).into_iter().enumerate() {
             let StateValue::Cell(value) = cells.get(slot).unwrap() else {
                 panic!("expected scalar slot {slot} for amount {amount}, spent {spent}");
             };
             assert_eq!(
-                **value,
-                field_value(Fr::from(expected)),
+                **value, expected,
                 "slot {slot} for amount {amount}, spent {spent}"
             );
         }
-        [amount, spent]
+        [amount.into(), spent.into()]
     }
 
     fn check_preimage(
@@ -543,9 +535,8 @@ fn inspect_once(
 // Each of the eleven unguarded Impact groups follows the two statement headers.
 // The constructor initializes host state. Only inspect has a native circuit.
 #[test]
-#[ignore = "requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K7 NOCTIUM_CONSTRUCTOR_PROOF_SRS"]
+#[ignore = "requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K9 NOCTIUM_CONSTRUCTOR_PROOF_SRS"]
 fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Result<()> {
-    use base_crypto::fab::AlignedValue;
     use futures::executor::block_on;
     use noctium_runtime::{artifacts::digest, field_value, proof::TrustedParameters};
     use onchain_runtime::{
@@ -566,9 +557,9 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(include_bytes!(
-            "../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            "../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
         )),
-        "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     );
     assert_eq!(
         digest(&fs::read(dir.join("noctium.json"))?),
@@ -584,16 +575,16 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(zkir.as_slice())?;
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     let srs = fs::read(env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?;
     let params = TrustedParameters::from_bytes(
         &srs,
         circuit.k(),
-        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
-    // Independently generated with the pinned 3.2.1 CLI for this 78-row circuit.
+    // Independently generated with the pinned ZKIR compiler for this 78-row circuit.
     assert_eq!(
         digest(&encoded(&pk)),
         "2fb3cbf72ff4b751805d2a81397ac782642caa6e0cea9d57f911557efcb5423e"
@@ -604,16 +595,16 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
 
     let f = Fr::from;
-    let check_cells = |state: &ChargedState<Db>, amount: u64, spent: u64| {
+    let check_cells = |state: &ChargedState<Db>, amount: u16, spent: u8| {
         let StateValue::Array(cells) = state.get_ref() else {
             panic!("expected constructor state array")
         };
         assert_eq!(cells.len(), 2);
-        for (slot, expected) in [amount, spent].into_iter().enumerate() {
+        for (slot, expected) in stored_cells(amount, spent).into_iter().enumerate() {
             let StateValue::Cell(value) = cells.get(slot).unwrap() else {
                 panic!("expected scalar slot {slot}")
             };
-            assert_eq!(**value, field_value(f(expected)));
+            assert_eq!(**value, expected);
         }
     };
     let initialize = |seed: u64| {
@@ -635,22 +626,23 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             f(16), f(1), f(1), tag, f(allow),
             f(12), f(1), tag, f(allow),
             f(48),
-            f(80), f(1), tag, f(0),
-            f(12), f(1), tag, f(amount),
+            f(80), f(1), f(1), f(0),
+            f(12), f(1), f(2), f(amount),
             f(48),
-            f(80), f(1), tag, f(1),
-            f(12), f(1), tag, f(spent),
-            f(16), f(1), f(1), tag, f(1),
-            f(17), f(1), f(1), tag, f(1),
+            f(80), f(1), f(1), f(1),
+            f(12), f(1), f(1), f(spent),
+            f(16), f(1), f(1), f(1), f(1),
+            f(17), f(1), f(1), f(1), f(1),
             f(145),
         ];
         fields
     };
     for seed in [0u64, 19, 65535] {
         let initial = initialize(seed)?;
-        check_cells(&initial, seed, 0);
+        let amount = u16::try_from(seed)?;
+        check_cells(&initial, amount, 0);
         let execution = inspect_once(&plan, &circuit, &initial)?;
-        check_cells(&execution.after.state, seed, 1);
+        check_cells(&execution.after.state, amount, 1);
         assert_eq!(
             serde_json::to_value(execution.returns_json())?,
             json!({"amountResult": seed.to_string()})
@@ -768,9 +760,7 @@ fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
 #[test]
 #[ignore = "requires fresh constructor artifacts and NOCTIUM_INSPECTION_HISTORY from Lean"]
 fn inspection_matches_lean_histories() -> anyhow::Result<()> {
-    use noctium_runtime::field_value;
     use onchain_runtime::state::StateValue;
-    use transient_crypto::curve::Fr;
 
     let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
     let plan: Plan = serde_json::from_slice(&fs::read(
@@ -778,7 +768,7 @@ fn inspection_matches_lean_histories() -> anyhow::Result<()> {
     )?)?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
     let circuit = IrSource::load(zkir.as_slice())?;
-    type History = (u64, Vec<bool>, Vec<Option<u64>>, u64, bool);
+    type History = (u64, Vec<bool>, Vec<Option<u64>>, u16, bool);
     let rows: Vec<History> =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_INSPECTION_HISTORY")?)?)?;
     let mut histories = rows.into_iter();
@@ -828,11 +818,11 @@ fn inspection_matches_lean_histories() -> anyhow::Result<()> {
                     panic!("missing inspection state");
                 };
                 assert_eq!(cells.len(), 2);
-                for (slot, value) in [amount, u64::from(spent)].into_iter().enumerate() {
+                for (slot, expected) in stored_cells(amount, spent.into()).into_iter().enumerate() {
                     let StateValue::Cell(actual) = cells.get(slot).unwrap() else {
                         panic!("missing inspection cell {slot}");
                     };
-                    assert_eq!(**actual, field_value(Fr::from(value)));
+                    assert_eq!(**actual, expected);
                 }
             }
         }

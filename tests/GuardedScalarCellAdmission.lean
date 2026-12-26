@@ -97,7 +97,7 @@ theorem bounded_uint_cell_lowering_accepted :
     rw [List.mem_singleton.mp effectIn]
     exact .writeCell _ _ _ (.uint 255 (by decide)) (by
       simp [GenericStateCellAdmission.ScalarCellDeclaration,
-        Backend.Impact.UnalignedCellDeclaration, sourceState,
+        Backend.Impact.CellDeclaration, sourceState,
         GuardedScalarCellAdmission])
 
 theorem guard_witness :
@@ -166,7 +166,7 @@ theorem lower_guarded_cell_plan_groups :
       rw [List.mem_singleton.mp effectIn]
       exact .writeCell _ _ _ .native (by
         simp [GenericStateCellAdmission.ScalarCellDeclaration,
-          Backend.Impact.UnalignedCellDeclaration, sourceState,
+          Backend.Impact.CellDeclaration, sourceState,
           GuardedScalarCellAdmission])
   obtain ⟨boundaries, inputPlan, loweredExact, inputAccepted, guardedAppend⟩ :=
     GenericStateAdmissionPrefix.lower_input_prefix sourceState updateEntry plan lowered

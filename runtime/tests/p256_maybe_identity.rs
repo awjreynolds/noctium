@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Plan, check,
@@ -9,10 +9,10 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn point(type_name: &str, bytes: &[u8]) -> Json {
     json!({"kind":"foreign", "type":type_name, "bytes":bytes})
@@ -58,8 +58,8 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
     let oracle: Json = serde_json::from_slice(&fs::read(
         std::env::var_os("NOCTIUM_P256_MAYBE_ORACLE").expect("NOCTIUM_P256_MAYBE_ORACLE"),
     )?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["presentIdentity"]["is_some"], true);
     assert_eq!(oracle["absentIdentity"]["is_some"], false);
     assert_eq!(
@@ -114,18 +114,20 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
     );
     assert_eq!(returns["canonicalIdentity"], identity);
 
-    for bad in [
-        point(
-            "Secp256k1Point",
-            &hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")?,
+    for (bad, reason) in [
+        (
+            point(
+                "Secp256k1Point",
+                &hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")?,
+            ),
+            "invalid foreign value object",
         ),
-        point("Secp256r1Point", &[0xff; 33]),
+        (
+            point("Secp256r1Point", &[0xff; 33]),
+            "Invalid Secp256r1Point encoding",
+        ),
     ] {
-        let rejected = match session(control.clone(), &digest, bad) {
-            Err(_) => true,
-            Ok(mut candidate) => candidate.advance().is_err(),
-        };
-        assert!(rejected, "invalid or other-curve point passed admission");
+        refused(session(control.clone(), &digest, bad), reason);
     }
 
     let tag = plan
@@ -141,9 +143,10 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
         .expect("presentIdentity tag output")
         .expression = Expr::Constant { value: "0".into() };
     let altered_tag = prepare(&plan, &inputs, &state, params, address)?;
-    assert!(
-        check(&altered_tag, &circuit).is_err(),
-        "altered tag passed native relation"
+    refused_in(
+        "altered tag passed native relation",
+        altered_tag.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
 
     let original_plan: Plan = serde_json::from_slice(&plan_bytes)?;
@@ -152,16 +155,16 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
         original_plan.returns[1].name, original_plan.return_views[0].fields[1],
         "second public return lane must be the generator payload"
     );
-    let mut altered_result = prepare(&original_plan, &inputs, &state, params, address)?;
-    let generator_payload = altered_result
-        .preimage
-        .public_transcript_outputs
-        .get_mut(1)
-        .expect("bound generator payload");
-    *generator_payload = *generator_payload + Fr::from(1u64);
-    assert!(
-        check(&altered_result, &circuit).is_err(),
-        "altered public result passed native relation"
+    // The honest call of another point returns that point, which the claim did not commit to.
+    let double = hex::decode("037cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978")?;
+    let mut other_inputs = inputs.clone();
+    other_inputs.insert("point".into(), point("Secp256r1Point", &double));
+    let mut other_result = prepare(&original_plan, &other_inputs, &state, params, address)?;
+    check(&other_result, &circuit)?;
+    other_result.preimage.communications_commitment = execution.preimage.communications_commitment;
+    refused(
+        other_result.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
     println!(
         "{}",

@@ -1,15 +1,18 @@
 """Offline checks for funded ConstructorPreflight deployments."""
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import runpy
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-initializer-finality.py"))
 GENESIS = CHECK["AUDIT"]["GENESIS"]
+COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
 RECEIPT = runpy.run_path(str(ROOT / "tests/test_private_counter_finality.py"))["receipt"]
 
 
@@ -21,16 +24,18 @@ def sample():
         del receipt["intentId"]
         receipt["contractStateBytes"], receipt["contractStateSha256"] = CHECK["STATES"][seed]
         rows.append({"seedValue": seed, "receipt": receipt})
-    return {"operation": "ConstructorPreflight.constructor", "deploymentEvidenceSha256": CHECK["DEPLOYMENT_PIN"],
+    return {"operation": "ConstructorPreflight.constructor", "compilerDigest": COMPILER,
+            "deploymentEvidenceSha256": CHECK["DEPLOYMENT_PIN"],
             "genesis": GENESIS, "releaseCredit": False, "start": {"height": "0", "blockHash": GENESIS},
             "deployments": rows}
 
 
 class InitializerFinality(unittest.TestCase):
-    def reject(self, change):
+    def reject(self, change, text):
         report = sample()
+        CHECK["validate"](report)
         change(report)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, text):
             CHECK["validate"](report)
 
     def test_checked_actions(self):
@@ -46,6 +51,44 @@ class InitializerFinality(unittest.TestCase):
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report)), 3)
 
+    def test_a_record_without_a_compiler_is_refused(self):
+        for change in (lambda report: report.pop("compilerDigest"),
+                       lambda report: report.update(compilerDigest="A" * 64)):
+            self.reject(change, "the record names no compiler digest")
+
+    def test_a_run_names_the_compiler_that_it_built(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        external, report = subprocess.run, sample()
+        programs, stale = [], False
+
+        def program(command, **options):
+            if command[0] == "git":
+                return external(command, **options)
+            programs.append(command[0])
+            if command[0] == "cargo":
+                name = command[command.index("--") - 1]
+                evidence = options["env"].get("NOCTIUM_CONSTRUCTOR_FINALITY")
+                if evidence:
+                    Path(evidence).write_text(json.dumps(report["deployments"]))
+                return subprocess.CompletedProcess(command, 0, f"test {name} ... ok\n")
+            return subprocess.CompletedProcess(command, int(stale and command[0] == "lake"), "")
+
+        counter, env = CHECK["COUNTER"], {}
+        self.enterContext(patch.dict(counter["FUNDS"], prepare_parameters=Mock()))
+        self.enterContext(patch.dict(counter, check_chain=Mock()))
+        self.enterContext(patch.dict(
+            counter["CHAIN"], disposable_node=lambda *_, **__: nullcontext("local")))
+        self.enterContext(patch.dict(
+            CHECK["BUILDER"], check_deploy_actions=lambda _: CHECK["pinned_actions"]()))
+        self.enterContext(patch.dict(CHECK["AUDIT"], capture_start=lambda _: report["start"]))
+        self.enterContext(patch.object(subprocess, "run", side_effect=program))
+        compiler = CHECK["prepare"](work, env)
+        self.assertEqual(programs, ["bash", "lake", "cargo"])
+        self.assertEqual(CHECK["settle"](work, env, compiler), report)
+        stale = True
+        with self.assertRaisesRegex(SystemExit, "older than its sources"):
+            CHECK["prepare"](work, {})
+
     def test_exact_rust_selection(self):
         name = "sdk_initializer_action_preflight"
         result = subprocess.CompletedProcess([], 0, stdout=f"test {name} ... ok\n")
@@ -53,42 +96,83 @@ class InitializerFinality(unittest.TestCase):
             CHECK["run_test"](name, {})
             for output in ("running 0 tests", "test another ... ok", f"test {name} ... ignored"):
                 result.stdout = output
-                with self.subTest(output=output), self.assertRaises(ValueError):
+                with (
+                    self.subTest(output=output),
+                    self.assertRaisesRegex(
+                        ValueError, "unexpected initializer Rust test selection"
+                    ),
+                ):
                     CHECK["run_test"](name, {})
 
     def test_policy(self):
         for key, value in (("releaseCredit", True), ("releaseCredit", 0), ("operation", "ConstructorPreflight.inspect"),
                            ("deploymentEvidenceSha256", "0" * 64), ("genesis", "1" * 64), ("journal", {})):
             with self.subTest(key=key, value=value):
-                self.reject(lambda report: report.update({key: value}))
+                self.reject(
+                    lambda report: report.update({key: value}), "unexpected initializer identity"
+                )
 
     def test_exact_inventory(self):
-        self.reject(lambda r: r.update(deployments={}))
-        self.reject(lambda r: r["deployments"].pop())
-        self.reject(lambda r: r["deployments"].append(r["deployments"][0]))
-        self.reject(lambda r: r["deployments"].reverse())
-        self.reject(lambda r: r["deployments"][0].update(seedValue=0))
-        self.reject(lambda r: r["deployments"][1].update(seedValue="019"))
-        self.reject(lambda r: r["deployments"][2].update(wallet="private"))
+        self.reject(lambda r: r.update(deployments={}), "unexpected initializer deployment list")
+        self.reject(
+            lambda r: r["deployments"].pop(), r"zip\(\) argument 2 is longer than argument 1"
+        )
+        self.reject(
+            lambda r: r["deployments"].append(r["deployments"][0]),
+            r"zip\(\) argument 2 is shorter than argument 1",
+        )
+        self.reject(lambda r: r["deployments"].reverse(), "unexpected initializer seed")
+        self.reject(
+            lambda r: r["deployments"][0].update(seedValue=0), "unexpected initializer seed"
+        )
+        self.reject(
+            lambda r: r["deployments"][1].update(seedValue="019"), "unexpected initializer seed"
+        )
+        self.reject(
+            lambda r: r["deployments"][2].update(wallet="private"), "unexpected initializer seed"
+        )
 
     def test_receipt_binding(self):
-        for key, value in (("contractAddress", "f" * 64), ("event", "Call"),
-                           ("contractStateSha256", CHECK["STATES"]["0"][1]),
-                           ("contractStateBytes", 1520), ("contractStateBytes", 1528.0),
-                           ("height", "3"), ("height", "05"), ("extrinsicIndex", False), ("body", [])):
+        receipt = "invalid ScalarWitness finality evidence"
+        for key, value, text in (
+            ("contractAddress", "f" * 64, "unexpected initializer contract"),
+            ("event", "Call", receipt),
+            ("contractStateSha256", CHECK["STATES"]["0"][1], receipt),
+            ("contractStateBytes", 1520, "unexpected initializer state size"),
+            ("contractStateBytes", 1528.0, "unexpected initializer state size"),
+            ("height", "3", "unexpected initializer transaction order"),
+            ("height", "05", receipt),
+            ("extrinsicIndex", False, receipt),
+            ("body", [], "unexpected initializer contract"),
+        ):
             with self.subTest(key=key, value=value):
-                self.reject(lambda r: r["deployments"][1]["receipt"].update({key: value}))
+                self.reject(lambda r: r["deployments"][1]["receipt"].update({key: value}), text)
 
     def test_no_reused_identity(self):
         for key in ("transactionId", "extrinsicHash", "blockHash", "finalizedHash"):
             with self.subTest(key=key):
-                self.reject(lambda r: r["deployments"][2]["receipt"].update(
-                    {key: r["deployments"][0]["receipt"][key]}))
+                self.reject(
+                    lambda r: r["deployments"][2]["receipt"].update(
+                        {key: r["deployments"][0]["receipt"][key]}
+                    ),
+                    "invalid ScalarWitness finality evidence",
+                )
 
     def test_start(self):
-        self.reject(lambda r: r.update(start={"height": "2", "blockHash": "a" * 64}))
-        self.reject(lambda r: r["start"].update(blockHash="b" * 64))
-        self.reject(lambda r: r.update(start={"height": "1", "blockHash": r["deployments"][2]["receipt"]["blockHash"]}))
+        self.reject(
+            lambda r: r.update(start={"height": "2", "blockHash": "a" * 64}),
+            "unexpected initializer transaction order",
+        )
+        self.reject(
+            lambda r: r["start"].update(blockHash="b" * 64),
+            "invalid ScalarWitness finality evidence",
+        )
+        self.reject(
+            lambda r: r.update(
+                start={"height": "1", "blockHash": r["deployments"][2]["receipt"]["blockHash"]}
+            ),
+            "unexpected initializer transaction order",
+        )
 
 
 if __name__ == "__main__":

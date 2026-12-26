@@ -1,5 +1,9 @@
 # Discarded Uint8 subtraction
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 The fixture has two pure entries. `discard` evaluates `left - right` and returns
 the fixed Uint8 value 7. `guarded` evaluates the same discarded expression only
 when the public Boolean `enabled` is true. Both inputs use Uint8 and the return

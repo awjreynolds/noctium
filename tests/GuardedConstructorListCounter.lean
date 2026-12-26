@@ -35,7 +35,7 @@ private def readBackEntry : Entrypoint :=
 private def constructorMetadata (ctor : Noctium.Constructor) : Except String Json := do
   let plan ← (Backend.Impact.lower GuardedConstructorListCounter.state readBackEntry).mapError
     (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `GuardedConstructorListCounter GuardedConstructorListCounter.state (some ctor)
     readBackEntry plan
   artifact.getObjVal? "constructor"

@@ -6,13 +6,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } 
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/selected-list-recovery.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/selected-list-recovery.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments/selected-list-recovery');
@@ -21,9 +21,9 @@ const scratch = mkdtempSync(join(experiments, 'run-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/SelectedListRecovery.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { cwd: root, encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { cwd: root, encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -61,13 +61,11 @@ try {
   assert.deepEqual(await invoke('inspect', sibling), [1n, true, value]);
   await invoke('recover', owner, sibling);
   await invoke('popOnly', owner);
-  await assert.rejects(() => invoke('inspect', owner),
-    error => error?.isCompactError === true);
+  assert.deepEqual(await invoke('inspect', owner), [0n, false, zero]);
   await assert.rejects(() => invoke('recover', missing, sibling),
     error => error?.isCompactError === true);
   state = currentContractState.data;
   await invoke('seed', owner, sibling, earlierSibling);
-  await invoke('popOnly', owner);
   const normalize = item => {
     if (typeof item === 'bigint') return item.toString();
     if (item instanceof Uint8Array) return Array.from(item);
@@ -80,16 +78,12 @@ try {
   };
   const stateFrame = current => JSON.stringify(normalize(current.state.encode()));
   const predecessor = stateFrame(state);
-  assert.equal(ledger(state).lists.lookup(sibling).length(), 1n);
-  await assert.rejects(() => invoke('inspect', owner),
-    error => error?.isCompactError === true);
-  assert.equal(stateFrame(state), predecessor);
-  const submitted = contextFor('push');
-  await assert.rejects(async () => contract.circuits.push(submitted, owner, laterValue),
-    error => error?.isCompactError === true);
-  assert.equal(stateFrame(submitted.callContext.currentQueryContext.state), predecessor,
-    'rejected later push changed submitted query state');
-  assert.equal(stateFrame(state), predecessor, 'rejected later push changed predecessor');
+  await invoke('popOnly', owner);
+  assert.equal(stateFrame(state), predecessor, 'popFront on an empty List changed the state');
+  assert.deepEqual(await invoke('inspect', owner), [0n, false, zero]);
+  await invoke('push', owner, laterValue);
+  assert.deepEqual(await invoke('inspect', owner), [1n, true, laterValue]);
+  assert.deepEqual(await invoke('inspect', sibling), [1n, true, earlierSibling]);
   const afterSeparatePop = await invoke('resetAndPush', owner, sibling, laterValue);
   assert.notEqual(stateFrame(state), predecessor, 'reset and push must change ledger encoding');
   assert.deepEqual(afterSeparatePop, [1n, true, laterValue, 1n, true, earlierSibling]);
@@ -101,10 +95,9 @@ try {
     value: Buffer.from(value).toString('hex'),
     recovered: { selectedLength: 0, selectedHasHead: false, siblingLength: 1, siblingHasHead: true },
     afterPush: { selectedLength: 1, selectedHasHead: true, siblingLength: 1, siblingHasHead: true },
-    nullReadRejected: true, missingOwnerRejected: true,
+    emptyPopRead: { length: 0, hasHead: false }, missingOwnerRejected: true,
     separatePop: {
-      selectedNullReadRejected: true, ordinaryPushRejected: true,
-      predecessorPreserved: true, selectedLength: 1,
+      emptyPopKeepsState: true, selectedLength: 1,
       selectedHead: Buffer.from(laterValue).toString('hex'),
       siblingLength: 1, siblingHead: Buffer.from(earlierSibling).toString('hex'),
     },

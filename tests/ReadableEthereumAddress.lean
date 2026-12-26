@@ -14,8 +14,8 @@ noctium_contract ReadableEthereumAddress where
   end
 end
 
+/-- undisclosed private provider result 'keyForAddress' -/
 #guard_msgs (substring := true) in
-/- error: undisclosed private -/
 noctium_witness_circuit leaksEthereumAddress where
   output address : Bytes 20 := secp256k1EthereumAddress(witness keyForAddress())
 end

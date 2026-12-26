@@ -16,14 +16,13 @@ use wasm_bindgen_futures::JsFuture;
 
 use crate::{
     MAX_BYTES,
-    client::{BrowserClient, MAX_DESCRIPTOR, MAX_RECOVERY_CONTEXT, json},
+    client::{BrowserClient, MAX_DESCRIPTOR, MAX_RECOVERY_CONTEXT, host_time, json},
     input,
     proved::{
-        AuthenticatedWitness, decode_begin, execution_failure, fresh_rng, trusted_parameters,
+        self, AuthenticatedWitness, decode_begin, execution_failure, fresh_rng, trusted_parameters,
     },
 };
 
-pub(crate) const MAX_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_SIGNATURE: usize = 1024;
 
 #[derive(Deserialize)]
@@ -106,7 +105,8 @@ impl JournalStore for DeploymentJournal {
         let bytes = input(&wire, MAX_REPLY_BYTES);
         // The callback transfers this fresh response buffer to Rust.
         wire.fill(0, 0, wire.length());
-        match decode_reply(&bytes.map_err(|_| HostFailure)?).map_err(|_| HostFailure)? {
+        let reply = decode_reply(&bytes.map_err(|_| HostFailure)?, host_time());
+        match reply.map_err(|_| HostFailure)? {
             WitnessClientReply::Loaded(record) => Ok(record),
             _ => Err(HostFailure),
         }
@@ -126,7 +126,7 @@ impl JournalStore for DeploymentJournal {
 }
 
 fn artifact_error(error: artifacts::BundleError) -> JsValue {
-    JsValue::from(if error.code == "limit_exceeded" {
+    JsValue::from(if error.is_limit() {
         ffi::LIMIT
     } else {
         ffi::INVALID_ARGUMENT
@@ -137,15 +137,10 @@ pub(crate) fn verify_browser_bundle(
     manifest: &Uint8Array,
     payloads: &Array,
     trusted_manifest_sha256: &str,
-    budget: u64,
 ) -> Result<VerifiedBundle, JsValue> {
-    if budget == 0 {
-        return Err(JsValue::from(ffi::LIMIT));
-    }
-    artifacts::verify_memory_with_limit(
+    artifacts::verify_memory(
         &input(manifest, artifacts::MAX_JSON_BYTES as usize)?,
         trusted_manifest_sha256,
-        budget,
         payloads.length() as usize,
         |index, size| {
             let bytes = payloads.get(index as u32).dyn_into::<Uint8Array>().ok()?;
@@ -307,6 +302,16 @@ impl BrowserContractTarget {
         self.target.contract_address().to_owned()
     }
 
+    /// Make every operation's keys again from its circuit and compare them with the bundles.
+    /// A deployment and a verifier replacement are refused before this check.
+    /// Parameters for the largest circuit serve the smaller ones.
+    #[wasm_bindgen(js_name = checkKeys)]
+    pub fn check_keys(&self, srs: &Uint8Array, k: u8, sha256: &str) -> Result<(), JsValue> {
+        self.target
+            .check_keys(&trusted_parameters(srs, k, sha256)?)
+            .map_err(artifact_error)
+    }
+
     #[wasm_bindgen(js_name = startDeployment)]
     pub fn start_deployment(
         &mut self,
@@ -328,11 +333,13 @@ impl BrowserContractTarget {
     }
 
     /// Move the verified current state into one witness only after startup succeeds.
+    /// `chain_parameters` holds the chain's current LedgerParameters in tagged encoding.
     #[wasm_bindgen(js_name = beginWitness)]
     pub fn begin_witness(
         &self,
         state: &mut BrowserContractState,
         descriptor: &Uint8Array,
+        chain_parameters: &Uint8Array,
         srs: &Uint8Array,
         begin: &Uint8Array,
     ) -> Result<AuthenticatedWitness, JsValue> {
@@ -345,6 +352,7 @@ impl BrowserContractTarget {
         if descriptor.abi_version != 1 || descriptor.operation.is_empty() || descriptor.ttl == 0 {
             return Err(JsValue::from(ffi::INVALID_ARGUMENT));
         }
+        let chain_parameters = proved::chain_parameters(chain_parameters)?;
         let parameters =
             trusted_parameters(srs, descriptor.k, &descriptor.proof_parameters_sha256)?;
         let operation = self
@@ -358,6 +366,7 @@ impl BrowserContractTarget {
             inputs,
             host_context,
             &parameters,
+            &chain_parameters,
         )
         .map_err(execution_failure)?;
         Ok(AuthenticatedWitness::from_contract_operation(
@@ -433,7 +442,6 @@ impl BrowserContractTarget {
             return Err(JsValue::from(ffi::INVALID_ARGUMENT));
         }
 
-        let mut remaining = MAX_BUNDLE_BYTES;
         let mut bundles = Vec::with_capacity(pins.len());
         let invalid = |_| JsValue::from(ffi::INVALID_ARGUMENT);
         for (index, pin) in pins.iter().enumerate() {
@@ -442,20 +450,11 @@ impl BrowserContractTarget {
                 .get(index as u32)
                 .dyn_into()
                 .map_err(invalid)?;
-            let bundle = verify_browser_bundle(
+            bundles.push(verify_browser_bundle(
                 &manifest,
                 &payloads,
                 &pin.trusted_manifest_sha256,
-                remaining,
-            )?;
-            // Bundle verification already checked the sum against the remaining budget.
-            remaining -= bundle
-                .manifest()
-                .entries
-                .iter()
-                .map(|entry| entry.size)
-                .sum::<u64>();
-            bundles.push(bundle);
+            )?);
         }
         let prior = bundles.split_off(begin.operations.len()).pop();
         let bundles = ContractBundleSet::new(bundles).map_err(artifact_error)?;

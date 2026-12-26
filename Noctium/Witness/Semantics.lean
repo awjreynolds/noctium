@@ -408,7 +408,6 @@ private def eligibilityChildren : EligibilityNode → Option (List EligibilityNo
     | .unit | .native _ | .bool _ | .uint _ _ | .ref _ => some []
     | .binary _ left right | .eq left right | .poseidon2 _ left right | .index left right =>
         some [.term left, .term right]
-    | .poseidonPermutationV1 _ a b c => some [.term a, .term b, .term c]
     | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .at _ value
     | .project value _ => some [.term value]
     | .select condition yes no => some [.term condition, .term yes, .term no]
@@ -953,30 +952,6 @@ structure NativeAdmission where
 /-- The gate invokes source control checks, then the real helper compiler on the
 exact `Witness.eraseProgram` output consumed by Witness.compile. It binds fresh
 leaf names to the compiler-produced call list and rejects unsupported syntax. -/
-def admitNativeReplayWithCapabilities (capabilities : Capabilities) (limits : Helpers.Limits)
-    (program : Program) (entryName : String) : Except String NativeAdmission := do
-  unless nativeEligibleProgram program do
-    .error "source program is outside the bounded native replay subset"
-  discard ((Control.compileTypedWithCapabilities capabilities limits program entryName).mapError (·.message))
-  let externalInputs ← externalInputSchema program entryName
-  let host ← (Helpers.compileHostedWitnessWithCapabilities capabilities limits (Noctium.Witness.eraseProgram program)
-    entryName).mapError (·.message)
-  unless sameInputs (host.circuit.inputs.take externalInputs.length) externalInputs do
-    .error "native compiler changed the ordered external input schema"
-  let freshInputs := host.circuit.inputs.drop externalInputs.length
-  let freshNames := host.calls.flatMap (·.inputs)
-  unless freshInputs.map (·.name) == freshNames do
-    .error "native witness call outputs do not match the compiler input suffix"
-  unless freshInputs.all (·.visibility == .private) do
-    .error "native witness result leaves must be private inputs"
-  unless uniqueNames freshNames do
-    .error "native witness compiler reused a fresh result leaf"
-  for (call, ordinal) in host.calls.zipIdx do
-    unless call.ordinal == ordinal do .error "native witness binding ordinal is noncanonical"
-  pure {host, externalInputs}
-
-/-- Legacy native replay admission remains pinned to the crypto capability set.
-Continuation callers must opt into `admitNativeReplayWithCapabilities`. -/
 def admitNativeReplay (limits : Helpers.Limits) (program : Program) (entryName : String) :
     Except String NativeAdmission := do
   unless nativeEligibleProgram program do
@@ -1426,24 +1401,6 @@ private theorem stageContinue_marksDeniedWrite
         {state with boundaryRejections := state.boundaryRejections ++ [.stageWrite]}) := by
   simp [stageContinue, recording, denied, rejectBoundary, machineMMonad, Bind.bind]
 
-private def poseidonPermutationPost (context : EvalContext) (lane : Fin 3)
-    (values : List RuntimeValue) : MachineM RuntimeValue := liftResult do
-  let some a := values[0]? | throw "raw Poseidon left operand missing"
-  let some b := values[1]? | throw "raw Poseidon middle operand missing"
-  let some c := values[2]? | throw "raw Poseidon right operand missing"
-  let a ← castRuntime context .native a
-  let b ← castRuntime context .native b
-  let c ← castRuntime context .native c
-  let .native a ← runtimeScalar a | throw "raw Poseidon left operand is not Native"
-  let .native b ← runtimeScalar b | throw "raw Poseidon middle operand is not Native"
-  let .native c ← runtimeScalar c | throw "raw Poseidon right operand is not Native"
-  if a >= context.modulus || b >= context.modulus || c >= context.modulus then
-    throw "raw Poseidon permutation input is noncanonical"
-  let lanes ← context.poseidonPermutationV1 a b c
-  if lanes.size != 3 || lanes.any (· >= context.modulus) then
-    throw "raw Poseidon permutation oracle returned a malformed lane vector"
-  pure (.scalar (.native lanes[lane.val]!))
-
 private def branchChoice : RuntimeValue → Except String Bool
   | .scalar (.bool selected) => .ok selected
   | _ => .error "helper branch requires Bool"
@@ -1535,9 +1492,6 @@ mutual
             | .ok result =>
                 if result < context.modulus then pure (.scalar (.native result))
                 else fail "Poseidon oracle returned noncanonical output"
-      | .poseidonPermutationV1 lane a b c => do
-          let values ← evalTerms fuel program context grants provider scope environment [a, b, c]
-          poseidonPermutationPost context lane values
       | .composite type leaves => do
           let compiled ← liftResult ((Types.compileType program.composites type).mapError (·.message))
           let values ← evalTerms fuel program context grants provider scope environment leaves
@@ -1722,11 +1676,6 @@ theorem recordSafe_bind {α β : Type} (first : MachineM α) (next : α → Mach
     RecordSafe (liftResult result) := by
   intro state hmode hcursor
   exact RecordStep.refl state hmode hcursor
-
-private theorem poseidonPermutationPost_recordSafe (context : EvalContext) (lane : Fin 3)
-    (values : List RuntimeValue) : RecordSafe (poseidonPermutationPost context lane values) := by
-  unfold poseidonPermutationPost
-  exact recordSafe_liftResult _
 
 theorem recordSafe_get : RecordSafe get := by
   intro state hmode hcursor
@@ -2390,12 +2339,6 @@ private theorem evaluator_recordSafe (fuel : Nat) :
                 | some rightValue =>
                   simp only [hleft, hright]
                   exact recordSafe_poseidonTail context domain leftValue rightValue
-        | poseidonPermutationV1 lane a b c =>
-            simp only [evalTerm]
-            apply recordSafe_bind
-            · exact termsSafe [a, b, c]
-            · intro values
-              exact poseidonPermutationPost_recordSafe context lane values
         | call name arguments =>
             simp only [evalTerm]
             apply recordSafe_bind
@@ -2520,27 +2463,6 @@ private def canonicalInitialState (program : Program) (context : EvalContext)
 Every typed witness call records its exact declaration, call path, typed
 arguments, reply, and ordinal, including provider failures and zero-leaf Unit
 calls. -/
-def recordInvocationWithCapabilities (capabilities : Capabilities) (limits : Helpers.Limits)
-    (fuel : Nat) (context : EvalContext)
-    (program : Program) (entryName : String) (originalInputs initialState : List (String × RuntimeValue))
-    (grants : HostGrants) (provider : Provider) : Except String RecordedInvocation := do
-  unless context.modulus == Field.modulus do .error "execution context uses an unpinned field modulus"
-  if fuel > limits.maxExecutionSteps then .error "execution fuel exceeds the configured limit"
-  let admission ← admitNativeReplayWithCapabilities capabilities limits program entryName
-  let originalInputs ← normalizeExternalInputs context admission.externalInputs originalInputs
-  unless canonicalInitialState program context initialState do
-    .error "initial private state contains duplicate keys or invalid canonical values"
-  let environment ← entryEnvironment program context entryName originalInputs
-  let (_, declaration) ← entrypoint program entryName
-  let initial : MachineState := {
-    mode := .record, stagedState := initialState, path := [declaration.id]}
-  let (result, finalState) :=
-    (evalBody fuel program context grants provider declaration environment declaration.body) initial
-  pure {
-    source := program, entryName, originalInputs, initialState, grants,
-    observation := executionObservation result finalState}
-
-/-- Legacy recording remains pinned to the crypto capability set. -/
 def recordInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
     (program : Program) (entryName : String) (originalInputs initialState : List (String × RuntimeValue))
     (grants : HostGrants) (provider : Provider) : Except String RecordedInvocation := do
@@ -2563,50 +2485,6 @@ def recordInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalConte
 /-- Replay uses the stored source object, recompiles its exact erased program,
 validates actual compiler call bindings, and consumes the frozen tape. The
 provider callback is deliberately unreachable in replay mode. -/
-def replayInvocationWithCapabilities (capabilities : Capabilities) (limits : Helpers.Limits)
-    (fuel : Nat) (context : EvalContext)
-    (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
-    Except String ReplayReport := do
-  unless context.modulus == Field.modulus do .error "execution context uses an unpinned field modulus"
-  if fuel > limits.maxExecutionSteps then .error "execution fuel exceeds the configured limit"
-  let admission ← admitNativeReplayWithCapabilities capabilities limits invocation.source invocation.entryName
-  let suppliedInputs ← normalizeExternalInputs context admission.externalInputs suppliedInputs
-  unless sameRuntimeBindings suppliedInputs invocation.originalInputs do
-    .error "replay inputs differ from the recorded proof invocation"
-  let requireComplete := match invocation.observation.result with
-    | .success _ => true
-    | .failure _ => false
-  let fresh ← replayTapeInputs invocation.source context invocation.originalInputs admission.host.calls
-    invocation.observation.tape requireComplete
-  let completeValues ← match invocation.observation.result with
-    | .success _ => validateCompleteInputMap context admission invocation.originalInputs fresh
-    | .failure _ => pure []
-  let completeInputs := match invocation.observation.result with
-    | .success _ =>
-        (admission.host.circuit.inputs.zip completeValues).map fun (input, (name, value)) => {
-          name, type := input.ty, visibility := input.visibility, value}
-    | .failure _ => []
-  let erased := Noctium.Witness.eraseProgram invocation.source
-  let (_, declaration) ← entrypoint erased invocation.entryName
-  let environment ← entryEnvironment erased context invocation.entryName invocation.originalInputs
-  let replayState : MachineState := {
-    mode := .replay, stagedState := invocation.initialState,
-    tape := invocation.observation.tape, path := [declaration.id]}
-  let neverRunProvider : Provider := fun _ => .failure "replay attempted to rerun a host provider"
-  let (rawResult, finalState) :=
-    (evalBody fuel erased context invocation.grants neverRunProvider declaration
-      environment declaration.body) replayState
-  let replayResult :=
-    if finalState.cursor == invocation.observation.tape.length then rawResult
-    else .error "native witness replay left unused invocation records"
-  let execution := executionObservation replayResult finalState
-  let matchesRecordedSource :=
-    execution.result == invocation.observation.result &&
-      execution.cursor == invocation.observation.cursor &&
-      execution.tape == invocation.observation.tape
-  pure {execution, completeInputs, matchesRecordedSource}
-
-/-- Legacy replay remains pinned to the crypto capability set. -/
 def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
     (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
     Except String ReplayReport := do
@@ -3778,26 +3656,6 @@ private theorem poseidonPost_successSim (context : EvalContext) (domain : Nat)
   · exact poseidonPost_frame context domain values
   · exact poseidonPost_resultStable context domain values
 
-private theorem poseidonPermutationPost_frame (context : EvalContext) (lane : Fin 3)
-    (values : List RuntimeValue) :
-    StatePreserving (poseidonPermutationPost context lane values) := by
-  unfold poseidonPermutationPost
-  exact statePreserving_liftResult _
-
-private theorem poseidonPermutationPost_resultStable (context : EvalContext) (lane : Fin 3)
-    (values : List RuntimeValue) :
-    ResultStable (poseidonPermutationPost context lane values) := by
-  unfold poseidonPermutationPost
-  exact resultStable_liftResult _
-
-private theorem poseidonPermutationPost_successSim (context : EvalContext) (lane : Fin 3)
-    (values : List RuntimeValue) :
-    SuccessSim (poseidonPermutationPost context lane values)
-      (poseidonPermutationPost context lane values) := by
-  apply successSim_of_frameResultStable
-  · exact poseidonPermutationPost_frame context lane values
-  · exact poseidonPermutationPost_resultStable context lane values
-
 private theorem evalTerm_poseidon_successSim_step (fuel : Nat) (program : Program)
     (context : EvalContext) (grants : HostGrants) (sourceProvider replayProvider : Provider)
     (scope : Nat) (environment : List (String × RuntimeValue))
@@ -3818,30 +3676,6 @@ private theorem evalTerm_poseidon_successSim_step (fuel : Nat) (program : Progra
   · intro values
     change SuccessSim (poseidonPost context domain values) (poseidonPost context domain values)
     exact poseidonPost_successSim context domain values
-
-private theorem evalTerm_poseidonPermutation_successSim_step (fuel : Nat) (program : Program)
-    (context : EvalContext) (grants : HostGrants) (sourceProvider replayProvider : Provider)
-    (scope : Nat) (environment : List (String × RuntimeValue))
-    (lane : Fin 3) (a b c : Term)
-    (termsSafe : ∀ terms, RecordSafe (evalTerms fuel program context grants sourceProvider scope environment terms))
-    (termsSim : ∀ terms, SuccessSim
-      (evalTerms fuel program context grants sourceProvider scope environment terms)
-      (evalTerms fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment terms)) :
-    SuccessSim
-      (evalTerm (fuel + 1) program context grants sourceProvider scope environment
-        (.poseidonPermutationV1 lane a b c))
-      (evalTerm (fuel + 1) (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment
-        (.poseidonPermutationV1 lane a b c)) := by
-  simp only [evalTerm]
-  apply successSim_bind
-  · exact termsSafe [a, b, c]
-  · intro values
-    exact poseidonPermutationPost_recordSafe context lane values
-  · exact termsSim [a, b, c]
-  · intro values
-    change SuccessSim (poseidonPermutationPost context lane values)
-      (poseidonPermutationPost context lane values)
-    exact poseidonPermutationPost_successSim context lane values
 
 private def projectPost (program : Program) (value : RuntimeValue)
     (projection : Types.Projection) : MachineM RuntimeValue := do
@@ -4084,9 +3918,6 @@ private theorem evalTerm_successSim_step (fuel : Nat) (program : Program)
   | poseidon2 domain left right =>
       exact evalTerm_poseidon_successSim_step fuel program context grants sourceProvider replayProvider scope environment
         domain left right (termsSafe scope environment) (termsSim scope environment)
-  | poseidonPermutationV1 lane a b c =>
-      exact evalTerm_poseidonPermutation_successSim_step fuel program context grants sourceProvider replayProvider
-        scope environment lane a b c (termsSafe scope environment) (termsSim scope environment)
   | boolAnd _ _ | boolOr _ _ | boolXor _ _ | curve _ _ | bytes _ _ | bytes32Literal _
   | opaqueBytesEmpty | opaqueStringEmpty | foreignConstant _ _ | bytesAt _ _ =>
       simp only [evalTerm]
@@ -5912,22 +5743,6 @@ private theorem evalTerm_failureSim_step (fuel : Nat) (program : Program)
         exact failureSim_of_frames (poseidonPost context domain values)
           (poseidonPost context domain values) (poseidonPost_frame context domain values)
           (poseidonPost_frame context domain values) stable
-  | poseidonPermutationV1 lane a b c =>
-      simp only [evalTerm]
-      apply failureSim_bind
-      · exact termsSafe scope environment [a, b, c]
-      · intro values
-        exact poseidonPermutationPost_recordSafe context lane values
-      · exact termsFailure scope environment [a, b, c]
-      · exact termsSuccess scope environment [a, b, c]
-      · intro values
-        have stable : ResultsStableTogether (poseidonPermutationPost context lane values)
-            (poseidonPermutationPost context lane values) := by
-          intro sourceState replayState
-          exact poseidonPermutationPost_resultStable context lane values sourceState replayState
-        exact failureSim_of_frames (poseidonPermutationPost context lane values)
-          (poseidonPermutationPost context lane values) (poseidonPermutationPost_frame context lane values)
-          (poseidonPermutationPost_frame context lane values) stable
   | call name arguments =>
       exact callFailure scope environment name arguments
   | composite type leaves =>

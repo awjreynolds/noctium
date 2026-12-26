@@ -77,32 +77,14 @@ def GuardedScalarReadEffects (guards : List (Option (Expr .bool)))
   ∀ item ∈ items,
     GuardedScalarReadEffect (guards[item.2]?.getD none) item.1
 
-/-- Ordinary read-tape summaries apply to Map writes whose target is not one
-of the paged bindings. A paged `pages` write appends its marker read. -/
-abbrev MapWriteTargetDisjoint (bindings : List PagedOpaqueBinding) (effect : Effect) :
-    Prop := GuardedEffectPrefix.ReadTraceNoPagedMapWrite bindings effect
-
-def MapWriteTargetsDisjoint (bindings : List PagedOpaqueBinding)
-    (effects : List Effect) : Prop :=
-  ∀ effect ∈ effects, MapWriteTargetDisjoint bindings effect
-
-def MapWriteItemsDisjoint (bindings : List PagedOpaqueBinding)
-    (items : List (Effect × Nat)) : Prop :=
-  MapWriteTargetsDisjoint bindings (items.map Prod.fst)
-
 private theorem appendEffect_writeMap_no_reads (state : List StateDecl)
     (name : String) (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (before after : Impact.Plan)
-    (noPagedBinding : before.pagedBindings.find?
-      (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffect state (.writeMap name keyTy valueTy key value)
       before = .ok after) :
     after.reads = before.reads := by
-  simp only [Impact.appendEffect, noPagedBinding, bind_ok] at accepted
-  rcases accepted with ⟨slot, slotAccepted, aligned, keyAccepted,
-    stored, valueAccepted, resultAccepted⟩
-  rcases resultAccepted with ⟨storedValue, storedAccepted, resultAccepted⟩
-  cases slotAccepted
+  simp only [Impact.appendEffect, bind_ok] at accepted
+  rcases accepted with ⟨_, _, _, _, _, _, resultAccepted⟩
   simp only [Pure.pure, Except.pure] at resultAccepted
   have resultEq := Except.ok.inj resultAccepted
   rw [← resultEq]
@@ -133,7 +115,6 @@ theorem guardedScalarReadEffect_prefixScope {guard : Option (Expr .bool)}
 
 private theorem appendEffect_read_chunk (state : List StateDecl) (effect : Effect)
     (scope : ScalarReadEffect effect) (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffect state effect before = .ok after) :
     after.reads.map readMetadata =
       planReadMetadata before ++ effectReadChunk effect before.reads.length := by
@@ -142,16 +123,14 @@ private theorem appendEffect_read_chunk (state : List StateDecl) (effect : Effec
       (fun _ => planReadMetadata before ++ effectReadChunk effect before.reads.length) <$>
         Impact.appendEffect state effect before := by
     cases scope <;>
-      simp only [GuardedEffectPrefix.ReadTraceNoPagedMapWrite] at noPagedMapWrite <;>
       simp only [Impact.appendEffect, planReadMetadata, readMetadata,
         effectReadChunk, map_bind, LawfulApplicative.map_pure, List.append_nil,
-        List.map_append, List.map_cons, List.map_nil, noPagedMapWrite] <;> rfl
+        List.map_append, List.map_cons, List.map_nil] <;> rfl
   rw [accepted] at same
   exact Except.ok.inj same
 
 private theorem appendEffectWithActivity_read_chunk (state : List StateDecl)
     (effect : Effect) (scope : ScalarReadEffect effect) (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffectWithActivity state effect none before = .ok after) :
     planReadMetadata after =
       planReadMetadata before ++ effectReadChunk effect before.reads.length := by
@@ -159,19 +138,18 @@ private theorem appendEffectWithActivity_read_chunk (state : List StateDecl)
     GuardedEffectPrefix.appendEffectWithActivity_none_result state effect before after accepted
   change after.reads.map readMetadata = _
   rw [sameReads]
-  exact appendEffect_read_chunk state effect scope before middle noPagedMapWrite lower
+  exact appendEffect_read_chunk state effect scope before middle lower
 
 theorem appendEffectWithActivity_guarded_read_chunk (state : List StateDecl)
     (effect : Effect) (guard : Option (Expr .bool))
     (scope : GuardedScalarReadEffect guard effect) (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after) :
     planReadMetadata after =
       planReadMetadata before ++ effectReadChunk effect before.reads.length := by
   cases scope with
   | unguarded scope =>
     exact appendEffectWithActivity_read_chunk state effect scope before after
-      noPagedMapWrite accepted
+      accepted
   | readCell condition name destination ty =>
     obtain ⟨_, _, read, readName, readTy, _, reads, _, _⟩ :=
       GuardedEffectPrefix.appendEffectWithActivity_readCell_provenance
@@ -192,11 +170,8 @@ theorem appendEffectWithActivity_guarded_read_chunk (state : List StateDecl)
     rw [reads]
     simp [planReadMetadata, effectReadChunk]
   | writeMap condition name keyTy valueTy key value =>
-    have noPagedBinding : before.pagedBindings.find?
-        (fun binding => binding.pages == name) = none := by
-      simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite] using noPagedMapWrite
     have reads := GuardedEffectPrefix.appendEffectWithActivity_guarded_writeMap_no_reads
-      state name keyTy valueTy key value condition before after noPagedBinding accepted
+      state name keyTy valueTy key value condition before after accepted
     change after.reads.map readMetadata = _
     rw [reads]
     simp [planReadMetadata, effectReadChunk]
@@ -211,7 +186,6 @@ private theorem trace_guarded_read_metadata (state : List StateDecl)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
     (initial result : Impact.Plan) (offsets : List Nat)
     (scope : GuardedScalarReadEffects guards items)
-    (noPagedMapWrites : MapWriteItemsDisjoint initial.pagedBindings items)
     (trace : Impact.GuardedEffectTrace state guards items initial result offsets) :
     planReadMetadata result = planReadMetadata initial ++
       (readChunks (items.map Prod.fst) initial.reads.length).flatten := by
@@ -231,24 +205,10 @@ private theorem trace_guarded_read_metadata (state : List StateDecl)
         intro next member
         apply scope next
         simp [member]
-      have noPagedStep : MapWriteTargetDisjoint initial.pagedBindings item.1 := by
-        apply noPagedMapWrites item.1
-        simp
-      have middleBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
-        state item.1 (guards[item.2]?.getD none) initial middle
-        (guardedScalarReadEffect_prefixScope headScope)
-        (by simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite,
-          MapWriteTargetDisjoint] using noPagedStep) step
-      have tailNoPaged : MapWriteItemsDisjoint middle.pagedBindings rest := by
-        intro effect member
-        change MapWriteTargetDisjoint middle.pagedBindings effect
-        rw [middleBindings]
-        apply noPagedMapWrites effect
-        simp [member]
       have resultReads := appendEffectWithActivity_guarded_read_chunk
         state item.1 (guards[item.2]?.getD none) headScope initial middle
-        noPagedStep step
-      have tailResult := ih middle result offsets tailScope tailNoPaged tail
+        step
+      have tailResult := ih middle result offsets tailScope tail
       have ordinal : middle.reads.length = initial.reads.length +
           (effectReadChunk item.1 initial.reads.length).length := by
         have lengths := congrArg List.length resultReads
@@ -263,13 +223,9 @@ descriptors, and ordinals follow preceding reads. -/
 theorem lowerWithEffectBoundaries_guarded_read_metadata (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (boundaries : List Nat)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
-    (scope : GuardedScalarReadEffects entry.effectGuards (entry.effects.zipIdx))
-    (noPagedMapWrites : ∀ inputPlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan →
-      MapWriteTargetsDisjoint inputPlan.pagedBindings entry.effects) :
+    (scope : GuardedScalarReadEffects entry.effectGuards (entry.effects.zipIdx)) :
     ∃ inputPlan, Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       planReadMetadata plan = planReadMetadata inputPlan ++
         (readChunks entry.effects inputPlan.reads.length).flatten := by
   have lowered : Impact.lower state entry = .ok plan := by
@@ -282,34 +238,24 @@ theorem lowerWithEffectBoundaries_guarded_read_metadata (state : List StateDecl)
     induction entry.effects with
     | nil => rfl
     | cons effect rest ih => simp
-  have noPagedIndexed : MapWriteItemsDisjoint inputPlan.pagedBindings entry.effects.zipIdx := by
-    change MapWriteTargetsDisjoint inputPlan.pagedBindings
-      ((entry.effects.zipIdx).map Prod.fst)
-    rw [zippedEffects]
-    exact noPagedMapWrites inputPlan prefixAccepted
   exact ⟨inputPlan, prefixAccepted, by
     simpa [zippedEffects] using trace_guarded_read_metadata state entry.effectGuards
-      entry.effects.zipIdx inputPlan plan _ scope noPagedIndexed trace⟩
+      entry.effects.zipIdx inputPlan plan _ scope trace⟩
 
 theorem lowerWithEffectBoundaries_read_metadata (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (boundaries : List Nat)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (unguarded : entry.effectGuards = [])
-    (scope : ScalarReadEffects entry.effects)
-    (noPagedMapWrites : ∀ inputPlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan →
-      MapWriteTargetsDisjoint inputPlan.pagedBindings entry.effects) :
+    (scope : ScalarReadEffects entry.effects) :
     ∃ inputPlan, Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       planReadMetadata plan = planReadMetadata inputPlan ++
         (readChunks entry.effects inputPlan.reads.length).flatten := by
   apply lowerWithEffectBoundaries_guarded_read_metadata state entry plan boundaries accepted
-  · rw [unguarded]
-    intro item member
-    have mapped : item.1 ∈ (entry.effects.zipIdx).map Prod.fst :=
-      List.mem_map.mpr ⟨item, member, rfl⟩
-    exact .unguarded (scope item.1 (by simpa using mapped))
-  · exact noPagedMapWrites
+  rw [unguarded]
+  intro item member
+  have mapped : item.1 ∈ (entry.effects.zipIdx).map Prod.fst :=
+    List.mem_map.mpr ⟨item, member, rfl⟩
+  exact .unguarded (scope item.1 (by simpa using mapped))
 
 end Noctium.Verification.GenericStateCheckedReadTrace

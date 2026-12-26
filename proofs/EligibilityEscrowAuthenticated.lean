@@ -353,7 +353,7 @@ theorem vault_route (target : List Nat) (funded opening beneficiary tag : Nat)
       (vaultInputsFor opening beneficiary tag) (vaultStateFor target funded) =
         .ok (claimEnv, vaultStateFor target funded) := by
     rw [vaultReadPrefix]
-    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged testContext rfl rfl]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_step testContext]
     rw [vaultReadEffect]
     change Except.ok (claimEnv, vaultStateFor target funded) =
       .ok (claimEnv, vaultStateFor target funded)
@@ -363,7 +363,6 @@ theorem vault_route (target : List Nat) (funded opening beneficiary tag : Nat)
 /-- Once the claim is admitted the vault effects depend only on the
 registered beneficiary and the funded state, regardless of the opening. -/
 theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (target : List Nat) (funded opening beneficiary tag : Nat)
     (fundedPositive : 0 < funded) (fundedBound : funded ≤ 2 ^ 64 - 1)
     (beneficiaryBound : beneficiary < Field.modulus) :
@@ -401,14 +400,6 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       modulus, Value.as, canonical_eq,
       uint64Policy, fundedBound, fundedCanonical]
     rfl
-  have fundedCastSuccess :
-      (Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eval
-        ctx fundedEnv = .ok funded := by
-    rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
-      ctx fundedEnv (Expr.ref "funded") (.uint (2 ^ 64 - 1)) .native
-      funded fundedRefSuccess]
-    simp [Noctium.Verification.ScalarNormalization.scalarCast,
-      Noctium.Verification.ScalarNormalization.number, amountEncoding]
   have creditRefSuccess :
       (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eval
         ctx releaseEnv = .ok 0 := by
@@ -416,32 +407,22 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       modulus, Value.as, canonical_eq,
       uint64Policy, zeroCanonical]
     rfl
-  have creditCastSuccess :
-      (Expr.cast .native
-        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eval
-        ctx releaseEnv = .ok 0 := by
-    rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
-      ctx releaseEnv (Expr.ref "previousCredit")
-      (.uint (2 ^ 64 - 1)) .native 0 creditRefSuccess]
-    simp [Noctium.Verification.ScalarNormalization.scalarCast,
-      Noctium.Verification.ScalarNormalization.number, zeroContext]
   have fundedZeroCheck :
-      ((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-        (Expr.native 0)).eval ctx fundedEnv = .ok _root_.Bool.false := by
-    simp [Expr.eval, fundedCastSuccess, sameValue_native_eq,
-      zeroContext]
+      ((Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eq
+        (Expr.uint (2 ^ 64 - 1) 0)).eval ctx fundedEnv = .ok _root_.Bool.false := by
+    simp [Expr.eval, fundedRefSuccess, canonical_eq, modulus, zeroCanonical, uint64Policy]
     change Except.ok (funded == 0) = Except.ok _root_.Bool.false
     rw [fundedNonzeroCheck]
   have fundedGuardSuccess :
-      ((((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-          (Expr.native 0)).eq (.bool _root_.Bool.false)).eval ctx fundedEnv) =
+      ((((Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eq
+        (Expr.uint (2 ^ 64 - 1) 0)).eq (.bool _root_.Bool.false)).eval ctx fundedEnv) =
         .ok _root_.Bool.true := by
     simp [Expr.eval, fundedZeroCheck]
     rfl
   have creditGuardSuccess :
-      (((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
-          (Expr.native 0)).eval ctx releaseEnv) = .ok _root_.Bool.true := by
-    simp [Expr.eval, creditCastSuccess, sameValue_native_eq, zeroContext]
+      (((Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eq
+        (Expr.uint (2 ^ 64 - 1) 0)).eval ctx releaseEnv) = .ok _root_.Bool.true := by
+    simp [Expr.eval, creditRefSuccess, canonical_eq, modulus, zeroCanonical, uint64Policy]
     rfl
   let vaultInitial : LedgerState := vaultStateFor target funded
   let vaultLocked : LedgerState :=
@@ -461,9 +442,8 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       uint64Policy, fundedBound, fundedCanonical]
     rfl
   have requireFundedSuccess : runEffectWithEnv ctx
-      (.require ((((Expr.cast .native
-        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-          (Expr.native 0)).eq (.bool _root_.Bool.false))))
+      (.require ((((Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eq
+        (Expr.uint (2 ^ 64 - 1) 0)).eq (.bool _root_.Bool.false))))
       fundedEnv vaultInitial = .ok (fundedEnv, vaultInitial) := by
     simp [runEffectWithEnv, fundedGuardSuccess]
     rfl
@@ -476,9 +456,8 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       List.lookup_cons, uint64Policy, zeroCanonical]
     rfl
   have requireCreditSuccess : runEffectWithEnv ctx
-      (.require ((Expr.cast .native
-        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
-          (Expr.native 0)))
+      (.require ((Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eq
+        (Expr.uint (2 ^ 64 - 1) 0)))
       releaseEnv vaultInitial = .ok (releaseEnv, vaultInitial) := by
     simp [runEffectWithEnv, creditGuardSuccess]
     rfl
@@ -486,7 +465,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       (.writeCell "locked" (.uint (2 ^ 64 - 1)) (.uint (2 ^ 64 - 1) 0))
       releaseEnv vaultInitial = .ok (releaseEnv, vaultLocked) := by
     simp [runEffectWithEnv, vaultLocked, vaultInitial, releaseEnv,
-      vaultStateFor, modulus, legacy, Expr.eval, Value.as, Value.pack,
+      vaultStateFor, modulus, Expr.eval, Value.as, Value.pack,
       canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
       zeroCanonical]
     rfl
@@ -496,7 +475,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
       releaseEnv vaultLocked = .ok (releaseEnv, vaultCredited) := by
     simp [runEffectWithEnv, vaultCredited, vaultLocked,
       releaseEnv, fundedEnv, claimEnv, vaultRequest,
-      modulus, legacy, Expr.eval, Value.as, Value.pack,
+      modulus, Expr.eval, Value.as, Value.pack,
       canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
       fundedBound, fundedCanonical]
     rfl
@@ -508,7 +487,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
         .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
     simp [runEffectWithEnv, vaultStateAfterFor, vaultCredited,
       releaseEnv, fundedEnv, claimEnv,
-      vaultRequest, modulus, legacy,
+      vaultRequest, modulus,
       Expr.eval, Value.as, Value.pack, canonical_eq, updateAssoc,
       List.lookup_cons,
       Nat.not_le.mpr beneficiaryBound]
@@ -518,13 +497,11 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
         .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
     have releaseEffectsShape : vault.effects.drop 2 =
         [.readCell "locked" "funded" (.uint (2 ^ 64 - 1)),
-         .require ((((Expr.cast .native
-           (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
-             (Expr.native 0)).eq (.bool _root_.Bool.false))),
+         .require ((((Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eq
+           (Expr.uint (2 ^ 64 - 1) 0)).eq (.bool _root_.Bool.false))),
          .readCell "credited" "previousCredit" (.uint (2 ^ 64 - 1)),
-         .require ((Expr.cast .native
-           (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
-             (Expr.native 0)),
+         .require ((Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eq
+           (Expr.uint (2 ^ 64 - 1) 0)),
          .writeCell "locked" (.uint (2 ^ 64 - 1)) (.uint (2 ^ 64 - 1) 0),
          .writeCell "credited" (.uint (2 ^ 64 - 1))
            (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded"),
@@ -533,7 +510,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
              (Expr.ref (ty := .native) "beneficiary"))] := by
       with_unfolding_all rfl
     rw [releaseEffectsShape]
-    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_step ctx]
     rw [readFundedSuccess]
     simp only [Except.bind, Bind.bind]
     simp only [requireFundedSuccess, readCreditSuccess, requireCreditSuccess,
@@ -548,7 +525,7 @@ theorem vault_release (target : List Nat) (funded opening beneficiary tag : Nat)
     ∃ env, runEffectsWithEnv testContext (vault.effects.drop 2)
       (vaultRequest target opening beneficiary tag) (vaultStateFor target funded) =
         .ok (env, vaultStateAfterFor target funded beneficiary) :=
-  vault_release_ctx testContext rfl rfl rfl target funded opening beneficiary tag
+  vault_release_ctx testContext rfl target funded opening beneficiary tag
     fundedPositive fundedBound beneficiaryBound
 
 private theorem parameterized_source_result

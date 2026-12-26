@@ -117,3 +117,7 @@ class FinalReply(unittest.TestCase):
 
     def test_final_reply_then_eof(self):
         self.run_exchange(True)
+
+
+if __name__ == "__main__":
+    unittest.main()

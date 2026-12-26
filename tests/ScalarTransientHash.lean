@@ -21,21 +21,21 @@ noctium_witness_circuit scalarTransientReadable where
   output byteDigest : Native := transientHashValue(byteValue)
 end
 
-/- error: transientHashValue requires Native, Bool or UInt -/
+/-- error: transientHashValue requires Native, Bool or UInt -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsTransientHashBytes where
   private bytesValue : Bytes 1
   output digest : Native := transientHashValue(bytesValue)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'value' -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsImplicitDisclosure where
   private value : Native
   output digest : Native := transientHashValue(value)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'value' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReadableTransientHashDisclosure where
   private value : Bool

@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit inspect(color: Bytes<32>, enabled: Boolean, expected: Uint<128>):

@@ -80,7 +80,7 @@ noctium_circuit emptyFabCommitInputs where
     scalarFabCommitEnvironment, emptyFabCommitType, transientOpening, []))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload' -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsScalarCommitDisclosure where
   private payload : Native

@@ -1,51 +1,50 @@
 {
-  "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
+  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
-    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
-    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
-    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
-    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
-    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
+    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
+    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
+    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
+    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
     "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
-    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
-    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
-    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
-    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
-    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
+    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
+    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
+    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
+    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
     "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
     "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "a1b418090e9976789902353fc7adb68547a05094150b53fa3d4f29a4a206a8df",
+    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
     "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
-    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
-    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
-    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
-    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
-    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
-    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
-    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
-    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
-    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
-    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
-    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
-    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
-    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
+    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
+    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
+    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
+    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
+    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
+    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
+    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
+    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
+    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
+    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
+    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
     "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
     "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
   },
   "observations": {
     "C-ADT-KERNEL-CALLER": {
       "subjectSha256": "3f70bef63a076a35dc71d0093dec7fe7a8b90d7c5bcb7ee32a7ed2407e122743",
-      "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Typed caller takes priority over a conflicting legacy address. Matching parent passes the active guard and disabled guard skips the check. Same-owner spends derive the user. The exact absent-caller plan, circuit and regenerated verifier match the retained deployment receipt.",
-      "negative": "Duplicate, shadowed, forward or mistyped constructor bindings reject. An extra caller argument fails constructor schema validation. Wrong contract, user including same bytes, and absent caller fail the active guard. Grandparent substitution, changed caller transcript or sender context reject.",
+      "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Matching parent passes the active guard and disabled guard skips the check. The owner of one checked live coin is the user.",
+      "negative": "An extra caller argument fails constructor schema validation. Wrong contract, user including same bytes, and absent caller fail the active guard. Grandparent substitution, changed caller transcript or sender context reject.",
       "passed": true,
       "suite": "interfaces",
       "checks": [
@@ -53,7 +52,7 @@
         "caller_presence_kind_address_and_guard_bind_to_native_context",
         "ledger_caller_guard_accepts_only_the_parent_in_the_call_forest",
         "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return",
-        "accepted_scope_builds_exact_balanced_guaranteed_offer",
+        "a_live_coin_returns_to_its_owner_in_full",
         "two_level_caller_forest_binds_immediate_parents_results_and_effects",
         "distinct_callee_self_and_immediate_caller_bind_checked_call"
       ],
@@ -80,7 +79,6 @@
         "same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_duplicate_calls",
         "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/OrderedInterfaceCalls.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d\" && NOCTIUM_ORDERED_INTERFACE_CALLS_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test ordered_interface_calls ordered_typed_claims_match_two_targets_and_reject_swaps -- --ignored --exact)",
       "fixtures": [
         "OrderedInterfaceCalls",
         "NativeCallClaims",
@@ -92,7 +90,7 @@
     },
     "C-ADT-KERNEL-SELF": {
       "subjectSha256": "ad7db626810b7396927ba539f134faa312abb0a141cac5dcb10591e10e4c332b",
-      "positive": "Fresh caller A and callee B plans, circuits and metadata match the distinct caller/self receipt. B reads itself as 0x22 repeated 32 times and caller A as 0x11 repeated 32 times. Both states stay unchanged. An active write registers self and a disabled write preserves state.",
+      "positive": "B reads itself as 0x22 repeated 32 times and caller A as 0x11 repeated 32 times. Both states stay unchanged. An active write registers self and a disabled write preserves state.",
       "negative": "Changing execution address, swapped returned addresses, changed public output, wrong parent or target context reject.",
       "passed": true,
       "suite": "interfaces",
@@ -111,7 +109,7 @@
     },
     "C-CONTRACT-CALL": {
       "subjectSha256": "df3cc937dffa0e95afc863e84f515ba4df8080dbb1272912daead0e546762619",
-      "positive": "Checked grouped calls with two enabled claims yield three calls, skipping the second yields two. Same-address siblings read 10 then 12 and return 12 then 15. In A to B to C, B observes A and C observes B. Block 74 recorded unchanged caller state and target total 7 on the exact selected typed record-key pair.",
+      "positive": "Checked grouped calls with two enabled claims yield three calls, skipping the second yields two. Same-address siblings read 10 then 12 and return 12 then 15. In A to B to C, B observes A and C observes B. A typed reference stored under a record key routes the call to its own target, whose total becomes 7.",
       "negative": "Direct and indirect address reentry, missing or reused child, wrong selector, result or immediate parent, and omitted or mismatched shared verifier reject. A stale second reply of 13 fails ledger VM replay with ReadMismatch against 12. Matching a stale parent expectation of 13 still fails checked assembly with stale contract state. Source eligibility rejects direct and transitive witness calls.",
       "passed": true,
       "suite": "interfaces",
@@ -125,10 +123,7 @@
         "shared_export_keys_match_authenticated_module",
         "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return"
       ],
-      "replay": "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_composition && lake env lean --run NoctiumMain.lean compile tests/OrderedInterfaceCalls.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/scope-calls && NOCTIUM_ORDERED_INTERFACE_CALLS_DIR=\"$PWD/build/experiments/scope-calls\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test ordered_interface_calls -- --ignored",
-      "historicalInputsSha256": {
-        "docs/development/typed-reference-record-key-localnet-receipt.json": "5611b5d564d8fa338f97c454102af0e755efe8aa8f7d47998dde35596e13361e"
-      },
+      "historicalInputsSha256": {},
       "fixtures": [
         "TypedContractReference",
         "OrderedInterfaceCalls",
@@ -142,8 +137,8 @@
     },
     "C-CONTRACT-INTERFACE": {
       "subjectSha256": "4e2562a230a9cf7147c15af38d1c3e1b96aa63ba0d85dad49cc9a571b7ab6c6a",
-      "positive": "WidthImplementation registers update(UInt8) with an extra entry. IndependentTarget accepts an unrelated witness export. Typed references route direct, stored and record-key calls. Fresh operation plans and circuits plus the seed plan equal the exact block 74 record-key artifacts. The retained caller stayed unchanged and the selected target stored 7. Both 256-field directions pass the source probe.",
-      "negative": "Missing, repeated or mismatched entries, grouping, arity, result and nominal UInt or contract names reject. Direct and transitive callbacks and private host operations reject. Probe rejects duplicate operation, label and field, 257 fields in either direction, a marked pure interface method and a standalone pure implementation. Runtime rejects substituted arguments, result, target and selector. Shared-module validation rejects missing or rotated shared verifier keys.",
+      "positive": "WidthImplementation registers update(UInt8) with an extra entry. An interface entry with exactly 256 input or output fields is declared. IndependentTarget accepts an unrelated witness export. update(7) takes the selected target from 0 to 7 and returns 7. Typed references route calls to their own target and entry from an input, a Cell, a List, a record, nested Maps and a Map with a record key. Two ordered calls to two targets give the claims, order and results of the Compact oracle, and the disabled second call makes no claim.",
+      "negative": "A repeated entry name, a repeated value or field name in one entry and an entry with 257 input or output fields reject. Missing or mismatched entries, a repeated registration, grouping, arity, result and nominal UInt or contract names reject. Direct and transitive callbacks and private host operations reject. Runtime rejects substituted arguments, result, target and selector, an absent owner, bucket or record key and two exchanged targets. Shared-module validation rejects missing, repeated or rotated shared verifier keys.",
       "passed": true,
       "suite": "interfaces",
       "checks": [
@@ -151,9 +146,7 @@
         "ordered_typed_claims_match_two_targets_and_reject_swaps",
         "shared_export_keys_match_authenticated_module"
       ],
-      "historicalInputsSha256": {
-        "docs/development/typed-reference-record-key-localnet-receipt.json": "5611b5d564d8fa338f97c454102af0e755efe8aa8f7d47998dde35596e13361e"
-      },
+      "historicalInputsSha256": {},
       "fixtures": [
         "TypedContractReference",
         "OrderedInterfaceCalls"
@@ -161,7 +154,7 @@
     },
     "C-DIAGNOSTIC": {
       "subjectSha256": "a15180f2911019925478996679d5f40855cbc70991fceb2fc04fa2c2ee11dc43",
-      "positive": "Index 2 returns 99. All five valid record artifact hashes match the retained receipt.",
+      "positive": "Index 2 returns 99. The valid record initializer compiles with ledger and witness output.",
       "negative": "The unknown field moves from 31:4 to 32:4 and index 3 moves from 8:45 to 9:45. Neither rejected variant publishes files. The previous ABI test returns INVALID_ARGUMENT and zero handles.",
       "passed": true,
       "suite": "language",
@@ -173,7 +166,7 @@
     "C-LANG-ALIAS": {
       "subjectSha256": "c4d251f6ca956f763b17e65e0fcb8d6497cc6bbcd042d0507f02744ba237fc65",
       "positive": "Generic specialization resolves transparent aliases. Compiled Amount arithmetic returns 2 for 1 + 1 and 255 for 255 + 0. The nominal Vector<3,Uint16> helper preserves identity at its call and returns the original element order through explicit casts. Field arguments and results retain Native encoding.",
-      "negative": "Lean rejects raw and unrelated alias arguments, crossed comparisons, 255 + 1 and narrowing 256 to Amount. The vector relation rejects index 3, the wrong expected element and reordering. Input 65536 exceeds Uint16.",
+      "negative": "Lean rejects raw and unrelated alias arguments, crossed comparisons, 255 + 1 and narrowing 256 to Amount. The vector relation rejects index 3, the wrong expected element and reordering. Input 65536 exceeds Uint16. The refusal of the input 65536 is tested, its reason is not.",
       "passed": true,
       "suite": "supplemental",
       "checks": [
@@ -221,7 +214,7 @@
     "C-LANG-CONTROL": {
       "subjectSha256": "62f7960a92e68bbd128d970ac6550da1d0ed344361c4a09f1ba09344735bd041",
       "positive": "The discarded witness calls still request 7 and 8 in order. The early-return plan and relation match both embedded files, binding the earlier results 17 and 7 to fresh compilation.",
-      "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output.",
+      "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output. A wrong expected value fails the session or the relation. The provider of the branch that is not selected gets no request.",
       "passed": true,
       "suite": "language",
       "checks": [
@@ -308,7 +301,7 @@
     "C-LANG-GENERICS": {
       "subjectSha256": "45235ec732301149e7e0e051112f94d7a1ec72a51a9219783bf1d7c8f9721720",
       "positive": "Nested type and Nat forwarding gives (19,11) and (true,47) with inclusive maxima 15 and 63. The calls at 7 and 8 retain separate sites and return 34.",
-      "negative": "Bounds 16 and 64 and altered returned fields fail. Swapping type and Nat arguments rejects before output.",
+      "negative": "Bounds 16 and 64 and altered returned fields fail. Swapping type and Nat arguments rejects before output. A helper, an alias and a record that specialize themselves without end reject.",
       "passed": true,
       "suite": "language",
       "checks": [
@@ -323,7 +316,7 @@
     "C-LANG-LOOP": {
       "subjectSha256": "b5cba590e7cbc9b5f5fdab17d164c81572529483a336d7904320e8f2c9c94bef",
       "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
-      "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202.",
+      "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202. The refusal of a session budget above the maximum is tested, its reason is not.",
       "passed": true,
       "suite": "supplemental",
       "checks": [
@@ -360,9 +353,9 @@
       "checks": [
         "same_named_imports_bind_separate_library_bodies",
         "selected_import_binds_each_library_body",
-        "imported_record_enum_and_nominal_uint_types_pass_the_native_checker"
+        "imported_record_enum_and_nominal_uint_types_pass_the_native_checker",
+        "language-outcomes"
       ],
-      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/lang.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ImportedModuleTypes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/out\" && NOCTIUM_IMPORTED_MODULE_TYPES_DIR=\"$d/out\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test imported_module_types -- --ignored)",
       "fixtures": [
         "imports",
         "selected"
@@ -384,14 +377,13 @@
     },
     "C-LANG-PURITY": {
       "subjectSha256": "c517045b81c6d78a4ab901387198d0e78c53d4b28088796e4d5e796ca553a46c",
-      "positive": "The prior run verified K6, exact outputs 8 and 256, and unchanged state. Fresh controls cover the outstanding helper dependency.",
-      "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning.",
+      "positive": "The K9 proof verifies. Inputs 7 and 255 return exactly 8 and 256 and keep the state. Fresh controls cover the outstanding helper dependency.",
+      "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning. The refusal of the false assertion and of input 256 is tested, its reason is not.",
       "passed": true,
       "suite": "language",
       "checks": [
         "declared_pure_helper_preserves_its_assertion_and_checked_cast"
       ],
-      "replay": "lake env lean tests/Helpers.lean && lake env lean tests/Control.lean && (mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/lang.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/PureHelpers.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/out\" && NOCTIUM_PURE_HELPERS_K6_SRS=\"${K6_SRS:?provide pinned k6 parameters}\" NOCTIUM_PURE_HELPERS_DIR=\"$d/out\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test pure_helpers declared_pure_helper_preserves_its_assertion_and_checked_cast -- --exact --ignored)",
       "fixtures": [
         "HelperEarlyReturn"
       ]
@@ -411,7 +403,7 @@
     },
     "C-LANG-STRUCT": {
       "subjectSha256": "a1a1cdfe485bf16360023bf54ded2f766e780a2a4103672350998a39283205b4",
-      "positive": "The provider order follows declaration order for reordered names. The spread produces (13,17,true). Independently modifying each nested leaf makes equality false.",
+      "positive": "Providers run in the order in which the fields are written, and the result keeps the declared field order. The spread produces (13,17,true). Independently modifying each nested leaf makes equality false.",
       "negative": "Changing count to 18 produces the altered logical record but fails the original relation. Source guards reject missing, repeated, unknown and incompatible fields and private release.",
       "passed": true,
       "suite": "language",
@@ -440,7 +432,7 @@
     "C-LANG-TUPLE": {
       "subjectSha256": "6cf55558a4ed479e3965de5f558fc1222ce27c78df56d3bd387be62866656d00",
       "positive": "The nested spread preserves item order. Unit retains its argument position, invokes the producer once, and uses no field. Only seed 17 and reply 22 occupy fields.",
-      "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run.",
+      "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run. Index 2 of a pair rejects in the compiler.",
       "passed": true,
       "suite": "language",
       "checks": [
@@ -455,12 +447,15 @@
       "fixtures": [
         "ReadableRecordConstruction",
         "ReadableUnitBindings"
+      ],
+      "leanAssertions": [
+        "OrdinaryTupleInputsInvalid: the compiler refuses index 2 of a pair."
       ]
     },
     "C-LANG-UINT": {
       "subjectSha256": "ca15f94d94864f0f0281c5fa7f0f5f4af23bcf5837f344bb1a5abe31ea5ee858",
       "positive": "Fresh examples/BoundedScalars.lean yields 510 for 255 + 255. Exact zero multiplication retains UIntRange<1> for zero and the 248-bit maximum.",
-      "negative": "Expected 509 fails and a second positive write fails after the first. A nonzero private operand for the zero-only type and excessive factors fail.",
+      "negative": "Expected 509 fails and a second positive write fails after the first. A nonzero private operand for the zero-only type and excessive factors fail. The input 256 for a UInt8 is refused in preparation. The refusal of 256 as a UInt8 is tested, its reason is not.",
       "passed": true,
       "suite": "language",
       "checks": [
@@ -541,20 +536,22 @@
     },
     "C-PRIVATE-STATE": {
       "subjectSha256": "1047e6a71253bfe901c8b5124d5c7472adbcdc48ecb4d73ecac8bc3d0fb8dae1",
-      "positive": "The current host reads (2,true), stages (3,false), optionally supersedes with (7,true) and returns the latest record. Fresh advance artifacts match the retained 12-entry manifest and K12 parameters. Rebuilt tagged contract states at counts 1 and 2 are 1724 bytes and match the receipts at heights 55358 and 55361. Initial, amount-only and accepted synthetic private state digests match. The retained finality receipt records an idempotent compare-and-swap.",
-      "negative": "Cancellation revokes staged state and retry reads the original seed. Stale final record, private transcript changes, mismatched descriptors, premature or conflicting commits and private buffer overflow reject. The retained cancellation digest equals initialized state.",
+      "positive": "The host reads (2,true), stages (3,false), optionally supersedes it with (7,true) and returns the latest record. The advance entry reads six typed cells, and its later reads return the staged record and amount. The receipt check requires that the fresh advance artifacts and both bundles match docs/development/private-record-stage-localnet-receipt.json. It rebuilds the two contract states and the synthetic private state digests of that record and requires that its accepted call is finalized and its repeated compare-and-swap is idempotent. After acceptance the host commits once. A lost commit answer is repeated after a later commit without a second write.",
+      "negative": "Cancellation revokes the staged record, and a retry reads the original seed. The receipt check requires that the recorded cancellation digest equals the initialized state. A stale final record, values of a wrong type and private transcript changes reject. A key or namespace outside the grant, a wrong result schema, too many writes and a write above the private byte limit reject. A commit without finality, after a rejection, cancellation or failed execution is never asked for. A commit answer for another attempt, request or journal rejects, and a conflicting store revision writes nothing.",
       "passed": true,
       "suite": "private",
       "checks": [
         "accepted_record_call_matches_current_circuit_and_synthetic_state",
         "typed_private_cells_bind_distinct_read_types",
         "conditional_private_record_stage_uses_latest_pending_value",
-        "host_cas_acceptance_matches_shared_redacted_cases",
-        "host_descriptor_scopes_and_private_buffer_limits_reject_without_partial_effects",
-        "provider_capabilities_and_journals_follow_host_cas_lifecycle"
+        "client::tests::host_journal::host_cas_acceptance_matches_shared_redacted_cases",
+        "client::tests::host_journal::a_host_context_outside_its_scope_or_limits_is_refused",
+        "client::tests::host_journal::provider_replies_and_staged_writes_stay_within_their_grants",
+        "client::tests::host_journal::a_lost_commit_answer_is_repeated_after_a_later_commit",
+        "client::tests::host_journal::an_attempt_without_finality_never_asks_for_a_private_commit"
       ],
       "leanAssertions": [
-        "Current conditional source, Impact, witness control and ZKIR match the retained conditional evidence."
+        "The circuit, Impact plan, verifier key and profile of the advance bundle and of the advanceConditional bundle match the digests in the record. The fresh circuit, plan, witness binding and witness control of advance equal its bundle."
       ],
       "fixtures": [
         "PrivateStateMixed"
@@ -563,7 +560,7 @@
     "C-PRIVATE-WITNESS": {
       "subjectSha256": "9fcaffb6fa4b3b111f3ca4dca2e28ff9651e82eff209daae484a86a564aefb84",
       "positive": "Five repeated callbacks bind separately to helper inputs 3,6,9,12,15. A record result binds inputs 7 and 8. Unit arguments preserve position, private byte requests retain parameter order and inactive initialization skips its provider. The 1025- and 1200-visit cases preserve callback order.",
-      "negative": "Malformed, crossed, stale, reordered or failed provider responses reject. A corrected response progresses from the same pending request. Budget 1202 and a third call under budget 2 reject. Altering any checked scalar result or changing a record leaf or its encoding fails the freshly emitted relation.",
+      "negative": "Malformed, crossed, stale, reordered or failed provider responses reject. A corrected response progresses from the same pending request. Budget 1202 and a third call under budget 2 reject. A host context with too few requests, a key or namespace outside its scope or a wrong result schema is refused, and a write above the private byte limit is refused while the earlier writes stay. Altering any checked scalar result or changing a record leaf or its encoding fails the freshly emitted relation.",
       "passed": true,
       "suite": "private",
       "checks": [
@@ -581,7 +578,7 @@
         "same_provider_across_live_sessions_rejects_crossed_replies",
         "unit_and_zero_leaf_nominal_calls_have_canonical_values_and_keep_call_records",
         "aggregate_argument_binds_hosted_callee_and_typed_caller",
-        "host_descriptor_scopes_and_private_buffer_limits_reject_without_partial_effects"
+        "client::tests::host_journal::a_host_context_outside_its_scope_or_limits_is_refused"
       ],
       "leanAssertions": [
         "The current callback control embeds the corresponding freshly emitted binding and native relation for both scalar and record cases."
@@ -596,7 +593,7 @@
     },
     "C-STATE-CONSTRUCTOR": {
       "subjectSha256": "69ee8cc379473cf9f09baa714e1b99d01e110c501141c80b9dfb54f36a3d5f54",
-      "positive": "The native constructor initializes owner 1, inserts key 513 with value 77 and initializes sibling 2. The two child sizes are 1 and 0. Reusing owner 1 for the sibling clears the child. Public named payload returns 17, true and 23. Guarded insert retains 0 or writes 19, preserves count 7. The byte pattern binds positions 0 and 2. Constructor-only helper returns marker 514 from seed 513 and stores entry 513. Imported and namespace-local module helpers initialize the same canonical sealed slot. The private callback runs once when enabled and zero times otherwise. Deployment reads 77 or 0. No CAS before acceptance. Accepted attempt checks journal and acknowledgment. Historical RecordConstructor.inspect at blocks 17 and 20 matched prediction with identical state digest. Both selected artifact hashes reproduced. The public opaque name retains embedded NUL and UTF-8 bytes, empty input remains empty.",
+      "positive": "The native constructor initializes owner 1, inserts key 513 with value 77 and initializes sibling 2. The two child sizes are 1 and 0. Reusing owner 1 for the sibling clears the child. Public named payload returns 17, true and 23. Guarded insert retains 0 or writes 19, preserves count 7. The byte pattern binds positions 0 and 2. Constructor-only helper returns marker 514 from seed 513 and stores entry 513. Imported and namespace-local module helpers initialize the same canonical sealed slot. The private callback runs once when enabled and zero times otherwise. Deployment reads 77 or 0. No CAS before acceptance. Accepted attempt checks journal and acknowledgment. The public opaque name retains embedded NUL and UTF-8 bytes, empty input remains empty.",
       "negative": "Rejected 31-byte owner, malformed value, missing parent, changed owner path, wrong aggregate identity, invalid and overflowing unused fields. Rejected duplicate constructors, non-Unit helper, wrong nominal witness signature, stale binding, duplicate witness name, stale response and unbound late write. No deployment or journal escaped a late failure. Rejected attempt discarded journal. Incorrect acknowledgment digest failed. Trailing NUL, unknown and missing argument, decimals 256 and forged sealed write rejected.",
       "passed": true,
       "suite": "state",
@@ -611,9 +608,7 @@
         "record_constructor_initializes_cell_and_map_with_guard",
         "constructor_binds_public_metadata_and_rejects_sealed_mutation"
       ],
-      "historicalInputsSha256": {
-        "docs/development/record-constructor-localnet-receipt.json": "244fcda728df8da1cae5525cba7c25c490527505cf333048e0be33886adc45a9"
-      },
+      "historicalInputsSha256": {},
       "fixtures": [
         "NestedMapConstructor",
         "NamedCompositeConstructor",
@@ -626,8 +621,8 @@
     },
     "C-STATE-NESTED": {
       "subjectSha256": "f8f7cb250884c550342ab8187badfdfcdda124e1896be25cbf962890bcdff491",
-      "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state. The retained call at height 7 accepted predicted state 883ceb0d32726f2b11940698c61f1f6e1a5cf3d721b997f9f659934cdb44aab3. Current and rebuilt historical relations passed the same native checks.",
-      "negative": "Lean rejects Kernel as a Map child, traversal past a Counter, incomplete Map read and private key use without disclosure. Native active missing owner or branch, missing-tree reset, position 4 and altered read transcript reject. Tampering with either collection size return fails circuit checking.",
+      "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state.",
+      "negative": "Lean rejects a nested Kernel, a read that stops at an inner Map, a path that continues past a Counter, and a private key or a private guard that is used without disclosure. Native active missing owner or branch, missing-tree reset, position 4 and altered read transcript reject. Tampering with either collection size return fails circuit checking.",
       "passed": true,
       "suite": "state",
       "checks": [
@@ -641,7 +636,7 @@
     },
     "C-STATE-SEALED": {
       "subjectSha256": "15b7584b168d3fa92dfe66b9dabaa80eaf99e9927acfc6f28ec2da4ad8160f44",
-      "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The deployed Bytes40 has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte. Fresh SHA-256 matched the deployed slot digest 381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c. Retained heights 55627 and 55630 match source, selected Impact and circuit.",
+      "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The Bytes40 slot has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte.",
       "negative": "Direct, indirect and statically false exported writes reject in Lean. Unreachable constructor setters do not prevent valid read-only exports. Duplicate initializer rejects. Native forged PushFields and Insert into sealed slot rejects at prepare. Reads and the permitted adjacent write preserve the original slot.",
       "passed": true,
       "suite": "state",
@@ -671,7 +666,7 @@
         "caller_presence_kind_address_and_guard_bind_to_native_context",
         "own_address_comes_from_context_binds_proof_and_writes_guarded_state",
         "distinct_callee_self_and_immediate_caller_bind_checked_call",
-        "accepted_scope_builds_exact_balanced_guaranteed_offer"
+        "a_live_coin_returns_to_its_owner_in_full"
       ],
       "fixtures": [
         "NativeKernelContext",
@@ -1121,7 +1116,8 @@
           "source": "tests/CheckedFixedBytesDecode.lean",
           "sourceSha256": "a64f699fcc27371b8e8699cc528a42786037d71fbf900fa2e2668b7438d9391f",
           "emit": [
-            "ledger"
+            "ledger",
+            "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
@@ -1342,13 +1338,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OpaqueDefaults.defaults.impact.json": "6632434f9e0764b0d86438eecaa5d3104988a70260d5fa13517f2f6aa8f1199f",
+            "OpaqueDefaults.defaults.impact.json": "f6f67ed9ad7eb1b0f26b284ba4e9b3f243d90f947ae169c1d42b6c8522ce3fdb",
             "OpaqueDefaults.defaults.zkir": "e660a286031e7a8ce6fe251f7d0f3776e8f970eb9d83ffe5cd7e7e6d13352f2e",
-            "ReadableOpaqueDefaults.defaults.impact.json": "03239fa221a2a80d3071460dd38766b6e17b22c2f26f63bfe2b5d3a95a38d687",
+            "ReadableOpaqueDefaults.defaults.impact.json": "55855b6e061ba366844350ee8c75341e40af2f4d3d4a42309b97c5df6cd691e6",
             "ReadableOpaqueDefaults.defaults.witness.control.json": "4b0e9163ce99aaaf4560745f83c3e1728388863fbaf191a2f78aed698107f655",
             "ReadableOpaqueDefaults.defaults.witness.json": "d698b858fd67c35bd4f5a0a46c26ae30fe916feacd1fe04aa635b2cd4f15b381",
             "ReadableOpaqueDefaults.defaults.zkir": "e660a286031e7a8ce6fe251f7d0f3776e8f970eb9d83ffe5cd7e7e6d13352f2e",
-            "noctium.json": "6f68dba020f601d2832317c6c03bb01c6cd025801bcd42d970be38f6b734b382"
+            "noctium.json": "e147d6acb6228705d757f8d1e981831a34e2bce5381d0b5643828638f43c1f18"
           }
         },
         "OpaqueStringMap": {
@@ -1400,7 +1396,7 @@
         },
         "ReadableRecordConstruction": {
           "source": "tests/ReadableRecordConstruction.lean",
-          "sourceSha256": "de88516d9613020f132c852c37dc88baf148b9301ebd9709af3695e1451f9cb7",
+          "sourceSha256": "50624e6346872f85a41d3199602cdeb8cbdf0fd1ac87cfca865dbf19228f1e76",
           "emit": [
             "ledger",
             "witness",
@@ -1521,35 +1517,15 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "base/ImportViewLeft.lean": "db526bd975290dd939cefdb138cfe7dc19531f056623bc1ad1ec3ea8a59103e3",
-            "base/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
-            "base/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
-            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
-            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
-            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
-            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.zkir": "6b84e8b84d19d048d6bd780b935573433870e3908f2e3cacca78e933c78774c9",
-            "base/native/ImportViewNameResolutionContract.chooseLeft.impact.json": "e603bd29289a7bba7d94eecb0719060b5db18579cab2b01448fe43760495a516",
-            "base/native/ImportViewNameResolutionContract.chooseLeft.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
-            "base/native/ImportViewNameResolutionContract.chooseRight.impact.json": "121465f3aed7d3863d757c73cce9316a4450c0dc999ca2efca35b4496d51f8ff",
-            "base/native/ImportViewNameResolutionContract.chooseRight.zkir": "de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d",
-            "base/native/noctium.json": "27c708ce622105b69957ed164962ebc4f44bc3d8e00b3cbbca1a7f85d776e51a",
-            "changed/ImportViewLeft.lean": "fc6948f77f18567c5bfe92e44829654b38f3ac9fcac780ab87e938a90fe45c43",
-            "changed/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
-            "changed/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
-            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
-            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.zkir": "ef127a044a4d9a1999087d27e58dd8d1f01f17fe2d2953f4a6c01424e512a32a",
-            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
-            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.zkir": "6b84e8b84d19d048d6bd780b935573433870e3908f2e3cacca78e933c78774c9",
-            "changed/native/ImportViewNameResolutionContract.chooseLeft.impact.json": "c5570dcefdfe212760fed43c5b4a3c5b53f6fc20feb5d13c1700276b1f1db53d",
-            "changed/native/ImportViewNameResolutionContract.chooseLeft.zkir": "85aabccbba8e3f84b53be591b9c306a8c49baef8e2a33bb22b4432573a00db93",
-            "changed/native/ImportViewNameResolutionContract.chooseRight.impact.json": "121465f3aed7d3863d757c73cce9316a4450c0dc999ca2efca35b4496d51f8ff",
-            "changed/native/ImportViewNameResolutionContract.chooseRight.zkir": "de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d",
-            "changed/native/noctium.json": "4489f9b5499e478b9b4ece9a8d399c91e83989e2d54a9a388a0571f420cd12e3",
-            "duplicate/ImportViewLeft.lean": "d239453293e3590cacb06310152b83592e6e484ec50d9e009e45fa5cfa0422ef",
-            "duplicate/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
-            "duplicate/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
-            "duplicate/error.txt": "45d30676d6865fc7cf09e5f015b91e14e8471c4e2a2674d59ed9630cd12fa3a7",
-            "identity.json": "bcdff9308ab742d8a007f1c6850dda4f2f863075049ad8c195e6e7cf8fdfc864"
+            "ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
+            "ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.zkir": "6b84e8b84d19d048d6bd780b935573433870e3908f2e3cacca78e933c78774c9",
+            "ImportViewNameResolutionContract.chooseLeft.impact.json": "e603bd29289a7bba7d94eecb0719060b5db18579cab2b01448fe43760495a516",
+            "ImportViewNameResolutionContract.chooseLeft.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
+            "ImportViewNameResolutionContract.chooseRight.impact.json": "121465f3aed7d3863d757c73cce9316a4450c0dc999ca2efca35b4496d51f8ff",
+            "ImportViewNameResolutionContract.chooseRight.zkir": "de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d",
+            "noctium.json": "27c708ce622105b69957ed164962ebc4f44bc3d8e00b3cbbca1a7f85d776e51a"
           }
         },
         "selected": {
@@ -1558,23 +1534,11 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "base/HiddenConsumer.lean": "fa7f81c2f2d05ce53da318660b37b8eac2280bc96b1b7d941947a32bc46ab335",
-            "base/SelectedCircuitConsumer.lean": "f75090d700b96b88e1c9e052457fc5d22daec29e90461aca1e01e07509954881",
-            "base/SelectedCircuitLibrary.lean": "81cae9b05f9c41b3370a3cc7ddc8c7d1e202643f8f0062023d75bee050728b8c",
-            "base/hidden-error.txt": "123f3e6c3a7d294086dc1440374bb9311de8c3bbdce5c06dff18f4f14bdf326b",
-            "base/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.specialization.json": "41109796d04db6815db17b3e4c8caa7743f0ed6e2ad18e3e3aab652b79b9397f",
-            "base/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
-            "base/native/ImportedCircuitVisibilityContract.run.impact.json": "597203d6319315010893ea2646dd327367f47cdcc4f597d704512fb3eec064d9",
-            "base/native/ImportedCircuitVisibilityContract.run.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
-            "base/native/noctium.json": "481930fe092ae20ea81f057e0638a007dd47192f0fe9bedacb64f74d933a864d",
-            "changed/SelectedCircuitConsumer.lean": "f75090d700b96b88e1c9e052457fc5d22daec29e90461aca1e01e07509954881",
-            "changed/SelectedCircuitLibrary.lean": "4c57c5ca835d9143904a0dcc2ff11092892a00426bb65aaf6f45ce7b8f454588",
-            "changed/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.specialization.json": "41109796d04db6815db17b3e4c8caa7743f0ed6e2ad18e3e3aab652b79b9397f",
-            "changed/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.zkir": "ef127a044a4d9a1999087d27e58dd8d1f01f17fe2d2953f4a6c01424e512a32a",
-            "changed/native/ImportedCircuitVisibilityContract.run.impact.json": "fc50de7bbf3f986b1c4a6e169082535ab8e5a0d337a34f5a19f0d1f210da34d8",
-            "changed/native/ImportedCircuitVisibilityContract.run.zkir": "85aabccbba8e3f84b53be591b9c306a8c49baef8e2a33bb22b4432573a00db93",
-            "changed/native/noctium.json": "c7f6260302cf0b848b4b48d4d2878e6593ebf5244b4f7f28df88843a4708f586",
-            "identity.json": "85277fa2e34c7d5b0a537ddf1822ad70c4cc0fe0b3f8c04a2d043b0c45735194"
+            "ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.specialization.json": "41109796d04db6815db17b3e4c8caa7743f0ed6e2ad18e3e3aab652b79b9397f",
+            "ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
+            "ImportedCircuitVisibilityContract.run.impact.json": "597203d6319315010893ea2646dd327367f47cdcc4f597d704512fb3eec064d9",
+            "ImportedCircuitVisibilityContract.run.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
+            "noctium.json": "481930fe092ae20ea81f057e0638a007dd47192f0fe9bedacb64f74d933a864d"
           }
         }
       }
@@ -1622,12 +1586,7 @@
           "artifacts": {
             "CurveFabHashes.hash.impact.json": "c2685a7a7a716c0da30aadf86212a6ce5fa7d0b7188616f9a18b7c0dc19d5430",
             "CurveFabHashes.hash.zkir": "75dd277c4c9af3fefbe1a0bcdd687be610efe920e69b8b55e1a1ed4fca84406d",
-            "noctium.json": "018c539468f07f964ac423df8872affec62b28a958cfe1232ab2ce6d15fcd501",
-            "readable/ReadableCurveTransientHash.hash.impact.json": "bcd6591141c1232f1a32165212f96004310cd32970eae432aff41b1594b096bb",
-            "readable/ReadableCurveTransientHash.hash.witness.control.json": "9ded2ddae37ea65b152a90f985cf937d4957b0ed1bebb35f2c87286ec905b17d",
-            "readable/ReadableCurveTransientHash.hash.witness.json": "093a0e1eb8104141554eeb6f17c64b27563688b710f2ad715bcfdcecc983fd0d",
-            "readable/ReadableCurveTransientHash.hash.zkir": "7ce7b0f7d3c46f7be3d1ba1ab67baa059d1634137b8d1a9d75adeb5d33f6e258",
-            "readable/noctium.json": "14bc7526a4e3f07c0dc5eb650cda5a13bcba180f3feda6ac31bbda873f56914f"
+            "noctium.json": "018c539468f07f964ac423df8872affec62b28a958cfe1232ab2ce6d15fcd501"
           }
         },
         "CurveFabHashes/readable": {

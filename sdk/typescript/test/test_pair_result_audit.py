@@ -1,48 +1,51 @@
 """Check how the named PairResult runner uses the live receipt auditor."""
 from contextlib import nullcontext
-from copy import deepcopy
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, call, patch
 
 import replay_pair_results as runner
 
+CLIENT, AUDITOR = "a" * 64, "b" * 64
+RECORDED = {"clientSha256": CLIENT, "auditorSha256": AUDITOR}
+
 
 class PairResultAudit(unittest.TestCase):
     def setUp(self):
-        profile = runner.ROOT / "docs/development/sdk-pair-result-recovery.json"
-        self.records = json.loads(profile.read_bytes())
+        self.start = {"height": "1", "blockHash": "9" * 64}
+        self.report = {"deployment": {"height": "2", "contractStateBytes": 1},
+                       "call": {"height": "3", "contractStateBytes": 1}}
+        self.pair = {"deployment": {"height": "2"}, "call": {"height": "3"}}
         self.work, self.target = Path("scratch"), Path("target")
         self.endpoint = runner.AUDIT["ENDPOINT"]
 
-    def live(self, row, browser, recovery, checks):
+    def live(self, browser, recovery, checks):
         with patch.dict(runner.COUNTER["CHAIN"],
                         disposable_node=lambda *args, **kwargs: nullcontext(self.endpoint)), \
-                patch.dict(runner.AUDIT, capture_start=lambda endpoint: row["start"]), \
-                patch.object(runner, "host", return_value=deepcopy(row["report"])) as host, \
+                patch.dict(runner.AUDIT, capture_start=lambda endpoint: self.start), \
+                patch.object(runner, "host", return_value=self.report) as host, \
+                patch.object(runner, "validate", return_value=self.pair) as validate, \
                 patch.dict(runner.COUNTER, check_chain=checks.chain), \
                 patch.dict(runner.PAIR, audit_pair=checks.audit):
             result = runner.live(self.work, self.target, browser, recovery=recovery)
             host.assert_called_once_with(self.work, self.target, self.endpoint, browser, recovery=recovery)
+            validate.assert_called_once_with(self.report, browser, self.start, recovery=recovery)
             return result
 
     def test_both_hosts_check_chain_and_audit_receipts_in_each_mode(self):
-        for mode, record in self.records.items():
-            for name in ("node", "browser"):
-                with self.subTest(mode=mode, host=name):
-                    row = record[name]
-                    deployment, invocation = row["report"]["deployment"], row["report"]["call"]
-                    pair = {"deployment": deployment.copy(), "call": invocation.copy()}
-                    for receipt in pair.values():
-                        del receipt["contractStateBytes"]
+        for recovery in (False, True):
+            for browser in (False, True):
+                with self.subTest(recovery=recovery, browser=browser):
                     checks = Mock()
 
-                    self.assertEqual(self.live(row, name == "browser", mode == "recovery", checks), (row, pair))
+                    row = {"start": self.start, "report": self.report}
+                    self.assertEqual(self.live(browser, recovery, checks), (row, self.pair))
                     self.assertEqual(checks.mock_calls, [
-                        call.chain([deployment, invocation], row["start"]),
+                        call.chain([self.report["deployment"], self.report["call"]], self.start),
                         call.audit(self.target / "examples/sdk_pair_result_receipt_audit", self.endpoint,
-                                   self.work / "pair-web/srs", pair),
+                                   self.work / "pair-web/srs", self.pair),
                     ])
 
     def test_chain_rejection_stops_the_replay_before_the_audit(self):
@@ -50,7 +53,7 @@ class PairResultAudit(unittest.TestCase):
         checks.chain.side_effect = ValueError("chain rejected")
 
         with self.assertRaisesRegex(ValueError, "chain rejected"):
-            self.live(self.records["uninterrupted"]["node"], False, False, checks)
+            self.live(False, False, checks)
         checks.audit.assert_not_called()
 
     def test_audit_rejection_stops_the_replay(self):
@@ -58,88 +61,31 @@ class PairResultAudit(unittest.TestCase):
         checks.audit.side_effect = ValueError("receipt rejected")
 
         with self.assertRaisesRegex(ValueError, "receipt rejected"):
-            self.live(self.records["recovery"]["browser"], True, True, checks)
-
-
-class RetainedAudit(unittest.TestCase):
-    def setUp(self):
-        import check_pair_result_audit as audit
-        self.audit = audit
-        self.raw = audit.RECORD.read_bytes()
-        self.record = json.loads(self.raw)
-
-    def reject(self, record):
-        raw = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode()
-        with self.assertRaises(ValueError):
-            self.audit.review(raw, runner.build.sha(raw))
-
-    def test_reviewed_public_record(self):
-        self.assertEqual(self.audit.review(self.raw, self.audit.PIN), {
-            "auditedCalls": 4, "distinctDeployments": 10, "distinctReceipts": 20,
-            "liveLedgerRun": False, "recordSha256": self.audit.PIN, "releaseCredit": False})
-        with self.assertRaisesRegex(ValueError, "unreviewed"):
-            self.audit.review(self.raw, "0" * 64)
-        # Even a newly supplied digest must not permit duplicate keys.
-        duplicate = self.raw.replace(b'{', b'{"recovery":{},', 1)
-        with self.assertRaisesRegex(ValueError, "noncanonical"):
-            self.audit.review(duplicate, runner.build.sha(duplicate))
-
-    def test_build_and_private_fields(self):
-        for key, value in (("archiveSha256", "c" * 64), ("auditorSha256", "b" * 64),
-                           ("releaseCredit", 0), ("schemaVersion", True), ("clientSha256", "f" * 64)):
-            with self.subTest(key=key):
-                record = deepcopy(self.record)
-                record["recovery"][key] = value
-                self.reject(record)
-        for key in ("result", "journal"):
-            record = deepcopy(self.record)
-            record["uninterrupted"]["node"]["report"][key] = {}
-            self.reject(record)
-
-    def test_reused_address_or_receipt_across_editions(self):
-        prior, _ = self.audit.previous()
-        original = prior["node"]["report"]
-        for key in ("contractAddress", "transactionId", "extrinsicHash"):
-            record = deepcopy(self.record)
-            report = record["recovery"]["browser"]["report"]
-            report["call"][key] = original["call"][key]
-            if key == "contractAddress":
-                report["deployment"][key] = original["call"][key]
-            with self.subTest(key=key):
-                self.reject(record)
+            self.live(True, True, checks)
 
 
 class NamedResultInputs(unittest.TestCase):
-    def test_staged_identity(self):
-        records = json.loads(runner.AUDIT_RECORD.read_bytes())
-        pins = json.loads(runner.build.SDK["head_report"]("named-crash"))["buildSha256"]
+    def test_staged_web_files_match_the_qualified_build(self):
+        pins = {key: "pin of " + key for key in runner.WEB.values()}
         files = {name: pins[key] for name, key in runner.WEB.items()}
-        for mode, record in records.items():
-            recovery = mode == "recovery"
-            result = {k: v for k, v in record.items() if k not in ("node", "browser")}
-            runner.check_stage(result, files, pins, recovery)
-            with self.assertRaisesRegex(ValueError, "audit inputs"):
-                runner.check_stage(result, files, pins, not recovery)
-            for name in files:
-                with self.subTest(mode=mode, asset=name), self.assertRaisesRegex(ValueError, "web asset"):
-                    runner.check_stage(result, {**files, name: "changed"}, pins, recovery)
-            for key in result:
-                with self.subTest(mode=mode, key=key), self.assertRaisesRegex(ValueError, "audit inputs"):
-                    runner.check_stage({**result, key: None}, files, pins, recovery)
+        runner.check_stage(files, pins)
+        for name in files:
+            with self.subTest(asset=name), self.assertRaisesRegex(ValueError, "web asset " + name):
+                runner.check_stage({**files, name: "changed"}, pins)
 
     def test_installed_inputs(self):
         prepared, installed, target = map(Path, ("prepared", "installed", "target"))
         pins = {"archive": "current", "installedFiles": {"app": "current"}}
-        with patch.object(runner.build, "verify_qualification", return_value="op"), \
-                patch.object(runner.build, "build_identity", return_value=pins), \
-                patch.object(runner.build, "compare_build") as compare, \
-                patch.object(runner.build, "capture_versions", return_value={}), \
-                patch.object(Path, "read_bytes", return_value=b"{}"), \
+        with patch.object(runner.build, "inputs", return_value=(b"op", pins, {})) as recorded, \
+                patch.object(runner.build, "unrecorded_inputs", return_value=pins) as described, \
                 patch.dict(runner.PAIR, file_digest=Mock(return_value="current")) as pair, \
                 patch.object(runner, "verify_archive", return_value=pins["installedFiles"]) as verify:
             self.assertEqual(runner.inputs(prepared, installed, target), pins)
-            compare.assert_called_once_with(pins, {}, {}, "op", name="named-crash")
-            verify.assert_called_once_with(installed, installed / "sdk.tgz")
+            recorded.assert_called_once_with(prepared, target)
+            described.assert_not_called()
+            self.assertEqual(runner.inputs(prepared, installed, target, recorded=False), pins)
+            recorded.assert_called_once()
+            verify.assert_called_with(installed, installed / "sdk.tgz")
             verify.return_value = {}
             with self.assertRaisesRegex(ValueError, "installed result files"):
                 runner.inputs(prepared, installed, target)
@@ -147,3 +93,54 @@ class NamedResultInputs(unittest.TestCase):
             pair["file_digest"].return_value = "other"
             with self.assertRaisesRegex(ValueError, "installed result archive"):
                 runner.inputs(prepared, installed, target)
+
+
+class RecordedBuild(unittest.TestCase):
+    def replay(self, *, mode="live", recovery=False, client=CLIENT, auditor=AUDITOR, builds=None):
+        """Run up to the first ledger, which stops the run."""
+        name = "pair-result-recovery" if recovery else "pair-result"
+        with TemporaryDirectory() as tmp:
+            record = Path(tmp) / "builds.json"
+            record.write_text(json.dumps({name: RECORDED} if builds is None else builds))
+            with patch.object(runner, "inputs", return_value={"archive": "current", "installedFiles": {}}), \
+                    patch.object(runner, "check_stage"), \
+                    patch.object(runner.pair_builds, "RECORD", record), \
+                    patch.object(runner.pair_builds, "git", side_effect=["", "c" * 40]), \
+                    patch.object(runner, "stage", return_value=({}, {"pair.js": client})), \
+                    patch.dict(runner.PAIR, file_digest=Mock(side_effect=[auditor, "archive"])), \
+                    patch.object(runner, "live", side_effect=ValueError("ledger started")) as self.ledger, \
+                    patch.dict(runner.os.environ, CARGO_TARGET_DIR="target"):
+                return runner.run(*map(Path, ("prepared", "bundle", "installed", "work")), mode, recovery=recovery)
+
+    def test_the_recorded_build_reaches_the_ledger(self):
+        for recovery in (False, True):
+            with self.subTest(recovery=recovery):
+                with self.assertRaisesRegex(ValueError, "ledger started"):
+                    self.replay(recovery=recovery)
+                self.assertIsNone(self.replay(recovery=recovery, mode="preflight"))
+                self.ledger.assert_not_called()
+
+    def test_no_ledger_starts_without_the_recorded_client_and_auditor(self):
+        other = "0" * 64
+        crossed = {"pair-result": RECORDED, "pair-result-recovery": {**RECORDED, "clientSha256": other}}
+        for case, message in (({"builds": {}}, "no reviewed clientSha256"),
+                              ({"builds": crossed, "client": other}, "has clientSha256 " + other),
+                              ({"client": other}, "has clientSha256 " + other),
+                              ({"auditor": other}, "has auditorSha256 " + other)):
+            for mode in ("live", "preflight"):
+                with self.subTest(message=message, mode=mode), \
+                        self.assertRaisesRegex(ValueError, message + ".*step R9P"):
+                    self.replay(mode=mode, **case)
+                self.ledger.assert_not_called()
+
+    def test_each_mode_describes_its_own_build(self):
+        for recovery, name in ((False, "pair-result"), (True, "pair-result-recovery")):
+            with self.subTest(name=name):
+                described = self.replay(mode="build", recovery=recovery, builds={})
+                self.assertEqual((described["run"], described["clientSha256"], described["auditorSha256"]),
+                                 (name, CLIENT, AUDITOR))
+                self.ledger.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

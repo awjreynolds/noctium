@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, UserAddress},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::QueryContext;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -84,7 +85,7 @@ fn caller_presence_kind_address_and_guard_bind_to_native_context() {
                 let mut changed = execution.preimage;
                 let caller_output = changed.public_transcript_outputs.last_mut().unwrap();
                 *caller_output = *caller_output + Fr::from(1u64);
-                assert!(changed.check(&circuit).is_err());
+                refused(changed.check(&circuit), "Public transcript input mismatch");
             }
         }
     }

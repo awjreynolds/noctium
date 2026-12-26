@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -24,3 +24,4 @@ const next = stored.context.callContext.currentQueryContext.state;
 assert.equal(ledger(next).strings.lookup(key), text);
 assert.equal((await contract.circuits.read(contextFor('read', next), key)).result, text);
 await assert.rejects(() => contract.circuits.store(contextFor('store'), key, trailingNul), normalForm);
+console.log('Compact 0.38.0 stored, read and refused the stated strings');

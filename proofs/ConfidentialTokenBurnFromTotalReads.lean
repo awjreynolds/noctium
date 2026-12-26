@@ -17,8 +17,8 @@ variable {ctx : EvalContext} {env mid : EvalEnv} {state : LedgerState}
 /-- Prepend one successful step to a successful run of the rest. -/
 theorem advance {start next finish : Frame} {item : Effect × Nat} {rest : Items}
     (ok : step ctx start item = .ok next)
-    (more : forIn rest next (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish) :
-    forIn (item :: rest) start (callerStep burnFromEntry (mintEffectContext ctx)) =
+    (more : forIn rest next (callerStep burnFromEntry ctx) = .ok finish) :
+    forIn (item :: rest) start (callerStep burnFromEntry ctx) =
       .ok finish := by
   rw [List.forIn_cons]
   unfold step at ok
@@ -33,15 +33,13 @@ def simple : Effect → _root_.Bool
 theorem plain {effect : Effect} {n : Nat} (kind : simple effect = Bool.true)
     (unguarded : callerGuard burnFromEntry n = none) :
     step ctx (env, state) (effect, n) =
-      runEffectWithEnv (mintEffectContext ctx) effect env state := by
+      runEffectWithEnv ctx effect env state := by
   unfold step
   rw [unguarded, (mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
   cases effect <;> simp only [simple, Bool.false_eq_true] at kind
   all_goals
-    simp [Effect.writeTarget, mintEffectContext, runEffectWithEnv, Bind.bind, Except.bind]
-    rfl
+    simp [runEffectWithEnv, Bind.bind, Except.bind]
 
 def ownerPath (line column : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩
@@ -157,9 +155,9 @@ theorem coordinate_eq {field point : String} {index : Nat} {x : Scalar} {p : Rec
 
 private theorem initialized_ok
     (ok : state.cells.lookup "initialized" = some (.bool Bool.true)) :
-    runEffectWithEnv (mintEffectContext ctx) (.readCell "initialized" "isInitialized" .bool)
+    runEffectWithEnv ctx (.readCell "initialized" "isInitialized" .bool)
       env state = .ok (("isInitialized", .bool Bool.true) :: env, state) := by
-  simp [runEffectWithEnv, mintEffectContext, ok, List.any_nil]
+  simp [runEffectWithEnv, ok]
   rfl
 
 private def flagged (name : String) : Effect :=
@@ -216,10 +214,10 @@ private theorem reads_shape : before = reads := by
 /-- Run one unguarded effect through the ordinary effect semantics. -/
 theorem next {effect : Effect} {n : Nat} {middle finish : Frame} {rest : Items}
     (kind : simple effect = Bool.true) (unguarded : callerGuard burnFromEntry n = none)
-    (ok : runEffectWithEnv (mintEffectContext ctx) effect env state = .ok middle)
-    (more : forIn rest middle (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish) :
+    (ok : runEffectWithEnv ctx effect env state = .ok middle)
+    (more : forIn rest middle (callerStep burnFromEntry ctx) = .ok finish) :
     forIn ((effect, n) :: rest) (env, state)
-      (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish :=
+      (callerStep burnFromEntry ctx) = .ok finish :=
   advance ((plain kind unguarded).trans ok) more
 
 private theorem flag_ok {name : String} (found : env.lookup name = some (.bool Bool.true)) :
@@ -280,11 +278,10 @@ theorem reads_run {a : Params} (out : Result) {supply : DebitWitness.Amount}
     (modulus : ctx.modulus = Field.modulus) (ready : Randomizers.Ready ctx a)
     (found : Found state a.owner a.digests.caller a.record supply) :
     forIn before (entering a out, state)
-      (callerStep burnFromEntry (mintEffectContext ctx)) = .ok (loaded a out, state) := by
+      (callerStep burnFromEntry ctx) = .ok (loaded a out, state) := by
   obtain ⟨init, _, ⟨ks, keyRoot, ownerAt, spenderAt⟩, ⟨es, xs, root, outer, inner⟩⟩ := found
   have vo := ready.valid
   have vs := ready.digests.validCaller
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
   have r := ready.record
   rw [reads_shape]
   unfold reads
@@ -298,20 +295,20 @@ theorem reads_run {a : Params} (out : Result) {supply : DebitWitness.Amount}
   refine next rfl (by with_unfolding_all rfl) (flag_ok rfl) ?_
   refine next rfl (by with_unfolding_all rfl)
     (read_ok [("storedSpenderKey_x", a.record.spenderKey.1),
-      ("storedSpenderKey_y", a.record.spenderKey.2)] m (spender_eval vs rfl _ _) keyRoot
+      ("storedSpenderKey_y", a.record.spenderKey.2)] modulus (spender_eval vs rfl _ _) keyRoot
       (lookup_one spenderAt)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (native_eq (x := a.record.spenderKey.1) m rfl rfl) ?_
+    (native_eq (x := a.record.spenderKey.1) modulus rfl rfl) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (native_eq (x := a.record.spenderKey.2) m rfl rfl) ?_
+    (native_eq (x := a.record.spenderKey.2) modulus rfl rfl) ?_
   refine next rfl (by with_unfolding_all rfl)
     (read_ok [("storedOwnerKey_x", a.record.ownerKey.1),
-      ("storedOwnerKey_y", a.record.ownerKey.2)] m (owner_eval vo rfl _ _) keyRoot
+      ("storedOwnerKey_y", a.record.ownerKey.2)] modulus (owner_eval vo rfl _ _) keyRoot
       (lookup_one ownerAt)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.ownerKey) m r.ownerKey.2 rfl rfl rfl (.inl rfl)) ?_
+    (coordinate_eq (p := a.record.ownerKey) modulus r.ownerKey.2 rfl rfl rfl (.inl rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.ownerKey) m r.ownerKey.2 rfl rfl rfl (.inr rfl)) ?_
+    (coordinate_eq (p := a.record.ownerKey) modulus r.ownerKey.2 rfl rfl rfl (.inr rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
     (member_ok (owner_eval vo rfl _ _) root (member_one outer)) ?_
   refine next rfl (by with_unfolding_all rfl) (flag_ok rfl) ?_
@@ -320,24 +317,24 @@ theorem reads_run {a : Params} (out : Result) {supply : DebitWitness.Amount}
       ((member_two outer).trans (by rw [inner]; rfl))) ?_
   refine next rfl (by with_unfolding_all rfl) (flag_ok rfl) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (read_ok (escrowNames.zip a.record.values) m (pair_eval vo vs rfl rfl _ _ _) root
+    (read_ok (escrowNames.zip a.record.values) modulus (pair_eval vo vs rfl rfl _ _ _) root
       (lookup_two outer inner)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.s1) m r.s1.2 rfl rfl rfl (.inl rfl)) ?_
+    (coordinate_eq (p := a.record.s1) modulus r.s1.2 rfl rfl rfl (.inl rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.s1) m r.s1.2 rfl rfl rfl (.inr rfl)) ?_
+    (coordinate_eq (p := a.record.s1) modulus r.s1.2 rfl rfl rfl (.inr rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.s2) m r.s2.2 rfl rfl rfl (.inl rfl)) ?_
+    (coordinate_eq (p := a.record.s2) modulus r.s2.2 rfl rfl rfl (.inl rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.s2) m r.s2.2 rfl rfl rfl (.inr rfl)) ?_
+    (coordinate_eq (p := a.record.s2) modulus r.s2.2 rfl rfl rfl (.inr rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.o1) m r.o1.2 rfl rfl rfl (.inl rfl)) ?_
+    (coordinate_eq (p := a.record.o1) modulus r.o1.2 rfl rfl rfl (.inl rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.o1) m r.o1.2 rfl rfl rfl (.inr rfl)) ?_
+    (coordinate_eq (p := a.record.o1) modulus r.o1.2 rfl rfl rfl (.inr rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.o2) m r.o2.2 rfl rfl rfl (.inl rfl)) ?_
+    (coordinate_eq (p := a.record.o2) modulus r.o2.2 rfl rfl rfl (.inl rfl)) ?_
   refine next rfl (by with_unfolding_all rfl)
-    (coordinate_eq (p := a.record.o2) m r.o2.2 rfl rfl rfl (.inr rfl)) ?_
+    (coordinate_eq (p := a.record.o2) modulus r.o2.2 rfl rfl rfl (.inr rfl)) ?_
   rfl
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.TotalReads

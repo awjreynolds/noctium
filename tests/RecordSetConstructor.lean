@@ -30,7 +30,7 @@ noctium_contract RecordSetConstructor where
   end
 end
 
-/- error: sealed state 'members' cannot be written by an entrypoint -/
+/-- sealed state 'members' cannot be written by an entrypoint -/
 #guard_msgs (substring := true) in
 noctium_contract RejectSealedRecordSetWrite where
   sealed set members : struct Key {

@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 
 const [compactc] = process.argv.slice(2);
-assert.ok(compactc, 'usage: node tests/compact/empty-range-purity.mjs <compactc-0.36.1>');
+assert.ok(compactc, 'usage: node tests/compact/empty-range-purity.mjs <compactc-0.38.0>');
 
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/, `unexpected Compact compiler: ${version}`);
+assert.match(version, /^0\.38\.0 \(d542da7d7/, `unexpected Compact compiler: ${version}`);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtureDirectory = join(root, 'tests/compact');
@@ -18,7 +18,7 @@ const scratch = mkdtempSync(join(experiments, 'empty-range-purity-'));
 
 function compile(sourceName, outputName) {
   return spawnSync(compactc, [
-    '--skip-zk',
+    '--feature-ledger-10', '--skip-zk',
     join(fixtureDirectory, sourceName),
     join(scratch, outputName),
   ], { encoding: 'utf8' });

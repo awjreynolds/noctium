@@ -119,7 +119,7 @@ theorem approve_frame (ctx : EvalContext) (env outputs : EvalEnv) (state next : 
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     next.trees.lookup "encryptionKeys" = state.trees.lookup "encryptionKeys" ∧
     next.cells = state.cells := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
   unfold Entrypoint.run at run
   cases disclosure : Disclosure.entrypoint approveEntry with
   | error diagnostic => rw [disclosure] at run; contradiction
@@ -131,8 +131,7 @@ theorem approve_frame (ctx : EvalContext) (env outputs : EvalEnv) (state next : 
     obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
     obtain ⟨_, _, doneRun⟩ := bind_ok returned
     cases doneRun
-    rw [legacy, v2] at effects
-    have loop := entry_loop approveEntry (mintEffectContext ctx) (values ++ env) finalEnv
+    have loop := entry_loop approveEntry ctx (values ++ env) finalEnv
       (ConfidentialTokenBurn.initial state) finalState aligned guarded effects
     have same := loop_frame _ _ _ _ (by with_unfolding_all rfl) loop
     exact Prod.mk.inj same

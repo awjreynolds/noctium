@@ -11,7 +11,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import runpy
 import subprocess
 import sys
@@ -21,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BUILD = runpy.run_path(str(HERE / "check-private-claim-artifacts.py"))
 VERIFY = runpy.run_path(str(HERE / "verify-proof-profile.py"))
+FINALITY = runpy.run_path(str(HERE / "check-sdk-scalar-finality.py"))
+STATE_RECORD, STATE_FILES = FINALITY["STATE_RECORD"], FINALITY["STATE_FILES"]
 SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 require, digest = SDK["require"], SDK["digest"]
 COMMIT = "4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3"
@@ -36,8 +37,9 @@ QUOTATION_RESULT = (
 )
 LEAN = "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
 OP = "TypedWitness.ScalarWitness.claim"
-SRS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-TARGET = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+ROLES = {"functional", "native-soundness", "native-completeness", "privacy"}
 REPORTS = ("proof-profile.json", "proof-profile.md")
 
 
@@ -154,7 +156,7 @@ def cold_key_test(work, srs):
                CARGO_PROFILE_DEV_DEBUG="0", PATH=os.pathsep.join([str(cargo.parent), os.defpath,
                                                                  "/usr/sbin", "/sbin", "/opt/homebrew/bin"]))
     result = command([cargo, "test", "--locked", "--offline", "--jobs", "4", "--manifest-path",
-                      "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
+                      "runtime/Cargo.toml",
                       "--test", "sdk_scalar_key", "--no-run", "--message-format=json"], source, env)
     outputs = [event["executable"] for event in map(json.loads, result.splitlines())
                if event.get("reason") == "compiler-artifact" and event["target"]["name"] == "sdk_scalar_key"
@@ -177,12 +179,10 @@ def check_key(work, binary):
         "missing cold verifier regeneration")
     VERIFY["checked"](work / "parameters", SRS)
     test = source / "runtime/tests/sdk_scalar_key.rs"
-    pins = re.findall(r'^const VERIFIER_SHA: &str = "([0-9a-f]{64})";$', test.read_text(), re.MULTILINE)
-    require(len(pins) == 1, "missing verifier pin in the checked Rust case")
+    record = json.loads((source / STATE_RECORD).read_bytes())
     return {"test": case, "parametersSha256": SRS, "statesReconstructed": 2,
-            "verifierKeySha256": pins[0], "testSourceSha256": BUILD["sha"](test),
-            "stateSha256": {state: BUILD["sha"](source / f"tests/witness62-public/states/321-{state}.bin")
-                            for state in ("deploy", "call")},
+            "verifierKeySha256": record["verifierKeySha256"], "testSourceSha256": BUILD["sha"](test),
+            "stateSha256": {state: BUILD["sha"](source / path) for state, path in STATE_FILES.items()},
             "cargoLockSha256": BUILD["sha"](source / "runtime/Cargo.lock")}
 
 
@@ -229,6 +229,15 @@ def check_module_quotation(work):
             "nativeVerification": False, "deployedVerification": False}
 
 
+def compare_exports(exports, roles):
+    """Join the regenerated exports to the provenance in the reviewed proof profile."""
+    require(roles.keys() == ROLES, "different SDK roles")
+    for role, pins in roles.items():
+        prefix = "native-" if role.startswith("native-") else ""
+        require(exports[prefix + "model"] == pins["modelSha256"]
+                and exports[prefix + "proofs"] == pins["proofExportSha256"], f"different {role} export")
+
+
 def compare(work, earlier, identity, *, module_quotation=False):
     """Recheck earlier and regenerated reports against the verifier's pins."""
     check_source(identity, module_quotation=module_quotation)
@@ -247,30 +256,14 @@ def compare(work, earlier, identity, *, module_quotation=False):
     regenerated = reviewed_reports(work / "report")
     require(regenerated == reviewed_reports(earlier), "different proof report bytes")
     reports = {name: digest(data) for name, data in regenerated.items()}
-    # Join only the replayed part of the edition. The separate boundary and
-    # processor runs have their own evidence and earn no fresh credit here.
-    edition = runpy.run_path(str(HERE / "check-sdk-scalar-edition.py"))
-    raw = VERIFY["checked"](source / edition["RECORD"].relative_to(ROOT), edition["RECORD_PIN"])
-    record = json.loads(raw)
-    require(record["operation"] == OP and record["registrySha256"] == digest(fresh)
-            and record["profileSha256"] == reports["proof-profile.json"], "different SDK edition")
-    for path, pin in record["sourceSha256"].items():
-        VERIFY["checked"](source / path, pin)
-    for path, pin in record["artifacts"]["sha256"].items():
-        require(files["WitnessSource/" + path] == pin, "different ScalarWitness artifact")
     exports = {name: BUILD["sha"](work / (name + ".ndjson")) for name in
                ("model", "proofs", "native-model", "native-proofs")}
     roles = {role["role"]: role["provenance"] for role in profile["roles"]}
-    require(roles.keys() == record["proofs"].keys(), "different SDK roles")
-    for role, pins in record["proofs"].items():
-        prefix = "native-" if role.startswith("native-") else ""
-        require(all(roles[role][name] == value for name, value in pins.items())
-                and exports[prefix + "model"] == pins["modelSha256"]
-                and exports[prefix + "proofs"] == pins["proofExportSha256"], f"different {role} export")
+    compare_exports(exports, roles)
     return {"schemaVersion": 1, "scope": "local-sdk-cold-rebuild", "releaseApproved": False,
             "operation": OP, "commit": identity["commit"], "tree": identity["tree"], "leanRevision": LEAN,
             "sourceInventorySha256": identity["sha256"], "registrySha256": digest(fresh),
-            "editionSha256": digest(raw), "emissionSha256": files, "reportSha256": reports,
+            "emissionSha256": files, "reportSha256": reports,
             "exportSha256": exports, "proofRoles": list(roles), **extra}
 
 

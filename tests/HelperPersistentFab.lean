@@ -62,7 +62,7 @@ noctium_witness_circuit compareNamedAndDirectFab using payloadWire with hashHelp
   output helperResult : Bytes32 := disclose(helperDigest)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'HelperPersistentFab.nestedPayload' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedHelperDigest using payloadWire with hashHelper where
   let payload := witness nestedPayload()

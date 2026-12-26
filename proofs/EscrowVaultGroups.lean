@@ -10,16 +10,16 @@ The credited amount comes from the same field as the locked balance read. -/
 def groups (target0 target1 selector commitment funded previous beneficiary : Scalar) :
     List (List Scalar) :=
   let field := scalar (Field.modulus - 2)
-  [[scalar 48], [scalar 80, one, field, zero], [scalar 12, one, scalar 32, target0, target1],
+  [[scalar 48], [scalar 80, one, one, zero], [scalar 12, one, scalar 32, target0, target1],
    [scalar 64], [scalar 128, one, one, scalar 3], [scalar 48], [scalar 4],
    [scalar 16, one, scalar 3, scalar 32, scalar 32, field,
     target0, target1, scalar 45, selector, commitment],
    [scalar 23, scalar 160], [scalar 16, zero], [scalar 162], [scalar 64],
-   [scalar 48], [scalar 80, one, field, one], [scalar 12, one, field, funded],
-   [scalar 48], [scalar 80, one, field, scalar 2], [scalar 12, one, field, previous],
-   [scalar 16, one, one, field, one], [scalar 17, one, one, field, zero], [scalar 145],
-   [scalar 16, one, one, field, scalar 2], [scalar 17, one, one, field, funded], [scalar 145],
-   [scalar 16, one, one, field, scalar 3], [scalar 17, one, one, field, beneficiary], [scalar 145]]
+   [scalar 48], [scalar 80, one, one, one], [scalar 12, one, scalar 8, funded],
+   [scalar 48], [scalar 80, one, one, scalar 2], [scalar 12, one, scalar 8, previous],
+   [scalar 16, one, one, one, one], [scalar 17, one, one, scalar 8, zero], [scalar 145],
+   [scalar 16, one, one, one, scalar 2], [scalar 17, one, one, scalar 8, funded], [scalar 145],
+   [scalar 16, one, one, one, scalar 3], [scalar 17, one, one, field, beneficiary], [scalar 145]]
 
 theorem dimensions (target0 target1 selector commitment funded previous beneficiary : Scalar) :
     (groups target0 target1 selector commitment funded previous beneficiary).length = 27 ∧

@@ -1,16 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -62,19 +62,31 @@ fn scalar_fab_commitments_match_compact() -> anyhow::Result<()> {
     assert_eq!(
         execution.returns_json(),
         BTreeMap::from([
-            ("persistentCommitResult".into(), bytes(&hex::decode(
-                "1095b00773ff16a5567335c81b6c23b6302e8b2a29a30ee3b1d8924b589e290e"
-            )?)),
-            ("transientCommitResult".into(), json!(
-                "18190385127810226412538976525783302391822206762158481351937660354805643878470"
-            )),
+            (
+                "persistentCommitResult".into(),
+                bytes(&hex::decode(
+                    "1095b00773ff16a5567335c81b6c23b6302e8b2a29a30ee3b1d8924b589e290e"
+                )?)
+            ),
+            (
+                "transientCommitResult".into(),
+                json!(
+                    "18190385127810226412538976525783302391822206762158481351937660354805643878470"
+                )
+            ),
         ])
     );
     inputs.insert("persistentOpening".into(), bytes(&[9; 31]));
-    assert!(prepare(&plan, &inputs, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &inputs, &initial, parameters, address),
+        "invalid input 'persistentOpening': byte input length mismatch",
+    );
     inputs.insert("persistentOpening".into(), bytes(&[9; 32]));
     inputs.insert("payload".into(), json!("-1"));
-    assert!(prepare(&plan, &inputs, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &inputs, &initial, parameters, address),
+        "invalid input 'payload': Native input must be a canonical decimal string",
+    );
     Ok(())
 }
 
@@ -147,7 +159,10 @@ fn private_leaf_commitments_bind_only_the_three_digests() -> anyhow::Result<()> 
             Expr::Constant { value: "0".into() }
         };
         let wrong = prepare_call(&altered, &inputs)?;
-        assert!(check(&wrong, &circuit).is_err());
+        refused(
+            wrong.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
 
     let mut changed = inputs.clone();
@@ -334,14 +349,16 @@ fn bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count() -> a
         );
     }
 
-    assert!(prepare(
-        &plan,
-        &direct_inputs(7, &opening_forward, 17),
-        &initial,
-        parameters,
-        address,
-    )
-    .is_err());
+    refused(
+        prepare(
+            &plan,
+            &direct_inputs(7, &opening_forward, 17),
+            &initial,
+            parameters,
+            address,
+        ),
+        "invalid input 'count': unsigned value outside declared type",
+    );
 
     let binding: Json = serde_json::from_slice(&fs::read(
         directory.join("BoundedFabHashCommit.readable.witness.json"),
@@ -433,14 +450,20 @@ fn empty_fab_commitments_match_compact() -> anyhow::Result<()> {
     for (persistent_opening, transient_opening, expected_persistent, expected_transient) in cases {
         let inputs = BTreeMap::from([
             ("persistentOpening".into(), bytes(persistent_opening)),
-            ("transientOpening".into(), json!(transient_opening.to_string())),
+            (
+                "transientOpening".into(),
+                json!(transient_opening.to_string()),
+            ),
         ]);
         let execution = prepare(&plan, &inputs, &initial, parameters, address)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(
             execution.returns_json(),
             BTreeMap::from([
-                ("persistentCommitResult".into(), bytes(&hex::decode(expected_persistent)?)),
+                (
+                    "persistentCommitResult".into(),
+                    bytes(&hex::decode(expected_persistent)?)
+                ),
                 ("transientCommitResult".into(), json!(expected_transient)),
             ])
         );
@@ -450,6 +473,9 @@ fn empty_fab_commitments_match_compact() -> anyhow::Result<()> {
         ("persistentOpening".into(), bytes(&[1; 31])),
         ("transientOpening".into(), json!("19")),
     ]);
-    assert!(prepare(&plan, &malformed_inputs, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &malformed_inputs, &initial, parameters, address),
+        "invalid input 'persistentOpening': byte input length mismatch",
+    );
     Ok(())
 }

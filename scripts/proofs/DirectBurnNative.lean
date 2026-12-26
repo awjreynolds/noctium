@@ -38,7 +38,7 @@ open ConfidentialTokenBurn
 open ConfidentialTokenMintSupply (mintPendingCiphertext mintPendingAt)
 open ConfidentialTokenTransferLedger (spendableAt spendableCiphertext)
 open BurnOracle (demand)
-open ConfidentialTokenMintImpactMachine (Machine fieldCell)
+open ConfidentialTokenMintImpactMachine (Machine uint128Cell)
 
 structure Request where
   cost : Nat
@@ -145,7 +145,7 @@ def replay (ctx : EvalContext) (plan : ArtifactBytes.Bytes) (c : Sample) (prior 
   let some result := History.applyPlan plan ctx start w
     | throw "checked plan failed"
   let trace := Reads.trace start.reads c.addr c.values.keyFields c.values.balance ++
-    [fieldCell prior]
+    [uint128Cell prior]
   let [⟨Bool.true,.array actual⟩] := result.stack | throw "invalid plan stack"
   let [⟨Bool.true,.array expected⟩] := (SourceState.machine t trace).stack
     | throw "invalid source stack"

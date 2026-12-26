@@ -5,8 +5,6 @@ use serde_json::json;
 use std::{env, fs, path::PathBuf};
 
 #[cfg(feature = "localnet")]
-mod archive;
-#[cfg(feature = "localnet")]
 mod localnet;
 
 fn freshly_emitted(suffix: &str) -> Vec<u8> {
@@ -16,9 +14,22 @@ fn freshly_emitted(suffix: &str) -> Vec<u8> {
         .expect("read freshly emitted guarded-read artifact")
 }
 
+fn proof_version(proof: &ProofVersioned) -> u8 {
+    match proof {
+        ProofVersioned::V4(_) => 4,
+        other => panic!("a proof of an unknown version: {other:?}"),
+    }
+}
+
+#[test]
+fn the_receipt_takes_the_version_from_the_proof() {
+    let proof = ProofVersioned::V4(transient_crypto::proofs::Proof::from_bytes(Vec::new()));
+    assert_eq!(proof_version(&proof), 4);
+}
+
 #[test]
 #[ignore = "requires freshly emitted guarded-read artifacts and a pinned official SRS"]
-fn guarded_reads_generate_and_bind_a_native_v3_proof() {
+fn guarded_reads_generate_and_bind_a_native_proof() {
     let impact = freshly_emitted("impact.json");
     let zkir = freshly_emitted("zkir");
     let plan: Plan = serde_json::from_slice(&impact).expect("fresh Impact plan parses");
@@ -77,10 +88,9 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         prover,
         circuit,
         verifier,
-        parameters: ledger_parameters.clone(),
         entrypoint: plan.entrypoint.clone(),
     };
-    let config = Config {
+    let config = crate::Config {
         inputs: BTreeMap::from([
             ("account".to_owned(), json!("7")),
             ("enabled".to_owned(), json!(true)),
@@ -95,7 +105,7 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         &plan,
         &config,
         ledger_parameters,
-        material.verifier.clone(),
+        &CircuitVerifier::for_test(material.verifier.clone()),
         &material.circuit,
         ttl,
         block,
@@ -108,7 +118,8 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         _ => panic!("native preparation emits one source call"),
     };
     let source_binding = intent.binding_commitment.into();
-    let mut prepared = PreparedProof::freeze(material, intent).expect("freeze native call");
+    let mut prepared =
+        PreparedProof::freeze(material, intent, ledger_parameters).expect("freeze native call");
     assert!(prepared.activity.iter().any(Option::is_none));
     assert!(prepared.activity.iter().any(Option::is_some));
 
@@ -118,21 +129,20 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         MAX_RESPONSE,
         futures::future::pending(),
     ))
-    .expect("local native prover attaches a V3 proof");
+    .expect("local native prover attaches a V4 proof");
     let Some(ContractAction::Call(attached_call)) = proved.native().actions.iter_deref().next()
     else {
         panic!("proved native intent retains its call")
     };
-    let ProofVersioned::V3(attached_proof) = &attached_call.proof else {
-        panic!("native ledger call carries a V3 proof")
+    let ProofVersioned::V4(attached_proof) = &attached_call.proof else {
+        panic!("native ledger call carries a V4 proof")
     };
     let attached_fields = attached_call
         .public_inputs(proved.native().binding_commitment.into())
-        .expect("attached V3 call exposes its exact public fields");
+        .expect("attached V4 call exposes its exact public fields");
     assert_eq!(attached_fields, prepared.statement);
     assert_eq!(
-        attached_call.communication_commitment,
-        prepared.statement[1],
+        attached_call.communication_commitment, prepared.statement[1],
         "attached ledger header retains the frozen communication commitment"
     );
     assert_eq!(
@@ -145,7 +155,7 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         "attached ledger header commitment matches the frozen proof preimage"
     );
 
-    let response = encode(&ProofVersioned::V2(attached_proof.clone()))
+    let response = encode(&ProofVersioned::V4(attached_proof.clone()))
         .expect("preserved proof serializes in the native service format");
     prepared
         .verify_response(&parameters, &response, MAX_RESPONSE)
@@ -190,7 +200,7 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         &source_call,
         source_binding,
         &attached_fields,
-        &prepared.material.parameters.cost_model.runtime_cost_model,
+        &prepared.chain_parameters.cost_model.runtime_cost_model,
     );
     let statement_path = env::var_os("NOCTIUM_GUARDED_READS_STATEMENT_FILE");
     if let Some(path) = statement_path {
@@ -204,7 +214,7 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
     let impact_sha256 = crate::artifacts::digest(&impact);
     let zkir_sha256 = crate::artifacts::digest(&prepared.material.native.ir_source);
     let verifier_key_sha256 = crate::artifacts::digest(&prepared.material.native.verifier_key);
-    let proof_sha256 = crate::artifacts::digest(&attached_proof.0);
+    let proof_sha256 = crate::artifacts::digest(&attached_proof.bytes);
     let srs_sha256 = parameters.sha256();
     eprintln!(
         "guarded-read native proof passed: k={k}, fields={}, active_reads={}, active_ops={}, skipped_ops={}, proof_bytes={}",
@@ -220,15 +230,11 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
             .iter()
             .filter(|entry| entry.is_some())
             .count(),
-        attached_proof.0.len(),
+        attached_proof.bytes.len(),
     );
     eprintln!(
         "guarded-read artifact SHA-256: impact={}, zkir={}, verifier_key={}, proof={}, srs={}",
-        impact_sha256,
-        zkir_sha256,
-        verifier_key_sha256,
-        proof_sha256,
-        srs_sha256,
+        impact_sha256, zkir_sha256, verifier_key_sha256, proof_sha256, srs_sha256,
     );
 
     #[cfg(feature = "localnet")]
@@ -250,7 +256,7 @@ fn guarded_reads_generate_and_bind_a_native_v3_proof() {
         receipt["impactSha256"] = json!(impact_sha256);
         receipt["zkirSha256"] = json!(zkir_sha256);
         receipt["proof"] = json!({
-            "version": 3,
+            "version": proof_version(&attached_call.proof),
             "entryPoint": entry_point,
             "publicFieldCount": public_fields.len(),
             "publicFieldsSha256": crate::artifacts::digest(&public_fields_json),

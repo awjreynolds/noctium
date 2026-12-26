@@ -10,7 +10,6 @@ end
 noctium_circuit totalInputs where
 end
 
--- Version 1 keeps one total as two bytes.
 noctium_contract ByteTotal where
   cell low : UInt 8
   cell high : UInt 8
@@ -23,7 +22,6 @@ noctium_contract ByteTotal where
   entry total uses totalInputs where
     read low as lowByte
     read high as highByte
-    return value : UInt 16 :=
-      cast(UInt 16, add(lowByte, mul(highByte, uint(256))))
+    return value : UInt 16 := cast(UInt 16, add(lowByte, mul(highByte, uint(256))))
   end
 end

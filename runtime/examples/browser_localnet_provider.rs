@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use futures::executor::block_on;
 use noctium_runtime::{
-    browser_transport::{TransactionRequest, encode_snapshot},
+    browser_transport::{TransactionRequest, encode_observation, encode_snapshot},
     client::{FundingAdapter, NetworkPolicy, SigningAdapter, Snapshot, Submission},
     funding::{DustMaterial, FeePolicy, SealedTransaction, UnsealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache},
@@ -73,7 +73,7 @@ impl Provider {
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
             genesis: DEVELOPMENT_GENESIS.into(),
-            spec_version: 2_001_100,
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: noctium_runtime::profile::NAME.into(),
             max_dust: 10_000_000_000_000_000_000_000,
@@ -114,6 +114,10 @@ impl Provider {
             request.transaction,
             request.approved,
         ) {
+            ("chain.parameters.v1", None, None, None) => {
+                let parameters = encode(&*self.node.sync()?.state.parameters)?;
+                Ok(json!({"kind":"parameters","chainParameters":hex::encode(&*parameters)}))
+            }
             ("chain.snapshot.v1", None, None, None) => {
                 let snapshot = self.node.sync()?;
                 let wire = encode_snapshot(&snapshot)?;
@@ -193,12 +197,8 @@ impl Provider {
             }
             ("chain.observe.v1", None, Some(tx), None) => {
                 let reference = tx.reference(&self.policy)?;
-                match self.node.observe_public_reference(&reference)? {
-                    Some(receipt) => {
-                        Ok(json!({"kind":"observed","status":"finalized","receipt":receipt}))
-                    }
-                    None => Ok(json!({"kind":"observed","status":"pending"})),
-                }
+                let report = self.node.report_public_reference(&reference)?;
+                Ok(encode_observation(&report)?)
             }
             _ => bail!("invalid development provider request"),
         }

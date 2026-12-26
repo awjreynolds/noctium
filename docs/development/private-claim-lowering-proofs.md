@@ -39,11 +39,11 @@ The target's assertion semantics follows the pinned circuit implementation: Asse
 
 The generic theorems hold for every hash satisfying this agreement. They assume no hash injectivity, collision resistance, hiding, Merkle knowledge extraction or proof-system zero knowledge. Real native acceptance implies satisfaction of this formal instruction model only under the separately qualified native implementation and proof-system soundness assumptions. This package does not prove the native Poseidon gadget or Rust implementation in Lean.
 
-The pinned implementation is ZKIR revision `7a51b3385bbf4bce3604df87a7c70867c9ab43c0`, selected release 3.2.1, IR language 3.2. The instruction behavior was checked against its [`ir_vm.rs`](https://github.com/midnightntwrk/midnight-zkir/blob/7a51b3385bbf4bce3604df87a7c70867c9ab43c0/zkir/src/ir_vm.rs): selector Boolean conversion and true/false arms, equality gadget results, Native-vector transient hashing, nonzero circuit assertions and Output/Impact handling. The implementation's preprocessing assertion checks exact Boolean one, which is stronger than its isolated circuit Assert gadget. The universal model uses the circuit condition.
+Three agents, not persons, compared the model with ZKIR 4.0.0-rc.2, revision `57039d9cb4648424f563197b07be89dd198df704`, by reading its [`ir_vm.rs`](https://github.com/midnightntwrk/midnight-zkir/blob/57039d9cb4648424f563197b07be89dd198df704/zkir/src/ir_vm.rs). The comparison covers the nine instructions of the claim programs: `public_input`, `private_input`, `constrain_to_boolean`, `cond_select`, `test_eq`, `assert`, `transient_hash`, `impact` and `output`. They found no difference in meaning. These are reviews by reading and not proofs. The implementation's preprocessing assertion checks exact Boolean one, which is stronger than its isolated circuit Assert gadget. The universal model uses the circuit condition.
 
 ## Fresh JSON-tree certificate and checks
 
-`NativeRelationJson.decode` checks the exact root fields, IR 3.2 header, empty root input signature, Native output types, communication flag and per-op fields. It preserves instruction order, input visibility, operands, output names and Impact grouping. It accepts canonical minimal little-endian field immediates and rejects unsupported opcodes/types/input guards. Impact guards must be literal one. Inactive or variable-guard Impact semantics need a later package.
+`NativeRelationJson.decode` checks the exact root fields, IR 4.0 header, empty root input signature, Native output types, communication flag and per-op fields. It preserves instruction order, input visibility, operands, output names and Impact grouping. It accepts canonical minimal little-endian field immediates and rejects unsupported opcodes/types/input guards. Impact guards must be literal one. Inactive or variable-guard Impact semantics need a later package.
 
 Run:
 
@@ -51,7 +51,7 @@ Run:
 python3 scripts/proofs/check-private-claim-lowering.py
 ```
 
-The script builds the Lean model/decoder and CLI, checks focused decoder tests, builds the actual source and proof modules in a fresh temporary import directory and compiles the actual source through the selected 3.2.1 target. Source/proof module filenames stay relative to the repository. No example/proof object files enter the checkout.
+The script builds the Lean model/decoder and CLI, checks focused decoder tests, builds the actual source and proof modules in a fresh temporary import directory and compiles the actual source for ZKIR 4.0.0-rc.2. Source/proof module filenames stay relative to the repository. No example/proof object files enter the checkout.
 
 The emitted JSON bytes are retained and parsed into a candidate literal JSON tree. The quotation input rejects duplicate keys, nonfinite/floating/exponent numbers and negative integer spellings. A fresh Lean certificate proves `decode emittedJson = .ok program` through ordinary `decide +kernel` and checked equality reasoning. It specializes both native soundness and completeness to that tree. This is kernel computation, with no native computation axiom. The generator supplies only a candidate term, not an acceptance verdict.
 
@@ -67,12 +67,11 @@ Use the pinned official checker separately from the proofs:
 
 ```sh
 node tests/private-claim-lowering-checker.mjs \
-  /path/to/official-3.2.1/midnight_zkir_wasm_fs.js \
   .noctium/audits/private-claim-lowering/emitted/claimRelation.zkir
 ```
 
-An optional third argument points to the matching native CLI. It generates fresh keys and requests a standalone proof from the existing loopback proof server at `127.0.0.1:16300`, which verifies before returning success. This submits no ledger transaction.
+An optional second argument points to the matching native CLI. It generates fresh keys and requests a standalone proof from the loopback proof server named by `NOCTIUM_PROOF_SERVER`, by default `http://127.0.0.1:26300`. The server verifies the proof with the verifier key that it gets. The program fails unless the server refuses the same witness with the verifier key of the swapped-selector mutant. This submits no ledger transaction.
 
 Nine measured checker vectors cover a valid claim, changed direction, non-Boolean direction, wrong root, wrong nullifier, wrong final public Impact, and the two structural mutants. The missing-root-assert mutant accepts an incorrect root. The swapped-selector mutant rejects the original relation's witness and accepts a witness for its changed relation. Those observations demonstrate real semantic sensitivity rather than malformed-input rejection.
 
-The development fixture uses secret 42, campaign 9, siblings 17/23 and directions 0/1. Native qualification generated and self-verified a 3,852-byte standalone proof. Checker/prover JSON records retain the exact field values, artifact/tool hashes and proof digest. No native test samples arbitrary malicious internal assignments. The universally quantified Lean theorems provide that model-level coverage. Key provenance, deployed verification, state semantics and cryptographic privacy remain separate obligations.
+The development fixture uses secret 42, campaign 9, siblings 17/23 and directions 0/1. On 2026-12-25 proof server 10.0.0-rc.2 generated and verified a 2,993-byte standalone proof of the ZKIR 4.0.0-rc.2 relation. Checker/prover JSON records retain the exact field values, artifact/tool hashes and proof digest. No native test samples arbitrary malicious internal assignments. The universally quantified Lean theorems provide that model-level coverage. Key provenance, deployed verification, state semantics and cryptographic privacy remain separate obligations.

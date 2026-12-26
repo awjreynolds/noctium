@@ -134,7 +134,7 @@ private def bytes32LowerThenRejectSucceeded : _root_.Bool :=
       match GenericStateOps.evalPlan interpreterContext
           [("key", .bytes 32 (List.range 32))] plan with
       | .error message =>
-          message == "unsupported Impact operation in scalar state interpreter"
+          message == "unsupported Impact alignment in scalar state interpreter"
       | .ok _ => _root_.Bool.false
 
 theorem bytes32_map_read_lower_then_rejects :

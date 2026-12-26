@@ -1,8 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Context;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
 fn artifacts() -> PathBuf {

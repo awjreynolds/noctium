@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -88,9 +89,9 @@ fn one_bytes_witness_binds_both_released_projections() -> Result<()> {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["publicAmount"], "9");
     assert_eq!(oracle["privateSecret"], json!([11, 22, 33, 44]));
     assert_eq!(oracle["providerResult"], json!([55, 66, 77, 88]));
@@ -176,14 +177,13 @@ fn one_bytes_witness_binds_both_released_projections() -> Result<()> {
             "amount":"9", "secret":{"kind":"bytes","values":[11,22,33,44]}
         })
     );
-    assert!(
-        session
-            .resume_typed(reply(
-                &pending["request"],
-                &attempt_id,
-                json!({"kind":"bytes","values":[55,66,77]})
-            )?)
-            .is_err()
+    refused(
+        session.resume_typed(reply(
+            &pending["request"],
+            &attempt_id,
+            json!({"kind":"bytes","values":[55,66,77]}),
+        )?),
+        "byte input length mismatch",
     );
     assert_eq!(session.advance()?, pending);
     assert_eq!(session.private_request()?, private_pending);
@@ -255,6 +255,9 @@ fn one_bytes_witness_binds_both_released_projections() -> Result<()> {
         [11u64, 22, 33, 44, 55, 66, 77, 88].map(Fr::from)
     );
     execution.preimage.private_transcript[7] = Fr::from(89u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

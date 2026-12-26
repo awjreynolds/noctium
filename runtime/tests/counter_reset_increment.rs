@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Db, Plan, check, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -86,8 +87,8 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
         fs::read(directory.join("CounterResetIncrement.resetThenIncrease.zkir"))?.as_slice(),
     )?;
     let compact: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(
         compact["initial"],
         json!({
@@ -168,9 +169,10 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
 
     let mut changed = execution;
     changed.preimage.public_transcript_outputs[1] = 2u64.into();
-    assert!(
-        check(&changed, &relation).is_err(),
-        "changed bound public output must reject"
+    refused_in(
+        "changed bound public output must reject",
+        changed.preimage.check(&relation),
+        "Public transcript input mismatch",
     );
     Ok(())
 }

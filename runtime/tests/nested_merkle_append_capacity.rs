@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -7,6 +7,7 @@ use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, merkle_tree::leaf_hash};
@@ -186,7 +187,10 @@ fn nested_ordinary_merkle_appends_match_compact_through_capacity() {
         if index + 2 == 4 {
             assert_eq!(call.preimage.public_transcript_outputs, [Fr::from(1u64)]);
             call.preimage.public_transcript_outputs[0] = Fr::from(0u64);
-            assert!(check(&call, &full_status.1).is_err());
+            refused(
+                call.preimage.check(&full_status.1),
+                "Public transcript input mismatch",
+            );
         }
     }
     for (plan, args) in [

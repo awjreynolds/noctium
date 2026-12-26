@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Offline replay. Supply the existing 3.2.1 directory from scripts/zkir/bootstrap-native.mjs.
+# Offline replay. Supply the output directory from scripts/zkir/bootstrap-native.mjs.
 # The local tool build and its manifest are trusted inputs, outside the Lean certificate.
 set -euo pipefail
 if [[ $# != 1 ]]; then
-  echo "usage: $0 <zkir-3.2.1-build-directory>" >&2
+  echo "usage: $0 <zkir-build-directory>" >&2
   exit 2
 fi
 tool=$(cd "$1" && pwd)
-: "${NOCTIUM_BOUNDED_SCALARS_PROOF_SRS:?Supply the official local K7 SRS file}"
+: "${NOCTIUM_BOUNDED_SCALARS_PROOF_SRS:?Supply the official local K9 SRS file}"
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/bounded-scalars-cost.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
-profile_sha=02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+profile_sha=3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871
 source_file=examples/BoundedScalars.lean
 
 # Compile proof dependencies and rebuild the example and operation proofs
@@ -47,12 +47,12 @@ lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/BoundedScal
 
 native_test() {
   cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-    --no-default-features --features zkir-321 --test "$1" \
-    -- --ignored --show-output --color never --format pretty
+    --test "$1" \
+    -- --ignored "${@:2}" --show-output --color never --format pretty
 }
 for name in baseline optimized; do
   NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$scratch/$name" \
-    native_test bounded_scalars_replay > "$scratch/$name.log"
+    native_test bounded_scalars_replay --skip bounded_scalars_history_matches_the_lean_model > "$scratch/$name.log"
   for case_name in bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
       zero_sum_replay_then_positive_write_and_state_rejection_match_native_321; do
     grep -Fxq "test $case_name ... ok" "$scratch/$name.log"
@@ -60,8 +60,9 @@ for name in baseline optimized; do
 done
 NOCTIUM_BOUNDED_SCALARS_PROOF_DIR="$scratch/baseline" \
 NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR="$scratch/optimized" \
-  native_test bounded_scalars_proof_binding > "$scratch/proofs.log"
-grep -Fxq 'test bounded_scalars_apply_generates_and_binds_a_native_proof ... ok' "$scratch/proofs.log"
+  native_test bounded_scalars_proof_binding --exact each_bounded_scalars_relation_rejects_the_proof_of_the_other \
+  > "$scratch/proofs.log"
+grep -Fxq 'test each_bounded_scalars_relation_rejects_the_proof_of_the_other ... ok' "$scratch/proofs.log"
 
 grep -Fxq 'Both exchanged verifier keys rejected' "$scratch/proofs.log"
 

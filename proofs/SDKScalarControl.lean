@@ -151,7 +151,7 @@ private def nativeRelationMatches (binding : Json) : _root_.Bool :=
       fieldEquals relation "do_communications_commitment" (toJson Bool.true) &&
       fieldEquals relation "inputs" (toJson ([] : List Json)) &&
       fieldEquals relation "outputs" (toJson ([] : List Json)) &&
-      fieldEquals relation "version" (json% {"major":3,"minor":2}) &&
+      fieldEquals relation "version" (json% {"major":4,"minor":0}) &&
       SDKScalarRelation.checked relation
 
 private def bindingMatches (binding : Json) : _root_.Bool :=
@@ -168,7 +168,7 @@ private def bindingMatches (binding : Json) : _root_.Bool :=
   fieldEquals binding "target" (json% {"contractName":"TypedWitness.ScalarWitness",
     "entrypoint":"claim","kind":"entrypoint",
     "nativeCircuitFile":"TypedWitness.ScalarWitness.claim.zkir",
-    "targetProfile":"midnight-ledger-9-zkir-3.2.1"}) &&
+    "targetProfile":"midnight-ledger-10-zkir-4.0.0-rc.2"}) &&
   fieldEquals binding "types" (toJson ([] : List Json)) &&
   routes binding == some expectedRoutes && signaturesMatch binding &&
   nativeRelationMatches binding
@@ -385,10 +385,10 @@ open Verification NativeRelation SDKScalarImpact
 public operands and successor of the decoded native model. -/
 theorem native_completion (control plan call : Json) (ok : checked control = Bool.true)
     (matched : Matches plan) (relation : SDKScalarRelation.checked call = Bool.true)
-    (hash : Hash) (r : Request) (old given proposed : Fin 256) (after : NativeState.Machine) :
-    Accepted plan call hash (embed r.expected) (embed old) (embed given) (embed proposed)
-        r.privateFields after ↔
-      successful control r = Bool.true ∧ given = r.expected ∧ proposed = r.expected ∧
+    (hash : Hash) (r : Request) (old : Fin 256) (given proposed : Scalar)
+    (after : NativeState.Machine) :
+    Accepted plan call hash (embed r.expected) (embed old) given proposed r.privateFields after ↔
+      successful control r = Bool.true ∧ given = embed r.expected ∧ proposed = embed r.expected ∧
       after = successor (embed r.expected) := by
   rw [success_iff control ok, native_iff plan call matched relation]
 

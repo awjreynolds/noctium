@@ -12,10 +12,10 @@ CPP = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/proofs/n
 WRONG_PIN = sha256(b"wrong library").hexdigest()
 
 REQUEST = dict(abiVersion=1, status="need_proof", operation="native.prove.v1",
-               capability="host.prover", profile="midnight-ledger-9-zkir-3.2.1",
+               capability="host.prover", profile="midnight-ledger-10-zkir-4.0.0-rc.2",
                encoding="midnight-prove-v2", maxResponseBytes=1048576, k=9, requestId=1,
                privatePayloadBytes=456374, sourceManifestSha256=CPP["MANIFEST"], srsSha256=CPP["SRS"])
-RESULT = dict(abiVersion=1, status="proved", profile="midnight-ledger-9-zkir-3.2.1",
+RESULT = dict(abiVersion=1, status="proved", profile="midnight-ledger-10-zkir-4.0.0-rc.2",
               intentEncoding="public-pedersen-commitment", funded=False, submitted=False,
               publicIntentHex="616263", publicIntentSha256=sha256(b"abc").hexdigest())
 
@@ -30,7 +30,7 @@ def completed(out, code=0, err=b""):
 
 class CppK9(unittest.TestCase):
     def refuse(self, completed, reject=False):
-        with self.assertRaises(ValueError) as error:
+        with self.assertRaisesRegex(ValueError, r"C\+\+ PrivateClaim check failed") as error:
             CPP["decode"](completed, reject=reject)
         self.assertNotIn("private-sentinel", str(error.exception))
 
@@ -81,7 +81,7 @@ class CppK9(unittest.TestCase):
             for args in ({}, dict(library=path), dict(library_sha256=WRONG_PIN),
                          dict(library=path, library_sha256=WRONG_PIN),
                          dict(library=alias, library_sha256=CPP["digest"](path))):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, r"C\+\+ PrivateClaim check failed"):
                     CPP["replay"](root, root, **args)
             command.assert_not_called()
 

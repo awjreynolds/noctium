@@ -17,7 +17,7 @@ run_cmd do
 private def target : Noctium.SDKRecovery.Target :=
   ⟨String.ofList (List.replicate 64 'a'), String.ofList (List.replicate 64 'b'),
     String.ofList (List.replicate 64 'c')⟩
-private def profile := "midnight-ledger-9-zkir-3.2.1"
+private def profile := "midnight-ledger-10-zkir-4.0.0-rc.2"
 
 private def controls (event operation : String) : Except String Nat := do
   let expected := subjectOf profile event target

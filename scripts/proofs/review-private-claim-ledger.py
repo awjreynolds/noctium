@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 FOUNDATION = runpy.run_path(str(HERE / "check-foundation-source-profile.py"))
 ARTIFACT = runpy.run_path(str(HERE / "check-private-claim-artifacts.py"))
 DEPLOYMENT = runpy.run_path(str(HERE / "check-private-claim-deployment.py"))
+IDENTITY = runpy.run_path(str(HERE.parent / "compiler_identity.py"))
 SOURCE = FOUNDATION["PRIVATE_CHECKER"]
 OPERATION = SOURCE["OPERATION"]
 
@@ -103,6 +104,7 @@ def correspondence(record: dict, authority: dict, pin: str, audit: dict, exports
         "certificateSha256": authority["certificateSha256"], "nativePolicy": build["nativePolicy"],
         "sourceClosureSha256": build["sourceClosureSha256"],
         "compilerProductSha256": build["compilerProductSha256"],
+        "compilerDigest": IDENTITY["compiler_digest"](HERE.parents[1], build["sourceCommit"]),
         "artifactAudit": {key: audit[key] for key in public_fields},
         "openFoundationRoles": [row["role"] for row in record["assuranceRoles"] if row["status"] == "open"],
         "openFoundationRequirements": record["openFoundationRequirements"],

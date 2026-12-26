@@ -5,6 +5,7 @@ use crate::{
         CasReceipt, HostFailure, JournalIdentity, JournalStore, RecoveryRecord,
         StoreAcknowledgement, StoredRecord,
     },
+    host::private_json::{Private, Wipe, private_json_bytes},
     lifecycle::Phase,
 };
 use serde::{Deserialize, Serialize};
@@ -15,13 +16,14 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
 
 const MAX_FILE: usize = 128 * 1024 * 1024;
-static NEXT: AtomicU64 = AtomicU64::new(1);
+/// Names of uncommitted state files. A name never depends on the process, so a restarted host
+/// that receives an old process number cannot collide with a file it left behind.
+const TEMPORARY_PREFIX: &str = "write-";
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
@@ -37,6 +39,11 @@ struct StoredAttempt {
 struct Namespace {
     revision: u64,
     values: BTreeMap<String, Json>,
+}
+impl Drop for Namespace {
+    fn drop(&mut self) {
+        self.values.wipe();
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -171,6 +178,21 @@ impl DirectoryJournal {
         }
         Ok(file)
     }
+    /// Remove private bytes that a stopped process left in an uncommitted file. Call this only
+    /// while holding the lock, because then no other writer can own such a file.
+    fn remove_stale_writes(&self) -> Result<(), HostFailure> {
+        for entry in fs::read_dir(&self.root).map_err(|_| HostFailure)? {
+            let entry = entry.map_err(|_| HostFailure)?;
+            let stale = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(TEMPORARY_PREFIX));
+            if stale && entry.file_type().map_err(|_| HostFailure)?.is_file() {
+                fs::remove_file(entry.path()).map_err(|_| HostFailure)?;
+            }
+        }
+        Ok(())
+    }
     fn with_state<T>(
         &self,
         write: bool,
@@ -191,9 +213,15 @@ impl DirectoryJournal {
             Err(_) => return Err(HostFailure),
         };
         let mut state = if exists {
-            let mut bytes = Zeroizing::new(Vec::new());
-            self.open_private(&path, false)?
-                .take(MAX_FILE as u64 + 1)
+            let file = self.open_private(&path, false)?;
+            let length = file.metadata().map_err(|_| HostFailure)?.len();
+            let length = usize::try_from(length).map_err(|_| HostFailure)?;
+            if length > MAX_FILE {
+                return Err(HostFailure);
+            }
+            // Reserve the complete size, so that growth leaves no private copy behind.
+            let mut bytes = Zeroizing::new(Vec::with_capacity(length));
+            file.take(MAX_FILE as u64 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|_| HostFailure)?;
             if bytes.len() > MAX_FILE {
@@ -208,15 +236,13 @@ impl DirectoryJournal {
         }
         let result = action(&mut state)?;
         if write {
-            let bytes = Zeroizing::new(serde_json::to_vec(&state).map_err(|_| HostFailure)?);
+            let bytes = private_json_bytes(&state).map_err(|_| HostFailure)?;
             if bytes.len() > MAX_FILE {
                 return Err(HostFailure);
             }
-            let temporary = self.root.join(format!(
-                "write-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
+            self.remove_stale_writes()?;
+            let suffix = rand::random::<u128>();
+            let temporary = self.root.join(format!("{TEMPORARY_PREFIX}{suffix:032x}"));
             let mut file = self.open_private(&temporary, true)?;
             let written = (|| {
                 file.write_all(&bytes).map_err(|_| HostFailure)?;
@@ -288,6 +314,10 @@ impl JournalStore for DirectoryJournal {
                 revision: record.revision,
             })
         })
+    }
+    async fn is_absent(&self, attempt_id: &str) -> bool {
+        self.with_state(false, |state| Ok(!state.attempts.contains_key(attempt_id)))
+            .unwrap_or(false)
     }
     async fn persist(
         &self,
@@ -375,14 +405,15 @@ impl JournalStore for DirectoryJournal {
             if stored.digest != digest || record.phase() != Phase::AwaitingCas {
                 return Err(HostFailure);
             }
-            let journal: Json =
+            let journal: Private<Json> =
                 serde_json::from_slice(record.journal_bytes()).map_err(|_| HostFailure)?;
             let namespace = journal["namespace"].as_str().ok_or(HostFailure)?;
             let private = state.namespaces.entry(namespace.into()).or_default();
             let committed = id.base_revision == format!("r{}", private.revision);
             if committed {
                 for (key, value) in journal["writes"].as_object().ok_or(HostFailure)? {
-                    private.values.insert(key.clone(), value.clone());
+                    let replaced = private.values.insert(key.clone(), value.clone());
+                    drop(replaced.map(Private::new));
                 }
                 private.revision = private.revision.checked_add(1).ok_or(HostFailure)?;
             }
@@ -533,6 +564,49 @@ mod tests {
         assert_ne!(caller.attempt_id, callee.attempt_id);
         assert_ne!(caller.journal_digest, callee.journal_digest);
         (transaction, caller, callee)
+    }
+
+    #[test]
+    fn a_reused_process_id_and_stale_private_files_do_not_block_the_journal() {
+        let directory = TemporaryJournal(temporary());
+        let store = directory.open();
+        for sequence in 0..4_096 {
+            let name = format!("write-{}-{sequence}", std::process::id());
+            fs::write(directory.0.join(name), b"private").unwrap();
+        }
+        fs::create_dir(directory.0.join("write-directory")).unwrap();
+        fs::write(directory.0.join("notes"), b"keep").unwrap();
+        let (attempt, _) = prepared_driver_fixture();
+        let saved = block_on(store.persist(attempt.record(), None));
+        assert_eq!(saved.map(|ack| ack.revision).ok(), Some(1));
+        let mut names: Vec<_> = fs::read_dir(&directory.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["lock", "notes", "state.json", "write-directory"]);
+    }
+
+    #[test]
+    fn recovery_tells_an_absent_record_from_an_unreadable_journal() {
+        let directory = TemporaryJournal(temporary());
+        let store = directory.open();
+        let recover = |id: &str| {
+            block_on(SubmissionAttempt::recover(&store, id))
+                .err()
+                .map(|error| error.to_string())
+        };
+        let id = "a".repeat(64);
+        assert_eq!(recover(&id).as_deref(), Some("noctium_client_NoRecord"));
+        let (attempt, _) = prepared_driver_fixture();
+        block_on(store.persist(attempt.record(), None)).unwrap();
+        assert_eq!(recover(&id), None);
+        assert_eq!(
+            recover(&"b".repeat(64)).as_deref(),
+            Some("noctium_client_NoRecord")
+        );
+        fs::write(directory.0.join("state.json"), b"{").unwrap();
+        assert_eq!(recover(&id).as_deref(), Some("noctium_client_Persistence"));
     }
 
     #[test]

@@ -43,7 +43,7 @@ class FixtureExportTest(unittest.TestCase):
             {"path": name, "sha256": synthetic_pin(f"{bundle}/{name}")}
             for name in ("source/claim.lean", "plan/entrypoint.impact.json", "circuit/entrypoint.zkir",
                          "schema/noctium.json", "schema/abi.schema.json", "profile/target.json",
-                         "parameters/ledger.params", "keys/entrypoint.prover", "keys/entrypoint.verifier",
+                         "keys/entrypoint.prover", "keys/entrypoint.verifier",
                          "provenance/native-zkir.json")
         ]
         manifest = self.raw / bundle / "manifest.json"
@@ -63,7 +63,8 @@ class FixtureExportTest(unittest.TestCase):
                              verifierKeySha256=self.files["material/keygen/claim.verifier"],
                              srsSha256=synthetic_pin("params/bls_midnight_2p9")),
             "specification": dict(nativeToolchainSha256=synthetic_pin("public/native-toolchain.json"),
-                                  authoritySha256=synthetic_pin("material/verified-authority.json")),
+                                  authoritySha256=synthetic_pin("material/verified-authority.json"),
+                                  ledgerParametersSha256=synthetic_pin("material/chain.params")),
             "specificationSha256": synthetic_pin("public/specification.json"),
             "helperProvenanceSha256": synthetic_pin("public/helper-provenance.json"),
             "materialManifestSha256": synthetic_pin("material/manifest.json"),
@@ -79,19 +80,19 @@ class FixtureExportTest(unittest.TestCase):
         self.enterContext(patch.dict(EXPORTER["raw_pins"].__globals__, {
             "SOURCE_PROVENANCE_PIN": synthetic_pin("public/helper-source-commit.json"),
         }))
-        required_funding = ["bls_midnight_2p13", *HANDOFF.FUNDING["DUST"]]
+        required_funding = ["bls_midnight_2p12", *HANDOFF.FUNDING["DUST"]]
         pins = {}
         for name in required_funding:
             path = self.cache / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(name.encode())
             pins[name] = sha256(path.read_bytes()).hexdigest()
-        srs = pins.pop("bls_midnight_2p13")
-        self.enterContext(patch.dict(HANDOFF.FUNDING, {"SRS": {13: srs}, "DUST": pins}))
+        srs = pins.pop("bls_midnight_2p12")
+        self.enterContext(patch.dict(HANDOFF.FUNDING, {"SRS": {12: srs}, "DUST": pins}))
 
     def test_copies_only_the_24_reviewed_inputs(self):
         for name in ("private/journal/state.json", "private/wallet.json", "audit/request.json",
-                     "execution/execution.log", "public/ledger.tar", "params/bls_midnight_2p13"):
+                     "execution/execution.log", "public/ledger.tar", "params/bls_midnight_2p12"):
             path = self.raw / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"synthetic excluded file")
@@ -113,7 +114,7 @@ class FixtureExportTest(unittest.TestCase):
                 payload = path.read_bytes()
                 path.write_bytes(payload + b" changed")
                 try:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
                         EXPORTER["validate"](self.raw)
                 finally:
                     path.write_bytes(payload)
@@ -121,14 +122,14 @@ class FixtureExportTest(unittest.TestCase):
         actual = self.root / "dereferenced"
         path.rename(actual)
         path.symlink_to(actual, target_is_directory=True)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
             EXPORTER["validate"](self.raw)
         self.audit.assert_not_called()
 
     def test_funding_cache_is_optional_and_checked_separately(self):
-        (self.cache / "dust/10/spend.verifier").write_bytes(b"changed")
+        (self.cache / "dust/11/spend.verifier").write_bytes(b"changed")
         self.assertEqual(EXPORTER["validate"](self.raw)[0], self.files)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
             EXPORTER["validate"](self.raw, self.cache)
 
     def test_changed_input_rolls_back_and_existing_output_is_preserved(self):
@@ -137,14 +138,14 @@ class FixtureExportTest(unittest.TestCase):
         output.mkdir()
         marker = output / "existing"
         marker.write_bytes(b"existing user data")
-        with self.assertRaises(FileExistsError):
+        with self.assertRaisesRegex(FileExistsError, "/export'"):
             EXPORTER["export"](self.raw, output, pins)
         self.assertEqual(marker.read_bytes(), b"existing user data")
         marker.unlink()
         output.rmdir()
         changed = self.raw / "execution/deployment.json"
         changed.write_bytes(b"changed after validation")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
             EXPORTER["export"](self.raw, output, pins)
         self.assertFalse(output.exists())
         self.assertEqual(changed.read_bytes(), b"changed after validation")

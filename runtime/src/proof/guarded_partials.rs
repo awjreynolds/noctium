@@ -1,4 +1,5 @@
 use super::preview_call_activity;
+use crate::refusal::refused;
 use crate::{
     Db, Execution, Expr, Instruction, Plan, check, create_state, field_decimal, prepare,
     zkir::IrSource,
@@ -70,7 +71,7 @@ fn guarded_scalar_plan_decodes_order_guards_and_partial_operands() {
             panic!("each scalar write starts with its ordered Cell slot")
         };
         assert_eq!(value, &slot.to_string());
-        assert_eq!(alignment, "field");
+        assert_eq!(alignment, "bytes:1");
 
         let Instruction::Push {
             storage: true,
@@ -80,7 +81,7 @@ fn guarded_scalar_plan_decodes_order_guards_and_partial_operands() {
         else {
             panic!("each scalar write stores its value after the Cell slot")
         };
-        assert_eq!(alignment, "field");
+        assert_eq!(alignment, if slot == 4 { "field" } else { "bytes:1" });
         if slot == 0 {
             let Expr::Cast { ty, value } = expression else {
                 panic!("the value stored in the first Cell is widened to Native");
@@ -368,7 +369,10 @@ fn guarded_partial_scalar_expressions_are_safe_and_keep_active_semantics() {
 
     let active_require = prepare_case(&plan, &initial, inputs(false, true, 1, 2, 8, false))
         .expect("prepare skips inactive writes and defers the relation requirement to ZKIR");
-    assert!(check(&active_require, &circuit).is_err());
+    refused(
+        active_require.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
 
     let active = prepare_case(&plan, &initial, inputs(true, true, 3, 2, 3, true))
         .expect("active partial expressions with valid operands preserve source behavior");

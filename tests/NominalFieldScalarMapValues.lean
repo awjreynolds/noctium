@@ -80,7 +80,7 @@ private def initialState : LedgerState := {maps := [("balances", [])]}
       state.maps.lookup "balances" == some [(.native 17, .native 42)]
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRootMapKey where
   map balances : Amount => Count
@@ -90,7 +90,7 @@ noctium_contract RejectWrongRootMapKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawRootMapKey where
   map balances : Amount => Count
@@ -100,7 +100,7 @@ noctium_contract RejectRawRootMapKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRootMapValue where
   map balances : Amount => Count
@@ -110,7 +110,7 @@ noctium_contract RejectWrongRootMapValue where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawRootMapValue where
   map balances : Amount => Count
@@ -120,7 +120,7 @@ noctium_contract RejectRawRootMapValue where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectReadErasure where
   map balances : Amount => Count

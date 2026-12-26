@@ -16,13 +16,12 @@ does not claim transaction rollback by an external ledger. -/
 theorem mint_run_effect_error (ctx : EvalContext) (env outputs : EvalEnv)
     (state : LedgerState) (message : String)
     (circuit : mintEntry.circuit.run ctx env = .ok outputs)
-    (failure : runMintEffects (mintEffectContext ctx) (outputs ++ env)
+    (failure : runMintEffects ctx (outputs ++ env)
       (mintInitial state) = .error message) :
     mintEntry.run ctx env state = .error message := by
   unfold Entrypoint.run Entrypoint.evalReturns
   rw [mint_disclosure_valid, mint_returns_empty, circuit]
-  rw [mint_entry_no_paged_bindings, mint_entry_no_paged_bindings_v2]
-  change (runMintEffects (mintEffectContext ctx) (outputs ++ env) (mintInitial state) >>= fun frame =>
+  change (runMintEffects ctx (outputs ++ env) (mintInitial state) >>= fun frame =>
     Except.ok (outputs ++ [], frame.2)) = .error message
   rw [failure]
   rfl
@@ -32,11 +31,11 @@ complete source entrypoint, without a successor frame. -/
 theorem mint_run_prefix_error (ctx : EvalContext) (env outputs : EvalEnv)
     (state : LedgerState) (message : String)
     (circuit : mintEntry.circuit.run ctx env = .ok outputs)
-    (failure : runMintPrefix (mintEffectContext ctx) (outputs ++ env)
+    (failure : runMintPrefix ctx (outputs ++ env)
       (mintInitial state) = .error message) :
     mintEntry.run ctx env state = .error message := by
   apply mint_run_effect_error ctx env outputs state message circuit
-  exact mint_guarded_prefix_error (mintEffectContext ctx) (outputs ++ env)
+  exact mint_guarded_prefix_error ctx (outputs ++ env)
     (mintInitial state) message failure
 
 /-- If the actual guarded prefix succeeds but the checked UInt128 supply cast
@@ -52,31 +51,31 @@ theorem mint_run_supply_overflow (ctx : EvalContext) (env outputs : EvalEnv)
       some (.uint uint128Max value))
     (supplyBound : supply ≤ uint128Max) (valueBound : value ≤ uint128Max)
     (circuit : mintEntry.circuit.run ctx env = .ok outputs)
-    (prefixSuccess : runMintPrefix (mintEffectContext ctx) (outputs ++ env)
+    (prefixSuccess : runMintPrefix ctx (outputs ++ env)
       (mintInitial state) = .ok (prefEnv, prefState))
     (overflow : uint128Max < supply + value) :
     mintEntry.run ctx env state =
       .error "scalar conversion exceeds unsigned bound" := by
   apply mint_run_effect_error ctx env outputs state
     "scalar conversion exceeds unsigned bound" circuit
-  exact mint_guarded_overflow (mintEffectContext ctx) (outputs ++ env)
+  exact mint_guarded_overflow ctx (outputs ++ env)
     (mintInitial state) supply value prefEnv prefState modulus
-    (by simp [mintEffectContext, totalSupplyTargetUnbound]) supplyCell valueInput
+    supplyCell valueInput
     supplyBound valueBound prefixSuccess overflow
 
 /-- Concrete full-source control: the fixture reaches the successful mint
 prefix at total supply `uint128Max`, then the source cast rejects `+1`. -/
 private theorem overflow_prefix_is_ok :
-    (runMintPrefix (mintEffectContext testContext) (expectedOutputs ++ inputs 6 1)
+    (runMintPrefix testContext (expectedOutputs ++ inputs 6 1)
       (mintInitial (initial uint128Max))).isOk = Bool.true := by
   with_unfolding_all rfl
 
 private theorem overflow_prefix_succeeds :
     ∃ prefEnv prefState,
-      runMintPrefix (mintEffectContext testContext) (expectedOutputs ++ inputs 6 1)
+      runMintPrefix testContext (expectedOutputs ++ inputs 6 1)
         (mintInitial (initial uint128Max)) = .ok (prefEnv, prefState) := by
   have prefixOk := overflow_prefix_is_ok
-  cases result : runMintPrefix (mintEffectContext testContext)
+  cases result : runMintPrefix testContext
       (expectedOutputs ++ inputs 6 1) (mintInitial (initial uint128Max)) with
   | error message => simp [result, Except.isOk, Except.toBool] at prefixOk
   | ok frame => exact ⟨frame.1, frame.2, by simp⟩

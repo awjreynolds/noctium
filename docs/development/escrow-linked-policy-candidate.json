@@ -66,7 +66,7 @@
       "locked amount is positive and less than 2^64",
       "prior credited amount is zero",
       "vault registry pointer identifies the EligibilityRegistry child",
-      "hash calls agree under the source model and paged bindings are empty",
+      "hash calls agree under the source model",
       "provider-side host authenticates the independently supplied child against the installed operation",
       "provider-side host atomically commits both owners"
     ],
@@ -143,7 +143,7 @@
       "host confidentiality and side-channel behavior",
       "general privacy beyond the stated observation relations",
       "security of the hash oracle",
-      "arbitrary contexts, paged bindings, and states outside the listed bounds"
+      "arbitrary contexts and states outside the listed bounds"
     ],
     "audience": {
       "sourceClaim": "observer of a successful source claim and resulting public owner ledgers",

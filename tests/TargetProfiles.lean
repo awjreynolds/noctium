@@ -1,68 +1,65 @@
-import Noctium.Target
+import Noctium.Cli
 
 open Lean Noctium
 
-private def accepts (profile : TargetProfile) : Bool :=
-  match profile.validate with
-  | .ok _ => true
-  | .error _ => false
+private def current : TargetProfile := .current
 
-private def parsesAs (source : String) (expected : TargetProfile) : Bool :=
-  match TargetProfile.parse source with
-  | .ok profile => profile == expected
-  | .error _ => false
+private def refusal (profile : TargetProfile) : String :=
+  match TargetProfile.parse (toJson profile).compress with
+  | .ok _ => "accepted"
+  | .error message => message
 
-private def rejectsJson (profile : TargetProfile) : Bool :=
-  match TargetProfile.parse (Lean.toJson profile).compress with
-  | .ok _ => false
-  | .error _ => true
+private def otherName (name : String) : String :=
+  s!"unsupported target profile name '{name}', expected '{current.name}'"
 
-private def defaultJson := (Lean.toJson TargetProfile.sourceBaseline).compress
-private def selectedJson := (Lean.toJson TargetProfile.selected321).compress
-private def continuationJson := (Lean.toJson TargetProfile.continuation330).compress
+private def changed : String := s!"target manifest differs from the pinned profile '{current.name}'"
 
-#guard defaultJson == "{\"circuits\":\"7.3.0\",\"ledger\":\"9.1.0.1\",\"name\":\"midnight-ledger-9\",\"onchainRuntime\":\"4.0.1\",\"proofServer\":\"9.0.0\",\"qualification\":\"source-baseline-unqualified\",\"schemaVersion\":1,\"zkStdlib\":\"2.4.0\",\"zkir\":\"3.2.0\"}"
-#guard parsesAs defaultJson TargetProfile.sourceBaseline
-#guard parsesAs selectedJson TargetProfile.selected321
-#guard parsesAs continuationJson TargetProfile.continuation330
-#guard accepts TargetProfile.sourceBaseline
-#guard accepts TargetProfile.selected321
-#guard accepts TargetProfile.continuation330
-#guard rejectsJson { TargetProfile.continuation330 with zkir := "3.2.1" }
-#guard rejectsJson { TargetProfile.continuation330 with nativeSource := some TargetProfile.native321Source }
-#guard rejectsJson { TargetProfile.continuation330 with vendorSha256 := some "0000000000000000000000000000000000000000000000000000000000000000" }
-#guard rejectsJson { TargetProfile.continuation330 with vendorFileCount := some 397 }
+#guard current.name == "midnight-ledger-10-zkir-4.0.0-rc.2"
+#guard refusal current == "accepted"
 
-#guard !accepts { TargetProfile.selected321 with name := "midnight-ledger-9" }
-#guard rejectsJson { TargetProfile.selected321 with name := "midnight-ledger-9" }
-#guard !accepts { TargetProfile.selected321 with zkir := "3.2.0" }
-#guard rejectsJson { TargetProfile.selected321 with zkir := "3.2.0" }
-#guard !accepts { TargetProfile.selected321 with name := "midnight-ledger-9", zkir := "3.2.0" }
-#guard !accepts { TargetProfile.selected321 with nativeSource := some { TargetProfile.native321Source with tag := "zkir-3.2.0" } }
-#guard rejectsJson { TargetProfile.selected321 with nativeSource := some { TargetProfile.native321Source with tag := "zkir-3.2.0" } }
-#guard !accepts { TargetProfile.selected321 with nativeSource := some { TargetProfile.native321Source with revision := "0000000000000000000000000000000000000000" } }
-#guard rejectsJson { TargetProfile.selected321 with nativeSource := some { TargetProfile.native321Source with revision := "0000000000000000000000000000000000000000" } }
-#guard !accepts { TargetProfile.sourceBaseline with nativeSource := some TargetProfile.native321Source }
-#guard rejectsJson { TargetProfile.sourceBaseline with nativeSource := some TargetProfile.native321Source }
-#guard !accepts { TargetProfile.selected321 with qualification := "native-claim-localnet-qualified-only" }
+#guard [
+    "midnight-ledger-9", "midnight-ledger-9-zkir-3.2.1",
+    "midnight-ledger-9-zkir-continuation-3.3.0", "midnight-ledger-10-zkir-4.0.0", ""
+  ].all fun name => refusal {current with name} == otherName name
 
-def main : IO Unit := do
-  let defaultProfile ← TargetProfile.load "profiles/midnight-ledger-9.json"
-  match defaultProfile with
-  | .ok profile => unless profile == TargetProfile.sourceBaseline do
-      throw (IO.userError "default target profile changed")
+private def native : NativeSourcePin := current.nativeSource
+
+#guard [
+    {current with schemaVersion := 2},
+    {current with ledger := "9.1.0.1"},
+    {current with zkir := "3.2.1"},
+    {current with zkir := "4.0.0"},
+    {current with circuits := "7.3.0"},
+    {current with zkStdlib := "2.4.0"},
+    {current with proofServer := "9.0.0"},
+    {current with onchainRuntime := "4.0.1"},
+    {current with qualification := "qualified"},
+    {current with nativeSource := {native with repository := "https://example.com/midnight-zkir"}},
+    {current with nativeSource := {native with tag := "zkir-3.2.1"}},
+    {current with nativeSource := {native with revision := "".pushn '0' 40}},
+    {current with nativeSource := {native with declaredCrateVersion := "3.2.0"}},
+    {current with nativeSource := {native with reportedCliVersion := "midnight-zkir 3.2.0"}}
+  ].all (refusal · == changed)
+
+private def withoutSource : Json :=
+  match (toJson current).getObj? with
+  | .ok fields => .mkObj (fields.toList.filter (·.1 != "nativeSource"))
+  | .error _ => .null
+
+#guard (withoutSource.getObjVal? "name").isOk
+#guard !(TargetProfile.parse withoutSource.compress).isOk
+
+private def defaultTarget : String := ({input := ""} : Cli.Options).target
+
+#guard defaultTarget == "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+#guard (Cli.usage.splitOn s!"Default target: {defaultTarget}\n").length == 2
+#guard ((Cli.checkUsage ++ Cli.compileUsage).splitOn s!"(default: {defaultTarget})").length == 3
+
+#eval show IO Unit from do
+  match ← TargetProfile.load defaultTarget with
+  | .ok profile => unless profile == current do
+      throw (IO.userError s!"{defaultTarget} is not the pinned profile")
   | .error message => throw (IO.userError message)
-  let selectedProfile ← TargetProfile.load "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-  match selectedProfile with
-  | .ok profile => unless profile == TargetProfile.selected321 do
-      throw (IO.userError "selected ZKIR 3.2.1 profile does not match the pinned schema")
-  | .error message => throw (IO.userError message)
-  let historical ← TargetProfile.load "profiles/midnight-ledger-9-zkir-3.2.1.json"
-  match historical with
-  | .ok _ => throw (IO.userError "historical experimental qualification record must not be selectable")
-  | .error _ => pure ()
-  let continuation ← TargetProfile.load "profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json"
-  match continuation with
-  | .ok profile => unless profile == TargetProfile.continuation330 do
-      throw (IO.userError "local ZKIR continuation profile does not match the pinned schema")
-  | .error message => throw (IO.userError message)
+  for entry in ← ("profiles" : System.FilePath).readDir do
+    if entry.fileName.endsWith "-target.json" && entry.path != defaultTarget then
+      throw (IO.userError s!"{entry.path} is not the target of this compiler")

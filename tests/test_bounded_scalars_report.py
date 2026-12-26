@@ -10,7 +10,7 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 
 
 def reject(label, check, *args):

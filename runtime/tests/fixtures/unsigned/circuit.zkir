@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -26,12 +26,10 @@
   {"val": "%v1", "op": "constrain_bits", "bits": 9},
   {"output": "%v2", "op": "less_than", "bits": 9, "b": "0xff01", "a": "%v1"},
   {"op": "assert", "cond": "%v2"},
-  {"val": "%v1", "op": "constrain_bits", "bits": 9},
   {"output": "%v3", "op": "less_than", "bits": 9, "b": "0xff01", "a": "%v1"},
   {"op": "assert", "cond": "%v3"},
   {"output": "%v4", "op": "test_eq", "b": "%v1", "a": "%v1"},
   {"op": "assert", "cond": "%v4"},
-  {"val": "%v1", "op": "constrain_bits", "bits": 9},
   {"output": "%v5", "op": "less_than", "bits": 9, "b": "0xff01", "a": "%v1"},
   {"op": "assert", "cond": "%v5"},
   {"output": "%v6", "op": "test_eq", "b": "%input_expected", "a": "%v1"},

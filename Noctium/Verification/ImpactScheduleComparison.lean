@@ -18,12 +18,19 @@ private def expressionOptionMatches (budget : Nat) : Option Json → Option Json
   | some left, some right => ImpactExpressionComparison.«matches» budget left right
   | _, _ => Bool.false
 
+private def keyMatches (budget : Nat) :
+    Option (String × Json) → Option (String × Json) → _root_.Bool
+  | none, none => Bool.true
+  | some (leftAlignment, left), some (rightAlignment, right) =>
+      leftAlignment == rightAlignment && ImpactExpressionComparison.«matches» budget left right
+  | _, _ => Bool.false
+
 /-- Compare the supported scalar operation shapes and their operand trees. -/
 private def operationMatches (budget : Nat) : Operation → Operation → _root_.Bool
   | .dup, .dup => Bool.true
   | .index leftSlot leftPath leftKey, .index rightSlot rightPath rightKey =>
       leftSlot == rightSlot && leftPath == rightPath &&
-        expressionOptionMatches budget leftKey rightKey
+        keyMatches budget leftKey rightKey
   | .push leftStorage leftAlignment leftExpression,
       .push rightStorage rightAlignment rightExpression =>
       leftStorage == rightStorage && leftAlignment == rightAlignment &&
@@ -74,12 +81,17 @@ private theorem evaluateOperation_eq_of_matches {budget : Nat}
           cases leftKey with
           | none =>
               cases rightKey <;>
-                simp [expressionOptionMatches, ImpactOperationAgreement.evaluateOperation] at keyMatch ⊢
-          | some leftRaw =>
+                simp [keyMatches, ImpactOperationAgreement.evaluateOperation] at keyMatch ⊢
+          | some leftKey =>
+              obtain ⟨leftAlignment, leftRaw⟩ := leftKey
               cases rightKey with
-              | none => simp [expressionOptionMatches] at keyMatch
-              | some rightRaw =>
-                  have equal := evaluate_eq_of_matches keyMatch fuel ctx env
+              | none => simp [keyMatches] at keyMatch
+              | some rightKey =>
+                  obtain ⟨rightAlignment, rightRaw⟩ := rightKey
+                  simp only [keyMatches, Bool.and_eq_true, beq_iff_eq] at keyMatch
+                  obtain ⟨alignmentEq, expressionMatch⟩ := keyMatch
+                  subst rightAlignment
+                  have equal := evaluate_eq_of_matches expressionMatch fuel ctx env
                   cases leftPath <;> simp [ImpactOperationAgreement.evaluateOperation,
                     ImpactOperationAgreement.evaluateAligned, equal]
       | _ => simp [operationMatches] at matched
@@ -129,7 +141,7 @@ private theorem evaluateOperationWidth_eq_of_matches {budget : Nat}
           subst rightSlot
           subst rightPath
           cases leftKey <;> cases rightKey <;> cases leftPath <;>
-            simp [expressionOptionMatches, operationWidth] at keyMatch ⊢
+            simp [keyMatches, operationWidth] at keyMatch ⊢
       | _ => simp [operationMatches] at matched
   | push leftStorage leftAlignment leftRaw =>
       cases right with

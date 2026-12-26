@@ -45,13 +45,13 @@ theorem scalarSourceRequirements_unguarded (entry : Entrypoint)
     simp only [List.mem_singleton] at pairMember
     rcases Prod.mk.inj pairMember with ⟨rfl, rfl⟩
     cases read with
-    | mk readName readTy components schema guard rootCellRead =>
+    | mk readName readTy components schema guard =>
       cases supported <;> rfl
 
 /-- Accepted scalar-cell plans produce unguarded public and private input
 requirements in the exact Native expected-entrypoint metadata. -/
 theorem accepted_scalar_cell_input_guards_none
-    (state : List StateDecl) (entry : Entrypoint) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (plan : Impact.Plan)
     (expected : Expected) (values : EvalEnv) (inputs : NativeRelation.Assignment)
     (planAccepted : Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state
@@ -82,7 +82,7 @@ theorem accepted_scalar_cell_input_guards_none
 /-- Scalar circuit input types and post-public scalar-cell reads satisfy the
 nonforeign schema expected by strict ScalarCall validation. -/
 theorem accepted_scalar_cell_nonforeign_input_schema
-    (state : List StateDecl) (entry : Entrypoint) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (plan : Impact.Plan)
     (expected : Expected) (values : EvalEnv) (inputs : NativeRelation.Assignment)
     (planAccepted : Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state
@@ -117,7 +117,7 @@ theorem accepted_scalar_cell_nonforeign_input_schema
 /-- Bundle the schema and input-guard requirements derived from the accepted
 source inputs, scalar-cell effects, and exact Native lowering metadata. -/
 theorem accepted_scalar_cell_soundness_requirements
-    (state : List StateDecl) (entry : Entrypoint) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (plan : Impact.Plan)
     (expected : Expected) (values : EvalEnv) (inputs : NativeRelation.Assignment)
     (planAccepted : Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state

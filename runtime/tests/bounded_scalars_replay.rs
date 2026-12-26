@@ -1,18 +1,22 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
+use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused_in;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
+use std::{collections::BTreeMap, fs};
 
 fn fixture() -> (Plan, IrSource) {
-    let directory = PathBuf::from(
-        std::env::var_os("NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR")
-            .expect("set NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR to fresh compiler outputs"),
+    let directory = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR",
+        "the ledger output of examples/BoundedScalars.lean",
     );
     let plan: Plan = serde_json::from_slice(
         &fs::read(directory.join("BoundedScalars.apply.impact.json")).unwrap(),
@@ -46,7 +50,10 @@ fn total(state: &ChargedState<Db>, expected: u64) {
     let StateValue::Cell(value) = cells.get(0).unwrap() else {
         panic!("expected total Cell")
     };
-    assert_eq!(**value, field_value(Fr::from(expected)));
+    assert_eq!(
+        **value,
+        AlignedValue::from(u16::try_from(expected).unwrap())
+    );
 }
 
 #[derive(Deserialize)]
@@ -68,15 +75,23 @@ fn decoded_total(state: &ChargedState<Db>) -> u64 {
     let StateValue::Cell(value) = cells.get(0).unwrap() else {
         panic!("expected total Cell")
     };
-    (0..=510)
-        .find(|amount| **value == field_value(Fr::from(*amount)))
+    (0u16..=510)
+        .find(|amount| **value == AlignedValue::from(*amount))
         .expect("expected a canonical BoundedScalars total")
+        .into()
 }
 
-fn compare_modeled_history(plan: &Plan, circuit: &IrSource, path: PathBuf) {
+#[test]
+#[ignore = "needs fresh BoundedScalars.apply output and the history of the Lean model"]
+fn bounded_scalars_history_matches_the_lean_model() {
+    let path = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_HISTORY",
+        "the history.json of tests/scalars/bounded-history.sh",
+    );
+    let (plan, circuit) = fixture();
     let rows: Vec<ModeledStep> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert!(!rows.is_empty(), "expected a nonempty Lean history");
-    let mut state = create_state(plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
+    let mut state = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
     for (index, row) in rows.iter().enumerate() {
         assert_eq!(
             decoded_total(&state),
@@ -85,7 +100,7 @@ fn compare_modeled_history(plan: &Plan, circuit: &IrSource, path: PathBuf) {
         );
         let before = state.clone();
         let execution = prepare(
-            plan,
+            &plan,
             &inputs(row.expected, row.left, row.right),
             &state,
             &INITIAL_PARAMETERS,
@@ -98,7 +113,7 @@ fn compare_modeled_history(plan: &Plan, circuit: &IrSource, path: PathBuf) {
         );
         assert!(execution.returns().is_empty() && execution.returns_json().is_empty());
 
-        let checked = check(&execution, circuit);
+        let checked = check(&execution, &circuit);
         assert_eq!(
             checked.is_ok(),
             row.accepted,
@@ -157,9 +172,6 @@ fn checked_call(
 #[ignore = "requires freshly emitted BoundedScalars.apply Impact and ZKIR in NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR"]
 fn zero_sum_replay_then_positive_write_and_state_rejection_match_native_321() {
     let (plan, circuit) = fixture();
-    if let Some(history) = std::env::var_os("NOCTIUM_BOUNDED_SCALARS_HISTORY") {
-        compare_modeled_history(&plan, &circuit, history.into());
-    }
     let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
     total(&initial, 0);
 
@@ -177,22 +189,19 @@ fn zero_sum_replay_then_positive_write_and_state_rejection_match_native_321() {
     total(&valid_three.after.state, 3);
 
     let state_before_rejection = two.after.state.clone();
-    let rejection_boundary = match prepare(
+    let stale = prepare(
         &plan,
         &inputs(3, 1, 2),
         &two.after.state,
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
-    ) {
-        Err(_) => "prepare",
-        Ok(execution) => {
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "native checker must reject the state guard"
-            );
-            "checker"
-        }
-    };
+    )
+    .expect("the stale state must reach the native checker");
+    refused_in(
+        "native checker must reject the state guard",
+        stale.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     assert_eq!(two.after.state, state_before_rejection);
     total(&two.after.state, 2);
     println!(
@@ -203,7 +212,7 @@ fn zero_sum_replay_then_positive_write_and_state_rejection_match_native_321() {
             "acceptedDecodedStateTotals": ["0", "0", "2"],
             "committedCallReturns": [],
             "sumThreeCircuitAcceptedFromZeroState": true,
-            "sumThreeAfterStateTwoRejectedAt": rejection_boundary,
+            "sumThreeAfterStateTwoRejectedAt": "checker",
             "lastAcceptedTotalAfterRejection": "2",
             "privateInputObservations": false
         })

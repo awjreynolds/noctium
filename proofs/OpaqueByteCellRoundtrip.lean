@@ -16,7 +16,7 @@ open OpaqueByteCellPreservation
 
 abbrev Projection := OpaqueByteCellPreservation.Projection
 
-/-- One unpaged source Cell and native projection are bound to the complete
+/-- One source Cell and native projection are bound to the complete
 encoded atom used by the raw native Cell machine. -/
 def AtomRepresents (ctx : EvalContext) (name : String) (slot : Nat)
     (source : LedgerState) (nativeSlots : List Slot)
@@ -70,7 +70,6 @@ theorem write_read_roundtrip
       oldBytes oldProjection oldAtom)
     (newBinding : OpaqueByteWitnessNative.RawBinding ctx
       (.opaqueBytes newBytes) newAtom newBytes newProjection)
-    (targetUnbound : OpaqueByteCellPreservation.TargetUnbound ctx name)
     (slotBound : slot < Field.modulus) :
     runEffectsWithEnv ctx
         [.writeCell name .opaqueBytes (.ref "disclosedBytes")]
@@ -114,7 +113,7 @@ theorem write_read_roundtrip
   have written := OpaqueByteCellPreservation.write_preserves
     ctx disclosedEnv source name "disclosedBytes" nativeSlots slot
     oldBytes newBytes oldProjection newProjection reads beforeProjection
-    ⟨newAtom, newBinding⟩ targetUnbound rfl slotBound
+    ⟨newAtom, newBinding⟩ rfl slotBound
   rcases written with ⟨sourceWrite, nativeWrite, afterWrite⟩
   let rawState : LedgerState := {cells := [("bytes", .opaqueBytes oldAtom)]}
   have rawBindingRun := OpaqueByteWitnessNative.checked_roundtrip
@@ -126,7 +125,7 @@ theorem write_read_roundtrip
   have readResult := OpaqueByteCellPreservation.read_preserves
     ctx disclosedEnv (sourceWriteState source name newBytes) name "stored"
     (nativeSlots.set slot (.cell (NativeState.field newProjection))) slot
-    newBytes newProjection reads afterWrite targetUnbound
+    newBytes newProjection reads afterWrite
   have selectedProjection := OpaqueByteWitnessNative.projected
     (ctx := ctx) (id := id) (reply := .opaqueBytes newBytes)
     (atom := newAtom) (bs := newBytes) (x := newProjection) modulus newBinding

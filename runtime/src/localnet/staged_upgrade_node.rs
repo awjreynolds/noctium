@@ -260,7 +260,7 @@ async fn propose_maintenance_in_node(
     network["parameterCache"] = json!(env::var("NOCTIUM_STAGED_UPGRADE_CACHE")?);
     network["parameterSource"] = json!("https://srs.midnight.network/");
     network["dustSrsSha256"] =
-        json!("d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803");
+        json!("ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8");
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sdk/node/tests/staged-maintenance-proposal.mjs");
     let (report, signature, status) =

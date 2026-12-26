@@ -3,13 +3,13 @@
 
 use super::{CALL_SHA, DEPLOY_SHA, KEY_SHA};
 use anyhow::{Context, Result, ensure};
+use base_crypto::fab::AlignedValue;
 use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
 use noctium_runtime::{
     Db,
     artifacts::digest,
     client::{ContractEvent, NetworkPolicy, PublicTransactionReference},
     deployment_audit::{decode, encode},
-    field_value,
     funding::{CONTRACT_SEGMENT, SealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, Node, Rpc},
 };
@@ -30,9 +30,7 @@ use transient_crypto::{commitment::PureGeneratorPedersen, curve::Fr, proofs::Par
 mod impact;
 
 const FIRST_TOTAL: u64 = 14;
-const K7_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
-const CODE_SHA: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
-const METADATA_SHA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
+const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -110,7 +108,7 @@ fn policy() -> NetworkPolicy {
     NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -118,7 +116,7 @@ fn policy() -> NetworkPolicy {
 }
 
 fn state(bytes: &[u8], total: u64, pin: &str) -> Result<ContractState<Db>> {
-    ensure!(bytes.len() == 1482 && digest(bytes) == pin, "state pin");
+    ensure!(digest(bytes) == pin, "state pin");
     let state: ContractState<Db> = decode(bytes)?;
     ensure!(
         encode(&state)? == bytes && state.operations.size() == 1,
@@ -131,7 +129,7 @@ fn state(bytes: &[u8], total: u64, pin: &str) -> Result<ContractState<Db>> {
         anyhow::bail!("total")
     };
     ensure!(
-        cells.len() == 1 && **value == field_value(Fr::from(total)),
+        cells.len() == 1 && **value == AlignedValue::from(u8::try_from(total)?),
         "wrong total"
     );
     let entry = state
@@ -139,7 +137,7 @@ fn state(bytes: &[u8], total: u64, pin: &str) -> Result<ContractState<Db>> {
         .get(&EntryPointBuf(b"claim".to_vec()))
         .context("claim")?;
     ensure!(
-        digest(&encode(entry.v3_vk().context("vk")?)?) == KEY_SHA,
+        digest(&encode(entry.v4_vk().context("vk")?)?) == KEY_SHA,
         "claim key"
     );
     Ok(state)
@@ -178,7 +176,7 @@ fn check_claim_statement(fields: &[Fr], communication: Fr, total: u64) -> Result
     ensure!(
         fields.len() == 22
             && fields[1] == communication
-            && fields[2..] == impact::expected(Fr::from(total)),
+            && fields[2..] == impact::expected(Fr::from(total), 1),
         "pair statement"
     );
     Ok(())
@@ -205,7 +203,7 @@ fn verify_claim(
         intent.actions.len() == 1 && call.entry_point.0 == b"claim",
         "entry point"
     );
-    let ProofVersioned::V3(proof) = &call.proof else {
+    let ProofVersioned::V4(proof) = &call.proof else {
         anyhow::bail!("proof version")
     };
     let operation = initial
@@ -216,9 +214,9 @@ fn verify_claim(
         <PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment);
     let fields = call.public_inputs(binding)?;
     check_claim_statement(&fields, call.communication_commitment, total)?;
-    let verifier = operation.v3_vk().context("deployed verifier")?;
-    // Check the same proof with both the SDK's pinned K7 parameters and the
-    // ledger's standard verifier parameters for V3 contract operations.
+    let verifier = operation.v4_vk().context("deployed verifier")?;
+    // Check the same proof with both the SDK's pinned K9 parameters and the
+    // ledger's standard verifier parameters for V4 contract operations.
     verifier.verify(params, proof, fields.iter().copied())?;
     verifier.verify(
         &transient_crypto::proofs::PARAMS_VERIFIER,
@@ -363,15 +361,11 @@ fn audit() -> Result<Receipts> {
     let receipts = parse(&input)?;
     let mut bytes = Vec::new();
     File::open(srs)?.take(1 << 20).read_to_end(&mut bytes)?;
-    ensure!(digest(&bytes) == K7_SHA, "K7 parameters");
+    ensure!(digest(&bytes) == SRS_SHA, "K9 parameters");
     let params = ParamsVerifier::read(bytes.as_slice())?;
     let timeout = Duration::from_secs(30);
     let node = Node::connect(&endpoint, policy(), timeout, 64 << 20, 100_000)?;
-    let (code, metadata) = node.runtime_fingerprint();
-    ensure!(
-        code == CODE_SHA && metadata == METADATA_SHA,
-        "development runtime"
-    );
+    node.check_development_runtime()?;
     let rpc = Rpc::new(&endpoint, timeout, 64 << 20)?;
     let (deployed, called, initial) = states(&rpc, &receipts)?;
     let deployment = observe(&node, &rpc, &receipts.deployment, &deployed, None, &params)?;
@@ -402,7 +396,7 @@ mod tests {
         let communication = Fr::from(7u64);
         let fields: Vec<_> = [Fr::from(9u64), communication]
             .into_iter()
-            .chain(impact::expected(Fr::from(FIRST_TOTAL)))
+            .chain(impact::expected(Fr::from(FIRST_TOTAL), 1))
             .collect();
         check_claim_statement(&fields, communication, FIRST_TOTAL).unwrap();
         for n in 0..fields.len() {

@@ -1,10 +1,8 @@
 # Compiler optimisation strategy
 
-Loading the native Lean compiler library reduced the OpenZeppelin port's ledger-and-witness compile from 32.02 s to 6.01 s. All 53 files matched byte for byte. The earlier full-artifact workload took 65.94 seconds before removing the extra frontend pass, 41.29 seconds with one pass and 38.90 seconds with witness compilation reuse. [Optimization issue](https://github.com/awjreynolds/noctium/issues/85) · [Benchmark](../development/oz-compile-performance.md)
-
 When needed, start with one phase profile of the affected compile. Then select the requested artifacts before lowering and remove measured repeated work within one compilation. Repeated range checks on the same immutable operand are a separate circuit candidate. Each change needs a measurable outcome and a small rejection case below.
 
-The original review uses compiler revision `508b85c`. The compiler, typed IR, optimisation passes and lowering belong in Lean. Rust runs the native Midnight libraries. Current scoped support covers all 40 non-deprecated ZKIR v3 opcodes and 15 native type families. [Project scope](../compatibility/GOAL.md) · [Runtime pins](../../runtime/Cargo.toml)
+The original review uses compiler revision `508b85c`. The compiler, typed IR, optimisation passes and lowering belong in Lean. Rust runs the native Midnight libraries. At that review, scoped support covered all 40 non-deprecated ZKIR v3 opcodes and 15 native type families. The present target is ZKIR 4.0.0-rc.2, where the compiler registers 40 of the 44 non-deprecated names. [Project scope](../compatibility/GOAL.md) · [Runtime pins](../../runtime/Cargo.toml)
 
 ## What the evidence establishes
 
@@ -19,33 +17,6 @@ I counted the committed public `transferFrom` fixtures, whose ZKIR last changed 
 | [ZKIR](https://github.com/awjreynolds/noctium/blob/67d2e54ccb1da2ccc3c360012aab902c7e38ec93/runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.transferFrom.zkir) | 1,890 instructions. The 273 `constrain_bits` instructions contain 232 distinct `(val, bits)` pairs. One 128-bit check appears 22 times for the same SSA input. | How many exact duplicates survive current lowering, and how many rows does removal save? |
 | [Impact plan](https://github.com/awjreynolds/noctium/blob/67d2e54ccb1da2ccc3c360012aab902c7e38ec93/runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.transferFrom.impact.json) | 1,402,729 bytes. The embedded circuit schema contains 1,555 `let` nodes. Four structurally distinct guard trees cover 14 guarded operations out of 326 operations. | How much time goes into building closed expressions, printing them, parsing them and evaluating them? |
 | [Witness control](https://github.com/awjreynolds/noctium/blob/67d2e54ccb1da2ccc3c360012aab902c7e38ec93/runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.transferFrom.witness.control.json) | 267,328 bytes. The control plan embeds a binding string, whose decoded object includes the native relation. The smaller guarded fixture binds seven call ordinals, including two calls named `tail`. | Would sharing authenticated data save host work without changing which provider is invoked at each ordinal? [Guarded witness](../../runtime/tests/fixtures/guarded-witness/321/GuardedWitness.claim.witness.control.json) |
-
-## Cost of a generated Rust module
-
-On 16 December 2026, revision `155af313` compiled
-[`PrivateStateCounter`](../../examples/PrivateStateCounter.lean) with the
-3.2.1 target. [The measurement](../../scripts/proofs/measure-witness-bindings.py)
-rotated the order across three rounds. Each row reports the median wall
-time for three fresh CLI processes. Sizes include `noctium.json`.
-
-| Requested outputs | Files | Bytes | Median seconds |
-| --- | ---: | ---: | ---: |
-| Default | 9 | 35,919 | 1.511 |
-| Ledger and witness | 5 | 21,845 | 1.419 |
-| Ledger, witness and Rust module | 6 | 24,345 | 1.469 |
-
-The extra 2,500 bytes comprise 2,317 bytes of Rust and 183 bytes of
-inventory metadata. The selected ledger and witness files were identical
-across the two explicit selections. Removing the Rust inventory row gave
-the same metadata. The module matched the [compiled fixture](../../runtime/tests/witness_execution_public.rs).
-Three samples do not establish a reliable timing difference. These figures
-exclude the Rust runtime, packaged SDKs and building the compiler itself.
-
-```sh
-source scripts/noctium-dev-env.sh
-lake build noctium Noctium:shared
-python3 -B scripts/proofs/measure-witness-bindings.py
-```
 
 ## Frontend rebuild experiment
 

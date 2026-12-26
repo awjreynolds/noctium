@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   ContractState, createCircuitContext, createConstructorContext, dummyContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -12,6 +12,7 @@ const invoke = (entrypoint, ...args) => contract.circuits[entrypoint](createCirc
   circuitId: entrypoint, contractAddress: dummyContractAddress(),
   coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
 }), ...args);
+const outOfBounds = { message: 'Error: exceeded structure bounds' };
 const nextState = ({ context }) => context.callContext.currentQueryContext.state;
 const view = () => ledger(state).claims;
 const currentRoot = () => view().root().field;
@@ -51,6 +52,7 @@ state = initial;
 const expected = [0n];
 const steps = [];
 let twoAppendClear;
+const appendsAfterClear = [];
 const cases = [
   ['appendHash', [new Uint8Array(32).fill(1)], 1n],
   ['appendField', [256n], 2n],
@@ -87,11 +89,20 @@ for (const [operation, args, cursor] of cases) {
     const current = await checkStandalone(root, true);
     const forgotten = await checkStandalone(nextRoot, false);
     twoAppendClear = {root, cursor: view().firstFree(), history: sortedHistory(), current, forgotten};
+    const kept = [root];
+    for (const byte of [2, 3]) {
+      state = nextState(await invoke('appendHash', new Uint8Array(32).fill(byte)));
+      kept.push(currentRoot());
+      assert.deepEqual(new Set(history()), new Set(kept));
+      appendsAfterClear.push({root: currentRoot(), cursor: view().firstFree(), history: sortedHistory()});
+    }
+    assert.equal(new Set(kept).size, 3);
+    await assert.rejects(async () => invoke('appendHash', new Uint8Array(32).fill(4)), outOfBounds);
     state = afterTwoAppends;
   }
 }
 
-await assert.rejects(async () => invoke('writeHashIndex', 4n, new Uint8Array(32)));
+await assert.rejects(async () => invoke('writeHashIndex', 4n, new Uint8Array(32)), outOfBounds);
 const tip = currentRoot();
 const historyBeforeClear = sortedHistory().map(String);
 const current = await checkStandalone(tip, true);
@@ -114,7 +125,7 @@ const historyAfterReset = sortedHistory().map(String);
 
 state = initial;
 const initialBytes = stateBytes(state);
-await assert.rejects(async () => invoke('writeFieldIndex', 4n, 7n));
+await assert.rejects(async () => invoke('writeFieldIndex', 4n, 7n), outOfBounds);
 assert.deepEqual(stateBytes(state), initialBytes);
 assert.equal(currentRoot(), 0n);
 assert.equal(view().firstFree(), 0n);
@@ -162,7 +173,7 @@ const readmission = {rootA, rootB, cursor: view().firstFree(), afterClear, after
   history: sortedHistory(), index4: {rejected: true, initialStateUnchanged: true}};
 
 console.log(JSON.stringify({
-  steps, twoAppendClear, sparseTip, standalone: {current, retained, forgotten},
+  steps, twoAppendClear, appendsAfterClear, sparseTip, standalone: {current, retained, forgotten},
   history: {beforeClear: historyBeforeClear,
     afterClear: historyAfterClear, afterReset: historyAfterReset},
   readmission,

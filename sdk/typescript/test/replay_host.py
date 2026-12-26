@@ -18,7 +18,16 @@ BROWSER_STAGES = {
     "browser_recovery_failed": "recovery",
     "browser_retry_failed": "retry",
     "browser_followup_failed": "followup",
+    "browser_crossed_id_failed": "crossed_id",
+    "browser_no_record_failed": "no_record",
+    "browser_stale_state_failed": "stale_state",
+    "browser_changed_parameters_failed": "changed_parameters",
 }
+
+FRAME = rb"[\w-]+(?:\.[\w-]+)*\.m?js:\d+:\d+"
+VALUE = rb"(?:[0-9a-f]{64}|\d{1,9})"
+CAUSE = (rb"(?:\ncause: ([A-Za-z]{1,40}(?: \w{1,64})?(?: expected " + VALUE + rb" got " + VALUE
+         + rb")?(?: at " + FRAME + rb"(?:, " + FRAME + rb")*)?))?")
 
 
 def unique(pairs):
@@ -29,7 +38,7 @@ def unique(pairs):
 
 
 def proof_passed(result, mode):
-    """Keep installed host refusals separate from successful K7 proof results."""
+    """Keep installed host refusals separate from successful proof results."""
     if type(result) is not dict or result.get("passed") is not True:
         return False
     if mode == "--installed-broken":
@@ -83,13 +92,16 @@ def replay(args, **env):
         )
         return json.loads(result.stdout, object_pairs_hook=unique)
     except subprocess.CalledProcessError as error:
-        label = browser_failure(error.stdout) if host == "browser" else None
+        label, cause = browser_failure(error.stdout) if host == "browser" else None, ""
         if label is None:
             stage = re.fullmatch(
-                host.encode() + rb"_(setup|deployment|witness|provider_refusal|signing|submission|finality|conflict|recovery|retry|worker)_failed",
+                host.encode()
+                + rb"_(setup|deployment|witness|provider_refusal|signing|submission|finality|conflict"
+                + rb"|recovery|retry|crossed_id|no_record|stale_state|changed_parameters|worker)_failed" + CAUSE,
                 error.stderr.strip(),
             )
             label = stage[1].decode() if stage else "worker"
-        raise RuntimeError(f"{host} {label} failed") from None
+            cause = f": {stage[2].decode()}" if stage and stage[2] else ""
+        raise RuntimeError(f"{host} {label} failed{cause}") from None
     except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
         raise RuntimeError(f"{host} replay unavailable or malformed") from None

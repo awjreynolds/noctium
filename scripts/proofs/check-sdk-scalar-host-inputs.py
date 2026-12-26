@@ -23,7 +23,7 @@ INPUTS = {
     "sdk/typescript/src/binding.ts":
         "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
     "sdk/typescript/src/index.ts":
-        "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9",
+        "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "sdk/typescript/test/scalar-host-inputs.mjs":
         "da54f602527e8f3af1e913791d156aa338505d355602351067b997465e84f7fa",
 }
@@ -35,9 +35,7 @@ SOURCE_SHA256 = INPUTS[SOURCE]
 RETAINED = "docs/development/sdk-scalar-host-inputs.json"
 OPERATION = WRAPPER["OPERATION"]
 FRAME, FRAME_SHA256 = WRAPPER["FRAME"], WRAPPER["FRAME_SHA256"]
-EDITION = WRAPPER["EDITION"]
 SUPPORT = {
-    EDITION: WRAPPER["SUPPORT"][EDITION],
     **{path: pin for path, pin in INPUTS.items() if path not in (SOURCE, RETAINED)},
 }
 

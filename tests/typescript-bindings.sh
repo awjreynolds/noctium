@@ -12,7 +12,7 @@ scratch="$(mktemp -d "$PWD/build/experiments/typescript.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 cli=.lake/build/bin/noctium
 sdk="$PWD/sdk/typescript"
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 compile() {
   "$cli" compile "$1" --target "$profile" --output "$scratch/$2" "${@:3}"
 }
@@ -88,6 +88,9 @@ cp "$sdk/test/proof/app.ts" "$sdk/test/proof/recover.ts" \
 node "$sdk/test/shared-client.mjs" "$scratch"
 node "$sdk/test/shared-client-schedules.mjs" "$scratch"
 node "$sdk/test/generated-read-epoch.mjs" "$scratch"
+node "$sdk/test/transaction-host.mjs" "$scratch/TypedWitness.ScalarWitness.claim.ts"
+NOCTIUM_PAIR_CALL_ARGUMENTS_BINDING="$scratch/first/bindings/typescript/TypedWitness.PairCallArguments.claim.ts" \
+  node --test "$sdk/test/named-result-host.mjs" "$sdk/test/named-result-recovery.mjs"
 cp "$sdk/test/generated/caller.ts" "$sdk/test/generated/private-counter.ts" "$scratch/src/"
 cat > "$scratch/src/private-claim-types.ts" <<'TS'
 import type { State } from "./PrivateClaim.claim.js"
@@ -147,7 +150,7 @@ if "$native"; then
     export NOCTIUM_INSPECTION_SDK_RESULTS="$scratch/inspection.json"
     names=(generated_constructor_initial_bytes_cover_uint16 generated_inspection_reads_native_cells)
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test constructor_preflight \
+      --test constructor_preflight \
       -- --ignored --exact --color never --format pretty "${names[@]}" | tee "$scratch/constructor.log"
     for name in "${names[@]}"; do
       grep -Fxq "test $name ... ok" "$scratch/constructor.log"

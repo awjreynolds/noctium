@@ -1,20 +1,16 @@
 // Native implementation samples complement the universal Lean state proofs.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
-import {resolve} from 'node:path';
+import * as ledger from '../scripts/zkir/node_modules/@midnightntwrk/ledger-v10/midnight_ledger_wasm_v10_fs.js';
+import {checker, sha256, Zkir, check} from '../scripts/zkir/relation.mjs';
 
-const [checkerPath, planPath, callPath, ...extra] = process.argv.slice(2);
-if (!checkerPath || !planPath || !callPath || extra.length)
-  throw Error('Usage: node tests/private-claim-state-checker.mjs OFFICIAL_321_CHECKER PLAN_JSON CALL_ZKIR');
-const require = createRequire(new URL('../scripts/zkir/package.json', import.meta.url));
-const ledger = await import(pathToFileURL(require.resolve('@midnight-ntwrk/ledger-v9')).href);
-const {Zkir, check} = await import(pathToFileURL(resolve(checkerPath)).href);
+const [planPath, callPath, ...extra] = process.argv.slice(2);
+if (!planPath || !callPath || extra.length)
+  throw Error('Usage: node tests/private-claim-state-checker.mjs PLAN_JSON CALL_ZKIR');
 const atom = {tag: 'atom', value: {tag: 'field'}};
 const field = n => ({value: ledger.bigIntToValue(n), alignment: [atom]});
-const bool = b => ({value: [b ? Uint8Array.of(1) : new Uint8Array()], alignment: [{tag: 'atom', value: {tag: 'bytes', length: 1}}]});
+const bytes = (n, length) => ({value: ledger.bigIntToValue(n),
+  alignment: [{tag: 'atom', value: {tag: 'bytes', length}}]});
 const empty = {value: [], alignment: []};
 const hash = values => ledger.valueToBigInt(ledger.transientHash(values.map(() => atom), values.flatMap(ledger.bigIntToValue)));
 const secret = 42n, campaign = 9n, sibling0 = 17n, sibling1 = 23n;
@@ -35,13 +31,20 @@ function expression(e) {
     default: throw Error(`unsupported fixture expression ${e.tag}`);
   }
 }
-const aligned = op => op.alignment === 'field' ? field(expression(op.expression)) : bool(Boolean(expression(op.expression)));
+function aligned(op) {
+  const value = expression(op.expression);
+  if (op.alignment === 'field') return field(value);
+  const size = op.alignment === 'bit' ? 1 : Number(/^bytes:(\d+)$/.exec(op.alignment)?.[1]);
+  assert.ok(size > 0, `unsupported alignment ${op.alignment}`);
+  return bytes(value, size);
+}
 const operations = plan.operations.map(op => {
   switch (op.op) {
     case 'push': return {push: {storage: op.storage, value: {tag: 'cell', content: aligned(op)}}};
     case 'popeq': return {popeq: {cached: false, result: aligned(op)}};
     case 'dup': return {dup: {n: 0}};
-    case 'index': return {idx: {cached: false, pushPath: op.pushPath, path: [{tag: 'value', value: field(BigInt(op.slot))}]}};
+    case 'index': return {idx: {cached: false, pushPath: op.pushPath,
+      path: [{tag: 'value', value: bytes(BigInt(op.slot), 1)}]}};
     case 'member': return 'member';
     case 'insert': return {ins: {cached: false, n: op.n}};
     default: throw Error(`unsupported fixture opcode ${op.op}`);
@@ -57,7 +60,8 @@ assert.ok(activity.every(group => group === undefined || group === null), "every
 const cost = ledger.CostModel.initialCostModel();
 function context(storedRoot = root, storedCampaign = campaign, entries = []) {
   let map = new ledger.StateMap();
-  for (const [key, value] of entries) map = map.insert(field(key), ledger.StateValue.newCell(field(value)));
+  for (const [key, value] of entries)
+    map = map.insert(field(key), ledger.StateValue.newCell(bytes(value, 1)));
   let state = ledger.StateValue.newArray();
   state = state.arrayPush(ledger.StateValue.newCell(field(storedRoot)));
   state = state.arrayPush(ledger.StateValue.newCell(field(storedCampaign)));
@@ -77,10 +81,14 @@ assert.equal(ledger.valueToBigInt(slots[1].asCell().value), campaign);
 assert.equal(ledger.valueToBigInt(slots[2].asMap().get(field(nullifier)).asCell().value), 1n);
 assert.equal(ledger.valueToBigInt(slots[2].asMap().get(field(333n)).asCell().value), 1n);
 assert.equal(initial.state.state.asArray()[2].asMap().get(field(nullifier)), undefined);
-assert.throws(() => updated.runTranscript(transcript, cost));
-assert.throws(() => context(root + 1n).runTranscript(transcript, cost));
-assert.throws(() => context(root, campaign + 1n).runTranscript(transcript, cost));
-assert.throws(() => context(root, campaign, [[nullifier, 0n]]).runTranscript(transcript, cost));
+const otherRead = (expected, actual) => ({message: `mismatch between expected (${expected}) and actual (${actual}) read`});
+const fieldRead = n => `<[${Buffer.from(n.toString(16).padStart(64, '0'), 'hex').reverse().toString('hex').replace(/(00)+$/, '')}]: f>`;
+const alreadySpent = otherRead('<[-]: b1>', '<[01]: b1>');
+assert.throws(() => updated.runTranscript(transcript, cost), alreadySpent);
+assert.throws(() => context(root + 1n).runTranscript(transcript, cost), otherRead(fieldRead(root), fieldRead(root + 1n)));
+assert.throws(() => context(root, campaign + 1n).runTranscript(transcript, cost),
+  otherRead(fieldRead(campaign), fieldRead(campaign + 1n)));
+assert.throws(() => context(root, campaign, [[nullifier, 0n]]).runTranscript(transcript, cost), alreadySpent);
 // Exercise the same partition interface consumed by runtime/src/assembly.rs.
 const parameters = ledger.LedgerParameters.initialParameters();
 const randomness = ledger.communicationCommitmentRandomness();
@@ -93,27 +101,28 @@ let partitioned = initial;
 for (const segment of [guaranteed, fallible].filter(Boolean)) partitioned = partitioned.runTranscript(segment, cost);
 assert.equal(ledger.valueToBigInt(partitioned.state.state.asArray()[2].asMap().get(field(nullifier)).asCell().value), 1n);
 assert.equal(ledger.valueToBigInt(partitioned.state.state.asArray()[2].asMap().get(field(333n)).asCell().value), 1n);
+const input = n => new RegExp(`^Public transcript input mismatch for input ${n};`);
 const mutations = [
-  ['slot', ops => {ops[7].idx.path[0].value = field(1n);}],
-  ['path', ops => {ops[17].idx.pushPath = false;}],
-  ['key', ops => {ops[18].push.value.content = field(nullifier + 1n);}],
-  ['value', ops => {ops[19].push.value.content = field(0n);}],
-  ['read', ops => {ops[8].popeq.result = field(root + 1n);}],
-  ['opcode-group', ops => {[ops[6], ops[7]] = [ops[7], ops[6]];}],
-  ['alignment', ops => {ops[16].popeq.result = field(0n);}],
-  ['storage', ops => {ops[19].push.storage = false;}],
+  ['slot', ops => {ops[7].idx.path[0].value = bytes(1n, 1);}, input(31)],
+  ['path', ops => {ops[17].idx.pushPath = false;}, input(60)],
+  ['key', ops => {ops[18].push.value.content = field(nullifier + 1n);}, input(68)],
+  ['value', ops => {ops[19].push.value.content = bytes(0n, 1);}, input(73)],
+  ['read', ops => {ops[8].popeq.result = field(root + 1n);}, /^Failed direct assertion$/],
+  ['opcode-group', ops => {[ops[6], ops[7]] = [ops[7], ops[6]];}, input(27)],
+  ['alignment', ops => {ops[16].popeq.result = field(0n);}, input(58)],
+  ['storage', ops => {ops[19].push.storage = false;}, input(69)],
 ];
 const results = [];
-for (const [id, mutate] of mutations) {
+for (const [id, mutate, reason] of mutations) {
   const changed = structuredClone(operations);
   mutate(changed);
-  await assert.rejects(async () => check(preimage(changed), provider), undefined, id);
+  await assert.rejects(async () => check(preimage(changed), provider), {message: reason}, id);
   results.push({id, nativeRelationRejected: true});
 }
-console.log(JSON.stringify({scope: 'local native ledger and official 3.2.1 checker samples',
-  planSha256: createHash('sha256').update(planBytes).digest('hex'),
-  callSha256: createHash('sha256').update(callBytes).digest('hex'),
-  checkerSha256: createHash('sha256').update(await readFile(checkerPath)).digest('hex'),
+console.log(JSON.stringify({scope: 'local native ledger and official checker samples',
+  planSha256: sha256(planBytes),
+  callSha256: sha256(callBytes),
+  ...checker,
   activity, allGroupsActive: true, partitionedOpcodeOrderPreserved: true,
   guaranteedOperations: guaranteed?.program.length ?? 0, fallibleOperations: fallible?.program.length ?? 0, readValues: reads.map(String), opcodeGroups: 21, exactSuccessor: true,
   replayRejected: true, wrongConfiguredRootRejected: true, wrongConfiguredCampaignRejected: true,

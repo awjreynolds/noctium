@@ -2,20 +2,16 @@
 // not proof-byte zero knowledge or host/provider confidentiality.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {pathToFileURL} from 'node:url';
-import {resolve, dirname, join} from 'node:path';
+import * as ledger from '../scripts/zkir/node_modules/@midnightntwrk/ledger-v10/midnight_ledger_wasm_v10_fs.js';
+import {checker, sha256, Zkir, check} from '../scripts/zkir/relation.mjs';
 
-const [checkerPath, planPath, callPath, ...extra] = process.argv.slice(2);
-if (!checkerPath || !planPath || !callPath || extra.length)
-  throw Error('Usage: node tests/private-claim-privacy-checker.mjs OFFICIAL_321_CHECKER PLAN_JSON CALL_ZKIR');
-const require = createRequire(new URL('../scripts/zkir/package.json', import.meta.url));
-const ledger = await import(pathToFileURL(require.resolve('@midnight-ntwrk/ledger-v9')).href);
-const {Zkir, check} = await import(pathToFileURL(resolve(checkerPath)).href);
+const [planPath, callPath, ...extra] = process.argv.slice(2);
+if (!planPath || !callPath || extra.length)
+  throw Error('Usage: node tests/private-claim-privacy-checker.mjs PLAN_JSON CALL_ZKIR');
 const atom = {tag: 'atom', value: {tag: 'field'}};
 const field = n => ({value: ledger.bigIntToValue(n), alignment: [atom]});
-const bit = b => ({value: [b ? Uint8Array.of(1) : new Uint8Array()], alignment: [{tag: 'atom', value: {tag: 'bytes', length: 1}}]});
+const bytes = (n, length) => ({value: ledger.bigIntToValue(n),
+  alignment: [{tag: 'atom', value: {tag: 'bytes', length}}]});
 const empty = {value: [], alignment: []};
 const hash = values => ledger.valueToBigInt(ledger.transientHash(values.map(() => atom), values.flatMap(ledger.bigIntToValue)));
 const secret = 42n, campaign = 9n, sibling1 = 23n;
@@ -38,13 +34,20 @@ function expression(e) {
     default: throw Error(`unsupported expression ${e.tag}`);
   }
 }
-const aligned = op => op.alignment === 'field' ? field(expression(op.expression)) : bit(Boolean(expression(op.expression)));
+function aligned(op) {
+  const value = expression(op.expression);
+  if (op.alignment === 'field') return field(value);
+  const size = op.alignment === 'bit' ? 1 : Number(/^bytes:(\d+)$/.exec(op.alignment)?.[1]);
+  assert.ok(size > 0, `unsupported alignment ${op.alignment}`);
+  return bytes(value, size);
+}
 const operations = plan.operations.map(op => {
   switch (op.op) {
     case 'push': return {push: {storage: op.storage, value: {tag: 'cell', content: aligned(op)}}};
     case 'popeq': return {popeq: {cached: false, result: aligned(op)}};
     case 'dup': return {dup: {n: 0}};
-    case 'index': return {idx: {cached: false, pushPath: op.pushPath, path: [{tag: 'value', value: field(BigInt(op.slot))}]}};
+    case 'index': return {idx: {cached: false, pushPath: op.pushPath,
+      path: [{tag: 'value', value: bytes(BigInt(op.slot), 1)}]}};
     case 'member': return 'member';
     case 'insert': return {ins: {cached: false, n: op.n}};
     default: throw Error(`unsupported operation ${op.op}`);
@@ -68,10 +71,10 @@ const [guaranteed, fallible] = partitions[0];
 const parentIntent = ledger.Intent.new(new Date(2000000000 * 1000));
 const unwrap = call => {
   const versioned = Buffer.from(call.proof.serialize());
-  const wrapper = Buffer.from("midnight:proof-preimage-versioned:");
+  const wrapper = Buffer.from("midnight:proof-preimage-versioned[v2]:");
   assert.deepEqual(versioned.subarray(0, wrapper.length), wrapper);
   assert.equal(versioned[wrapper.length], 1, "expected native ProofPreimageVersioned::V2");
-  return Buffer.concat([Buffer.from("midnight:proof-preimage:"), versioned.subarray(wrapper.length + 1)]);
+  return Buffer.concat([Buffer.from("midnight:proof-preimage[v2]:"), versioned.subarray(wrapper.length + 1)]);
 };
 const operation = new ledger.ContractOperation();
 const calls = [];
@@ -99,7 +102,7 @@ for (const direction0 of [0n, 1n]) {
 // SCALE scalar vectors in the pinned public ProofPreimage serialization.
 function publicPreimage(bytes) {
   bytes = Buffer.from(bytes);
-  const prefix = Buffer.from('midnight:proof-preimage:');
+  const prefix = Buffer.from('midnight:proof-preimage[v2]:');
   assert.deepEqual(bytes.subarray(0, prefix.length), prefix);
   let position = prefix.length;
   function scalar() {
@@ -118,7 +121,9 @@ function publicPreimage(bytes) {
     return value;
   }
   const vector = () => Array.from({length: Number(scalar())}, scalar);
-  const inputs = vector(), privateValues = vector(), publicGroups = vector(), publicReads = vector(), binding = scalar();
+  const inputs = vector(), privateValues = vector(), publicGroups = vector(), publicReads = vector();
+  assert.equal(scalar(), 0n, 'the claim verifies no inner proofs');
+  const binding = scalar();
   assert.equal(bytes[position++], 1);
   const communicationCommitment = scalar(), communicationRandomness = scalar();
   return {inputs, privateValues, publicGroups, publicReads, binding, communicationCommitment, communicationRandomness};
@@ -141,12 +146,9 @@ const changedCoin = ledger.communicationCommitmentRandomness();
 assert.notEqual(ledger.communicationCommitment(empty, empty, changedCoin), commitment);
 const json = value => JSON.stringify(value, (_, item) => typeof item === 'bigint' ? String(item) : item);
 console.log(JSON.stringify({scope: 'successful native public-call observation pair under shared host coins and parent binding',
-  checkerModuleSha256: createHash('sha256').update(await readFile(checkerPath)).digest('hex'),
-  checkerWasmSha256: createHash('sha256').update(await readFile(join(dirname(resolve(checkerPath)), 'midnight_zkir_wasm_bg.wasm'))).digest('hex'),
-  ledgerAdapterVersion: JSON.parse(await readFile(join(dirname(require.resolve('@midnight-ntwrk/ledger-v9')), 'package.json'))).version,
-  ledgerAdapterModuleSha256: createHash('sha256').update(await readFile(require.resolve('@midnight-ntwrk/ledger-v9'))).digest('hex'),
-  planSha256: createHash('sha256').update(planBytes).digest('hex'),
-  callSha256: createHash('sha256').update(callBytes).digest('hex'),
+  ...checker,
+  planSha256: sha256(planBytes),
+  callSha256: sha256(callBytes),
   publicFixture: {secret: String(secret), campaign: String(campaign), sibling0: String(sibling0), sibling1: String(sibling1),
     root: String(root), nullifier: String(nullifier), directions: [[0, 1], [1, 1]]},
   genuinePoseidon: true, symmetricPath: true, bothOfficialCheckerAccepted: true,
@@ -156,6 +158,6 @@ console.log(JSON.stringify({scope: 'successful native public-call observation pa
   nativeSuccessorEqual: true, allActivityEqual: true, emptyCommunicationCommitmentEqual: true,
   constructorBindingPlaceholdersEqual: true, constructorBindingPlaceholder: "0", sharedParentIntent: true, coupledHostCoins: true,
   finalProofPhaseBindingOverrideVerified: false, finalBindingImplementationAgreementRequired: true,
-  publicStatementSha256: createHash('sha256').update(json(publicOnly(left))).digest('hex'),
+  publicStatementSha256: sha256(json(publicOnly(left))),
   unpairedCoinsChangeObservation: true, proofBytesZeroKnowledgeProved: false,
   byteParserCertificate: false, deploymentIdentity: false, compiledContractVerified: false}, null, 2));

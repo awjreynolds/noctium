@@ -16,7 +16,7 @@ private def input (opcode name : String) (guard : Json := Json.null)
   instruction opcode [("guard", guard), ("type", ty), ("output", toJson name)]
 
 private def root (instructions : List Json)
-    (version : Json := Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))])
+    (version : Json := Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))])
     (inputs : Json := Json.arr #[])
     (outputs : Json := Json.arr #[nativeType])
     (commitment : Json := toJson false) : Json :=
@@ -42,9 +42,9 @@ private def fixture : Json := root [
     ("inputs", toJson (["%input_root", "%v1"] : List String))],
   instruction "output" [("vals", toJson (["%v1"] : List String))]]
 
-private def fails (json : Json) : Bool :=
+private def fails (json : Json) (text : String) : Bool :=
   match Noctium.Verification.NativeRelationJson.decode json with
-  | .error _ => true
+  | .error message => message == text
   | .ok _ => false
 
 private def witness (name : String) : Scalar :=
@@ -99,18 +99,23 @@ private def fixturePreserved : Bool :=
         (root [] (outputs := Json.arr #[nativeType, nativeType]) (commitment := toJson true)).compress
   | .error _ => false
 
-#guard fails (root [] (version := Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (3 : Nat))]))
+#guard [(3, 2), (3, 3), (4, 1), (5, 0)].all fun ((major, minor) : Nat × Nat) =>
+  fails (root [] (version := Json.mkObj [("major", toJson major), ("minor", toJson minor)]))
+    "unsupported native producer IR version"
 #guard fails (Json.mkObj [
-  ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+  ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]), ("outputs", Json.arr #[nativeType]),
   ("do_communications_commitment", toJson false), ("instructions", Json.arr #[]), ("extra", Json.null)])
+    "missing, unknown or mismatched native JSON fields"
 #guard fails (Json.mkObj [
-  ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+  ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]), ("do_communications_commitment", toJson false),
-  ("instructions", Json.arr #[])])
+  ("instructions", Json.arr #[])]) "missing, unknown or mismatched native JSON fields"
 #guard fails (root [] (inputs := Json.arr #[toJson ("root" : String)]))
+  "native root input declarations are unsupported"
 #guard fails (root [] (outputs := Json.arr #[toJson ("Bool" : String)]))
-#guard fails (root [] (commitment := toJson ("false" : String)))
+  "unsupported native value type/encoding"
+#guard fails (root [] (commitment := toJson ("false" : String))) "Bool expected"
 
 #guard match Noctium.Verification.NativeRelationJson.decode
     (root [instruction "impact" [("guard", toJson ("0x00" : String)),
@@ -136,27 +141,31 @@ private def fixturePreserved : Bool :=
   | .ok program => program.groups witness == [[]] && program.skips witness == [some 0]
   | .error _ => false
 #guard fails (root [instruction "impact" [("guard", toJson ("0x02" : String)),
-  ("inputs", toJson ([] : List String))]])
+  ("inputs", toJson ([] : List String))]]) "Impact literal guard must be zero or one"
 #guard fails (root [instruction "impact" [("guard", toJson ("%guard" : String)),
-  ("inputs", toJson ([] : List String))]])
-#guard fails (root [instruction "unknown_op" []])
+  ("inputs", toJson ([] : List String))]]) "Impact guard reference requires the typed row decoder"
+#guard fails (root [instruction "unknown_op" []]) "unsupported native instruction 'unknown_op'"
 #guard fails (root [instruction "add" [("a", toJson ("0x01" : String)),
-  ("output", toJson ("%v0" : String))]])
+  ("output", toJson ("%v0" : String))]]) "missing, unknown or mismatched native JSON fields"
 #guard fails (root [instruction "add" [("a", toJson ("0x01" : String)),
   ("b", toJson ("0x01" : String)), ("output", toJson ("%v0" : String)), ("extra", Json.null)]])
+    "missing, unknown or mismatched native JSON fields"
 #guard fails (root [input "public_input" "%input_root" (toJson ("0x01" : String))])
+  "preprocessing-only native input guards are unsupported"
 #guard fails (root [input "public_input" "%input_root" Json.null (toJson ("Bool" : String))])
+  "unsupported native value type/encoding"
 #guard fails (root [instruction "impact" [("guard", toJson ("0x0000" : String)),
-  ("inputs", toJson ([] : List String))]])
+  ("inputs", toJson ([] : List String))]]) "nonminimal native immediate"
 #guard fails (root [instruction "impact" [("guard", toJson ("0x0100" : String)),
-  ("inputs", toJson ([] : List String))]])
+  ("inputs", toJson ([] : List String))]]) "nonminimal native immediate"
 #guard fails (root [instruction "impact" [("guard",
   toJson ("0x01000000fffffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73" : String)),
-  ("inputs", toJson ([] : List String))]])
+  ("inputs", toJson ([] : List String))]]) "noncanonical native field immediate"
 #guard fails (root [instruction "impact" [("guard", toJson ("0x0" : String)),
   ("inputs", toJson ([] : List String))]])
+    "native immediate must contain complete lowercase hexadecimal bytes"
 #guard fails (root [instruction "impact" [("guard", toJson ("0xFF" : String)),
-  ("inputs", toJson ([] : List String))]])
+  ("inputs", toJson ([] : List String))]]) "invalid native hexadecimal immediate"
 
 example (hash : Hash) (assigned : Assignment) (condition : Operand)
     (holds : Instruction.Holds hash assigned (.assert condition)) :

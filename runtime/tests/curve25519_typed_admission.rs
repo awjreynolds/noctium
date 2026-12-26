@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -75,13 +73,13 @@ fn direct_curve25519_typed_admission_matches_compact_and_binds_results() -> Resu
     let directory = PathBuf::from(std::env::var("NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR")?);
     let receipt: Json = serde_json::from_str(RECEIPT)?;
     assert_eq!(receipt["fixture"], "ForeignCurveGenericIdentity");
-    assert_eq!(receipt["compactCompiler"], "0.36.1");
+    assert_eq!(receipt["compactCompiler"], "0.38.0");
     assert_eq!(
         receipt["compactCommit"],
-        "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"
+        "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56"
     );
-    assert_eq!(receipt["compactRuntime"], "0.21.0");
-    assert_eq!(receipt["target"], "midnight-ledger-9-zkir-3.2.1");
+    assert_eq!(receipt["compactRuntime"], "0.23.0");
+    assert_eq!(receipt["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
     assert_eq!(
         receipt["sourceSha256"]["tests/compact/GenericForeignCurveModule.compact"],
         digest(COMPACT_SOURCE)
@@ -154,7 +152,10 @@ fn direct_curve25519_typed_admission_matches_compact_and_binds_results() -> Resu
         );
         let plan: Plan = serde_json::from_slice(&plan_bytes)?;
         let relation = IrSource::load(zkir_bytes.as_slice())?;
-        assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+        assert_eq!(
+            plan.target.as_deref(),
+            Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+        );
         assert_eq!(plan.entrypoint, name);
         assert_eq!(plan.circuit.inputs.len(), 1);
         assert_eq!(plan.circuit.inputs[0].name, "value");

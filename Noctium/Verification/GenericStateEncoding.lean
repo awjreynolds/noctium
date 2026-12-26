@@ -23,20 +23,24 @@ rejects them before constructing a field. -/
   | .bytes _, _ | .opaqueBytes, _ | .opaqueString, _ | .jubjubScalar, _ |
     .jubjubPoint, _ | .foreign _, _ => 0
 
+/-- The cell that holds a source value on the ledger. Equal numbers of types
+with different alignments give different cells. -/
+def storedCell (ty : Ty) (value : ty.Denote) : Cell :=
+  ⟨storedAlignment ty, scalar (number ty value)⟩
+
 theorem sourceScalar_eq_field {ty : Ty} (support : ScalarType ty)
     (value : ty.Denote) :
     sourceScalar? ty value = some (scalar (number ty value)) := by
   cases support <;> rfl
 
-/-- A native field cell retains the source type in the declaration schema.
-Boolean cells use field alignment; membership results use bit alignment. -/
+/-- Encode one admitted source value with the alignment of its type. -/
 @[simp] private def encodeScalarValue : (ty : Ty) → ty.Denote → Option Cell
   | .native, value =>
-    if value < Field.modulus then some (field (scalar value)) else none
-  | .bool, value => some (field (scalar (if value then 1 else 0)))
+    if value < Field.modulus then some (storedCell .native value) else none
+  | .bool, value => some (storedCell .bool value)
   | .uint maximum, value =>
     if maximum ≤ ScalarPolicy.maxUint && value ≤ maximum && value < Field.modulus then
-      some (field (scalar value))
+      some (storedCell (.uint maximum) value)
     else none
   | .bytes _, _ | .opaqueBytes, _ | .opaqueString, _ | .jubjubScalar, _ |
     .jubjubPoint, _ | .foreign _, _ => none
@@ -45,26 +49,27 @@ def encodeValue (ty : Ty) (raw : Value) : Option Cell := do
   let some value := raw.as ty | none
   encodeScalarValue ty value
 
-def decodeValue : Ty → Cell → Option Value
-  | .native, ⟨.field, value⟩ => some (.native value.val)
-  | .bool, ⟨.field, value⟩ =>
-    if value = zero then some (.bool false)
-    else if value = one then some (.bool true) else none
-  | .uint maximum, ⟨.field, value⟩ =>
-    if maximum ≤ ScalarPolicy.maxUint && value.val ≤ maximum then
-      some (.uint maximum value.val)
-    else none
+private def decodeNumber : Ty → Nat → Option Value
+  | .native, value => some (.native value)
+  | .bool, value => if value = 0 then some (.bool false) else
+    if value = 1 then some (.bool true) else none
+  | .uint maximum, value =>
+    if maximum ≤ ScalarPolicy.maxUint && value ≤ maximum then some (.uint maximum value) else none
   | _, _ => none
 
-def encodeMapEntry (keyTy valueTy : Ty) (entry : Value × Value) : Option (Scalar × Scalar) := do
+/-- Read a cell as a source value. A cell with another alignment is not a value
+of this type, even if the number fits. -/
+def decodeValue (ty : Ty) (cell : Cell) : Option Value :=
+  if cell.alignment = storedAlignment ty then decodeNumber ty cell.value.val else none
+
+def encodeMapEntry (keyTy valueTy : Ty) (entry : Value × Value) : Option (Cell × Cell) := do
   let some key := encodeValue keyTy entry.1 | none
   let some value := encodeValue valueTy entry.2 | none
-  some (key.value, value.value)
+  some (key, value)
 
 def encodeDeclaration (state : LedgerState) (declaration : StateDecl) : Option Slot :=
   match declaration.kind with
   | .cell ty => do
-    unless declaration.cellAlignment?.isNone do none
     let raw ← state.cells.lookup declaration.name
     let value ← encodeValue ty raw
     some (Slot.cell value)
@@ -101,13 +106,13 @@ cell/map association-list counts, and rejects trees and unencoded effect
 collections. `encodeState` remains the raw declaration fold used after this
 boundary by transition proofs. -/
 def declarationSupported : StateDecl → Bool
-  | {kind := .cell ty, cellAlignment? := none, ..} => (scalarType? ty).isSome
+  | {kind := .cell ty, ..} => (scalarType? ty).isSome
   | {kind := .map keyTy valueTy, ..} =>
     (scalarType? keyTy).isSome && (scalarType? valueTy).isSome
   | _ => false
 
 def initialShapeValid (declarations : List StateDecl) (state : LedgerState) : Bool :=
-  decide (declarations.length < Field.modulus) &&
+  decide (declarations.length ≤ Backend.Impact.rootSegmentLength) &&
     state.cells.length == cellCount declarations &&
     state.maps.length == mapCount declarations && state.trees.isEmpty &&
     state.events.isEmpty && state.shieldedMints.isEmpty && state.unshieldedMints.isEmpty &&
@@ -133,7 +138,7 @@ structure AdmittedState (declarations : List StateDecl)
   exactCellCount : source.cells.length = cellCount declarations
   exactMapCount : source.maps.length = mapCount declarations
   noRecursiveRoots : source.trees = []
-  slotBound : declarations.length < Field.modulus
+  slotBound : declarations.length ≤ Backend.Impact.rootSegmentLength
   initialEncoded : encodeInitialState declarations source = some slots
 
 theorem AdmittedState.encoded (admitted : AdmittedState declarations source slots) :
@@ -173,20 +178,20 @@ theorem AdmittedState.declarationsSupported
     exact List.all_eq_true.mp valid.2
   · cases encoded
 
-/-- The cell located by the actual source name has an unaligned scalar type
-in the checked ledger schema. -/
+/-- The cell located by the actual source name has a scalar type in the checked ledger
+schema. -/
 theorem AdmittedState.cellType
     (admitted : AdmittedState declarations source slots)
     (name : String) (declaration : StateDecl) (ty : Ty)
     (found : declarations.find? (·.name == name) = some declaration)
     (kind : declaration.kind = .cell ty) :
-    declaration.cellAlignment? = none ∧ (scalarType? ty).isSome = true := by
+    (scalarType? ty).isSome = true := by
   have supported := admitted.declarationsSupported declaration (List.mem_of_find?_eq_some found)
   cases declaration with
-  | mk name declaredKind sealed span alignment =>
+  | mk name declaredKind sealed span =>
     change declaredKind = .cell ty at kind
     subst declaredKind
-    cases alignment <;> simp_all [declarationSupported]
+    exact supported
 
 /-- An empty map still supplies checked key and value type witnesses from the
 initial schema. A successful raw state fold alone does not establish this. -/
@@ -198,7 +203,7 @@ theorem AdmittedState.mapTypes
     (scalarType? keyTy).isSome = true ∧ (scalarType? valueTy).isSome = true := by
   have supported := admitted.declarationsSupported declaration (List.mem_of_find?_eq_some found)
   cases declaration with
-  | mk name declaredKind sealed span alignment =>
+  | mk name declaredKind sealed span =>
     change declaredKind = .map keyTy valueTy at kind
     subst declaredKind
     exact Bool.and_eq_true_iff.mp supported
@@ -262,7 +267,7 @@ theorem encodeState_slot (declarations : List StateDecl) (state : LedgerState)
 
 theorem encodeValue_pack (ty : Ty) (value : ty.Denote)
     (canonical : Canonical ty value) :
-    encodeValue ty (Value.pack ty value) = some (field (scalar (number ty value))) := by
+    encodeValue ty (Value.pack ty value) = some (storedCell ty value) := by
   cases ty <;> simp_all [Canonical, ScalarNormalization.sourceNumber?, encodeValue,
     Value.pack, Value.as, scalarType?, encodeScalarValue, number]
 
@@ -272,21 +277,21 @@ theorem encodeMapEntry_pack (keyTy valueTy : Ty)
     (valueCanonical : Canonical valueTy value) :
     encodeMapEntry keyTy valueTy
       (Value.pack keyTy key, Value.pack valueTy value) =
-      some (scalar (number keyTy key), scalar (number valueTy value)) := by
+      some (storedCell keyTy key, storedCell valueTy value) := by
   simp [encodeMapEntry, encodeValue_pack, keyCanonical, valueCanonical, field]
 
 theorem decode_encode_pack (ty : Ty) (value : ty.Denote)
     (canonical : Canonical ty value) :
-    decodeValue ty (field (scalar (number ty value))) = some (Value.pack ty value) := by
+    decodeValue ty (storedCell ty value) = some (Value.pack ty value) := by
   cases ty with
   | native =>
     simp only [Canonical, ScalarNormalization.sourceNumber?] at canonical
-    simp [decodeValue, field, Value.pack, scalar_no_wrap _ canonical.1]
+    simp [decodeValue, decodeNumber, storedCell, Value.pack, scalar_no_wrap _ canonical.1]
   | bool =>
     cases value <;> decide
   | uint maximum =>
     simp only [Canonical, ScalarNormalization.sourceNumber?] at canonical
-    simp [decodeValue, field, Value.pack, scalar_no_wrap _ canonical.1,
+    simp [decodeValue, decodeNumber, storedCell, Value.pack, scalar_no_wrap _ canonical.1,
       canonical.2.1, canonical.2.2]
   | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ =>
     simp [Canonical, ScalarNormalization.sourceNumber?] at canonical
@@ -348,7 +353,7 @@ theorem decode_encodeValue (ty : Ty) (raw : Value) (cell : Cell)
 theorem encodeValue_source (ty : Ty) (raw : Value) (cell : Cell)
     (accepted : encodeValue ty raw = some cell) :
     ∃ value, raw.as ty = some value ∧ Canonical ty value ∧
-      cell = field (scalar (number ty value)) := by
+      cell = storedCell ty value := by
   cases ty with
   | native =>
     cases raw with
@@ -413,7 +418,7 @@ theorem encoded_cell_typed (state : LedgerState) (name : String)
     ∃ value,
       state.cells.lookup name = some (Value.pack ty value) ∧
       Canonical ty value ∧
-      cell = field (scalar (number ty value)) := by
+      cell = storedCell ty value := by
   unfold encodeDeclaration at encoded
   cases found : state.cells.lookup name with
   | none => simp [found] at encoded
@@ -705,11 +710,11 @@ private theorem lookup_member_value (entries : List (Value × Value))
     next => exact List.mem_cons_of_mem _ (ih found)
 
 private theorem encodedMapEntry_key (keyTy valueTy : Ty)
-    (key : keyTy.Denote) (raw : Value) (result : Scalar × Scalar)
+    (key : keyTy.Denote) (raw : Value) (result : Cell × Cell)
     (canonical : Canonical keyTy key)
     (accepted : encodeMapEntry keyTy valueTy (Value.pack keyTy key, raw) =
       some result) :
-    result.1 = scalar (number keyTy key) := by
+    result.1 = storedCell keyTy key := by
   unfold encodeMapEntry at accepted
   rw [encodeValue_pack keyTy key canonical] at accepted
   cases valueEncoded : encodeValue valueTy raw with
@@ -722,11 +727,11 @@ private theorem encodedMapEntry_key (keyTy valueTy : Ty)
 /-- A missing key in an encoded native map was also absent from the original
 typed source map. A source association shadow cannot fabricate absence. -/
 theorem encodedMap_absent (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote)
     (canonical : Canonical keyTy key)
     (accepted : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded)
-    (absent : encoded.any (fun pair => pair.1 == scalar (number keyTy key)) = false) :
+    (absent : encoded.any (fun pair => pair.1 == storedCell keyTy key) = false) :
     entries.lookup (Value.pack keyTy key) = none := by
   cases found : entries.lookup (Value.pack keyTy key) with
   | none => rfl
@@ -737,14 +742,14 @@ theorem encodedMap_absent (keyTy valueTy : Ty)
       option_mapM_member (encodeMapEntry keyTy valueTy) entries encoded
         (Value.pack keyTy key, raw) accepted sourceMember
     have keyEqual := encodedMapEntry_key keyTy valueTy key raw pair canonical encodedPair
-    have present : encoded.any (fun item => item.1 == scalar (number keyTy key)) = true := by
+    have present : encoded.any (fun item => item.1 == storedCell keyTy key) = true := by
       apply List.any_eq_true.mpr
       exact ⟨pair, pairMember, by simp [keyEqual]⟩
     rw [present] at absent
     contradiction
 
 theorem encoded_map_source (state : LedgerState) (name : String)
-    (keyTy valueTy : Ty) (encoded : List (Scalar × Scalar))
+    (keyTy valueTy : Ty) (encoded : List (Cell × Cell))
     (accepted : encodeDeclaration state {name, kind := .map keyTy valueTy} =
       some (.map encoded)) :
     ∃ entries,
@@ -766,7 +771,7 @@ theorem encoded_map_source (state : LedgerState) (name : String)
         exact ⟨entries, rfl, mapped⟩
 
 theorem encoded_map_nodup (state : LedgerState) (name : String)
-    (keyTy valueTy : Ty) (encoded : List (Scalar × Scalar))
+    (keyTy valueTy : Ty) (encoded : List (Cell × Cell))
     (accepted : encodeDeclaration state {name, kind := .map keyTy valueTy} =
       some (.map encoded)) : (encoded.map Prod.fst).Nodup := by
   unfold encodeDeclaration at accepted
@@ -827,7 +832,7 @@ theorem encodeDeclaration_updateCell_same (state : LedgerState)
     encodeDeclaration {state with cells :=
       (SourceEffects.updateEntry name (Value.pack ty value) state.cells)}
       {name, kind := .cell ty} =
-      some (.cell (field (scalar (number ty value)))) := by
+      some (.cell (storedCell ty value)) := by
   simp [encodeDeclaration, updateEntry_lookup_same,
     encodeValue_pack, canonical]
 
@@ -861,7 +866,7 @@ theorem encodeState_updateCell_at (declarations : List StateDecl)
     (canonical : Canonical ty value) :
     encodeState declarations {state with cells :=
       (SourceEffects.updateEntry name (Value.pack ty value) state.cells)} =
-      some (slots.set slot (.cell (field (scalar (number ty value))))) := by
+      some (slots.set slot (.cell (storedCell ty value))) := by
   induction declarations generalizing slots slot with
   | nil => simp at declaration
   | cons head tail ih =>
@@ -900,7 +905,7 @@ theorem encodeState_updateCell_at (declarations : List StateDecl)
             have tailUpdated := ih oldTail index restEncoded declaration tailDistinct
             have tailEq : tail.mapM (encodeDeclaration {state with cells :=
                 (SourceEffects.updateEntry name (Value.pack ty value) state.cells)}) =
-                some (oldTail.set index (.cell (field (scalar (number ty value))))) :=
+                some (oldTail.set index (.cell (storedCell ty value))) :=
               tailUpdated
             simp only [encodeState, List.mapM_cons,
               encodeDeclaration_updateCell_other state name (Value.pack ty value)
@@ -929,9 +934,9 @@ theorem encodeValue_pack_injective (ty : Ty) (left right : ty.Denote)
     simp [Canonical, ScalarNormalization.sourceNumber?] at leftCanonical
 
 private theorem encodeMapEntry_key_cell (keyTy valueTy : Ty)
-    (entry : Value × Value) (pair : Scalar × Scalar)
+    (entry : Value × Value) (pair : Cell × Cell)
     (accepted : encodeMapEntry keyTy valueTy entry = some pair) :
-    encodeValue keyTy entry.1 = some (field pair.1) := by
+    encodeValue keyTy entry.1 = some pair.1 := by
   unfold encodeMapEntry at accepted
   cases keyCell : encodeValue keyTy entry.1 with
   | none => simp [keyCell] at accepted
@@ -941,24 +946,23 @@ private theorem encodeMapEntry_key_cell (keyTy valueTy : Ty)
     | some result =>
       simp [keyCell, valueCell] at accepted
       cases accepted
-      obtain ⟨typed, _, _, same⟩ := encodeValue_source keyTy entry.1 cell keyCell
-      simp [same, field]
+      rfl
 
 /-- The typed source key comparison and encoded scalar comparison agree for
 each successful map entry. This prevents an encoded update from removing a
 different source key. -/
 theorem encodeMapEntry_key_match (keyTy valueTy : Ty)
-    (entry : Value × Value) (pair : Scalar × Scalar)
+    (entry : Value × Value) (pair : Cell × Cell)
     (key : keyTy.Denote) (canonical : Canonical keyTy key)
     (accepted : encodeMapEntry keyTy valueTy entry = some pair) :
     (entry.1 == Value.pack keyTy key) =
-      (pair.1 == scalar (number keyTy key)) := by
+      (pair.1 == storedCell keyTy key) := by
   have cell := encodeMapEntry_key_cell keyTy valueTy entry pair accepted
   by_cases same : entry.1 = Value.pack keyTy key
   · rw [same] at cell ⊢
     rw [encodeValue_pack keyTy key canonical] at cell
-    have pairEqual : pair.1 = scalar (number keyTy key) := by
-      simpa [field] using congrArg Cell.value (Option.some.inj cell).symm
+    have pairEqual : pair.1 = storedCell keyTy key := by
+      exact (Option.some.inj cell).symm
     cases keyTy with
     | native => simp [pairEqual, Value.pack, value_beq_refl]
     | bool => simp [pairEqual, Value.pack, value_beq_refl]
@@ -969,11 +973,11 @@ theorem encodeMapEntry_key_match (keyTy valueTy : Ty)
       cases sourceEq : (entry.1 == Value.pack keyTy key) with
       | false => rfl
       | true => exact False.elim (same (value_beq_eq _ _ sourceEq))
-    have scalarFalse : (pair.1 == scalar (number keyTy key)) = false := by
-      cases scalarEq : (pair.1 == scalar (number keyTy key)) with
+    have scalarFalse : (pair.1 == storedCell keyTy key) = false := by
+      cases scalarEq : (pair.1 == storedCell keyTy key) with
       | false => rfl
       | true =>
-        have pairEqual : pair.1 = scalar (number keyTy key) := by
+        have pairEqual : pair.1 = storedCell keyTy key := by
           simpa using scalarEq
         rw [pairEqual] at cell
         have decoded := decode_encodeValue keyTy entry.1 _ cell
@@ -984,11 +988,11 @@ theorem encodeMapEntry_key_match (keyTy valueTy : Ty)
 /-- Exact scalar map encoding preserves a missing source key. Together with
 `encodedMap_absent`, this rules out both invented and lost key matches. -/
 theorem sourceMap_absent (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote) (canonical : Canonical keyTy key)
     (mapped : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded)
     (missing : entries.lookup (Value.pack keyTy key) = none) :
-    encoded.any (fun pair => pair.1 == scalar (number keyTy key)) = false := by
+    encoded.any (fun pair => pair.1 == storedCell keyTy key) = false := by
   induction entries generalizing encoded with
   | nil =>
     simp only [List.mapM_nil] at mapped
@@ -1024,7 +1028,7 @@ theorem sourceMap_absent (keyTy valueTy : Ty)
 
 /-- Every successful lookup in a checked scalar map yields an encodable value. -/
 theorem encodedMap_lookup_value (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key raw : Value)
     (mapped : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded)
     (found : entries.lookup key = some raw) :
@@ -1042,12 +1046,12 @@ theorem encodedMap_lookup_value (keyTy valueTy : Ty)
 /-- The ordered encoding preserves the first exact lookup result, including
 missing keys. This connects a successful native index to a source map value. -/
 theorem sourceMap_lookup (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote) (canonical : Canonical keyTy key)
     (mapped : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded) :
     (entries.lookup (Value.pack keyTy key)).bind
-        (fun raw => (encodeValue valueTy raw).map Cell.value) =
-      encoded.lookup (scalar (number keyTy key)) := by
+        (encodeValue valueTy) =
+      encoded.lookup (storedCell keyTy key) := by
   induction entries generalizing encoded with
   | nil =>
     simp only [List.mapM_nil] at mapped
@@ -1074,14 +1078,14 @@ theorem sourceMap_lookup (keyTy valueTy : Ty)
               cases right : (entry.1 == Value.pack keyTy key) with
               | true => exact False.elim (equal (value_beq_eq _ _ right).symm)
               | false => rfl
-        have nativeForward : (pair.1 == scalar (number keyTy key)) =
-            (scalar (number keyTy key) == pair.1) :=
+        have nativeForward : (pair.1 == storedCell keyTy key) =
+            (storedCell keyTy key == pair.1) :=
           Bool.eq_iff_iff.mpr (beq_iff_eq.trans (eq_comm.trans beq_iff_eq.symm))
         rcases entry with ⟨entryKey, entryValue⟩
         rcases pair with ⟨encodedKey, encodedValue⟩
         simp only [List.lookup_cons]
         rw [sourceForward.trans (keyMatch.trans nativeForward)]
-        cases checked : (scalar (number keyTy key) == encodedKey) with
+        cases checked : (storedCell keyTy key == encodedKey) with
         | false => exact ih remaining later
         | true =>
           unfold encodeMapEntry at first
@@ -1096,12 +1100,12 @@ theorem sourceMap_lookup (keyTy valueTy : Ty)
                 congrArg some first.2
 
 theorem encodeMapEntries_filter_key (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote) (canonical : Canonical keyTy key)
     (accepted : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded) :
     (entries.filter (fun entry => !(entry.1 == Value.pack keyTy key))).mapM
       (encodeMapEntry keyTy valueTy) =
-      some (encoded.filter (fun pair => pair.1 != scalar (number keyTy key))) := by
+      some (encoded.filter (fun pair => pair.1 != storedCell keyTy key)) := by
   induction entries generalizing encoded with
   | nil =>
     simp only [List.filter_nil, List.mapM_nil] at accepted ⊢
@@ -1122,9 +1126,9 @@ theorem encodeMapEntries_filter_key (keyTy valueTy : Ty)
         have matched := encodeMapEntry_key_match keyTy valueTy entry pair key canonical first
         cases equal : (entry.1 == Value.pack keyTy key) with
         | false =>
-          have encodedEqual : (pair.1 == scalar (number keyTy key)) = false := by
+          have encodedEqual : (pair.1 == storedCell keyTy key) = false := by
             simpa [equal] using matched.symm
-          have encodedKeep : (pair.1 != scalar (number keyTy key)) = true := by
+          have encodedKeep : (pair.1 != storedCell keyTy key) = true := by
             apply bne_iff_ne.mpr
             intro pairEquality
             rw [pairEquality, beq_self_eq_true] at encodedEqual
@@ -1134,17 +1138,17 @@ theorem encodeMapEntries_filter_key (keyTy valueTy : Ty)
               entry :: rest.filter (fun entry => !(entry.1 == Value.pack keyTy key)) := by
             simp [equal]
           have encodedKept : (pair :: remaining).filter
-              (fun pair => pair.1 != scalar (number keyTy key)) =
-              pair :: remaining.filter (fun pair => pair.1 != scalar (number keyTy key)) := by
+              (fun pair => pair.1 != storedCell keyTy key) =
+              pair :: remaining.filter (fun pair => pair.1 != storedCell keyTy key) := by
             rw [List.filter_cons, encodedKeep]
             rfl
           rw [sourceKept, encodedKept]
           simp [first, restFiltered]
         | true =>
-          have encodedEqual : (pair.1 == scalar (number keyTy key)) = true := by
+          have encodedEqual : (pair.1 == storedCell keyTy key) = true := by
             simpa [equal] using matched.symm
-          have encodedDrop : (pair.1 != scalar (number keyTy key)) = false := by
-            have pairEquality : pair.1 = scalar (number keyTy key) :=
+          have encodedDrop : (pair.1 != storedCell keyTy key) = false := by
+            have pairEquality : pair.1 = storedCell keyTy key :=
               beq_iff_eq.mp encodedEqual
             simp [pairEquality]
           have sourceDropped : (entry :: rest).filter
@@ -1152,23 +1156,23 @@ theorem encodeMapEntries_filter_key (keyTy valueTy : Ty)
               rest.filter (fun entry => !(entry.1 == Value.pack keyTy key)) := by
             simp [equal]
           have encodedDropped : (pair :: remaining).filter
-              (fun pair => pair.1 != scalar (number keyTy key)) =
-              remaining.filter (fun pair => pair.1 != scalar (number keyTy key)) := by
+              (fun pair => pair.1 != storedCell keyTy key) =
+              remaining.filter (fun pair => pair.1 != storedCell keyTy key) := by
             rw [List.filter_cons, encodedDrop]
             rfl
           rw [sourceDropped, encodedDropped]
           exact restFiltered
 
 theorem encodeMapEntries_update_key (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote) (value : valueTy.Denote)
     (keyCanonical : Canonical keyTy key)
     (valueCanonical : Canonical valueTy value)
     (accepted : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded) :
     (SourceEffects.updateEntry (Value.pack keyTy key) (Value.pack valueTy value)
       entries).mapM (encodeMapEntry keyTy valueTy) =
-      some ((scalar (number keyTy key), scalar (number valueTy value)) ::
-        encoded.filter (fun pair => pair.1 != scalar (number keyTy key))) := by
+      some ((storedCell keyTy key, storedCell valueTy value) ::
+        encoded.filter (fun pair => pair.1 != storedCell keyTy key)) := by
   unfold SourceEffects.updateEntry
   simp [List.mapM_cons,
     encodeMapEntry_pack keyTy valueTy key value keyCanonical valueCanonical,
@@ -1189,8 +1193,8 @@ theorem eraseDups_eq_self_of_nodup {α : Type} [BEq α] [LawfulBEq α]
       exact headAbsent (same ▸ member)
     rw [retained, ih tailDistinct]
 
-theorem encodedMap_update_distinct (encoded : List (Scalar × Scalar))
-    (key value : Scalar) (distinct : (encoded.map Prod.fst).Nodup) :
+theorem encodedMap_update_distinct (encoded : List (Cell × Cell))
+    (key value : Cell) (distinct : (encoded.map Prod.fst).Nodup) :
     (((key, value) :: encoded.filter (fun pair => pair.1 != key)).map Prod.fst).Nodup := by
   have pairwise : encoded.Pairwise (fun left right => left.1 ≠ right.1) :=
     List.pairwise_map.mp (List.nodup_iff_pairwise_ne.mp distinct)
@@ -1221,7 +1225,7 @@ theorem encodeDeclaration_updateMap_other (state : LedgerState)
 
 theorem encodeDeclaration_updateMap_same (state : LedgerState)
     (name : String) (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (key : keyTy.Denote) (value : valueTy.Denote)
     (oldEncoded : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded)
     (distinct : (encoded.map Prod.fst).Nodup)
@@ -1230,12 +1234,12 @@ theorem encodeDeclaration_updateMap_same (state : LedgerState)
     encodeDeclaration {state with maps := (SourceEffects.updateEntry name
         (SourceEffects.updateEntry (Value.pack keyTy key) (Value.pack valueTy value) entries)
         state.maps)} {name, kind := .map keyTy valueTy} =
-      some (.map ((scalar (number keyTy key), scalar (number valueTy value)) ::
-        encoded.filter (fun pair => pair.1 != scalar (number keyTy key)))) := by
+      some (.map ((storedCell keyTy key, storedCell valueTy value) ::
+        encoded.filter (fun pair => pair.1 != storedCell keyTy key))) := by
   have updated := encodeMapEntries_update_key keyTy valueTy entries encoded key value
     keyCanonical valueCanonical oldEncoded
   have noDuplicates := encodedMap_update_distinct encoded
-    (scalar (number keyTy key)) (scalar (number valueTy value)) distinct
+    (storedCell keyTy key) (storedCell valueTy value) distinct
   have sameLength := eraseDups_eq_self_of_nodup _ noDuplicates
   simp only [encodeDeclaration, updateEntry_lookup_same]
   change Option.bind
@@ -1248,25 +1252,25 @@ theorem encodeDeclaration_updateMap_same (state : LedgerState)
   rw [Option.bind_some]
   rw [updated]
   change Option.bind
-      (some ((scalar (number keyTy key), scalar (number valueTy value)) ::
-        List.filter (fun pair => pair.1 != scalar (number keyTy key)) encoded))
+      (some ((storedCell keyTy key, storedCell valueTy value) ::
+        List.filter (fun pair => pair.1 != storedCell keyTy key) encoded))
       (fun encoded => if
         ((encoded.map Prod.fst).eraseDups.length != encoded.length) = true then none
         else some (Slot.map encoded)) = _
   rw [Option.bind_some]
   have lengths :
       (List.map Prod.fst
-        ((scalar (number keyTy key), scalar (number valueTy value)) ::
-          List.filter (fun pair => pair.1 != scalar (number keyTy key)) encoded)).eraseDups.length =
-        ((scalar (number keyTy key), scalar (number valueTy value)) ::
-          List.filter (fun pair => pair.1 != scalar (number keyTy key)) encoded).length := by
+        ((storedCell keyTy key, storedCell valueTy value) ::
+          List.filter (fun pair => pair.1 != storedCell keyTy key) encoded)).eraseDups.length =
+        ((storedCell keyTy key, storedCell valueTy value) ::
+          List.filter (fun pair => pair.1 != storedCell keyTy key) encoded).length := by
     simpa only [List.length_map] using congrArg List.length sameLength
   have noLengthMismatch :
       ((List.map Prod.fst
-        ((scalar (number keyTy key), scalar (number valueTy value)) ::
-          List.filter (fun pair => pair.1 != scalar (number keyTy key)) encoded)).eraseDups.length !=
-        ((scalar (number keyTy key), scalar (number valueTy value)) ::
-          List.filter (fun pair => pair.1 != scalar (number keyTy key)) encoded).length) = false := by
+        ((storedCell keyTy key, storedCell valueTy value) ::
+          List.filter (fun pair => pair.1 != storedCell keyTy key) encoded)).eraseDups.length !=
+        ((storedCell keyTy key, storedCell valueTy value) ::
+          List.filter (fun pair => pair.1 != storedCell keyTy key) encoded).length) = false := by
     rw [lengths]
     simp
   rw [noLengthMismatch]
@@ -1295,7 +1299,7 @@ theorem encodeState_updateMap_framed (declarations : List StateDecl)
 theorem encodeState_updateMap_at (declarations : List StateDecl)
     (state : LedgerState) (slots : List Slot) (slot : Nat)
     (name : String) (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encodedEntries : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encodedEntries : List (Cell × Cell))
     (key : keyTy.Denote) (value : valueTy.Denote)
     (encoded : encodeState declarations state = some slots)
     (declaration : declarations[slot]? = some {name, kind := .map keyTy valueTy})
@@ -1307,8 +1311,8 @@ theorem encodeState_updateMap_at (declarations : List StateDecl)
     encodeState declarations {state with maps := (SourceEffects.updateEntry name
       (SourceEffects.updateEntry (Value.pack keyTy key) (Value.pack valueTy value) entries)
       state.maps)} =
-      some (slots.set slot (.map ((scalar (number keyTy key), scalar (number valueTy value)) ::
-        encodedEntries.filter (fun pair => pair.1 != scalar (number keyTy key))))) := by
+      some (slots.set slot (.map ((storedCell keyTy key, storedCell valueTy value) ::
+        encodedEntries.filter (fun pair => pair.1 != storedCell keyTy key)))) := by
   induction declarations generalizing slots slot with
   | nil => simp at declaration
   | cons head tail ih =>
@@ -1349,8 +1353,8 @@ theorem encodeState_updateMap_at (declarations : List StateDecl)
             have tailEq : tail.mapM (encodeDeclaration {state with maps := (SourceEffects.updateEntry name
                 (SourceEffects.updateEntry (Value.pack keyTy key) (Value.pack valueTy value) entries)
                 state.maps)}) =
-                some (oldTail.set index (.map ((scalar (number keyTy key), scalar (number valueTy value)) ::
-                  encodedEntries.filter (fun pair => pair.1 != scalar (number keyTy key))))) :=
+                some (oldTail.set index (.map ((storedCell keyTy key, storedCell valueTy value) ::
+                  encodedEntries.filter (fun pair => pair.1 != storedCell keyTy key)))) :=
               tailUpdated
             simp only [encodeState, List.mapM_cons,
               encodeDeclaration_updateMap_other state name
@@ -1360,7 +1364,7 @@ theorem encodeState_updateMap_at (declarations : List StateDecl)
             rfl
 
 theorem encodedMapEntry_typed (keyTy valueTy : Ty)
-    (entry : Value × Value) (pair : Scalar × Scalar)
+    (entry : Value × Value) (pair : Cell × Cell)
     (accepted : encodeMapEntry keyTy valueTy entry = some pair) :
     ∃ key value,
       entry.1.as keyTy = some key ∧ entry.2.as valueTy = some value ∧
@@ -1379,7 +1383,7 @@ theorem encodedMapEntry_typed (keyTy valueTy : Ty)
       exact ⟨key, value, keyTyped, valueTyped, keyCanonical, valueCanonical⟩
 
 theorem encodedMapEntries_typed (keyTy valueTy : Ty)
-    (entries : List (Value × Value)) (encoded : List (Scalar × Scalar))
+    (entries : List (Value × Value)) (encoded : List (Cell × Cell))
     (accepted : entries.mapM (encodeMapEntry keyTy valueTy) = some encoded) :
     ∀ entry ∈ entries,
       ∃ key value, entry.1.as keyTy = some key ∧ entry.2.as valueTy = some value := by

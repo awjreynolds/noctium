@@ -7,7 +7,7 @@ open EligibilityRegistryIdentity (fileBytes)
 open EligibilityEscrowCompositionProof (vault selector)
 
 def planJson (plan : Backend.Impact.Plan) : Json :=
-  Compiler.nativePlanJson TargetProfile.selected321 `EscrowVault EscrowVault.state
+  Compiler.nativePlanJson TargetProfile.current `EscrowVault EscrowVault.state
     EscrowVault.constructor (Passes.pruneEntrypoint vault) plan Bool.false []
 
 private def ref (name : String) : Json := json% {"tag":"reference","name":$(toJson name)}
@@ -30,8 +30,8 @@ def rows (j : Json) := ((j.getObjValAs? (List Json) "operations").toOption.getD 
 def suffix (raw : Json) : Json := json% {"operations":$(toJson ((rows raw).drop 4))}
 
 private def zeroTest (name : String) : Json :=
-  json% {"tag":"eq","left":{"tag":"cast","type":"Native","value":$(ref name)},
-         "right":{"tag":"constant","value":"0"}}
+  json% {"tag":"eq","left":$(ref name),
+         "right":{"tag":"uint","maximum":"18446744073709551615","value":"0"}}
 
 def reference (tailPlan : Json) : Json :=
   let input := fun (name : String) => json% {"name":$(toJson name),"type":"Native","visibility":"private"}
@@ -39,9 +39,10 @@ def reference (tailPlan : Json) : Json :=
   let amount := toJson "UIntRange<18446744073709551616>"
   let limb := toJson ("UIntRange<" ++ toString (2^248 : Nat) ++ ">")
   json% {
-    "schemaVersion":1,"target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+    "schemaVersion":1,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EscrowVault","entrypoint":"release","nativeCircuitFile":"EscrowVault.release.zkir",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "state":[{"kind":{"cell":"Bytes<32>"},"name":"registry"},
       {"kind":{"cell":$(amount)},"name":"locked"},{"kind":{"cell":$(amount)},"name":"credited"},
       {"kind":{"cell":"Native"},"name":"payee"}],

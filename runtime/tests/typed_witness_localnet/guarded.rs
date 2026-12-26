@@ -54,7 +54,7 @@ pub(super) fn audit_call(
     address: &str,
     x: &str,
 ) -> Result<()> {
-    let impact = impact::expected(transient_crypto::curve::Fr::from(x.parse::<u64>()?));
+    let impact = impact::expected(transient_crypto::curve::Fr::from(x.parse::<u64>()?), -2);
     audit_proved_call(bytes, state, address, b"claim", VERIFIER_PIN, &impact)
 }
 
@@ -155,6 +155,7 @@ pub(super) async fn calls(
             BTreeMap::from([("expected".into(), json!(x))]),
             context(host, &attempt)?,
             parameters,
+            &host.node.sync()?.state.parameters,
         )?;
         source(&mut execution, &attempt, choice, x)?;
         let mut proof = execution.prepare_contract_proof(&mut OsRng)?;
@@ -213,7 +214,7 @@ pub(super) async fn calls(
 }
 
 #[test]
-#[ignore = "requires a disposable Ledger 9 development node and fresh guarded bundle"]
+#[ignore = "requires a disposable development node and fresh guarded bundle"]
 fn guarded_claim_finality() -> Result<()> {
     let report = block_on(run(Scenario::Guarded))?;
     println!("NOCTIUM_GUARDED_FINALITY={report}");

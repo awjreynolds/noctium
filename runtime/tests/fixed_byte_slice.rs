@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource};
@@ -23,8 +21,8 @@ fn fixed_byte_slice_matches_compact_across_the_packing_boundary() -> anyhow::Res
     let directory = PathBuf::from(env::var("NOCTIUM_FIXED_BYTE_SLICE_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     let payload: Vec<u8> = (1..=30).chain([0, 128, 255]).collect();
     assert_eq!(oracle.payload, payload);
     assert_eq!(oracle.tail, [0, 128, 255]);

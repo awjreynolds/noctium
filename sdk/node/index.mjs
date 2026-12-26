@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const EMPTY = Buffer.alloc(0);
-const COMMANDS = new Set(['prepare', 'submit', 'observe', 'commit', 'cancel', 'deadline', 'reload']);
+const COMMANDS = new Set(['prepare', 'submit', 'observe', 'commit', 'cancel', 'deadline', 'reload', 'discard']);
 
 function buffer(value, name) {
   if (!Buffer.isBuffer(value)) throw new TypeError(name + ' must be a Buffer');
@@ -83,6 +83,12 @@ export function openNoctium({ addonPath, runtimePath }) {
         buffer(deploymentAttemptId, 'deploymentAttemptId'));
       return new Target(result.handle, result.metadata);
     }
+    // Compare both keys of every operation with keys made from its circuit. A deployment
+    // and a verifier replacement are refused before this.
+    checkKeys(descriptor, parameters) {
+      native.targetCheckKeys(this.active(), buffer(descriptor, 'descriptor'),
+        buffer(parameters, 'parameters'));
+    }
     startDeployment(operation, clientDescriptor, setup) {
       return new Client(native.deploymentStart(this.active(),
         buffer(operation, 'operation'), buffer(clientDescriptor, 'clientDescriptor'),
@@ -121,14 +127,14 @@ export function openNoctium({ addonPath, runtimePath }) {
 
   class Witness extends Owned {
     constructor(handle) { super(handle, native.witnessFree); }
-    static begin(target, state, callDescriptor, inputs, hostContext, srs, entropy) {
+    static begin(target, state, callDescriptor, inputs, hostContext, chainParameters, srs, entropy) {
       if (!(target instanceof Target) || !(state instanceof State)) {
         throw new TypeError('Expected Target and State from this runtime');
       }
       const handle = native.witnessBegin(target.active(), state.active(),
         buffer(callDescriptor, 'callDescriptor'), buffer(inputs, 'inputs'),
-        buffer(hostContext, 'hostContext'), buffer(srs, 'srs'),
-        buffer(entropy, 'entropy'));
+        buffer(hostContext, 'hostContext'), buffer(chainParameters, 'chainParameters'),
+        buffer(srs, 'srs'), buffer(entropy, 'entropy'));
       state.consume();
       return new Witness(handle);
     }
@@ -169,9 +175,10 @@ export function openNoctium({ addonPath, runtimePath }) {
 
   class Client extends Owned {
     constructor(handle) { super(handle, native.clientDetach); }
-    static recover(descriptor, recoveryContext) {
+    // Rust refuses a journal record that holds any other transaction.
+    static recover(descriptor, recoveryContext, transactionId) {
       return new Client(native.clientRecover(buffer(descriptor, 'descriptor'),
-        buffer(recoveryContext, 'recoveryContext')));
+        buffer(recoveryContext, 'recoveryContext'), Buffer.from(transactionId)));
     }
     command(name) {
       if (!COMMANDS.has(name)) throw new TypeError('Unknown client command');
@@ -233,39 +240,6 @@ export function openNoctium({ addonPath, runtimePath }) {
       }
       return this.#respond(pending, (request) =>
         native.localnetResolve(localnet.active(), request, approveSigning, entropy));
-    }
-    resolveWithDroppedSubmitAcknowledgement(pending, localnet) {
-      if (!(localnet instanceof Localnet)) throw new TypeError('Expected Localnet from this runtime');
-      const metadata = correlation(pending);
-      const operation = JSON.parse(metadata.toString('utf8')).operation;
-      if (operation !== 'chain.submit.v1') {
-        throw new TypeError('Dropped acknowledgement applies only to chain submission');
-      }
-      if (!this.advance().equals(pending)) throw new Error('Pending request changed');
-      const request = native.clientRequest(this.active());
-      let submittedReply = null;
-      let failureReply = null;
-      let failure = null;
-      let outcome;
-      try {
-        submittedReply = native.localnetResolve(localnet.active(), request, false, EMPTY);
-        native.serviceFree(submittedReply);
-        submittedReply = null;
-        failureReply = native.serviceFailure(request);
-        outcome = native.clientResume(this.active(), metadata, failureReply);
-      } catch (error) {
-        failure = error;
-      }
-      for (const token of [failureReply, submittedReply, request]) {
-        if (token === null) continue;
-        try {
-          native.serviceFree(token);
-        } catch (error) {
-          if (error.status !== 2 && failure === null) failure = error;
-        }
-      }
-      if (failure !== null) throw failure;
-      return outcome;
     }
     reportServiceFailure(pending) {
       return this.#respond(pending, (request) => native.serviceFailure(request));

@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 circuit recordNullifier(digest: Bytes<32>): [] {
@@ -58,23 +58,23 @@ export circuit guardedHelperClaimSpendNullifier(
 ): [] {
   guardedNullifier(digest, enabled);
   guardedNullifier(otherDigest, enabled);
-  guardedNullifier(digest, enabled);
   guardedSpend(digest, enabled);
   guardedSpend(otherDigest, enabled);
-  guardedSpend(digest, enabled);
 }
 
-export circuit duplicateClaims(
-  nullifierDigest: Bytes<32>,
-  receiveDigest: Bytes<32>,
-  spendDigest: Bytes<32>,
-): [] {
-  recordNullifier(nullifierDigest);
-  recordNullifier(nullifierDigest);
-  recordReceive(receiveDigest);
-  recordReceive(receiveDigest);
-  recordSpend(spendDigest);
-  recordSpend(spendDigest);
+export circuit nullifierTwice(digest: Bytes<32>): [] {
+  recordNullifier(digest);
+  recordNullifier(digest);
+}
+
+export circuit receiveTwice(digest: Bytes<32>): [] {
+  recordReceive(digest);
+  recordReceive(digest);
+}
+
+export circuit spendTwice(digest: Bytes<32>): [] {
+  recordSpend(digest);
+  recordSpend(digest);
 }
 
 export circuit distinctClaims(

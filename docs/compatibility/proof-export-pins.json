@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "replays": {
+    "foundation-syntax": {
+      "command": "bash scripts/proofs/replay-foundation-syntax.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/replay-foundation-syntax.sh": ["model.ndjson", "proofs.ndjson", "execution.ndjson"]
+      }
+    },
+    "foundation-supplement": {
+      "command": "bash scripts/proofs/replay-foundation-supplement.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-foundation-supplement.py": ["MODEL", "PROOFS"]
+      }
+    },
+    "foundation-source-profile": {
+      "command": "bash scripts/proofs/replay-foundation-source-profile.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "proofs/PrivateClaimVerification.model.sha256": [""],
+        "scripts/proofs/check-bounded-observed-history.py": ["PROOF_PIN"],
+        "scripts/proofs/check-bounded-scalars-audit.py": ["TRUSTED_MODEL_SHA256"],
+        "scripts/proofs/check-foundation-elaboration.py": ["BoundedScalars.apply", "PrivateClaim.claim"],
+        "scripts/proofs/check-foundation-source-profile.py": ["PrivateClaim.claim", "BoundedScalars.apply"],
+        "scripts/proofs/foundation-bounded-completeness.py": ["MODEL", "EXPORT"],
+        "scripts/proofs/report-bounded-scalars.py": ["OPERATION_PIN", "OPERATION_PROOF_EXPORT_PIN"]
+      }
+    },
+    "linked-escrow": {
+      "command": "bash scripts/proofs/replay-eligibility-escrow-composition.sh --policy-only",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-escrow-linked-evidence.py": ["MODEL", "PROOFS", "ATOMIC_PAIR_CANDIDATE_PROOFS"]
+      }
+    },
+    "mint-pair": {
+      "command": "bash scripts/proofs/replay-mint-pair-history.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-mint-certified-evidence.py": ["MODEL", "PROOFS"]
+      }
+    },
+    "observer": {
+      "command": "bash scripts/proofs/replay-observer-policy.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-mint-committed-release-evidence.py": ["MODEL", "PROOFS"],
+        "scripts/proofs/check-mint-dust-evidence.py": ["MODEL", "PROOFS"],
+        "scripts/proofs/check-mint-membership-evidence.py": ["MODEL", "PROOFS"],
+        "scripts/proofs/check-observer-export.py": ["MODEL", "CURRENT_PROOFS"]
+      }
+    },
+    "observer-historical": {
+      "command": "bash scripts/proofs/replay-observer-policy.sh --historical",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-observer-export.py": ["PROOFS"]
+      }
+    },
+    "mint-record": {
+      "command": "python3 -B tests/operation-policy/edits.py mint",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "docs/development/confidential-token-mint-policy-candidate.json": ["modelSha256"]
+      }
+    },
+    "claim-record": {
+      "command": "python3 -B tests/operation-policy/edits.py claim",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "docs/development/private-claim-policy-candidate.json": ["modelSha256"]
+      }
+    },
+    "corpus": {
+      "command": "python3 -B tests/proof-corpus/corpus.py",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "tests/proof-corpus/corpus.json": ["modelSha256"]
+      }
+    },
+    "opaque-byte": {
+      "command": "bash scripts/proofs/replay-opaque-byte-witness.sh",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-opaque-byte-kernel.py": ["MODEL"]
+      }
+    },
+    "mint-profile-model": {
+      "command": "bash scripts/proofs/replay-mint-proof-profile.sh --export-model {new}",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "outputPinnedIn": "docs/development/proof-profiles.md",
+      "pins": {}
+    },
+    "sdk-boundaries": {
+      "command": "bash scripts/proofs/replay-sdk-boundaries.sh",
+      "workflow": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-sdk-boundaries.py": ["MODEL", "PROOFS", "RETRY_PROOFS", "SUBMISSION_PROOFS"]
+      }
+    },
+    "sdk-operations": {
+      "command": "bash scripts/proofs/replay-sdk-scalar.sh {new}",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-sdk-caller-readback.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-constructor-conformance.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-constructor-inspect.py": ["MODEL", "PROOFS", "NATIVE_MODEL", "NATIVE_PROOFS"],
+        "scripts/proofs/check-sdk-constructor-source.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-dedicated.py": ["caller_sources", "caller_sources#2", "caller_sources#3", "caller_sources#4", "initializer_sources", "initializer_sources#2", "initializer_sources#3", "initializer_sources#4"],
+        "scripts/proofs/check-sdk-initializer-abi.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-initializer-elaboration.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-initializer-inspection.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-inspect-abi.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-inspect-readback.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair-abi.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair-arguments.py": ["MODEL", "PROOFS", "NATIVE_MODEL", "NATIVE_PROOFS"],
+        "scripts/proofs/check-sdk-pair-elaboration.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair-linked.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair-provider.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair-registration.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-pair.py": ["MODEL", "PROOFS", "NATIVE_MODEL", "NATIVE_PROOFS"],
+        "scripts/proofs/check-sdk-scalar-body.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-compiler-agreement.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-general.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-host-inputs.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-independent-replies.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-pending-lookup.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-readback.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-registration.py": ["MODEL", "PROOFS"],
+        "scripts/proofs/check-sdk-scalar-source-reconstruction.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-staged-refusal.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar-tape.py": ["PROOFS"],
+        "scripts/proofs/check-sdk-scalar.py": ["MODEL", "NATIVE_MODEL"],
+        "scripts/proofs/check-sdk-source-agreement.py": ["PROOFS", "PROOFS#2", "PROOFS#3"],
+        "scripts/proofs/check-sdk-supplement.py": ["MODEL", "PROOFS"],
+        "scripts/proofs/sdk-operation-coverage.py": ["OP", "OP#2"]
+      }
+    },
+    "sdk-terminal-persistence": {
+      "command": "bash scripts/proofs/check-sdk-terminal-persistence.sh --build {new}",
+      "rebuildIn": "foundation-source-evidence.yml",
+      "pins": {
+        "scripts/proofs/check-sdk-terminal-persistence.sh": ["terminal-model.ndjson", "terminal-proofs.ndjson"]
+      }
+    }
+  },
+  "copies": {
+    "scripts/proofs/check-bounded-scalars-audit.py:TRUSTED_MODEL_SHA256": [
+      "scripts/proofs/check-bounded-scalars-audit.py",
+      "docs/development/bounded-scalars-policy.md",
+      "docs/development/proof-profiles.md"
+    ],
+    "scripts/proofs/check-escrow-linked-evidence.py:ATOMIC_PAIR_CANDIDATE_PROOFS": [
+      "tests/test_escrow_linked_evidence.py"
+    ],
+    "scripts/proofs/check-escrow-linked-evidence.py:PROOFS": [
+      "tests/test_escrow_linked_evidence.py"
+    ],
+    "scripts/proofs/check-opaque-byte-kernel.py:MODEL": [
+      "docs/development/opaque-byte-map.md"
+    ],
+    "scripts/proofs/foundation-bounded-completeness.py:EXPORT": [
+      "docs/development/bounded-scalars-policy.md"
+    ],
+    "scripts/proofs/foundation-bounded-completeness.py:MODEL": [
+      "docs/development/bounded-scalars-policy.md"
+    ],
+    "scripts/proofs/report-bounded-scalars.py:OPERATION_PIN": [
+      "docs/development/bounded-scalars-policy.md",
+      "docs/development/proof-profiles.md"
+    ],
+    "scripts/proofs/report-bounded-scalars.py:OPERATION_PROOF_EXPORT_PIN": [
+      "tests/test_proof_profile_v1.py"
+    ]
+  },
+  "otherLabels": [
+    "ATOMIC_PAIR_CANDIDATE_REPORT",
+    "CALLBACKS",
+    "CURRENT_REPORT",
+    "DEPLOYMENT_CORPUS",
+    "DEPLOYMENT_REPORT",
+    "DRIVER",
+    "EDITION",
+    "FRAMES",
+    "FRAME_SHA256",
+    "INIT_SCHEMA",
+    "INSPECTION_FRAMES",
+    "INTERRUPT_PIN",
+    "OBSERVED",
+    "PAIR_AUDIT_PIN",
+    "PAIR_FINALITY_PIN",
+    "PENDING",
+    "PLAN_SHA256",
+    "POLICY_PIN",
+    "PROFILE_SHA256",
+    "PROPOSITION",
+    "READBACK",
+    "READS",
+    "RECEIPT_SHA256",
+    "RECOVERY_PIN",
+    "REPLAY_RECEIPT_SHA256",
+    "REPORT",
+    "RETRY_REPORT",
+    "SCHEDULES",
+    "SHA-256",
+    "SOURCE_SHA256",
+    "SUBMISSION_REPORT",
+    "TARGET_PROFILE_SHA256",
+    "operation-completeness",
+    "operation-soundness",
+    "propositionSha256",
+    "reportPin",
+    "sourcePin",
+    "targetProfileSha256"
+  ],
+  "records": [
+    "tests/bounded-scalars-audit-evidence.json",
+    "tests/deployment57-public/source-authority.json",
+    "tests/generic-scalar-preservation-evidence.json",
+    "tests/generic-state66-public/qualification-evidence.json",
+    "tests/private-claim-artifacts-evidence.json",
+    "tests/private-claim-lowering-evidence.json",
+    "tests/private-claim-privacy-evidence.json",
+    "tests/test_foundation_source_profile.py"
+  ],
+  "filesWithoutExportPin": [
+    "scripts/proofs/build-layout-migration-bundles.py",
+    "scripts/proofs/build-private-counter-bundle.sh",
+    "scripts/proofs/build-private-pair-caller.py",
+    "scripts/proofs/build-sdk-pair-deployments.py",
+    "scripts/proofs/check-confidential-token-mint-case.py",
+    "scripts/proofs/check-confidential-token-mint.py",
+    "scripts/proofs/check-escrow-linked-policy.py",
+    "scripts/proofs/check-foundation-opcode-matrix.py",
+    "scripts/proofs/check-funded-mint-evidence-join.py",
+    "scripts/proofs/check-linked-escrow-sequence.py",
+    "scripts/proofs/check-mint-proof-profile.py",
+    "scripts/proofs/check-mint-sequence.py",
+    "scripts/proofs/check-native-workload-evidence.py",
+    "scripts/proofs/check-opaque-byte-witness.py",
+    "scripts/proofs/check-private-claim-audit.py",
+    "scripts/proofs/check-private-claim-deployment.py",
+    "scripts/proofs/check-private-claim-replay.py",
+    "scripts/proofs/check-private-claim-sequence.py",
+    "scripts/proofs/check-sdk-deployment-corpus.py",
+    "scripts/proofs/check-sdk-finalized-identity.py",
+    "scripts/proofs/check-sdk-initializer-deployment.py",
+    "scripts/proofs/check-sdk-operation-registry.py",
+    "scripts/proofs/check-sdk-pair-matrix.sh",
+    "scripts/proofs/check-sdk-pair-readback.py",
+    "scripts/proofs/check-sdk-rewrite-cost.py",
+    "scripts/proofs/check-sdk-rewrite-modes.py",
+    "scripts/proofs/check-sdk-scalar-deployed-identity.py",
+    "scripts/proofs/check-sdk-scalar-edition.py",
+    "scripts/proofs/check-sdk-scalar-finality.py",
+    "scripts/proofs/check-sdk-scalar-matrix.sh",
+    "scripts/proofs/diff-escrow-linked-policy.py",
+    "scripts/proofs/export-private-claim-fixture.py",
+    "scripts/proofs/native_k9_android.py",
+    "scripts/proofs/native_k9_cpp.py",
+    "scripts/proofs/private-claim-host-conformance.py",
+    "scripts/proofs/private_claim_handoff.py",
+    "scripts/proofs/rebuild-sdk-scalar.py",
+    "scripts/proofs/replay-bounded-scalars-cost.sh",
+    "scripts/proofs/replay-bounded-scalars-finality.py",
+    "scripts/proofs/replay-confidential-token-full-bundles.py",
+    "scripts/proofs/replay-confidential-token-funded-public.py",
+    "scripts/proofs/replay-confidential-token-mint-case.py",
+    "scripts/proofs/replay-effect-calls.sh",
+    "scripts/proofs/replay-eligibility-escrow-composition.sh",
+    "scripts/proofs/replay-eligibility-escrow-funded.py",
+    "scripts/proofs/replay-guarded-witness-comparison.sh",
+    "scripts/proofs/replay-helper-lowering.sh",
+    "scripts/proofs/replay-journal-lifecycle.sh",
+    "scripts/proofs/replay-layout-migration.py",
+    "scripts/proofs/replay-mint-processor-histories.sh",
+    "scripts/proofs/replay-private-claim-hosts.py",
+    "scripts/proofs/replay-private-counter-finality.py",
+    "scripts/proofs/replay-private-pair-finality.py",
+    "scripts/proofs/replay-rewrite-identities.py",
+    "scripts/proofs/replay-sdk-counter-finality.py",
+    "scripts/proofs/replay-sdk-initializer-finality.py",
+    "scripts/proofs/replay-sdk-pair-finality.py",
+    "scripts/proofs/replay-sdk-pair-witness-call.py",
+    "scripts/proofs/replay-sdk-scalar-linux.py",
+    "scripts/proofs/replay-shipped-operations.sh",
+    "scripts/proofs/replay-staged-upgrade.py",
+    "scripts/proofs/replay-ticket-pair.py",
+    "scripts/proofs/replay-token-rewrite-cost.py",
+    "scripts/proofs/report-eligibility-registry.py",
+    "scripts/proofs/review-foundation-records.py",
+    "scripts/proofs/run-native-assurance.py",
+    "scripts/proofs/sdk-gate-records.py",
+    "scripts/proofs/sdk_host_conformance.py",
+    "scripts/proofs/sdk_named_readback.py",
+    "scripts/proofs/sdk_pair_host_evidence.py",
+    "scripts/proofs/verify-proof-profile.py"
+  ]
+}

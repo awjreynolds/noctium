@@ -6,11 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/asymmetric-uint-subtraction.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/asymmetric-uint-subtraction.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
-  /^0\.36\.1 \(7fa3a117c/);
+  /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(fixtures, '../../build/experiments');
@@ -19,7 +19,7 @@ const scratch = mkdtempSync(join(experiments, 'asymmetric-uint-subtraction-'));
 try {
   const source = join(fixtures, 'AsymmetricUintSubtraction.compact');
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
 
   const info = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
   const circuit = info.circuits.find(({ name }) => name === 'subtractAsymmetric');
@@ -38,12 +38,12 @@ try {
   assert.notEqual(narrowText, readFileSync(source, 'utf8'));
   writeFileSync(narrowSource, narrowText);
   const narrowOutput = join(scratch, 'narrow');
-  const narrow = spawnSync(compactc, ['--skip-zk', narrowSource, narrowOutput], { encoding: 'utf8' });
+  const narrow = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowSource, narrowOutput], { encoding: 'utf8' });
   assert.notEqual(narrow.status, 0, 'maximum 254 helper result must reject');
   assert.equal(existsSync(narrowOutput), false);
   assert.match(narrow.stderr + narrow.stdout, /actual return type Uint<8>.*declared return type Uint<0\.\.255>/s);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

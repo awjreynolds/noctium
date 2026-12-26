@@ -76,8 +76,8 @@ int main(int argc, char **argv) {
   const char REJECTED_RESULT[] =
       "{\"abiVersion\":1,\"error\":{\"code\":\"execution_rejected\"},\"status\":\"failed\"}";
   const char *frames[] = {
-      "[1,2,1,0,1,2,0]", "[1,2,1,0,1,2,9]", "[1,2,1,0,1,2]",
-      "[1,2,1,0,1,2,0,0]", "[2,2,1,0,1,2,0]",
+      "[0,0,1,2,1,0,1,2,0]", "[0,0,1,2,1,0,1,2,9]", "[0,0,1,2,1,0,1,2]",
+      "[0,0,1,2,1,0,1,2,0,0]", "[0,0,2,2,1,0,1,2,0]", "[0,1,1,2,1,0,1,2,0]",
   };
   for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); ++i) {
     char *status = run(plan, frames[i]);
@@ -94,6 +94,7 @@ int main(int argc, char **argv) {
   puts("{\"adapter\":\"C control ABI\",\"decoded\":[{\"active\":true,\"count\":\"258\"},"
        "{\"active\":false,\"count\":\"513\"}],\"padding9Same\":true,"
        "\"shortRejectedAt\":\"begin\",\"longRejectedAt\":\"begin\","
-       "\"malformedBoolRejectedAt\":\"advance\",\"rejectedReturnedRecords\":false}");
+       "\"malformedBoolRejectedAt\":\"advance\",\"otherVersionRejectedAt\":\"advance\","
+       "\"rejectedReturnedRecords\":false}");
   return 0;
 }

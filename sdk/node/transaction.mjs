@@ -5,6 +5,9 @@ import { isMainThread } from "node:worker_threads"
 import { approvals, interruptible, maintenanceProposal, preparationInterrupted, submitPreparedMaintenance, transactions } from "../typescript/dist/transaction.js"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
+// The C ABI's status for a call that is not allowed in the client's current state.
+const INVALID_STATE = 3
+
 function requireWitnessReply(valid) {
   if (!valid) throw new SdkError("invalid_reply")
 }
@@ -126,11 +129,10 @@ export async function driveNativeWitness(witness, context, input, signal) {
 
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
 // Neither approval callbacks nor the checkpoint store return checked client replies.
-function nativeDriver({client, localnet, profile, attemptId, contractAddress, event,
-  approve, checkpoint, dropSubmitAcknowledgement = false}) {
+function nativeDriver({client, localnet, profile, attemptId, contractAddress, event, entrypoint = null,
+  networkId, maxDust, approve, checkpoint}) {
   if (isMainThread) throw new SdkError("unavailable_capability")
-  const decide = approvals(profile, attemptId, approve, contractAddress, event)
-  let dropped = false
+  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust}, approve)
   async function step(command, signal) {
     let pending = command === "restore" ? client.advance() : client.command(command)
     for (let i = 0; i < 2048; i++) {
@@ -152,14 +154,7 @@ function nativeDriver({client, localnet, profile, attemptId, contractAddress, ev
         }
         if (signal?.aborted) throw preparationInterrupted
       }
-      if (operation === "chain.submit.v1") {
-        if (command !== "submit") throw new SdkError("invalid_reply")
-        if (dropSubmitAcknowledgement && !dropped) {
-          dropped = true
-          pending = client.resolveWithDroppedSubmitAcknowledgement(pending, localnet)
-          continue
-        }
-      }
+      if (operation === "chain.submit.v1" && command !== "submit") throw new SdkError("invalid_reply")
       const entropy = (sign || fund) ? randomBytes(32) : Buffer.alloc(0)
       try { pending = client.resolve(pending, localnet, {approveSigning: sign, entropy}) }
       finally { entropy.fill(0) }
@@ -179,6 +174,34 @@ function nativeDriver({client, localnet, profile, attemptId, contractAddress, ev
 
 export function nativeAttempt(options) {
   return transactions(nativeDriver(options))
+}
+
+const operationOf = pending => {
+  const {status, operation} = JSON.parse(pending.toString("utf8"))
+  return status === "need_host" ? operation : undefined
+}
+
+/** Release a Node client. Rust refuses to detach while a durable record is unconfirmed.
+ * Fail any request that is still pending, reload the record from the journal, then detach.
+ * Nothing is funded, signed or broadcast. If Rust still refuses, this throws and `client`
+ * stays open, so the caller keeps the only handle to that attempt. */
+export function closeNativeClient(client, localnet) {
+  try { return client.close() }
+  catch (error) { if (error?.status !== INVALID_STATE) throw error }
+  settle(client, client.advance())
+  try {
+    let pending = client.command("reload")
+    for (let i = 0; i < 16 && operationOf(pending) === "journal.load.v1"; i++)
+      pending = client.resolve(pending, localnet)
+    settle(client, pending)
+    if (JSON.parse(pending.toString("utf8")).error === "noctium_client_NoRecord")
+      client.command("discard")
+  } catch { /* A failed reload leaves the refusal below in charge. */ }
+  client.close()
+}
+
+function settle(client, pending) {
+  for (let i = 0; i < 16 && operationOf(pending) !== undefined; i++) pending = client.reportServiceFailure(pending)
 }
 
 /** Propose a change, have the owner sign it outside this process, then open a fresh client.

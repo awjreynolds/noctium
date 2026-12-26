@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{
@@ -184,7 +185,10 @@ fn historic_merkle_readds_an_evicted_root_after_indexed_overwrite() {
     let mut evicted = membership(&cleared, READMITTED_ROOT_A, false);
     membership(&cleared, "0", false);
     evicted.preimage.public_transcript_outputs[0] = Fr::from(1u64);
-    assert!(check(&evicted, &checker.1).is_err());
+    refused(
+        evicted.preimage.check(&checker.1),
+        "Public transcript input mismatch",
+    );
 
     let readmitted = write("7", &cleared);
     let retained = (
@@ -229,7 +233,10 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
     assert_eq!(first.returns_json()["knownRoot"], true);
     assert_eq!(first.preimage.public_transcript_outputs[0], Fr::from(1u64));
     first.preimage.public_transcript_outputs[0] = Fr::from(0u64);
-    assert!(check(&first, &checker.1).is_err());
+    refused(
+        first.preimage.check(&checker.1),
+        "Public transcript input mismatch",
+    );
     assert_eq!(
         check_digest("1", &initial).returns_json()["knownRoot"],
         false
@@ -333,7 +340,10 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
             [Fr::from(u64::from(expected))]
         );
         call.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
-        assert!(check(&call, &standalone.1).is_err());
+        refused(
+            call.preimage.check(&standalone.1),
+            "Public transcript input mismatch",
+        );
     }
     for digest in history {
         assert_eq!(

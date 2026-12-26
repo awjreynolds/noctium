@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,12 +10,13 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const SOURCE: &str = "Uint8SubtractionFoldTail.run";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 
 fn context(control: &Json, attempt_id: &str) -> Context {
     let mut operations = Vec::new();
@@ -230,17 +231,19 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractAddress::default(),
             )?;
-            assert!(check(&changed, &relation).is_err());
+            refused(
+                changed.preimage.check(&relation),
+                "Communications commitment mismatch",
+            );
         } else {
             assert_eq!(status["status"], "failed");
             assert_eq!(status["error"]["code"], "execution_rejected");
             assert!(status.get("request").is_none());
             assert!(status.get("result").is_none());
-            assert!(session.private_request().is_err());
-            assert!(
-                session
-                    .private_completion(&binding["nativeRelation"])
-                    .is_err()
+            refused(session.private_request(), "invalid control lifecycle state");
+            refused(
+                session.private_completion(&binding["nativeRelation"]),
+                "native witness inputs require a completed bound execution",
             );
         }
     }

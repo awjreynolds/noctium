@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { bytes, connect, protocolVersions, SdkError, uint } from "../dist/index.js"
 
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 const host = {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, binding, capabilities: ["read", "prove"]}
 const fails = (code, run) => assert.throws(run, e => e instanceof SdkError && e.code === code)
 
@@ -45,5 +45,6 @@ test("byte validation returns a private copy, including for Node Buffers", () =>
 
 test("both adapters share immutable negotiated versions", () => {
   assert.deepEqual(protocolVersions, {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2})
-  assert.throws(() => { protocolVersions.abiVersion = 99 }, TypeError)
+  assert.throws(() => { protocolVersions.abiVersion = 99 },
+    {name: "TypeError", message: "Cannot assign to read only property 'abiVersion' of object '#<Object>'"})
 })

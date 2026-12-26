@@ -74,7 +74,7 @@ end
 
 
 
-/- error: duplicate readable witness value -/
+/-- error: duplicate readable witness value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit duplicateContainerItemShadow where
   let item : Native := 7

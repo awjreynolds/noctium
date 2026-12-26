@@ -1,4 +1,4 @@
-"""Exercise the preflight with synthetic packages and the tracked K7 operation."""
+"""Exercise the preflight with synthetic packages and the tracked witness operation."""
 
 import importlib.util
 import json
@@ -18,7 +18,7 @@ ARCHIVE = runpy.run_path(str(HERE / "test_check_android_aar.py"))
 DEVICE = runpy.run_path(str(HERE / "test_check_smoke_emulator.py"))
 FIXTURES = HERE.parents[2] / "runtime/tests/fixtures/witness/321"
 SERIAL = DEVICE["SERIAL"]
-SRS = b"synthetic K7 parameters"
+SRS = b"synthetic K9 parameters"
 
 
 def encoded(obj):
@@ -46,7 +46,7 @@ class ProofPreflightTests(unittest.TestCase):
                          FAKE_ADB_SERIAL=SERIAL, FAKE_ADB_LOG=str(self.log))
         env.start()
         self.addCleanup(env.stop)
-        pin = patch.object(CHECK, "K7_SHA256", CHECK.digest(SRS))
+        pin = patch.object(CHECK, "SRS_SHA256", CHECK.digest(SRS))
         pin.start()
         self.addCleanup(pin.stop)
         self.files = {
@@ -62,14 +62,14 @@ class ProofPreflightTests(unittest.TestCase):
     def package(self, *, target=None, changes=None, manifest=None):
         entries = [{"path": path, "size": len(data), "sha256": CHECK.digest(data)}
                    for path, data in self.files.items()]
-        document = {"kind": "noctium-public-entrypoint-bundle", "schemaVersion": 1,
+        document = {"kind": "noctium-public-entrypoint-bundle", "schemaVersion": 2,
                     "profile": CHECK.PROFILE, "entries": entries,
-                    "ledgerRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
-                    "zkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"}
+                    "ledgerRevision": "e95ea686c5c586be7607af360b24f8e296cf6114",
+                    "zkirRevision": "57039d9cb4648424f563197b07be89dd198df704"}
         document.update(manifest or {})
         manifest_bytes = encoded(document)
         pin = CHECK.digest(manifest_bytes)
-        descriptor = {"abiVersion": 1, "k": 7, "profile": CHECK.PROFILE, "ttl": 2000000000,
+        descriptor = {"abiVersion": 1, "k": 9, "profile": CHECK.PROFILE, "ttl": 2000000000,
                       "trustedManifestSha256": pin, "proofParametersSha256": CHECK.digest(SRS)}
         descriptor.update(target or {})
         members = {
@@ -87,7 +87,12 @@ class ProofPreflightTests(unittest.TestCase):
         os.environ["FAKE_ADB_SCENARIO"] = json.dumps(self.device)
         return CHECK.preflight(SERIAL, self.aar, self.apk, pin)
 
+    def accept_package(self):
+        self.check(self.package())
+        self.log.unlink()
+
     def test_claim_requires_explicit_mode_and_checked_artifacts(self):
+        self.accept_package()
         plan_path = "plan/entrypoint.impact.json"
         plan = json.loads(self.files[plan_path])
         plan.update(contractName="PrivateClaim", nativeCircuitFile="PrivateClaim.claim.zkir")
@@ -97,20 +102,19 @@ class ProofPreflightTests(unittest.TestCase):
         claim = "assets/proof/synthetic-claim.json"
         inputs = b"synthetic development inputs"
         pins = {
-            "K9_SHA256": CHECK.digest(SRS),
             "CLAIM_PLAN": CHECK.digest(self.files[plan_path]),
             "CLAIM_CIRCUIT": CHECK.digest(self.files["circuit/entrypoint.zkir"]),
             "CLAIM_INPUTS": CHECK.digest(inputs),
         }
         with patch.multiple(CHECK, **pins):
             def prepare(**changes):
-                return self.package(target={"k": 9}, changes={claim: inputs, **changes})
+                return self.package(changes={claim: inputs, **changes})
 
             def check(pin):
                 return CHECK.packages(self.aar, self.apk, pin, private_claim=True)
 
             pin = prepare()
-            with self.assertRaisesRegex(ValueError, "K7 witness"):
+            with self.assertRaisesRegex(ValueError, "wrong operation"):
                 self.check(pin)
             self.assertEqual(check(pin)["operation"], "PrivateClaim.claim")
             with self.assertRaisesRegex(ValueError, "manifest digest"):
@@ -147,11 +151,13 @@ class ProofPreflightTests(unittest.TestCase):
                          [["-s", SERIAL, *query] for query in queries])
 
     def test_rejects_wrong_profile_and_package_changes_before_adb(self):
+        self.accept_package()
         for kwargs, error in [
-            ({"target": {"profile": "midnight-ledger-9"}}, "descriptor profile"),
-            ({"target": {"k": 9}}, "K7 witness"),
+            ({"target": {"profile": "midnight-ledger-10"}}, "descriptor profile"),
+            ({"target": {"k": 8}}, "K9 target descriptor"),
             ({"manifest": {"zkirRevision": "0" * 40}}, "bundle profile"),
             ({"manifest": {"ledgerRevision": "0" * 40}}, "bundle profile"),
+            ({"manifest": {"schemaVersion": 1}}, "bundle profile"),
             ({"changes": {CHECK.LIB: ARCHIVE["elf"](machine=62)}}, "native libraries"),
             ({"changes": {"assets/proof/srs": b"wrong"}}, "proof parameters"),
             ({"changes": {CHECK.BUNDLE + "witness/entrypoint.control.json": b"{}"}}, "content mismatch"),
@@ -168,6 +174,7 @@ class ProofPreflightTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_rejects_consistently_rehashed_wrong_operation_or_profile(self):
+        self.accept_package()
         for path, change, cause in [
             ("plan/entrypoint.impact.json", {"entrypoint": "other"}, "wrong operation"),
             ("profile/target.json", {"ledger": "9.0"}, "bundle profile"),
@@ -180,6 +187,7 @@ class ProofPreflightTests(unittest.TestCase):
 
     def test_wrong_abi_or_missing_identity_never_runs_instrumentation(self):
         pin = self.package()
+        self.check(pin)
         for key, value, error in [("abi", "x86_64", "expected arm64-v8a"),
                                   ("fingerprint", "", "fingerprint")]:
             with self.subTest(key=key), patch.dict(self.device), self.assertRaisesRegex(ValueError, error):

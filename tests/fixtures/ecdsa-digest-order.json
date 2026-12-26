@@ -1,0 +1,50 @@
+{
+  "cases": [
+    {
+      "curve": "k1",
+      "typedProvider": "keySignatureK1",
+      "signatureType": "Secp256k1EcdsaSignature",
+      "scalarType": "Secp256k1Scalar",
+      "fixedKeySec1": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "fixedSignature": {
+        "r": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "s": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+      },
+      "digestsBigEndian": {
+        "zero": "0000000000000000000000000000000000000000000000000000000000000000",
+        "order": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+        "orderPlusOne": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142",
+        "reversedOrder": "414136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff"
+      },
+      "results": {
+        "zero": true,
+        "order": true,
+        "orderPlusOne": false,
+        "reversedOrder": false
+      }
+    },
+    {
+      "curve": "r1",
+      "typedProvider": "keySignatureR1",
+      "signatureType": "Secp256r1EcdsaSignature",
+      "scalarType": "Secp256r1Scalar",
+      "fixedKeySec1": "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      "fixedSignature": {
+        "r": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "s": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+      },
+      "digestsBigEndian": {
+        "zero": "0000000000000000000000000000000000000000000000000000000000000000",
+        "order": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        "orderPlusOne": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
+        "reversedOrder": "512563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff"
+      },
+      "results": {
+        "zero": true,
+        "order": true,
+        "orderPlusOne": false,
+        "reversedOrder": false
+      }
+    }
+  ]
+}

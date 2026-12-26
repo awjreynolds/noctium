@@ -6,13 +6,13 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/shielded-role-gate.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/shielded-role-gate.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/, `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/, `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ShieldedRoleGate.compact');
@@ -32,10 +32,10 @@ const pathJson = (path) => ({
 
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -174,7 +174,7 @@ try {
     profile: {
       compiler: compilerVersion,
       runtime: runtimePackage.version,
-      ledger: '9.1.0.1',
+      ledger: '10.1.0.0-rc.2',
     },
     inputs: {
       instanceSalt: toHex(salt),
@@ -212,7 +212,7 @@ try {
         publicOutput: { rejected: 'unauthorized role', protectedActions: '0' },
       },
     },
-    traceScope: 'Compact 0.36.1 in-memory protectedAction circuit; the tree and revocation set are seeded through Compact runtime StateValue. No proving, transaction assembly, or ledger submission.',
+    traceScope: 'Compact 0.38.0 in-memory protectedAction circuit; the tree and revocation set are seeded through Compact runtime StateValue. No proving, transaction assembly, or ledger submission.',
   };
   const vectorPath = process.env.NOCTIUM_SHIELDED_ROLE_GATE_VECTOR_OUT;
   if (vectorPath) {

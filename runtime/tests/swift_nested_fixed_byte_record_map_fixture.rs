@@ -1,11 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_value,
+    create_state,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
@@ -18,7 +16,6 @@ use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::collections::BTreeMap;
 use storage::{arena::Sp, storage::HashMap};
-use transient_crypto::curve::Fr;
 
 const PLAN: &[u8] = include_bytes!(
     "fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.impact.json"
@@ -156,7 +153,7 @@ fn aligned_bytes(value: &[u8]) -> AlignedValue {
 
 fn synthetic_key_state(id_width: usize) -> Vec<u8> {
     let key = AlignedValue::concat(&[aligned_bytes(&[7]), aligned_bytes(&vec![3; id_width])]);
-    let value = AlignedValue::concat(&[field_value(Fr::from(0u64)), field_value(Fr::from(303u64))]);
+    let value = AlignedValue::concat(&[AlignedValue::from(false), AlignedValue::from(303u16)]);
     let inner = HashMap::new().insert(key, StateValue::Cell(Sp::new(value)));
     let outer = HashMap::new().insert(AlignedValue::from([1u8; 32]), StateValue::Map(inner));
     tagged(ChargedState::new(StateValue::Array(
@@ -170,8 +167,8 @@ fn swift_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages() ->
         .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap");
     let oracle_bytes = std::fs::read(fixture.join("compact.json"))?;
     let oracle: Value = serde_json::from_slice(&oracle_bytes)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
 
     let plan: Plan = serde_json::from_slice(PLAN)?;
     let initialize_plan: Plan = serde_json::from_slice(INITIALIZE_PLAN)?;

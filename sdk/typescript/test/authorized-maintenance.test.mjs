@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { approvals, maintenanceProposal, transactions } from "../dist/transaction.js"
 
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const [attemptId, transactionId, contractAddress, other] = ["a", "b", "c", "d"].map(c => c.repeat(64))
 const lock = {kind: "lock"}
 const replace = {kind: "replaceVerifier", operation: "updateValue"}
@@ -144,11 +144,12 @@ test("a failed checkpoint cancels maintenance before broadcast", async () => {
 })
 
 test("wallet approval binds the maintenance event", async () => {
+  const policy = {entrypoint: null, networkId: "undeployed", maxDust: "1000000"}
   const request = {requestId: "1", capability: "wallet", operation: "funding.native.v1", profile, attemptId,
-    contractAddress, event: "Maintain"}
-  const decide = event => approvals(profile, attemptId, async () => true, contractAddress, event)
+    contractAddress, event: "Maintain", ...policy}
+  const decide = event => approvals({profile, attemptId, contractAddress, ...policy, event}, async () => true)
   assert.equal(await decide("Maintain")(request), true)
-  await assert.rejects(decide("Call")(request), {code: "invalid_reply"})
+  await assert.rejects(decide("Deploy")(request), {code: "invalid_reply"})
   await assert.rejects(decide("Maintain")({...request, event: "Call"}), {code: "invalid_reply"})
   await assert.rejects(decide("Upgrade")({...request, event: "Upgrade"}), {code: "invalid_reply"})
 })

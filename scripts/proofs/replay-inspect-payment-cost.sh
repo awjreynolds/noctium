@@ -7,8 +7,8 @@ if (( $# > 1 )) || [[ $# == 1 && $1 != --smoke ]]; then
 fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
-tool=${NOCTIUM_ZKIR_BUILD_DIR:-"$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"}
-srs=${NOCTIUM_AGGREGATE_WIRE_SRS_DIR:-"$NOCTIUM_CHECKOUT/build/experiments/mint-whole/funded/params"}
+tool=${NOCTIUM_ZKIR_BUILD_DIR:-"$NOCTIUM_CHECKOUT/build/zkir"}
+srs=${NOCTIUM_AGGREGATE_WIRE_SRS_DIR:-"$NOCTIUM_CHECKOUT/build/verified-params"}
 for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p{9,10}; do
   [[ -r "$file" ]] || { echo "missing local benchmark input: $file" >&2; exit 1; }
 done
@@ -22,7 +22,7 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend >&2
 LEAN_PATH="$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
 source_file=examples/AggregateSerialization.lean
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 emit() {
   local mode=$1
   shift
@@ -34,7 +34,7 @@ emit comparison --dedup-range-checks
 
 # Run the same binary directly for every trial, outside Cargo and its build lock.
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test aggregate_serialization \
+  --test aggregate_serialization \
   --no-run --message-format=json-render-diagnostics > "$scratch/build.jsonl"
 
 python3 -B - "$scratch" "$tool" "$source_file" "$profile" "${1:-}" <<'PY'
@@ -74,7 +74,7 @@ with (root / "build.jsonl").open() as log:
 
 def run_test(test, artifacts, task=""):
     env = dict(os.environ, NOCTIUM_AGGREGATE_WIRE_ARTIFACTS=str(artifacts), NOCTIUM_PAYMENT_COST_TASK=task)
-    args = [executable, "--ignored", "--exact", test, "--nocapture", "--test-threads=1", "--color=never"]
+    args = [executable, "--ignored", "--exact", test, "--show-output", "--test-threads=1", "--color=never"]
     # wait4 gives the peak for this one fresh child, independent of previous trials.
     with tempfile.TemporaryFile(dir=root) as output:
         actions = [(os.POSIX_SPAWN_DUP2, output.fileno(), fd) for fd in (1, 2)]
@@ -82,7 +82,7 @@ def run_test(test, artifacts, task=""):
         _, status, usage = os.wait4(pid, 0)
         output.seek(0)
         log = output.read().decode()
-    if status or "test result: ok. 1 passed" not in log:
+    if status or "test result: ok. 1 passed" not in log or log.splitlines().count(f"test {test} ... ok") != 1:
         raise SystemExit(f"failed {test} {task}: {log}")
     return log, usage.ru_maxrss
 

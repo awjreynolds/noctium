@@ -1,5 +1,9 @@
 # OpaqueBytes Cell snapshot getter
 
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+revision of that run. Compact 0.38.0 gives the same results.
+
 Issue [#1873](https://github.com/awjreynolds/noctium/issues/1873) records one scoped `C-ADT-CELL-READ` case. The existing `OpaqueCells.lean` source emits `store` and `readBytes` native operations. The pinned Compact `OpaqueCells.compact` runner checks typed empty `Opaque<"Uint8Array">` and `[0,1,255]` Cell values. The new native replay uses the same values in tagged snapshots produced from checked source operations.
 
 The C `noctium_ledger_cell_get` result for the empty snapshot is `{"abiVersion":1,"kind":"cell","value":{"kind":"opaqueBytes","values":[]}}`. After the checked `store` operation writes `[0,1,255]`, the getter returns `{"abiVersion":1,"kind":"cell","value":{"kind":"opaqueBytes","values":[0,1,255]}}`. `readBytes` returns the same typed bytes and preserves the exact tagged snapshot bytes.

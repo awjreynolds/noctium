@@ -6,12 +6,12 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node typed-contract-reference.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node typed-contract-reference.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(await readFile(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -31,7 +31,7 @@ const routeListOutput = join(scratch, 'RouteForwarderList');
 const echoCallerSource = join(scratch, 'TypedRefEchoCaller.compact');
 const echoCallerOutput = join(scratch, 'TypedRefEchoCaller');
 try {
-  await writeFile(calleeSource, `pragma language_version 0.28;
+  await writeFile(calleeSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 contract implements TypedRefUpdate;
@@ -42,8 +42,8 @@ export circuit update(amount: Uint<8>): Uint<8> {
   return total;
 }
 `);
-  execFileSync(compactc, [calleeSource, calleeOutput], {encoding: 'utf8'});
-  execFileSync(compactc, ['--compact-path', scratch, fixture, callerOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', calleeSource, calleeOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--compact-path', scratch, fixture, callerOutput], {encoding: 'utf8'});
   const contractInfo = JSON.parse(await readFile(join(callerOutput, 'compiler/contract-info.json'), 'utf8'));
   const scalarLedger = contractInfo.ledger.find(({name}) => name === 'target');
   assert.equal(scalarLedger?.storage, 'Cell');
@@ -92,7 +92,7 @@ export circuit update(amount: Uint<8>): Uint<8> {
   assert.equal(echoCircuit?.['result-type']?.['type-name'], 'Contract');
   assert.equal(echoCircuit?.['result-type']?.name, 'TypedRefValue');
 
-  await writeFile(routeSource, `pragma language_version 0.28;
+  await writeFile(routeSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 struct Route { target: TypedRefUpdate, enabled: Boolean }
@@ -105,14 +105,14 @@ export circuit forward(amount: Uint<8>): Uint<8> {
   return 0 as Uint<8>;
 }
 `);
-  execFileSync(compactc, ['--compact-path', scratch, routeSource, routeOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--compact-path', scratch, routeSource, routeOutput], {encoding: 'utf8'});
   const routeInfo = JSON.parse(await readFile(join(routeOutput, 'compiler/contract-info.json'), 'utf8'));
   const routeLedgerInfo = routeInfo.ledger.find(({name}) => name === 'route');
   assert.equal(routeLedgerInfo?.storage, 'Cell');
   assert.equal(routeLedgerInfo?.type['type-name'], 'Struct');
   assert.equal(routeLedgerInfo?.type.name, 'Route');
 
-  await writeFile(listSource, `pragma language_version 0.28;
+  await writeFile(listSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 export ledger targets: List<TypedRefUpdate>;
@@ -123,9 +123,9 @@ export circuit forward(amount: Uint<8>): Uint<8> {
   return target.value.update(disclose(amount));
 }
 `);
-  execFileSync(compactc, ['--compact-path', scratch, listSource, listOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--compact-path', scratch, listSource, listOutput], {encoding: 'utf8'});
 
-  await writeFile(routeListSource, `pragma language_version 0.28;
+  await writeFile(routeListSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 struct Route { target: TypedRefUpdate, enabled: Boolean }
@@ -142,9 +142,9 @@ export circuit forward(amount: Uint<8>): Uint<8> {
   return 0 as Uint<8>;
 }
 `);
-  execFileSync(compactc, ['--compact-path', scratch, routeListSource, routeListOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--compact-path', scratch, routeListSource, routeListOutput], {encoding: 'utf8'});
 
-  await writeFile(echoCallerSource, `pragma language_version 0.28;
+  await writeFile(echoCallerSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefValue { circuit inspect(): Uint<8>; }
 contract TypedRefEcho { circuit echo(value: TypedRefValue): TypedRefValue; }
@@ -154,7 +154,7 @@ export circuit roundTrip(value: TypedRefValue): TypedRefValue {
   return echoer.echo(disclose(value));
 }
 `);
-  execFileSync(compactc, ['--compact-path', scratch, echoCallerSource, echoCallerOutput], {encoding: 'utf8'});
+  execFileSync(compactc, ['--feature-ledger-10', '--compact-path', scratch, echoCallerSource, echoCallerOutput], {encoding: 'utf8'});
 
   const compileRejected = async (name, source, expected) => {
     const sourcePath = join(scratch, `${name}.compact`);
@@ -162,7 +162,7 @@ export circuit roundTrip(value: TypedRefValue): TypedRefValue {
     await writeFile(sourcePath, source);
     let error;
     try {
-      execFileSync(compactc, ['--skip-zk', sourcePath, outputPath], {encoding: 'utf8'});
+      execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', sourcePath, outputPath], {encoding: 'utf8'});
     } catch (caught) {
       error = caught;
     }
@@ -170,7 +170,7 @@ export circuit roundTrip(value: TypedRefValue): TypedRefValue {
     const diagnostic = `${error.stdout ?? ''}${error.stderr ?? ''}`;
     assert.match(diagnostic, expected, `${name} diagnostic`);
   };
-  await compileRejected('WrongRefArgument', `pragma language_version 0.28;
+  await compileRejected('WrongRefArgument', `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefValue { circuit inspect(): Uint<8>; }
 contract OtherRef { circuit inspect(): Uint<8>; }
@@ -181,7 +181,7 @@ export circuit roundTrip(value: OtherRef): TypedRefValue {
   return echoer.echo(disclose(value));
 }
 `, /expected first argument of TypedRefEcho\.echo to have type contract TypedRefValue/);
-  await compileRejected('RawBytesRefArgument', `pragma language_version 0.28;
+  await compileRejected('RawBytesRefArgument', `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefValue { circuit inspect(): Uint<8>; }
 contract TypedRefEcho { circuit echo(value: TypedRefValue): TypedRefValue; }
@@ -191,7 +191,7 @@ export circuit roundTrip(value: Bytes<32>): TypedRefValue {
   return echoer.echo(disclose(value));
 }
 `, /expected first argument of TypedRefEcho\.echo to have type contract TypedRefValue/);
-  await compileRejected('WrongRefReturnImplementation', `pragma language_version 0.28;
+  await compileRejected('WrongRefReturnImplementation', `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefValue { circuit inspect(): Uint<8>; }
 contract OtherRef { circuit inspect(): Uint<8>; }
@@ -203,7 +203,7 @@ export circuit echo(value: TypedRefValue): OtherRef {
   return result;
 }
 `, /its return type is contract OtherRef[\s\S]*rather than contract\s+TypedRefValue/);
-  await compileRejected('WrongNominalRouteReference', `pragma language_version 0.28;
+  await compileRejected('WrongNominalRouteReference', `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 contract OtherRef { circuit update(amount: Uint<8>): Uint<8>; }
@@ -216,7 +216,7 @@ export circuit forward(key: Bytes<32>, amount: Uint<8>): Uint<8> {
   return routes.lookup(disclose(key)).target.update(disclose(amount));
 }
 `, /mismatch between actual type contract OtherRef[\s\S]*declared type\s+contract TypedRefUpdate[\s\S]*field target of struct Route/);
-  await compileRejected('WrongRecordKeyReference', `pragma language_version 0.28;
+  await compileRejected('WrongRecordKeyReference', `pragma language_version 0.30;
 import CompactStandardLibrary;
 contract TypedRefUpdate { circuit update(amount: Uint<8>): Uint<8>; }
 contract OtherRef { circuit update(amount: Uint<8>): Uint<8>; }
@@ -229,7 +229,7 @@ constructor(targetRef: OtherRef) {
 `, /mismatch between actual type contract OtherRef[\s\S]*declared type\s+contract TypedRefUpdate[\s\S]*field target of struct RouteKey/);
 
   for (const output of [calleeOutput, callerOutput, routeOutput, listOutput, routeListOutput, echoCallerOutput]) {
-    const scopedRuntime = join(output, 'node_modules/@midnight-ntwrk/compact-runtime');
+    const scopedRuntime = join(output, 'node_modules/@midnightntwrk/compact-runtime-v2');
     await mkdir(dirname(scopedRuntime), {recursive: true});
     await symlink(runtimeDirectory, scopedRuntime, 'dir');
   }
@@ -404,7 +404,7 @@ constructor(targetRef: OtherRef) {
   await rm(scratch, {recursive: true, force: true});
   try {
     await rmdir(experiments);
-  } catch {
-    // Keep the shared experiments directory when another task uses it.
+  } catch (error) {
+    if (!['ENOTEMPTY', 'ENOENT'].includes(error.code)) throw error;
   }
 }

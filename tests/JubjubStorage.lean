@@ -21,7 +21,7 @@ noctium_contract JubjubStorage where
   tree scalars : Native => Bytes32 => JubjubScalar
   tree points : Bytes32 => Native => JubjubPoint
   constructor() where
-    initialize scalarCell := jubjubScalarFromNative(0)
+    initialize scalarCell := reduceToJubjubScalar(0)
     initialize pointCell := jubjubFromCoordinates(0, 1)
   end
   entry update uses jubjubStorageValues where

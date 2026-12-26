@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -23,8 +24,9 @@ const MAX_TYPED_REQUESTS: usize = 1201;
 
 fn artifact_root() -> PathBuf {
     PathBuf::from(
-        std::env::var_os("NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR")
-            .expect("set NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR to fresh finite witness loop artifacts"),
+        std::env::var_os("NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR").expect(
+            "set NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR to fresh finite witness loop artifacts",
+        ),
     )
 }
 
@@ -161,10 +163,16 @@ fn check_metadata(control: &Json, plan: &Plan, count: usize, index_type: &str, p
     let inputs = &plan.circuit.inputs;
     assert_eq!(inputs.len(), count, "each call needs its own circuit input");
     let names: BTreeSet<_> = inputs.iter().map(|input| input.name.as_str()).collect();
-    assert_eq!(names.len(), count, "witness result bindings must stay distinct");
-    assert!(inputs
-        .iter()
-        .all(|input| input.ty == "Native" && input.visibility == "private"));
+    assert_eq!(
+        names.len(),
+        count,
+        "witness result bindings must stay distinct"
+    );
+    assert!(
+        inputs
+            .iter()
+            .all(|input| input.ty == "Native" && input.visibility == "private")
+    );
 }
 
 fn replay(
@@ -224,8 +232,9 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
             root.join(format!("{stem}.witness.control.json")),
         )?)
         .with_context(|| format!("parse {stem} control plan"))?;
-        let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)
-            .with_context(|| format!("parse {stem} Impact plan"))?;
+        let plan: Plan =
+            serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)
+                .with_context(|| format!("parse {stem} Impact plan"))?;
         let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)
             .with_context(|| format!("parse {stem} ZKIR"))?;
         check_metadata(&control, &plan, count, index_type, provider);
@@ -235,13 +244,10 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
             assert_eq!(count + 1, 1026, "the typed session needs one spare request");
             let _maximum_budget =
                 session_with_budget(&control, entrypoint, &attempt, MAX_TYPED_REQUESTS)?;
-            assert!(session_with_budget(
-                &control,
-                entrypoint,
-                &attempt,
-                MAX_TYPED_REQUESTS + 1
-            )
-            .is_err());
+            assert!(
+                session_with_budget(&control, entrypoint, &attempt, MAX_TYPED_REQUESTS + 1)
+                    .is_err()
+            );
         }
         let (mut accepted, seen) = replay(&control, entrypoint, &attempt, count, None)?;
         assert_eq!(seen, (0..count as u32).collect::<Vec<_>>());
@@ -266,19 +272,26 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
                 assert_eq!(*value, Fr::from(ordinal as u64), "reply {ordinal}");
             }
             execution.preimage.private_transcript.swap(0, count - 1);
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "swapped replies at {count}"
+            refused_in(
+                format_args!("swapped replies at {count}"),
+                execution.preimage.check(&circuit),
+                "Failed direct assertion",
             );
             execution.preimage.private_transcript.swap(0, count - 1);
         }
         if count == 32 {
             execution.preimage.private_transcript[19] = Fr::from(1u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Failed direct assertion",
+            );
 
             let attempt = "f".repeat(64);
             let (mut changed, _) = replay(&control, entrypoint, &attempt, count, Some(19))?;
-            assert!(changed.private_completion(&binding(&control)["nativeRelation"]).is_err());
+            refused(
+                changed.private_completion(&binding(&control)["nativeRelation"]),
+                "native witness inputs require a completed bound execution",
+            );
 
             let limited_attempt = "e".repeat(64);
             let mut limited = session_with_budget(&control, entrypoint, &limited_attempt, 2)?;
@@ -286,21 +299,28 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
                 let status = limited.advance()?;
                 assert_eq!(status["status"], "need_host");
                 let request = status["request"].clone();
-                assert_eq!(limited.private_request()?["arguments"]["index"], expected.to_string());
+                assert_eq!(
+                    limited.private_request()?["arguments"]["index"],
+                    expected.to_string()
+                );
                 limited.resume_typed(reply(&request, &limited_attempt, &expected.to_string()))?;
             }
             assert_eq!(limited.advance()?["status"], "failed");
         } else if count == 1025 {
             execution.preimage.private_transcript[1024] = Fr::from(1025u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Failed direct assertion",
+            );
 
             let attempt = "d".repeat(64);
             let (mut changed, changed_seen) =
                 replay(&control, entrypoint, &attempt, count, Some(512))?;
             assert_eq!(changed_seen, (0..513).collect::<Vec<_>>());
-            assert!(changed
-                .private_completion(&binding(&control)["nativeRelation"])
-                .is_err());
+            refused(
+                changed.private_completion(&binding(&control)["nativeRelation"]),
+                "native witness inputs require a completed bound execution",
+            );
         }
     }
     Ok(())

@@ -152,11 +152,11 @@ fn prove_burn_history(
             .operations
             .get(&call.entry_point)
             .expect("missing registered burnFrom");
-        let verifier = operation.v3_vk().expect("missing V3 key");
+        let verifier = operation.v4_vk().expect("missing V4 key");
         assert_eq!(call.address, execution.after.address);
         assert_eq!(call.entry_point.0, b"burnFrom");
-        let ProofVersioned::V3(proof) = &call.proof else {
-            anyhow::bail!("missing v3 proof")
+        let ProofVersioned::V4(proof) = &call.proof else {
+            anyhow::bail!("missing v4 proof")
         };
         let public = call.public_inputs(attached.binding_commitment.into())?;
         let different = call.public_inputs(other.binding_commitment.into())?;

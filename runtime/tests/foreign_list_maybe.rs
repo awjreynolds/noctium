@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -7,6 +7,7 @@ use noctium_runtime::foreign::{
     ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue,
 };
 use noctium_runtime::{Expr, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -230,10 +231,13 @@ fn foreign_list_heads_return_typed_maybe_for_every_kind() -> Result<()> {
             address,
         )
         .context("preparing changed foreign return")?;
-        assert!(
-            check(&changed, &head_circuit).is_err(),
-            "native relation accepted a changed field for {}",
-            case.type_name,
+        refused_in(
+            format_args!(
+                "native relation accepted a changed field for {}",
+                case.type_name
+            ),
+            changed.preimage.check(&head_circuit),
+            "Communications commitment mismatch",
         );
     }
 

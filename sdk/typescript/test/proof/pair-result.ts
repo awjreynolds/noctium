@@ -1,15 +1,13 @@
 import { type Request } from "@noctium/sdk"
-import { openResultCallHost, openResultTransactionHost } from "@noctium/sdk/transaction-host"
+import { openTransactionHost, type CallWorker, type TransactionWorker } from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./TypedWitness.PairCallArguments.claim.js"
 
 export { binding as pairBinding }
 
-type FreshWorker = Parameters<typeof openResultTransactionHost>[1]
-type CallWorker = Parameters<typeof openResultCallHost>[1]
 const generated = {binding, result: schema.result}
 
-export async function deployPair(worker: FreshWorker) {
-  const opened = openResultTransactionHost(generated, worker)
+export async function deployPair(worker: TransactionWorker) {
+  const opened = openTransactionHost(generated, worker)
   try {
     return await client(opened.host, ["transact"], opened.transport).deploy({})
   } finally {
@@ -34,7 +32,7 @@ export async function submitPair(worker: CallWorker, attemptId: string) {
       }
     }
   }
-  const opened = openResultCallHost(generated, worker, attemptId)
+  const opened = openTransactionHost(generated, worker, {attemptId})
   try {
     const submitted = await client(opened.host, ["transact"], opened.transport).submit(input)
     if (submitted.result.amount !== 14n) throw Error("wrong PairCallArguments result")

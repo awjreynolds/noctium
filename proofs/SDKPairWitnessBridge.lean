@@ -34,13 +34,13 @@ private theorem slots_iff (r : Request) :
 The five ordered groups bind both operands even with an arbitrary witness. -/
 theorem native_iff (raw call : Json) (matched : Matches raw)
     (checked : SDKPairWitnessRelation.checked call = Bool.true) (hash : Hash)
-    (r : Request) (old given proposed : Fin 256) (after : NativeState.Machine) :
-    Accepted raw call hash (embed r.expected) (embed old) (embed given) (embed proposed)
-        r.privateFields after ↔
-      r.valid ∧ given = r.expected ∧ proposed = r.expected ∧ after = successor (embed r.expected) := by
-  rw [accepted_iff raw call matched checked _ _ _ _ _ _ _ (Nat.le_of_lt_succ given.isLt)
-    (Nat.le_of_lt_succ proposed.isLt), slots_iff]
-  simp [embed, Fin.ext_iff]
+    (r : Request) (old : Fin 256) (given proposed : Scalar) (after : NativeState.Machine) :
+    Accepted raw call hash (embed r.expected) (embed old) given proposed r.privateFields after ↔
+      r.valid ∧ given = embed r.expected ∧ proposed = embed r.expected ∧
+        after = successor (embed r.expected) := by
+  have byte : (embed r.expected).val < 256 := r.expected.isLt
+  rw [accepted_iff raw call matched checked, slots_iff]
+  simp only [byte, true_and]
 
 /-- Exact source and native observations, with independent candidate values.
 The disclosed source pair and single total cell are the source observation.
@@ -52,10 +52,9 @@ def SourceOutcome (ctx : EvalContext) (r : Request) (old : Fin 256) : Prop :=
 def Soundness : Prop :=
   ∀ (raw call : Json), Matches raw → SDKPairWitnessRelation.checked call = Bool.true →
     ∀ (hash : Hash) (ctx : EvalContext), ctx.modulus = Field.modulus →
-    ∀ (r : Request) (old given proposed : Fin 256) (after : NativeState.Machine),
-      Accepted raw call hash (embed r.expected) (embed old) (embed given) (embed proposed)
-        r.privateFields after →
-      SourceOutcome ctx r old ∧ given = r.expected ∧ proposed = r.expected ∧
+    ∀ (r : Request) (old : Fin 256) (given proposed : Scalar) (after : NativeState.Machine),
+      Accepted raw call hash (embed r.expected) (embed old) given proposed r.privateFields after →
+      SourceOutcome ctx r old ∧ given = embed r.expected ∧ proposed = embed r.expected ∧
         after = successor (embed r.expected)
 
 def Completeness : Prop :=

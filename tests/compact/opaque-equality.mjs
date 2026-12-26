@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/opaque-equality.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/opaque-equality.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(sourceDirectory, '../..');
@@ -21,15 +21,15 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'opaque-equality-'));
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', join(sourceDirectory, 'OpaqueEquality.compact'), generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(sourceDirectory, 'OpaqueEquality.compact'), generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
   const runtime = await import(runtimeUrl);
   const { Contract, ledger, pureCircuits } = await import(contractUrl);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   for (const circuit of ['recordString', 'recordBytes']) {
     const relation = JSON.parse(readFileSync(join(generated, `zkir/${circuit}.zkir`), 'utf8'));
     assert.ok(relation.instructions.some(({ op }) => op === 'test_eq'),
