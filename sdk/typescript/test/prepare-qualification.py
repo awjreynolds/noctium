@@ -37,15 +37,15 @@ DESCRIPTOR_SHA = "71127628dcd07a0b50a5fb20cccdcde7364a6262bcc90110fd94aa7ce75b38
 Operation = namedtuple("Operation", "name source circuit_sha manifest_sha witness plan_sha control_sha")
 SCALAR = Operation(
     "TypedWitness.ScalarWitness.claim", "tests/WitnessSource.lean",
-    "3398fd40c0912a665412bd82513bcf21441f776f65109058be2422edb41a89eb",
-    "89e323bb4a50e859a961f05921d929d89202608ec849e520a0b833b014106e32", True,
-    "71555d5f8955939166106d0dd37d5d0488ae458c3bbdf38fc6ee305ecb06adf9",
-    "3b9c8d74011cb4c9b72cc8d4236b3703a72a24354d6749b3ed3a4bcf6482a048")
+    "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+    "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739", True,
+    "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+    "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3")
 CLAIM = Operation(
     "PrivateClaim.claim", "examples/PrivateClaim.lean",
-    "f53fd6a0e5a7da30c2e48bb5b81969c396a11c3521a2ea4114c9da7f58ca0418",
-    "8108c57f312b1608c432798dd4041247cff88570ea20ed61712655fb84a45953", False,
-    "8b5a6ab6f4ef0abfbc6c74968cbca6c956a615df403936abe3ed17ca96aa2837", None)
+    "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
+    "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c", False,
+    "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b", None)
 
 
 def checked(data, digest, label, reason):

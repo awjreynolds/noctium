@@ -1,9 +1,9 @@
-export const planSha256 = "71555d5f8955939166106d0dd37d5d0488ae458c3bbdf38fc6ee305ecb06adf9"
+export const planSha256 = "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
 const namespace = "noctium"
 const read = "private_state.read.v1"
 const lookup = "noctium.lookup.v1"
 export const scalarFixture = {
-  trustedManifestSha256: "89e323bb4a50e859a961f05921d929d89202608ec849e520a0b833b014106e32",
+  trustedManifestSha256: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
   proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
   k: 9, ttl: 2000000000, state: {total: "0"},
   hostContext: {
