@@ -1,9 +1,9 @@
 # SDK rewrite measurements
 
-On 2026-12-18, the five SDK entrypoints produced identical circuit and
+On 2026-12-26, the five SDK entrypoints produced identical circuit and
 Impact bytes in both production modes. Their measured sizes also matched.
-Comparison reuse removed 12 rows at K7 from a separate control,
-`BoundedScalars.apply`. Neither timing run showed a paired median speedup.
+Comparison reuse removed 12 rows at K9 from a separate control,
+`BoundedScalars.apply`. Neither historical timing run showed a paired median speedup.
 
 ## Reproduce the size comparison
 
@@ -35,11 +35,11 @@ larger: ZKIR 4.0.0-rc.2 makes K9 keys for every smaller circuit.
 
 | SDK entrypoint, both modes | K | Rows | .zkir bytes | .bzkir bytes |
 | --- | ---: | ---: | ---: | ---: |
-| TypedWitness.ScalarWitness.claim | 7 | 80 | 2,745 | 939 |
-| TypedWitness.PairWitness.claim | 7 | 86 | 3,076 | 1,011 |
-| TypedWitness.PairCallArguments.claim | 7 | 108 | 3,011 | 1,025 |
-| TypedWitness.PairCaller.forward | 8 | 234 | 6,197 | 2,037 |
-| ConstructorPreflight.inspect | 7 | 78 | 2,610 | 1,151 |
+| TypedWitness.ScalarWitness.claim | 7 | 57 | 2,583 | 814 |
+| TypedWitness.PairWitness.claim | 7 | 57 | 2,914 | 886 |
+| TypedWitness.PairCallArguments.claim | 7 | 79 | 2,849 | 900 |
+| TypedWitness.PairCaller.forward | 8 | 137 | 6,114 | 1,975 |
+| ConstructorPreflight.inspect | 6 | 40 | 2,128 | 774 |
 
 ## What the compiler proves
 
@@ -64,18 +64,18 @@ The [mode check](../../scripts/proofs/check-sdk-rewrite-modes.py) also
 requires two distinct pinned outputs for [BoundedScalars](../../examples/BoundedScalars.lean).
 Only instructions 12 and 16 change, counting from zero. Both repeated
 comparisons become copies of `%v2` from instruction 10. Each circuit still
-contains 35 instructions. The compiler manifest and Impact bytes match.
+contains 35 instructions. The two compiler manifests differ. The Impact bytes match.
 
 | BoundedScalars.apply | K | Rows | .zkir bytes | .bzkir bytes | less_than | copy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Baseline | 7 | 119 | 3,048 | 1,087 | 5 | 0 |
-| With comparison reuse | 7 | 107 | 2,990 | 1,069 | 3 | 2 |
+| Baseline | 9 | 91 | 2,726 | 836 | 5 | 0 |
+| With comparison reuse | 9 | 79 | 2,668 | 818 | 3 | 2 |
 
 These counts describe the control alone. No row savings transfer to the
 five SDK entries. The [existing certificate](../../scripts/proofs/BoundedScalarsCost.lean)
 addresses the satisfying relation for the changed control.
 
-## BoundedScalars timing
+## Historical BoundedScalars timing
 
 Both local runs used macOS 26.7.3 ARM64, Rust 1.100.0, the locked
 `zkir-321` test profile and the official K7 parameters of ZKIR 3.2.1. The

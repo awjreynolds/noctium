@@ -110,7 +110,7 @@ def timing_summary(log: Path) -> dict:
             "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
         ],
         "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-        "statementSha256": "de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54",
+        "statementSha256": "e9a5b80c2f56bd4358348a6d2fe19315e71f0b1043d7245c799fcb306ecd8e63",
         "measurement": "Instant around native prove call only; key generation outside timing",
         "rssScope": "peak child process includes circuit, SRS, key, preparation, proof, verification and runtime",
     }
