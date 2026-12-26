@@ -25,7 +25,7 @@ INPUTS = {
     "sdk/typescript/src/index.ts":
         "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "sdk/typescript/test/scalar-host-inputs.mjs":
-        "da54f602527e8f3af1e913791d156aa338505d355602351067b997465e84f7fa",
+        "502bd66d2683870a5a2c430e77965e17c2ee7a733ccb117de42b26c787e6f0a7",
 }
 
 MODEL = VERIFIER["MODEL"]
