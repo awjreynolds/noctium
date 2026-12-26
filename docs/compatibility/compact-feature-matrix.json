@@ -1766,7 +1766,7 @@
       ],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/pure_helpers.rs::declared_pure_helper_preserves_its_assertion_and_checked_cast", "ledgerTargets": []},
-      "compactRun": {"result": "changed", "note": "Compact 0.38.0 evaluates the fields of a record in the order in which they are written, no longer in the declared order. One cited program builds such a record. Not passed: mutual-helper-recursion.mjs."},
+      "compactRun": {"result": "changed", "note": "Compact 0.38.0 evaluates the fields of a record in the order in which they are written, no longer in the declared order. One cited program builds such a record."},
       "implementationUpdate": {
         "checkedOn": "2026-11-16",
         "scope": "Structured Lean helper declarations support lexical overload groups, typed scalar/unit signatures, ordered once-only arguments, recursion rejection, transitive effects and scalar disclosure checks. Source/expansion/execution resource policies are enforced. Structured branch purity and external effect backend execution remain open.",
@@ -3261,7 +3261,7 @@
       ],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
-      "compactRun": {"result": "partly", "note": "Not passed: fixed-byte-index-diagnostic.mjs, imported-type-visibility-diagnostic.mjs, mutual-helper-recursion.mjs."}
+      "compactRun": {"result": "same"}
     },
     {
       "id": "C-SDK-MAINTENANCE",
@@ -8327,7 +8327,7 @@
       ],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
-      "compactRun": {"result": "partly", "note": "Not passed: jubjub-scalar-typed-admission.mjs."}
+      "compactRun": {"result": "same"}
     },
     {
       "id": "C-STDLIB-CONSTRUCTJUBJUBPOINT",
@@ -9271,7 +9271,7 @@
       ],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
-      "compactRun": {"result": "partly", "note": "Not passed: ed25519-maximum-message.mjs."}
+      "compactRun": {"result": "same"}
     },
     {
       "id": "C-STDLIB-MERKLETREEPATHROOT",
@@ -9817,7 +9817,7 @@
       ],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
-      "compactRun": {"result": "partly", "note": "Not passed: unshielded-send-zero.mjs."}
+      "compactRun": {"result": "same"}
     },
     {
       "id": "C-STDLIB-RECEIVEUNSHIELDED",
