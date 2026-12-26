@@ -92,9 +92,15 @@
   "repeats": [
     {
       "records": [
+        "docs/development/composition-cpp-localnet-receipt.json",
+        "docs/development/independent-composition-receipt.json",
         "docs/development/named-interface-stateful-composition-receipt.json",
+        "docs/development/native-aggregate-composition-receipt.json",
+        "docs/development/native-caller-receipt.json",
+        "docs/development/native-composition-receipt.json",
         "docs/development/native-typed-caller-localnet-receipt.json",
-        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json",
+        "docs/development/typed-reference-record-key-localnet-receipt.json"
       ],
       "places": [
         "transactions/2=3"
@@ -103,6 +109,7 @@
     },
     {
       "records": [
+        "docs/development/native-checkpoint-localnet-receipt.json",
         "docs/development/native-set-localnet-receipt.json",
         "docs/development/native-tagged-settlement-localnet-receipt.json",
         "docs/development/nested-merkle-localnet-receipt.json"
@@ -156,6 +163,37 @@
         "indexerEvents/inactive/0=1"
       ],
       "reason": "One transaction emits several events."
+    },
+    {
+      "records": [
+        "docs/development/native-registry-receipt.json"
+      ],
+      "places": [
+        "transactions/3=4",
+        "transactions/6=7"
+      ],
+      "reason": "Each pair of contract calls shares a transaction. Each call has its own row."
+    },
+    {
+      "records": [
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
+      ],
+      "places": [
+        "transactions/2=3",
+        "transactions/4=5"
+      ],
+      "reason": "Each pair of contract calls shares a transaction. Each call has its own row."
+    },
+    {
+      "records": [
+        "docs/development/tagged-recipient-collision-localnet-receipt.json"
+      ],
+      "places": [
+        "transactions/3=4",
+        "transactions/3=5",
+        "transactions/4=5"
+      ],
+      "reason": "Three contract calls share one transaction. Each call has its own row."
     },
     {
       "records": [
