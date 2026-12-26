@@ -24,7 +24,7 @@ RUNS = {
     "native-loss": "docs/development/native-scalar-lost-reply.json",
 }
 PINS = {
-    "source": "67892c04931806799126469132042bb47b90fdda99fa83363838350716df75fb",
+    "source": "b69715d1a1925f013ec9c82d6cd0ab003106456a23f06d13a3ea06684b4beb1d",
     "run": "f1b4494fdb216a4667a80732413af3cff9c2b9360b302bee7c5c43c2c226a240",
 }
 COMMON = {"schemaVersion", "part", "operation", "state", "releaseApproved"}
