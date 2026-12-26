@@ -28,7 +28,7 @@ URL = "http://127.0.0.1:39944"
 PINS = {
     "sourceSha256":"e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
     "profileSha256":"3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
-    "compilerManifestSha256":"a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+    "compilerManifestSha256":"6dd598793cbde7b5befc409579183223d540b3b5e34641b46ecce21f39dce3c8",
     "zkirSha256":"8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
     "impactSha256":"dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
     "srsSha256":"b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
