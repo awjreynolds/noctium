@@ -16,8 +16,8 @@ import zipfile
 K7 = runpy.run_path(str(Path(__file__).with_name("native_k7_android.py")))
 ROOT, SDK, PROOF = K7["ROOT"], K7["SDK"], K7["PROOF"]
 command = K7["command"]
-MANIFEST = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523"
-VERIFIER = "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536"
+MANIFEST = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+VERIFIER = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84"
 HOST_PLAN = "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675"
 PACKAGE = K7["PACKAGE"]
 CHAIN_PARAMETERS = ROOT / "runtime/tests/fixtures/ledger-parameters/development.params"

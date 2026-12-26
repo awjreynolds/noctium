@@ -603,7 +603,7 @@ static int private_claim(const std::filesystem::path& fixture, bool drop_call_su
     assert(field(target, "profile") == "midnight-ledger-10-zkir-4.0.0-rc.2");
     assert(number(target, "k") == "9" && number(target, "ttl") == "1");
     assert(field(target, "trustedManifestSha256") ==
-           "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523");
+           "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c");
     assert(field(target, "proofParametersSha256") ==
            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd");
     assert(field(target, "bundleDirectory") == (fixture / "bundle").string());

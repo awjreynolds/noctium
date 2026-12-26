@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("android", ROOT / "scripts/proofs/native_k9_android.py")
 ANDROID = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ANDROID)
-MANIFEST = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523"
+MANIFEST = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
 ENV = dict(ADB="adb", ANDROID_EMULATOR="emulator", ANDROID_SDK_ROOT="/sdk")
 PUBLIC = dict(status="proved", proofVerified=True, operation="PrivateClaim.claim",
               profile="midnight-ledger-10-zkir-4.0.0-rc.2", k=9, manifestSha256=MANIFEST,
@@ -21,8 +21,8 @@ PUBLIC = dict(status="proved", proofVerified=True, operation="PrivateClaim.claim
               wrongSecretRejected=True, funded=False, submitted=False,
               publicIntentSha256=sha256(b"test").hexdigest())
 ROW = dict(PUBLIC, publicIntentHex="74657374", wrongVerifierRejected=True, wrongPlanRejected=True,
-           verifierSha256="bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536",
-           planSha256="8b5a6ab6f4ef0abfbc6c74968cbca6c956a615df403936abe3ed17ca96aa2837",
+           verifierSha256="4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84",
+           planSha256="5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
            syntheticInputsSha256="b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20")
 EXPECTED = dict(PUBLIC, transactionSubmitted=False, alteredVerifierRefused=True, alteredPlanRefused=True)
 

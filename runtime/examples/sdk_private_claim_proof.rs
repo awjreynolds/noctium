@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 
-const MANIFEST: &str = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523";
+const MANIFEST: &str = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c";
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
 const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";

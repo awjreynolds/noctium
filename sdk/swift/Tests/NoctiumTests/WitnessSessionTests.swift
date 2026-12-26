@@ -100,7 +100,7 @@ final class WitnessSessionTests: XCTestCase {
             "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
         )
         XCTAssertEqual(target["trustedManifestSha256"] as? String, manifestDigest)
-        XCTAssertEqual(manifestDigest, "8108c57f312b1608c432798dd4041247cff88570ea20ed61712655fb84a45953")
+        XCTAssertEqual(manifestDigest, "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c")
 
         let schemaBytes = try Data(contentsOf: bundle.appendingPathComponent("schema/noctium.json"))
         let schema = try decode(schemaBytes)
