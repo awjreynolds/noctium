@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "title": "Full pinned ZKIR 4 and native ledger capability inventory",
-  "checkedOn": "2026-12-25",
+  "checkedOn": "2026-12-26",
   "target": {
     "compilerImplementation": "Lean 4",
     "capabilityBoundary": "Full safe source representation of coherent capabilities in pinned native ZKIR 4, together with native ledger composition. Compact 0.38.0, language 0.30, is a minimum comparison only.",
@@ -25,7 +25,7 @@
     "sourceClean": true,
     "enumExtraction": "Top-level Instruction and IrType variants extracted from exact pinned source and compared to all rows. Source order retained for binary-layout review.",
     "meaningOfCounts": "Enum and requirement coverage only. These counts do not measure completion, enumerate every overload or constitute an executable conformance corpus.",
-    "existingEvidence": "The executed workload records were made on ZKIR 3.2.1 with Ledger 9.1.0.1, and each record names its ZKIR revision. A record counts for a row only when it names the target revision, so none counts now. Membership in a successful workload does not qualify an operation independently.",
+    "existingEvidence": "Only runs on the target ZKIR revision count toward a row. A successful workload does not qualify each operation independently.",
     "scopeLimit": "Public networks and whole-language safety remain unqualified. The included Agda draft predates expanded types, instructions and accumulators.",
     "sourceObservation": "The Noctium working tree was read during concurrent bounded-scalar implementation. Source and test definitions are observations, without newly executed scalar proof or ledger results.",
     "historicalStatements": "publishedImplementationUpdates and the evidence texts of currentSourceSnapshot describe work on ZKIR 3.2.1 or an earlier release. They are not evidence for the target.",
@@ -72,20 +72,20 @@
     "localLoweringOpcodeNamesObserved": 16,
     "workloadEvidence": {
       "keygen": {
-        "instructionVariants": 0,
-        "valueTypeVariants": 0
+        "instructionVariants": 12,
+        "valueTypeVariants": 3
       },
       "checker": {
-        "instructionVariants": 0,
-        "valueTypeVariants": 0
+        "instructionVariants": 14,
+        "valueTypeVariants": 3
       },
       "proof": {
-        "instructionVariants": 0,
-        "valueTypeVariants": 0
+        "instructionVariants": 12,
+        "valueTypeVariants": 3
       },
       "ledger": {
-        "instructionVariants": 0,
-        "valueTypeVariants": 0
+        "instructionVariants": 9,
+        "valueTypeVariants": 1
       }
     }
   },
@@ -315,16 +315,16 @@
         "../development/standard-events.md",
         "../../tests/standard-helper-event-localnet-evidence.json"
       ],
-      "zkirPin": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "zkirPin": "57039d9cb4648424f563197b07be89dd198df704",
       "scope": "The accepted active and inactive calls to a single checked ShieldedSpend helper on the pinned local development ledger.",
       "keygen": true,
       "checker": true,
       "proof": true,
       "ledger": true,
       "ledgerHeights": [
-        51,
-        54,
-        57
+        30,
+        33,
+        36
       ],
       "negativeEvidence": "The native checker rejects a substituted public event tape."
     },
@@ -366,21 +366,23 @@
         "../development/native-copy.md"
       ]
     },
-    "E-NATIVE321-CLAIM": {
+    "E-NATIVE4-CLAIM": {
       "kind": "executed-workload",
       "refs": [
-        "../development/zkir-3.2.1-qualification.md",
-        "../../tests/zkir321/qualification-evidence.json"
+        "../../tests/private-claim-current.json",
+        "../../runtime/tests/fixtures/issue65/PrivateClaim.claim.zkir",
+        "../development/private-claim-deployment-audit.md",
+        "../development/private-claim-hosts-all-2026-12-26.json"
       ],
-      "zkirPin": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-      "scope": "actual Lean Native/Bool claim, typed Native encodings, always-active Impact groups, empty explicit outputs",
+      "zkirPin": "57039d9cb4648424f563197b07be89dd198df704",
+      "scope": "PrivateClaim.claim on the local development ledger with 21 guaranteed operations and no fallible operations.",
       "keygen": true,
       "checker": true,
       "proof": true,
       "ledger": true,
       "ledgerHeights": [
-        1012,
-        1015
+        25,
+        28
       ],
       "opcodeCounts": {
         "public_input": 6,
@@ -393,19 +395,18 @@
         "impact": 21,
         "output": 1
       },
-      "negativeEvidence": "Five changed witnesses rejected by checker. Replay host guard rejected against fetched spent state. No replay transaction submitted.",
+      "negativeEvidence": "Offline Rust replay rejected five changed inputs and a repeated claim against the retained spent state. No replay transaction was submitted.",
       "privacyEvidence": "No general disclosure analysis or private-dependent activity proof"
     },
-    "E-RAW321-BOOL": {
+    "E-RAW4-BOOL": {
       "kind": "executed-raw-fixture",
       "refs": [
         "../../tests/zkir321/boolean-deserialization-contract.zkir",
         "../../tests/zkir321/boolean-cases.json",
-        "../../tests/zkir321/check-fixtures.mjs",
-        "../../tests/zkir321/qualification-evidence.json"
+        "../../runtime/tests/profiles.rs"
       ],
-      "zkirPin": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-      "keygen": true,
+      "zkirPin": "57039d9cb4648424f563197b07be89dd198df704",
+      "keygen": false,
       "checker": true,
       "proof": false,
       "ledger": false,
@@ -421,26 +422,25 @@
         "test_eq"
       ]
     },
-    "E-RAW321-JUBJUB": {
+    "E-RAW4-JUBJUB": {
       "kind": "executed-raw-fixture",
       "refs": [
         "../../tests/zkir321/jubjub-intermediate.zkir",
-        "../../tests/zkir321/check-fixtures.mjs",
-        "../../tests/zkir321/qualification-evidence.json"
+        "../../runtime/tests/profiles.rs",
+        "../../runtime/tests/native_proof_smoke.rs"
       ],
-      "zkirPin": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+      "zkirPin": "57039d9cb4648424f563197b07be89dd198df704",
       "keygen": true,
       "checker": true,
       "proof": true,
       "ledger": false,
-      "scope": "Native input 7 produces an intermediate JubjubScalar and generator point, self-equality and empty output. This supplies no independent curve vector or source Jubjub feature.",
+      "scope": "The linked checker accepts input 7. The native K10 proof verifies with the expected binding and fails with a changed binding. No ledger call or independent curve vector was tested.",
       "opcodes": [
         "constrain_eq",
         "ec_mul_generator",
         "jubjub_scalar_from_native",
         "output"
-      ],
-      "regression": "Native 3.2.0 keygen exits 101 with a missing Jubjub chip. Tagged 3.2.1 keygen succeeds at k=10, 684 rows."
+      ]
     },
     "E-LOCAL-SOURCE": {
       "kind": "source-and-test-definition-inspection-only",
@@ -1277,14 +1277,14 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -1356,14 +1356,14 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -1554,11 +1554,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-BOOL",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
         "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
+        "checkerWorkloadObserved": true,
         "proofWorkloadObserved": false,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
@@ -1629,13 +1629,13 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-BOOL",
-          "E-RAW321-JUBJUB",
+          "E-RAW4-BOOL",
+          "E-RAW4-JUBJUB",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
       },
@@ -1843,14 +1843,14 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -2113,13 +2113,13 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
+          "E-NATIVE4-CLAIM",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -2293,11 +2293,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-JUBJUB"
+          "E-RAW4-JUBJUB"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
       },
@@ -3315,13 +3315,13 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
+          "E-NATIVE4-CLAIM",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -3550,14 +3550,14 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -4421,11 +4421,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-BOOL",
+          "E-RAW4-BOOL",
           "E-LOCAL-SOURCE"
         ],
         "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
+        "checkerWorkloadObserved": true,
         "proofWorkloadObserved": false,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
@@ -4496,11 +4496,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-JUBJUB"
+          "E-RAW4-JUBJUB"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
         "ledgerWorkloadObserved": false,
         "completeOverloadQualification": false
       },
@@ -4576,13 +4576,13 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
+          "E-NATIVE4-CLAIM",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -4929,13 +4929,13 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
+          "E-NATIVE4-CLAIM",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -5281,15 +5281,15 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
-          "E-RAW321-JUBJUB",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
+          "E-RAW4-JUBJUB",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeOverloadQualification": false
       },
       "privacyDescriptor": {
@@ -7023,15 +7023,15 @@
       ],
       "evidence": {
         "ids": [
-          "E-NATIVE321-CLAIM",
-          "E-RAW321-BOOL",
-          "E-RAW321-JUBJUB",
+          "E-NATIVE4-CLAIM",
+          "E-RAW4-BOOL",
+          "E-RAW4-JUBJUB",
           "E-LOCAL-SOURCE"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
-        "ledgerWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
+        "ledgerWorkloadObserved": true,
         "completeTypeQualification": false
       },
       "binaryDiscriminant": 0,
@@ -7308,11 +7308,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-JUBJUB"
+          "E-RAW4-JUBJUB"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
         "ledgerWorkloadObserved": false,
         "completeTypeQualification": false
       },
@@ -7381,11 +7381,11 @@
       ],
       "evidence": {
         "ids": [
-          "E-RAW321-JUBJUB"
+          "E-RAW4-JUBJUB"
         ],
-        "keygenWorkloadObserved": false,
-        "checkerWorkloadObserved": false,
-        "proofWorkloadObserved": false,
+        "keygenWorkloadObserved": true,
+        "checkerWorkloadObserved": true,
+        "proofWorkloadObserved": true,
         "ledgerWorkloadObserved": false,
         "completeTypeQualification": false
       },
@@ -8092,13 +8092,13 @@
     {
       "id": "ZKIR-LEDGER-CALLIDENTITY",
       "requirement": "Bind contract address, entrypoint name/hash, verifier key, communications commitment and transaction binding input.",
-      "status": "unverified",
+      "status": "workload-observed",
       "requirements": [
         "ZKIR-REQ-COMMITMENT",
         "ZKIR-REQ-COMPOSITION"
       ],
       "evidenceIds": [
-        "E-NATIVE321-CLAIM"
+        "E-NATIVE4-CLAIM"
       ],
       "expectedCases": [
         {
@@ -8122,13 +8122,13 @@
     {
       "id": "ZKIR-LEDGER-STATE",
       "requirement": "Specify native VM state layout, typed keys/values, ordered read/write transcripts, activity groups and cost-aware partitions.",
-      "status": "unverified",
+      "status": "workload-observed",
       "requirements": [
         "ZKIR-REQ-LEDGERTRANSCRIPT",
         "ZKIR-REQ-CANONICAL"
       ],
       "evidenceIds": [
-        "E-NATIVE321-CLAIM"
+        "E-NATIVE4-CLAIM"
       ],
       "expectedCases": [
         {
@@ -8292,14 +8292,14 @@
     {
       "id": "ZKIR-LEDGER-NETWORK",
       "requirement": "Qualify the exact ledger/runtime/proof-service/parameter and host ABI combination, independently for local and public networks.",
-      "status": "unverified",
+      "status": "workload-observed",
       "requirements": [
         "ZKIR-REQ-SOURCEPROVENANCE",
         "ZKIR-REQ-FORMAT",
         "ZKIR-REQ-RESOURCE"
       ],
       "evidenceIds": [
-        "E-NATIVE321-CLAIM"
+        "E-NATIVE4-CLAIM"
       ],
       "expectedCases": [
         {
@@ -8322,8 +8322,7 @@
   "relatedNotes": [
     "../research/zkir-v3-full-coverage.md",
     "../research/midnight-zkir-capability-matrix.md",
-    "../research/compact-equivalence-baseline.md",
-    "../development/zkir-3.2.1-qualification.md"
+    "../research/compact-equivalence-baseline.md"
   ],
   "publishedImplementationUpdates": [
     {

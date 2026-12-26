@@ -1422,6 +1422,5 @@
 "tests/typescript-map-readback.sh": {"comment": 1, "shell-warning": 1},
 "tests/uint-cli.sh": {"comment": 2},
 "tests/utf8-byte-literals-evidence.json": {"unmarked-record": 1},
-"tests/zero-only-uint-codec-evidence.json": {"unmarked-record": 1},
-"tests/zkir321/check-fixtures.mjs": {"comment": 1}
+"tests/zero-only-uint-codec-evidence.json": {"unmarked-record": 1}
 }

@@ -17,7 +17,6 @@ import json
 from pathlib import Path
 import re
 import runpy
-import subprocess
 import sys
 from typing import Any
 
@@ -25,14 +24,10 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGETS = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))
 CURRENT = TARGETS["CURRENT"]
 MATRIX_TARGET = CURRENT
-HISTORY_TARGET = TARGETS["LEDGER_9_RUNS"]
 PROFILE_PATH = ROOT / CURRENT.profile_path
 MATRIX_PATH = ROOT / "docs/compatibility/zkir-feature-matrix.json"
-RAW_FIXTURE_REVISION = "e8acb036757c87a840386f9aa934cf9df9546dff"
-HISTORY_PATH = ROOT / "tests/zkir321/qualification-evidence.json"
 PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-MATRIX_SHA256 = "eb8c5aeadce8b9da6a850d0d29804dfc0bbde3fe4080904a5b0529cdb5c0ab8b"
-HISTORY_SHA256 = "80ab92eb45777b6c0c6880d7b908bc4e6c3b82c11459f2d237b3bc6c36716293"
+MATRIX_SHA256 = "028fe2d6e9a19b8c4d3d67b9c0307bf1012046a3e287c30bd7c149bbbf2a7452"
 PROFILE_NAME = "foundation-source-v1"
 OPERATIONS = ("PrivateClaim.claim", "BoundedScalars.apply")
 OPERATION_FILES = {
@@ -93,18 +88,6 @@ def load_pinned(path: Path, expected_sha256: str, subject: str) -> tuple[bytes, 
     contents = path.read_bytes()
     require(digest(contents) == expected_sha256, f"{subject}_pin_mismatch")
     return contents, strict_json_object(contents, subject)
-
-
-def historical_file(path: Path, subject: str) -> bytes:
-    relative = path.relative_to(ROOT).as_posix()
-    result = subprocess.run(
-        ["git", "--no-replace-objects", "--no-lazy-fetch", "show", f"{RAW_FIXTURE_REVISION}:{relative}"],
-        cwd=ROOT, capture_output=True, check=False,
-    )
-    require(result.returncode == 0,
-            f"{subject}_history_unavailable: {RAW_FIXTURE_REVISION}:{relative}. "
-            f"Run `git fetch origin {RAW_FIXTURE_REVISION}` and retry.")
-    return result.stdout
 
 
 def target_identity(profile: dict[str, Any]) -> dict[str, Any]:
@@ -168,11 +151,9 @@ def matrix_opcode_rows(matrix: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def pinned_matrix() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     matrix_bytes, matrix = load_pinned(MATRIX_PATH, MATRIX_SHA256, "native_feature_matrix")
-    history_bytes, _history = load_pinned(HISTORY_PATH, HISTORY_SHA256, "native_feature_history")
     validate_matrix_target(matrix)
     return matrix_opcode_rows(matrix), {
         "matrixContentSha256": digest(matrix_bytes),
-        "matrixHistoryContentSha256": digest(history_bytes),
         "matrixTarget": MATRIX_TARGET.name,
     }
 

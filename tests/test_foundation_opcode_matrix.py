@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,7 +130,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
 
     def test_profile_with_another_name_or_version_is_rejected(self):
         profile = json.loads(JOIN["PROFILE_PATH"].read_bytes())
-        earlier = JOIN["HISTORY_TARGET"]
+        earlier = SimpleNamespace(name="other", ledger="0.0.0", zkir="0.0.0", zkir_commit="0" * 40)
         for changed in ({"name": earlier.name}, {"ledger": earlier.ledger}, {"zkir": earlier.zkir},
                         {"nativeSource": {**profile["nativeSource"],
                                           "revision": earlier.zkir_commit}}):
@@ -139,7 +140,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
 
     def test_matrix_must_describe_the_current_target(self):
         matrix = json.loads(JOIN["MATRIX_PATH"].read_bytes())
-        earlier = JOIN["HISTORY_TARGET"]
+        earlier = SimpleNamespace(name="other", ledger="0.0.0", zkir="0.0.0", zkir_commit="0" * 40)
         JOIN["validate_matrix_target"](matrix)
         for field, value in (("zkirRelease", earlier.zkir), ("zkirRevision", earlier.zkir_commit),
                              ("ledgerRelease", earlier.ledger)):
@@ -152,7 +153,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
         operation = "PrivateClaim.claim"
         zkir_path = self.artifacts[operation] / JOIN["OPERATION_FILES"][operation]
         zkir = json.loads(zkir_path.read_bytes())
-        zkir["version"] = JOIN["HISTORY_TARGET"].ir_version
+        zkir["version"] = {"major": 3, "minor": 2}
         report = deepcopy(self.foundation)
         report["operations"][0]["operationArtifacts"] = operation_report(
             operation, write_json(zkir_path, zkir))

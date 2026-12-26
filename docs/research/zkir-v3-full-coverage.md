@@ -16,7 +16,7 @@ The operation/type inventory and its per-entry acceptance requirements live in [
 | Native ledger | `midnightntwrk/midnight-ledger`, `a2b30128ca4b660b73a068e29b56b48ede8c9a74`, ledger 9.1.0.1 | Contract-call, transcript, state and composition reference |
 | Existing development qualification | Native keygen, official checker, proof server 9.0.0 and isolated development ledger | Selected Native/Bool claim only, not all operations or public networks |
 
-Both source checkouts were inspected at the exact revisions above with no tracked modifications. The 3.2.1 source label/banner distinction and executable hashes are recorded in [native qualification](../development/zkir-3.2.1-qualification.md) and [machine evidence](../../tests/zkir321/qualification-evidence.json). Primary references: [ZKIR tag](https://github.com/midnightntwrk/midnight-zkir/releases/tag/zkir-3.2.1), [tagged Cargo manifest](https://github.com/midnightntwrk/midnight-zkir/blob/7a51b3385bbf4bce3604df87a7c70867c9ab43c0/zkir/Cargo.toml), [ledger source](https://github.com/midnightntwrk/midnight-ledger/tree/a2b30128ca4b660b73a068e29b56b48ede8c9a74).
+Both source checkouts were inspected at the exact revisions above with no tracked modifications. [ZKIR tag](https://github.com/midnightntwrk/midnight-zkir/releases/tag/zkir-3.2.1), [tagged Cargo manifest](https://github.com/midnightntwrk/midnight-zkir/blob/7a51b3385bbf4bce3604df87a7c70867c9ab43c0/zkir/Cargo.toml), [ledger source](https://github.com/midnightntwrk/midnight-ledger/tree/a2b30128ca4b660b73a068e29b56b48ede8c9a74).
 
 The earlier [3.2.0 capability audit](midnight-zkir-capability-matrix.md) correctly separated circuit capability from ledger composition and warned against inferring language coverage from library presence. This audit advances the native pin to 3.2.1 and adds operation-specific producer obligations and disclosure requirements. The earlier statement that a complete direct contract path was unestablished is historical. The selected source-driven private claim now has finalized deployment and call receipts without Compact. Those receipts do not establish foreign curves, generic private execution, guarded ledger branches or multi-contract composition.
 
@@ -33,7 +33,7 @@ The [matrix](../compatibility/zkir-feature-matrix.json) inventories all 47 `Inst
 | Proof generation | 12 | 3 |
 | Accepted development-ledger claim | 9 | 1 |
 
-These are workload-membership counts from the selected claim and two raw fixtures. They do not independently qualify each opcode, its overloads, malicious-witness behavior or privacy. The three raw categories are Native, JubjubScalar and JubjubPoint. The accepted ledger relation uses only Native, including the source Bool encoding. The audit observes 16 opcode names in the current Lean lowerer, including concurrent unsigned-scalar work. That source observation is separate from the seeded 3.2.1 proof/ledger evidence. [Machine qualification record](../../tests/zkir321/qualification-evidence.json), [current lowerer](../../Noctium/Backend/Zkir.lean).
+These are workload-membership counts from the selected claim and two raw fixtures. They do not independently qualify each opcode, its overloads, malicious-witness behavior or privacy. The three raw categories are Native, JubjubScalar and JubjubPoint. The accepted ledger relation uses only Native, including the source Bool encoding. The audit observes 16 opcode names in the current Lean lowerer, including concurrent unsigned-scalar work. That source observation is separate from the seeded 3.2.1 proof/ledger evidence. See the [current lowerer](../../Noctium/Backend/Zkir.lean).
 
 Seven instructions are formally deprecated. Five name replacements:
 
@@ -118,9 +118,9 @@ Native state/event instructions and maintenance operations live outside the ZKIR
 
 ## Existing evidence and next bounded packages
 
-The existing Native/Bool claim is a source-driven accepted development-ledger workload. Fresh 3.2.1 native keygen and the independent 3.2.1 checker accept its relation and preimage. The isolated ledger finalized deployment at height 1012 and claim at 1015, with 21 guaranteed VM operations and no fallible operations. Five invalid witnesses fail the checker. The replay result is a host guard rejecting against fetched spent state, not a second ledger-submitted transaction. Exact post-state bytes and receipt identities are recorded in [machine qualification evidence](../../tests/zkir321/qualification-evidence.json).
+For the current development ledger, the [PrivateClaim deployment record](../../tests/private-claim-current.json) gives the state digests and receipt identities. The [SDK replay](../development/private-claim-hosts.md) covers the five invalid witnesses and the spent state.
 
-The intermediate-Jubjub fixture proves a narrower result: old keygen reproduces the missing-chip failure, new keygen succeeds, the official checker accepts the fixture, and the official WASM prover produces a standalone proof. No Jubjub source type or ledger call was added. The Boolean fixture independently tests ten raw-ZKIR semantic cases and key generation. It does not implement source deserialization or general guarded source execution. [Qualification details](../development/zkir-3.2.1-qualification.md), [raw fixtures](../../tests/zkir321).
+The [linked checker tests](../../runtime/tests/profiles.rs) run ten Boolean cases and check the intermediate Jubjub point. The [native proof test](../../runtime/tests/native_proof_smoke.rs) generates keys, verifies a proof and rejects a changed binding. Neither test submits a ledger call. See the [raw fixtures](../../tests/zkir321).
 
 Recommended next packages have explicit boundaries:
 

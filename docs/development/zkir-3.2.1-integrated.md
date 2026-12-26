@@ -2,7 +2,7 @@
 
 This page describes [an earlier target](../guide/README.md#the-target-profile), Ledger 9 with ZKIR 3.2.1. Its profiles, Cargo features and commands are no longer in the repository.
 
-The profile integration is built from reviewed compiler/runtime commit `41482a1602111ea7d3ede9db343439355c7b2935`. Qualification uses an isolated archive of that commit, not the development worktree. The 3.2.0 profile and its historical artifacts remain unchanged. The earlier experimental [qualification record](zkir-3.2.1-qualification.md) and its receipts remain separate evidence.
+This historical profile integration used an isolated archive. The current [PrivateClaim audit](private-claim-deployment-audit.md) covers Ledger 10.
 
 ## Select the source target
 
