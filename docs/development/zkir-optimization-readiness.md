@@ -262,6 +262,20 @@ emits it. The replay turns each switch off alone and then all of them. The basel
 without any of the four also repeats every row that sharing would remove, so it
 exceeds the separate costs.
 
+The Ledger 10 replay reproduced 23 shipped outputs byte for byte.
+The published ZKIR 4.0.0-rc.2 compiler measured these sizes with all four
+rewrites disabled and with the shipped settings.
+
+| Operation | Baseline instructions | Baseline rows | Baseline K | Shipped instructions | Shipped rows | Shipped K |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `inspectPayment` | 9,640 | 9,656 | 14 | 215 | 657 | 10 |
+| `measureHashVector` | 193 | 7,719 | 13 | 127 | 3,913 | 13 |
+| `burn` | 2,884 | 142,928 | 18 | 516 | 14,738 | 14 |
+| `transfer` | 9,169 | 743,773 | 20 | 688 | 38,474 | 16 |
+
+The run derived verifier keys for all four shipped relations. The baseline
+burn and transfer relations exceeded the available parameter sizes.
+
 For `inspectPayment`, `measureHashVector`, `burn` and `transfer` the replay prints
 instructions, rows, K, the relation digest and whether the producer check accepts.
 The producer check derives the shipped terms from the source, so it can refuse a
