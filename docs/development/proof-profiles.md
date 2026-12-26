@@ -147,7 +147,7 @@ Using the same directories, run the local policy check from the repository root.
 python3 -B scripts/proofs/review-foundation-records.py --policy source-v1 \
   --record "PrivateClaim.claim=$private" --record "BoundedScalars.apply=$bounded" \
   --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
-  --private-claim-ledger-sha256 099c7b0d32636b918cc5c17fbdbffedcf2687bb03291555d4013c264e419e781
+  --private-claim-ledger-sha256 b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc
 ```
 
 The [PrivateClaim ledger review](private-claim-ledger-review-2026-12-18.json)

@@ -185,7 +185,7 @@ for policy in source-v1 strict-v1; do
     --record "PrivateClaim.claim=$private_report" \
     --record "BoundedScalars.apply=$bounded_report" \
     --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
-    --private-claim-ledger-sha256 099c7b0d32636b918cc5c17fbdbffedcf2687bb03291555d4013c264e419e781 \
+    --private-claim-ledger-sha256 b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc \
     > "$results/foundation-$policy.json"
   echo "$policy: $?"
 done

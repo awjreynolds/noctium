@@ -12,7 +12,7 @@ LEDGER = HERE.parent / "docs/development/private-claim-ledger-review-2026-12-18.
 CURRENT = HERE / "private-claim-current.json"
 
 # Independent pins from the retained public inputs and controller outputs.
-LEDGER_PIN = "099c7b0d32636b918cc5c17fbdbffedcf2687bb03291555d4013c264e419e781"
+LEDGER_PIN = "b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc"
 SPEC_PIN = "73a71d1ba0cb64bd353083f079ba1df3cef2499f878a76475e2fb9bd103aeacc"
 HELPER_PIN = "ed816548077a08591dd29c06a91e796ec9ad135d40851f8d9871944c8245f7a8"
 DEPLOYMENT_PIN = "8c805761163cb2c5584622f8a6010a7e76d631abf34b6e781f5474542b86b291"
