@@ -111,7 +111,7 @@ CURRENT_FILE_SHA256 = {
     "runtime/examples/mint_processor_oracle.rs":
         "4ff01e1d06021ae1fac14253657364fb6e29595a2db383c70cebacbdbe7df02c",
     "examples/openzeppelin/ConfidentialToken.lean":
-        "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+        "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
     "scripts/proofs/check-confidential-token-mint.py":
         "8751a5e3f9ab96954c504310258b99fe35fd8ffa4d5bbd2b205d3fe3ffb8c578",
     "scripts/proofs/replay-confidential-token-mint.sh":

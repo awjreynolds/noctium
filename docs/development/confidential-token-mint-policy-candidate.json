@@ -339,7 +339,7 @@
     "proofs/ConfidentialTokenMintDecryption.lean": "0cd2c550b169515d7026147307d37b99a03647a55a54771d26e5bed1bf7bcdc3",
     "proofs/ConfidentialTokenMintCircuit.lean": "26e1dc919b1303a5deb7aa2ec9f2b0d1c23ddd0d52c09a9b986a2de2b7038720",
     "proofs/ConfidentialTokenMintSupply.lean": "385386a6e498a3fd2712a48237eaebe160ac1d1832afc73d78bccd0637389f9b",
-    "examples/openzeppelin/ConfidentialToken.lean": "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+    "examples/openzeppelin/ConfidentialToken.lean": "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
     "proofs/ConfidentialTokenMintRun.lean": "c336c7510f5adae85fdaa57573a74b721dd4ee91f5c7fc7a8b968f93ae00adc6",
     "proofs/ConfidentialTokenMintEffects.lean": "0dc866b88e23a90b7218a3800445cd2788e17ddfb239ef4d6f0d048d9a70ce26",
     "proofs/ConfidentialTokenMintGuarded.lean": "7f98a23ba69cae2a60c0d7150a70b2d0cede3cc64d141da9138329bbdd45fa4c",

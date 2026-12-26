@@ -9,7 +9,7 @@ export const counterSchema = "UIntRange<256>"
 export const counterRead = "private_state.read.NoctiumExamples.Wallet.saved.v1"
 export const counterNext = "NoctiumExamples.nextValue"
 export const counterNamespace = "noctium-counter"
-export const counterPlanSha256 = "06d8b001bafef94bfd515cb4087a214f76e0e60cf88272aa661527dafa52cc7b"
+export const counterPlanSha256 = "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729"
 
 export function counterHostContext({baseRevision = "r0", namespace = counterNamespace, attemptId} = {}) {
   return {

@@ -26,9 +26,9 @@ PINS = {
     "entrypoint": "NoctiumExamples.PrivateStateCounter.advance",
     "genesis": AUDIT["GENESIS"],
     "parametersSha256": AUDIT["SRS"],
-    "circuitSha256": "f931af25586d8c7ce2b6fff247a36605c866a43cd84b2258efc89d8e70f1a52d",
-    "impactSha256": "2e5eccb42ad704bcc835fe945f50175c2abd699b1f6ecaa9525107f6cbb4d3b7",
-    "witnessControlSha256": "f81cb7a66bcc22c1208f1df2ca160f73c09be581e8cbe2797b8b130e65176b4e",
+    "circuitSha256": "1a986239b61917a138bcc2b73cc1afb1d39017a0dbf2cc2f342e181a49998d44",
+    "impactSha256": "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729",
+    "witnessControlSha256": "a0e36c7936a2c3adbad454967e66081928890340ade4fb7ee5196fcc9777a626",
 }
 
 

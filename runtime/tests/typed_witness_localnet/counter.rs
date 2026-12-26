@@ -38,15 +38,15 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     for (role, pin) in [
         (
             Role::Circuit,
-            "f931af25586d8c7ce2b6fff247a36605c866a43cd84b2258efc89d8e70f1a52d",
+            "1a986239b61917a138bcc2b73cc1afb1d39017a0dbf2cc2f342e181a49998d44",
         ),
         (
             Role::Plan,
-            "2e5eccb42ad704bcc835fe945f50175c2abd699b1f6ecaa9525107f6cbb4d3b7",
+            "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729",
         ),
         (
             Role::WitnessBinding,
-            "baf6f5dba84c78e12d908adabffe25fe555cfe8b7f880a6a19ade2e3195cd2ae",
+            "a32c3d6ff7f352256dd59e8b7795415b14bf4d690756210c73f08056c160dcd7",
         ),
         (Role::VerifierKey, VERIFIER_PIN),
     ] {

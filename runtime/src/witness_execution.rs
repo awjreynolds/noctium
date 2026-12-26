@@ -1720,7 +1720,7 @@ mod tests {
         let pins: Json = serde_json::from_slice(&pins_bytes).unwrap();
         assert_eq!(
             pins["sourceSha256"],
-            "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3"
+            "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb"
         );
         assert_eq!(
             pins["profileSha256"],
