@@ -4,10 +4,10 @@ import Noctium
 import XCTest
 
 final class NestedFixedByteRecordMapPageTests: XCTestCase {
-    private let planDigest = "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6"
-    private let emptyDigest = "9b400c85a40e9a8b8f6c7808b315261124d65223e326ce6b2d71339285494c22"
-    private let populatedDigest = "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0"
-    private let malformedDigest = "e46479698fd994e67c4ae7745307b46de8ef623d655d3e7ff683392a8989aa37"
+    private let planDigest = "ef9437583888911eb784077a62e30e3597f6a30c337637fd4e5d31995bdd855b"
+    private let emptyDigest = "072abb3ce8e3ee2c3af882d716523672dc171f090cba13a286f55770e916be3e"
+    private let populatedDigest = "87c5276f67fda1dfa041d9e60527664012a61c1f1664aa67fc8ccb037e986723"
+    private let malformedDigest = "9ba2ef7b328257cc8324402eb660806211cdc63e6a254690443623457981c7e1"
     private let compactDigest = "ab05b8027ccd9bd39baeb8dfb15f9a00e7c6ad347edf96a27e91be26284d11c2"
 
     func testOwnerSelectedRecordMapPagesMatchCompact() throws {

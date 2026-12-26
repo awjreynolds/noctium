@@ -4,10 +4,10 @@ import Noctium
 import XCTest
 
 final class RecordListPageTests: XCTestCase {
-    private let planDigest = "53d36ae57a9ffc9042851a0e6bd5f0d6b1831aa05c09ef6bd83c9fa4156bd962"
-    private let emptyDigest = "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546"
-    private let populatedDigest = "715e67cf28149cf15375cda1004be7d9c066c87217a7f7d4d3afdeb4f2951c5a"
-    private let malformedDigest = "2eff675168569c71fda6b39377e99dd9a6af55a8a0687c16e838c29d02fc6a06"
+    private let planDigest = "be4785aac72b66bae7f6ed542e62e35a112ddea2516a49126c671d20e5185bfd"
+    private let emptyDigest = "dcf2770b031b0aca4f6232a1cd5ef755c42e0091c6057a69f8548e27010da151"
+    private let populatedDigest = "6e9c4fe592aed1560cd39ec40c1167c3847e4a04a0a3d67e0fd641db969c837a"
+    private let malformedDigest = "9723ce65656a75d506dc1efe08af5c2c23074d80832031f008943dd6b7cdf838"
 
     func testFourFieldRecordListPagesAndRejection() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/RecordList"))

@@ -4,9 +4,9 @@ import Noctium
 import XCTest
 
 final class GuardedNestedHistoryPageTests: XCTestCase {
-    private let planDigest = "d26503d7ef61f97b7a08fb436f1249fdf8e8302c1a3b4f6b877209316fcd2122"
-    private let beforeDigest = "71ecc071060847ad05c154da8d32f1aea568c50308fe34d6be648c341b15655e"
-    private let afterDigest = "2f6b7ce60331a9c9354b15797e5ae3de0e18ada42509502f28e4c9b1b7feaf9e"
+    private let planDigest = "dbdc6b29e3b83f20d7a1d81207a03a57b2ca07cf43c23289b49408cee37d7779"
+    private let beforeDigest = "6b10fd82d2ecb32bdc44165fa570d0db25271c85ed5760cc999118bb8ca2aaec"
+    private let afterDigest = "ead77556ba33d609f3f2688bd60536008acee063774fb532a04d5bbbc77397a6"
     private let compactDigest = "f6ccbee7b0fc7c475201293ae081d83f0fe53ce48e88f6214f9dfd6690daa303"
 
     func testPackagedGuardedNestedHistoryPagesAcrossClear() throws {

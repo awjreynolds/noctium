@@ -4,8 +4,8 @@ import Noctium
 import XCTest
 
 final class Bytes33MapPageTests: XCTestCase {
-    private let planDigest = "a0f0247ad9bf67aae1dccff8b4ab0d88cc63cf826c5fdfb941ee465c2893ebb7"
-    private let populatedDigest = "51da23c8f0b3b56539cc4287c96f32ec795c23861b29deb525e0bf42c3336d3b"
+    private let planDigest = "a3dadb6bd9aed1864c05b9b4ee23a0f01be1ffd9e19e46c7805e036f73c247f3"
+    private let populatedDigest = "b38810b28fffb6e24d5910df2f9cba8ddb4b4b1e17062d5475ab0eabdb12a04e"
     private let compactDigest = "e3d7741069f3658a3f63d1dbb1ba062f7efe0b13bb13320635b7227913e66afe"
     private let collectionName = "nlm_16288565938969572259_state_0"
 

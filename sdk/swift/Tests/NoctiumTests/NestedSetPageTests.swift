@@ -4,10 +4,10 @@ import Noctium
 import XCTest
 
 final class NestedSetPageTests: XCTestCase {
-    private let planDigest = "d018c8111504f76aa212453e97a89e965ee5ee6b84812f96293451ee6baeb7b2"
-    private let emptyDigest = "44ad4a2dac63cb630d791951764129ea3dc4d12910b2fcff09c3a1d28ef93eb6"
-    private let insertedDigest = "06e74a0d256928dc2b7493c00192bb39c9aaa9f70ec7c7a222eb60b6b601ce1c"
-    private let removedDigest = "b27addf0730bab543239fa7d35086702165b2462ad33ca5f25101e46a1750e0f"
+    private let planDigest = "07ff346efba7e8e091ac923145ceae7c836cb644c97fa8df39d0b998c072afd4"
+    private let emptyDigest = "7866cb5bc548bb2c8237b0def7ddd03c37e58fb464d18402687da8a47adab206"
+    private let insertedDigest = "f4afb4090e400f547749520f43da90edda45cf28577d76393a03654f97fd2897"
+    private let removedDigest = "902cc13637f667f8663d3db35d9b9d3f900289fa6fd5b3f618d0efaad02187f5"
 
     func testNestedBytes32SetPagesAndTypedParentRejection() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/NestedSet"))

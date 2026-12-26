@@ -4,8 +4,8 @@ import Noctium
 import XCTest
 
 final class FixedByteRecordSetPageTests: XCTestCase {
-    private let planDigest = "c096e6d03ffe4dc3ca68a4b6ec2158e2d23110491cd939e95d0c1e16c138493e"
-    private let stateDigest = "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
+    private let planDigest = "8b5cbaf302781437b446096c09ecd4a4fa297472ceef7ec5c056139e646b2d9e"
+    private let stateDigest = "3b35ca53a587b0904a364586f152036047555359c1b57fe1dfa908e4f9acd172"
     private let compactDigest = "563924f9ef81c32e9e52db40e69160dcd1fa3b95ceb054dc8f83878988b23fef"
 
     func testBytes33RecordSetPagesMatchCompactAcrossOwners() throws {

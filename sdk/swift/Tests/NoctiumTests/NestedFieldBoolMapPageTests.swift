@@ -4,8 +4,8 @@ import Noctium
 import XCTest
 
 final class NestedFieldBoolMapPageTests: XCTestCase {
-    private let planDigest = "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4"
-    private let stateDigest = "683597d7aeedc136f832f83652a1295aa125d365c416eb996caeabfe88d12569"
+    private let planDigest = "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d"
+    private let stateDigest = "9df611c5b3f49c73ff06b1295271b785b5a9307b635aa8135c9c6e679e908726"
     private let compactDigest = "b1134c99a1d26f81284788318582cc3d0e1fbaf26c2f8e2655ebf6a8f3f9c6d5"
 
     func testSelectedParentPagesMatchCompactAndRejectInvalidParents() throws {

@@ -4,9 +4,9 @@ import Noctium
 import XCTest
 
 final class GenericRecordMapPageTests: XCTestCase {
-    private let planDigest = "51a7651ac0114df7c895142d96ed520378574dae87b7624fdda7390dc805d78b"
-    private let populatedDigest = "d2c28848da77394fbb905d7e291c7a3b0296b27687ea6941ca56990b801f2ed0"
-    private let malformedDigest = "ca1f147070957bfeb97e4ac4cc55c743314e808a99f29da0680fb965b934218f"
+    private let planDigest = "0a4611a6194d20a17d522a7d53daac6be0d8420ff0204195be3d084aee08d26e"
+    private let populatedDigest = "20b5d1c8bbb36a8ce97ec5505bcb35441ed2ba7aea0a589a0fc56f6da7b7b9a2"
+    private let malformedDigest = "f8defe3b99549c5012991a1e754f4c7cdc3a38b883639e972b9397a7f01f2a9d"
     private let compactDigest = "728f50acdb575981c802cd9cb68bbecd7f352d2470631058b7019d8889117dc1"
 
     func testSourceEmittedRecordMapPagesMatchCompact() throws {

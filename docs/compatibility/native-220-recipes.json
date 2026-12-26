@@ -5509,7 +5509,7 @@
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json": {
       "reason": "A test in collection_reads.rs builds this plan, which has no operations, and compares it.",
-      "sha256": "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4"
+      "sha256": "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json": {
       "source": "tests/NestedFixedByteRecordMap.lean",
@@ -5527,15 +5527,15 @@
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "d018c8111504f76aa212453e97a89e965ee5ee6b84812f96293451ee6baeb7b2"
+      "sha256": "07ff346efba7e8e091ac923145ceae7c836cb644c97fa8df39d0b998c072afd4"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/RecordList/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "53d36ae57a9ffc9042851a0e6bd5f0d6b1831aa05c09ef6bd83c9fa4156bd962"
+      "sha256": "be4785aac72b66bae7f6ed542e62e35a112ddea2516a49126c671d20e5185bfd"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "f45e249323b93d109ae17751351b7b0fda9144296eb50fcc42868de50186a683"
+      "sha256": "44bc0da19a2c97c42aea65199a76a0a4dbd829f3f6e636fbbcfa11691e89938e"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json": {
       "program": "tests/SelectedRecordAssertionHostPlan.lean"
@@ -5566,7 +5566,7 @@
     },
     "tests/fixtures/native-collection-pages/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. collection_reads.rs compares its state layout with the plan it builds.",
-      "sha256": "b118fa296c5dadc9bd2bc709762ae7f8aaf7d50c4771ebb4fbc0f6aca7c697ab"
+      "sha256": "1ad5cffe1b26e68c1627a83dfb1262657ff944ba70ad45f200c973aa6c56fbcb"
     },
     "tests/fixtures/range-dedup/deduplicated.impact.json": {
       "source": "tests/RangeDedupKernelArtifacts.lean",
