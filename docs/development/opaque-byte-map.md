@@ -126,8 +126,10 @@ Cell after each publication. It checks four proofs, both public projections and
 the exact encoded Cells. After each call the finalized Node state must match the
 receipt, and each read must preserve the state bytes before it.
 
-The last recorded run used Ledger 9, and its record is not kept. A run on
-Ledger 10 is still needed.
+On 26 December 2026, the local Ledger 10 run finalized deployment at
+block 5, two publications at blocks 8 and 14, and two reads at blocks 11
+and 17. All four proofs verified. Each read preserved the preceding
+publication’s state digest.
 
 `python3 scripts/run-native-checks.py --group localnet` runs the offline test
 with a fresh compilation. `bash scripts/proofs/replay-opaque-byte-cell-local.sh`
