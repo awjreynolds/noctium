@@ -139,14 +139,16 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
 
     def test_a_ledger_9_record_is_no_ledger_evidence(self):
         old = "midnight-ledger-9-zkir-3.2.1"
-        self.refuse("C-ADT-KERNEL-SELF",
-                    "Noctium level stronger than the evidence for C-ADT-KERNEL-SELF: ledger",
+        self.refuse("C-ADT-KERNEL-SELF", "ledger target without a finalized record for C-ADT-KERNEL-SELF",
+                    compared=lambda now: {**now, "ledgerTargets": [old]})
+        self.refuse("C-SDK-INTEGRATION",
+                    "Noctium level stronger than the evidence for C-SDK-INTEGRATION: ledger",
                     compared=lambda now: {**now, "noctium": "ledger", "ledgerTargets": [old]})
-        self.refuse("C-ADT-KERNEL-SELF", "LEDGER evidence without a finalized record",
+        self.refuse("C-SDK-INTEGRATION", "LEDGER evidence without a finalized record",
                     observedEvidence=lambda now: ["LEDGER", *now])
-        message = "word stronger than the evidence for C-ADT-KERNEL-SELF"
-        self.refuse("C-ADT-KERNEL-SELF", message, equivalence="verified")
-        self.refuse("C-ADT-KERNEL-SELF", message, noctiumStatus="equivalent")
+        message = "word stronger than the evidence for C-SDK-INTEGRATION"
+        self.refuse("C-SDK-INTEGRATION", message, equivalence="verified")
+        self.refuse("C-SDK-INTEGRATION", message, noctiumStatus="equivalent")
 
     def test_a_level_needs_its_kind_of_evidence(self):
         self.refuse("C-LANG-BOOL", "Noctium level stronger than the evidence for C-LANG-BOOL: "
@@ -282,7 +284,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
 
     def test_a_ledger_target_must_stand_in_a_finalized_record(self):
         target = "midnight-ledger-10-zkir-4.0.0-rc.2"
-        self.refuse("C-ADT-KERNEL-SELF", "ledger targets invalid for C-ADT-KERNEL-SELF",
+        self.refuse("C-SDK-INTEGRATION", "ledger targets invalid for C-SDK-INTEGRATION",
                     compared=lambda old: {**old, "ledgerTargets": [target]})
 
 
@@ -353,7 +355,7 @@ class StrongWords(unittest.TestCase):
         profile = json.loads(self.register.TARGET_PROFILE.read_bytes())
         baseline = {"baseline": self.register.COMPACT_BASELINE}
         self.register.validate_baseline(baseline)
-        old = self.register.TARGETS["LEDGER_9_RUNS"]
+        old = self.register.TARGETS["Target"]("9.1.0.1", "3.2.1", "7a51b3385bbf4bce3604df87a7c70867c9ab43c0")
         for changed in ({"name": old.name}, {"ledger": old.ledger}, {"zkir": old.zkir},
                         {"nativeSource": {**profile["nativeSource"], "revision": old.zkir_commit}},
                         {"nativeSource": None}):

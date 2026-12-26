@@ -2727,7 +2727,7 @@
    "sha256": "527348ed321c3ef432625f60e9fbb3d8687f182b4e0c6a0446c59a5323b1d6eb",
    "inputs": {
     "tests/compact/StandardHelperEvents.compact": "e4628971c3264eaa60e2081970f630d1a6cba1507ca7dc4587a7889cd8e0dfee",
-    "tests/standard-helper-event-localnet-evidence.json": "8a0ea681c6b0aea2bd2c41116e948f7f2f37c2d6e3b8f6b16dc9f96b1023a510"
+    "tests/standard-helper-event-localnet-evidence.json": "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8"
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",

@@ -8,14 +8,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))
-CURRENT, LEDGER_9_RUNS = TARGETS["CURRENT"], TARGETS["LEDGER_9_RUNS"]
+CURRENT = TARGETS["CURRENT"]
 
 
 class MidnightTargetTests(unittest.TestCase):
     def test_the_tracked_profile_is_the_target_of_the_release_list(self):
         profile = json.loads((ROOT / CURRENT.profile_path).read_bytes())
         self.assertTrue(CURRENT.names_profile(profile))
-        self.assertFalse(LEDGER_9_RUNS.names_profile(profile))
+        self.assertFalse(CURRENT.names_profile({**profile, "ledger": "9.1.0.1"}))
 
     def test_another_release_list_gives_another_target(self):
         releases = json.loads(TARGETS["RELEASES_PATH"].read_bytes())

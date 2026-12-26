@@ -1,4 +1,4 @@
-"""Name the target of midnight-releases.json and the target of the records from before it."""
+"""Name the target of midnight-releases.json."""
 from __future__ import annotations
 
 import json
@@ -47,4 +47,3 @@ def listed_target(data: dict[str, Any]) -> Target:
 
 
 CURRENT = listed_target(json.loads(RELEASES_PATH.read_bytes()))
-LEDGER_9_RUNS = Target("9.1.0.1", "3.2.1", "7a51b3385bbf4bce3604df87a7c70867c9ab43c0")

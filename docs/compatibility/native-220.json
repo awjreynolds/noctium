@@ -121,7 +121,8 @@
         "tests/OpaqueCells.lean",
         "runtime/tests/opaque_cells.rs",
         "docs/development/opaque-cells-localnet-receipt.json",
-        "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json"
+        "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json",
+        "docs/development/mixed-record-cell-reset-localnet-receipt.json"
       ],
       "owner": "Cells and counters",
       "dependencies": [],
@@ -180,7 +181,8 @@
         "runtime/tests/coin_claims.rs",
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
-        "tests/fixtures/coins/compact-0.38.0.json"
+        "tests/fixtures/coins/compact-0.38.0.json",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Coin storage",
       "dependencies": [],
@@ -729,7 +731,8 @@
         "runtime/tests/historic_bytes_append.rs",
         "runtime/tests/merkle_history.rs",
         "runtime/tests/typed_merkle_leaves.rs",
-        "runtime/tests/record_merkle_leaves.rs"
+        "runtime/tests/record_merkle_leaves.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -845,7 +848,8 @@
         "tests/HistoricMerkleCapacity32.lean",
         "runtime/tests/historic_merkle_capacity_32.rs",
         "runtime/tests/merkle_history.rs",
-        "runtime/tests/historic_indexed_reset.rs"
+        "runtime/tests/historic_indexed_reset.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -905,7 +909,8 @@
         "runtime/tests/historic_indexed_reset.rs",
         "runtime/tests/merkle_history.rs",
         "runtime/tests/typed_merkle_leaves.rs",
-        "runtime/tests/record_merkle_leaves.rs"
+        "runtime/tests/record_merkle_leaves.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -967,7 +972,8 @@
         "runtime/tests/merkle_history.rs",
         "runtime/tests/typed_merkle_leaves.rs",
         "runtime/tests/record_merkle_leaves.rs",
-        "runtime/tests/merkle_write_boundaries.rs"
+        "runtime/tests/merkle_write_boundaries.rs",
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -1027,7 +1033,8 @@
         "tests/HistoricBytesAppend.lean",
         "runtime/tests/historic_bytes_append.rs",
         "runtime/tests/merkle_history.rs",
-        "runtime/tests/historic_merkle_capacity_32.rs"
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -1191,7 +1198,8 @@
       "evidence": [
         "tests/HistoricIndexedReset.lean",
         "runtime/tests/historic_indexed_reset.rs",
-        "runtime/tests/merkle_history.rs"
+        "runtime/tests/merkle_history.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -1294,7 +1302,8 @@
         "runtime/tests/native_token_balance.rs",
         "runtime/tests/native_token_balance_transition.rs",
         "runtime/tests/balance_receive_same_call.rs",
-        "runtime/tests/native_strict_block_time_call.rs"
+        "runtime/tests/native_strict_block_time_call.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "owner": "Kernel context",
       "dependencies": [],
@@ -1344,7 +1353,8 @@
       "evidence": [
         "tests/NativeTokenBalance.lean",
         "runtime/tests/native_token_balance.rs",
-        "runtime/tests/native_token_balance_transition.rs"
+        "runtime/tests/native_token_balance_transition.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "owner": "Kernel context",
       "dependencies": [
@@ -1394,7 +1404,8 @@
       "evidence": [
         "tests/NativeTokenBalance.lean",
         "runtime/tests/native_token_balance.rs",
-        "runtime/tests/native_token_balance_transition.rs"
+        "runtime/tests/native_token_balance_transition.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "owner": "Kernel context",
       "dependencies": [
@@ -1541,7 +1552,8 @@
         "runtime/tests/native_guarded_kernel_caller_composition.rs",
         "runtime/tests/native_immediate_caller_forest.rs",
         "docs/development/native-typed-caller-localnet-receipt.json",
-        "docs/development/native-user-caller-localnet-receipt.json"
+        "docs/development/native-user-caller-localnet-receipt.json",
+        "tests/fixtures/caller-artifact/finalized-receipt.json"
       ],
       "owner": "Kernel context",
       "dependencies": [],
@@ -1817,7 +1829,8 @@
         "runtime/tests/raw_shielded_claims.rs",
         "tests/CoinClaims.lean",
         "runtime/tests/coin_claims.rs",
-        "runtime/tests/shielded_claim_binding.rs"
+        "runtime/tests/shielded_claim_binding.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
@@ -1863,7 +1876,8 @@
         "runtime/tests/coin_claims.rs",
         "runtime/tests/shielded_claim_binding.rs",
         "tests/Coins.lean",
-        "runtime/tests/coins.rs"
+        "runtime/tests/coins.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
@@ -1907,7 +1921,8 @@
         "runtime/tests/raw_shielded_claims.rs",
         "tests/CoinClaims.lean",
         "runtime/tests/coin_claims.rs",
-        "runtime/tests/shielded_claim_binding.rs"
+        "runtime/tests/shielded_claim_binding.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
@@ -2045,7 +2060,9 @@
       "evidence": [
         "tests/NativeStandaloneMints.lean",
         "runtime/tests/native_standalone_mints.rs",
-        "runtime/tests/native_shielded_mint_totals.rs"
+        "runtime/tests/native_shielded_mint_totals.rs",
+        "docs/development/coin-claims-localnet-receipt.json",
+        "docs/development/shielded-mint-totals-localnet-receipt.json"
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
@@ -2190,7 +2207,8 @@
         "tests/NativeScalarListMaybe.lean",
         "runtime/tests/scalar_list_maybe.rs",
         "runtime/tests/native_zero_width_list_maybe.rs",
-        "runtime/tests/foreign_list_maybe.rs"
+        "runtime/tests/foreign_list_maybe.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [
@@ -2245,7 +2263,8 @@
         "tests/NativeScalarList.lean",
         "runtime/tests/native_scalar_list.rs",
         "runtime/tests/zero_width_list_size_abi.rs",
-        "runtime/tests/selected_record_list_reset.rs"
+        "runtime/tests/selected_record_list_reset.rs",
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -2354,7 +2373,8 @@
       "path": "Noctium/Backend/Impact.lean -> runtime/src/lib.rs",
       "evidence": [
         "tests/NativeScalarList.lean",
-        "runtime/tests/native_scalar_list.rs"
+        "runtime/tests/native_scalar_list.rs",
+        "docs/development/sealed-counter-list-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -2416,7 +2436,8 @@
         "tests/NativeScalarList.lean",
         "runtime/tests/native_scalar_list.rs",
         "tests/compact/native-scalar-list.mjs",
-        "tests/compact/NativeScalarList.compact"
+        "tests/compact/NativeScalarList.compact",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -2473,7 +2494,8 @@
       "path": "Noctium/Backend/Impact.lean -> runtime/src/lib.rs",
       "evidence": [
         "tests/NativeScalarList.lean",
-        "runtime/tests/native_scalar_list.rs"
+        "runtime/tests/native_scalar_list.rs",
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -2535,7 +2557,8 @@
         "runtime/tests/coin_claims.rs",
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
-        "tests/fixtures/coins/compact-0.38.0.json"
+        "tests/fixtures/coins/compact-0.38.0.json",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Coin storage",
       "dependencies": [],
@@ -2578,7 +2601,8 @@
         "runtime/tests/native_list.rs",
         "runtime/tests/optional_list_head.rs",
         "runtime/tests/selected_list_recovery.rs",
-        "runtime/tests/selected_record_list_reset.rs"
+        "runtime/tests/selected_record_list_reset.rs",
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -2698,7 +2722,8 @@
         "runtime/tests/coin_claims.rs",
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
-        "tests/fixtures/coins/compact-0.38.0.json"
+        "tests/fixtures/coins/compact-0.38.0.json",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Coin storage",
       "dependencies": [],
@@ -2801,7 +2826,8 @@
       "evidence": [
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
-        "runtime/tests/nested_scalar_map_size_abi.rs"
+        "runtime/tests/nested_scalar_map_size_abi.rs",
+        "docs/development/record-map-collections-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -3160,7 +3186,8 @@
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
         "runtime/tests/nested_scalar_map_size_abi.rs",
-        "runtime/tests/nested_two_parent_record_map_size_abi.rs"
+        "runtime/tests/nested_two_parent_record_map_size_abi.rs",
+        "docs/development/record-map-collections-localnet-receipt.json"
       ],
       "owner": "Ordered collections",
       "dependencies": [],
@@ -3381,7 +3408,8 @@
         "runtime/tests/nested_merkle_append_capacity.rs",
         "runtime/tests/record_merkle_leaves.rs",
         "runtime/tests/jubjub_merkle_leaves.rs",
-        "runtime/tests/foreign_merkle_leaves.rs"
+        "runtime/tests/foreign_merkle_leaves.rs",
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -3500,7 +3528,8 @@
         "runtime/tests/merkle_capacity_32.rs",
         "runtime/tests/ordinary_merkle.rs",
         "runtime/tests/ordinary_indexed_reset.rs",
-        "docs/development/direct-impact.md"
+        "docs/development/direct-impact.md",
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -3562,7 +3591,8 @@
         "runtime/tests/typed_merkle_leaves.rs",
         "runtime/tests/record_merkle_leaves.rs",
         "runtime/tests/jubjub_merkle_leaves.rs",
-        "runtime/tests/ordinary_indexed_reset.rs"
+        "runtime/tests/ordinary_indexed_reset.rs",
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -3625,7 +3655,8 @@
         "runtime/tests/ordinary_indexed_reset.rs",
         "runtime/tests/typed_merkle_leaves.rs",
         "runtime/tests/record_merkle_leaves.rs",
-        "runtime/tests/jubjub_merkle_leaves.rs"
+        "runtime/tests/jubjub_merkle_leaves.rs",
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -3686,7 +3717,8 @@
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "runtime/tests/nested_merkle_append_capacity.rs",
-        "runtime/tests/merkle_capacity_32.rs"
+        "runtime/tests/merkle_capacity_32.rs",
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json"
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
@@ -3951,7 +3983,8 @@
         "runtime/tests/coin_claims.rs",
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
-        "tests/fixtures/coins/compact-0.38.0.json"
+        "tests/fixtures/coins/compact-0.38.0.json",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "Coin storage",
       "dependencies": [],
@@ -4330,7 +4363,7 @@
         "C-ARTIFACT-MANIFEST"
       ],
       "status": "needs evidence",
-      "requiredWork": "Fresh corpus digest matches retained Rust and Swift evidence. Authenticate the current bundle, library, SRS and controls against the chosen pair. Stage NOCTIUM_WITNESS_PUBLIC_* inputs following the Rust and C++ K7 instructions. The present Rust and Swift record is of the Ledger 9 target. Compare Rust with Swift on the Ledger 10 bundle, and record it with scripts/proofs/replay-swift-rust-k7.sh in docs/development/rust-swift-k7-statement-receipt.json. Compare Rust with C++ on the same bundle with scripts/proofs/replay-cpp-rust-k7.sh, the named check packaged_cpp_and_rust_verify_the_same_scalar_witness_statement.",
+      "requiredWork": "The four-host comparison needs evidence (host paused).",
       "result": {
         "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
         "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
@@ -4382,7 +4415,8 @@
         "runtime/tests/artifacts.rs",
         "docs/development/native-checkpoint-localnet-receipt.json",
         "docs/development/native-checkpoint-partial-localnet-receipt.json",
-        "docs/development/checkpoint-transcript-comparison.md"
+        "docs/development/checkpoint-transcript-comparison.md",
+        "tests/fixtures/caller-artifact/finalized-receipt.json"
       ],
       "owner": "Native settlement",
       "dependencies": [
@@ -4540,7 +4574,8 @@
         "runtime/tests/native_composition.rs",
         "runtime/tests/ordered_interface_calls.rs",
         "runtime/tests/ordered_sibling_calls.rs",
-        "docs/development/named-interface-stateful-composition-receipt.json"
+        "docs/development/named-interface-stateful-composition-receipt.json",
+        "docs/development/independent-composition-receipt.json"
       ],
       "owner": "Typed contract calls",
       "dependencies": [
@@ -6305,7 +6340,7 @@
         "C-ARTIFACT-LEDGER"
       ],
       "status": "needs evidence",
-      "requiredWork": "Record the Rust and Chrome recovery and the indexed browser call on Ledger 10. Validate the current host inputs and compare the indexed call at the exact block of its receipt. Node is confined to the offline evidence script. The client unit tests alone do not establish finality.",
+      "requiredWork": "This version refuses a fresh browser transaction with AuthenticatedWitness because the reply carries a result which must stay private. Node accepts the same operation. Record a new browser call and compare the indexed state at its finalized block.",
       "result": {
         "subjectSha256": "3b3dc655ff40e41ccc913ba53caa643050a9134ef663099d4f4a42e6d86c29bc",
         "positive": "The host recovery check requires that Rust and Chrome in docs/development/k7-host-recovery-receipt.json ran one claim bundle with the same result, that each finalized deployment and call has the expected state, and that each host made one broadcast and one private commit. In the client tests a restart sends the original bytes again and applies the private state once. The private record check rebuilds the deployment and call states of docs/development/private-record-stage-localnet-receipt.json.",
@@ -6417,7 +6452,12 @@
       "evidence": [
         "tests/NestedMapConstructor.lean",
         "runtime/tests/nested_map_constructor.rs",
-        "runtime/tests/named_composite_constructor.rs"
+        "runtime/tests/named_composite_constructor.rs",
+        "docs/development/record-constructor-localnet-receipt.json",
+        "docs/development/sealed-map-localnet-receipt.json",
+        "docs/development/sealed-set-localnet-receipt.json",
+        "docs/development/sealed-counter-list-localnet-receipt.json",
+        "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "owner": "Constructor semantics",
       "dependencies": [],
@@ -6521,7 +6561,11 @@
       "evidence": [
         "tests/ConstructorMetadata.lean",
         "tests/SealedNestedBytes40Cell.lean",
-        "runtime/tests/sealed_nested_bytes40.rs"
+        "runtime/tests/sealed_nested_bytes40.rs",
+        "docs/development/sealed-map-localnet-receipt.json",
+        "docs/development/sealed-set-localnet-receipt.json",
+        "docs/development/sealed-counter-list-localnet-receipt.json",
+        "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "owner": "Constructor semantics",
       "dependencies": [
@@ -8527,7 +8571,8 @@
         "runtime/tests/coin_claims.rs",
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
-        "tests/fixtures/coins/compact-0.38.0.json"
+        "tests/fixtures/coins/compact-0.38.0.json",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -8573,7 +8618,8 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -9007,7 +9053,8 @@
         "runtime/tests/shielded_mint_structured_return.rs",
         "tests/Coins.lean",
         "runtime/tests/coins.rs",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -9593,7 +9640,8 @@
         "runtime/tests/shielded_coin_info_abi.rs",
         "tests/Coins.lean",
         "runtime/tests/coins.rs",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -9640,7 +9688,8 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -10559,7 +10608,8 @@
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
         "runtime/tests/shielded_send_result.rs",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -10607,7 +10657,8 @@
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
         "runtime/tests/shielded_send_result.rs",
-        "runtime/tests/shielded_offer.rs"
+        "runtime/tests/shielded_offer.rs",
+        "docs/development/coin-claims-localnet-receipt.json"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -11168,7 +11219,8 @@
         "examples/StandardEvents.lean",
         "tests/standard-event-catalog-compact.json",
         "tests/standard-event-catalog-localnet-evidence.json",
-        "runtime/tests/standard_events.rs"
+        "runtime/tests/standard_events.rs",
+        "tests/standard-helper-event-localnet-evidence.json"
       ],
       "owner": "standard events",
       "dependencies": [
