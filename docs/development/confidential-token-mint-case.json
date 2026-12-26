@@ -6,7 +6,7 @@
   "reviewContext": {
     "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
     "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
-    "scope": "This profile is pinned as the current roadmap review basis. The mint circuit target remains the separate target profile below."
+    "scope": "This historical case records a Ledger 9 run. Its mint circuit target is the separate target profile below."
   },
   "operation": {
     "entrypoint": "OpenZeppelinPort.ConfidentialToken.mint",

@@ -31,7 +31,7 @@ CIRCUIT = "OpenZeppelinPort.creditPending"
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 BASIS_FILE_SHA256 = {
     "examples/openzeppelin/ConfidentialToken.lean": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
-    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
     "proofs/ConfidentialTokenMintOperation.lean": "26d559aa4cb0e36beef396e9a125cbd280c2012078484541819ef3f9c7b557e0",
     "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "proofs/ConfidentialTokenMintProcessorSound.lean": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a",
@@ -46,8 +46,12 @@ BASIS_FILE_SHA256 = {
 }
 # The case's file map remains bound to its historical basis revision. Reviewed
 # live proof sources, assurance drivers, and funded adapter use separate pins.
+BASIS_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+LEDGER_10_PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+LEDGER_10_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 CURRENT_FILE_SHA256 = {
-    **BASIS_FILE_SHA256,
+    **{path: pin for path, pin in BASIS_FILE_SHA256.items() if path != BASIS_PROFILE},
+    LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
     "scripts/proofs/replay-confidential-token-mint-case.py":
         "92dfdb67714d65bd2544b6e2551029904e3764d38778abf826444b4eafa92a1d",
     "scripts/proofs/native/dust_projection.rs":
@@ -204,6 +208,13 @@ CURRENT_FILE_SHA256 = {
 HISTORICAL_GUARD_REPAIR_SHA256 = (
     "50baffe8ca37b46cc567cb03bef6596050806d4166f9d91c3896b5ea30888233"
 )
+BASIS_ARTIFACT_SHA256 = {
+    "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+}
 ARTIFACT_SHA256 = {
     "noctium.json": "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
@@ -214,13 +225,12 @@ ARTIFACT_SHA256 = {
 MINT_CHECKER_PINS = {
     "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[
         "examples/openzeppelin/ConfidentialToken.lean"],
-    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": BASIS_FILE_SHA256[
-        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
+    LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
     **ARTIFACT_SHA256,
 }
 ARTIFACT_EXPECTED_REJECTIONS = [
     "examples/openzeppelin/ConfidentialToken.lean",
-    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+    LEDGER_10_PROFILE,
     "noctium.json",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -231,7 +241,7 @@ ARTIFACT_EXPECTED_REJECTIONS = [
 REVIEW_CONTEXT = {
     "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
     "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
-    "scope": "This profile is pinned as the current roadmap review basis. The mint circuit target remains the separate target profile below.",
+    "scope": "This historical case records a Ledger 9 run. Its mint circuit target is the separate target profile below.",
 }
 SOURCE_POLICY = {
     "sourceFile": "examples/openzeppelin/ConfidentialToken.lean",
@@ -371,21 +381,20 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
 
     artifacts = case["artifacts"]
     expected_artifacts = {
-        "targetProfileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
-        "compilerManifestSha256": ARTIFACT_SHA256["noctium.json"],
-        "impactSha256": ARTIFACT_SHA256[
+        "targetProfileSha256": BASIS_FILE_SHA256[BASIS_PROFILE],
+        "compilerManifestSha256": BASIS_ARTIFACT_SHA256["noctium.json"],
+        "impactSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "zkirSha256": ARTIFACT_SHA256["OpenZeppelinPort.ConfidentialToken.mint.zkir"],
-        "witnessSha256": ARTIFACT_SHA256[
+        "zkirSha256": BASIS_ARTIFACT_SHA256["OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+        "witnessSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.witness.json"],
-        "controlSha256": ARTIFACT_SHA256[
+        "controlSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json"],
         "checkerResult": "passed",
         "checkerResultScope": "source and emitted artifact byte identity only",
         "rejectedSubstitutions": [
             "examples/openzeppelin/ConfidentialToken.lean",
-            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+            BASIS_PROFILE,
             "noctium.json",
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
             "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -399,9 +408,9 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
 
     checker = runpy.run_path(str(root / "scripts/proofs/check-confidential-token-mint.py"))
     checker_pins = checker["PINS"]
-    require(checker_pins == {
+    require(checker["PROFILE"] == LEDGER_10_PROFILE and checker_pins == {
         checker["SOURCE"]: CURRENT_FILE_SHA256[checker["SOURCE"]],
-        checker["PROFILE"]: BASIS_FILE_SHA256[checker["PROFILE"]],
+        LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
         checker["MANIFEST"]: ARTIFACT_SHA256[checker["MANIFEST"]],
         checker["IMPACT"]: ARTIFACT_SHA256[checker["IMPACT"]],
         checker["ZKIR"]: ARTIFACT_SHA256[checker["ZKIR"]],
@@ -409,18 +418,11 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         checker["CONTROL"]: ARTIFACT_SHA256[checker["CONTROL"]],
     }, "mint_checker_pin_mismatch")
     if artifacts_dir is not None:
-        artifact_names = {
-            "noctium.json": "compilerManifestSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "impactSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.zkir": "zkirSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "witnessSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "controlSha256",
-        }
-        for filename, field in artifact_names.items():
+        for filename in ARTIFACT_SHA256:
             path = artifacts_dir / filename
             require(not path.is_symlink() and path.is_file(),
                     f"emitted_artifact_missing_or_symlinked:{filename}")
-            require(digest(path.read_bytes()) == artifacts[field],
+            require(digest(path.read_bytes()) == ARTIFACT_SHA256[filename],
                     f"stale_emitted_artifact:{filename}")
 
     proof = case["processorProofReplay"]
@@ -466,7 +468,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(history == expected_history, "processor_history_result_mismatch")
     history_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+        BASIS_PROFILE,
         "scripts/proofs/check-confidential-token-mint.py",
         "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
         "scripts/proofs/replay-mint-processor-histories.sh",
@@ -494,7 +496,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(observer == expected_observer, "funded_receipt_or_state_mismatch")
     observer_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+        BASIS_PROFILE,
         "proofs/ConfidentialTokenMintChainObserver.lean",
         "scripts/proofs/run-native-assurance.py",
         "runtime/tests/confidential_token.rs",
@@ -696,8 +698,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str, compile
                 and isinstance(operation["k"], int)
                 and not isinstance(operation["k"], bool)
                 and operation["k"] == degrees[index]
-                and operation["profileSha256"] == BASIS_FILE_SHA256[
-                    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
+                and operation["profileSha256"] == LEDGER_10_PROFILE_SHA256,
                 f"funded_public_report_operation_identity_mismatch:{index}")
         for field in ("manifestSha256", "circuitSha256", "impactSha256",
                       "profileSha256", "verifierSha256", "srsSha256"):
@@ -900,8 +901,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
             "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
         "impactSha256": ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "profileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
+        "profileSha256": LEDGER_10_PROFILE_SHA256,
         "k": 15,
         "srsSha256": "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
     }

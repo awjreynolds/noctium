@@ -320,8 +320,7 @@ def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
             "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
         "impactSha256": CHECKER["ARTIFACT_SHA256"][
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "profileSha256": CHECKER["BASIS_FILE_SHA256"][
-            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
+        "profileSha256": CHECKER["LEDGER_10_PROFILE_SHA256"],
         "k": 15,
         "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
     }
@@ -435,6 +434,42 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.assertEqual(result["status"], "pending_exact_head_replay")
         self.assertFalse(result["sameHeadConformance"])
         self.assertFalse(result["rawReceiptsRetained"])
+
+    def test_rejects_ledger_10_in_the_ledger_9_basis(self) -> None:
+        case = deepcopy(self.baseline)
+        del case["files"][CHECKER["BASIS_PROFILE"]]
+        case["files"][CHECKER["LEDGER_10_PROFILE"]] = CHECKER["LEDGER_10_PROFILE_SHA256"]
+        self.rejected(case, "file_digest_map_mismatch")
+        case = deepcopy(self.baseline)
+        case["artifacts"]["targetProfileSha256"] = CHECKER["LEDGER_10_PROFILE_SHA256"]
+        self.rejected(case, "artifact_or_profile_digest_mismatch")
+        case = deepcopy(self.baseline)
+        case["artifacts"]["impactSha256"] = CHECKER["ARTIFACT_SHA256"][
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
+        self.rejected(case, "artifact_or_profile_digest_mismatch")
+
+    def test_rejects_ledger_9_in_live_reports(self) -> None:
+        for field, reason in (
+            ("profile", "funded_public_report_chain_profile_mismatch"),
+            ("profileSha256", "funded_public_report_operation_identity_mismatch:2"),
+        ):
+            with self.subTest(field=field):
+                evidence = make_checker_full_evidence()
+                report = evidence["fundedPublicReport"]
+                markers = evidence["runs"]["fundedObserver"]["stdoutMarkers"]
+                if field == "profile":
+                    report[field] = "midnight-ledger-9-zkir-3.2.1"
+                else:
+                    report["operations"][2][field] = CHECKER["BASIS_FILE_SHA256"][
+                        CHECKER["BASIS_PROFILE"]]
+                del report["canonicalReportSha256"]
+                digest = hashlib.sha256(RUNNER["canonical_json"](report).encode()).hexdigest()
+                report["canonicalReportSha256"] = digest
+                markers["canonicalReportSha256"] = digest
+                with self.assertRaisesRegex(CHECKER["CaseError"], reason):
+                    CHECKER["validate_funded_public_report"](
+                        report, evidence["revision"], COMPILER,
+                        evidence["freshArtifactSha256"], markers)
 
     def test_static_case_schema_rejects_float_and_boolean_versions(self) -> None:
         for version in (True, 1.0):
