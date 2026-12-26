@@ -3523,6 +3523,22 @@ mod tests {
             .admit_committed_state(&bytes, &bytes, &"a".repeat(64), true)
             .unwrap();
         assert_eq!(initial.operations.size(), 8);
+        assert_eq!(
+            target
+                .prepare_installation(
+                    &current,
+                    &names[8..],
+                    &owner,
+                    true,
+                    2_000_000_000,
+                    &mut OsRng,
+                )
+                .err(),
+            Some(Error::KeysNotChecked)
+        );
+        target
+            .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+            .unwrap();
         assert!(
             target
                 .prepare_installation(
