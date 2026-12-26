@@ -143,9 +143,9 @@ NOCTIUM_ROOT_MERKLE_RESET_PARAMETER_CACHE=/private/tmp/noctium-proof-params \
 
 The pinned Compact oracle gives root `0` for the empty tree and
 `17029979906787068148615464077443109129720490673751283300379954364685288014954`
-after one Bytes32 leaf. On the isolated Ledger 9.1.0.1 node, deployment,
+after one Bytes32 leaf. On the isolated Ledger 10 node, deployment,
 append and reset finalized on the same contract. Reset returned fullness false and restored cursor `0`, root `0`
-and all 7,144 deployed state bytes exactly. The native checker rejected an
+and all 7,164 deployed state bytes exactly. The native checker rejected an
 altered bound result. A reset proof made from the old empty-state token
 failed with `noctium_client_InvalidTransaction` after the append. This
 run covers one depth-two root tree, one appended Bytes32 leaf and one reset.

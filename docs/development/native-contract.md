@@ -430,7 +430,8 @@ prepares an exact read and two strict less-than comparisons at an unshielded
 balance of 17. A separate composed mint and receive call changes the balance to
 18. The native query accepts the prepared below-20 comparison because its
 result stays true. It rejects the stale exact read and the below-18 comparison
-whose result flips. Finalized calls need evidence on Ledger 10. The
+whose result flips. The [funded run](native-token-balance-transition-localnet-receipt.json)
+recorded 18 after the call. The
 [Compact comparator](../../tests/compact/token-balance.mjs) and the
 [native checker](../../runtime/tests/native_token_balance_transition.rs) use
 the same values.
@@ -511,7 +512,8 @@ other effect side stays empty. The
 [native K9 proof test](../../runtime/tests/native_tagged_accumulation.rs) cover
 zero, inactive second addition, one UInt128 value, and an active addition
 past the UInt64 sum limit.
-A funded settlement needs evidence on Ledger 10.
+[The funded settlement](native-tagged-accumulation-localnet-receipt.json)
+finalized a balanced offer. A wrong input amount failed during funding before submission.
 
 To send unshielded tokens, record the output and the recipient's spend claim.
 Use `readSelf` to get the ledger-provided contract address. Credit the input
@@ -570,10 +572,11 @@ python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
 ## Nested typed record-key Maps on the development ledger
 
 `NestedRecordMap` stores a UInt16 value under a flat Bool and UInt16 record key
-within each Bytes32 owner bucket. The pinned Ledger 9.1.0.1 development chain
+within each Bytes32 owner bucket. The Ledger 10 development chain
 finalized the empty deployment and all seven calls. The strict lookup read 11, and the removal changed the selected
 key’s membership from true to false. The finalized data matched native
-execution after every call and retained two owner buckets.
+execution after every call. After removal, the first owner retained 11 and the
+second retained 99.
 [Lean fixture](../../tests/NestedRecordMap.lean) · [Finalized evidence](nested-record-map-localnet-receipt.json)
 
 Compile with `--emit ledger`. Assemble authenticated bundles in
