@@ -1,6 +1,5 @@
 {
   "issue": 2165,
-  "base": "bf4fd8bf54df52a809c5f533202324d7f0476cd0",
   "scope": "direct typed JubjubScalar identity, synthetic inputs only",
   "sources": {
     "compact": {
@@ -9,35 +8,41 @@
     },
     "lean": {
       "path": "tests/modules/JubjubGenericIdentity.lean",
-      "sha256": "cd6570f65643bd43d2719bc37f7ff1f4f10f12427206fe5323268db07017e50d"
+      "sha256": "17333c5d8b12dc0d6aa3dfced1152c34dc56db5b9d9a3da1ae33bb037a94902e"
     },
     "target": {
-      "path": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
-      "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+      "path": "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+      "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     }
   },
   "tools": {
-    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
-    "compactCompilerSha256": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
-    "compactRuntime": "0.21.0",
-    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "compactCompiler": "0.38.0 (d542da7d7 2026-12-18)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.23.0",
+    "compactRuntimePackageSha256": "51b74b92bd0842896a6e8a0635bce0a689f8cd9c69a9ab3892a4daf6b181fbb2",
     "lean": "4.35.0",
     "rust": "1.100.0",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1"
+    "ledger": "10.1.0.0-rc.2",
+    "zkir": "4.0.0-rc.2"
   },
   "selectedArtifact": {
     "directory": "build/experiments/2165-jubjub-scalar-typed-admission.XXXXXXXX",
     "impact": "JubjubGenericIdentity.scalarIdentity.impact.json",
-    "impactSha256": "07a99159ebb452db050119558bd7fac32decca393ad18bc6e4374936252cf022",
+    "impactSha256": "c060ad7cd7eb5098ac47db6b27a804ca8b239b8481ca99ba18dcd0113d32c1a3",
     "zkir": "JubjubGenericIdentity.scalarIdentity.zkir",
-    "zkirSha256": "07cb62f6333a415a9c97fd3f718bf3a71f95688c14da44b4c76b96a10c98fced"
+    "zkirSha256": "c858f51e605909ef89eaac4e7fb027f5eb620bb06b949bb084d81afbe0b5d311"
   },
   "cases": [
     {
       "input": "37",
-      "compact": { "stage": "circuit return", "value": "37" },
-      "native": { "stage": "prepare then selected ZKIR check", "stateScalar": "37" }
+      "compact": {
+        "stage": "circuit return",
+        "value": "37"
+      },
+      "native": {
+        "stage": "prepare then selected ZKIR check",
+        "stateScalar": "37"
+      }
     },
     {
       "input": "6554484396890773809930967563523245729705921265872317281365359162392183254199",
@@ -45,7 +50,10 @@
         "stage": "argument validation",
         "error": "CompactError: type error: scalar_identity argument 1 at GenericJubjubModule.compact line 5 char 3; expected value of type JubjubScalar but received 6554484396890773809930967563523245729705921265872317281365359162392183254199n"
       },
-      "native": { "stage": "prepare", "error": "invalid input 'value': Jubjub scalar out of range" }
+      "native": {
+        "stage": "prepare",
+        "error": "invalid input 'value': Jubjub scalar out of range"
+      }
     },
     {
       "input": "6554484396890773809930967563523245729705921265872317281365359162392183254206",
@@ -53,7 +61,10 @@
         "stage": "argument validation",
         "error": "CompactError: type error: scalar_identity argument 1 at GenericJubjubModule.compact line 5 char 3; expected value of type JubjubScalar but received 6554484396890773809930967563523245729705921265872317281365359162392183254206n"
       },
-      "native": { "stage": "prepare", "error": "invalid input 'value': Jubjub scalar out of range" }
+      "native": {
+        "stage": "prepare",
+        "error": "invalid input 'value': Jubjub scalar out of range"
+      }
     }
   ],
   "binding": "Changing the admitted public scalar result transcript from 37 to 38 rejects at selected ZKIR check.",
@@ -63,9 +74,9 @@
     "mkdir -p \"$PWD/build/experiments\"",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2165-jubjub-scalar-typed-admission.XXXXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "node tests/compact/jubjub-scalar-typed-admission.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch\"",
-    "NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR=\"$scratch\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test jubjub_scalar_typed_admission -- --ignored",
+    "node tests/compact/jubjub-scalar-typed-admission.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME\"",
+    "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output \"$scratch\"",
+    "NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR=\"$scratch\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --test jubjub_scalar_typed_admission -- --ignored",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }

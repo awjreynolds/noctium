@@ -1,15 +1,15 @@
 {
   "versions": {
-    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
-    "runtime": "0.21.0",
+    "compact": "0.38.0 (d542da7d7 2026-12-18)",
+    "runtime": "0.23.0",
     "lean": "4.35.0",
-    "target": "midnight-ledger-9-zkir-3.2.1",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1"
+    "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "ledger": "10.1.0.0-rc.2",
+    "zkir": "4.0.0-rc.2"
   },
   "accepted": {
     "compact": {
-      "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+      "command": "compactc --feature-ledger-10 --skip-zk FixedByteIndexDiagnostic.compact output",
       "argumentType": {
         "type-name": "Bytes",
         "length": 3
@@ -21,18 +21,18 @@
       "result": "99"
     },
     "noctium": {
-      "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+      "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output output",
       "inputType": "Bytes<3>",
       "outputType": "UIntRange<256>",
       "result": 99,
       "execution": "Fresh emitted Impact/ZKIR relation prepared and checked by Rust runtime; public return result is 99",
-      "nativeCommand": "cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture"
+      "nativeCommand": "cargo test --locked --offline --manifest-path runtime/Cargo.toml --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture"
     }
   },
   "rejected": {
     "original": {
       "compact": {
-        "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+        "command": "compactc --feature-ledger-10 --skip-zk FixedByteIndexDiagnostic.compact output",
         "exitCode": 255,
         "category": "constant byte index outside declared Bytes width",
         "span": {
@@ -43,7 +43,7 @@
         "outputDirectoryAbsent": true
       },
       "noctium": {
-        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output output",
         "exitCode": 1,
         "category": "byteAt static bounds check",
         "span": {
@@ -56,7 +56,7 @@
     },
     "shifted": {
       "compact": {
-        "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+        "command": "compactc --feature-ledger-10 --skip-zk FixedByteIndexDiagnostic.compact output",
         "exitCode": 255,
         "category": "constant byte index outside declared Bytes width",
         "span": {
@@ -67,7 +67,7 @@
         "outputDirectoryAbsent": true
       },
       "noctium": {
-        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output output",
         "exitCode": 1,
         "category": "byteAt static bounds check",
         "span": {
