@@ -4,36 +4,36 @@
     "tests/NestedOpaqueMap.lean"
   ],
   "scope": "C snapshot lookups of opaque strings below two parent keys, before and after an overwrite, compared with Compact",
-  "target": "midnight-ledger-9-zkir-3.2.1",
-  "revision": "1e7d271548672627d779273d5af0c692dc7bd567",
-  "recordedOn": "2026-12-24",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
   "check": "nested_opaque_maps_match_compact_and_bind_exact_compress_payloads",
   "outcome": "passed",
   "compact": {
-    "version": "0.36.1 (7fa3a117c 2026-11-11)",
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
     "sha256": {
       "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
-      "compactc.bin": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48"
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "638b244b70ab9683a2c3c1954ead30e4c74305b730314b0a4b01b107061acbd3",
-    "build/native-220/local/target/debug/build/noctium-runtime/45652b9dff2221a5/out/nested_opaque_map-45652b9dff2221a5": "f72e84ed63b4d80709efb3524ca87187baacbdd4e7fe035b91290fd1fc12975e"
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+    "build/native-220/local/target/debug/build/noctium-runtime/a209d07d10778ab9/out/nested_opaque_map-a209d07d10778ab9": "4c8a006d65de0a2c4c6365996dc35705957a46e007dc40bf3a6850dfcf9d1edb"
   },
   "sourceSha256": {
     "tests/NestedOpaqueMap.lean": "1030ccc5132322fb8ea50c63a2e4477f711158da198c9aeaa01e929cdd6ed6d1",
-    "tests/compact/NestedOpaqueMap.compact": "fb09615b23216e413e937f760030516318d6e30d71b3047eb9b05b5b45f787fd",
-    "tests/compact/nested-opaque-map.mjs": "483c666715718f56301c6ce1ce64d9b65cd3797a8e0c3741cff280ea76ea8e2b",
-    "runtime/tests/nested_opaque_map.rs": "f093ef1ac9f91ff359aefa00612959fa8de77dd715a9f5d4654b5ade6f52aea9"
+    "tests/compact/NestedOpaqueMap.compact": "138a1ba8595871722e72ba019003fedf2cb672eb0d14020b4f4c2e4df570184a",
+    "tests/compact/nested-opaque-map.mjs": "d089458996776fc21d30bf3533783eb1f6fac2e50fc9d72e69d370a500d12c84",
+    "runtime/tests/nested_opaque_map.rs": "f3a72ac47b1597025f4e01f75407ff8e4fa7dd072a061a3c1886f56c349af5cd"
   },
   "artifacts": {
     "storeDeepString": {
-      "circuitSha256": "484aff86f694a0271bfef3cf8516109fcc150db02e82fc7c7435dafed2b3a889",
-      "impactPlanSha256": "b8f3dddda1ac9138df718ac285ade1d73c4bb8b1d36d72341a30998ec31bc432"
+      "circuitSha256": "5c1122f63cea0410887eebdadc64f0c7c3b0149a0492743af2440a8ea26517dd",
+      "impactPlanSha256": "b7dd0fdc0fd7965c65fd6d1bd8b8fa7abbefe9c652e612ca206404ad71f77bef"
     },
     "readDeepString": {
-      "circuitSha256": "9cfb8751122f02a9cbe62e9390aa74fad82f8a6c2d7ae09f9e5b825aa880e00b",
-      "impactPlanSha256": "5405ad0d0ca83176db0448a3f659424f38c2bcdd29c2de2772d62a9999a5a8e1"
+      "circuitSha256": "5a170d42b1f01f62e2895e6f3b3e781f24858653873ce444a2ef13f830fe3f4a",
+      "impactPlanSha256": "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
     }
   }
 }

@@ -4,52 +4,53 @@
     "tests/DeepOpaqueBytesList.lean"
   ],
   "scope": "Packaged macOS ARM64 Swift pages of a nested List of opaque bytes, compared with Compact",
-  "target": "midnight-ledger-9-zkir-3.2.1",
-  "revision": "1e7d271548672627d779273d5af0c692dc7bd567",
-  "recordedOn": "2026-12-24",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
   "check": "packaged_swift_snapshot_pages",
   "outcome": "passed",
   "compact": {
-    "version": "0.36.1 (7fa3a117c 2026-11-11)",
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
     "sha256": {
       "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
-      "compactc.bin": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48"
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "638b244b70ab9683a2c3c1954ead30e4c74305b730314b0a4b01b107061acbd3",
-    "build/native-220/local/target/debug/build/noctium-runtime/eaba98d37a6ea13d/out/collection_reads-eaba98d37a6ea13d": "6f32b82846be3685d214a858b523b925167ca6b440247818475978632e68b734",
-    "build/native-220/local/target/debug/build/noctium-runtime/011dcc5d903cea5e/out/deep_opaque_bytes_list-011dcc5d903cea5e": "50e2e9c74f2bc190a5a0a6a92d8a37a9aebabc60f7e126ea200da96d73784ac0",
-    "build/native-220/local/target/swift-snapshot-pages": "de99974aaee55f6838288de3aec95a7ebeee9ce28a311898d769aa61dc2027aa"
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+    "build/native-220/local/target/debug/build/noctium-runtime/b8ea302d13291a8b/out/collection_reads-b8ea302d13291a8b": "68af51f2400a0b35350f91bf0d879a7f700fbca1f680b6b16bf9348e9d94bdf6",
+    "build/native-220/local/target/debug/build/noctium-runtime/e498a2a61979403f/out/counter_snapshot_ffi-e498a2a61979403f": "d3d3bd80398ea3e0d9cd6dc6165b081719e207afe2eb40991b576168542a4ba5",
+    "build/native-220/local/target/debug/build/noctium-runtime/7c2a46e237cb3a41/out/deep_opaque_bytes_list-7c2a46e237cb3a41": "ed5ff2a60e769e4d623ef00beae06440f171adde3ad81abb77f426897eeb54f0",
+    "build/native-220/local/target/swift-snapshot-pages": "3afcd26d56ab47282892984484fa0f45109653ad297f07c8c0c338c4af1f8b94"
   },
   "sourceSha256": {
     "tests/DeepOpaqueBytesList.lean": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
-    "tests/compact/DeepOpaqueBytesList.compact": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
-    "tests/compact/deep-opaque-bytes-list.mjs": "8b85f975fbc6d264e841ae8195fc84c253459b6a7606c6575d84d6a9f496ffc7",
-    "runtime/tests/deep_opaque_bytes_list.rs": "5daa561d2afd3c7ba07bbd984745e466d94324c4de44626e4373cddcf0be0f52",
-    "tests/swift-snapshot-pages.sh": "398b092db3d2f3a2ee912af1be1ba0e843eabd20e04ebecbe6a4520eb4c16ef3",
-    "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift": "1fc76bd8aa84db48fe76ca1ef8e08864062957bf4220fdbe7b9c79911a5cf53d",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json": "0be7fc31e91943e35cd6cd6a345f5bc4cb9f6888e10ca0d1fe99365d2e14295c",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterBinaryPush.state": "ba8cb97e709f39cdd6c3c12e2d0851607ab70b47aa899ec65ae04f3cc7998ea7",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterFinalPop.state": "dd000a991e70b132b3f72525d527a7f4d54f4a4067679b3a3a4942601bce272e",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
+    "tests/compact/DeepOpaqueBytesList.compact": "8efe034c1fefbc0e24fb07b450032f795e931124834a1864432afe2d61f8828c",
+    "tests/compact/deep-opaque-bytes-list.mjs": "691b0de68839077f72f0e80ca8ee5f61c8c96ee322a64a10323039f26c9b3c25",
+    "runtime/tests/deep_opaque_bytes_list.rs": "509d3ea1084e7f215f1b274e8db50e772b915423958152b0877df22c46c8b917",
+    "tests/swift-snapshot-pages.sh": "97799f1c93ba7632a2b41a3ba5d924d720b6d7081c88883740f94dfd79279eca",
+    "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift": "92634fc3bbf0b0908385877019dda53b7dbe9209e68ff539465ede70e7218ea9",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterBinaryPush.state": "266aab210074eff863017b276e397a19504830b0a33c67b964b5ce7a1bf8451d",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterFinalPop.state": "b4fd0567f45d2a514afd4fc27b23aba3af3caf1b142e18301ac3fc5337267456",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json": "deb991008673fc4cd5d53ae6f6229059e771566f7a878a42460d280549f43a15"
   },
   "artifacts": {
     "clear": {
-      "circuitSha256": "3147c8dc06af48dac798e9279b65a9c4ba5b495a929c3d289b44e102393a8de9",
-      "impactPlanSha256": "cf195bab905b711119d45832475821629dda824e749b648812bba2abe5c94c63"
+      "circuitSha256": "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970",
+      "impactPlanSha256": "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d"
     },
     "push": {
-      "circuitSha256": "58f8ef9cb692d34975f418fd6291a4ca9f4b67f4855258e20890314af70e6022",
-      "impactPlanSha256": "d89128d808f89871ac26dcfc1db95e86ddc064fe22b0b12c1668f85ab80a906f"
+      "circuitSha256": "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0",
+      "impactPlanSha256": "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18"
     },
     "inspect": {
-      "circuitSha256": "142c3e6197bff531d282265a867ed46d6644cbd6acb6fa918407325d590cf569",
-      "impactPlanSha256": "0be7fc31e91943e35cd6cd6a345f5bc4cb9f6888e10ca0d1fe99365d2e14295c"
+      "circuitSha256": "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9",
+      "impactPlanSha256": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
     },
     "pop": {
-      "circuitSha256": "44091aaa682f94c367c6c99a1b6d0f47a228ccffbb8cea17e4fd349dc3913bd7",
-      "impactPlanSha256": "4ad1f6bd59d7ee6ae2911874eed3218f22c4653feaa51661f949e79d576d931b"
+      "circuitSha256": "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f",
+      "impactPlanSha256": "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c"
     }
   }
 }
