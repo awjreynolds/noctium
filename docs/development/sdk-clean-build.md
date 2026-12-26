@@ -91,10 +91,9 @@ needs a new run on Ledger 10.
 
 ## Compiler with module quotation
 
-The [18 December replay](sdk-module-rebuild-2026-12-18.json) starts from
-commit `02f45ebacab0b34c047d0dbb9dd7859859e22f75`. The option selects
-this tree and its fixed source inventory. The default command still
-selects the earlier tree used by the [Linux comparison](sdk-linux-key.md).
+The [module quotation replay](sdk-module-rebuild-2026-12-18.json) on
+26 December 2026 used the same archive as the default build. The option
+checks the archive inventory and runs the module quotation tests.
 
 ```sh
 python3 -B scripts/proofs/rebuild-sdk-scalar.py "$before" --module-quotation \
@@ -102,7 +101,7 @@ python3 -B scripts/proofs/rebuild-sdk-scalar.py "$before" --module-quotation \
 ```
 
 The cold build reproduced 27 SDK outputs, all four ScalarWitness proof
-roles, the K7 verifier key and both ledger states. The generated
+roles, the K9 verifier key and both ledger states. The generated
 ModuleLedger contract went from zero to six to eight registered roles
 as the test imported its policies. Its independent model matched all
 nine ledger files. A contract with the same entrypoints under a

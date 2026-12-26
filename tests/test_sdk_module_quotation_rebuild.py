@@ -13,15 +13,15 @@ REBUILD = runpy.run_path(str(ROOT / "scripts/proofs/rebuild-sdk-scalar.py"))
 GLOBALS = REBUILD["main"].__globals__
 HISTORICAL = {"commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
               "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"}
-QUOTATION = {"commit": "02f45ebacab0b34c047d0dbb9dd7859859e22f75",
-             "tree": "db2902d3c56519674f23f6c47579577f5b002a03"}
+QUOTATION = {"commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
+             "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"}
 
 
 class ModuleQuotationRebuild(unittest.TestCase):
     def test_retained_cold_build(self):
         path = ROOT / "docs/development/sdk-module-rebuild-2026-12-18.json"
         data = json.loads(REBUILD["VERIFY"]["checked"](
-            path, "8c26f4fd3e7a2c2bfd99cfe11b6b28bf001c383d4dae0c894492b764c96e22ff"))
+            path, "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d"))
         self.assertEqual({key: data[key] for key in QUOTATION}, QUOTATION)
         self.assertEqual(data["sourceInventorySha256"], REBUILD["QUOTATION_INVENTORY"])
         self.assertEqual(data["registrySha256"], REBUILD["SDK"]["registry_pin"])
@@ -31,8 +31,9 @@ class ModuleQuotationRebuild(unittest.TestCase):
         self.assertEqual(data["keyRegeneration"]["parametersSha256"], REBUILD["SRS"])
         self.assertIs(data["releaseApproved"], False)
 
-    def test_distinct_fixed_trees_and_inventory(self):
+    def test_fixed_tree_and_quotation_inventory(self):
         check = REBUILD["check_source"]
+        self.assertEqual(QUOTATION, HISTORICAL)
         check(HISTORICAL, module_quotation=False)
         files = {"Noctium/Authoring/QuoteModule.lean": "a" * 64}
         pin = REBUILD["digest"](REBUILD["BUILD"]["canonical"](files))
@@ -40,14 +41,16 @@ class ModuleQuotationRebuild(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different module quotation source inventory"):
             check(identity, module_quotation=True)
         # A small synthetic inventory exercises the comparison without Git history.
-        with patch.dict(GLOBALS, QUOTATION_INVENTORY=pin):
+        other = {"commit": "1" * 40, "tree": "2" * 40}
+        with patch.dict(GLOBALS, QUOTATION_INVENTORY=pin, COMMIT=other["commit"], TREE=other["tree"]):
+            check(other, module_quotation=False)
             check(identity, module_quotation=True)
             with self.assertRaisesRegex(ValueError, "different SDK commit or tree"):
                 check(identity, module_quotation=False)
             for edit, text in (
-                (HISTORICAL, "different SDK commit or tree"),
-                ({"commit": HISTORICAL["commit"]}, "different SDK commit or tree"),
-                ({"tree": HISTORICAL["tree"]}, "different SDK commit or tree"),
+                (other, "different SDK commit or tree"),
+                ({"commit": other["commit"]}, "different SDK commit or tree"),
+                ({"tree": other["tree"]}, "different SDK commit or tree"),
                 ({"sha256": "0" * 64}, "different module quotation source inventory"),
                 ({"files": {}}, "different module quotation source inventory"),
                 (

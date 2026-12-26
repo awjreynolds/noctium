@@ -34,7 +34,7 @@ PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     SOURCE: "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
     BUNDLE: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
-    REBUILD: "8c26f4fd3e7a2c2bfd99cfe11b6b28bf001c383d4dae0c894492b764c96e22ff",
+    REBUILD: "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d",
     KEY_TEST: "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
     LOCK: "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
     "runtime/examples/sdk_scalar_receipt_audit.rs":

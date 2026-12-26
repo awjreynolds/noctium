@@ -1,52 +1,51 @@
 {
-  "commit": "02f45ebacab0b34c047d0dbb9dd7859859e22f75",
-  "editionSha256": "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438",
+  "commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
   "emissionSha256": {
-    "ConstructorPreflight/ConstructorPreflight.inspect.impact.json": "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998",
-    "ConstructorPreflight/ConstructorPreflight.inspect.zkir": "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0",
-    "ConstructorPreflight/bindings/typescript/ConstructorPreflight.inspect.ts": "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562",
-    "ConstructorPreflight/noctium.json": "7fd3d47b57219e1bbbb7a3f7bec265612459e068d8dc5664a2426b683b449cf2",
-    "WitnessSource/TypedWitness.PairCallArguments.claim.impact.json": "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab",
-    "WitnessSource/TypedWitness.PairCallArguments.claim.witness.control.json": "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d",
-    "WitnessSource/TypedWitness.PairCallArguments.claim.witness.json": "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544",
-    "WitnessSource/TypedWitness.PairCallArguments.claim.zkir": "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc",
-    "WitnessSource/TypedWitness.PairCaller.forward.impact.json": "e96479a39fb6c8c841dc6fc10258e1829e3e2bc2632b6026b0e6d3701a68d391",
-    "WitnessSource/TypedWitness.PairCaller.forward.zkir": "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa",
-    "WitnessSource/TypedWitness.PairWitness.claim.impact.json": "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048",
-    "WitnessSource/TypedWitness.PairWitness.claim.witness.control.json": "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb",
-    "WitnessSource/TypedWitness.PairWitness.claim.witness.json": "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad",
-    "WitnessSource/TypedWitness.PairWitness.claim.zkir": "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab",
-    "WitnessSource/TypedWitness.ScalarWitness.claim.impact.json": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
-    "WitnessSource/TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
-    "WitnessSource/TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
-    "WitnessSource/TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+    "ConstructorPreflight/ConstructorPreflight.inspect.impact.json": "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c",
+    "ConstructorPreflight/ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
+    "ConstructorPreflight/bindings/typescript/ConstructorPreflight.inspect.ts": "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a",
+    "ConstructorPreflight/noctium.json": "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259",
+    "WitnessSource/TypedWitness.PairCallArguments.claim.impact.json": "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e",
+    "WitnessSource/TypedWitness.PairCallArguments.claim.witness.control.json": "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b",
+    "WitnessSource/TypedWitness.PairCallArguments.claim.witness.json": "1c7c89294d23e070ad44929888b53a4558170701aa89c09211439dda1865b5c0",
+    "WitnessSource/TypedWitness.PairCallArguments.claim.zkir": "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da",
+    "WitnessSource/TypedWitness.PairCaller.forward.impact.json": "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3",
+    "WitnessSource/TypedWitness.PairCaller.forward.zkir": "bfb0d1703b39d18ee266304cadf7984bd70de1a60af15a5229e09e4fa4ec6725",
+    "WitnessSource/TypedWitness.PairWitness.claim.impact.json": "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92",
+    "WitnessSource/TypedWitness.PairWitness.claim.witness.control.json": "0a8ee7d1bd3d313303fce2e2c68c54ab6a5f04abb8c9db8ad579823c972300df",
+    "WitnessSource/TypedWitness.PairWitness.claim.witness.json": "366ea68324ae21ccfc31cd1896f3b5ee3e181e6af4b31f778c5d8ea030c8dfcb",
+    "WitnessSource/TypedWitness.PairWitness.claim.zkir": "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2",
+    "WitnessSource/TypedWitness.ScalarWitness.claim.impact.json": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+    "WitnessSource/TypedWitness.ScalarWitness.claim.witness.control.json": "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3",
+    "WitnessSource/TypedWitness.ScalarWitness.claim.witness.json": "4afb063d50f51cca3de404e24e2142c9ce1068c3700122071c17acb659f37b3f",
+    "WitnessSource/TypedWitness.ScalarWitness.claim.zkir": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
     "WitnessSource/TypedWitness.emptyHost.control.json": "2b32cb945875abaa0c8cefdd92acf1ad9173d30eeaa8f0e1ba9a288b349f037f",
     "WitnessSource/TypedWitness.pairHost.control.json": "0f189f08b65f39407f2243f83e082187a0d33305062a46c14b057e3198d3764f",
     "WitnessSource/TypedWitness.scalarHost.control.json": "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675",
     "WitnessSource/TypedWitness.unitHost.control.json": "519482c895e1eae43462f38567a8bcc54d0f3f6c049f97a60376e3335b5f7f20",
-    "WitnessSource/bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3",
-    "WitnessSource/bindings/typescript/TypedWitness.PairCaller.forward.ts": "3c5e990ce891f6177bdfb31861089095570a1abd0ba7718543ba29ea7bfc882b",
-    "WitnessSource/bindings/typescript/TypedWitness.PairWitness.claim.ts": "e78796caeca6a26b1a2e07e93ef114778868b237aba5b570da8019c966b5ab00",
-    "WitnessSource/bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
-    "WitnessSource/noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    "WitnessSource/bindings/typescript/TypedWitness.PairCallArguments.claim.ts": "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791",
+    "WitnessSource/bindings/typescript/TypedWitness.PairCaller.forward.ts": "bcb40638cf9a5e79c281bc943d5a72553f0099293d0e8fb976119eb1b6ff9937",
+    "WitnessSource/bindings/typescript/TypedWitness.PairWitness.claim.ts": "46d134bad3a9180e5df9511f2cc52851d8978b022fe9d9f6c21725ec02532aa3",
+    "WitnessSource/bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
+    "WitnessSource/noctium.json": "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
   },
   "exportSha256": {
-    "model": "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b",
-    "native-model": "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d",
-    "native-proofs": "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef",
-    "proofs": "b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f"
+    "model": "7c94bc50a10e732d2f316cddc69e9364dc330010ccf7d9eb1049531484a73b85",
+    "native-model": "7290122cc79d910592015ac7e999b1fe2dbd7f932c0cf672420ce77ad099a0bc",
+    "native-proofs": "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465",
+    "proofs": "568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344"
   },
   "keyRegeneration": {
-    "cargoLockSha256": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
-    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "cargoLockSha256": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "stateSha256": {
-      "call": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
-      "deploy": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
+      "call": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
+      "deploy": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
     },
     "statesReconstructed": 2,
     "test": "emitted_scalar_key_matches_both_retained_states",
-    "testSourceSha256": "b53fe9425508764eeeb7c020d1cb83a184aae55b3da30732fb2b24a778240213",
-    "verifierKeySha256": "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482"
+    "testSourceSha256": "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
+    "verifierKeySha256": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
   },
   "leanRevision": "eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
   "moduleQuotation": {
@@ -70,14 +69,14 @@
     "native-soundness",
     "native-completeness"
   ],
-  "registrySha256": "64472b8eb1e7057c31c8f7712746ce6c48f6ee9f80c0057737160e8b0414b6ac",
+  "registrySha256": "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275",
   "releaseApproved": false,
   "reportSha256": {
-    "proof-profile.json": "f45ad0b116abaed1e6fe7f318fdc7467943338edad97dbf4f4581253027deda5",
-    "proof-profile.md": "1e149dbb57e6f322b76f4fbe0c12b02f715f01d29b813731e8163d13eda1fa69"
+    "proof-profile.json": "8c87e498c8d8ed611d6a4b335cfe49260f0d7edfe6412195c612c292ce03dffa",
+    "proof-profile.md": "3007d5082b9fc354027570e8ac289f8cdd2a1e7516f02c1edcbf2346a3bd8133"
   },
   "schemaVersion": 1,
   "scope": "local-sdk-cold-rebuild",
-  "sourceInventorySha256": "16fa613c6fe017042666b9237e9793a2000391f9e3d2f00b1432f380a5ecd7f1",
-  "tree": "db2902d3c56519674f23f6c47579577f5b002a03"
+  "sourceInventorySha256": "3284bdfc8bdf57b8e7bd048033e5d51016a01af78bdecffc1ce75303fe2aa2c3",
+  "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"
 }

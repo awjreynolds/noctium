@@ -27,9 +27,9 @@ require, digest = SDK["require"], SDK["digest"]
 COMMIT = "a50551c0b43169fe82ded5dacedc00da23f568f7"
 TREE = "a14b475b55c73a13cadfa6152a25c2871f037fed"
 # The default source and report also anchor the separate Linux key comparison.
-QUOTATION_COMMIT = "02f45ebacab0b34c047d0dbb9dd7859859e22f75"
-QUOTATION_TREE = "db2902d3c56519674f23f6c47579577f5b002a03"
-QUOTATION_INVENTORY = "16fa613c6fe017042666b9237e9793a2000391f9e3d2f00b1432f380a5ecd7f1"
+QUOTATION_COMMIT = "a50551c0b43169fe82ded5dacedc00da23f568f7"
+QUOTATION_TREE = "a14b475b55c73a13cadfa6152a25c2871f037fed"
+QUOTATION_INVENTORY = "3284bdfc8bdf57b8e7bd048033e5d51016a01af78bdecffc1ce75303fe2aa2c3"
 QUOTATION_RESULT = (
     b"ModuleLedger checked 0/8, 6/8, then 8/8 source roles. ModuleLedgerFixture.concrete checked 8/8. "
     b"ModuleLedgerQuote.ScopedLedger has 0/8. Matched 4 operations and all ledger files. "
