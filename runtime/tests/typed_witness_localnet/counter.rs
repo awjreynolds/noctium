@@ -26,7 +26,7 @@ const READ_NAME: &str = "private_state.read.NoctiumExamples.Wallet.saved.v1";
 const NEXT_NAME: &str = "NoctiumExamples.nextValue";
 const NEXT_OPERATION: &str = "noctium.witness.NoctiumExamples.nextValue.v1";
 const SCHEMA: &str = "UIntRange<256>";
-const VERIFIER_PIN: &str = "1b91e48458884264ba440d3d1d6d88a85ba76d0472dd0b38677d712443d310d6";
+const VERIFIER_PIN: &str = "d004515a54711ca412e88d6b93d95414455c3e57c88d3d9ef22d645492b01711";
 
 pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     ensure!(

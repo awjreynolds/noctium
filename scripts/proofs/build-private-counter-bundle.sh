@@ -44,12 +44,12 @@ profile_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 if map_variant:
     source = Path("tests/MapCounter.lean")
     source_pin = "dafbf8fbee7d6d1b1c10bd8f5232c5687d018783d3e0258185a2f00b33288361"
-    plan_pin = "8041c469903979e6e945952a5777f699419b5c5e6091f11bc4b9bfee484f2fe7"
-    verifier_pin = "19ba8f8d76310f632c55746f60bfbef45b3a4a15f2ed90173fd3d8a01dfd9362"
+    plan_pin = "b6cc7159bb7e85c00dc55be964c6e38ff8e534d022f0a24adaec9810c0f39060"
+    verifier_pin = "2a4a89f2a9cbd740c334e782358effc9023d95e57008305234b661b9e573e8af"
 else:
     source = Path("examples/PrivateStateCounter.lean")
     source_pin = "6096e8fcb019a624f77b287ba94837da2a26055b45ca86216fc81f55855b79c2"
-    verifier_pin = "1b91e48458884264ba440d3d1d6d88a85ba76d0472dd0b38677d712443d310d6"
+    verifier_pin = "d004515a54711ca412e88d6b93d95414455c3e57c88d3d9ef22d645492b01711"
 require(not os.path.lexists(destination), "bundle destination already exists")
 require(sha256(source.read_bytes()) == source_pin, f"changed {source.stem} source")
 profile_bytes = profile_path.read_bytes()
