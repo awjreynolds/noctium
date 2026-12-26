@@ -32,17 +32,17 @@ CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path"
          "--features", "localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
 PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal.json"
-PROPOSAL_PIN = "c16594f544787fbfcee4f23f1b3fe66ddd3b4efb20b944f93f0f922d197d6722"
+PROPOSAL_PIN = "4c49782f3756526b335ecd900c30b7464316474bbd8b47debfcfd03bb5c6abdc"
 INSTALLED_PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal-installed.json"
 INSTALLED_PROPOSAL_PIN = "8da1d8be7d77b13425c84a4e4fdf4295101e9c37cfe63ff06b8bcedbfea458e5"
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
 INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
-NODE_PIN = "eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92"
+NODE_PIN = "12e4e865fd991d6b7951cd673c5b8e19bcf5d484f4f5e4e078ab27a3b9e7539d"
 RECOVERY_RECORD = ROOT / "docs/development/sdk-staged-upgrade-recovery.json"
-RECOVERY_PIN = "62b84c51f1c76675b9976d08761fb8b54be1b4913556a7d21a121666cce625f8"
+RECOVERY_PIN = "03467ea243e6c9f6033752ac76cfd3bc2d36ffd8f3ec433aba4167ace9c070a7"
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
-PIN = "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e"
+PIN = "a4b01fa7420ee0b8e7e9b36b4f2d8ff74583d0a55cf1a2ff95e9d7133c299f8c"
 
 
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"

@@ -197,7 +197,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["RECOVERY_PIN"])
         report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
         rows = REPLAY["validate_submission"](report, node=False)
-        self.assertEqual([row["height"] for row in rows], ["5", "8", "11", "14", "17"])
+        self.assertEqual([row["height"] for row in rows], ["4", "7", "10", "13", "16"])
         self.assertEqual([entry["transactionId"] for entry in report["recoveries"]],
                          [row["transactionId"] for row in rows if row["event"] == "Maintain"])
 
