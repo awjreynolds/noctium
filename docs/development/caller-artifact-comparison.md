@@ -24,9 +24,9 @@ caller roles, not on their byte encoding.
 
 ## State of the evidence
 
-No finalized Ledger 10 call of `NativeCaller.lookup` is recorded yet. The
-retained record is of a Ledger 9 call, and the comparison refuses it. The row
-`C-ARTIFACT-ZKIR` therefore needs evidence.
+The [Ledger 10 receipt](../../tests/fixtures/caller-artifact/finalized-receipt.json)
+records a finalized call of `NativeCaller.lookup`. The deployed verifier matches
+the verifier in the Noctium bundle.
 
 These parts run without a node:
 

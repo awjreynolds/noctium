@@ -26,9 +26,9 @@ Noctium both emit ZKIR 4 for Ledger 10.1.0.0-rc.2.
 
 ## State of the evidence
 
-No finalized Ledger 10 call of `NativeCheckpoint.apply` is recorded yet. The
-retained record is of a Ledger 9 call, and the comparison refuses it. The row
-`C-ARTIFACT-ZKIR` therefore needs evidence.
+The [Ledger 10 receipt](../../tests/fixtures/checkpoint-artifact/finalized-receipt.json)
+records a finalized call of `NativeCheckpoint.apply`. The deployed verifier matches
+the verifier in the Noctium bundle.
 
 `checkpoint_binds_the_ordered_native_transcript` runs without a node. It checks
 the ordered marker of the emitted circuit and plan and refuses a changed one.

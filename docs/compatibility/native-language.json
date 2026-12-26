@@ -213,7 +213,7 @@
     },
     "C-LANG-CONTROL": {
       "subjectSha256": "62f7960a92e68bbd128d970ac6550da1d0ed344361c4a09f1ba09344735bd041",
-      "positive": "The discarded witness calls still request 7 and 8 in order. The early-return plan and relation match both embedded files, binding the earlier results 17 and 7 to fresh compilation.",
+      "positive": "Discarded calls request 7 then 8. The embedded early-return test expects 17 and 7.",
       "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output. A wrong expected value fails the session or the relation. The provider of the branch that is not selected gets no request.",
       "passed": true,
       "suite": "language",
@@ -286,7 +286,7 @@
     },
     "C-LANG-FUNCTION": {
       "subjectSha256": "5f15a845312af639d531460d786f5009068190e0e851294e178be4414612c31f",
-      "positive": "The unary helper resolves with one argument. Fresh Impact and ZKIR bytes match the early-return fixtures. The prior linked helper run distinguishes 207 from 702.",
+      "positive": "The unary helper resolves with one argument. The linked helper distinguishes 207 from 702.",
       "negative": "Zero and two arguments both reject for the unary declaration. Prior source checks reject missing returns, ambiguous overloads and recursion. The bound early-return relation rejects forged 18.",
       "passed": true,
       "suite": "language",
@@ -316,7 +316,7 @@
     "C-LANG-LOOP": {
       "subjectSha256": "b5cba590e7cbc9b5f5fdab17d164c81572529483a336d7904320e8f2c9c94bef",
       "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
-      "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202. The refusal of a session budget above the maximum is tested, its reason is not.",
+      "negative": "Reversed and runtime bounds reject. Swapped or changed replies fail. A two-request session stops before request three. Budget 1201 opens a session and 1202 fails.",
       "passed": true,
       "suite": "supplemental",
       "checks": [
@@ -378,7 +378,7 @@
     "C-LANG-PURITY": {
       "subjectSha256": "c517045b81c6d78a4ab901387198d0e78c53d4b28088796e4d5e796ca553a46c",
       "positive": "The K9 proof verifies. Inputs 7 and 255 return exactly 8 and 256 and keep the state. Fresh controls cover the outstanding helper dependency.",
-      "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning. The refusal of the false assertion and of input 256 is tested, its reason is not.",
+      "negative": "The false assertion fails with helper assertion failed and 256 with unsigned value outside declared type. Unreachable effects and a changed proof commitment reject.",
       "passed": true,
       "suite": "language",
       "checks": [
@@ -420,7 +420,7 @@
     "C-LANG-SUBTYPE": {
       "subjectSha256": "63d768f6bcf9d8f3cf1a26d5774d461b4ff24fc8eba37b471f32e3081e769453",
       "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. A same-name implementation with update and extra satisfies the update interface. Compatible tuple and vector assignment preserves order.",
-      "negative": "Maximum 509, a tighter join return, unequal arity, missing methods, incompatible signatures and different contract names fail. Inactive 7 or 10 fails its declared maximum of 6 or 9. A changed selected return fails the native relation.",
+      "negative": "Maximum 509, a tighter return, unequal arity and incompatible signatures reject. Inactive 7 or 10 exceeds its declared maximum. Flipping the public choice fails the relation.",
       "passed": true,
       "suite": "supplemental",
       "checks": [
@@ -431,7 +431,7 @@
     },
     "C-LANG-TUPLE": {
       "subjectSha256": "6cf55558a4ed479e3965de5f558fc1222ce27c78df56d3bd387be62866656d00",
-      "positive": "The nested spread preserves item order. Unit retains its argument position, invokes the producer once, and uses no field. Only seed 17 and reply 22 occupy fields.",
+      "positive": "The nested spread preserves order. One echoUnit request receives default(Unit) and seed 17. Only seed 17 and reply 22 occupy fields.",
       "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run. Index 2 of a pair rejects in the compiler.",
       "passed": true,
       "suite": "language",
@@ -636,7 +636,7 @@
     },
     "C-STATE-SEALED": {
       "subjectSha256": "15b7584b168d3fa92dfe66b9dabaa80eaf99e9927acfc6f28ec2da4ad8160f44",
-      "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The Bytes40 slot has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte.",
+      "positive": "The default entry returns UInt8 zero and false. The stored opaque label is empty. Constructor-only helper seeds marker 514. The Bytes40 slot has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte.",
       "negative": "Direct, indirect and statically false exported writes reject in Lean. Unreachable constructor setters do not prevent valid read-only exports. Duplicate initializer rejects. Native forged PushFields and Insert into sealed slot rejects at prepare. Reads and the permitted adjacent write preserve the original slot.",
       "passed": true,
       "suite": "state",
@@ -678,7 +678,7 @@
     },
     "C-STDLIB-PERSISTENTCOMMIT": {
       "subjectSha256": "133c50efc30acb681f311d81eea947e585684cde661fc0207933caf6235d9185",
-      "positive": "Counts 5 and 6 match pinned persistentCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. Only the persistent commitment changes with the 32-byte opening. The Bool scalar digest equals SHA-256 over its opening and one byte.",
+      "positive": "The bounded, scalar and empty tests check fixed openings and the Bool digest includes one payload byte.",
       "negative": "A 31-byte opening fails. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
       "passed": true,
       "suite": "private",
@@ -704,7 +704,7 @@
     },
     "C-STDLIB-TRANSIENTCOMMIT": {
       "subjectSha256": "cd7c0df395fae7fa93e30c989c4e981f8581cd50560244c69bcb072e75b83c22",
-      "positive": "Counts 5 and 6 match pinned transientCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. The transient opening accepts p-1. Against zero, only the transient commitment changes for [0,65535], with all four outputs equal to the retained vectors.",
+      "positive": "The bounded tests check scalar and empty commitments. The root-vector test compares zero and p−1 for [0,65535].",
       "negative": "The modulus p fails canonical admission. Replacing the p-1 private witness with zero fails the existing relation. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
       "passed": true,
       "suite": "private",

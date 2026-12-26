@@ -7,7 +7,7 @@
       "behavior": "Cell.read. Read the complete typed value at the current point in the effect sequence.",
       "domain": "Cell of a regular value, including bounded scalars, records, fixed-width and opaque payloads. Observe the declared FAB alignment.",
       "success": "Read constructor defaults or the exact latest value, preserving field order, opaque bytes and adjacent state.",
-      "boundary": "Reject malformed alignment, stale snapshot digest or changed bound payload. Read-only access preserves state.",
+      "boundary": "Reject a Null record slot, stale snapshot digest or changed bound payload. Read-only access preserves state.",
       "path": "Noctium/Backend/Impact.lean -> runtime/src/lib.rs",
       "evidence": [
         "tests/OpaqueCells.lean",
@@ -22,7 +22,7 @@
       "result": {
         "subjectSha256": "e4f578ef69a577711b42fff6b24107ba6a379e71873a49758ce42ea4b15f89df",
         "positive": "The checked OpaqueString and OpaqueBytes getters return empty defaults, then UTF-8 é, NUL, λ and bytes 00 01 ff. SealedRecordCell reads (241, 513, true) in declaration order before and after its adjacent marker changes from 0 to 37. The C getter agrees. The writable nested Bytes40 record returns payload bytes 1 through 35 and five trailing zeros, marker 81985529216486895 and maximum UInt64. Read-only state compares equal.",
-        "negative": "A stale tagged-state digest and malformed record alignment reject with no result token. Replacing Compress alignment while retaining bytes rejects. Changing the bound opaque read projection fails native checking.",
+        "negative": "A stale digest or Null record slot rejects with no result token. Incorrect Compress alignment and changed opaque read projections reject.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
@@ -208,7 +208,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. No proof is made and no transaction is sent. The offer for the checkpoint case is built in memory."
+        "resolution": "Host tests check the witnesses and build the checkpoint offer in memory. The localnet keep run needs repeating because artifact digests are incomplete."
       }
     },
     {
@@ -424,7 +424,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "UInt64 from root or nested Bytes8 counter. Host getter preserves the full unsigned width. All five retained Impact plans match current emission. ReadCounters, resetCounters and reduce ZKIR match. The changed bump and guarded circuits were executed from current output, and readTotal has no embedded fixture."
+        "resolution": "Native reads cover root and nested UInt64 counters. The packaged Swift snapshot check still needs evidence because the host is paused."
       }
     },
     {
@@ -546,7 +546,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The retained funded appendAndCheck and clearHistory with current and prior lookups match the selected plan and relation bytes. Three current plans match the retained readmission sequence."
+        "resolution": "The receipt records clearHistory and both root checks. Native tests cover appendAndCheck and readmission."
       }
     },
     {
@@ -834,7 +834,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The finalized append needs evidence on Ledger 10."
+        "resolution": "The Ledger 10 receipt covers NativeHistoricMerkle. The Bytes4 sequence runs offline."
       }
     },
     {
@@ -1308,7 +1308,7 @@
       "owner": "Kernel context",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Verify the unchanged same-call reads and compare fresh and stale prepared reads to the finalized transition. The finalized Ledger 10 call is to be recorded in docs/development/native-token-balance-transition-localnet-receipt.json. The same-call reads are checked offline by runtime/tests/balance_receive_same_call.rs.",
+      "requiredWork": "Compare same-call and stale prepared reads with the recorded transition.",
       "result": {
         "subjectSha256": "2bdbe95906d30a4c91444ab946571ff466b125894eeb23a4afc0f8e827c3ddc1",
         "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
@@ -1340,7 +1340,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations and pinned profile, offline native replay. The finalized transition needs evidence on Ledger 10."
+        "resolution": "The Ledger 10 receipt records the admitted call and balance 18."
       }
     },
     {
@@ -1391,7 +1391,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations and pinned profile, offline native replay. The finalized transition needs evidence on Ledger 10."
+        "resolution": "Offline checks cover exact reads and predicate replay. The Ledger 10 receipt records the admitted call and balance 18."
       }
     },
     {
@@ -1442,7 +1442,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations and pinned profile, offline native replay. The finalized transition needs evidence on Ledger 10."
+        "resolution": "Offline checks cover exact reads and predicate replay. The Ledger 10 receipt records the admitted call and balance 18."
       }
     },
     {
@@ -1606,7 +1606,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Both effect checks resolve the typed contract caller through contractCallerAddress. Constructor bindings are local constants. Constructor, top-level and composed calls. Optional tagged contract or user address, 32 bytes each. Constructor resolution is static per ledger-adt.mdx line 63. The calls run in the host, and their witnesses are checked against the compiled circuits. The composed calls are assembled in memory. No transaction is sent."
+        "resolution": "Constructor caller fields are absent. Host tests assemble composed calls in memory. Ledger 10 receipts record typed parent and signed user calls."
       }
     },
     {
@@ -1627,7 +1627,7 @@
       "owner": "Kernel transactions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Verify exact marker order and the prefix-only result of docs/development/native-checkpoint-partial-localnet-receipt.json independently of the full success. Both present receipts are of Ledger 9 calls. Record the full and the partial call on Ledger 10.",
+      "requiredWork": "Compare marker order and the partial prefix against the separate Ledger 10 settlements.",
       "result": {
         "subjectSha256": "8c7af82b38cf400d67d2b357b4d402212426f2c05b837b02535511fbe54ed0f2",
         "positive": "All four guard pairs select only their enabled markers among three writes. Native replay checks state after each write and checkpoint and returns 3. Prefix recovery preserves [1,0] independently of the full [1,2] call.",
@@ -1766,7 +1766,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Bytes32 address and entry hash, Field communication commitment, ordered sequence and public guard.  Use --emit ledger --emit witness for OrderedInterfaceCalls. The frozen ledger-only command fails because readPair needs witness metadata. Default full emission changes plan fingerprints."
+        "resolution": "Active claims bind address, entry hash, communication commitment and sequence. The stateful receipt records a rejected result substitution."
       }
     },
     {
@@ -1785,10 +1785,10 @@
       "owner": "Kernel transactions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Reconcile recipient-tag collision and amount with the finalized spend and receive balances. The present receipt is of a Ledger 9 call. Record NativeTaggedSettlement.settle on Ledger 10 in docs/development/native-tagged-settlement-localnet-receipt.json. That call pays the contract itself: record the collision of a contract and a user recipient, with the finalized balances of both, in docs/development/tagged-recipient-collision-localnet-receipt.json, with funded_tagged_recipient_collision_preserves_spends.",
+      "requiredWork": "Compare the self-payment and separate recipient collision records.",
       "result": {
         "subjectSha256": "c4d9257898d55a5187aad3b7c2d768a375bd23a3b3111cf0d61470a039f0a3bd",
-        "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+        "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
         "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
@@ -1814,7 +1814,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Current source and Impact match the tagged-settlement receipt, whose older relation differs."
+        "resolution": "The matching Ledger 10 receipt records balances of 17 unshielded and 23 shielded."
       }
     },
     {
@@ -1859,7 +1859,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Transaction::well_formed ran in memory after checking every native relation and assembling the calls. Signature, proof verification and balancing were disabled for the isolated ledger effects check. No submission."
+        "resolution": "In-memory effects checks disable signatures, proofs and balancing. Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -1906,7 +1906,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Transaction::well_formed ran in memory after checking every native relation and assembling the calls. Signature, proof verification and balancing were disabled for the isolated ledger effects check. No submission."
+        "resolution": "In-memory effects checks disable signatures, proofs and balancing. Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -1951,7 +1951,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Transaction::well_formed ran in memory after checking every native relation and assembling the calls. Signature, proof verification and balancing were disabled for the isolated ledger effects check. No submission."
+        "resolution": "In-memory effects checks disable signatures, proofs and balancing. Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -1973,7 +1973,7 @@
       "requiredWork": "Verify input totals independently of output totals and reconcile the funded settlement.",
       "result": {
         "subjectSha256": "9e84c11b31201e92ce164835ecf3ea5d2cd643a8ce27c6b2c086cf6767298b19",
-        "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+        "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
         "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
@@ -1999,7 +1999,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Current source and Impact match the tagged-settlement receipt, whose older relation differs."
+        "resolution": "The matching Ledger 10 receipt records balances of 17 unshielded and 23 shielded."
       }
     },
     {
@@ -2021,7 +2021,7 @@
       "requiredWork": "Verify output accumulation independently of inputs and reconcile the funded transfer.",
       "result": {
         "subjectSha256": "05d05a782a59a304d0491c25e77b038b960f92ef557b6f8cf4ea3cab724945dd",
-        "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+        "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
         "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
@@ -2047,7 +2047,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Current source and Impact match the tagged-settlement receipt, whose older relation differs."
+        "resolution": "The matching Ledger 10 receipt records balances of 17 unshielded and 23 shielded."
       }
     },
     {
@@ -2070,7 +2070,7 @@
       "requiredWork": "Match the selected shielded token and total to the native mint receipt and reject substitution. The finalized Ledger 10 call is to be recorded in docs/development/shielded-mint-totals-localnet-receipt.json. The live run compares the mint domain and the minting contract, from which the ledger derives the token type. Substitution is checked offline by runtime/tests/native_standalone_mints.rs and runtime/tests/native_shielded_mint_totals.rs.",
       "result": {
         "subjectSha256": "6c6e638b2e57871223fca3402db8023e38a2c5a764422de3b460db385a4517f0",
-        "positive": "One issuer and both domains produce exactly 19 and optionally 3 in the ledger transaction balance. No unshielded transfer. Fresh K9 totals proofs verify.",
+        "positive": "The control records 19 and the two-domain call records 19 and 3 without unshielded transfers.",
         "negative": "Disabled mint omitted. Namespace substitution, changed amount or domain and increment past UInt64 maximum reject.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -2093,7 +2093,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The standalone source includes additional exports."
+        "resolution": "Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -2144,7 +2144,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations and pinned profile. The later separate-amount entry changes the fixture source hash."
+        "resolution": "The standalone source includes recordSeparated. The Ledger 10 recipient mint matches the selected artifacts."
       }
     },
     {
@@ -2193,7 +2193,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "ContractAddress with exactly 32 bytes. Include a composed call and disabled branch.  Native replay and relation checks use the retained 0.36.1/0.21.0 observation for the same A and B addresses."
+        "resolution": "The native composition test distinguishes two 32-byte addresses. The Ledger 10 receipt records an active write and unchanged state on the inactive call."
       }
     },
     {
@@ -2361,7 +2361,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Host-only iterator over typed snapshot nodes. Page boundaries must retain duplicates and exact order."
+        "resolution": "C pages retain duplicate entries in order. The packaged Swift snapshot check needs evidence because the host is paused."
       }
     },
     {
@@ -2383,7 +2383,7 @@
       "result": {
         "subjectSha256": "008819370094bff070ef79052bffdd5979e9c0265c0214fc0d0bce52e6ff2fa2",
         "positive": "UInt64 returns zero on initialized or disabled missing path. Push and pop include Bytes0 counts 1,2,1, reset 0. Exact [22,11,5] pop gives count 2 and sibling 1. Authenticated record sizes change 2 to 0 with sibling 1 and authenticated pages reflect every remaining tail element.",
-        "negative": "Active missing outer key and missing count cell fail independently. A changed count transcript 2 to 3 fails the checker. Authenticated size rejects inconsistent count, missing key and malformed UInt16 payload.",
+        "negative": "Missing parents and count cells reject. Changing count 2 to 3 fails checking. Snapshot size rejects inconsistent counts, missing keys and an invalid Bool.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
@@ -2548,7 +2548,7 @@
       "behavior": "List.pushFrontCoin. Prepend a coin that the call received or made with an ordinary pushFront.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. A Coin List at the root or under at most 13 parent Maps, with keys of any accepted type.",
       "success": "The new head is the exact coin and the earlier head becomes the next element. Lists under other keys do not change.",
-      "boundary": "Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. A failed call changes no state. An over-limit path is refused.",
+      "boundary": "A missing parent rejects. The checked insertion changes only its selected path.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
       "evidence": [
         "tests/Coins.lean",
@@ -2585,7 +2585,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. No proof is made and no transaction is sent."
+        "resolution": "Host tests check List writes and payments against compiled circuits. Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -2750,7 +2750,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. No proof is made and no transaction is sent."
+        "resolution": "Host tests compare Map state and claims with Compact 0.38.0. Repeat the coin-claims run because artifact digests are incomplete."
       }
     },
     {
@@ -2928,7 +2928,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Wrong parent type, stale plan or state hash, negative or excessive offset, zero or excessive limit return no token."
+        "resolution": "The packaged Swift snapshot check needs evidence because the host is paused. Map.insert is also pending."
       }
     },
     {
@@ -3283,7 +3283,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The standalone funded checkCurrent call at zero and ordered appendAndCheck calls have matching selected plan and circuit digests."
+        "resolution": "The funded checkCurrent call matched root zero. Offline appendAndCheck saw the new root."
       }
     },
     {
@@ -3513,7 +3513,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Offline native replay. The finalized append needs evidence on Ledger 10."
+        "resolution": "Offline replay checks four appends. The Ledger 10 reset receipt records one finalized append."
       }
     },
     {
@@ -3974,7 +3974,7 @@
       "behavior": "Set.insertCoin. Add a coin that the call received or made with an ordinary Set insert.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. A Coin Set at the root or under at most 13 parent Maps, with keys of any accepted type.",
       "success": "The Set holds the exact coin beside its earlier members. A coin that is inserted again stays one member.",
-      "boundary": "Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. A failed call changes no state. An over-limit path is refused. Sets of other owners do not change.",
+      "boundary": "Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. Reject a missing parent or an invalid amount. Inserting the same coin twice leaves one set member.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
       "evidence": [
         "tests/Coins.lean",
@@ -4011,7 +4011,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. No proof is made and no transaction is sent."
+        "resolution": "Host checks and in-memory offers passed. A new live receipt needs complete artifact digests."
       }
     },
     {
@@ -4366,8 +4366,8 @@
       "requiredWork": "The four-host comparison needs evidence (host paused). Match a fresh corpus digest to the Rust and Swift records. Authenticate the current bundle, library, SRS and controls against the chosen pair. Stage NOCTIUM_WITNESS_PUBLIC_* inputs following the Rust and C++ K7 instructions. The present Rust and Swift record is of the Ledger 9 target. Compare Rust with Swift on the Ledger 10 bundle, and record it with scripts/proofs/replay-swift-rust-k7.sh in docs/development/rust-swift-k7-statement-receipt.json. Compare Rust with C++ on the same bundle with scripts/proofs/replay-cpp-rust-k7.sh, the named check packaged_cpp_and_rust_verify_the_same_scalar_witness_statement.",
       "result": {
         "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
-        "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
-        "negative": "Fresh Rust and C++ runs reject crossed attempts. Crossed proof statements and a wrong bundle pin fail. The retained Swift session rejects a stale reply. Rust still exposes the same pending request after a crossed attempt. Nested Either inputs reject a string Bool on an inactive arm and an absent Maybe carrying UInt8 value 256. Emitted callbacks also bind scalar and nominal inputs to the selected ZKIR.",
+        "positive": "The retained Rust/Swift record reports result 14, five callbacks and 20 matching fields out of 22.",
+        "negative": "The retained pair rejected crossed replies and statements and a mismatched bundle.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -4399,7 +4399,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Rust uses public parameters. The Swift side consumes a previously packaged report. Separate nested payload checks use selected ledger and witness roles."
+        "resolution": "Current C++ and Swift comparisons are paused. The retained circuit digest differs."
       }
     },
     {
@@ -4423,7 +4423,7 @@
         "C-ARTIFACT-ZKIR"
       ],
       "status": "needs evidence",
-      "requiredWork": "Both present receipts are of Ledger 9 calls. Record finalized Ledger 10 calls of NativeCheckpoint.apply and NativeCheckpointPartial.apply. Compare regenerated ZKIR, plan and installed verifier with both receipts, rerun the full and prefix state checks, and keep the full and the partial settlement apart.",
+      "requiredWork": "Match fresh source hashes to both Ledger 10 receipts. Compare regenerated circuits, plans and installed verifiers with both receipts. Rerun the full and prefix state checks and preserve the original full and partial settlement observations separately.",
       "result": {
         "subjectSha256": "61ba08cf539097a8780c3536dc0024d2aca158b8ab678ef8047deb69678a4edc",
         "positive": "The check requires that both selected sources, Impact plans and circuits match docs/development/native-checkpoint-localnet-receipt.json and docs/development/native-checkpoint-partial-localnet-receipt.json. Full execution writes 1 then 2 and returns 2. The last write of the timed continuation is 128. The pre-state of the partial record holds the regenerated apply verifier. Replaying the guaranteed prefix gives [1,0] and must equal the finalized state of that record, which must report TxPartialSuccess, segments true, false, true and an unchanged private store. After a client restart the partial receipt and the staged writes are still there, with one broadcast and no private commit.",
@@ -4455,7 +4455,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The full success in docs/development/native-checkpoint-localnet-receipt.json and the partial success in docs/development/native-checkpoint-partial-localnet-receipt.json are separate settlements."
+        "resolution": "Full and partial settlements are separate."
       }
     },
     {
@@ -4529,7 +4529,7 @@
         "C-ARTIFACT-MANIFEST"
       ],
       "status": "needs evidence",
-      "requiredWork": "The present record is of a Ledger 9 call. Record finalized Ledger 10 calls of NativeCaller.lookup and NativeCheckpoint.apply, then run tests/compact/caller-artifact.mjs and tests/compact/checkpoint-artifact.mjs on them. caller_bundle_binds_absent_context_and_finalized_state requires that the installed verifier is the key of the bundle and that the finalized state is the predicted one, and tests/fixtures/caller-artifact/finalized-receipt.json records it. Regenerate the operation keys. For the proof test use the authenticated NOCTIUM_TEST_* bundle, synthetic inputs and parameters from native qualification.",
+      "requiredWork": "Compare the Ledger 10 caller and checkpoint fixtures with the regenerated bundles and installed verifiers.",
       "result": {
         "subjectSha256": "ff54f0bdb67918f206fdf10d9ea316dd54349a332c7168142d5599450d0651a7",
         "positive": "NativeCaller.lookup with enabled=true and no caller changes recorded from true to false. A contract and a user caller give their own kind and address, and a disabled call gives none. The local proof test authenticates the bundle, regenerates omitted proving material, verifies the proof and attaches the intent.",
@@ -4632,7 +4632,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The assembly path checks ancestor addresses for reentry and processes repeated siblings in order. Guarded calls, distinct or repeated sibling targets, typed grouped values and multi-level call forests. No direct or indirect reentry. No witness-dependent callee method. All these checks run offline and show no finalized call."
+        "resolution": "The retained receipts record named-interface and independent composition calls. Offline replay and assembly reject stale siblings."
       }
     },
     {
@@ -4640,7 +4640,7 @@
       "behavior": "Check each required named method against an exported provable implementation. Preserve nominal reference identity separately from its address.",
       "domain": "Non-generic methods, scalar and grouped ABI fields with at most 256 input or output fields. Include stored and passed references and implementations with extra entries.",
       "success": "Accept update(UInt8) with an extra method and route update(7) through a stored reference to the selected target. Preserve return labels, roles and order, then verify both finalized contract states.",
-      "boundary": "Reject missing methods, duplicate names, wrong arity, grouping, nominal types, reference name, purity or direct or transitive witness calls. Follow pinned executable nominal behavior despite broader prose at lines 900-902.",
+      "boundary": "Reject missing or mismatched methods, duplicate names, wrong arity, grouping, nominal types, reference names and reachable witness or private-state operations.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/IR.lean -> runtime/src/assembly.rs",
       "evidence": [
         "tests/ContractInterfaces.lean",
@@ -4653,7 +4653,7 @@
       "owner": "Typed contract calls",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Preserve the distinction between private arguments and host callbacks. No named check compares a finalized call. Record two finalized Ledger 10 calls and compare their circuits, plans and both final states: update(7) through a stored reference, with stored_typed_contract_reference_finalizes_record_key_route and docs/development/typed-reference-record-key-localnet-receipt.json, and the grouped call of tests/ContractInterfaceComposition.lean, with interface_selected_aggregate_call_observes_both_states_and_rejects_mismatch and docs/development/named-interface-stateful-composition-receipt.json. Purity means the rule of the Compact 0.38 language reference (https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/doc/compact-reference.mdx). Lines 695-697: \"It is a static error to mark a circuit declaration `pure`: a cross-contract call requires the called circuit to have a proof\". Lines 749-751: \"A pure circuit has no proof, so an exported circuit that is pure, whether or not it is declared `pure`, does not satisfy any declaration.\" Noctium does not carry or check the marking today: an entry has no purity marker, and every entry gets a circuit. No named check shows that.",
+      "requiredWork": "Compare the stored-reference and grouped call records against the selected plans and final states.",
       "result": {
         "subjectSha256": "4e2562a230a9cf7147c15af38d1c3e1b96aa63ba0d85dad49cc9a571b7ab6c6a",
         "positive": "WidthImplementation registers update(UInt8) with an extra entry. An interface entry with exactly 256 input or output fields is declared. IndependentTarget accepts an unrelated witness export. update(7) takes the selected target from 0 to 7 and returns 7. Typed references route calls to their own target and entry from an input, a Cell, a List, a record, nested Maps and a Map with a record key. Two ordered calls to two targets give the claims, order and results of the Compact oracle, and the disabled second call makes no claim.",
@@ -4685,7 +4685,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Interface registration checks reachable witness effects of the implementing method and permits unrelated exports. Non-generic methods, scalar and grouped ABI fields with at most 256 input or output fields. Include stored and passed references and implementations with extra entries. These checks run offline and make no key or transaction for the typed interface."
+        "resolution": "Registration permits unrelated witness exports. The record-key receipt shows a finalized call to the stored target."
       }
     },
     {
@@ -4753,11 +4753,11 @@
       "owner": "Native event delivery",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "An offline comparison of a retained copy with its receipt matched five records and rejected five mutations. It is no evidence of delivery: the indexer must deliver the five logs on Ledger 10. Recheck compiled source, plan and relation against retained catalog and helper receipts. Confirm rollback at the transaction boundary independently of tentative preparation.",
+      "requiredWork": "Compare the five logs and six delivery mutations separately from transaction rollback.",
       "result": {
         "subjectSha256": "5b18bbdf811af32c7537b5512ca623017e525a70734ba358aa9a40da87c6165a",
-        "positive": "All 11 ordered v1 catalog tags and all 24 flag-branch records match pinned observations. Fresh helper calls produce [8,0,9] with nullifier bytes 01..20 hex or [8,9]. Five raw indexer records match their exact transaction, contract, entrypoint, version, payload, block and height. The same zero seed retries successfully with count 1, Paused and Unpaused. Verified K7 bundle assembly creates a checked serialized call and predicted state only on success.",
-        "negative": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Five delivery and seven raw-indexer mutations fail offline replay.",
+        "positive": "All 11 ordered v1 catalog tags and all 24 flag-branch records match pinned observations. Fresh helper calls produce [8,0,9] with nullifier bytes 01..20 hex or [8,9]. Five raw indexer records match their exact transaction, contract, entrypoint, version, payload, block and height. The same zero seed retries successfully with count 1, Paused and Unpaused. Verified bundle assembly creates a serialized call and predicted state only on success.",
+        "negative": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Six delivery and seven raw-indexer mutations fail offline replay.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
@@ -4791,7 +4791,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Five delivery and seven raw-indexer mutations fail offline replay."
+        "resolution": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Six delivery and seven raw-indexer mutations fail offline replay."
       }
     },
     {
@@ -4851,7 +4851,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Specialization retains nominal aggregate identities and checks explicit conversions. NominalUInt.lean checks scalar arithmetic by running the compiled circuit. Native tests check the aggregate helper, nominal Field helper and Maybe payloads. The nominal vector fixture has four matching export hashes."
+        "resolution": "Lean checks Amount arithmetic. Native tests check the nominal vector, Field helper and Maybe payloads."
       }
     },
     {
@@ -4999,7 +4999,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Source layout admits lengths through 16777216. Native transport separately enforces the packed field budget. Layout checks avoid allocating a maximum-size sequence. The packed limits apply to this profile. UTF-8 negative diagnostics and changed padding come from the retained replay. The positive Lean guard checks both byte arrays."
+        "resolution": "Source layout admits 16777216 bytes. Native transport enforces separate field limits. The UTF-8 record checks both byte arrays and both one-byte refusals."
       }
     },
     {
@@ -5092,7 +5092,7 @@
       "requiredWork": "Verify callback and continuation order, discarded-result effects and rejection on the current native profile.",
       "result": {
         "subjectSha256": "62f7960a92e68bbd128d970ac6550da1d0ed344361c4a09f1ba09344735bd041",
-        "positive": "The discarded witness calls still request 7 and 8 in order. The early-return plan and relation match both embedded files, binding the earlier results 17 and 7 to fresh compilation.",
+        "positive": "Discarded calls request 7 then 8. The embedded early-return test expects 17 and 7.",
         "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output. A wrong expected value fails the session or the relation. The provider of the branch that is not selected gets no request.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -5129,7 +5129,7 @@
       "id": "C-LANG-DEFAULT",
       "behavior": "Construct typed defaults recursively, preserving names and zero-width members.",
       "domain": "Scalar, enum, nominal, tuple, vector, record, opaque, curve and initialized ledger data. Contract and Kernel have no default.",
-      "success": "Booleans are false, numerics and bytes zero, enum first, opaque data empty, points identities and collections empty. A composite default retains every logical field.",
+      "success": "Booleans are false, numerics and bytes zero, enum first, opaque data empty and points identities. Composite defaults retain every logical field.",
       "boundary": "Reject a mismatched return alias, unsupported default type and altered bound default. Zero-width components add no physical field.",
       "path": "Noctium/Authoring.lean -> Noctium/Frontend/Core.lean -> Noctium/Types/Composite.lean",
       "evidence": [
@@ -5187,7 +5187,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Scalar, enum, nominal, tuple, vector, record, opaque, curve and initialized ledger data. Contract and Kernel have no default."
+        "resolution": "Checked defaults include scalars, enums, nominal values, tuples, vectors, records, opaque values and curves. The ContractRef default test rejects a nominal UInt binding named after the interface."
       }
     },
     {
@@ -5244,7 +5244,7 @@
       "behavior": "Implement modular addition, subtraction, multiplication and equality. Widen Uint arithmetic in either operand order.",
       "domain": "Canonical field elements 0 through p-1, p = Noctium.Field.modulus. Uint operands through 248 bits.",
       "success": "At p−1, adding 1 gives 0 and squaring gives 1. Mixed arithmetic agrees after widening.",
-      "boundary": "Reject noncanonical values and changed private operands. Compact requires an explicit Uint cast for mixed equality. Noctium also permits implicit widening.",
+      "boundary": "Reject noncanonical values and changed private operands. Mixed equality requires an explicit Field cast.",
       "path": "Noctium/ScalarPolicy.lean -> Noctium/Semantics.lean",
       "evidence": [
         "tests/FieldArithmetic.lean",
@@ -5283,7 +5283,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Both source routes admit mixed arithmetic and require explicit casts for mixed equality. FieldArithmetic covers modular operations and witness binding. The canonical-input negative uses the separate FieldKeccak run recorded in hashes-handoff.json. The aggregate test also rejects noncanonical fields."
+        "resolution": "Both source routes admit mixed arithmetic. FieldKeccak and aggregate decoding reject noncanonical fields."
       }
     },
     {
@@ -5308,7 +5308,7 @@
       "requiredWork": "Verify overload and recursion diagnostics and bind the retained early-return plan to the current compiler.",
       "result": {
         "subjectSha256": "5f15a845312af639d531460d786f5009068190e0e851294e178be4414612c31f",
-        "positive": "The unary helper resolves with one argument. Fresh Impact and ZKIR bytes match the early-return fixtures. The prior linked helper run distinguishes 207 from 702.",
+        "positive": "The unary helper resolves with one argument. The linked helper distinguishes 207 from 702.",
         "negative": "Zero and two arguments both reject for the unary declaration. Prior source checks reject missing returns, ambiguous overloads and recursion. The bound early-return relation rejects forged 18.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -5423,7 +5423,7 @@
       "result": {
         "subjectSha256": "b5cba590e7cbc9b5f5fdab17d164c81572529483a336d7904320e8f2c9c94bef",
         "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
-        "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202. The refusal of a session budget above the maximum is tested, its reason is not.",
+        "negative": "Reversed and runtime bounds reject. Swapped or changed replies fail. A two-request session stops before request three. Budget 1201 opens a session and 1202 fails.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
@@ -5459,7 +5459,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Range length and expansion cost now have separate checks. Static lengths through 16777216 use a separate weighted expansion check. A maximum-length range reaches the work limit and one beyond fails the length check. ReadableContainerLoop is ancillary. Four explicit Field casts in the loop fixture produced seven byte-identical exports."
+        "resolution": "A range of length 16777216 reaches the expansion limit. One more exceeds the length limit."
       }
     },
     {
@@ -5698,7 +5698,7 @@
       "result": {
         "subjectSha256": "c517045b81c6d78a4ab901387198d0e78c53d4b28088796e4d5e796ca553a46c",
         "positive": "The K9 proof verifies. Inputs 7 and 255 return exactly 8 and 256 and keep the state. Fresh controls cover the outstanding helper dependency.",
-        "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning. The refusal of the false assertion and of input 256 is tested, its reason is not.",
+        "negative": "The false assertion fails with helper assertion failed and 256 with unsigned value outside declared type. Unreachable effects and a changed proof commitment reject.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
@@ -5732,7 +5732,7 @@
       "behavior": "Resolve closest bindings and destructure records by name and sequences by position without repeating evaluation or losing private origins.",
       "domain": "Nested lets, parameters, ignored positions, loops and blocks. Exact positional arity is required and duplicate names in one pattern reject.",
       "success": "Destructure one packet callback into total 26 and flag true. After leaving a nested block or loop, read the original outer binding.",
-      "boundary": "Reject duplicate or missing fields, wrong arity, escaped bindings and implicit disclosure of private projections.",
+      "boundary": "Reject duplicate or unknown fields, wrong arity, escaped bindings and implicit disclosure of private projections.",
       "path": "Noctium/Authoring.lean -> Noctium/Helpers.lean -> Noctium/ComponentDisclosure.lean",
       "evidence": [
         "tests/ReadableBindPatterns.lean",
@@ -5899,7 +5899,7 @@
       "result": {
         "subjectSha256": "63d768f6bcf9d8f3cf1a26d5774d461b4ff24fc8eba37b471f32e3081e769453",
         "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. A same-name implementation with update and extra satisfies the update interface. Compatible tuple and vector assignment preserves order.",
-        "negative": "Maximum 509, a tighter join return, unequal arity, missing methods, incompatible signatures and different contract names fail. Inactive 7 or 10 fails its declared maximum of 6 or 9. A changed selected return fails the native relation.",
+        "negative": "Maximum 509, a tighter return, unequal arity and incompatible signatures reject. Inactive 7 or 10 exceeds its declared maximum. Flipping the public choice fails the relation.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -5930,14 +5930,14 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Specialization checks declared sequence conversions and preserves nominal interface identity. ContractInterfaceWidth distinguishes implementation width from nominal reference identity. The nonbinary test reuses selected retained observations, checks five fresh output hashes and executes the native relation. The generated tight Lean source matches the retained digest."
+        "resolution": "The nonbinary test checks four output hashes and both choices. ContractInterfaceWidth registers an implementation with an extra entry."
       }
     },
     {
       "id": "C-LANG-TUPLE",
       "behavior": "Preserve heterogeneous order, tuple spreads, projections, slices, destructuring and zero-field Unit effects.",
       "domain": "Zero or more typed positions, including nested tuples. Noctium limits layouts to 4096 leaves and 16384 nodes and native returns to 256 fields.",
-      "success": "Project (173,true) in order. A Unit argument consumes no field and evaluating its producer still invokes the callback once.",
+      "success": "Project (173,true) in order. The Unit argument consumes no field.",
       "boundary": "Reject wrong arity, index at length, UInt8 value 256, altered call commitment or changed return.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Authoring.lean -> Noctium/Types/Composite.lean",
       "evidence": [
@@ -5954,7 +5954,7 @@
       "requiredWork": "Refresh the committed tuple test and independently check nested spread order and Unit callback preservation through witness control.",
       "result": {
         "subjectSha256": "6cf55558a4ed479e3965de5f558fc1222ce27c78df56d3bd387be62866656d00",
-        "positive": "The nested spread preserves item order. Unit retains its argument position, invokes the producer once, and uses no field. Only seed 17 and reply 22 occupy fields.",
+        "positive": "The nested spread preserves order. One echoUnit request receives default(Unit) and seed 17. Only seed 17 and reply 22 occupy fields.",
         "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run. Index 2 of a pair rejects in the compiler.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -5996,7 +5996,7 @@
       "id": "C-LANG-UINT",
       "behavior": "Normalize widths and exclusive bounds to inclusive maxima. Infer addition m+n, subtraction m and product m×n for operand maxima m and n.",
       "domain": "Widths 0 through 248, lower bound 0 and exclusive upper bound 1 through 2^248. Follow pinned infer-types.ss:701–710 for arithmetic.",
-      "success": "255 + 255 returns 510. Multiplication by a zero-only type retains maximum zero.",
+      "success": "255 + 255 writes 510. Multiplication by a zero-only type retains maximum zero.",
       "boundary": "Reject 256 as UInt8, subtraction below zero, a result type over 248 bits, false expected 509 or a second write requiring initial zero.",
       "path": "Noctium/ScalarPolicy.lean -> Noctium/Backend/Zkir.lean",
       "evidence": [
@@ -6093,7 +6093,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The source length limit is 16777216. Structural tuple and vector checks use element subtyping before expansion. Direct runtime indexing uses the nominal vector extension. The terminal-slice receipt describes the original source. The current source adds only a guard for the exact result type. The current Lean source was checked in the bounded-length worktree. The native terminal-slice observation is retained."
+        "resolution": "Symbolic length is limited to 16777216. Native materialization accepts 4096 leaves. The Lean guard checks the exact terminal slice type."
       }
     },
     {
@@ -6145,12 +6145,12 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The disclosure analysis checks explicit declassification and treats randomized commitments separately from hashes. The caller must provide a fresh, independent, unpredictable opening. Deterministic test vectors establish admission and binding, not entropy or privacy against host, timing or failure channels. Constructor scalar parameters are public. The guarded provider supplies the private initialization value and only its explicit disclosure reaches the marker."
+        "resolution": "Explicit disclosure and assumeFreshOpening are checked separately. The caller supplies fresh independent randomness. Deterministic tests check admission and binding only."
       }
     },
     {
       "id": "C-PRIVATE-INPUT",
-      "behavior": "Keep confidential caller and provider inputs out of public transcripts. Release only declared results and bind each confidential field in the proof.",
+      "behavior": "Keep caller and provider inputs private in the all-private export and check the disclosed byte against the native relation.",
       "domain": "Exported circuit and constructor arguments plus provider results. Compact treats exported arguments as potentially private. Noctium uses explicit public or private visibility.",
       "success": "For a UInt8 and private Bytes4 caller input, send arguments in declaration order and release only byte 2 of [55,66,77,88], giving 77. Check private and public counts independently.",
       "boundary": "Reject an implicit release, a short reply and an altered private field against the original public result.",
@@ -6201,7 +6201,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Witness argument handling preserves the private input partition. The tuple parser now has a distinct internal name. Separate standalone and ledger plus witness emissions reproduce the selected input roles. All four historical tuple artifact pins match. The caller must provide a fresh, independent, unpredictable opening. Deterministic test vectors establish admission and binding, not entropy or privacy against host, timing or failure channels. Constructor scalar parameters are public. The guarded provider supplies the private initialization value and only its explicit disclosure reaches the marker."
+        "resolution": "Tuple projections preserve leaf order. The all-private export releases byte 2. The guarded constructor supplies 77 or leaves 0."
       }
     },
     {
@@ -6322,8 +6322,8 @@
       "id": "C-SDK-INTEGRATION",
       "behavior": "Approve, fund, prove, submit and observe a deployment and call. Reconcile finality and exact state before committing private state once.",
       "domain": "K9 typed-witness claim through Rust and browser host adapters on the isolated development profile, with wallet decline, worker restart and block-specific node and indexer reads.",
-      "success": "Both hosts return 14 and match the recorded state size and digest after finality. One broadcast and one private commit survive recovery without reproof. The previous block resolves to deployment state.",
-      "boundary": "Decline leaves no submission or private commit. Reject wrong network, block, receipt, altered bytes and stale journal. An unrelated address has no indexed state.",
+      "success": "The retained Rust and Chrome recovery record reports 14, one broadcast and one private commit per host.",
+      "boundary": "Recovery checks reject declined approval, changed state, wrong network and stale journal.",
       "path": "runtime/src/funding.rs -> runtime/src/client.rs -> runtime/src/witness_execution.rs -> runtime/src/localnet.rs",
       "evidence": [
         "runtime/tests/typed_witness_localnet.rs",
@@ -6340,7 +6340,7 @@
         "C-ARTIFACT-LEDGER"
       ],
       "status": "needs evidence",
-      "requiredWork": "This version refuses a fresh browser transaction with AuthenticatedWitness because the reply carries a result which must stay private. Node accepts the same operation. Keep the Rust and Chrome recovery record and validate both hosts against current inputs. Reconcile the separate indexed call at the exact block of its receipt. The client unit tests alone do not establish finality.",
+      "requiredWork": "Obtain a matching Ledger 10 recovery receipt and an indexed call with current artifact digests.",
       "result": {
         "subjectSha256": "3b3dc655ff40e41ccc913ba53caa643050a9134ef663099d4f4a42e6d86c29bc",
         "positive": "The host recovery check requires that Rust and Chrome in docs/development/k7-host-recovery-receipt.json ran one claim bundle with the same result, that each finalized deployment and call has the expected state, and that each host made one broadcast and one private commit. In the client tests a restart sends the original bytes again and applies the private state once. The private record check rebuilds the deployment and call states of docs/development/private-record-stage-localnet-receipt.json.",
@@ -6374,7 +6374,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The client checks exercise offline recovery and show no network finality. docs/development/indexer-sdk-state-receipt.json holds the separate comparison of a browser call with the node and the indexer."
+        "resolution": "Client recovery checks run offline. The separate Ledger 9 indexer record does not establish Ledger 10 state."
       }
     },
     {
@@ -6498,15 +6498,15 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The constructor elaborator resolves helper calls in scope and the runtime stages private witness updates until acceptance. Offline native and Lean checks. No new transactions, Compact, bundle generation or proof generation. Host callbacks use authenticated plan bindings and a simulated deployment acceptance lifecycle with empty verifier slots. The caller supplies trusted deployment inputs, operation set and external acceptance. Private initialization uses a registered scalar witness. Current source supersedes the old RecordConstructor source pin only via exact selected artifact identity. Lean accepted 64 distinct parameters and rejected a 65th with the expected native limit diagnostic."
+        "resolution": "Offline checks exercise scoped helpers and guarded private initialization with a derived inspect verifier and simulated acceptance. The separate Ledger 10 receipt records the RecordConstructor deployment and call."
       }
     },
     {
       "id": "C-STATE-NESTED",
-      "behavior": "Nest ledger ADTs only as Map values. Initialize each parent before use and preserve sibling paths through ordered reads, writes and resets.",
+      "behavior": "Nest ledger ADTs as Map values and preserve sibling paths across reads, writes and resets.",
       "domain": "Regular keys, scalar and ledger values except Kernel. Exercise Map/Map/Counter, List and ordinary and historic Merkle paths. Native path indices must fit the operation limit of 16, tree depths 2 through 32.",
       "success": "Setup and append under owner 7, bucket 1. Match roots, cursors and historic membership after indexed updates and resets. Preserve (7,2) and (8,1). Confirm finalized setupAndAppend state.",
-      "boundary": "Reject nested Kernel, non-Map nesting and incomplete paths statically. Reject active missing parents dynamically. Inactive reads leave state unchanged.",
+      "boundary": "Reject nested Kernel and incomplete paths statically. Active missing parents reject and inactive reads preserve state.",
       "path": "Noctium/IR.lean -> Noctium/Backend/Impact.lean -> runtime/src/lib.rs -> runtime/src/merkle.rs",
       "evidence": [
         "tests/NestedMerkle.lean",
@@ -6575,7 +6575,7 @@
       "requiredWork": "Recheck the legal defaults and the constructor-only helper writes of reference lines 1561-1563 and 1752-1778 with sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization and sealed_defaults_and_constructor_only_helper_reach_native_storage. Record a deployed slot that is read back byte for byte on Ledger 10 in docs/development/sealed-nested-bytes40-localnet-receipt.json, with sealed_nested_bytes40_neighbor_finalizes. Recheck emitted plan and circuit.",
       "result": {
         "subjectSha256": "15b7584b168d3fa92dfe66b9dabaa80eaf99e9927acfc6f28ec2da4ad8160f44",
-        "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The Bytes40 slot has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte.",
+        "positive": "The default entry returns UInt8 zero and false. The stored opaque label is empty. Constructor-only helper seeds marker 514. The Bytes40 slot has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte.",
         "negative": "Direct, indirect and statically false exported writes reject in Lean. Unreachable constructor setters do not prevent valid read-only exports. Duplicate initializer rejects. Native forged PushFields and Insert into sealed slot rejects at prepare. Reads and the permitted adjacent write preserve the original slot.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -6701,7 +6701,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Equality and disabled four-return cases are offline."
+        "resolution": "Native checks cover atOrAfterDeadline offline. The finalized record compares only beforeDeadline and afterDeadline."
       }
     },
     {
@@ -6799,7 +6799,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Equality and disabled four-return cases are offline."
+        "resolution": "Native checks cover atOrBeforeDeadline offline. The finalized record compares only beforeDeadline and afterDeadline."
       }
     },
     {
@@ -6823,8 +6823,8 @@
       "requiredWork": "Confirm construction and subgroup rejection on current artifacts. Keep the JS difference explicit and preserve native admission checks.",
       "result": {
         "subjectSha256": "3f19aa543da77f6bcaa35cd467f88db44431a7384c954e8dd037292568676d95",
-        "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y. A K6 construction proof verifies.",
-        "negative": "Off-curve (0,0), order two (0,p−1) and changed proof commitment reject. Off-domain behavior is undefined in the reference. The refusal of (0,0) and (0,p−1) is tested, its reason is not.",
+        "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y.",
+        "negative": "Native construction rejects (0,0) and (0,p−1) as invalid Jubjub points. Compact JS passes both through.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -6901,9 +6901,9 @@
     },
     {
       "id": "C-STDLIB-CREATEZSWAPINPUT",
-      "behavior": "A spent contract coin becomes an input or a transient of the offer without disclosing witness data.",
+      "behavior": "A spent contract coin becomes an input or transient in an in-memory offer.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. The coin is in the tree of an earlier block, or an output of the same transaction.",
-      "success": "A coin of an earlier block is found by its commitment and gets an input with the owner, commitment and nullifier of the claim. A coin of the same transaction becomes a transient. Each part of a call has its own offer.",
+      "success": "Spending an earlier deposit creates one input. A same-transaction spend creates a transient with the expected commitment and nullifier. Checkpoint parts have separate offers.",
       "boundary": "An unreceived coin and a coin of another contract have no input. A coin of the same block waits for the next block. A coin does not cross the checkpoint. An old root is refused. A refused preparation keeps the input for a later call.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
       "evidence": [
@@ -6941,9 +6941,9 @@
     },
     {
       "id": "C-STDLIB-CREATEZSWAPOUTPUT",
-      "behavior": "createZswapOutput stages one shielded output for the chosen recipient without a public witness result.",
+      "behavior": "Stage one shielded output commitment for the selected recipient.",
       "domain": "ShieldedCoinInfo and Either of ZswapCoinPublicKey or ContractAddress. Distinguish identical recipient bytes with different tags.",
-      "success": "For the same five-unit coin, match both commitments. Wallet ciphertext decrypts to the coin. Contract output carries no wallet ciphertext.",
+      "success": "Both five-unit commitments match. A separate ten-unit wallet output decrypts to its coin. Contract outputs lack wallet ciphertext.",
       "boundary": "Reject a changed amount or recipient arm under the original bound commitment.",
       "path": "runtime/src/shielded.rs -> Noctium/Backend/Impact.lean",
       "evidence": [
@@ -7679,7 +7679,7 @@
         "C-STDLIB-CURVE25519SCALAR"
       ],
       "status": "needs evidence",
-      "requiredWork": "Verify Ed25519-specific admission alongside the shared record test. Its wrong-record and wrong-curve mutations currently target the k1 arm.",
+      "requiredWork": "The shared record test checks Ed25519 identity, point role, missing scalar, scalar q and the returned frame.",
       "result": {
         "subjectSha256": "7f037e26c5fe7ed4fa513ca63f7f258540350bf0e2405927c76d2411367d7247",
         "positive": "Ed25519Signature echoes the named Curve25519 point and scalar unchanged. Explicit foreignToBytes on the ordered members yields the exact 32-byte compressed point followed by 32-byte little-endian S.",
@@ -7733,7 +7733,7 @@
         "C-STDLIB-SHA512"
       ],
       "status": "needs evidence",
-      "requiredWork": "Compact verifies 961 bytes. Both Lean frontends reject the 1025-byte preimage. Fix the target-supported domain, test 960 and 961 through both frontends and native checks, and document any remaining target limit.",
+      "requiredWork": "Both frontends check 960, 961 and 1024 bytes and reject 1025 bytes.",
       "result": {
         "subjectSha256": "e3bd8509bb3109e22f482127b40e5ca0d5727eef066d4924d6ce565128c3569b",
         "positive": "RFC 8032 vectors for empty and one-byte messages pass. Both authoring paths check retained 960 and 961 byte messages and an independent 1024 byte synthetic case using one unmodified SHA-512 preimage. Ordered widths are [1024], [32,32,961], [32,32,1024].",
@@ -7870,7 +7870,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The fresh relation matches 75c49e96. No fresh K10 proof. The zero-index proof is historical."
+        "resolution": "Offline checks cover both index bounds and the altered return. No proof is claimed for this replay."
       }
     },
     {
@@ -8071,11 +8071,11 @@
         "C-STDLIB-JUBJUBPOINT"
       ],
       "status": "accepted",
-      "requiredWork": "Verify the x field on fresh projection artifacts. Keep the retained K6 proof separate.",
+      "requiredWork": "Recheck the x projection without claiming a proof.",
       "result": {
         "subjectSha256": "82fdf51ddefb724471bd040ea9a039b662a8b154710b2b029dd669e756fe0918",
-        "positive": "Named resultX matches G, 2G, its inverse and identity (0). The K6 projection proof verifies.",
-        "negative": "Off-curve input and replacing resultX by its other coordinate fail. The K6 proof rejects an altered commitment.",
+        "positive": "resultX matches G, 2G, its inverse and identity (0).",
+        "negative": "Off-curve input and substituting resultY for resultX fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -8116,11 +8116,11 @@
         "C-STDLIB-JUBJUBPOINT"
       ],
       "status": "accepted",
-      "requiredWork": "Verify the y field on fresh projection artifacts. Keep the retained K6 proof separate.",
+      "requiredWork": "Recheck the y projection without claiming a proof.",
       "result": {
         "subjectSha256": "c0e8100492bd17817196fd9f7e81aa075f19e06f0366bf3784e4f443f03c73fa",
-        "positive": "Named resultY matches G, 2G, its inverse and identity (1). The K6 projection proof verifies.",
-        "negative": "Off-curve input and replacing resultY by its other coordinate fail. The K6 proof rejects an altered commitment.",
+        "positive": "resultY matches G, 2G, its inverse and identity (1).",
+        "negative": "Off-curve input and substituting resultX for resultY fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -8161,10 +8161,10 @@
       "owner": "Jubjub",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Lean, reference and target source hashes match the retained receipt. Compare current emitted hashes and replay typed admission and conversion. The present receipt is of the Ledger 9 target. Record it again for Ledger 10.",
+      "requiredWork": "The Ledger 10 typed admission receipt matches both artifact digests.",
       "result": {
         "subjectSha256": "432e14d77f00f401063448ba06908854a9b30bc593db1a988c5d69d185b9e22a",
-        "positive": "The fresh scalar identity pair matches both receipt digests. Direct typed 37 commits state 37. Explicit reduction maps q and q+7 to the expected generator multiples.",
+        "positive": "Preparing typed 37 yields state 37. Explicit reduction of q and q+7 yields the expected generator multiples.",
         "negative": "Typed q and q+7 reject before execution. Changing the bound 37 to 38 fails relation checking.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -8218,7 +8218,7 @@
       "requiredWork": "Refresh Schnorr-specific malformed-record and identity controls alongside the shared record test.",
       "result": {
         "subjectSha256": "a5e1850a32284c867a62698592edbcdd06d63c980dcaf411e4651a1c9f3aed5a",
-        "positive": "JubjubSchnorrSignature transports the named announcement and Native response for nonce five and the identity announcement. Both typed results match the exact input.",
+        "positive": "The nonce-five and identity-announcement records echo their JubjubPoint announcement and JubjubScalar response unchanged.",
         "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail. The refusal of another declaration, a foreign point and a missing response is tested, its reason is not.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -8252,7 +8252,7 @@
       "id": "C-STDLIB-JUBJUBSCHNORRVERIFY",
       "behavior": "jubjubSchnorrVerify verifies a Schnorr signature over an ordered vector of Native fields.",
       "domain": "Reference Vector<N,Field> including 1020 and 1021 fields. Noctium currently allows 1020 after the four-coordinate prefix.",
-      "success": "Hash R.x, R.y, pk.x, pk.y then message fields. Reduce challenge and response modulo q and verify [s]G=R+[c]pk. Permit identity R. A changed final field returns false.",
+      "success": "Hash R.x, R.y, pk.x, pk.y and the message fields once. Reduce the challenge modulo q and check the typed JubjubScalar response. Identity R is allowed. Changing the final field returns false.",
       "boundary": "Reject identity public key, wrong signature shape and altered bound result. Preserve the single hash invocation.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Frontend/Core.lean -> Noctium/Authoring.lean -> Noctium/IR.lean -> Noctium/Backend/Zkir.lean",
       "evidence": [
@@ -8268,7 +8268,7 @@
         "C-STDLIB-TRANSIENTHASH"
       ],
       "status": "needs evidence",
-      "requiredWork": "Compact admits 1021 fields at source with --skip-zk. Native execution at 1021 is unverified. Resolve the 1024-input preimage cap and demonstrate source and native boundaries without changing the challenge.",
+      "requiredWork": "Both native paths check 1020, 1021 and 1024 fields. Both frontends reject 1025.",
       "result": {
         "subjectSha256": "275fcb002912f0984d9c338cb25cdda423d5824ebeee8114e2c347bcea763f81",
         "positive": "Nonce five and identity announcements verify. Both authored paths match an independent transient_hash over R.x, R.y, key.x, key.y followed by 1020, 1021 or 1024 fields. The source guards confirm one hash per challenge.",
@@ -8559,7 +8559,7 @@
     },
     {
       "id": "C-STDLIB-MERGECOIN",
-      "behavior": "mergeCoins merges two stored coins of one color and returns the merged coin.",
+      "behavior": "Merge two stored coins of one color and store the result.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Two different coins, UInt128 sum. Both orders and the largest sum, 2^128 - 1.",
       "success": "5 and 7 give 12 in the same color, with the nonce evolved from the first coin. Both nullifiers are claimed, and the merged output is claimed as a spend and as a receive.",
       "boundary": "Reject two colors, one coin given twice and a sum above UInt128. An unused result does not compile. Reject a changed public statement. A refused merge leaves both coins as they were.",
@@ -8581,7 +8581,7 @@
         "C-STDLIB-SHIELDEDCOININFO"
       ],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Merge 5 and 7, return the typed merged coin, check the ordered effects and compare them with the finalized merge.",
+      "requiredWork": "Obtain a finalized stored merge with matching plan and circuit digests. The existing CoinClaims receipt lacks complete artifact digests.",
       "result": {
         "subjectSha256": "b722339d782dc0a0597d9fa075c4cda74a8d314a695d9034417331c9d118fb37",
         "positive": "Two stored coins of 5 and 7 units become one coin of 12 units, for both orders of their nonces and for equal nonces. The new nonce comes from the first coin. The call claims both nullifiers and the new coin, and stores it. A sum of 2^128 - 1 fits. The recorded Compact 0.38.0 merge gives the same state bytes and claims.",
@@ -8609,8 +8609,8 @@
       "id": "C-STDLIB-MERGECOINIMMEDIATE",
       "behavior": "mergeCoins merges a stored coin with a coin that the same call received and returns the merged coin.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. One coin comes from the state and one from the same transaction. UInt128 sum.",
-      "success": "5 and 7 give 12 in the same color, with the nonce evolved from the first coin. Both nullifiers are claimed, and the merged output is claimed as a spend and as a receive in the same offer. The received coin becomes a transient of the offer. The first deposit into an empty key needs no merge.",
-      "boundary": "Reject two colors and a sum above UInt128. Without the received coin there is no offer. An unused result does not compile. Reject a coin of another owner. A refused merge keeps the state and permits a valid retry.",
+      "success": "mergeReceived returns and stores 12 from 5 and 7 and claims both nullifiers. The first collect stores its coin without merging.",
+      "boundary": "A color mismatch or overflow rejects and a valid retry succeeds.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
       "evidence": [
         "tests/Coins.lean",
@@ -8626,7 +8626,7 @@
         "C-STDLIB-MERGECOIN"
       ],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Merge a stored 5 with a received 7 and return the typed merged coin. Check the transient, a sum that overflows and a valid retry against the finalized merge.",
+      "requiredWork": "Obtain a finalized received merge with matching artifact digests and verify its transient.",
       "result": {
         "subjectSha256": "eec7e067b83bb59341aa1f86f126a8f674bf0708bc45902464c8ffdb2830fed7",
         "positive": "The first `collect` call stores its 5-unit coin without a merge. The second call receives 6 units and merges them with the stored coin into 11 units in the same call. It claims both nullifiers, the received coin and the new coin. A coin that the same transaction makes and spends becomes a transient. The merge circuit takes a sum of 2^128 - 1 for two stored coins.",
@@ -8670,7 +8670,7 @@
       "result": {
         "subjectSha256": "92f3efcced8c441173a28f1cd99b2bcb3fdaec3d402845650b53504c4fac48c1",
         "positive": "Depth two returns the pinned digest 23615363679718302500648733510038242834016166715802047945282536128750549339216 with nominal MerkleTreeDigest.",
-        "negative": "A wrong digest type, the modulus, noncanonical 017 and a substituted root commitment reject. The K9 proof verifies only against the original statement. The refusal of another digest type, the modulus and \"017\" is tested, its reason is not.",
+        "negative": "A wrong digest type, the modulus and 017 reject. The fixed-byte path test rejects a substituted root commitment.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -8829,7 +8829,7 @@
       "result": {
         "subjectSha256": "c312605af1512e9b964ce21b75fe1adbd548e7c3f27003e0f236e7c22263eee6",
         "positive": "The private transcript orders siblings 17 then 29 with true then false. Reversing the ordered pair directions changes the pinned fold.",
-        "negative": "The typed provider rejects 2 as a direction, substituted entry and sibling digest types, and a truncated path. The emitted relation rejects direction 2 at private input 33.",
+        "negative": "The typed provider rejects direction 2, substituted entry and digest types, and a truncated path.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -8966,8 +8966,8 @@
       "id": "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH",
       "behavior": "merkleTreePathRootNoLeafHash folds an already hashed leaf without applying the leaf domain hash.",
       "domain": "Exactly Bytes32 leaf and n ordered entries including depths zero, two and three.",
-      "success": "At depth zero return the degraded leaf. Otherwise hash current,sibling when goes_left is true and sibling,current when false. Wrap the field as MerkleTreeDigest.",
-      "boundary": "Reject malformed directions, path lengths or nominal IDs. A forged direction or substituted root must fail binding.",
+      "success": "At depth zero return the supplied Native leaf as MerkleTreeDigest. Otherwise fold the ordered pairs.",
+      "boundary": "Reject malformed provider directions, path lengths and nominal IDs.",
       "path": "Noctium/Types/MerklePath.lean -> Noctium/Helpers/MerklePath.lean -> runtime/src/aggregates.rs",
       "evidence": [
         "tests/MerklePathRootNoLeafHash.lean",
@@ -8984,8 +8984,8 @@
       "requiredWork": "Refresh the three retained depths and malformed provider checks. Verify altered direction against the emitted relation. No named check forges a valid direction: the present one gives the value 2, which a range check refuses. Change a true direction to false, keep the root and require a refusal.",
       "result": {
         "subjectSha256": "3c47652f9c0ccb6213ccb62af870ac9105eb6a9026ece89073485d597146717b",
-        "positive": "The 32-byte leaf reduces directly at depth zero. Ordered mixed directions at depths two and three return the exact nominal digests. Fresh K9 proof generation and verification pass.",
-        "negative": "The provider rejects the wrong path, entry and digest identities, invalid field values, direction 2 and length mismatches. The relation rejects a forged direction. The verifier rejects the changed return commitment.",
+        "positive": "The checked Native leaf and paths at depths zero, two and three yield the expected digests.",
+        "negative": "Provider checks reject wrong identities, malformed fields, direction 2 and length mismatches.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -9038,14 +9038,14 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The local proof uses the retained official K9 digest and the originally pinned relation hash. No remote proof request was sent."
+        "resolution": "This replay does not establish a fresh proof or rejection of a changed Boolean direction."
       }
     },
     {
       "id": "C-STDLIB-MINTSHIELDEDTOKEN",
       "behavior": "mintShieldedToken mints to a tagged recipient and returns one ShieldedCoinInfo.",
       "domain": "Bytes32 domain and nonce, UInt64 amount, wallet or contract recipient including self and another contract.",
-      "success": "Bind the executing address, derive color, mint and stage the output. Claim its spend and receive only for self. Return nonce, color and UInt128 value together at 0, 5 and 2^64−1.",
+      "success": "Each grouped mint claims a spend. Only a self mint claims a receive. The grouped result contains nonce, color and UInt128 value.",
       "boundary": "Reject a different executing address, substituted grouped nonce, changed amount or wrong recipient arm under the original relation.",
       "path": "Noctium/Midnight/ShieldedCoinInfo.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs",
       "evidence": [
@@ -9065,7 +9065,7 @@
       "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Verify the freshly emitted grouped return against the Compact reference in all nine cases: 0, 5 and the UInt64 maximum for the own contract, another contract and a wallet. Then reconcile a finalized mint to a wallet.",
       "result": {
         "subjectSha256": "a8ac35d4e3538e0cdb46746ae140dc7377a293f11d4085ddda865148a6f60337",
-        "positive": "Nine mints cover 0, 5 and the UInt64 maximum for this contract, another contract and a wallet. Each returns the exact nonce, color and value, and claims one mint and one spend. Only a mint for this contract claims a receive. A K14 proof verifies for this contract and for a wallet. A minted amount needs no coin from the wallet. `mintToAnyone` stores 12 units that it mints for its own contract.",
+        "positive": "Nine mints cover 0, 5 and the UInt64 maximum for this contract, another contract and a wallet. Each returns the exact nonce, color and value, and claims one mint and one spend. Only a mint for this contract claims a receive. Separate ShieldedMintRecipient calls prove the self and wallet cases with ungrouped returns. A minted amount needs no coin from the wallet. `mintToAnyone` stores 12 units that it mints for its own contract.",
         "negative": "The circuit refuses a changed return, a changed amount, another recipient kind and another executing address. A proof fails with a changed statement or the statement of the other recipient kind. The circuit of `mintTo` refuses its own contract as the recipient.",
         "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
         "files": {
@@ -9089,7 +9089,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The K14 proofs are made and verified locally. The offer for a minted amount is built in memory. No transaction is sent."
+        "resolution": "Grouped mints use native checks. The offer runs in memory. The retained receipt lacks complete artifact digests for these checks."
       }
     },
     {
@@ -9114,7 +9114,7 @@
         "C-STDLIB-TOKENTYPE"
       ],
       "status": "needs evidence",
-      "requiredWork": "The issuer source hash matches the retained receipt. Check emitted effects and reconcile the seven-unit other-contract finalization and mismatched destination. The present receipt is of a Ledger 9 call. Record funded_mint_to_second_contract_settles_both_balances on Ledger 10.",
+      "requiredWork": "The Ledger 10 receipt records the seven-unit mint, balances of 0 and 7, and a rejected destination mismatch.",
       "result": {
         "subjectSha256": "563175ec21c1c7c17c10e755751bee04b494014ff3d6f42275db617f639bbb0b",
         "positive": "Self mints at zero, 7 and UInt64 maximum derive the expected token and credit only self. Inactive returns zero without effects. The two recorded addresses, domain and color produce a checked seven-unit mint and matching recipient credit with balances 0 and 7.",
@@ -9161,7 +9161,7 @@
       "owner": "standard events",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "The catalog Lean source and payload digest match the retained receipt. The later runner adds rejection cases. Compare current ZKIR and Impact against the finalized logCatalog operation. The present record is of a Ledger 9 call. Record logCatalog on Ledger 10 in tests/standard-event-catalog-localnet-evidence.json, with standard_event_catalog_finalizes_all_logs.",
+      "requiredWork": "The Ledger 10 logCatalog receipt matches the current plan and circuit and the Compact Misc payload digest.",
       "result": {
         "subjectSha256": "73bc9bfb3afea35e6b8c6d6681bbe9716939905097b34e35765bcfadab1cef8a",
         "positive": "The fresh standard catalog has the full padded payload digest of Compact 0.38.0 at position 10, version 1, tag 10. A second valid 256-byte memo produces a different checked log.",
@@ -9398,10 +9398,10 @@
     },
     {
       "id": "C-STDLIB-PAUSED",
-      "behavior": "Paused emits the empty standard Paused log only on active paths.",
+      "behavior": "GuardedPauseEvents emits Paused when active.",
       "domain": "Version 1, tag 8, zero payload bytes and no source fields.",
       "success": "An active guarded pair emits Paused before Unpaused. The catalog log at position 8 and the finalized helper log have the canonical empty digest.",
-      "boundary": "Reject a reason field or substitution of the inactive transcript. Inactive calls emit neither log.",
+      "boundary": "Reject a reason field or a substituted inactive transcript. The disabled GuardedPauseEvents entry emits neither log.",
       "path": "Noctium/IR.lean -> Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/lib.rs",
       "evidence": [
         "examples/StandardEvents.lean",
@@ -9451,7 +9451,7 @@
       "id": "C-STDLIB-PERSISTENTCOMMIT",
       "behavior": "Commit to the typed value by prepending the opening and applying SHA-256 of the canonical FAB bytes.",
       "domain": "The opening is Bytes32. Include scalars, empty and two-lane vectors, records, tuples and curve values. Respect the native operand cap and reject malformed layouts.",
-      "success": "Match persistentCommitResult for counts 5 and 6. Vary the opening independently of the payload and unrelated hash or commitment. A fresh random opening protects the committed witness under the pinned disclosure rule.",
+      "success": "Counts 5 and 6 match persistentCommitResult. Changing the opening changes the commitment.",
       "boundary": "Reject an opening of 31 bytes. Reject UIntRange 7 value 7, wrong arity and a changed public binding. Preserve explicit disclosure for ordinary hashes.",
       "path": "Noctium/Disclosure.lean -> Noctium/IR.lean -> Noctium/Backend/Zkir.lean -> runtime/src/lib.rs",
       "evidence": [
@@ -9469,7 +9469,7 @@
       "requiredWork": "Pinned explicit-disclosure.mdx line 152 exempts witness commitments under a randomness assumption. Noctium propagates both private origins. Resolve this rule without weakening hash disclosure. Verify retained vectors on fresh artifacts and cover non-Field scalar roots.",
       "result": {
         "subjectSha256": "133c50efc30acb681f311d81eea947e585684cde661fc0207933caf6235d9185",
-        "positive": "Counts 5 and 6 match pinned persistentCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. Only the persistent commitment changes with the 32-byte opening. The Bool scalar digest equals SHA-256 over its opening and one byte.",
+        "positive": "The bounded, scalar and empty tests check fixed openings and the Bool digest includes one payload byte.",
         "negative": "A 31-byte opening fails. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -9496,7 +9496,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Only a confirmed fresh opening authorizes release of the persistent commitment. Root vector Compact JSON is absent. The max-opening test consumes only the retained observedBoundary wrapped with empty unused outputs, with exact current source, harness and three native artifact pins. No claim of another oracle run or the full historical JSON digest. The four-case root vector oracle test was not run. The caller must provide a fresh, independent, unpredictable opening. Deterministic test vectors establish admission and binding, not entropy or privacy against host, timing or failure channels. Constructor scalar parameters are public. The guarded provider supplies the private initialization value and only its explicit disclosure reaches the marker."
+        "resolution": "The caller supplies the opening. The vectors test binding. Disclosure approval awaits C-PRIVATE-DISCLOSURE."
       }
     },
     {
@@ -9670,7 +9670,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The offers are built and applied to a coin state in memory. No proof is made and no transaction is sent."
+        "resolution": "Host checks and in-memory offers passed. A fresh live receipt needs complete artifact digests."
       }
     },
     {
@@ -9717,7 +9717,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The offers are built and applied to a coin state in memory. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. No proof is made and no transaction is sent."
+        "resolution": "Host checks matched recorded Compact deposits. A separate in-memory offer test passed. A fresh live receipt needs complete artifact digests."
       }
     },
     {
@@ -9921,7 +9921,7 @@
       "behavior": "Verify Secp256k1 ECDSA using the affine X of the candidate point reduced modulo the group order.",
       "domain": "Finite Secp256k1 public key, 32-byte big-endian digest, canonical r and nonzero s. Accept valid high and low s.",
       "success": "Return true for the known signature and n-s variant. Return false for changed digest or zero r on the known vector.",
-      "boundary": "Reject identity key and zero s. Reject changes to the private transcript and bind the digest byte order.",
+      "boundary": "Reject the identity key. Zero s returns false. Changing the private field under a true result fails.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SignatureChecks.lean",
@@ -9938,7 +9938,7 @@
       "result": {
         "subjectSha256": "8414abc05ae693105880fb56f9a3f790ed1fa9ee4521f66f5486a85e31d53f6f",
         "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
-        "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+        "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10078,7 +10078,7 @@
       "behavior": "Project affine X from Secp256k1Point into Secp256k1Base.",
       "domain": "Finite Secp256k1 points, including G and 2G and both signs of a valid point.",
       "success": "Match kX with the pinned native relation. Reverse the 32 bytes following the SEC1 prefix to obtain little-endian X.",
-      "boundary": "Reject identity input and a substituted curve. Bind the coordinate so a changed proof output fails.",
+      "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SecpProjections.lean",
@@ -10096,8 +10096,8 @@
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the X coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "d3a692165a55b58de0732fc0a3825fa624945cfd7a46eccf6d66e0309f969e39",
-        "positive": "The complete kX return for G and 2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
-        "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+        "positive": "kX matches G and 2G and reverses the compressed X bytes.",
+        "negative": "Identity, cross-curve input and substituting kY for kX fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10123,7 +10123,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Finite Secp256k1 points, including G and 2G and both signs of a valid point."
+        "resolution": "Native coordinate checks cover G and 2G."
       }
     },
     {
@@ -10131,7 +10131,7 @@
       "behavior": "Project affine Y from Secp256k1Point into Secp256k1Base.",
       "domain": "Finite Secp256k1 points, including G and 2G and both signs of a valid point.",
       "success": "Match kY with the pinned native relation. Check the low bit of Y against the compressed prefix and compare every byte with the reference.",
-      "boundary": "Reject identity input and a substituted curve. Bind the coordinate so a changed proof output fails.",
+      "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SecpProjections.lean",
@@ -10149,8 +10149,8 @@
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the Y coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "982c315859e9fbd6c62c3dd319f7870eebc38bf27b2df3509b45fb3952bd5e2b",
-        "positive": "The complete kY return for G and 2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
-        "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+        "positive": "kY matches G and 2G and its low bit matches the compressed prefix.",
+        "negative": "Identity, cross-curve input and substituting kX for kY fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10176,7 +10176,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Finite Secp256k1 points, including G and 2G and both signs of a valid point."
+        "resolution": "Native coordinate checks cover G and 2G."
       }
     },
     {
@@ -10337,7 +10337,7 @@
       "behavior": "Verify Secp256r1 ECDSA using the affine X of the candidate point reduced modulo the group order.",
       "domain": "Finite Secp256r1 public key, 32-byte big-endian digest, canonical r and nonzero s. Accept valid high and low s.",
       "success": "Return true for the known signature and n-s variant. Return false for changed digest or zero r on the known vector.",
-      "boundary": "Reject identity key and zero s. Reject changes to the private transcript and bind the digest byte order.",
+      "boundary": "Reject the identity key. Zero s returns false. Changing the private field under a true result fails.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SignatureChecks.lean",
@@ -10354,7 +10354,7 @@
       "result": {
         "subjectSha256": "a491ba10cf7b41f40198b25fe6e2ec997d6f08c084fc186f67ec1f62b6a2fb88",
         "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
-        "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+        "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10441,7 +10441,7 @@
       "behavior": "Project affine X from Secp256r1Point into Secp256r1Base.",
       "domain": "Finite Secp256r1 points, including G and -2G and both signs of a valid point.",
       "success": "Match rX with the pinned native relation. Reverse the 32 bytes following the SEC1 prefix to obtain little-endian X.",
-      "boundary": "Reject identity input and a substituted curve. Bind the coordinate so a changed proof output fails.",
+      "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SecpProjections.lean",
@@ -10459,8 +10459,8 @@
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the X coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "bae0c5a8026cfdf4e99d3ac6e8a19f2a63a73d556628f6ed2de494790c3c8dd4",
-        "positive": "The complete rX return for G and −2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
-        "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+        "positive": "rX matches G and −2G and reverses the compressed X bytes.",
+        "negative": "Identity, cross-curve input and substituting rY for rX fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10486,7 +10486,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Finite Secp256r1 points, including G and -2G and both signs of a valid point."
+        "resolution": "Native coordinate checks cover G and −2G."
       }
     },
     {
@@ -10494,7 +10494,7 @@
       "behavior": "Project affine Y from Secp256r1Point into Secp256r1Base.",
       "domain": "Finite Secp256r1 points, including G and -2G and both signs of a valid point.",
       "success": "Match rY with the pinned native relation. Check the low bit of Y against the compressed prefix and compare every byte with the reference.",
-      "boundary": "Reject identity input and a substituted curve. Bind the coordinate so a changed proof output fails.",
+      "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
       "evidence": [
         "tests/SecpProjections.lean",
@@ -10512,8 +10512,8 @@
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the Y coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "b4e440c166627dfa37154887bc395fb6d39a4025707f304971196934d1371e24",
-        "positive": "The complete rY return for G and −2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
-        "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+        "positive": "rY matches G and −2G and its low bit matches the compressed prefix.",
+        "negative": "Identity, cross-curve input and substituting rX for rY fail.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
           "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
@@ -10539,7 +10539,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Finite Secp256r1 points, including G and -2G and both signs of a valid point."
+        "resolution": "Native coordinate checks cover G and −2G."
       }
     },
     {
@@ -10640,7 +10640,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The offers are built and applied to a coin state in memory. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. The K12 proofs are for the return of a payment result and not for a payment. No transaction is sent."
+        "resolution": "Host checks cover same-call payments and in-memory offers. K12 proofs cover result returns only. A new live receipt needs complete artifact digests."
       }
     },
     {
@@ -10689,7 +10689,7 @@
         },
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Each call runs in the host, and its witness is checked against the compiled circuit. The offers are built and applied to a coin state in memory. The Compact 0.38.0 results are recorded in tests/fixtures/coins/compact-0.38.0.json. The K12 proofs are for the return of a payment result and not for a payment. No transaction is sent."
+        "resolution": "Host checks cover stored payments and in-memory offers. K12 proofs cover result returns only. A new live receipt needs complete artifact digests."
       }
     },
     {
@@ -11183,7 +11183,7 @@
       "requiredWork": "Fresh source digest matches the retained nine-case oracle. Replay the return ABI against current artifacts using the official k12 SRS in K12_SRS. The record alone supplies no proof of native spend effects.",
       "result": {
         "subjectSha256": "a6b3530cc296f88fbaa2aedaa789480358b075153708cd4ebb11efe29b717b28",
-        "positive": "Nine recorded Compact 0.38.0 payment results keep their exact values in the native return. K12 proofs of the three payments to the own contract verify. A result with a false change tag keeps the bytes and the 2^128 - 1 amounts that the caller gives. A payment of 0 or 2 of 5 units returns its change, and a payment of 5 returns none.",
+        "positive": "Nine Compact results match the native return. Three self-payment result frames have verified K12 proofs. Raw absent change retains both maximum amounts. Sending 0 or 2 of 5 returns change and sending 5 returns none.",
         "negative": "A proof fails with a changed statement, payment amount or change amount. A result with another type name, a missing field, another field order or a tag that is not Boolean is refused. A payment of 6 of 5 units is refused.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -11369,7 +11369,7 @@
       "id": "C-STDLIB-TRANSIENTCOMMIT",
       "behavior": "Commit to the typed value by prepending the opening and applying the native transient hash over ordered field operands.",
       "domain": "The opening is a canonical native Field. Include scalars, empty and two-lane vectors, records, tuples and curve values. Respect the native operand cap and reject malformed layouts.",
-      "success": "Match transientCommitResult for counts 5 and 6. Vary the opening independently of the payload and unrelated hash or commitment. A fresh random opening protects the committed witness under the pinned disclosure rule.",
+      "success": "Counts 5 and 6 match transientCommitResult.",
       "boundary": "Accept p-1 and reject opening p at typed admission. Reject UIntRange 7 value 7, wrong arity and a changed public binding. Preserve explicit disclosure for ordinary hashes.",
       "path": "Noctium/Disclosure.lean -> Noctium/IR.lean -> Noctium/Backend/Zkir.lean -> runtime/src/lib.rs",
       "evidence": [
@@ -11387,7 +11387,7 @@
       "requiredWork": "Pinned explicit-disclosure.mdx line 152 exempts witness commitments under a randomness assumption. Noctium propagates both private origins. Resolve this rule without weakening hash disclosure. Verify retained vectors on fresh artifacts and cover non-Field scalar roots.",
       "result": {
         "subjectSha256": "cd7c0df395fae7fa93e30c989c4e981f8581cd50560244c69bcb072e75b83c22",
-        "positive": "Counts 5 and 6 match pinned transientCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. The transient opening accepts p-1. Against zero, only the transient commitment changes for [0,65535], with all four outputs equal to the retained vectors.",
+        "positive": "The bounded tests check scalar and empty commitments. The root-vector test compares zero and p−1 for [0,65535].",
         "negative": "The modulus p fails canonical admission. Replacing the p-1 private witness with zero fails the existing relation. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
         "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
         "files": {
@@ -11414,7 +11414,7 @@
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Only a confirmed fresh opening authorizes release of the transient commitment. Root vector Compact JSON is absent. The max-opening test consumes only the retained observedBoundary wrapped with empty unused outputs, with exact current source, harness and three native artifact pins. No claim of another oracle run or the full historical JSON digest. The four-case root vector oracle test was not run. The caller must provide a fresh, independent, unpredictable opening. Deterministic test vectors establish admission and binding, not entropy or privacy against host, timing or failure channels. Constructor scalar parameters are public. The guarded provider supplies the private initialization value and only its explicit disclosure reaches the marker."
+        "resolution": "The caller supplies the opening. Disclosure approval awaits C-PRIVATE-DISCLOSURE."
       }
     },
     {
@@ -11486,7 +11486,7 @@
         },
         "record": "docs/compatibility/native-values.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "The explicit ledger and witness emission reproduces all four retained digests. The default plan additionally names the standalone circuit file. Removing circuit.file yields the identical parsed plan. Both use the same ZKIR and witness bytes."
+        "resolution": "Both emission records have matching ZKIR, witness and witness-control digests. Their plan digests differ."
       }
     },
     {
@@ -11586,7 +11586,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Offline native replay. Historical settlement applies only to the retained transaction."
+        "resolution": "Offline native replay and a local K9 proof cover the balance helper."
       }
     },
     {
@@ -11634,7 +11634,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Offline native replay. Historical settlement applies only to the retained transaction."
+        "resolution": "Offline native replay and a local K9 proof cover the balance helper."
       }
     },
     {
@@ -11682,7 +11682,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Offline native replay. Historical settlement applies only to the retained transaction."
+        "resolution": "Offline native replay and a local K9 proof cover the balance helper."
       }
     },
     {
@@ -11730,7 +11730,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Offline native replay. Historical settlement applies only to the retained transaction."
+        "resolution": "Offline native replay and a local K9 proof cover the balance helper."
       }
     },
     {
@@ -11778,7 +11778,7 @@
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
-        "resolution": "Current selected native operations, pinned profile and retained evidence Offline native replay. Historical settlement applies only to the retained transaction."
+        "resolution": "Offline native replay and a local K9 proof cover the balance helper."
       }
     },
     {

@@ -44,7 +44,7 @@
     "C-ADT-CELL-READ": {
       "subjectSha256": "e4f578ef69a577711b42fff6b24107ba6a379e71873a49758ce42ea4b15f89df",
       "positive": "The checked OpaqueString and OpaqueBytes getters return empty defaults, then UTF-8 é, NUL, λ and bytes 00 01 ff. SealedRecordCell reads (241, 513, true) in declaration order before and after its adjacent marker changes from 0 to 37. The C getter agrees. The writable nested Bytes40 record returns payload bytes 1 through 35 and five trailing zeros, marker 81985529216486895 and maximum UInt64. Read-only state compares equal.",
-      "negative": "A stale tagged-state digest and malformed record alignment reject with no result token. Replacing Compress alignment while retaining bytes rejects. Changing the bound opaque read projection fails native checking.",
+      "negative": "A stale digest or Null record slot rejects with no result token. Incorrect Compress alignment and changed opaque read projections reject.",
       "passed": true,
       "suite": "cells",
       "checks": [
@@ -466,7 +466,7 @@
     },
     "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
       "subjectSha256": "c4d9257898d55a5187aad3b7c2d768a375bd23a3b3111cf0d61470a039f0a3bd",
-      "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+      "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
       "suite": "kernel",
@@ -484,7 +484,7 @@
     },
     "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": {
       "subjectSha256": "9e84c11b31201e92ce164835ecf3ea5d2cd643a8ce27c6b2c086cf6767298b19",
-      "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+      "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
       "suite": "kernel",
@@ -502,7 +502,7 @@
     },
     "C-ADT-KERNEL-INCUNSHIELDEDOUTPUTS": {
       "subjectSha256": "05d05a782a59a304d0491c25e77b038b960f92ef557b6f8cf4ea3cab724945dd",
-      "positive": "The active 7 plus 3 trace gives 10 at the selected input, output and claim. A single UInt128 maximum is valid. Disabled effects are absent. K9 inputs-only and outputs-only programs separate tags. The funded issuers yield 24−7=17 unshielded and 30−7=23 shielded. Same-byte contract and user claims remain 17 and 3. The two receivers credit 5 and 2 and the issuer ends at zero.",
+      "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
       "suite": "kernel",
@@ -576,7 +576,7 @@
     "C-ADT-LIST-LENGTH": {
       "subjectSha256": "008819370094bff070ef79052bffdd5979e9c0265c0214fc0d0bce52e6ff2fa2",
       "positive": "UInt64 returns zero on initialized or disabled missing path. Push and pop include Bytes0 counts 1,2,1, reset 0. Exact [22,11,5] pop gives count 2 and sibling 1. Authenticated record sizes change 2 to 0 with sibling 1 and authenticated pages reflect every remaining tail element.",
-      "negative": "Active missing outer key and missing count cell fail independently. A changed count transcript 2 to 3 fails the checker. Authenticated size rejects inconsistent count, missing key and malformed UInt16 payload.",
+      "negative": "Missing parents and count cells reject. Changing count 2 to 3 fails checking. Snapshot size rejects inconsistent counts, missing keys and an invalid Bool.",
       "passed": true,
       "suite": "list",
       "checks": [

@@ -43,8 +43,8 @@
   "observations": {
     "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
       "subjectSha256": "3f19aa543da77f6bcaa35cd467f88db44431a7384c954e8dd037292568676d95",
-      "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y. A K6 construction proof verifies.",
-      "negative": "Off-curve (0,0), order two (0,p−1) and changed proof commitment reject. Off-domain behavior is undefined in the reference. The refusal of (0,0) and (0,p−1) is tested, its reason is not.",
+      "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y.",
+      "negative": "Native construction rejects (0,0) and (0,p−1) as invalid Jubjub points. Compact JS passes both through.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -341,8 +341,8 @@
     },
     "C-STDLIB-JUBJUBPOINTX": {
       "subjectSha256": "82fdf51ddefb724471bd040ea9a039b662a8b154710b2b029dd669e756fe0918",
-      "positive": "Named resultX matches G, 2G, its inverse and identity (0). The K6 projection proof verifies.",
-      "negative": "Off-curve input and replacing resultX by its other coordinate fail. The K6 proof rejects an altered commitment.",
+      "positive": "resultX matches G, 2G, its inverse and identity (0).",
+      "negative": "Off-curve input and substituting resultY for resultX fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -359,8 +359,8 @@
     },
     "C-STDLIB-JUBJUBPOINTY": {
       "subjectSha256": "c0e8100492bd17817196fd9f7e81aa075f19e06f0366bf3784e4f443f03c73fa",
-      "positive": "Named resultY matches G, 2G, its inverse and identity (1). The K6 projection proof verifies.",
-      "negative": "Off-curve input and replacing resultY by its other coordinate fail. The K6 proof rejects an altered commitment.",
+      "positive": "resultY matches G, 2G, its inverse and identity (1).",
+      "negative": "Off-curve input and substituting resultX for resultY fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -377,7 +377,7 @@
     },
     "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
       "subjectSha256": "a5e1850a32284c867a62698592edbcdd06d63c980dcaf411e4651a1c9f3aed5a",
-      "positive": "JubjubSchnorrSignature transports the named announcement and Native response for nonce five and the identity announcement. Both typed results match the exact input.",
+      "positive": "The nonce-five and identity-announcement records echo their JubjubPoint announcement and JubjubScalar response unchanged.",
       "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail. The refusal of another declaration, a foreign point and a missing response is tested, its reason is not.",
       "passed": true,
       "suite": "signatures",
@@ -432,7 +432,7 @@
     "C-STDLIB-MERKLETREEDIGEST": {
       "subjectSha256": "92f3efcced8c441173a28f1cd99b2bcb3fdaec3d402845650b53504c4fac48c1",
       "positive": "Depth two returns the pinned digest 23615363679718302500648733510038242834016166715802047945282536128750549339216 with nominal MerkleTreeDigest.",
-      "negative": "A wrong digest type, the modulus, noncanonical 017 and a substituted root commitment reject. The K9 proof verifies only against the original statement. The refusal of another digest type, the modulus and \"017\" is tested, its reason is not.",
+      "negative": "A wrong digest type, the modulus and 017 reject. The fixed-byte path test rejects a substituted root commitment.",
       "passed": true,
       "suite": "hashes",
       "checks": [
@@ -459,7 +459,7 @@
     "C-STDLIB-MERKLETREEPATHENTRY": {
       "subjectSha256": "c312605af1512e9b964ce21b75fe1adbd548e7c3f27003e0f236e7c22263eee6",
       "positive": "The private transcript orders siblings 17 then 29 with true then false. Reversing the ordered pair directions changes the pinned fold.",
-      "negative": "The typed provider rejects 2 as a direction, substituted entry and sibling digest types, and a truncated path. The emitted relation rejects direction 2 at private input 33.",
+      "negative": "The typed provider rejects direction 2, substituted entry and digest types, and a truncated path.",
       "passed": true,
       "suite": "hashes",
       "checks": [
@@ -483,8 +483,8 @@
     },
     "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH": {
       "subjectSha256": "3c47652f9c0ccb6213ccb62af870ac9105eb6a9026ece89073485d597146717b",
-      "positive": "The 32-byte leaf reduces directly at depth zero. Ordered mixed directions at depths two and three return the exact nominal digests. Fresh K9 proof generation and verification pass.",
-      "negative": "The provider rejects the wrong path, entry and digest identities, invalid field values, direction 2 and length mismatches. The relation rejects a forged direction. The verifier rejects the changed return commitment.",
+      "positive": "The checked Native leaf and paths at depths zero, two and three yield the expected digests.",
+      "negative": "Provider checks reject wrong identities, malformed fields, direction 2 and length mismatches.",
       "passed": true,
       "suite": "hashes",
       "checks": [
@@ -582,7 +582,7 @@
     "C-STDLIB-SECP256K1ECDSAVERIFY": {
       "subjectSha256": "8414abc05ae693105880fb56f9a3f790ed1fa9ee4521f66f5486a85e31d53f6f",
       "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
-      "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+      "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -629,8 +629,8 @@
     },
     "C-STDLIB-SECP256K1POINTX": {
       "subjectSha256": "d3a692165a55b58de0732fc0a3825fa624945cfd7a46eccf6d66e0309f969e39",
-      "positive": "The complete kX return for G and 2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
-      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "positive": "kX matches G and 2G and reverses the compressed X bytes.",
+      "negative": "Identity, cross-curve input and substituting kY for kX fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -644,8 +644,8 @@
     },
     "C-STDLIB-SECP256K1POINTY": {
       "subjectSha256": "982c315859e9fbd6c62c3dd319f7870eebc38bf27b2df3509b45fb3952bd5e2b",
-      "positive": "The complete kY return for G and 2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
-      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "positive": "kY matches G and 2G and its low bit matches the compressed prefix.",
+      "negative": "Identity, cross-curve input and substituting kX for kY fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -707,7 +707,7 @@
     "C-STDLIB-SECP256R1ECDSAVERIFY": {
       "subjectSha256": "a491ba10cf7b41f40198b25fe6e2ec997d6f08c084fc186f67ec1f62b6a2fb88",
       "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
-      "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+      "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
       "passed": true,
       "suite": "signatures",
       "checks": [
@@ -740,8 +740,8 @@
     },
     "C-STDLIB-SECP256R1POINTX": {
       "subjectSha256": "bae0c5a8026cfdf4e99d3ac6e8a19f2a63a73d556628f6ed2de494790c3c8dd4",
-      "positive": "The complete rX return for G and −2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
-      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "positive": "rX matches G and −2G and reverses the compressed X bytes.",
+      "negative": "Identity, cross-curve input and substituting rY for rX fail.",
       "passed": true,
       "suite": "curves",
       "checks": [
@@ -755,8 +755,8 @@
     },
     "C-STDLIB-SECP256R1POINTY": {
       "subjectSha256": "b4e440c166627dfa37154887bc395fb6d39a4025707f304971196934d1371e24",
-      "positive": "The complete rY return for G and −2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
-      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "positive": "rY matches G and −2G and its low bit matches the compressed prefix.",
+      "negative": "Identity, cross-curve input and substituting rX for rY fail.",
       "passed": true,
       "suite": "curves",
       "checks": [

@@ -112,7 +112,7 @@
     },
     "C-ADT-KERNEL-MINTSHIELDED": {
       "subjectSha256": "6c6e638b2e57871223fca3402db8023e38a2c5a764422de3b460db385a4517f0",
-      "positive": "One issuer and both domains produce exactly 19 and optionally 3 in the ledger transaction balance. No unshielded transfer. Fresh K9 totals proofs verify.",
+      "positive": "The control records 19 and the two-domain call records 19 and 3 without unshielded transfers.",
       "negative": "Disabled mint omitted. Namespace substitution, changed amount or domain and increment past UInt64 maximum reject.",
       "passed": true,
       "suite": "shielded",
@@ -128,8 +128,8 @@
     },
     "C-ARTIFACT-HOST": {
       "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
-      "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
-      "negative": "Fresh Rust and C++ runs reject crossed attempts. Crossed proof statements and a wrong bundle pin fail. The retained Swift session rejects a stale reply. Rust still exposes the same pending request after a crossed attempt. Nested Either inputs reject a string Bool on an inactive arm and an absent Maybe carrying UInt8 value 256. Emitted callbacks also bind scalar and nominal inputs to the selected ZKIR.",
+      "positive": "The retained Rust/Swift record reports result 14, five callbacks and 20 matching fields out of 22.",
+      "negative": "The retained pair rejected crossed replies and statements and a mismatched bundle.",
       "passed": true,
       "suite": "host",
       "checks": [
@@ -207,8 +207,8 @@
     },
     "C-EVENT-EMIT": {
       "subjectSha256": "5b18bbdf811af32c7537b5512ca623017e525a70734ba358aa9a40da87c6165a",
-      "positive": "All 11 ordered v1 catalog tags and all 24 flag-branch records match pinned observations. Fresh helper calls produce [8,0,9] with nullifier bytes 01..20 hex or [8,9]. Five raw indexer records match their exact transaction, contract, entrypoint, version, payload, block and height. The same zero seed retries successfully with count 1, Paused and Unpaused. Verified K7 bundle assembly creates a checked serialized call and predicted state only on success.",
-      "negative": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Five delivery and seven raw-indexer mutations fail offline replay.",
+      "positive": "All 11 ordered v1 catalog tags and all 24 flag-branch records match pinned observations. Fresh helper calls produce [8,0,9] with nullifier bytes 01..20 hex or [8,9]. Five raw indexer records match their exact transaction, contract, entrypoint, version, payload, block and height. The same zero seed retries successfully with count 1, Paused and Unpaused. Verified bundle assembly creates a serialized call and predicted state only on success.",
+      "negative": "A false assertion leaves tentative count 1 and two simulation logs. Native checking rejects. The separate verified transaction assembly rejects its real preimage and creates no output directory, intent, state or log artifact. Nullifier lengths 31 and 33, a swapped pause pair, event payload and flag substitutions all reject. Six delivery and seven raw-indexer mutations fail offline replay.",
       "passed": true,
       "suite": "events",
       "checks": [
@@ -371,7 +371,7 @@
     },
     "C-STDLIB-JUBJUBSCALAR": {
       "subjectSha256": "432e14d77f00f401063448ba06908854a9b30bc593db1a988c5d69d185b9e22a",
-      "positive": "The fresh scalar identity pair matches both receipt digests. Direct typed 37 commits state 37. Explicit reduction maps q and q+7 to the expected generator multiples.",
+      "positive": "Preparing typed 37 yields state 37. Explicit reduction of q and q+7 yields the expected generator multiples.",
       "negative": "Typed q and q+7 reject before execution. Changing the bound 37 to 38 fails relation checking.",
       "passed": true,
       "suite": "additional",
@@ -419,7 +419,7 @@
     },
     "C-STDLIB-MINTSHIELDEDTOKEN": {
       "subjectSha256": "a8ac35d4e3538e0cdb46746ae140dc7377a293f11d4085ddda865148a6f60337",
-      "positive": "Nine mints cover 0, 5 and the UInt64 maximum for this contract, another contract and a wallet. Each returns the exact nonce, color and value, and claims one mint and one spend. Only a mint for this contract claims a receive. A K14 proof verifies for this contract and for a wallet. A minted amount needs no coin from the wallet. `mintToAnyone` stores 12 units that it mints for its own contract.",
+      "positive": "Nine mints cover 0, 5 and the UInt64 maximum for this contract, another contract and a wallet. Each returns the exact nonce, color and value, and claims one mint and one spend. Only a mint for this contract claims a receive. Separate ShieldedMintRecipient calls prove the self and wallet cases with ungrouped returns. A minted amount needs no coin from the wallet. `mintToAnyone` stores 12 units that it mints for its own contract.",
       "negative": "The circuit refuses a changed return, a changed amount, another recipient kind and another executing address. A proof fails with a changed statement or the statement of the other recipient kind. The circuit of `mintTo` refuses its own contract as the recipient.",
       "passed": true,
       "suite": "shielded",
@@ -652,7 +652,7 @@
     },
     "C-STDLIB-SHIELDEDSENDRESULT": {
       "subjectSha256": "a6b3530cc296f88fbaa2aedaa789480358b075153708cd4ebb11efe29b717b28",
-      "positive": "Nine recorded Compact 0.38.0 payment results keep their exact values in the native return. K12 proofs of the three payments to the own contract verify. A result with a false change tag keeps the bytes and the 2^128 - 1 amounts that the caller gives. A payment of 0 or 2 of 5 units returns its change, and a payment of 5 returns none.",
+      "positive": "Nine Compact results match the native return. Three self-payment result frames have verified K12 proofs. Raw absent change retains both maximum amounts. Sending 0 or 2 of 5 returns change and sending 5 returns none.",
       "negative": "A proof fails with a changed statement, payment amount or change amount. A result with another type name, a missing field, another field order or a tag that is not Boolean is refused. A payment of 6 of 5 units is refused.",
       "passed": true,
       "suite": "shielded",
