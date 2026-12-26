@@ -33,8 +33,8 @@ private def ledger (tag : String) : Node :=
       else none
     cold := fun address hash =>
       if address ≠ "address" then none
-      else if hash ∈ [tag ++ "2", tag ++ "3", tag ++ "4"] then some (1482, deployedState)
-      else if hash ∈ [tag ++ "5", tag ++ "6", tag ++ "7"] then some (1482, calledState)
+      else if hash ∈ [tag ++ "2", tag ++ "3", tag ++ "4"] then some (1486, deployedState)
+      else if hash ∈ [tag ++ "5", tag ++ "6", tag ++ "7"] then some (1486, calledState)
       else none }
 
 private def verify : Except String Unit := do
@@ -97,7 +97,7 @@ private def verify : Except String Unit := do
       throw "crossed public fields escaped their node"
   if audit { n with tip := 5 } p then throw "unfinalized head accepted"
   for atHash in ["a2", "a3", "a5", "a6"] do
-    for replacement in [none, some (1482, "other"), some (1481, deployedState),
+    for replacement in [none, some (1486, "other"), some (1481, deployedState),
         some (1481, calledState)] do
       let wrong := { n with cold := fun a h => if h == atHash then replacement else n.cold a h }
       if audit wrong p then throw "missing, truncated or incorrect cold state accepted"
