@@ -31,25 +31,25 @@ GENERATED_DRIVER = "dist/inspect-live.mjs"
 # The live driver's local runtime import closure and Node package resolution metadata.
 GENERATED_PINS = {
     "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
-    "dist/ConstructorPreflight.inspect.js": "b2319982d14b92b276bffece4362d86891b38de40cb5f031f32ced124263e75a",
+    "dist/ConstructorPreflight.inspect.js": "8244559d9ac272fafed59e681cea06cd13255e38981f80a8fcc4bc62dc66eafd",
     GENERATED_DRIVER: "7c84510f3ec37b4b6e852e8e4a5108f77e200703f2913557cb1e0a701d22e2e8",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    "node_modules/@noctium/sdk/dist/index.js": "0d9a93b67ed8037988ae1c320c23a9a028ccb1bb4db83ee73c11c478512bde09",
+    "node_modules/@noctium/sdk/dist/binding.js": "4820a2ac3d6c07981fc7d1e5d2e3f9db411d7204e5894b1862b1d58f5bb688cc",
 }
 # Tagged ContractState bytes decoded from the three pinned deploy actions before funding.
 STATES = {
-    "0": (1520, "30a8f43684efad1a13025e34b946662517dfce74bb34580a617894a2b0a1bad6"),
-    "19": (1528, "e9ca3441bea7869e2452de89c235eab69f93403587a8bc0d91cf631cfa401a27"),
-    "65535": (1532, "8a28474157238a02bfcb01d2cda57d8b4043011e9b84681a62f4e1dde574ef17"),
+    "0": (1532, "5a08159520104af53ec8fd8d2a57b752d4d08e18456f336a0a3ce19a7cc07983"),
+    "19": (1532, "86bc60006162bb9848614ade563d7d396064a7953916f55f2f2692fe4b2f53c1"),
+    "65535": (1536, "08eac39e92f2643c5c3a6ba76bc4a05470ba215c871fe2e080b0577d6eeb988f"),
 }
 
 
 # Independently replace only the spent cell in each pinned deployment.
 SPENT = {
-    "0": (1528, "b7f3c5defd58fc829364e1c20a366993b634e253467df82767d10128b6f55caa"),
-    "19": (1528, "7afa5b1e8888195ad45fbff83cbec256f327b381c711bb01ad97277d4da298f1"),
-    "65535": (1532, "fde78599915d595a79c09f5277359d8836a883e98255ff0efef8f3ea4fe59684"),
+    "0": (1532, "90c8700d2414e96f075ecc3998e7935d7002fcc764d77f31ca24362d78d7d534"),
+    "19": (1532, "cfb62d925502d9489214594982cfa3b9b360efc7ced7ab2e9d62fc3a7b9f9e4a"),
+    "65535": (1536, "edb2c56194f8045e315d6d0721afed228d74b9139a97abd84f24f131e108cb8e"),
 }
 
 
