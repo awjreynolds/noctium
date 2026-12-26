@@ -36,7 +36,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-scalar-compiler-agreement.json"
 REPORT = "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
-PROOFS = "6c45ba27efa920d8ba60e655694dab33de7c400e0c949b1022e0fb49483f260f"
+PROOFS = "7b0033d78b32c85b9031d10aac0468e18c5ad31f666322ff75f567cd208aec73"
 
 
 def check_inputs(root=None):

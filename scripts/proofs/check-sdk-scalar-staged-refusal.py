@@ -32,7 +32,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-scalar-staged-refusal.json"
 REPORT = "a9032f0335628a614822e0c8281e150bde4c21fc41abd0762bb5b5987d360beb"
-PROOFS = "6d7c70ac6ae442f185ca98ae7499c52471be690b11ab09d5d6f782ed70b51870"
+PROOFS = "0e40c2f62a722f4ff113e7e45e5968200880e5d69515f0496a7b493134b41b74"
 
 
 def check_inputs(root=None):

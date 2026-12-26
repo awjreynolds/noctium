@@ -27,7 +27,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-pair-abi.json"
 REPORT = "a22812e411315f5fd081283bf7d9468237880fdf136676257d571d4a792edec1"
-PROOFS = "0473fad5b46ed1519d1aab653aecf4535f034c84ba2e86d6a24c05f72ada07fd"
+PROOFS = "ae2deda8b54ce95c207e3148e104c8917c980d6f77e5023e82ffeeba01602c44"
 
 
 def check_inputs():

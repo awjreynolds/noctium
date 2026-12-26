@@ -16,7 +16,7 @@ PROOFS = "7d3f6b9bf1a90accbef045ade5949289c040ecba824f9288a4b222177a3490b5"
 ARTIFACTS = {
     "ConstructorPreflight.inspect.impact.json": "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c",
     "ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
-    "bindings/typescript/ConstructorPreflight.inspect.ts": "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562",
+    "bindings/typescript/ConstructorPreflight.inspect.ts": "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a",
     "noctium.json": "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
 }
 SUPPORT = {

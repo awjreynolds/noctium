@@ -9,7 +9,7 @@ SOURCE = "proofs/SDKInitializerInspection.lean"
 SOURCE_SHA256 = "0950e092f6254a32b40d00209f57d634083cb239ae3db4e8852446bb8d795c79"
 RETAINED = "docs/development/sdk-initializer-inspection.json"
 REPORT = "deb4a1b2b2f231984269fdc39235395b9f0055435feb44a0199b6c785034253a"
-PROOFS = "92c8775e7751328641fba154291409e13ed714eaa13aa21834fa57c3334b4209"
+PROOFS = "7dee93c2e24a458a6c79997be8fccd9fdeae565acedae01d69dcc4733e7f2cef"
 
 
 def replay(directory, exporter):

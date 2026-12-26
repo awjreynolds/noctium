@@ -19,7 +19,7 @@ PLAN = "ConstructorPreflight.inspect.impact.json"
 PLAN_SHA256 = "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
 RETAINED = "docs/development/sdk-initializer-abi.json"
 REPORT = "214629283359f8b24d91929bbc4fb60e38154b7096ebf494c6c393909cc59461"
-PROOFS = "a27cc0f584e76cf53e3865daa4f03716d066e3c2550c772d2429c680f17a2d2a"
+PROOFS = "7344729b19d15157b6d519515c36e393eba580f0db2ce80875e81fdfd3042977"
 
 
 def check_inputs(root):

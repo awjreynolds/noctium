@@ -52,7 +52,7 @@ PROFILES = {
     "witness": profile("witness",
         "b43e12b226efc5dbeb996d56af7fced246ef7fab407bda34a69171552b31a110",
         "5342f82cb6f7be4d6de1007902ab6492dd722b460961e1c3a2c67a171e26db1b",
-        "1daa7adddf6a5af1e91a8d53cc272f64933d1352bd7b6863fcb5a6ca74e4e0f0",
+        "07239e6ab1e284ff7bbecd2203b9cf37accaae3f56c15209b5c952c3122ab7ad",
         "a41e3342f12ca869eb35b8d927a63497846b02eb434fa129c4c84180c4f22991"),
     "arguments": profile("arguments",
         "6e20b0871fac4611d86626fab66f9c89541ede65ba068e0f36620973be788be2",

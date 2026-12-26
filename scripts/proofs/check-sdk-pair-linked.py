@@ -29,7 +29,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-pair-linked.json"
 REPORT = "ae0d10185269238af6a3b5c467679ed86e567d5f0244182090f97223bba5c978"
-PROOFS = "7c826ccb74d90beec9d7eba4a0118cae3d77234f1be1d27fc32268363bf23325"
+PROOFS = "81791c2f941c8f0b7d38993799b1f9a51b9ab2292cf3401df6ba519a4bf29ca2"
 
 
 def check_inputs():
