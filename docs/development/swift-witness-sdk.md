@@ -509,8 +509,8 @@ malformed chain parameters and a zero secret. It then generates and verifies a
 K9 proof, checks the digest of the public intent, and checks that the result
 reports no funding and no submission. When it ends, the script removes its
 working folder with the package, the Swift build outputs, the module caches and
-the test log. The test accepts one pinned bundle digest. A bundle from the
-current compiler has another digest, so the test has not run with one yet.
+the test log. The test accepts one pinned bundle digest. The proof-only test passed
+with the bundle from the current compiler.
 
 The development transaction test uses the same source witness. It deploys and calls the contract on the isolated chain, rejects an altered signing request, and requires durable detach. It reopens the journal with a fresh client and adapter using no wallet seed, checks the exact recovered sealed bytes, and commits staged private state after finality. The runs on macOS and in the iOS simulator need new evidence on Ledger 10.
 
