@@ -59,6 +59,9 @@ export NOCTIUM_PROOF_JOBS=4
 bash scripts/proofs/replay-mint-proof-profile.sh --export-model build/experiments/mint-model.ndjson
 ```
 
+The reviewed mint model has SHA-256
+`16c741aa80c2396b3df84b3f421fd9249e20997e967a1dca18c96657b91c2829`.
+
 Supply the approved digest separately as `trusted_sha256`. The replay rebuilds
 the model, checks its digest, exports the four proofs and compares
 each theorem type with the corresponding model definition in a fresh kernel.
