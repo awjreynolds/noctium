@@ -2076,7 +2076,7 @@
       "record": "runtime/tests/bounded_scalars_finality.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4304ad4e01d6fda3b23ccb98e4615193f2a7e9a0fbfc7e3fdf6557d057de4737"
+      "digest": "17862085fff1a98c270cf994ee983dc7ffc9e889e596bd56749c829e8765b166"
     },
     {
       "record": "runtime/tests/checked_enum_casts.rs",
@@ -2094,7 +2094,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "86e0bd2fb1a8fc8f555899a5712db577f6d46b96753723a2806bc84504a44f40"
+      "digest": "66071f344c8b094caa81255dd29b08ee14229d4ce1cf756fea6b1454459b1704"
     },
     {
       "record": "runtime/tests/curve_fab_hashes.rs",
@@ -2112,19 +2112,19 @@
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "fd2ab6d53cc0a137de00a455c7a1ba8dc355ae4e080725269f5fed16328ddc08"
+      "digest": "1eadddb1e5613afacf39367d938e788ca11c26f4f596293a246ccfbd3540137c"
     },
     {
       "record": "runtime/tests/eligibility_escrow_proof.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "57e4406643138db4b9b66bd1a790044d145305d4c67ea877e9d3282ec2405a6c"
+      "digest": "7b8d24ce75ca58e91456f3d46ca69af33c2c0d0ac3ba1a97a024198c260c48de"
     },
     {
       "record": "runtime/tests/eligibility_escrow_proof_pair.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "3c739171ec5f5b3675c5d96a93d4967d84be41ea2c2292c44196e9b210d2b7f7"
+      "digest": "4b8d882224e3529b56074f0feb6565114e8c17888c372ad35a0db5af84d934bd"
     },
     {
       "record": "runtime/tests/field_keccak.rs",
@@ -2202,7 +2202,7 @@
       "record": "runtime/tests/opaque_byte_witness_cell.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "cb294523b6b20a0f1f65f1745dec3c9741c58b64a46dfc5dc670620f1b761f45"
+      "digest": "d39363cfbcf1559434df80bf1289b46572ecc8d2690451645cd3605122bcd488"
     },
     {
       "record": "runtime/tests/readable_iteration.rs",
@@ -2220,7 +2220,7 @@
       "record": "runtime/tests/sdk_constructor_abi.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "7564cf916c0a5106db57d0db092399e51c368fefd2e03fbf389125b6330fb6df"
+      "digest": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality.rs",
@@ -2244,19 +2244,19 @@
       "record": "runtime/tests/sdk_initializer_finality/read.rs",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "848c4803138457408bd7eb8dcbe7a31a076a64a5e192e2ff457c8ecb076cb4ff"
+      "digest": "efd22f7ed6ac1d2e5588d3a34fb01fd7fbeb37a2615690b5e97387ad2ba3b1f6"
     },
     {
       "record": "runtime/tests/sdk_inspect_readback.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "1901cb57a39b7aec8b1fa393b4b5266ea669c524075c1953b0bc0bda80dec311"
+      "digest": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902"
     },
     {
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6"
+      "digest": "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050"
     },
     {
       "record": "runtime/tests/secp_projections.rs",
@@ -2280,31 +2280,31 @@
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "07b9ef63684e8450ed3a08c220505f0f4f5d29ab5b1f9c4f8ba733e2de94bdc0"
+      "digest": "e0e1d60a0c257a0542f08a224914334264387f09499f5f19394a3726bf7e6315"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/guarded.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ad64ddc00555441454cf9623e6ad3e8b718beb1fe4c29afed9c93c8422043b0c"
+      "digest": "3df58e1c62abc5882e4ba06bae48cc3e1fdc9c5d17ebc701af1ed280ef946e9c"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "d41e3a952e26e24fd12a51155757a4adce71c86eac5730e312ae3ea7794b30f4"
+      "digest": "c5b0f354d2b82741ae90190580dc524ce8f090e47c4baa3f5ed2d02f2b965503"
     },
     {
       "record": "runtime/tests/witness_checker.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "35f22c434f6ea026016ef0670d96825b47a77c7c7e6c039ec7009d7140670bd6"
+      "digest": "fea6648c5b9ed1263d91303d8cf0f6eec859b90f468e6317e25004c864c58610"
     },
     {
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4efd98bbd7377e7b79cfff0ada84f0a5ca1c83a2f7a24ba987456e7b67aa7a42"
+      "digest": "23332cda920edac39c7460a38446dcac24649d662dc4ecaa08ccc6b9332147e1"
     },
     {
       "record": "runtime/web/tests/staged-target.mjs",
@@ -2370,7 +2370,7 @@
       "record": "scripts/proofs/build-private-counter-bundle.sh",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "630757b4ed9fd4d6062a2974f404ca4f9a85bcf87bb88f3b4571d9b6842490f0"
+      "digest": "9713006ad80108ce6ea6659052cfef3c618d024706b74710553ab1b3b7decaef"
     },
     {
       "record": "scripts/proofs/build-private-pair-caller.py",
@@ -2400,7 +2400,7 @@
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
       "step": "R6-R6d-mint",
       "reason": "held source awaits reading",
-      "digest": "0fbfedcbf337721ffa3d1a5a8d4b03f6b1615d9c8036dfa09131fa8f222c6753"
+      "digest": "a86a4a6e72238bb9bab9c4be8854d651f1e6b1fec9e00e2630bc848050a26ea4"
     },
     {
       "record": "scripts/proofs/check-escrow-linked-evidence.py",
@@ -2412,7 +2412,7 @@
       "record": "scripts/proofs/check-escrow-linked-policy.py",
       "step": "R6-c2",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "88cd0f285be00147da670a3558af5e94169ad830b48b0a3d79d3b49719452aec"
+      "digest": "f70c927dd819a6c52fd4d10bc2ac5f2035c942fcdd90f7e78c501897d8c50a47"
     },
     {
       "record": "scripts/proofs/check-foundation-elaboration.py",
@@ -2430,7 +2430,7 @@
       "record": "scripts/proofs/check-foundation-source-profile.py",
       "step": "R6-a",
       "reason": "held source awaits reading",
-      "digest": "8658599e1059dbd154330e62cfa310e31f80403f89d793ca564633ac8d50f2ed"
+      "digest": "fed3e5fda86403dd7821870550e9f8c682fde5d076e1274e590138fa94837cf9"
     },
     {
       "record": "scripts/proofs/check-foundation-supplement.py",
@@ -2442,7 +2442,7 @@
       "record": "scripts/proofs/check-funded-mint-evidence-join.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "243bee257a5e96475fefca243ffc98b8ddb2a5d181627fcaafc6ebdfae5a84f0"
+      "digest": "1b61ae46a232dac499c6f3994d58c4392f2a4f0aa061611f98470c8023a8c5d6"
     },
     {
       "record": "scripts/proofs/check-mint-certified-evidence.py",
@@ -2502,7 +2502,7 @@
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "f9aa66b734df2d2dcfd6a1c3ab24a6da54975c1886f15c7a96f735e19c1b0cbf"
+      "digest": "bf6f5dc387483f7c391539c32a0b5e3756182612ff29a5cc951e72c36de7c28b"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
@@ -2514,7 +2514,7 @@
       "record": "scripts/proofs/check-private-claim-replay.py",
       "step": "R6-a2",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "3091f7f0b6f61833a448b57c998e2bed30bc111d27abc3037a201f7f913e8987"
+      "digest": "ae9ba9252434b5a782f86ee99c38ffcd2d7ff298ac6eb6f546a950147e31de3d"
     },
     {
       "record": "scripts/proofs/check-sdk-boundaries.py",
@@ -2568,7 +2568,7 @@
       "record": "scripts/proofs/check-sdk-initializer-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "ad3422665b35ece323581a14925dae4af0ea0f79a2adbcdcf723685189350397"
+      "digest": "8f4accea09c7232962602eaa463b0713a4d3002f3521fdfbee3396d3675eee9e"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-deployment.py",
@@ -2592,7 +2592,7 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "cade398aaf61aebdc3ccf3b031341372530aad2f41b42b4251ade5d82618e844"
+      "digest": "bbd6ec15e2a804a9167b84c6c3623eb539e891d60b98761e5a6b97d0de460057"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
@@ -2664,7 +2664,7 @@
       "record": "scripts/proofs/check-sdk-rewrite-modes.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "d5a8f2e8c22d72703aa07c9559988c441aa408da677184f5b74ddc0927aedaac"
+      "digest": "8a9eeb3fb7e5fd1ef3f73b5f6dd51e9f7bad876daca320df3c7b41efedf55bf6"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-body.py",
@@ -2796,13 +2796,13 @@
       "record": "scripts/proofs/native/harness.patch",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "f1b10c676b5a1d5d41c010217f4191cc057a1001ba4c7fb26e585ed19a261edf"
+      "digest": "3f00e0176a659ae079a64458102bc076e35bf5e6d5be49f7b833fe8cc2d087e8"
     },
     {
       "record": "scripts/proofs/native/mint_seed_owners.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "980356c6ccfb0e6afc776001f1d0784718ce1962a80c46957e0bf6752e5b67da"
+      "digest": "7cd9f5e2949d98de1483c88c0549c3096c277b11614648ce2727218b59c649fc"
     },
     {
       "record": "scripts/proofs/native_k9_android.py",
@@ -2832,7 +2832,7 @@
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "dcef22a8c2ff204504bb99b522a819cf3e64580df75e2cf4092e9569c95d4cfa"
+      "digest": "adb73962f779cbaf080aeb3c136dfced70719269c71b7dfe1088df043bff7d52"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
@@ -2856,7 +2856,7 @@
       "record": "scripts/proofs/replay-eligibility-escrow-funded.py",
       "step": "R9d-Bounded",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "6f4704a5838d45e887e3d9ebc2548fd02a3cd1b4c1668ea79f9194b725b05349"
+      "digest": "de2d59696ba35dd3c4a8ca8f8658680ae3228a3c60f353b54d07bf374426c1df"
     },
     {
       "record": "scripts/proofs/replay-foundation-syntax.sh",
@@ -2886,7 +2886,7 @@
       "record": "scripts/proofs/replay-private-counter-finality.py",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "08c375915e38b96447e23fd7e661377426684082f1c971fb1eb0cbe5b0d31566"
+      "digest": "1e8cb8afd7158c2236c4c4bfec9ffadcbc96b11cb31d053dc2c97aec63d37ad2"
     },
     {
       "record": "scripts/proofs/replay-private-pair-finality.py",
@@ -2898,7 +2898,7 @@
       "record": "scripts/proofs/replay-sdk-counter-finality.py",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "1234be74dfc93c351f708aff9626a2373b943e9fe5ebe65e8193a7162adc90d2"
+      "digest": "8e7c2e6bcfb472823c67878a9651c1ac775ec272c20fb5fb8249276a240f3fe7"
     },
     {
       "record": "scripts/proofs/replay-sdk-initializer-finality.py",
@@ -3144,13 +3144,13 @@
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e88ed70e46b4d929b8c41f7dedb1d2b8bf309c2b9f573d3090bf59150c9588da"
+      "digest": "b7339fab3562fa79bb6a65a98529e803a40ebc237850fece55b6bed61e65de38"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "c7ade07e631b7b93ff8a4aad6b787ac114e1ea72fe5c7a9cf67f6162bc2a01ba"
+      "digest": "3575be71a154c2e2956843cbcbfce35e1170922e58eaf546b98da33cb655e190"
     },
     {
       "record": "sdk/typescript/test/pair-processor-matrix.mjs",
@@ -3162,31 +3162,31 @@
       "record": "sdk/typescript/test/prepare-qualification.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "39e7dec586dd6b931848057b3c98ad884ebf81042ced662e5dee454871cea78e"
+      "digest": "23743cb51a5ae26d5d9380d29dae9c6b1d20b9ae3a41410bba142bd1f28ed250"
     },
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "e9c9c9d6b58c62b082b8e4f792ee5b5f01aef6bbd8d21432785283441ba6f0b7"
+      "digest": "6243440add206028664599f7d4c8780eb774f248c72efb3dffd80cedd2e4f515"
     },
     {
       "record": "sdk/typescript/test/proof/counter-map-config.mjs",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "19749321158399b3453a1d2e00454aa52e2d87421e80eedc48e2a19ee75f73c6"
+      "digest": "980876036024b694bdd13d9bc0ee363c137c62a5250b44b4b7a3b339a7465d19"
     },
     {
       "record": "sdk/typescript/test/proof/pair-config.mjs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "92305da97a6d7983a3eabe6abfeacf81cc3c98340ed3c9eb11f53475f60beb3f"
+      "digest": "bfaafad0d511e55405b26d23fc42bfe245fdb081101b33e9192726c591ddfef7"
     },
     {
       "record": "sdk/typescript/test/proof/scalar-fixture.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "45f3d7842d3ba4e9a6297a7d7d2b4f624ebdca48ca6f02fb71b623c1c7ae2d9b"
+      "digest": "a0e68b328ccd15e94917429402150f9c2090f0ac98f029a03d38a52eb39a909a"
     },
     {
       "record": "sdk/typescript/test/replay_browser_inspect.py",
