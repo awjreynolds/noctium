@@ -259,13 +259,21 @@ class Quiet:
     def __enter__(self):
         if os.environ.get("NOCTIUM_REFRESH_QUIET") and self.slots.is_dir():
             try:
-                self.flag.touch(exist_ok=False)
-                self.owned = True
+                handle = self.flag.open("x")
             except FileExistsError:
                 pass
+            else:
+                try:
+                    with handle:
+                        handle.write(str(Path.cwd().resolve()) + "\n")
+                except Exception as error:
+                    self.flag.unlink(missing_ok=True)
+                    raise RuntimeError(f"cannot write QUIET owner at {self.flag}: {error}") from error
+                self.owned = True
             while self.busy():
                 time.sleep(1)
 
     def __exit__(self, *_):
         if self.owned:
             self.flag.unlink(missing_ok=True)
+            self.owned = False
