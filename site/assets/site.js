@@ -1,5 +1,5 @@
-const el = s => document.querySelector(s)
-const all = s => document.querySelectorAll(s)
+const el = s => globalThis.document.querySelector(s)
+const all = s => globalThis.document.querySelectorAll(s)
 const dialog = el('dialog')
 const search = el('#query')
 
@@ -16,11 +16,11 @@ function matches() {
 function openSearch() {
   if (dialog.open) return
   if (!el('script[data-search]')) {
-    const index = document.createElement('script')
+    const index = globalThis.document.createElement('script')
     index.dataset.search = ''
     index.src = dialog.dataset.index
     index.onload = matches
-    document.head.append(index)
+    globalThis.document.head.append(index)
   }
   search.value = ''
   matches()
@@ -33,7 +33,7 @@ el('#search').onclick = openSearch
 el('#close').onclick = () => dialog.close()
 search.oninput = matches
 dialog.onclick = event => { if (event.target === dialog) dialog.close() }
-document.addEventListener('keydown', event => {
+globalThis.document.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     openSearch()
@@ -42,7 +42,7 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     dialog.close()
   }
-  if (event.key === 'Enter' && document.activeElement === search) {
+  if (event.key === 'Enter' && globalThis.document.activeElement === search) {
     dialog.querySelector('a:not([hidden])')?.click()
   }
 })
@@ -54,14 +54,14 @@ async function copy(button, code) {
     await navigator.clipboard.writeText(code.textContent)
     button.textContent = 'Copied'
   } catch {
-    getSelection().selectAllChildren(code)
+    globalThis.getSelection().selectAllChildren(code)
     button.textContent = 'Selected'
   }
   setTimeout(() => { button.innerHTML = copyIcon }, 1700)
 }
 
 for (const block of all('pre')) {
-  const button = document.createElement('button')
+  const button = globalThis.document.createElement('button')
   button.type = 'button'
   button.className = 'copy'
   button.title = 'Copy code'
@@ -90,7 +90,7 @@ function showPairs() {
 function showPanel(chosen) {
   for (const tab of all('[data-panel]')) {
     tab.setAttribute('aria-pressed', String(tab === chosen))
-    document.getElementById(tab.dataset.panel).hidden = tab !== chosen
+    globalThis.document.getElementById(tab.dataset.panel).hidden = tab !== chosen
   }
 }
 

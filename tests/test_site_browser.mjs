@@ -79,7 +79,7 @@ function inspect() {
     return .2126 * r + .7152 * g + .0722 * b
   }
   function grounds(el) {
-    const style = getComputedStyle(el)
+    const style = globalThis.getComputedStyle(el)
     const own = parse(style.backgroundColor)
     const below = own[3] === 1 || !el.parentElement ? [[0, 0, 0]] : grounds(el.parentElement)
     const flat = below.map(base => over(own, base))
@@ -87,20 +87,20 @@ function inspect() {
     return [...flat, ...stops.flatMap(stop => flat.map(base => over(parse(stop), base)))]
   }
   let contrast = Infinity
-  for (const el of document.body.querySelectorAll('*')) {
+  for (const el of globalThis.document.body.querySelectorAll('*')) {
     if (!el.checkVisibility() || ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue
     for (const ground of grounds(el)) {
-      const [a, b] = [luminance(over(parse(getComputedStyle(el).color), ground)), luminance(ground)]
+      const [a, b] = [luminance(over(parse(globalThis.getComputedStyle(el).color), ground)), luminance(ground)]
       contrast = Math.min(contrast, (Math.max(a, b) + .05) / (Math.min(a, b) + .05))
     }
   }
-  const seen = selector => [...document.querySelectorAll(selector)].filter(el => el.checkVisibility()).length
-  return [document.documentElement.scrollWidth, contrast, document.scripts.length, seen('h1'),
+  const seen = selector => [...globalThis.document.querySelectorAll(selector)].filter(el => el.checkVisibility()).length
+  return [globalThis.document.documentElement.scrollWidth, contrast, globalThis.document.scripts.length, seen('h1'),
     seen('aside [aria-current], details[open] [aria-current]')]
 }
 
 function unseen() {
-  return [...document.querySelectorAll('main :is(h1, h2, h3, p, li, td, pre), header nav a')]
+  return [...globalThis.document.querySelectorAll('main :is(h1, h2, h3, p, li, td, pre), header nav a')]
     .filter(el => !el.checkVisibility()).map(el => el.textContent.slice(0, 60))
 }
 
@@ -143,7 +143,8 @@ async function checkFocus(name) {
     assert.ok(inside, name + ' focus outside the screen on ' + tag)
     last = tag
   }
-  assert.match(last, /<a href=".*guarantees\/#C-/, name + ' Tab stopped before the end')
+  const end = name === 'index.html' ? /^<a href="https:\/\/github\.com\/awjreynolds\/noctium">GitHub / : /<a href=".*guarantees\/#C-/
+  assert.match(last, end, name + ' Tab stopped before the end')
 }
 
 async function checkHome() {
