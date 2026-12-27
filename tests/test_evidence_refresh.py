@@ -35,13 +35,25 @@ class EvidenceRefresh(unittest.TestCase):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
         guide = (ROOT / "docs/development/live-receipt-inputs.md").read_text()
-        targets = [live_inputs.program(recipes[name]) for name in graph["R9b"]["outputs"]]
+        targets = [live_inputs.program(recipes[name]) for name in graph["R9b"]["outputs"]
+                   if name != live_inputs.LIVE_PIN]
         for target in set(targets):
             self.assertIn(f"| `{target}` | {targets.count(target)} |", guide)
         paths = live_inputs.driver_files(ROOT, {})
         for name in ("localnet/partial-call.mjs", "localnet/call-entries.mjs", "replay-native-220.py",
                      "midnight_targets.py", "compiler_identity.py", "zkir/published_tool.py"):
             self.assertIn(ROOT / "scripts" / name, paths)
+
+    def test_live_step_never_schedules_the_pin_or_loses_a_receipt(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        node = graph["R9b"]
+        command, env = RUN["step_command"]("R9b", node, ROOT, ROOT, RUN["Board"]())
+        self.assertNotIn(RUN["LIVE_PIN"], command)
+        self.assertEqual(command[7:], [p for p in node["outputs"] if p != RUN["LIVE_PIN"]])
+        self.assertIn('--ledger-helper "$helpers/ledger.py"', RUN["DRIVER"].read_text())
+        node["outputs"].remove(command[-1])
+        with self.assertRaisesRegex(ValueError, "every active live receipt"):
+            RUN["validate"](graph, graph.keys())
 
     def test_indexer_reads_the_current_helper_receipt(self):
         import live_inputs

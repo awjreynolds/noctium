@@ -19,7 +19,7 @@ import time
 sys.dont_write_bytecode = True
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
-from live_inputs import check_order
+from live_inputs import LIVE_PIN, check_order
 from paused_hosts import paused
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -172,7 +172,8 @@ def quarantine(work, outputs, revision):
 
 
 def step_command(name, node, helpers, work, board):
-    command = ["bash", str(DRIVER), name, str(work), str(helpers), *node["outputs"]]
+    outputs = [path for path in node["outputs"] if name != "R9b" or path != LIVE_PIN]
+    command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
     if board.overlap and board.overlap.shares(name):
@@ -181,7 +182,7 @@ def step_command(name, node, helpers, work, board):
         profile = work / "sandbox.sb"
         profile.write_text(board.overlap.profile(name, ROOT))
         command = [str(SANDBOX), "-f", str(profile), *command]
-    if "port" in node:
+    if "port" in node and name != "R9b":
         command = [sys.executable, str(helpers / "ledger.py"), *command]
         env["LEDGER_PORT"] = str(node["port"])
     if not node.get("light"):

@@ -5,7 +5,9 @@ a disposable development ledger, and reads the finalized transactions back from 
 receipt is written only when the test passes and the node confirms what the test reported.
 """
 import argparse
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
+from copy import copy
 import datetime
 import json
 import os
@@ -14,6 +16,8 @@ import re
 import runpy
 import secrets
 import shutil
+import signal
+import threading
 import subprocess
 import sys
 import tempfile
@@ -25,6 +29,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 sys.path.insert(0, str(ROOT / "scripts"))
+import ledger_workers
 import live_inputs
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
 
@@ -35,6 +40,8 @@ RECIPES = ROOT / "docs/compatibility/native-live-recipes.json"
 OBSERVER = ROOT / "scripts/localnet/observe-contracts.mjs"
 OBSERVER_PACKAGES = Path(os.environ.get("NOCTIUM_WALLET_DEPENDENCIES", ROOT / "scripts/preview"))
 PORT = 41944
+WORKER = threading.local()
+TREE = threading.RLock()
 CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
 NODE_IMAGE = CHAIN["NODE_IMAGE"]
 RELAY_IMAGE = CHAIN["RELAY_IMAGE"]
@@ -92,10 +99,14 @@ def finalized_height(endpoint):
     return int(header["number"], 16)
 
 
+def cancelled():
+    return hasattr(WORKER, "stop") and WORKER.stop.is_set()
+
+
 def wait_for_ledger(endpoint):
     """Wait until the development chain has finalized a few blocks of its own."""
     deadline = time.monotonic() + 180
-    while time.monotonic() < deadline:
+    while not cancelled() and time.monotonic() < deadline:
         try:
             if rpc(endpoint, "chain_getBlockHash", 0) != f"0x{GENESIS}":
                 raise ReplayError("the node has another genesis")
@@ -146,7 +157,11 @@ def disposable_ledger(port, indexer=False):
     made = []
 
     def start(options):
-        docker("run", "-d", *options)
+        try:
+            docker("run", "-d", *options)
+        except BaseException:
+            subprocess.run(["docker", "rm", "-f", "-v", options[1]], capture_output=True, timeout=60, check=False)
+            raise
         made.append(("rm", "-f", "-v", options[1]))
 
     try:
@@ -264,6 +279,22 @@ def test_command(recipe):
     return [built["path"], *chosen, "--exact", which, "--show-output", "--test-threads=1"]
 
 
+def funded_process(command, **options):
+    deadline = time.monotonic() + 1500
+    with subprocess.Popen(command, **options) as child:
+        try:
+            while not cancelled() and time.monotonic() < deadline:
+                try:
+                    output, _ = child.communicate(timeout=1)
+                    return subprocess.CompletedProcess(command, child.returncode, output)
+                except subprocess.TimeoutExpired:
+                    continue
+            raise subprocess.TimeoutExpired(command, 1500)
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
 def run_test(recipe, names, scratch, log):
     """Run one funded test or client in its own process and return the JSON that it printed."""
     test = recipe["test"]
@@ -273,11 +304,11 @@ def run_test(recipe, names, scratch, log):
     trace = log.with_suffix(".opened")
     trace.parent.mkdir(parents=True, exist_ok=True)
     trace.unlink(missing_ok=True)
-    result = subprocess.run(
+    result = funded_process(
         command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         env={**os.environ, "MIDNIGHT_PP": names["cache"], **environment(recipe, names), **replay["recording"](trace),
              "CARGO_MANIFEST_DIR": str(ROOT / "runtime")},
-        text=True, check=False, timeout=1500)
+        text=True)
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(result.stdout)
     passed = True
@@ -376,7 +407,7 @@ def indexed_events(endpoint, transaction):
               "fromBlock": transaction["height"], "toBlock": transaction["height"]}
     body = json.dumps({"query": EVENTS_QUERY, "variables": {"filter": wanted}}).encode()
     deadline = time.monotonic() + 180
-    while time.monotonic() < deadline:
+    while not cancelled() and time.monotonic() < deadline:
         try:
             request = urllib.request.Request(endpoint, body, {"Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=10) as response:
@@ -671,7 +702,8 @@ def repeat(runner, name, recipe, ledger, cache, unchanged, built=None):
         check_indexer(value, container, urllib.parse.urlsplit(endpoint).port, runner.scratch)
     check_manifests(folder, value["artifacts"])
     unchanged()  # The receipt also holds digests that were read after the first check.
-    replay["write_json"](ROOT / name, value)
+    with TREE:
+        replay["write_json"](ROOT / name, value)
 
 
 def checked_file(name):
@@ -803,6 +835,90 @@ def read_prepared(runner, recipes, revision):
     return set(built["compiledIn"])
 
 
+def verify_ledger(ledger, port, indexer):
+    endpoint, name = ledger
+    if endpoint != f"http://127.0.0.1:{port}":
+        raise ReplayError("crossed live worker endpoint")
+    for inner, outer in [(9944, port)] + [(8088, port + 1)] * indexer:
+        if docker("port", f"{name}-relay", f"{inner}/tcp") != f"127.0.0.1:{outer}":
+            raise ReplayError("crossed live worker relay")
+    if docker("inspect", "-f", "{{.State.Running}}", name) != "true":
+        raise ReplayError(f"dead ledger {name}")
+    if rpc(endpoint, "chain_getBlockHash", 0) != f"0x{GENESIS}":
+        raise ReplayError("the node has another genesis")
+
+
+def assignments(recipes, included, ports):
+    names = sorted(recipes, key=lambda n: (n in included, live_inputs.run_order(n)))
+    if len(set(ports)) != len(ports) or not ports:
+        raise ReplayError("duplicate or missing worker port")
+    groups = [names[i::len(ports)] for i in range(len(ports))]
+    reference = live_inputs.INDEXER_REFERENCE
+    for name in names:
+        if recipes[name].get("indexer") and reference in recipes:
+            groups[names.index(name) % len(ports)].remove(name)
+            groups[names.index(reference) % len(ports)].append(name)
+    return names, groups
+
+
+def run_workers(runner, recipes, arguments, unchanged, included, ports):
+    replay["recorder"]()
+    names, groups = assignments(recipes, included, ports)
+    scheduled = [name for group in groups for name in group]
+    if sorted(scheduled) != sorted(recipes) or len({(ROOT / n).resolve() for n in scheduled}) != len(recipes):
+        raise ReplayError("duplicate or missing live receipt")
+    stopped = threading.Event()
+
+    def worker(port, group):
+        WORKER.stop = stopped
+        local = copy(runner)
+        outcomes = {}
+        with tempfile.TemporaryDirectory(dir=runner.scratch, prefix=f"worker-{port}-") as folder, ExitStack() as stack:
+            local.scratch = Path(folder)
+            local.environment = local.shim_environment()
+            indexer = any(recipes[n].get("indexer") for n in group)
+            ledger = None
+            for name in group:
+                if stopped.is_set():
+                    break
+                try:
+                    if recipes[name].get("indexer") and outcomes.get(live_inputs.INDEXER_REFERENCE):
+                        raise ReplayError("the helper receipt failed")
+                    if ledger is None:
+                        ledger = stack.enter_context(disposable_ledger(port, indexer))
+                    verify_ledger(ledger, port, indexer)
+                    record_shared(local, name, recipes[name], ledger, arguments, unchanged)
+                    verify_ledger(ledger, port, indexer)
+                    outcomes[name] = ""
+                except (ReplayError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    checked_file(name).unlink(missing_ok=True)
+                    outcomes[name] = str(error) or type(error).__name__
+                    stack.close()
+                    ledger = None
+        return outcomes
+
+    def interrupt(*_):
+        stopped.set()
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        with ThreadPoolExecutor(max_workers=len(ports)) as pool:
+            jobs = [pool.submit(worker, port, group) for port, group in zip(ports, groups, strict=True)]
+            try:
+                outcomes = {name: result for job in jobs for name, result in job.result().items()}
+            finally:
+                stopped.set()
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    if outcomes.keys() != recipes.keys():
+        raise ReplayError("missing live receipt result")
+    unchanged()
+    for name in names:
+        print(f"FAILED {name}: {outcomes[name]}" if outcomes[name] else f"recorded {name}", flush=True)
+    return [name for name in names if outcomes[name]]
+
+
 def run(arguments, recipes):
     # Receipts recorded a moment ago are results, so they do not make the checkout unclean.
     results = set(json.loads(RECIPES.read_bytes()))
@@ -812,8 +928,9 @@ def run(arguments, recipes):
             replay["committed_revision"](results)
 
     def unchanged():
-        if current_revision() != revision:
-            raise ReplayError("the checkout changed after the programs were built")
+        with TREE:
+            if current_revision() != revision:
+                raise ReplayError("the checkout changed after the programs were built")
         return revision
     revision = current_revision()
     replay["STATE"].mkdir(parents=True, exist_ok=True)
@@ -842,6 +959,12 @@ def run(arguments, recipes):
             for name in sorted(recipes, key=lambda name: (name in included, live_inputs.run_order(name))):
                 refresh_one(runner, name, recipes[name], arguments, unchanged)
             return failed
+        if getattr(arguments, "ledger_helper", None):
+            count = arguments.workers or ledger_workers.capacity(int(docker("info", "--format", "{{.MemTotal}}")))
+            graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+            ports = ledger_workers.ports_for(min(count, len(recipes)), graph)
+            with ledger_workers.reserve(arguments.ledger_helper, ports):
+                return run_workers(runner, recipes, arguments, unchanged, included, ports)
         indexer = any(recipe.get("indexer") for recipe in recipes.values())
         with disposable_ledger(arguments.port, indexer) as ledger:
             for name in sorted(recipes, key=lambda name: (name in included, live_inputs.run_order(name))):
@@ -873,6 +996,8 @@ def main():
     parser.add_argument("--cache", type=Path, required=True,
                         help="directory with the public proof parameters")
     parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--ledger-helper", type=Path)
+    parser.add_argument("--workers", type=int, choices=range(1, 5))
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--prepare", action="store_true",
                        help="build the bundles and the programs, and stop before the node")
@@ -883,7 +1008,15 @@ def main():
     parser.add_argument("--draft", action="store_true",
                         help="allow local changes, to try a recipe before committing it")
     arguments = parser.parse_args()
-    chosen = choose(json.loads(RECIPES.read_bytes()), arguments.receipts)
+    if arguments.ledger_helper and arguments.workers is None and "NOCTIUM_LIVE_WORKERS" in os.environ:
+        arguments.workers = int(os.environ["NOCTIUM_LIVE_WORKERS"])
+    if arguments.workers is not None and (not arguments.ledger_helper or arguments.workers not in range(1, 5)):
+        parser.error("one to four workers require --ledger-helper")
+    if arguments.ledger_helper and (not arguments.prepared or arguments.reuse or arguments.draft):
+        parser.error("worker ledgers require fresh --prepared runs")
+    chosen = choose(json.loads(RECIPES.read_bytes(), object_pairs_hook=live_execution["unique"]), arguments.receipts)
+    if arguments.ledger_helper and len(chosen) != len(arguments.receipts):
+        parser.error("repeated live receipt")
     require_observer(OBSERVER_PACKAGES)
     failed = run(arguments, chosen)
     if failed:

@@ -186,8 +186,9 @@ case "$step" in
   R9b)
     live=(python3 -B scripts/replay-live-receipts.py --cache "$MIDNIGHT_PP")
     "${live[@]}" --prepare "$@"
-    "${live[@]}" --prepared "$@" | tee "$work/live"
-    for path in "$@"; do grep -Fx "recorded $path" "$work/live"; done
+    "${live[@]}" --prepared --ledger-helper "$helpers/ledger.py" "$@" | tee "$work/live"
+    for path in "$@"; do grep -Fx "recorded $path" "$work/live" >/dev/null; done
+    diff -u <(printf 'recorded %s\n' "$@" | LC_ALL=C sort) <(grep '^recorded ' "$work/live" | LC_ALL=C sort)
     record_pins write live-receipts ;;
   R9c)
     export NOCTIUM_COIN_INPUTS="$work/inputs.json"

@@ -28,7 +28,9 @@ Look under `build/experiments/evidence-refresh` for private step directories, lo
 
 Set NOCTIUM_REFRESH_SESSION to one name for one refresh. A resume under the same name skips a passed step, ledger and review steps included, when no source, external input, upstream output, record, digest of a record, product, build tool or log changed. The commits of the scheduler contain declared outputs only, so they repeat no step. Without a name, ledger and review steps run on every resume. Another name starts everything again. Any changed source file runs every step again, because R4 runs the tests of the whole repository and a live receipt names the commit that it ran on.
 
-R9b prepares bundles and programs, then repeats every receipt on one new ledger for the batch and records the execution identity of each run. The refresh accepts no reused receipt.
+R9b prepares bundles and programs once. Each worker starts a private node and relay, then records fresh runs in its own scratch directory. The helper and indexer share one worker in dependency order. A failed receipt retires its node. Other runs continue, and any failure blocks the step. The driver prints results in recipe order and checks one exact line per receipt before writing pins.
+
+Set `NOCTIUM_LIVE_WORKERS` to 1 through 4 to override the Docker memory budget. The default reserves 3 GiB for the indexer and other services, then allows one worker per 2 GiB, with a minimum of one and a maximum of four. The group locks loopback port pairs from 46420 through 46427 as needed. One worker holds one slot from `ledger.py`. Larger groups hold both slots for the full run.
 
 R9c compares 24 circuits and plans and checks both payment legs, partial controls and refusals. R11 switches only the cited evidence paths after a verified v2 result. Earlier results stay in the history. Native rows require a separate reviewed replay for acceptance. A finalized call of a cited program gives no feature credit. The development node's own ledger version and the runtime target stay separate.
 

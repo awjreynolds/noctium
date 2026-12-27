@@ -5,6 +5,9 @@ import re
 import subprocess
 import sys
 
+from paused_hosts import active
+
+LIVE_PIN = "scripts/record-pins/live-receipts.json"
 INDEXER_REFERENCE = "tests/standard-helper-event-localnet-evidence.json"
 OTHER_TESTS = {
     "runtime/src/client/tests/recorded_composition.rs": {
@@ -66,13 +69,16 @@ def require_listed(reads, listed):
 def check_order(root, graph, order):
     owners = {p: k for k, node in graph.items() for p in node["outputs"]}
     recipes = json.loads((root / "docs/compatibility/native-live-recipes.json").read_bytes())
+    outputs = [name for name in graph["R9b"]["outputs"] if name != LIVE_PIN]
+    if sorted(outputs) != sorted(active(recipes)) or owners.get(LIVE_PIN) != "R9b":
+        raise ValueError("R9b requires every active live receipt exactly once and its pin")
     programs, ancestors = {}, {}
-    if any(recipes[n].get("indexer") for n in graph["R9b"]["outputs"]) and INDEXER_REFERENCE not in owners:
+    if any(recipes[n].get("indexer") for n in outputs) and INDEXER_REFERENCE not in owners:
         raise ValueError("missing producer for the indexer reference")
     for step in order:
         parents = graph[step]["after"]
         ancestors[step] = set(parents).union(*(ancestors[p] for p in parents))
-    for name in graph["R9b"]["outputs"]:
+    for name in outputs:
         for path in run_files(root, recipes[name], programs):
             owner = owners.get(path)
             if owner == "R9b" and path != name and run_order(path) < run_order(name):

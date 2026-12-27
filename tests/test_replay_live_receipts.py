@@ -1026,6 +1026,93 @@ class Processes(unittest.TestCase):
             choose(known, ["x-receipt", "z-receipt"])
 
 
+class Workers(unittest.TestCase):
+    def test_docker_budget_and_port_pairs(self):
+        workers = live["ledger_workers"]
+        self.assertEqual([workers.capacity(n << 30) for n in (2, 7, 9, 12)], [1, 2, 3, 4])
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        ports = workers.ports_for(4, graph)
+        self.assertEqual(len({p + i for p in ports for i in (0, 1)}), 8)
+        for port in (ports[-1], ports[-1] + 1):
+            with self.assertRaisesRegex(ValueError, "overlaps"):
+                workers.ports_for(4, {"step": {"port": port}})
+        for count in (0, 5):
+            with self.assertRaises(ValueError):
+                workers.ports_for(count, graph)
+
+    def test_ledger_group_holds_both_slots_and_all_ports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            helper = root / "ledger.py"
+            helper.write_text("""import os
+from pathlib import Path
+DIRECTORY = Path(__file__).parent
+SLOTS = 2
+def hold_port():
+    return (DIRECTORY / os.environ["LEDGER_PORT"]).open("x")
+def acquire():
+    return (DIRECTORY / f"slot-{len(list(DIRECTORY.glob('slot-*')))}").open("x")
+""")
+            with live["ledger_workers"].reserve(helper, [2, 4, 6, 8]):
+                self.assertEqual(len(list(root.glob("slot-*"))), 2)
+                self.assertEqual({int(p.name) for p in root.glob("[0-9]*")}, set(range(2, 10)))
+
+    def test_helper_precedes_indexer_on_same_worker(self):
+        ref = live["live_inputs"].INDEXER_REFERENCE
+        indexer, = [n for n in RECIPES if RECIPES[n].get("indexer")]
+        for workers in range(1, 5):
+            names, groups = live["assignments"](RECIPES, set(), range(workers))
+            self.assertEqual(sorted(n for group in groups for n in group), sorted(RECIPES))
+            group, = [g for g in groups if ref in g]
+            self.assertIn(indexer, group)
+            self.assertLess(group.index(ref), group.index(indexer))
+
+    def test_wrong_chain_crossed_port_and_dead_node(self):
+        for port, running, genesis, reason in (("5", "true", OTHER, "genesis"),
+                                                ("6", "true", live["GENESIS"], "relay"),
+                                                ("5", "false", live["GENESIS"], "dead")):
+            def docker(action, *_):
+                return running if action == "inspect" else f"127.0.0.1:{port}"
+            with patch.dict(SCOPE, docker=docker, rpc=lambda *_: "0x" + genesis), self.assertRaisesRegex(
+                    ReplayError, reason):
+                live["verify_ledger"](("http://127.0.0.1:5", "a"), 5, False)
+
+    def test_duplicate_and_missing_assignment_before_start(self):
+        for groups in ([["a"], ["a"]], [["a"], []]):
+            with patch.dict(SCOPE, assignments=lambda *_: (["a", "b"], groups)), patch.dict(
+                    live["replay"], recorder=lambda: None), self.assertRaisesRegex(ReplayError, "duplicate or missing"):
+                live["run_workers"](None, {"a": {}, "b": {}}, None, None, set(), [5, 7])
+
+    def test_failed_node_replaced_and_results_ordered(self):
+        import threading
+        started, seen = [], {}
+        finished = threading.Event()
+
+        def ledger(port, _):
+            started.append(port)
+            return nullcontext((port, len(started)))
+
+        def record(local, name, recipe, node, *_):
+            seen[name] = (node, local.scratch)
+            if name == "b":
+                finished.set()
+            if name == "a":
+                self.assertTrue(finished.wait(5))
+                raise ConnectionError("node died")
+
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output, patch.dict(
+                SCOPE, disposable_ledger=ledger, verify_ledger=lambda *_: None, record_shared=record,
+                checked_file=lambda n: Path(folder) / n), patch.dict(live["replay"], recorder=lambda: None):
+            runner = SimpleNamespace(scratch=Path(folder), shim_environment=lambda: {})
+            result = live["run_workers"](runner, dict.fromkeys("dcba", {}), None, lambda: None, set(), [5, 7])
+            self.assertEqual(result, ["a"])
+            self.assertEqual(output.getvalue().splitlines(),
+                             ["FAILED a: node died", "recorded b", "recorded c", "recorded d"])
+            self.assertNotEqual(seen["a"][0], seen["c"][0])
+            self.assertNotEqual(seen["a"][1], seen["b"][1])
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+
 class Ledger(unittest.TestCase):
     def containers(self, indexer, fail=None):
         """Record the docker commands of one ledger, with an optional failing start."""
@@ -1059,10 +1146,12 @@ class Ledger(unittest.TestCase):
         self.assertEqual(str(refused.exception), "the node has another genesis")
 
     def test_everything_that_started_is_removed_in_reverse(self):
-        for indexer, fail, count in ((False, None, 3), (True, None, 4), (True, "-relay", 2)):
+        for indexer, fail, count in ((False, None, 3), (True, None, 4), (True, "-relay", 3)):
             made, removed = self.containers(indexer, fail)
             name = made[0][-1]
             started = [w[w.index("--name") + 1] for w in made if "--name" in w]
+            if fail:
+                started.append(name + fail)
             expected = [["rm", "-f", "-v", item] for item in reversed(started)]
             self.assertEqual(removed, [*expected, ["network", "rm", name]])
             self.assertEqual(len(removed), count)
