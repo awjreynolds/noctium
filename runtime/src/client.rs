@@ -402,10 +402,11 @@ fn check_before_signing(
         .apply_guaranteed_only(verified, &context)
         .map_err(|_| invalid("unsigned_guaranteed"))?;
     let (_, outcome) = guaranteed.apply_fallible(&context);
-    require(
-        matches!(outcome, TransactionResult::Success(_)),
-        invalid("unsigned_fallible"),
-    )
+    if matches!(outcome, TransactionResult::Success(_)) {
+        Ok(())
+    } else {
+        Err(invalid("unsigned_fallible"))
+    }
 }
 
 fn public_intent<B: storage::Storable<Db> + PedersenDowngradeable<Db>>(
@@ -739,12 +740,14 @@ impl BoundTransaction {
         };
         match &offer {
             ContractFunding::Offerless => {
-                require(event != ContractEvent::Call, Error::InvalidTransaction)?
+                require(event != ContractEvent::Call, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "call_without_origin"))?
             }
             ContractFunding::ProvedCall(origin)
             | ContractFunding::UnshieldedCaller(origin)
             | ContractFunding::UnshieldedMint(origin) => {
-                require(event == ContractEvent::Call, Error::InvalidTransaction)?;
+                require(event == ContractEvent::Call, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "origin_without_call"))?;
                 alike(origin.chain_parameters)?;
                 for call in contract.calls() {
                     let proved = origin.states.get(&call.address).ok_or(Error::StaleState)?;
