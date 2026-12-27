@@ -149,6 +149,7 @@ Use `read members as next` for the counter and `read members[x] as assigned` for
 a stored number. A missing lookup fails. Use `member members[x] as present`
 before a conditional lookup. `size` and `isEmpty` describe the map.
 `remove members[x]` leaves the counter unchanged. `reset members` clears both.
+Every key must have the declared type. A key with a nominal type needs a cast.
 
 The Counter forms above also work on members. After decrement, lower or
 keepingNumber, multiple keys might share one number. Iterate by key. The

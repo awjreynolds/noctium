@@ -61,6 +61,43 @@ noctium_contract OrdinaryMembers where
   end
 end
 
+noctium_uint_type Age := UInt 8
+
+noctium_circuit agedInput where
+  public age : Age
+end
+
+set_option hygiene false in
+local macro "aged_members " name:ident " where " steps:nlstatement* " done" : command => `(
+  noctium_contract $name where
+    numberedSet members : UInt 8
+    entry use uses agedInput where
+      $steps*
+    end
+  end)
+
+/-- nominal UInt values require an explicit cast and must match the target type -/
+#guard_msgs (substring := true) in
+aged_members AgedInsert where insert members[age] done
+
+/-- nominal UInt values require an explicit cast and must match the target type -/
+#guard_msgs (substring := true) in
+aged_members AgedRead where read members[age] as number done
+
+/-- nominal UInt values require an explicit cast and must match the target type -/
+#guard_msgs (substring := true) in
+aged_members AgedMember where member members[age] as present done
+
+/-- nominal UInt values require an explicit cast and must match the target type -/
+#guard_msgs (substring := true) in
+aged_members AgedRemove where remove members[age] done
+
+aged_members CastAge where
+  insert members[cast(UInt 8, age)]
+  read members[cast(UInt 8, age)] as number
+  member members[cast(UInt 8, age)] as present
+  remove members[cast(UInt 8, age)] done
+
 run_cmd do
   let [ep] := NumberedMembers.entrypoints | throwError "expected exercise"
   let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}

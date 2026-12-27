@@ -3546,11 +3546,23 @@ private def elaborateRecordMapKeyFields (state : EntryEffects) (storage : TSynta
 private def EntryEffects.collectionNominals (state : EntryEffects) (storage : TSyntax `ident) : CollectionNominals :=
   (state.nominalCollections.lookup storage.getId.toString).getD {}
 
+private def checkedRootMapKey (state : EntryEffects) (storage : TSyntax `ident)
+    (key : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) :=
+  checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings key
+    {type := ty, nominalUInt := (state.collectionNominals storage).pathKeys.head?.join,
+      nominalField := (state.collectionNominals storage).pathFieldKeys.head?.join}
+    state.nominalFieldBindings
+
 private def lowerMapPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
     (keys : List (TSyntax `nlexpr)) : CommandElabM (List (TSyntax `term) × LedgerValueType) :=
   if let .numberedSet ty := schema then do
-    let (path, result) ← lowerTreePath state.env (.map ty (.scalar (.uint (2 ^ 64 - 1)))) keys
-    return ((← numberedComponent 1) :: path, result)
+    let members := LedgerValueType.map ty (.scalar (.uint (2 ^ 64 - 1)))
+    let [key] := keys | do
+      let (path, result) ← lowerTreePath state.env members keys
+      return ((← numberedComponent 1) :: path, result)
+    let value ← checkedRootMapKey state storage key ty
+    let memberKey ← `(Noctium.PathKey.mk $(← tyTerm ty) $value)
+    return ([← numberedComponent 1, memberKey], .scalar (.uint (2 ^ 64 - 1)))
   else lowerTreePath state.env schema keys state.nominalUIntBindings
     (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
     state.nominalFieldBindings
@@ -3559,18 +3571,11 @@ private def lowerMapEntryPath (state : EntryEffects) (storage : TSyntax `ident) 
     (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term × LedgerValueType) :=
   if let .numberedSet ty := schema then do
     let [key] := keys | throwErrorAt storage "NumberedSet requires one key"
-    let value ← checkedExpression state.env key ty
+    let value ← checkedRootMapKey state storage key ty
     let memberKey ← `(Noctium.PathKey.mk $(← tyTerm ty) $value)
     return (← pathKeysTerm [← numberedComponent 1, memberKey], .map ty (.scalar (.uint (2 ^ 64 - 1))))
   else lowerCollectionEntryPath state.env schema keys state.nominalUIntBindings
     (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
-    state.nominalFieldBindings
-
-private def checkedRootMapKey (state : EntryEffects) (storage : TSyntax `ident)
-    (key : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) :=
-  checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings key
-    {type := ty, nominalUInt := (state.collectionNominals storage).pathKeys.head?.join,
-      nominalField := (state.collectionNominals storage).pathFieldKeys.head?.join}
     state.nominalFieldBindings
 
 private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
