@@ -267,6 +267,9 @@ class EvidenceRefresh(unittest.TestCase):
         still_open = gate["open_evidence"](owners, graph)
         self.assertEqual(set(still_open["records"]),
                          {*graph["R10"]["outputs"], *graph["R13"]["outputs"]})
+        paused = "docs/development/private-claim-hosts-all-2026-12-26.json"
+        self.assertEqual(still_open["pausedHosts"][paused], "not renewed")
+        self.assertTrue(all(paused not in node["outputs"] for node in graph.values()))
         self.assertEqual(still_open["steps"]["R12"], ["R10"])
         self.assertEqual(still_open["steps"]["R16-review"], ["R10", "R13"])
         with patch.dict(gate["inventory"].__globals__, assignments=lambda *args: owners):

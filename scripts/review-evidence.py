@@ -10,6 +10,7 @@ import pending_evidence
 ROOT = Path(__file__).resolve().parents[1]
 KEEP = ROOT / "scripts/evidence-keep.json"
 GRAPH = ROOT / "scripts/evidence-graph.json"
+PAUSED = runpy.run_path(str(ROOT / "scripts/paused_hosts.py"))["GROUP"]
 REFRESH = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 
 
@@ -46,7 +47,9 @@ def inventory(root, groups, graph, revision):
 def open_evidence(owners, graph):
     not_run = {name: step["not_run"] for name, step in graph.items() if "not_run" in step}
     waiting = REFRESH["open_checks"](graph, REFRESH["dependency_order"](graph))
-    return {"notRun": not_run,
+    retained = {path: "not renewed" for path in PAUSED["paths"]
+                if path.endswith(".json") and (ROOT / path).is_file()}
+    return {"notRun": not_run, "pausedHosts": retained,
             "records": {path: owner for path, owner in owners.items() if owner in not_run},
             "steps": {name: steps for name, steps in waiting.items() if steps}}
 
