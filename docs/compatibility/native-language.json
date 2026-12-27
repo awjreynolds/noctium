@@ -537,8 +537,8 @@
     "C-PRIVATE-STATE": {
       "subjectSha256": "f2db3b2d89cbfdbad4d6f946eb2e233bf19d588b2fa18ff83b5be58db1d45b81",
       "positive": "The host reads (2,true), stages (3,false), optionally supersedes it with (7,true) and returns the latest record. The advance entry reads six typed cells, and its later reads return the staged record and amount. The receipt check requires that the fresh advance artifacts and both bundles match docs/development/private-record-stage-localnet-receipt.json. It rebuilds the two contract states and the synthetic private state digests of that record and requires that its accepted call is finalized and its repeated compare-and-swap is idempotent. After acceptance the host commits once. A lost commit answer is repeated after a later commit without a second write.",
-      "negative": "Cancellation revokes the staged record, and a retry reads the original seed. The receipt check requires that the recorded cancellation digest equals the initialized state. A stale final record, values of a wrong type and private transcript changes reject. A key or namespace outside the grant, a wrong result schema, too many writes and a write above the private byte limit reject. A commit without finality, after a rejection, cancellation or failed execution is never asked for. A commit answer for another attempt, request or journal rejects, and a conflicting store revision writes nothing.",
-      "passed": true,
+      "negative": "Cancellation revokes the staged record, and a retry reads the original seed. A stale final record, values of a wrong type and private transcript changes reject. A key or namespace outside the grant, a wrong result schema, too many writes and a write above the private byte limit reject. A commit without finality, after a rejection, cancellation or failed execution is never asked for. A commit answer for another attempt, request or journal rejects, and a conflicting store revision writes nothing.",
+      "passed": false,
       "suite": "private",
       "checks": [
         "accepted_record_call_matches_current_circuit_and_synthetic_state",

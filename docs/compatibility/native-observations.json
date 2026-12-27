@@ -451,8 +451,8 @@
     "C-STDLIB-NATIVETOKEN": {
       "subjectSha256": "50d8a6ffa20bbd5bc0cb2eefc805be22df4753605acc27c3a2fd031617bf587d",
       "positive": "Checked derive and deriveFor against pinned vectors. Native colour is always Bytes32 of zeros across domain and contract changes, including all-zeros and all-255 arguments. The comparison colour changes independently.",
-      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission. The refusal of 31 bytes, 33 bytes and the byte 256 is tested, its reason is not.",
-      "passed": true,
+      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission.",
+      "passed": false,
       "suite": "additional",
       "checks": [
         "native_token_and_contract_colors_match_compact",

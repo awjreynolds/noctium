@@ -11512,7 +11512,7 @@
         "C-STDLIB-CONTRACTADDRESS"
       ],
       "status": "needs evidence",
-      "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
+      "requiredWork": "Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
         "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left. The C control retry smoke also passes.",
@@ -12772,7 +12772,7 @@
       "owner": "wire codecs",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Refresh scalar and aggregate examples and bind enum and sum widths. Require the same 34 bytes for JubjubScalar 7 in Compact and the native circuit. Check the native result independently and reject an altered output.",
+      "requiredWork": "Replay scalar frames with zero padding and check refusal of nonzero tails and the curve order. Refresh aggregate examples and bind enum and sum widths. Require the same 34 bytes for JubjubScalar 7 in Compact and the native circuit. Check the native result independently and reject an altered output.",
       "result": {
         "subjectSha256": "26151206501531b8cd842e20b23d80447a11949c6495951e1b035e3085978c44",
         "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
@@ -14332,7 +14332,7 @@
       "owner": "typed addresses",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
+      "requiredWork": "Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
         "positive": "User identifiers retain 32 bytes of 02 with both tags. When both arms carry 32 bytes of 01, the right identity stays UserAddress and the left stays ContractAddress. Constructing a user clears the contract arm.",

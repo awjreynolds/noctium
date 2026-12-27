@@ -563,7 +563,7 @@
     "C-ADT-LIST-ITERATOR": {
       "subjectSha256": "4214177d110b9689fba36f0c8ec61f650cb54a80a4e1409960fad94cfdb914e7",
       "positive": "C ABI returns no entries on an initialized sentinel. Four fresh pushes page as [22,11] and [11,5] with nextOffset 2 then null, retaining both 11s across the boundary. After pop, offset 2 returns [5].",
-      "negative": "An actual stale empty-state digest on populated bytes and pre-pop digest on popped bytes, a missing outer key and a missing count reject with INVALID_ARGUMENT and zero token. Every failing request starts with token u64::MAX. Separate scalar case rejects an inconsistent count.",
+      "negative": "An actual stale empty-state digest on populated bytes and pre-pop digest on popped bytes, a missing outer key and a missing count reject with INVALID_ARGUMENT and zero token. Each failing request in list_outcomes.rs starts with token u64::MAX. Separate scalar case rejects an inconsistent count.",
       "passed": false,
       "suite": "list",
       "checks": [

@@ -152,8 +152,8 @@
     "C-STDLIB-CURVE25519SCALAR": {
       "subjectSha256": "a78c35d45db821c74ed4d7730190c836fb6ab933e1a0db7251b78c6abf5d1178",
       "positive": "Identity admits 6. (q−1)+1 gives zero and (q−1)² gives one. Each byte position in a 64-byte input contributes 256^i mod q.",
-      "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject. The refusal of 31 bytes is tested, its reason is not.",
-      "passed": true,
+      "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject. A 63-byte reduction input fails with byte input length mismatch.",
+      "passed": false,
       "suite": "curves",
       "checks": [
         "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
@@ -527,9 +527,9 @@
     },
     "C-STDLIB-PUBLICADDRESS": {
       "subjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
-      "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left. The C control retry smoke also passes.",
+      "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left.",
       "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
-      "passed": true,
+      "passed": false,
       "suite": "address",
       "checks": [
         "public_address_callback_preserves_tag_and_both_arms",
@@ -552,8 +552,8 @@
     "C-STDLIB-SECP256K1BASE": {
       "subjectSha256": "f2a2fab0f9ff719f269b48097fb463dbf1f3741af3a9107c26c195c5357d2ccb",
       "positive": "Zero and p−1 round-trip. G and 2G match the exact kX and kY little-endian Base bytes.",
-      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
-      "passed": true,
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "passed": false,
       "suite": "curves",
       "checks": [
         "typed_foreign_inputs_constants_selection_and_results_match_native",
@@ -581,9 +581,9 @@
     },
     "C-STDLIB-SECP256K1ECDSAVERIFY": {
       "subjectSha256": "eea4e45ca3cbd63d9d65d36ed9414088169960be8b65e7a38d7a8a4e6b3332cc",
-      "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
+      "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order.",
       "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
-      "passed": true,
+      "passed": false,
       "suite": "signatures",
       "checks": [
         "readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars",
@@ -660,8 +660,8 @@
     "C-STDLIB-SECP256K1SCALAR": {
       "subjectSha256": "78e3faa515a960557d0da0d118c3e7cc8d185ce33ae967e06d5f965d270e1416",
       "positive": "Zero and n−1 round-trip. The kScalarResult return matches 5 and n−1.",
-      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
-      "passed": true,
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "passed": false,
       "suite": "curves",
       "checks": [
         "typed_foreign_inputs_constants_selection_and_results_match_native",
@@ -677,8 +677,8 @@
     "C-STDLIB-SECP256R1BASE": {
       "subjectSha256": "bd9dfb726c1fe4b9b2ae708e890981e46c64817b2f7c66c619d3100240226faa",
       "positive": "Zero and p−1 round-trip. G and −2G match the exact rX and rY little-endian Base bytes.",
-      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
-      "passed": true,
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "passed": false,
       "suite": "curves",
       "checks": [
         "typed_foreign_inputs_constants_selection_and_results_match_native",
@@ -706,9 +706,9 @@
     },
     "C-STDLIB-SECP256R1ECDSAVERIFY": {
       "subjectSha256": "79235c139975fd99b8a224842499f18efc48424f252e840fccbd3bd780a3b569",
-      "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
+      "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order.",
       "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
-      "passed": true,
+      "passed": false,
       "suite": "signatures",
       "checks": [
         "readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars",
@@ -771,8 +771,8 @@
     "C-STDLIB-SECP256R1SCALAR": {
       "subjectSha256": "beaae2efdb9cd346ee4a30890f5afe5cdbed4ea8e90e5719339d5c71d052217b",
       "positive": "Zero and n−1 round-trip. The rScalarResult return matches 7 and n−1.",
-      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
-      "passed": true,
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "passed": false,
       "suite": "curves",
       "checks": [
         "typed_foreign_inputs_constants_selection_and_results_match_native",
@@ -789,7 +789,7 @@
       "subjectSha256": "26151206501531b8cd842e20b23d80447a11949c6495951e1b035e3085978c44",
       "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
       "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
@@ -860,7 +860,7 @@
       "subjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
       "positive": "User identifiers retain 32 bytes of 02 with both tags. When both arms carry 32 bytes of 01, the right identity stays UserAddress and the left stays ContractAddress. Constructing a user clears the contract arm.",
       "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
-      "passed": true,
+      "passed": false,
       "suite": "address",
       "checks": [
         "public_address_callback_preserves_tag_and_both_arms",
