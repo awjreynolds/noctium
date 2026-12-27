@@ -40,7 +40,7 @@ The second argument is the only color that the call accepts. Anybody can mint a 
 
 Use `anyColor` when the contract keeps one balance per color, and use `coin_color` in the key of that balance.
 
-The compiler refuses a color that the caller chooses: an input, a value computed from an input, the color of the offered coin itself, or a token of the calling contract. This covers `tokenType(domain, address)` when the domain or the address comes from the caller. Write `anyColor` if you mean that.
+The compiler refuses a color that the caller chooses: an input, a value computed from an input, the result of a typed call to a contract that the caller names, the color of the offered coin itself, or a token of the calling contract. This covers `tokenType(domain, address)` when the domain or the address comes from the caller. Write `anyColor` if you mean that.
 
 The compiler does not check how a color came into the state. It accepts these three colors, although the caller can have chosen them:
 

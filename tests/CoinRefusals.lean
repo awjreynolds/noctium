@@ -1263,3 +1263,86 @@ noctium_contract TooDeepList where
       [disclose(flag)][disclose(flag)][disclose(flag)][disclose(flag)][disclose(flag)] := coin
   end
 end
+
+noctium_interface TokenDesk where
+  entry color accepts [] yields [color : Bytes32]
+end
+
+noctium_interface TokenOffice where
+  entry desk accepts [] yields [desk : ContractRef TokenDesk]
+end
+
+noctium_circuit deskCall where
+  private offered : OfferedCoin
+  public desk : ContractRef TokenDesk
+  public office : ContractRef TokenOffice
+  public pick : Bool
+end
+
+set_option hygiene false in
+/-- A contract that takes the accepted color from these steps. -/
+local macro "desk_color " name:ident " where " steps:nlstatement* " accepts " color:nlexpr " done" :
+    command => `(
+  noctium_contract $name where
+    cell stored : ContractRef TokenDesk
+    cell storedOffice : ContractRef TokenOffice
+    entry call uses deskCall where
+      read stored as own
+      read storedOffice as ownOffice
+      $steps*
+      receiveCoin(disclose(offered), $color) as coin
+      discard coin
+    end
+  end)
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color CallerDesk where let c := call desk.color() accepts c done
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color CallerDeskAlias where
+  let chosen := disclose(desk)
+  let c := call chosen.color()
+  let again := c
+  accepts disclose(again) done
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color CallerDeskPartner where
+  let answer := call office.desk()
+  let partner := disclose(answer)
+  let c := call partner.color()
+  accepts c done
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color ChosenDesk where
+  let either := select(pick, desk, own)
+  let c := call either.color()
+  accepts tokenType(c, c) done
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color CallerDeskChoice where
+  let c := call desk.color()
+  let d := call own.color()
+  accepts ite(pick, c, d) done
+
+/-- the caller chooses this color, so every color passes -/
+#guard_msgs (substring := true) in
+desk_color CallerDeskMint where
+  let c := call desk.color()
+  mintUnshieldedTo(c, uint(1), true, c) as minted
+  accepts minted done
+
+desk_color StoredDesk where
+  let answer := call ownOffice.desk()
+  let partner := disclose(answer)
+  let c := call partner.color()
+  accepts c done
+
+desk_color UnusedCallerDesk where
+  let c := call desk.color()
+  let d := call own.color()
+  accepts d done

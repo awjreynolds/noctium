@@ -6223,8 +6223,13 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
     let (wire, next) := chooseBranchLocalName bound.env bound.usedLocalNames bound.nextLocal "noctium_result_"
     results := results.push (← `(($(stringTerm name), $(← tyTerm ty))))
     wires := wires.push (stringTerm wire)
+    let env ← addReferenceAs bound.env localName wire ty
+    let answers := if mentionsValue state.callerValues address then
+        env.filterMap fun (name, _, value) => if name == localName then some value else none
+      else []
     bound := {bound with
-      env := ← addReferenceAs bound.env localName wire ty
+      env
+      callerValues := answers ++ bound.callerValues
       nextLocal := next
       usedLocalNames := wire :: bound.usedLocalNames
       contractRefBindings := bindContractRef bound.contractRefBindings localName (method.resultContractRefs.lookup name)
