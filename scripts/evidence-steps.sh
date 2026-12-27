@@ -197,8 +197,9 @@ case "$step" in
     proof replay-ticket-pair --live "$work/ticket.json"
     grep -q 'liveLedgerRun' "$work/ticket.json"
     cp "$work/ticket.json" "$1"
-    proof replay-ticket-pair --check
-    proof replay-ticket-pair --audit ;;
+    record_sha256=$(shasum -a 256 "$work/ticket.json" | cut -c1-64)
+    proof replay-ticket-pair --check --record-sha256 "$record_sha256"
+    proof replay-ticket-pair --audit --record-sha256 "$record_sha256" ;;
   R9d-Bounded)
     measure 'bounded apply public audit passed' proof replay-bounded-scalars-finality
     measure 'NOCTIUM_GUARDED_FINALITY=' proof replay-guarded-witness-finality
@@ -255,7 +256,8 @@ case "$step" in
     publish sdk-private-pair-finality proof replay-private-pair-finality "${pair[@]}" "$work/caller/deployments.json"
     publish sdk-private-pair-interruption proof replay-private-pair-finality "${pair[@]}" "$work/caller/deployments.json" --interrupt-writer
     publish sdk-pair-witness-call proof replay-sdk-pair-witness-call "$work/pairs/pair-witness" "$registry"
-    publish sdk-pair-witness-audit proof audit-sdk-pair-witness "$work/pairs/pair-witness" "$registry" "$CARGO_TARGET_DIR/debug/examples/sdk_pair_witness_receipt_audit" ;;
+    publish sdk-pair-witness-audit proof audit-sdk-pair-witness "$work/pairs/pair-witness" "$registry" "$CARGO_TARGET_DIR/debug/examples/sdk_pair_witness_receipt_audit" \
+      --call "$work/sdk-pair-witness-call.json" ;;
   R6-i5)
     proof report-bounded-scalars --output-dir "$work/bounded"
     proof check-private-claim-audit --proof-profile-output-dir "$work/private" ;;

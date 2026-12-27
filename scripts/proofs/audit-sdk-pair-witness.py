@@ -102,7 +102,7 @@ def audit_pair(auditor, endpoint, srs, projected):
     return audited
 
 
-def run(work, bundle, registry, auditor, env, *, preflight=False):
+def run(work, bundle, registry, auditor, env, *, preflight=False, retained=None):
     bundle = bundle.absolute()
     inputs = REPLAY["bundle_inputs"](bundle, registry)
     REPLAY["prepare"](work, bundle, env)
@@ -128,7 +128,7 @@ def run(work, bundle, registry, auditor, env, *, preflight=False):
     original.update(start=start, registrySha256=SDK["registry_pin"], schemaVersion=1, releaseCredit=False)
     output = {"schemaVersion": 1, "releaseCredit": False, "auditScope": SCOPE,
               "originalReport": original, "auditedPair": audited}
-    validate_audit_report(output)
+    validate_audit_report(output, retained=retained)
     return output
 
 
@@ -139,12 +139,14 @@ def main():
     parser.add_argument("registry", type=Path)
     parser.add_argument("auditor", type=Path)
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--call", type=Path, help="compare with this fresh call record, not with the retained one")
     args = parser.parse_args()
+    call = SDK["ART"]["strict_json"](args.call.read_bytes(), args.call.name) if args.call else None
     base = ROOT / "build/experiments"
     base.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=base, prefix="pair-witness-audit.") as temporary:
         result = run(Path(temporary), args.bundle, args.registry, args.auditor,
-                     dict(os.environ, CARGO_NET_OFFLINE="true"), preflight=args.preflight)
+                     dict(os.environ, CARGO_NET_OFFLINE="true"), preflight=args.preflight, retained=call)
     if result is not None:
         print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 

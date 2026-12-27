@@ -186,11 +186,13 @@ class PairWitnessAuditReport(unittest.TestCase):
 
 
 class PairWitnessAuditRunner(unittest.TestCase):
-    def run_with_auditor(self, *, echo_false=False):
+    def run_with_auditor(self, *, echo_false=False, compiler=None, retained=None):
         _, original, _ = fixtures()
         projected = {"deployment": {key: original["deployment"][key] for key in FIELDS},
                      "call": {key: original["receipt"][key] for key in FIELDS}}
         events = []
+        if compiler:
+            original["compilerDigest"] = compiler
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             auditor = work / "auditor"
@@ -243,13 +245,20 @@ class PairWitnessAuditRunner(unittest.TestCase):
                     ):
                         CHECK["run"](work, work, work, auditor, {}, preflight=False)
                 else:
-                    result = CHECK["run"](work, work, work, auditor, {}, preflight=False)
+                    result = CHECK["run"](work, work, work, auditor, {}, preflight=False, retained=retained)
                     self.assertEqual(result["auditedPair"], projected)
                     self.assertEqual(sum(event == "auditor" for event in events), 2)
         self.assertEqual(events[-1], "close")
 
     def test_live_audit_requires_negative_verification_then_exact_pair(self):
         self.run_with_auditor()
+
+    def test_live_audit_compares_with_the_call_of_the_same_compiler(self):
+        call = {**fixtures()[0], "compilerDigest": digest(1000)}
+        self.run_with_auditor(compiler=digest(1000), retained=call)
+        for stale in (None, fixtures()[0]):
+            with self.assertRaisesRegex(ValueError, "changed PairWitness identity or canonical state"):
+                self.run_with_auditor(compiler=digest(1000), retained=stale)
 
     def test_rejects_auditor_that_echoes_false_receipt(self):
         self.run_with_auditor(echo_false=True)
@@ -268,8 +277,8 @@ class PairWitnessAuditCLI(unittest.TestCase):
             auditor.write_text("stub")
             calls = []
 
-            def run(work, bundle_arg, registry_arg, auditor_arg, env, *, preflight):
-                calls.append((work.parent, bundle_arg, registry_arg, auditor_arg, env["CARGO_NET_OFFLINE"], preflight))
+            def run(work, bundle_arg, registry_arg, auditor_arg, env, *, preflight, retained):
+                calls.append((work.parent, bundle_arg, registry_arg, auditor_arg, env["CARGO_NET_OFFLINE"], retained, preflight))
                 return None if preflight else report
 
             with patch.dict(CHECK["main"].__globals__, ROOT=root, run=run), patch.object(
@@ -284,9 +293,16 @@ class PairWitnessAuditCLI(unittest.TestCase):
                 with redirect_stdout(output):
                     CHECK["main"]()
                 self.assertEqual(output.getvalue(), "")
-            self.assertEqual([call[-1] for call in calls], [False, True])
+            call = root / "call.json"
+            call.write_text('{"fresh": 1}')
+            with patch.dict(CHECK["main"].__globals__, ROOT=root, run=run), patch.object(
+                    sys, "argv", ["audit-sdk-pair-witness.py", str(bundle), str(registry), str(auditor),
+                                  "--call", str(call)]), redirect_stdout(io.StringIO()):
+                CHECK["main"]()
+            self.assertEqual([call[-2] for call in calls], [None, None, {"fresh": 1}])
+            self.assertEqual([call[-1] for call in calls], [False, True, False])
             self.assertEqual([call[1:5] for call in calls], [
-                (bundle, registry, auditor, "true"), (bundle, registry, auditor, "true")])
+                (bundle, registry, auditor, "true")] * 3)
 
 
 if __name__ == "__main__":

@@ -185,6 +185,14 @@ class EvidenceRefresh(unittest.TestCase):
         for path in export["compiler_origins"]():
             self.assertIn(str(path.relative_to(ROOT)), graph["R2"]["outputs"])
 
+    def test_a_new_ledger_record_is_checked_by_its_own_digest(self):
+        for line in RUN["DRIVER"].read_text().splitlines():
+            if "proof replay-ticket-pair" in line and "--live" not in line:
+                self.assertIn('--record-sha256 "$record_sha256"', line)
+            if "proof audit-sdk-pair-witness" in line:
+                self.assertTrue(line.endswith("\\"))
+        self.assertIn('--call "$work/sdk-pair-witness-call.json"', RUN["DRIVER"].read_text())
+
     def test_builder_decisions_keep_the_real_dependents_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
