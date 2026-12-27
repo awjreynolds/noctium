@@ -4,7 +4,7 @@ Research date: 2026-11-17. Read-only investigation of the working tree at `68247
 
 Post-review implementation: [the private state counter](../../examples/PrivateStateCounter.lean)
 now uses readable scalar private-state declarations, typed witness callbacks,
-`prove` conditions and staged writes. The compiler emits a source observation
+`assert` conditions and staged writes. The compiler emits a source observation
 summary. [The current guide](../development/typed-witnesses.md) records the
 supported source fragment and protocol limits. The wider proposal below,
 including complete public-activity policy and failure-channel analysis, remains

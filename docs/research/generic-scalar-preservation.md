@@ -68,7 +68,7 @@ The theorem does not assume normalization preservation, a cache invariant, sourc
 
 CSE formerly stored pretty-printed tuple keys. Its cache now uses the actual opcode, ordered operand list and optional Nat hash domain as a flat structural key. This removes an unrelated printer-injectivity obligation. [ScalarCseParity](../../tests/ScalarCseParity.lean) checks that keys differ for another opcode, arity, operand order or hash domain.
 
-Generic raw-byte implementation agreement and artifact binding remain outside this scalar library package. Guarded source lowering stays disabled until its separate qualification. Composite and foreign representations, general state lowering, frontend helper elaboration, other native primitives and whole-compiler claims remain outside this scalar theorem package.
+Generic raw-byte implementation agreement and artifact binding remain outside this scalar library package. Guarded source lowering has separate scoped support in the current backend and state proofs. Composite and foreign representations, general state lowering, frontend helper elaboration, other native primitives and whole-compiler claims remain outside this scalar theorem package.
 
 ## Verification evidence
 
