@@ -160,7 +160,8 @@ class EvidenceRefresh(unittest.TestCase):
     def test_every_sdk_consumer_checks_the_archive_before_use(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
-        check = shell.split('case "$step" in')[1]
+        check, = (block for block in shell.split('case "$step" in')
+                  if "require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256" in block)
         consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
                      "R9d-All", "R13a", "R13c", "R14"}
         self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
