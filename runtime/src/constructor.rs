@@ -1,15 +1,16 @@
 //! Constructor evaluation and immutable deployment cells.
 use crate::{
+    Db, Expr, Plan, ScalarType, StateDecl, Value,
     aggregates::Schema,
     create_state, evaluate, input_value,
-    root_layout::{join_root, split_root, MAX_FIELDS, SEGMENT},
-    scalars, Db, Expr, Plan, ScalarType, StateDecl, Value,
+    root_layout::{MAX_FIELDS, SEGMENT, join_root, split_root},
+    scalars,
 };
-use anyhow::{anyhow, bail, ensure, Result};
+use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use storage::{arena::Sp, storage::HashMap};
 
@@ -1478,7 +1479,11 @@ fn constructor_list_length(value: &StateValue<Db>) -> Result<u64> {
     u64::try_from(number).map_err(|_| anyhow!("constructor List length exceeds UInt64"))
 }
 
-pub(crate) fn push_list_head(slots: &mut [StateValue<Db>], slot: usize, head: AlignedValue) -> Result<()> {
+pub(crate) fn push_list_head(
+    slots: &mut [StateValue<Db>],
+    slot: usize,
+    head: AlignedValue,
+) -> Result<()> {
     let previous = slots
         .get(slot)
         .ok_or_else(|| anyhow!("constructor List slot is outside state"))?
