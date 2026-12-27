@@ -337,8 +337,9 @@ use the native input ABI, including private source parameters from readable
 hosted witness circuits. Checked aggregate parameters from structured witness
 sources also use the ABI. The caller names the argument group and supplies each
 leaf in layout order. The callee binds the group to its typed provider input.
-Automatic bundle discovery and claim statements inside helper bodies remain
-open. The reference state interpreter rejects active call claims.
+Automatic bundle discovery remains open. The compiler lowers claim statements
+inside helper bodies, as checked by `tests/ContractCaller.lean`. The reference
+state interpreter still rejects active call claims.
 
 In the hosted pair-argument fixture, the provider receives the typed record and
 returns a private reply. This hosted case still needs a finalized call. The [aggregate composition](native-aggregate-composition-receipt.json) finalized K9 and K10 proofs at height 444. Both states stayed unchanged. Exchanged proofs failed.

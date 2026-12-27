@@ -129,11 +129,11 @@ ranges. An ordinary helper with an empty range emits no callbacks from its
 body. Eager `select` checks and evaluates both operands.
 [Compact empty-range comparison](../../tests/compact/empty-range-purity.mjs)
 
-External effects currently lack helper backend implementations. Compilation
-returns a named native capability error. `Helpers.trace` evaluates explicit
-labelled effect fixtures to test ordering. These fixtures supply results and
-record labels. They invoke no witness callbacks or external effects and do not
-claim backend support.
+Ledger-mode helper lowering supports cell and map reads and writes, events, and
+contract-call claims. For example, `tests/ContractCaller.lean` checks a guarded
+claim inside a helper body. `Helpers.trace` separately evaluates explicit
+labelled effect fixtures to test ordering. Those trace fixtures supply results
+and record labels, and invoke no witness callbacks or external effects.
 
 Compilation invokes mandatory DF-00 after call lowering. A parameter receives
 the actual argument's private origins through its local binding. Arithmetic,
@@ -142,11 +142,11 @@ clears only the wrapped value's origins. Assertion arguments are checked for
 valid origins, but assertion success/failure is outside DF-00's current
 successful-execution disclosure claim. Helpers add no disclosure exemption.
 
-The original package supports scalar parameters/results and unit. Later slices
-add checked composites, component disclosure and generics. [Native helper
-branches](native-helper-branches.md) now cover witness-free structured control,
-including unit and aggregate results. Anonymous operators and general
-structured witness/state effects remain in their feature tickets.
+The package supports scalar and checked composite parameters/results, component
+disclosure, generics and unit. [Native helper branches](native-helper-branches.md)
+cover witness-free structured control, including unit and aggregate results.
+Anonymous operators have an implementation in `Noctium.Helpers.Iteration`.
+General structured witness/state effects retain their separate feature scope.
 
 ## Compiler resource policy
 
