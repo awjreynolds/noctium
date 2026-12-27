@@ -3,8 +3,13 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
+produce=false
+if [[ $# == 2 && $2 == --produce-records ]]; then
+  produce=true
+  set -- "$1"
+fi
 if [[ $# -lt 1 || $# -gt 2 || "${2:---first-pass}" != --first-pass || -e "$1" || -L "$1" ]]; then
-  echo "usage: $0 NEW_REPORT_DIRECTORY [--first-pass]" >&2
+  echo "usage: $0 NEW_REPORT_DIRECTORY [--first-pass | --produce-records]" >&2
   echo "--first-pass goes on after a failed check and lists them all. When none failed, it makes" >&2
   echo "the report that a reviewer signs. It always ends with an error and is no evidence." >&2
   exit 2
@@ -121,7 +126,11 @@ check bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/c
     > "$scratch/scalar-body/report.json"
   check python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
   mkdir "$scratch/scalar-registration"
-  check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
+  if $produce; then
+    check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter" --produce
+  else
+    check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
+  fi
   check python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
   check python3 -B tests/check-sdk-scalar-registration-audit.py
   mkdir "$scratch/scalar-general"
@@ -344,12 +353,20 @@ check bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/c
     > "$scratch/caller-conformance/lean.jsonl"
   bash scripts/proofs/build-sdk-caller-client.sh "$scratch/first" "$scratch/caller-conformance/client"
   check python3 -B scripts/proofs/check-sdk-caller-readback.py "$scratch" "$exporter" --runtime
-  check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks"
+  if ! $produce; then check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks"; fi
   check python3 -B -m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance \
     tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback
   check python3 -B scripts/proofs/check-sdk-source-agreement.py "$scratch" "$exporter"
   mkdir "$scratch/pair-registration"
-  check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
+  if $produce; then
+    check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter" --produce
+  else
+    check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
+  fi
+  if $produce; then
+    python3 -B scripts/proofs/write-sdk-readbacks.py "$scratch" --stage "$1"
+    exit 0
+  fi
   check python3 -B -m unittest tests.test_sdk_pair_registration
   check python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
   check python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
@@ -367,6 +384,7 @@ check bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/c
   check bash sdk/typescript/test/pending-progress.sh "$scratch/supplement/pending.tsv"
   check bash sdk/typescript/test/transaction-surface.sh "$scratch/supplement/driver.tsv"
 )
+if $produce; then exit 0; fi
 # Kernels read separate pinned exports. Limit concurrency to four while checking all six operations.
 check python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
 scalar_pid=$!

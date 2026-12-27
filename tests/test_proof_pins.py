@@ -119,3 +119,31 @@ class ProofPins(unittest.TestCase):
             for name in case["pins"]:
                 self.assertIn("new " + review["digest"](name.encode()), log.getvalue())
             self.assertEqual((self.root / "checker").read_text(), old)
+
+    def test_registration_producer_joins_the_same_run_and_both_artifact_maps(self):
+        import runpy
+        from unittest.mock import patch
+        writer = runpy.run_path(str(ROOT / "scripts/proofs/write-sdk-readbacks.py"))
+        coverage = writer["COVERAGE"]
+        scalar, pair = coverage["REGISTRATION"], coverage["PAIR_REGISTRATION"]
+        identity = {"commit": "1" * 40, "compilerDigest": "2" * 64,
+                    "targetProfile": writer["NAMED"]["target_profile"](ROOT)}
+        documents = {}
+        for kind, checker in (("pair", pair), ("scalar", scalar)):
+            path = self.root / f"{kind}-registration/replay.json"
+            path.parent.mkdir()
+            documents[kind] = json.loads((ROOT / checker["REPLAY_RECEIPT"]).read_bytes()) | identity
+            path.write_bytes(writer["NAMED"]["render"](documents[kind]))
+        maps = {k: v["artifactSha256"] for k, v in documents["pair"]["operations"].items()}
+        with patch.dict(writer["NAMED"], committed_identity=lambda _: identity), \
+                patch.dict(scalar["SDK"], emitted_operation=lambda *_: (0, documents["scalar"]["artifactSha256"])), \
+                patch.dict(pair, artifact_snapshot=lambda _: maps):
+            self.assertEqual(len(writer["registrations"](self.root)), 2)
+            path = self.root / "pair-registration/replay.json"
+            path.write_bytes(writer["NAMED"]["render"](documents["pair"] | {"commit": "3" * 40}))
+            with self.assertRaisesRegex(ValueError, "another run"):
+                writer["registrations"](self.root)
+            path.write_bytes(writer["NAMED"]["render"](documents["pair"]))
+            maps[next(iter(maps))] = {}
+            with self.assertRaisesRegex(ValueError, "selected artifacts"):
+                writer["registrations"](self.root)

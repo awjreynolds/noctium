@@ -13,6 +13,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PINS = "scripts/record-pins"
 OWNERS = {
+    "sdk-registrations": ("docs/development/sdk-pair-registration-replay.json",
+                    "docs/development/sdk-scalar-registration-replay.json",),
+    "sdk-readbacks": ("docs/development/sdk-caller-readback.json",
+                    "docs/development/sdk-constructor-readback.json",
+                    "docs/development/sdk-inspect-readback.json",
+                    "docs/development/sdk-pair-arguments-readback.json",
+                    "docs/development/sdk-pair-witness-readback.json",
+                    "docs/development/sdk-scalar-readback.json",),
     "sdk-deployment": ("docs/development/sdk-initializer-deployment.json",
                     "docs/development/sdk-deployment-corpus.json",),
     "elaboration": ("docs/development/bounded-scalars-elaboration.json",
@@ -45,25 +53,31 @@ OWNERS = {
                        "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json"),
 }
 PRODUCERS = {
-    "R6-a1": "elaboration",
-    "R6-deployment": "sdk-deployment",
-    "R9d-receipts": "claim-fixtures",
+    "R6-records": ("sdk-readbacks", "sdk-registrations"),
+    "R6-a1": ("elaboration",),
+    "R6-deployment": ("sdk-deployment",),
+    "R9d-receipts": ("claim-fixtures",),
 }
 
 
 def validate_producers(graph):
-    for step, owner in PRODUCERS.items():
-        pin = f"{PINS}/{owner}.json"
-        required = {pin, *OWNERS[owner]}
-        for name, node in graph.items():
-            if name != step and required.intersection(node["outputs"]):
-                raise ValueError(f"{name}: wrong writer for {owner}, expected {step}")
-        if step in graph and (missing := required.difference(graph[step]["outputs"])):
-            raise ValueError(f"{step}: undeclared outputs {sorted(missing)}")
+    for step, owners in PRODUCERS.items():
+        for owner in owners:
+            validate_producer(graph, step, owner)
+
+
+def validate_producer(graph, step, owner):
+    pin = f"{PINS}/{owner}.json"
+    required = {pin, *OWNERS[owner]}
+    for name, node in graph.items():
+        if name != step and required.intersection(node["outputs"]):
+            raise ValueError(f"{name}: wrong writer for {owner}, expected {step}")
+    if step in graph and (missing := required.difference(graph[step]["outputs"])):
+        raise ValueError(f"{step}: undeclared outputs {sorted(missing)}")
 
 
 def verify_products(step, root):
-    if owner := PRODUCERS.get(step):
+    for owner in PRODUCERS.get(step, ()):
         expected = load(owner, OWNERS[owner], root)
         if digests(owner, root) != expected:
             raise ValueError(f"{step}: products differ from {owner} pins")

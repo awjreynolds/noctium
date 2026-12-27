@@ -52,12 +52,15 @@ class Commands(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.checkout = FIXTURE["Checkout"](Path(temporary.name))
-        for name, records in SCRIPTS.items():
-            digests = "".join(f'PIN = "{self.checkout.digests[record]}"\n' for record in records)
-            self.checkout.write(f"scripts/proofs/{name}", digests.encode())
+        self.pinfile = self.checkout.root / "scripts/record-pins/sdk-readbacks.json"
+        self.write_pins()
         self.checkout.commit("digests")
         self.checkout.run()
         self.use_checkout()
+
+    def write_pins(self):
+        self.checkout.write("scripts/record-pins/sdk-readbacks.json", json.dumps({
+            "docs/development/" + name: self.checkout.digests[name] for name in COUNTS}).encode())
 
     def use_checkout(self):
         """Let both commands work on the small checkout with the digests that it has now."""
@@ -121,19 +124,15 @@ class Commands(unittest.TestCase):
 
     def test_the_writer_replaces_old_records_and_their_digests(self):
         for name in COUNTS:
-            old = self.checkout.digests[name]
             self.checkout.make_old(self.checkout.current / name)
-            for script in SCRIPTS:
-                path = self.checkout.root / "scripts/proofs" / script
-                path.write_text(path.read_text().replace(old, self.checkout.digests[name]))
+        self.write_pins()
         self.checkout.commit("old records")
         self.checkout.run()
         self.use_checkout()
         self.assertIn("old record format", self.invoke(CHECK, self.checkout.new)[2])
         code, output, errors = self.invoke(WRITE, self.checkout.root / "build")
         self.assertEqual((code, errors), (0, ""))
-        scripts = "".join(path.read_text() for path in
-                          (self.checkout.root / "scripts/proofs").iterdir())
+        scripts = self.pinfile.read_text()
         for name in COUNTS:
             new = (self.checkout.new / name).read_bytes()
             digest = hashlib.sha256(new).hexdigest()
@@ -176,11 +175,10 @@ class Commands(unittest.TestCase):
         self.assert_write_refused("missing sdk-caller-readback.json")
 
     def test_the_writer_needs_each_old_digest_once(self):
-        path = self.checkout.root / "scripts/proofs/check-sdk-caller-readback.py"
-        path.write_text("")
+        self.pinfile.write_text("{}")
         self.checkout.commit("digest is gone")
         self.checkout.run()
-        self.assert_write_refused("expected one script with the digest")
+        self.assert_write_refused("unexpected SDK readback pins")
 
     def test_a_failed_write_restores_every_file(self):
         self.checkout.commit("next")

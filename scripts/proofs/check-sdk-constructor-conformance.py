@@ -25,7 +25,7 @@ SOURCE_SHA256 = "4703ebe7ee5f4123089f1b769d255345047278b5cf0e6a971f9e33143caa65f
 REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "5a266a1f837fcf84acb159b2c0172ad92e3db709cd75073f9aeba8d907d6d832"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
-READBACK = "a5effe45e4510c781d56161d5bb012482fe1c9b3d99ab87cb8d3fd8384bb6d00"
+READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-constructor-readback"]
 SUPPORT = {
     INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
     INSPECT["SOURCE"]: INSPECT["SOURCE_SHA256"],

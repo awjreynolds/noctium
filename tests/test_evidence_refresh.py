@@ -88,13 +88,16 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 73)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 674)
+        self.assertEqual(len(order), 74)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 676)
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))
         self.assertEqual(graph["R5"]["after"], ["R4"])
+        for producer, consumer in (("R6-deployment", "R6-i0"), ("R6-i0", "R6-records"),
+                                   ("R6-records", "R6-i"), ("R6-i", "R9d-Initializer"), ("R6-i", "R9d-Pairs")):
+            self.assertIn(producer, graph[consumer]["after"])
         self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
         for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
                      "tests/project-dishonest.py", "tests/test_guide_examples.py"):

@@ -5,6 +5,7 @@ The argument is the directory that scripts/proofs/replay-sdk-scalar.sh keeps whe
 reads every row again and writes all six records and digests, or none. No other command writes them.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import runpy
@@ -45,20 +46,32 @@ def measured(run):
 
 
 def replacements(records):
-    """Return the new content of each record and of each script with its digest, and the changes."""
     contents = {ROOT / spec["RUNTIME"]: records[Path(spec["RUNTIME"]).name] for spec in SPECS}
-    scripts = {HERE / name: (HERE / name).read_text() for name in CHECKS}
-    lines = []
-    for spec in SPECS:
-        old = spec["READBACK"]
-        new = COVERAGE["SDK"]["digest"](records[Path(spec["RUNTIME"]).name])
-        holders = [path for path, text in scripts.items() if text.count(f'"{old}"') == 1]
-        if len(holders) != 1:
-            raise ValueError(f"expected one script with the digest {old}, found {len(holders)}")
-        path, = holders
-        scripts[path] = scripts[path].replace(f'"{old}"', f'"{new}"')
-        lines.append(f"{spec['RUNTIME']}: {old} -> {new}")
-    return contents | {path: text.encode() for path, text in scripts.items()}, lines
+    path = ROOT / "scripts/record-pins/sdk-readbacks.json"
+    old = json.loads(path.read_bytes())
+    if old != {spec["RUNTIME"]: spec["READBACK"] for spec in SPECS}:
+        raise ValueError("unexpected SDK readback pins")
+    pins = {str(name.relative_to(ROOT)): COVERAGE["SDK"]["digest"](raw) for name, raw in contents.items()}
+    lines = [f"{name}: {old[name]} -> {pin}" for name, pin in pins.items()]
+    contents[path] = (json.dumps(pins, indent=2, sort_keys=True) + "\n").encode()
+    return contents, lines
+
+
+def registrations(run):
+    identity = NAMED["committed_identity"](ROOT)
+    scalar, pair = COVERAGE["REGISTRATION"], COVERAGE["PAIR_REGISTRATION"]
+    artifacts = run / "first"
+    subjects = [(scalar, "scalar", (scalar["OPERATION"], *scalar["SDK"]["emitted_operation"](artifacts, scalar["OPERATION"]))),
+                (pair, "pair", (pair["artifact_snapshot"](artifacts),))]
+    records = {}
+    for checker, kind, args in subjects:
+        path = run / f"{kind}-registration/replay.json"
+        raw = NAMED["read"](path)
+        receipt = checker["validate_receipt"](path, raw, *args)
+        if NAMED["run_identity"](path, receipt, ROOT) != identity:
+            raise ValueError(f"{kind} registration names another run")
+        records[Path(checker["REPLAY_RECEIPT"]).name] = raw
+    return records
 
 
 def replace_all(contents):
@@ -83,9 +96,18 @@ def replace_all(contents):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("run", type=Path, help="the directory that the stopped replay named")
+    parser.add_argument("--stage", type=Path)
     args = parser.parse_args()
     try:
-        contents, lines = replacements(measured(args.run.resolve()))
+        run = args.run.resolve()
+        records = measured(run)
+        if args.stage:
+            records.update(registrations(run))
+            args.stage.mkdir()
+            for name, data in records.items():
+                (args.stage / name).write_bytes(data)
+            return
+        contents, lines = replacements(records)
         replace_all(contents)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\nNo record or digest was changed.\n")

@@ -254,6 +254,13 @@ case "$step" in
       bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
       exit 1
     fi ;;
+  R6-records)
+    bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
+    export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
+    bash "$P/replay-sdk-scalar.sh" "$work/records" --produce-records
+    for record in "${@:1:8}"; do cp "$work/records/${record##*/}" "$record"; done
+    record_pins write sdk-readbacks
+    record_pins write sdk-registrations ;;
   R6-i)
     proof check-sdk-source-pins
     bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"

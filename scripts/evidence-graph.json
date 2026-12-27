@@ -981,8 +981,29 @@
       "cargo"
     ]
   },
+  "R6-records": {
+    "after": [
+      "R6-i0",
+      "R5",
+      "R6-a1"
+    ],
+    "outputs": [
+      "docs/development/sdk-caller-readback.json",
+      "docs/development/sdk-constructor-readback.json",
+      "docs/development/sdk-inspect-readback.json",
+      "docs/development/sdk-pair-arguments-readback.json",
+      "docs/development/sdk-pair-witness-readback.json",
+      "docs/development/sdk-scalar-readback.json",
+      "docs/development/sdk-pair-registration-replay.json",
+      "docs/development/sdk-scalar-registration-replay.json",
+      "scripts/record-pins/sdk-readbacks.json",
+      "scripts/record-pins/sdk-registrations.json"
+    ],
+    "exclusive": true
+  },
   "R6-i": {
     "after": [
+      "R6-records",
       "R6-i0",
       "R5",
       "R6-a1"
@@ -990,29 +1011,23 @@
     "outputs": [
       "docs/development/sdk-boundaries.json",
       "docs/development/sdk-caller-conformance.json",
-      "docs/development/sdk-caller-readback.json",
       "docs/development/sdk-caller-source.json",
       "docs/development/sdk-constructor-agreement.json",
       "docs/development/sdk-constructor-conformance.json",
-      "docs/development/sdk-constructor-readback.json",
       "docs/development/sdk-constructor-source.json",
       "docs/development/sdk-initializer-abi.json",
       "docs/development/sdk-initializer-elaboration.json",
       "docs/development/sdk-initializer-inspection.json",
       "docs/development/sdk-inspect-abi.json",
       "docs/development/sdk-inspect-conformance.json",
-      "docs/development/sdk-inspect-readback.json",
       "docs/development/sdk-pair-abi.json",
       "docs/development/sdk-pair-arguments-conformance.json",
       "docs/development/sdk-pair-arguments-elaboration.json",
-      "docs/development/sdk-pair-arguments-readback.json",
       "docs/development/sdk-pair-linked.json",
       "docs/development/sdk-pair-provider.json",
-      "docs/development/sdk-pair-registration-replay.json",
       "docs/development/sdk-pair-registration.json",
       "docs/development/sdk-pair-source.json",
       "docs/development/sdk-pair-witness-conformance.json",
-      "docs/development/sdk-pair-witness-readback.json",
       "docs/development/sdk-scalar-body.json",
       "docs/development/sdk-scalar-compiler-agreement.json",
       "docs/development/sdk-scalar-conformance.json",
@@ -1020,8 +1035,6 @@
       "docs/development/sdk-scalar-host-inputs.json",
       "docs/development/sdk-scalar-independent-replies.json",
       "docs/development/sdk-scalar-pending-lookup.json",
-      "docs/development/sdk-scalar-readback.json",
-      "docs/development/sdk-scalar-registration-replay.json",
       "docs/development/sdk-scalar-registration.json",
       "docs/development/sdk-scalar-source-reconstruction.json",
       "docs/development/sdk-scalar-staged-refusal.json",
