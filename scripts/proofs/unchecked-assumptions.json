@@ -86,27 +86,6 @@
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output"
  ],
  "needs evidence: a driver applies this shared reader, but none that imports the theorem": [
-  "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_neg_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_neg_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_neg_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_not_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_not_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_not_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_select_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_select_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_select_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_testEq_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_testEq_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarCache.cached_testEq_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_add_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_add_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_add_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
-  "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
   "Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output"
  ]
 }

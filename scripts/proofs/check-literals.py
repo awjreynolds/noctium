@@ -66,6 +66,7 @@ CHECKERS = {
     "BoundedScalarsABI": ("{bounded}", "/dev/null"),
     "BoundedScalarsHistoryReplay": ("{bounded}", "/dev/null"),
     "BoundedScalarsReconstruction": ("{bounded}",),
+    "CacheArtifactReaders": (),
     "ConfidentialTokenMintFreshSupply": (f"{{token}}/{MINT}.impact.json",),
     "ConfidentialTokenMintNativeObservers": (),
     "ConfidentialTokenMintReplay": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
