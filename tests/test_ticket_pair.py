@@ -21,6 +21,16 @@ class TicketPairTests(unittest.TestCase):
     def setUp(self):
         self.report = copy.deepcopy(ORIGINAL)
 
+    def test_live_summary_binds_the_fresh_record_and_audits(self):
+        summary = {"liveLedgerRun": True, "recordSha256": REPLAY["digest"](REPLAY["RECORD"]),
+                   "auditedSteps": 10, "alteredRecordsRefused": 5, **REPLAY["validate"](self.report)}
+        check = REPLAY["check_live_summary"]
+        check(REPLAY["RECORD"], summary)
+        for key, value in (("liveLedgerRun", False), ("liveLedgerRun", 1), ("recordSha256", "0" * 64),
+                           ("auditedSteps", 9), ("alteredRecordsRefused", 4), ("steps", 16), ("saleHeight", -1)):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "live summary"):
+                check(REPLAY["RECORD"], summary | {key: value})
+
     def row(self, step):
         return next(row for row in self.report["steps"] if row["step"] == step)
 

@@ -220,8 +220,7 @@ case "$step" in
       grep -F '"circuitSha256":' "$work/last"
     done ;;
   R9d-Ticket-pair)
-    proof replay-ticket-pair --live "$work/ticket.json"
-    grep -q 'liveLedgerRun' "$work/ticket.json"
+    capture ticket-live.json proof replay-ticket-pair --live "$work/ticket.json"
     cp "$work/ticket.json" "$1"
     record_pins write ticket-pair
     proof replay-ticket-pair --check
