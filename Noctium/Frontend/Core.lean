@@ -2776,33 +2776,8 @@ private def statePathSchema (schema : List (String × StateKind)) (storage : TSy
     | throwErrorAt storage "state path requires a declared map or recursive tree"
   pure value
 
-private def lowerListPath (schema : List (String × StateKind)) (env : Bindings)
-    (path : TSyntax `nlpath) :
-    CommandElabM (TSyntax `ident × TSyntax `term × Types.CompositeEnv ×
-      Types.CompositeType × List (String × Ty)) := do
-  let (storage, sourceKeys) ← sourcePathParts path
-  unless sourceKeys.length ≤ 13 do
-    throwErrorAt path "List paths support at most 13 map keys"
-  let treeSchema ← treeStateSchema schema storage
-  let (keys, value) ← lowerTreePath env treeSchema sourceKeys
-  let .«list» environment type := value
-    | throwErrorAt path "List operation path must select a List value"
-  let fields ← match LedgerValueType.listElementFields environment type with
-    | .ok fields => pure fields
-    | .error message => throwErrorAt path message
-  pure (storage, ← pathKeysTerm keys, environment, type, fields)
-
 private def numberedComponent (index : Nat) : CommandElabM (TSyntax `term) :=
   `(Noctium.PathKey.mk (Noctium.Ty.uint 255) (Noctium.Expr.uint 255 $(natTerm index)))
-
-private def counterPathTerm (env : Bindings) (schema : LedgerValueType)
-    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term) := do
-  if let .numberedSet _ := schema then
-    unless keys.isEmpty do throwError "NumberedSet counter requires a root path"
-    return ← pathKeysTerm [← numberedComponent 0]
-  let (path, result) ← lowerTreePath env schema keys
-  let .counter := result | throwError "Counter operation path must select a Counter value"
-  pathKeysTerm path
 
 private def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
   if env.any (fun p => p.1 == id.getId.toString) then
@@ -3567,6 +3542,31 @@ private def lowerMapPath (state : EntryEffects) (storage : TSyntax `ident) (sche
     (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
     state.nominalFieldBindings
 
+private def lowerListPath (schema : List (String × StateKind)) (state : EntryEffects)
+    (path : TSyntax `nlpath) :
+    CommandElabM (TSyntax `ident × TSyntax `term × Types.CompositeEnv ×
+      Types.CompositeType × List (String × Ty)) := do
+  let (storage, sourceKeys) ← sourcePathParts path
+  unless sourceKeys.length ≤ 13 do
+    throwErrorAt path "List paths support at most 13 map keys"
+  let treeSchema ← treeStateSchema schema storage
+  let (keys, value) ← lowerMapPath state storage treeSchema sourceKeys
+  let .«list» environment type := value
+    | throwErrorAt path "List operation path must select a List value"
+  let fields ← match LedgerValueType.listElementFields environment type with
+    | .ok fields => pure fields
+    | .error message => throwErrorAt path message
+  pure (storage, ← pathKeysTerm keys, environment, type, fields)
+
+private def counterPathTerm (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
+    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term) := do
+  if let .numberedSet _ := schema then
+    unless keys.isEmpty do throwError "NumberedSet counter requires a root path"
+    return ← pathKeysTerm [← numberedComponent 0]
+  let (path, result) ← lowerMapPath state storage schema keys
+  let .counter := result | throwError "Counter operation path must select a Counter value"
+  pathKeysTerm path
+
 private def lowerMapEntryPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
     (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term × LedgerValueType) :=
   if let .numberedSet ty := schema then do
@@ -3897,7 +3897,7 @@ private def elaborateCounterLessThan (schema : List (String × StateKind))
     CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let keys ← counterPathTerm state.env treeSchema sourceKeys
+  let keys ← counterPathTerm state storage treeSchema sourceKeys
   let threshold ← checkedExpression state.env threshold (.uint (2 ^ 64 - 1))
   let (readName, updated) ← freshReadName depth state destination
   let term ← `(Noctium.Effect.counterLessThan
@@ -3968,7 +3968,7 @@ private def elaborateCounterBound (schema : List (String × StateKind))
     (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let keys ← counterPathTerm state.env treeSchema sourceKeys
+  let keys ← counterPathTerm state storage treeSchema sourceKeys
   let threshold ← checkedExpression state.env threshold (.uint (2 ^ 64 - 1))
   let term ← `(Noctium.Effect.counterBound
     $(stringTerm storage.getId.toString) $keys $bound $threshold)
@@ -3988,7 +3988,7 @@ private def elaborateCounterAdjust (schema : List (String × StateKind))
       `(Noctium.Expr.cast $(← tyTerm (.uint maximum)) $value)
   let (storage, keys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let path ← counterPathTerm state.env treeSchema keys
+  let path ← counterPathTerm state storage treeSchema keys
   let direction ← if subtract then `(Bool.true) else `(Bool.false)
   let term ← `(Noctium.Effect.counterAdjust
     $(stringTerm storage.getId.toString) $path $direction $value)
@@ -3997,7 +3997,7 @@ private def elaborateCounterAdjust (schema : List (String × StateKind))
 private def elaborateListLength (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (destinationId : TSyntax `ident)
     (depth : Nat) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, _, _) ← lowerListPath schema state.env path
+  let (storage, keys, _, _, _) ← lowerListPath schema state path
   let (readName, updated) ← freshReadName depth state destinationId
   let term ← `(Noctium.Effect.listLength
     $(stringTerm storage.getId.toString) $(stringTerm readName) $keys)
@@ -4014,7 +4014,7 @@ private def listElementTypeTerm (source : Syntax) (type : Types.CompositeType) :
 private def elaborateListHead (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (destination : TSyntax `ident) (depth : Nat)
     (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, _, type, fields) ← lowerListPath schema state path
   let (readName, updated) ← freshReadName depth state destination
   let (updated, destinations) ← match type with
     | .scalar ty => do
@@ -4054,7 +4054,7 @@ private def listLengthIsZero (storage : TSyntax `ident) (keys : TSyntax `term)
 private def elaborateListHeadOrDefault (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (present record : TSyntax `ident) (depth : Nat)
     (guard span : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, environment, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, environment, type, fields) ← lowerListPath schema state path
   ensureFresh state.env present
   let (state, isZero) ← listLengthIsZero storage keys "noctiumOptionalHeadLength" state
   let presentValue ← `(Noctium.Expr.eq $isZero (Noctium.Expr.bool Bool.false))
@@ -4090,7 +4090,7 @@ private def elaborateListHeadOrDefault (schema : List (String × StateKind))
 private def elaborateListPushFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (payload : TSyntax `nlledgervalue)
     (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, _, type, fields) ← lowerListPath schema state path
   let valuesTerm ← match payload with
     | `(nlledgervalue| $item:nlexpr) => do
       let .scalar ty := type
@@ -4113,7 +4113,7 @@ private def elaborateListPushFront (schema : List (String × StateKind))
 
 private def elaborateListPopFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, _, _) ← lowerListPath schema state.env path
+  let (storage, keys, _, _, _) ← lowerListPath schema state path
   let term ← `(Noctium.Effect.listPopFront $(stringTerm storage.getId.toString) $keys)
   pure {state with terms := state.terms.push term}
 
