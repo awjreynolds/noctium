@@ -1,6 +1,12 @@
 # Prove a rule about Token.claim
 
-Append this block after the last `end` in `Contract.lean`. Keep the copy from page 4 unchanged.
+Put this line at the top of `Contract.lean`. It loads the payout rule. Keep the copy from page 4 unchanged.
+
+```lean import
+import Noctium.Verification.Payout
+```
+
+Append this block after the last `end`.
 
 ```lean append
 payout_rule Token claim := fun account old paid next prior updated =>
@@ -35,6 +41,8 @@ Read the first three lines as a rule for every successful source call, with any 
 
 Try one change at a time and restore the original after each check. Write `old + 1` on the right of the equality to see `omega` fail. Replace `paid ≤ old` with `paid < old` to exclude exact depletion. Lean shows why `covered` falls short. Change `updated account` to `updated 9` and compare the expected key with the key in `credited`. Remove the duplicate assertion from the contract and the operation no longer matches the proof.
 
-`allClaims` uses the last equality from `payout` at each step. A history starts with 100 in reserve and an empty map. Each accepted call adds its published amount to the running total and carries forward its returned state. A refusal adds nothing and keeps the previous state. For every finite history, total paid plus the remaining reserve equals 100. This counts payouts over time. The theorem does not sum the current map or verify a compiled circuit or a ledger transaction.
+`allClaims` uses the last equality from `payout` at each step. A history starts with 100 in reserve and an empty map. Each accepted call adds its published amount to the running total and carries forward its returned state. A refusal adds nothing and keeps the previous state. For every finite history of `claim` calls, total paid plus the remaining reserve equals 100. This counts payouts over time.
+
+The history holds calls of `claim` and nothing else. The theorem says nothing about calls of another entry, about an upgraded contract or about coins that the contract holds. `payout_rule` therefore refuses a contract in which another entry writes `reserve` or `balances`, and names that entry. An entry that writes neither may stand beside `claim`. The theorem does not sum the current map or verify a compiled circuit or a ledger transaction.
 
 [Next, require registration](calls.md)

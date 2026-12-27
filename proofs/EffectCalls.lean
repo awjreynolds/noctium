@@ -19,8 +19,7 @@ statement gives the single outcome that the circuit accepts for one list of argu
 that it accepts none. -/
 namespace Noctium.EffectCalls
 
-open Verification hiding Outcome
-open NativeRelation EffectCall
+open Verification NativeRelation EffectCall
 open OpenZeppelinPort.ConfidentialTokenNative (Coordinates)
 
 /-- One registered entrypoint with the state that it runs against. -/

@@ -622,3 +622,7 @@ private def namesOnly : String := "$lazyBool0"
   unless mentions hit && mentions (mkIdent ``bindsLazyName) do
     throwError "missed a binder inside a constant"
   if mentions miss || mentions (mkCIdent ``namesOnly) then throwError "found an absent name"
+
+run_cmd do
+  if (← getEnv).contains `Noctium.Verification.Payout.Rule then
+    throwError "the frontend loads the payout rule of the guide"

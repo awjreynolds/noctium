@@ -156,7 +156,7 @@ class TokenGuide(unittest.TestCase):
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
-        "proof": ["lean append", "sh"],
+        "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
         "localnet": ["sh"],
         "audit": ["json", "sh"],
@@ -190,6 +190,7 @@ class TokenGuide(unittest.TestCase):
                         self.assertIn("Operation not permitted", denied.stderr)
                     print("PASS denied checkout and Python", flush=True)
             else:
+                subprocess.run(["lake", "build", "Noctium.Verification.Payout"], cwd=ROOT, check=True)
                 for item in (".lake", "examples", "scripts", "runtime", "lean-toolchain", "lakefile.lean",
                              "lake-manifest.json", "Noctium", "Noctium.lean", "NoctiumMain.lean", "profiles"):
                     (work / item).symlink_to(ROOT / item)
@@ -217,6 +218,8 @@ class TokenGuide(unittest.TestCase):
                         previous = anchor if kind == "lean insert" else anchor + fences[2][1]
                         self.assertEqual(path.read_text().count(previous), 1)
                         path.write_text(path.read_text().replace(previous, anchor + body))
+                    elif kind == "lean import":
+                        path.write_text(body + path.read_text())
                     elif kind == "lean append":
                         path.write_text(path.read_text() + "\n" + body)
                     else:

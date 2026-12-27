@@ -333,6 +333,11 @@ elab "payout_rule " source:ident operation:ident " := " predicate:term : command
   let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
   let [(op, index)] := contract.entrypoints.zipIdx.filter (·.1.name == operation.getId.toString)
     | throwErrorAt operation "expected one operation with this name in {name}"
+  for (other, position) in contract.entrypoints.zipIdx do
+    unless position == index do
+      for state in other.effects.filterMap Effect.writeTarget do
+        if ["reserve", "balances"].contains state then
+          throwErrorAt operation "entry '{other.name}' also writes '{state}', and payout_rule counts only the payouts of '{op.name}'. Remove that write, or prove your own theorem over every entry that writes reserve or balances"
   let target := source.getId ++ operation.getId
   let field := fun part => mkIdentFrom operation (target ++ Name.mkSimple part)
   let idx ← `((⟨$(quote index), by decide⟩ : Fin ($source).entrypoints.length))

@@ -11,7 +11,7 @@ floor() {
     { echo "Need $minimum GiB free" >&2; exit 1; }
 }
 floor
-lake build noctium
+lake build noctium Noctium.Verification.Payout
 floor
 source scripts/cargo-target.sh "$PWD"
 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
@@ -42,7 +42,8 @@ cp LICENSE "$stage/"
 cp -cR "$(lean --print-prefix)" "$stage/toolchain"
 cp lake-manifest.json lean-toolchain "$stage/noctium/"
 printf 'name = "noctium"\nversion = "0.1.0"\n' > "$stage/noctium/lakefile.toml"
-jq -r '.importArts | keys[]' .lake/build/ir/{NoctiumMain,Noctium}.setup.json | LC_ALL=C sort -u | while read -r module; do
+jq -r '(.importArts | keys[]), (.name | select(. == "Noctium.Verification.Payout"))' \
+  .lake/build/ir/{NoctiumMain,Noctium,Noctium/Verification/Payout}.setup.json | LC_ALL=C sort -u | while read -r module; do
   path=${module//.//}.olean
   mkdir -p "$lib/$(dirname "$path")"
   cp -c ".lake/build/lib/lean/$path" "$lib/$path"
