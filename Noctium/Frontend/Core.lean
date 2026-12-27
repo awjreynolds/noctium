@@ -2823,6 +2823,24 @@ private def hasCompactTreeKey : LedgerValueType → _root_.Bool
       fields.any fun (_, ty) => ty != .jubjubPoint && isCompactKey ty
   | _ => _root_.Bool.false
 
+private def warnUninitializedCells (contract : Contract) : CommandElabM Unit := do
+  let ctor := contract.constructor.getD {}
+  let initialized := ctor.initializers.map (·.state) ++ ctor.actions.filterMap fun
+    | .initializeCellFromMapMember action => some action.state
+    | .initializeCellFromCounter state _ | .initializeRecordCell state _ => some state
+    | _ => none
+  let steps := ctor.actions.filterMap fun
+    | .step effect _ => some effect
+    | _ => none
+  let effects := steps ++ contract.entrypoints.flatMap (·.effects)
+  let written := effects.filterMap Effect.writeTarget
+  let reads := effects.filterMap fun
+    | .readCell state .. | .readCompositePath state _ [] .. => some state
+    | _ => none
+  for slot in reads.eraseDups do
+    unless initialized.contains slot || written.contains slot do
+      logWarning m!"contract '{contract.name}' reads cell '{slot}', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value."
+
 private unsafe def checkGeneratedContract (name : Name)
     (sourceRefs : List CallInterfaceSourceRefs := []) (coinState : List String := []) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Contract ``Contract name
@@ -2839,6 +2857,7 @@ private unsafe def checkGeneratedContract (name : Name)
     match Disclosure.contract value with
     | .error diagnostic => failDisclosure diagnostic
     | .ok _ =>
+      warnUninitializedCells value
       for entrypoint in value.entrypoints do
         let interfaceRefs := sourceRefs.find? fun refs =>
           refs.contract == name && refs.operation == entrypoint.name
