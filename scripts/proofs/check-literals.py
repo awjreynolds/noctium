@@ -117,6 +117,7 @@ CHECKERS = {
     "SDKScalarSecondRecovery": ("{scalar}",),
     "SDKScalarStagedRefusal": ("{scalar}",),
     "SDKScalarStatement": ("{scalar}",),
+    "TokenArtifactReaders": ("{token}",),
     "SDKScalarStatementJoin": ("{scalar}",),
 }
 REPLAYED = {
