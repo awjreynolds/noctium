@@ -870,7 +870,11 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
   let current := ((← getCurrNamespace) ++ name).toString
   match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
   | some (_, declaration) => pure declaration
-  | none => throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
+  | none =>
+    let width := (name.toString.drop 4).toString
+    if name.toString.toLower.startsWith "uint" && width.toNat?.isSome then
+      throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
+    throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
 private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM NominalEnumType := do
   let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
@@ -2217,7 +2221,14 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let encodedValues ← sourceValues.mapM (typedLeaf env)
     let valueList ← sigmaExprListTerm encodedValues
     pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurveFab $environmentTerm $typeTerm $valueList))
-  | _ => throwErrorAt stx "unsupported Noctium expression"
+  | _ =>
+    if stx.raw[0].isIdent && stx.raw[1].isToken "(" then
+      let name := stx.raw[0].getId.toString
+      let hint := if name.toLower.contains "hash" then
+          "\nhelp: For a hash of Bytes32 use persistentHash32(...)."
+        else ""
+      throwErrorAt stx.raw[0] s!"Unknown function '{name}'.{hint}"
+    throwErrorAt stx "unsupported Noctium expression"
 where
   nativeOperand (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
     if let `(nlexpr| $n:num) := stx then return (.native, ← numeralTerm n .native)
@@ -4624,6 +4635,9 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
       elaborateTreeRead storage destination sourceKeys treeSchema depth state
     | some .opaqueString =>
       throwErrorAt storage "OpaqueString constructor metadata cannot be read by entrypoints"
+    | none =>
+      let name := storage.getId.toString
+      throwErrorAt storage s!"Unknown state '{name}'.{spellingHint name (schema.map Prod.fst)}"
     | _ => throwErrorAt storage "read requires a declared state cell or recursive tree"
   | "member" =>
     match schema.lookup storage.getId.toString with
