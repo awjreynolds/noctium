@@ -1235,6 +1235,11 @@ class NativeWithdrawals(unittest.TestCase):
                     baseline[key] = {**current_rows[key], "status": entry["baseStatus"]}
             self.assertEqual(WITHDRAWALS.problems(revision, baseline, current_rows, manifest), [])
 
+    def test_quick_checkout_includes_native_run_ancestors(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        checkout = workflow.split("  quick:\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("          fetch-depth: 0\n", checkout)
+
     def test_quick_rehearsal_uses_the_merged_base(self):
         quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
         self.assertEqual(quick["BASE"], WITHDRAWALS.MERGED_BASE)
