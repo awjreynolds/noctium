@@ -31,7 +31,7 @@ const VERIFIER_PIN: &str = "d004515a54711ca412e88d6b93d95414455c3e57c88d3d9ef22d
 pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     ensure!(
         artifacts::digest(bundle.source("examples/PrivateStateCounter.lean")?)
-            == "6096e8fcb019a624f77b287ba94837da2a26055b45ca86216fc81f55855b79c2",
+            == "b585a561d9e04697abdba547f050c524c96ca7e40fa678a0ece698248a0cf651",
         "changed private counter source"
     );
     generated::BINDING.check_bundle(bundle)?;

@@ -2370,7 +2370,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
 
     assert_eq!(
         digest(include_bytes!("../../tests/WitnessSource.lean")),
-        "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+        "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
     );
     assert_eq!(
         digest(include_bytes!(

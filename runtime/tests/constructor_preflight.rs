@@ -553,7 +553,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
     assert_eq!(
         digest(include_bytes!("../../tests/ConstructorPreflight.lean")),
-        "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+        "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
     );
     assert_eq!(
         digest(include_bytes!(
