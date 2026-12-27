@@ -30,6 +30,19 @@ class EvidenceRefresh(unittest.TestCase):
                 found = subprocess.run(["grep", "-Eq", pattern], input=line, text=True)
                 self.assertEqual(found.returncode, code)
 
+    def test_live_program_sources_and_observer_imports(self):
+        import live_inputs
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
+        guide = (ROOT / "docs/development/live-receipt-inputs.md").read_text()
+        targets = [live_inputs.program(recipes[name]) for name in graph["R9b"]["outputs"]]
+        for target in set(targets):
+            self.assertIn(f"| `{target}` | {targets.count(target)} |", guide)
+        paths = live_inputs.driver_files(ROOT, {})
+        for name in ("localnet/partial-call.mjs", "localnet/call-entries.mjs", "replay-native-220.py",
+                     "midnight_targets.py", "compiler_identity.py", "zkir/published_tool.py"):
+            self.assertIn(ROOT / "scripts" / name, paths)
+
     def test_indexer_reads_the_current_helper_receipt(self):
         import live_inputs
         recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
