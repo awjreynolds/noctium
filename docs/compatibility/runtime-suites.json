@@ -120,6 +120,29 @@
     }
   },
   "suites": {
+    "p256_wire_roles": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_P256_WIRE_ROLES_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/P256WireRoles.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        },
+        "NOCTIUM_P256_WIRE_ROLES_COMPACT": {
+          "tree": {
+            "compact.json": {
+              "compact": "p256-wire-roles.mjs"
+            }
+          },
+          "select": "compact.json"
+        }
+      }
+    },
     "--example sdk_pair_result_receipt_audit": {
       "reason": "No job names the tests of this example. They need no input.",
       "issue": 99
