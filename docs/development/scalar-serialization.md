@@ -79,8 +79,8 @@ NOCTIUM_P256_WIRE_ROLES_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --test p256_wire_roles \
     p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs -- --ignored --exact
-sed -e 's/serialize(scalar, 33)/serialize(scalar, 31)/' \
-  -e 's/Bytes 33/Bytes 31/g' \
+sed -e 's/serialize(scalar, 35)/serialize(scalar, 33)/' \
+  -e 's/Bytes 35/Bytes 33/g' \
   -e '/^private def p256WireRolesEntry/,$d' \
   tests/P256WireRoles.lean > "$scratch/ShortScalar.lean"
 if lake env lean --run NoctiumMain.lean compile "$scratch/ShortScalar.lean" \
@@ -88,5 +88,5 @@ if lake env lean --run NoctiumMain.lean compile "$scratch/ShortScalar.lean" \
   --emit ledger --output "$scratch/rejected" > "$scratch/short.log" 2>&1; then
   exit 1
 fi
-rg -q 'serialize requires a byte length from 32 through 1024' "$scratch/short.log"
+rg -q 'serialize requires a byte length from 34 through 1024' "$scratch/short.log"
 ```
