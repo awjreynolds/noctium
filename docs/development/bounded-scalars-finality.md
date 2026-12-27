@@ -1,7 +1,8 @@
 # BoundedScalars.apply finalized operation audit
 
 Run `python3 scripts/proofs/replay-bounded-scalars-finality.py` from the repository
-root. The replay emits the current `examples/BoundedScalars.lean` source for
+root. The retained source pin differs from `examples/BoundedScalars.lean`.
+A current run needs a renewed source review. The replay targets
 the `midnight-ledger-10-zkir-4.0.0-rc.2` target. It checks exact source, profile,
 compiler manifest, ZKIR, Impact, K9 SRS, and regenerated verifier-key digests
 before assembling and verifying the bundle.

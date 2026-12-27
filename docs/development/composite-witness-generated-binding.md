@@ -12,7 +12,9 @@ its bytes and embedded control bytes against each fresh emission. It uses its
 callback. The native checker accepts the completed relation and disclosed
 `true` result.
 
-Run this in Bash from the checkout root. Set `COMPACTC_0361` to the absolute
+This recipe requires the historical checkout and a trusted SHA-256 for
+`dist/index.js` in `COMPACT_RUNTIME_SHA256`. The repository does not retain
+that digest. Set `COMPACTC_0361` to the absolute
 path of the pinned compiler and `COMPACT_RUNTIME_0210` to the absolute path of
 the installed Compact Runtime package with its Node dependencies available.
 Use Cargo with Rust 1.100.0 and the Lean toolchain selected by the checkout.
@@ -27,6 +29,8 @@ runtime=$(cd "$COMPACT_RUNTIME_0210" && pwd -P)
 "$COMPACTC_0361" --version | grep -F '0.36.1 '
 lake env lean --version | grep -F 'Lean (version 4.35.0,'
 rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '
+printf '%s  %s\n' "${COMPACT_RUNTIME_SHA256:?Missing trusted runtime digest}" \
+  "$runtime/dist/index.js" | shasum -a 256 -c
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/1922-composite-binding.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
