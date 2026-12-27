@@ -5,6 +5,7 @@ import runpy
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -27,6 +28,17 @@ class NativeScope(unittest.TestCase):
         gate["check_register"](set(ids), features)
         with self.assertRaisesRegex(ValueError, rf"no register row for \['{ids[0]}'\]"):
             gate["check_register"](set(ids), [f for f in features if f["id"] != ids[0]])
+
+    def test_files_that_tests_read(self):
+        name, pin = "build/not-in-a-checkout", "a" * 64
+        check = gate["check_test_files"]
+        with patch.dict(check.__globals__, pinned_inputs=lambda: {name: pin, "README.md": pin}):
+            check("ROW", {name: pin, "LICENSE": gate["file_hash"]("LICENSE")})
+            for files in ({name: "b" * 64}, {"build/also-absent": pin}, {"README.md": pin}):
+                with self.assertRaisesRegex(ValueError, f"ROW stale test file {next(iter(files))}"):
+                    check("ROW", files)
+            with self.assertRaisesRegex(ValueError, "does not list the files"):
+                check("ROW", None)
 
     def test_missing(self):
         with self.assertRaisesRegex(ValueError, "expected 220"):

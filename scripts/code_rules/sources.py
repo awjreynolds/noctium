@@ -18,7 +18,7 @@ NOT_READ = (
     *(".bin", ".compact", ".hex", ".license", ".lock", ".md", ".modulemap", ".params", ".patch"),
     *(".pbxproj", ".png", ".sha256", ".state", ".svg", ".txt", ".verifier", ".xcscheme", ".zkir"),
 )
-NAMES_NOT_READ = {".gitignore", "CODEOWNERS", "LICENSE", "lean-toolchain"}
+NAMES_NOT_READ = {".gitattributes", ".gitignore", "CODEOWNERS", "LICENSE", "lean-toolchain"}
 SWITCH_OFF = re.compile(r"^.*ast-grep[-]ignore.*$", re.MULTILINE)
 
 

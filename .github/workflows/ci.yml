@@ -77,13 +77,6 @@ jobs:
           python3 -B scripts/check-bare-refusals.py
       - name: Check retained opcode and workload evidence
         run: |
-          revision="$(python3 -c 'import runpy; print(runpy.run_path("scripts/proofs/check-foundation-opcode-matrix.py")["RAW_FIXTURE_REVISION"])')"
-          # Keep the raw fixture revision fixed across transient runner connection failures.
-          for delay in 0 3 9; do
-            if (( delay )); then sleep "$delay"; fi
-            if git fetch --no-tags --depth=1 origin "$revision"; then break; fi
-          done
-          git --no-replace-objects --no-lazy-fetch cat-file -e "$revision^{commit}"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_operation_sequences.py

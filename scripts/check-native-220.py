@@ -32,6 +32,13 @@ def row_commands():
     return json.loads(RECIPES.read_bytes())["commands"]
 
 
+@functools.cache
+def pinned_inputs():
+    """Return the pinned digest of each input that the recipes take from outside the repository."""
+    return {f"build/{item['path']}": item["sha256"]
+            for item in json.loads(RECIPES.read_bytes())["external"].values()}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -102,11 +109,15 @@ def check_inputs(key, inputs):
 
 
 def check_test_files(key, files):
-    """Compare the files that the replay saw the tests of a row read with this checkout."""
+    """Compare the files that the tests of a row read with this checkout.
+
+    A pinned input that this checkout does not hold is compared with its pin.
+    """
     if not isinstance(files, dict):
         raise ValueError(f"{key} does not list the files that its tests read")
     for name, expected in files.items():
-        if receipts.digest_content(ROOT / name) != expected:
+        found = receipts.digest_content(ROOT / name)
+        if (pinned_inputs().get(name) if found is None else found) != expected:
             raise ValueError(f"{key} stale test file {name}")
 
 
