@@ -40,8 +40,8 @@ axioms=(propext Classical.choice Quot.sound)
 check_exports() {
   (cd "$scratch" && shasum -a 256 -c <<'PINS'
 f3bda6257891bdf62f7375d4113371ef3994d8c3b78fa8d660b0b91b9eecbf9b  model.ndjson
-a6c1cca83fe1ee4b1464b21a3cb9f3f4c987affff949e40bbd300898230e7b1f  proofs.ndjson
-5cdfda8e95daf0dc1196432c0577d2ec12da75ad6a213744cdb855fd327bad25  execution.ndjson
+3ff3a44124faf368ec6637007bc4ea72b27640fd6b5c9d9a22151954e6787054  proofs.ndjson
+cec500e2ccce3996f5031309be0b179e22870084d589128a354f5a83cbf3b599  execution.ndjson
 PINS
   )
 }

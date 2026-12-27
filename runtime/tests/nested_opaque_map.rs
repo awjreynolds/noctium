@@ -568,7 +568,7 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.plan),
-        "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
+        "cf6c63f64cb88aa5758a844a0655a8b03542eb4d4d1105d742147dd25204d48e"
     );
     assert_eq!(
         artifacts::digest(&before_overwrite.state),

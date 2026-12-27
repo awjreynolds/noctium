@@ -14,7 +14,7 @@ FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 SUPPORT = {
     "Noctium/Frontend/Core.lean":
-        "7c830a9f91423e23edbe497067d55438ff1e5aaf6312e03b8e3a2edd6bd4f5c3",
+        "49744feb85ae23e1064434572bdc52c57d91f11d2e646df71f1e4fb779e4e36d",
     "Noctium/Helpers.lean":
         "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f",
     "Noctium/Witness.lean":

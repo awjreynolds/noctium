@@ -123,7 +123,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/run-native-assurance.py":
         "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c",
     "runtime/tests/confidential_token.rs":
-        "48771becb32c2490b167ff31f3c6b8e58c7f270396e02bd459582edffd80e597",
+        "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
     "proofs/ConfidentialTokenMintOperation.lean":
         "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
     "proofs/ConfidentialTokenMintSoundness.lean":

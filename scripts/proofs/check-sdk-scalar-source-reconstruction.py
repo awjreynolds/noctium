@@ -18,7 +18,7 @@ PROOFS = "3ad1c7a0a6c2c51579c247b79d84e360762d13dfbd5bfb763d3a1713f5cc7b6e"
 SUPPORT = {
     DRIVER: "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f",
     "Noctium/Frontend/Core.lean":
-        "7c830a9f91423e23edbe497067d55438ff1e5aaf6312e03b8e3a2edd6bd4f5c3",
+        "49744feb85ae23e1064434572bdc52c57d91f11d2e646df71f1e4fb779e4e36d",
     "Noctium/IR.lean":
         "95343982264689b7d14deeec9bd771cae171fef1d0441ed81f83f23b42f90a63",
     "Noctium/Semantics.lean":
