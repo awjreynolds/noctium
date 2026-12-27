@@ -355,6 +355,13 @@ class Rebind(unittest.TestCase):
         rows = json.loads((self.root / "table.json").read_text())["rows"]
         return {row["id"]: row for row in rows}, json.loads((self.root / self.RECORD).read_text())
 
+    def test_rebind_only_clears_withdrawals_under_its_root(self):
+        path = self.root / replay["WITHDRAWALS"]
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"rows": {self.GOOD: {}, self.BAD: {}}}))
+        self.rebind()
+        self.assertEqual(json.loads(path.read_bytes())["rows"], {self.BAD: {}})
+
     def test_the_checker_accepts_a_rebound_row(self):
         rows, _ = self.rebind()
         with patch.dict(gate["check_result"].__globals__, ROOT=self.root):
@@ -1344,6 +1351,16 @@ class Commands(unittest.TestCase):
                         inputs = recipe.get("env", {})
                         self.assertTrue(not inputs or any(f"{n}=" in variables for n in inputs),
                                         f"sets none of {sorted(inputs)}")
+
+    def test_open_rows_select_current_checks_without_editing_archived_outcomes(self):
+        inventory = replay["Inventory"]()
+        for key, replacements in replay["REPLAY_CHECKS"].items():
+            entry = inventory.rows[key]
+            archived = json.loads((ROOT / entry["record"]).read_bytes())["observations"][key]
+            self.assertEqual(inventory.records[entry["record"]]["observations"][key], archived)
+            for old, current in replacements.items():
+                self.assertIn(current, inventory.checks(key))
+                self.assertNotIn(old, inventory.checks(key))
 
     def test_every_recorded_check_has_a_recipe(self):
         inventory = replay["Inventory"]()

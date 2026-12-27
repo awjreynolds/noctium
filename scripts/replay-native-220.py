@@ -61,7 +61,7 @@ MANIFEST = "runtime/Cargo.toml"
 TARGET = "runtime/target"
 MACHINE_VARIABLES = ("NOCTIUM_CHECKOUT", "NOCTIUM_DEFAULT_CARGO_TARGET")
 STATUS = ROOT / "docs/compatibility/native-220-replay.json"
-WITHDRAWALS = ROOT / "scripts/code_rules/withdrawn-rows.json"
+WITHDRAWALS = "scripts/code_rules/withdrawn-rows.json"
 GATE = runpy.run_path(str(Path(__file__).with_name("check-native-220.py")))
 OUT_OF_TIME = 75
 OUT_OF_SPACE = 76
@@ -160,18 +160,19 @@ def write_table_summary(rows):
 
 
 def clear_completed_withdrawals(rows, revision, path=None):
-    path = path or WITHDRAWALS
+    path = path or ROOT / WITHDRAWALS
     if not path.is_file():
         return
     manifest = json.loads(path.read_bytes())
     indexed = {row["id"]: row for row in rows}
     removed = False
-    for key in list(manifest["rows"]):
+    for key in [*manifest["rows"], *manifest.get("domainWithdrawals", {})]:
         row = indexed.get(key)
         result = row.get("result", {}) if row else {}
         if (row and row.get("status") == "accepted" and result.get("revision") == revision
                 and result.get("subjectSha256") == GATE["subject"](row)):
-            del manifest["rows"][key]
+            group = "rows" if key in manifest["rows"] else "domainWithdrawals"
+            del manifest[group][key]
             removed = True
     if removed:
         write_json(path, manifest)
@@ -825,6 +826,16 @@ def shim(name, arguments):
 
 # Rows and recipes
 
+REPLAY_CHECKS = {
+    "C-ADT-MAP-INSERTCOIN": {
+        "a_contract_with_an_opaque_byte_key_is_not_deployed": "binary_keys_use_the_exact_compact_atom"
+    },
+    **{key: {"p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs":
+             "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs"}
+       for key in ("C-STDLIB-SERIALIZE", "C-STDLIB-DESERIALIZE")},
+}
+
+
 class Inventory:
     """The frozen rows, their observations and the recipes that replay named checks."""
 
@@ -843,6 +854,10 @@ class Inventory:
             if name not in self.records:
                 self.records[name] = json.loads((ROOT / name).read_bytes())
             observation = self.records[name]["observations"][row["id"]]
+            replacements = REPLAY_CHECKS.get(row["id"], {})
+            if replacements and row["status"] == "needs evidence":
+                observation = {**observation, "checks": [
+                    replacements.get(check, check) for check in observation["checks"]]}
             suite = self.records[name]["suites"][observation["suite"]]
             self.rows[row["id"]] = {"row": row, "record": name, "observation": observation,
                                     "suite": suite}
@@ -1844,7 +1859,8 @@ def bind_observations(inventory, states):
         if is_accepted(states[key]):
             entry["observation"]["checks"] = [name for name in entry["observation"]["checks"]
                                                 if not paused(name)]
-        entry["observation"]["passed"] = is_accepted(states[key])
+            inventory.records[entry["record"]]["observations"][key] = entry["observation"]
+        inventory.records[entry["record"]]["observations"][key]["passed"] = is_accepted(states[key])
     if changed:
         print(f"{len(changed)} rows have a new text. Read their outcomes: {', '.join(changed)}")
 

@@ -9,7 +9,7 @@ import re
 
 from code_rules.hits import Hit
 from code_rules.tools import output
-from code_rules.withdrawn_rows import host_split
+from code_rules.withdrawn_rows import domain_withdrawal, host_split
 from code_rules.withdrawn_rows import load as load_withdrawals
 from code_rules.withdrawn_rows import problems as withdrawal_problems
 from native_220_receipts import digest_content
@@ -71,9 +71,11 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
             return "missing result record"
         current = read(None, record)
         seen = current["observations"].get(key, {})
-        if (host_split(base, previous, row) and seen == read(base, record)["observations"].get(key)
-                and subject(None, key, record)[1] == subject(base, key, record)[1]):
-            return None
+        if seen == read(base, record)["observations"].get(key):
+            before, now = subject(base, key, record)[1], subject(None, key, record)[1]
+            if (host_split(base, previous, row) and now == before
+                    or domain_withdrawal(withdrawals, base, previous, row, before, now)):
+                return None
         if (key in withdrawals["rows"] and row["status"] == withdrawals["rows"][key]["withdrawnStatus"]
                 and row == {**previous, "status": row["status"]}
                 and subject(None, key, record) == subject(base, key, record)

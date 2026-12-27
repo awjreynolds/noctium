@@ -22,6 +22,15 @@ class NativeScope(unittest.TestCase):
             self.assertEqual(counts[status], sum(row["status"] == status for row in table["rows"]))
         self.assertEqual(counts["paused"], 1)
 
+    def test_unverified_domain_stays_withdrawn_until_replay(self):
+        replay = json.loads(gate["REPLAY"].read_bytes())
+        rows = [dict(row) for row in table["rows"]]
+        row = next(row for row in rows if row["id"] == "C-ADT-MAP-INSERTCOIN")
+        if row["status"] == "needs evidence":
+            row["domain"] += " expanded"
+            with self.assertRaisesRegex(ValueError, "domain withdrawal"):
+                gate["check_withdrawals"](rows, replay)
+
     def test_rows_without_current_results_are_open(self):
         replay = json.loads(gate["REPLAY"].read_bytes())
         rows = {row["id"]: row for row in table["rows"]}

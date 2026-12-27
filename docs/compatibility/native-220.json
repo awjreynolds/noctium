@@ -3214,7 +3214,7 @@
     {
       "id": "C-ADT-MAP-INSERTCOIN",
       "behavior": "Map.insertCoin. Insert a coin that the call received or made with an ordinary Map insert.",
-      "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under at most 13 parent Maps. KeyCoins.deposit in tests/OpaqueMapKeys.lean uses OpaqueString, JubjubPoint and JubjubScalar keys and an OpaqueBytes key below an OpaqueString parent. A JubjubPoint field in a record key already works.",
+      "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under at most 13 parent Maps. OpaqueString, JubjubPoint, JubjubScalar and OpaqueBytes do not work as the key of any Map. The compiler refuses the first three. The runtime refuses OpaqueBytes when it builds the state for the deployment, so nothing is sent.",
       "success": "The coin is stored under its key and the other keys do not change.",
       "boundary": "An insert under a used key is refused, so that no stored coin is lost. Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. A key outside its declared type is refused before any change.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",

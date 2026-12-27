@@ -17,7 +17,7 @@ def result_digest(result):
 
 def load(root):
     value = json.loads((root / MANIFEST).read_bytes())
-    if set(value) != {"version", "baseRevision", "acceptedBaseRevisions", "rows"} or value["version"] != 1:
+    if set(value) != {"version", "baseRevision", "acceptedBaseRevisions", "rows", "domainWithdrawals"} or value["version"] != 1:
         raise ValueError(f"{MANIFEST} has unexpected fields")
     if not re.fullmatch(r"[0-9a-f]{40}", value["baseRevision"]):
         raise ValueError(f"{MANIFEST} has no base revision")
@@ -42,7 +42,25 @@ def load(root):
         if not all(DIGEST.fullmatch(row[field]) for field in
                    ("baseSubjectSha256", "baseResultSha256")):
             raise ValueError(f"{MANIFEST} has a bad digest for {key}")
+    for key, item in value["domainWithdrawals"].items():
+        if (key != "C-ADT-MAP-INSERTCOIN" or not item["reason"].strip()
+                or not all(DIGEST.fullmatch(item[field]) for field in
+                           ("unverifiedRowSha256", "publishedRowSha256"))):
+            raise ValueError(f"{MANIFEST} has an invalid domain withdrawal for {key}")
     return value
+
+
+def domain_withdrawal(manifest, base, old, row, previous_command, command):
+    item = manifest.get("domainWithdrawals", {}).get(row["id"])
+    if not item or row["status"] != "needs evidence" or result_digest(row) != item["publishedRowSha256"]:
+        return False
+    if base == HOST_BASE:
+        prior = "a_contract_with_an_opaque_byte_key_is_not_deployed"
+        return (old == row and previous_command.count(prior) == 1
+                and command == previous_command.replace(prior, "binary_keys_use_the_exact_compact_atom"))
+    return (base == manifest["baseRevision"] and command == previous_command
+            and result_digest(old) == item["unverifiedRowSha256"]
+            and row == {**old, "domain": row["domain"]})
 
 
 def problems(base, baseline, current, manifest):
