@@ -131,6 +131,13 @@ class EvidenceRefresh(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "R9b .* reads .* before R7-c"):
             RUN["validate"](graph, graph.keys())
 
+    def test_capture_keeps_stdout_separate_from_command_outputs(self):
+        shell = RUN["DRIVER"].read_text().replace("\\\n", " ")
+        for line in shell.splitlines():
+            if line.lstrip().startswith("capture "):
+                _, name, *args = shlex.split(line)
+                self.assertNotIn(f"$work/{name}", [arg.removeprefix("--output-dir=") for arg in args], line)
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()

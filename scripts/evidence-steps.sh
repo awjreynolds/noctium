@@ -150,7 +150,7 @@ case "$step" in
     python3 -B "$P/pin_review.py" model BOUNDED_OPERATION_SHA256 "$work/model/baseline-model.ndjson"
     require_input BOUNDED_OPERATION_SHA256
     capture audit proof check-bounded-scalars-operation --trusted-model-export "$work/model/baseline-model.ndjson" \
-      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit"
+      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit-files"
     cp "$work/bounded-scalars-elaboration.json" "$work/private-claim-elaboration.json" "$D/"
     record_pins write elaboration ;;
   R6-a5)
