@@ -7208,6 +7208,13 @@ private def constructorMerkleAction? (state : EntryEffects) (step : TSyntax `nlc
     typed id none (some index) Bool.false
   | _ => pure none
 
+private def cellReads (source : Syntax) : List String := Id.run do
+  let mut names := []
+  for node in source.topDown do
+    if let `(Noctium.Effect.readCell $name:str $_ $_) := node then
+      names := name.getString :: names
+  return names
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -7770,6 +7777,8 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         | _ => throwErrorAt initializer "unsupported constructor initializer"
       if initializedNames.contains destination then
         throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+      if orderedActionTerms.any fun term => (cellReads term.raw).contains destination then
+        throwErrorAt initializer s!"a step above reads '{destination}', but `initialize {destination}` runs before every step, so that step sees the new value. Put `initialize {destination}` above the step that reads it"
       initializedNames := destination :: initializedNames
       initializerTerms := initializerTerms.push
         (← `(Noctium.ConstructorInitializer.mk $(stringTerm destination) $typeTerm $valueTerm))

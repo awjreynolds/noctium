@@ -35,7 +35,8 @@ Both branches count toward the 64 collection actions. Only the selected branch
 runs. The compiler checks the body of an empty range too.
 
 Initialize scalar Cells before reading them. Scalar initializers run before
-the ordered actions. Use reads in later actions, such as a Counter increment
+the ordered actions, so the compiler refuses `initialize` of a scalar Cell that
+a step above it reads. Use reads in later actions, such as a Counter increment
 or a Map insert. A missing Map key, a Counter underflow or a false assertion
 stops deployment. A constructor has no deployed address, events, checkpoint,
 external contract calls, token minting or block time.

@@ -92,3 +92,49 @@ end
       | .counterIncrement step => step.guard.isSome
       | _ => Bool.false).length == 6
   | none => Bool.false
+
+set_option hygiene false in
+local macro "setup " name:ident " where " steps:nlconstructorinit* " done" : command => `(
+  noctium_contract $name where
+    cell total : UInt 16
+    cell limit : UInt 16
+    map seen : UInt 16 => Bool
+    counter notes
+    constructor(amount : UInt 16) where
+      $steps*
+    end
+    noctium_function note(n : UInt 16) : Unit where
+      read total as current
+      increment notes by current
+    end
+    entry inspect uses setupView where read total as value end
+  end)
+
+/-- a step above reads 'total', but `initialize total` runs before every step -/
+#guard_msgs (substring := true) in
+setup ReadBeforeInitialize where
+  read total as first
+  insert seen[first] := true
+  initialize total := amount done
+
+/-- a step above reads 'total', but `initialize total` runs before every step -/
+#guard_msgs (substring := true) in
+setup BranchReadBeforeInitialize where
+  if eq(amount, 1) then { read total as first  insert seen[first] := true } else { }
+  initialize total := amount done
+
+/-- a step above reads 'total', but `initialize total` runs before every step -/
+#guard_msgs (substring := true) in
+setup FunctionReadBeforeInitialize where
+  note(amount)
+  initialize total := amount done
+
+setup InitializeBeforeRead where
+  initialize total := amount
+  read total as first
+  insert seen[first] := true done
+
+setup InitializeOtherAfterRead where
+  read total as first
+  insert seen[first] := true
+  initialize limit := amount done
