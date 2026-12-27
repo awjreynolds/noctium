@@ -49,6 +49,13 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
         subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
 
+    def test_k9_comparison_uses_the_staged_bundle_and_srs(self):
+        step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
+        stage = 'proof stage_scalar_fixture "$NOCTIUM_REPLAY_FIXTURE" "$work/k9"'
+        compare = next(line for line in step.splitlines() if "proof replay-typescript-rust-k7" in line)
+        self.assertLess(step.index(stage), step.index(compare))
+        self.assertTrue(compare.endswith(' "$work/k9"'))
+
     def test_all_retained_records_have_owners_and_an_exact_review(self):
         gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
         groups = json.loads(gate["KEEP"].read_bytes())

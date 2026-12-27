@@ -376,7 +376,8 @@ case "$step" in
     proof check-foundation-opcode-matrix ;;
   R13c)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256 SDK_RUNTIME SDK_RUNTIME_SHA256 CHROME
-    proof replay-typescript-rust-k7 "$SDK_ARCHIVE" "$SDK_ARCHIVE_SHA256" "$SDK_RUNTIME" "$SDK_RUNTIME_SHA256" "$NOCTIUM_REPLAY_FIXTURE/web"
+    proof stage_scalar_fixture "$NOCTIUM_REPLAY_FIXTURE" "$work/k9"
+    proof replay-typescript-rust-k7 "$SDK_ARCHIVE" "$SDK_ARCHIVE_SHA256" "$SDK_RUNTIME" "$SDK_RUNTIME_SHA256" "$work/k9"
     proof replay-confidential-token-full-bundles --output "$work/bundles"
     bash "$P/replay-inspect-payment-cost.sh"
     bash "$P/replay-mint-caller-native.sh"
