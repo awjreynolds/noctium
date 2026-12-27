@@ -5581,7 +5581,7 @@
     },
     "runtime/tests/fixtures/snapshots/NestedFieldBoolMap/plan.impact.json": {
       "reason": "A test in collection_reads.rs builds this plan, which has no operations, and compares it.",
-      "sha256": "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d"
+      "sha256": "e038b815582b75b8a7853e4cb2974a931fad22fc2a6ac712db9f3b535a68055c"
     },
     "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/plan.impact.json": {
       "source": "tests/NestedFixedByteRecordMap.lean",
@@ -5599,15 +5599,15 @@
     },
     "runtime/tests/fixtures/snapshots/NestedSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "07ff346efba7e8e091ac923145ceae7c836cb644c97fa8df39d0b998c072afd4"
+      "sha256": "31a30ce2ef0af8d84d62d11b890ef10162448a71d325b695ad76ea1eb2387965"
     },
     "runtime/tests/fixtures/snapshots/RecordList/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "be4785aac72b66bae7f6ed542e62e35a112ddea2516a49126c671d20e5185bfd"
+      "sha256": "ad9f3307b5b075f705a0a86d3cd657310274c102a284ea42a3878ae362e5ff34"
     },
     "runtime/tests/fixtures/snapshots/RecordSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "44bc0da19a2c97c42aea65199a76a0a4dbd829f3f6e636fbbcfa11691e89938e"
+      "sha256": "3be0c59c8bf3347b6a1ba00491fc796a61f2be2b7515b37dcb24057bee53eef7"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json": {
       "program": "tests/SelectedRecordAssertionHostPlan.lean"
