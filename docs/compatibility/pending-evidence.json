@@ -923,85 +923,85 @@
     {
       "record": ".github/workflows/foundation-source-evidence.yml",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "9384f758a21cf2308e65b42354c05cb686a5232c6e52f7c657a19ea480afb133"
     },
     {
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "6598a126d8f738471f7deaa8d9471b88af76fa66a28c89a9bb28115a4ff076d9"
     },
     {
       "record": "Noctium/Foreign.lean",
       "step": "R16-review",
-      "reason": "The cited check does not establish the full stated claim.",
+      "reason": "held source awaits reading",
       "digest": "bbebec527ed8fee6838a0d1a0c0b851e2c3ec6245b82622d2aa19fd501cc73c2"
     },
     {
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
-      "reason": "No completed run of R11 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "70f63f6dba8c65f87157734d951cfc65f2fd4f73451c5ccd28bbf2996817b926"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "fb7c259be7206f0ae7ddba7cc845e655ebc82014b05ebd9dabf4aa4381d492f6"
     },
     {
       "record": "docs/compatibility/native-220.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "f7b0c0963441e86c0925a34e063ddf85afb45921460f50ed76183cbb7bd3c8c7"
     },
     {
       "record": "docs/compatibility/native-220.md",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "77a0568a4575224a8417a85969d400239e7d6a20ca72b5890769c587c5645b66"
     },
     {
       "record": "docs/compatibility/native-collections.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "20b5d18459c80cfe726cbf212d3d6edf065878f0bf8d3c93997db8a9ca32c1d8"
     },
     {
       "record": "docs/compatibility/native-language.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "c464675b4ef7136e5fb7fd39e53a80ac84b205da7bba6d4ffd08bba48c3bd525"
     },
     {
       "record": "docs/compatibility/native-observations.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5a4a3e540036c299f062e2726f6dc4eae2792dd58fe3e16661b82525ed0709df"
     },
     {
       "record": "docs/compatibility/native-row-checks.txt",
       "step": "R12-list",
-      "reason": "No completed run of R12-list on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "49869c8435184764368aace9e3cfca7b6fae6534b92e8d517230f54754ce0fb0"
     },
     {
       "record": "docs/compatibility/native-sums.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b9cc1fc5a65c1fda879aae6e8f24f11a8a6cfa029dcdf20d5b8dff17ea13bef5"
     },
     {
       "record": "docs/compatibility/native-values.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "fc3236f8998f29d9ee85f5a2075d8cd23b3bfd1099686da5d0d86d3e1dc036ec"
     },
     {
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
-      "reason": "No completed run of R6-j on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b1705b9ff31dbaa61c586db5ab030e70bdcfb2194d1634d1977aa4a809bb0587"
     },
     {
@@ -1019,7 +1019,7 @@
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
       "step": "R11",
-      "reason": "No completed run of R11 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ac0d91779b178e3ce082c1de0c8e975dec41434b5f79b3cf61fb1fbbb869a64a"
     },
     {
@@ -1139,13 +1139,13 @@
     {
       "record": "docs/development/host-conformance/node.json",
       "step": "R9d-All",
-      "reason": "No completed run of R9d-All on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "87527be8ea56d392c0f1c2f83e6c6ab812df538bcda6047377e01e6cc6ce80a4"
     },
     {
       "record": "docs/development/host-conformance/rust.json",
       "step": "R9d-All",
-      "reason": "No completed run of R9d-All on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "663faf74299486b659b95146bac7002d2ee2171e4f8d4de6e1dca465f07def0f"
     },
     {
@@ -1157,13 +1157,13 @@
     {
       "record": "docs/development/indexer-sdk-state-receipt.json",
       "step": "R14",
-      "reason": "No completed run of R14 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "7021dc1c4aba63d127973987511b22be493c119fa726cadf7ef809b0154381eb"
     },
     {
       "record": "docs/development/k7-host-recovery-receipt.json",
       "step": "R14",
-      "reason": "No completed run of R14 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "e7fc3975f45c3505b4383fe72a7f3b879b3e123616c5ffef6dcf8e66c957b149"
     },
     {
@@ -1187,19 +1187,19 @@
     {
       "record": "docs/development/mint-committed-release-evidence.json",
       "step": "R6-e",
-      "reason": "No completed run of R6-e on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "200741f48c48c2c5ad32729136dfe6cc8694c5064aa0503f3bb43fe1455afb14"
     },
     {
       "record": "docs/development/mint-dust-evidence.json",
       "step": "R6-e",
-      "reason": "No completed run of R6-e on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "68ce1d0989d6f76be68592544ba722be183f583ba71b0c66f331bc9228214914"
     },
     {
       "record": "docs/development/mint-membership-evidence.json",
       "step": "R6-e",
-      "reason": "No completed run of R6-e on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "0f81d7406a360dc72e48187e71afe29f8b1b12a85a8389fcc651638d65e5f2c2"
     },
     {
@@ -1463,7 +1463,7 @@
     {
       "record": "docs/development/private-counter-finality.json",
       "step": "R9d-Counters",
-      "reason": "No completed run of R9d-Counters on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "3484f606743b8d3f89f25bf1a07dfa07feb72669dfaedf8b596b3853c8c1c0c9"
     },
     {
@@ -1487,13 +1487,13 @@
     {
       "record": "docs/development/release-manifest/builder.json",
       "step": "R13",
-      "reason": "no second builder; short GitHub runs only",
+      "reason": "held source awaits reading",
       "digest": "97b1cd875b7b1717b931a9ed747a88606bb54d17506178c4bde5c7d276218af0"
     },
     {
       "record": "docs/development/release-manifest/manifest.json",
       "step": "R13",
-      "reason": "no second builder; short GitHub runs only",
+      "reason": "held source awaits reading",
       "digest": "e0ce1bf2752dcd569f13c629184496b35748805e100a6eed5c068882a2a2e30e"
     },
     {
@@ -1511,49 +1511,49 @@
     {
       "record": "docs/development/sdk-boundaries.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "0ef8f55cd4e2ca93cfe306a119c6a08b804a0e8e1a014d387a66047823961908"
     },
     {
       "record": "docs/development/sdk-caller-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "23181af9bcfc4bdc98b7b941c27b23d2322cf963fd67f606830be960464333ba"
     },
     {
       "record": "docs/development/sdk-caller-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "80ef9456df4f014147324cfc13a43012200594771c0d1721dc4b615168138778"
     },
     {
       "record": "docs/development/sdk-caller-source.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ccb0eafcfd2c45931e4c3c3ef97ef74545dfa592701564e91554b8b81e97fc05"
     },
     {
       "record": "docs/development/sdk-constructor-agreement.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "330f698e05351c4402c33a85e684bba7b0678fc5c40af86db6e965bd5456892f"
     },
     {
       "record": "docs/development/sdk-constructor-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
     },
     {
       "record": "docs/development/sdk-constructor-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "a5effe45e4510c781d56161d5bb012482fe1c9b3d99ab87cb8d3fd8384bb6d00"
     },
     {
       "record": "docs/development/sdk-constructor-source.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "54da0b91b40e07f67e8c4683e35b85deb5b8feb7c90b5122c73cace0178a15bd"
     },
     {
@@ -1565,13 +1565,13 @@
     {
       "record": "docs/development/sdk-generated-inspection-finality.json",
       "step": "R9d-Initializer",
-      "reason": "No completed run of R9d-Initializer on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "e31c8b070813616dc2ccaabc01cb7baaf64f3d23f545c9e85163827fb704b001"
     },
     {
       "record": "docs/development/sdk-initializer-abi.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "214629283359f8b24d91929bbc4fb60e38154b7096ebf494c6c393909cc59461"
     },
     {
@@ -1583,43 +1583,43 @@
     {
       "record": "docs/development/sdk-initializer-elaboration.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "96deba1949bdbd49ed3d5a22314f17b154a31e5ba3c21d3493a68857f762cede"
     },
     {
       "record": "docs/development/sdk-initializer-finality.json",
       "step": "R9d-Initializer",
-      "reason": "No completed run of R9d-Initializer on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ae97dcd8a293910eb891098fe7b1749bbdc2478067dc44a2f1b147816fc52cde"
     },
     {
       "record": "docs/development/sdk-initializer-inspection.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "deb4a1b2b2f231984269fdc39235395b9f0055435feb44a0199b6c785034253a"
     },
     {
       "record": "docs/development/sdk-inspect-abi.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "59fbe6ade863266c24905b37f10d12d859f67a37df29673d1b0221e6eda8696a"
     },
     {
       "record": "docs/development/sdk-inspect-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "fbac2ceb9db7ddf47fe7a5c4b2d0b59b68dcf6258ebf47d1793411c95a46a1c0"
     },
     {
       "record": "docs/development/sdk-inspect-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "12b3533ac555e4f51624d916b78885346b0c655dcc2ef98d65df5c1692abcfd8"
     },
     {
       "record": "docs/development/sdk-inspection-finality.json",
       "step": "R9d-Initializer",
-      "reason": "No completed run of R9d-Initializer on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b666c4c4c7615a0a95aa15dd7984c2d02372ca1611d1c97546246b04594db079"
     },
     {
@@ -1631,289 +1631,289 @@
     {
       "record": "docs/development/sdk-module-rebuild-2026-12-18.json",
       "step": "R8",
-      "reason": "No completed run of R8 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d"
     },
     {
       "record": "docs/development/sdk-pair-abi.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "a22812e411315f5fd081283bf7d9468237880fdf136676257d571d4a792edec1"
     },
     {
       "record": "docs/development/sdk-pair-arguments-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ca3df6b70cb687710340d98554ae4cab3e46ba0e989d78f338f67a2f9072e4d4"
     },
     {
       "record": "docs/development/sdk-pair-arguments-elaboration.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "186e4a8a9cd38fcd748a08037f43622606c6c5c0653420c2865ebd3d931f6dcb"
     },
     {
       "record": "docs/development/sdk-pair-arguments-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "eb0a7546602bf7c579d438fec5ea39f9298f8f61c79c9b175bf2d3e6a7a6eed2"
     },
     {
       "record": "docs/development/sdk-pair-callee-interruption.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "cba6615b8329ad54af915d9410b5b6c47641025f9143914aa2d9fae41069e46a"
     },
     {
       "record": "docs/development/sdk-pair-callee-recovery.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
     },
     {
       "record": "docs/development/sdk-pair-finality.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "fa5b4bd52b34e49e2c2508093657df0e251540d028adecc0832b1b60df8c412e"
     },
     {
       "record": "docs/development/sdk-pair-linked.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ae0d10185269238af6a3b5c467679ed86e567d5f0244182090f97223bba5c978"
     },
     {
       "record": "docs/development/sdk-pair-provider.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "f187b48a881a9e4bc3db0202947a0a00cc4262d748f2d2209a45891f4a68da59"
     },
     {
       "record": "docs/development/sdk-pair-registration-replay.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b5ed65748f14968d3dd2c5a99668addbedd42ca1be6ccd792120a97d53c45012"
     },
     {
       "record": "docs/development/sdk-pair-registration.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ecfd8c8b70bdc6a955cad1caf90083c60ab49c8f3bdc78da2bf104632efcae6d"
     },
     {
       "record": "docs/development/sdk-pair-source.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "e1ff4081341a3adb37fa729453e6c57bd638f5ebe79d8560986dec6a3b4ad0cf"
     },
     {
       "record": "docs/development/sdk-pair-witness-audit.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
     },
     {
       "record": "docs/development/sdk-pair-witness-call.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "59a561d3dbf8ab44e97371bd5800d771bf7980473ca3ebe119033c2c059a5642"
     },
     {
       "record": "docs/development/sdk-pair-witness-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5342f82cb6f7be4d6de1007902ab6492dd722b460961e1c3a2c67a171e26db1b"
     },
     {
       "record": "docs/development/sdk-pair-witness-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ba27ddc1b1d1c2c05279fff1a9f326a9516a096683507f06b9ce229918b75d94"
     },
     {
       "record": "docs/development/sdk-policy-reviews.json",
       "step": "R6-i4",
-      "reason": "No completed run of R6-i4 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "c1ff4a7a0b19c7a6ff68feffe0841c8889176db62abec5178fc92eea3c5ebe73"
     },
     {
       "record": "docs/development/sdk-private-pair-finality.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5e70aa90b3e9dd3780a64897a972f1ebef0d51ff852d9e12c51ebae2a63ade29"
     },
     {
       "record": "docs/development/sdk-private-pair-interruption.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "edec538cb61a2b69826099ba6f0c8a26a8f0e2dee95d996e9d0ad32aa685ceb7"
     },
     {
       "record": "docs/development/sdk-scalar-body.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "d10a1af547b26eccd2f3b5d286e11fc58a429f36f1b95ef60db11404ca6c2e63"
     },
     {
       "record": "docs/development/sdk-scalar-builders/comparison.json",
       "step": "R10",
-      "reason": "no second builder; short GitHub runs only",
+      "reason": "held source awaits reading",
       "digest": "fd79621c38d237a07262d328331a5018ccad065925b0353f4f4c6b5f6a42a8c9"
     },
     {
       "record": "docs/development/sdk-scalar-builders/linux.json",
       "step": "R10",
-      "reason": "no second builder; short GitHub runs only",
+      "reason": "held source awaits reading",
       "digest": "1b77424720ad2602d6cc77fad049ea5c189737d6ba21a329fdf713ab0a74c712"
     },
     {
       "record": "docs/development/sdk-scalar-builders/macos.json",
       "step": "R10",
-      "reason": "no second builder; short GitHub runs only",
+      "reason": "held source awaits reading",
       "digest": "9597cbb2fde4c746487418e5d55bc26cdb016d48dc26c246e0f102a02ecb0231"
     },
     {
       "record": "docs/development/sdk-scalar-bundle-manifest.json",
       "step": "R8",
-      "reason": "No completed run of R8 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739"
     },
     {
       "record": "docs/development/sdk-scalar-compiler-agreement.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
     },
     {
       "record": "docs/development/sdk-scalar-conformance.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
     },
     {
       "record": "docs/development/sdk-scalar-edition-bigbang-19.json",
       "step": "R8",
-      "reason": "No completed run of R8 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
     },
     {
       "record": "docs/development/sdk-scalar-general.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "4f969086805b263dbb9b010c22fd87d1ccb4b25ce58c343249a97240191166b2"
     },
     {
       "record": "docs/development/sdk-scalar-host-inputs.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "6ee03fe61132236bd7afe6e377a46850eb46751c0dfb7280a72df1e9ce9bc7da"
     },
     {
       "record": "docs/development/sdk-scalar-independent-replies.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "c6baab400481cdd0c4847c4a782d4c00049e2b3198a31273d5d8b2d2b66c367b"
     },
     {
       "record": "docs/development/sdk-scalar-pending-lookup.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "0e605d96609d0e49a9978f14b3259c89305086c9a9bbe976543ccc90016895db"
     },
     {
       "record": "docs/development/sdk-scalar-policy-review.json",
       "step": "R8",
-      "reason": "No completed run of R8 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b69715d1a1925f013ec9c82d6cd0ab003106456a23f06d13a3ea06684b4beb1d"
     },
     {
       "record": "docs/development/sdk-scalar-readback.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d"
     },
     {
       "record": "docs/development/sdk-scalar-registration-replay.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13"
     },
     {
       "record": "docs/development/sdk-scalar-registration.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
     },
     {
       "record": "docs/development/sdk-scalar-run-review.json",
       "step": "R8",
-      "reason": "No completed run of R8 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "f1b4494fdb216a4667a80732413af3cff9c2b9360b302bee7c5c43c2c226a240"
     },
     {
       "record": "docs/development/sdk-scalar-source-reconstruction.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
     },
     {
       "record": "docs/development/sdk-scalar-staged-refusal.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "a9032f0335628a614822e0c8281e150bde4c21fc41abd0762bb5b5987d360beb"
     },
     {
       "record": "docs/development/sdk-scalar-tape.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "1cd921bff690b5211cf11c53bc3b49407d4efd786b5d70bbb50fb7956c64628d"
     },
     {
       "record": "docs/development/sdk-staged-upgrade-installed.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "518cadbfe0ff2fba0f262a25f05fe3c92a7c3a1366a35d2ed2d274a0e80b4876"
     },
     {
       "record": "docs/development/sdk-staged-upgrade-node.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "12e4e865fd991d6b7951cd673c5b8e19bcf5d484f4f5e4e078ab27a3b9e7539d"
     },
     {
       "record": "docs/development/sdk-staged-upgrade-proposal-installed.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ecaa9346a05a807a4b8141bf7dcd18a409df9f1b373b4eed9650805066ba6924"
     },
     {
       "record": "docs/development/sdk-staged-upgrade-proposal.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "4c49782f3756526b335ecd900c30b7464316474bbd8b47debfcfd03bb5c6abdc"
     },
     {
       "record": "docs/development/sdk-staged-upgrade-recovery.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "03467ea243e6c9f6033752ac76cfd3bc2d36ffd8f3ec433aba4167ace9c070a7"
     },
     {
       "record": "docs/development/sdk-staged-upgrade.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "a4b01fa7420ee0b8e7e9b36b4f2d8ff74583d0a55cf1a2ff95e9d7133c299f8c"
     },
     {
       "record": "docs/development/sdk-submission-race.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "8d66d19ea3deb10ed892ef046790248d9d3a48d7377c7e9483cf40a50930b51b"
     },
     {
       "record": "docs/development/sdk-supplement.json",
       "step": "R6-i",
-      "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "a13879f684a6c91f52078020e9f2756ac33b07de20854c0316e6413f5d9aa669"
     },
     {
@@ -1991,19 +1991,19 @@
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "4d068b21acc1ac37e4ee7728584fc1975be2e37e24ca7b18bd8f12367c990656"
     },
     {
       "record": "proofs/SDKReceiptStart.lean",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "3973fcc4c935380a25ebc77ff8ade673bbe14d803c71f9217bac1a1c4e7f86e7"
     },
     {
       "record": "runtime/examples/sdk_pair_result_receipt_audit.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "cc0659ab1826ddb57750baed3c5ef8cf581638eaddc20086ed39b8e7a1152af4"
     },
     {
@@ -2021,13 +2021,13 @@
     {
       "record": "runtime/examples/sdk_private_claim_receipt_audit.rs",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "2881ff6d1a4e8a442d8d697ad0227f086c1ef9d87273e35e5d1d208df9713d6c"
     },
     {
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "982283be660941026cf8cd587245ae8f945e23770a4c514bf5361c35559afa70"
     },
     {
@@ -2081,19 +2081,19 @@
     {
       "record": "runtime/tests/checked_enum_casts.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "25c6ca30aae1e0c87aedfbfb85e2e146584459adf6147966d1e05b5eee1bf7ce"
     },
     {
       "record": "runtime/tests/common/pair_matrix_prover.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "9283f3cbf322132fb95981fdf409aa61be839369884fd4e7e72da56fbf8edca1"
     },
     {
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "86e0bd2fb1a8fc8f555899a5712db577f6d46b96753723a2806bc84504a44f40"
     },
     {
@@ -2141,31 +2141,31 @@
     {
       "record": "runtime/tests/historic_merkle_capacity_32.rs",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "21b39e1d7457d087473b458193dd37266952f5fdd0097a4846e0c1a192fcb1f7"
     },
     {
       "record": "runtime/tests/indexed_shielded_nonce.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "92a32802ef09ed17646e781e4b7ccb34f84070d79643e3088495310b04c865a2"
     },
     {
       "record": "runtime/tests/jubjub_group_parity.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "a2e1a85537074f25fd09109fcfba47a6fb2d003d011913c2b55a2243fec51da2"
     },
     {
       "record": "runtime/tests/merkle_capacity_32.rs",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "a93892c76490aca7e36980774614905b75bf85a3c033128778420cd7bb01addc"
     },
     {
       "record": "runtime/tests/merkle_path_types.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "e893c698488800766ee703d23bf0d39b8b049446d0643b01d306ef36e6da87cb"
     },
     {
@@ -2177,13 +2177,13 @@
     {
       "record": "runtime/tests/named_enum_members.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "22f79d5372cd40077b579076798511e69a3629bb4922cb1aa1f39d64c24062c3"
     },
     {
       "record": "runtime/tests/native_token_balance.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "684df3bc17e0836ae08c2e650c55947f998393fa986385ba378e57d053600152"
     },
     {
@@ -2207,67 +2207,67 @@
     {
       "record": "runtime/tests/readable_iteration.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "9553bf113f0378908e9ffe2dabad75a05b0ec7d0316a1553f1d0f0715121c4d4"
     },
     {
       "record": "runtime/tests/sdk_caller_matrix.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "271e3aac053a47600286a46d287493ab92100f371e1ac3f490e2e41f20053065"
     },
     {
       "record": "runtime/tests/sdk_constructor_abi.rs",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "7564cf916c0a5106db57d0db092399e51c368fefd2e03fbf389125b6330fb6df"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality.rs",
       "step": "R9d-Initializer",
-      "reason": "The cited check does not establish the full stated claim.",
+      "reason": "held source awaits reading",
       "digest": "47e138f23458950fa41f4f930576d9976bfddcee62364b15c917521c053e4c06"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/call.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "28af3806bc48f26e8ac24d23bbf1ae8317d67f42b0339bcbdb7606bee5a85f62"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/channel.rs",
       "step": "R9d-Initializer",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "4444bfd9729f68e081676b679b31a308b70e4144425a2714960045eee381e3f4"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/read.rs",
       "step": "R9d-Initializer",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "848c4803138457408bd7eb8dcbe7a31a076a64a5e192e2ff457c8ecb076cb4ff"
     },
     {
       "record": "runtime/tests/sdk_inspect_readback.rs",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "1901cb57a39b7aec8b1fa393b4b5266ea669c524075c1953b0bc0bda80dec311"
     },
     {
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6"
     },
     {
       "record": "runtime/tests/secp_projections.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "32b4185f83328e3f6f45bf760044e0f8db15c41c9364c7fc7ab07b54d4d27c7e"
     },
     {
       "record": "runtime/tests/shielded_burn_address.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "9513976fafe81ab8aa45e70779a91569c6ce95ac08323d4b7d9f02c569e8284a"
     },
     {
@@ -2279,7 +2279,7 @@
     {
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "07b9ef63684e8450ed3a08c220505f0f4f5d29ab5b1f9c4f8ba733e2de94bdc0"
     },
     {
@@ -2291,7 +2291,7 @@
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "d41e3a952e26e24fd12a51155757a4adce71c86eac5730e312ae3ea7794b30f4"
     },
     {
@@ -2309,55 +2309,55 @@
     {
       "record": "runtime/web/tests/staged-target.mjs",
       "step": "R9d-Staged-upgrade",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "f0caff2c335696e51a77d9f14dc4e23537619a0e2cb65969de3b71036323c865"
     },
     {
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "5b07c08ac8aa09f6d6583b15dcd0ebb37ce8de3f1c5b99835430d628ff69e4a5"
     },
     {
       "record": "scripts/check-native-220.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "2a8a31666444618ba6f91ff8c6e6d9a35a8a21a728a9d4e09f5c4ce71fb71083"
     },
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "9e85c03ea1c8904213a402c014b27babd00acee05c770a11f789c344e1ec407a"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
       "step": "R12",
-      "reason": "No completed run of R12 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "7333f3ff4201952cadaf2c9230c51fe572796fd60412a4ce6398d78f36ded09d"
     },
     {
       "record": "scripts/live-record-runs.json",
       "step": "R13",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "08df83bb5c832cbd1c15c970edcbab5a863dd747a670844565464f2def03c80c"
     },
     {
       "record": "scripts/localnet10/README.md",
       "step": "R16-review",
-      "reason": "The cited check does not establish the full stated claim.",
+      "reason": "held source awaits reading",
       "digest": "cf5227a1398241bb2a1c028226d8480c115063590aa6fdf0ca992b269bb4bcb9"
     },
     {
       "record": "scripts/localnet10/stack.mjs",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "25412580cb3890acb57d094841d293b09d30be96420dbf351296281316aaeb03"
     },
     {
       "record": "scripts/proofs/SDKScalarStatementJoin.lean",
       "step": "R6-i",
-      "reason": "The transcript replay passed without a fixture. The Rust fixture still needs replay against the new Impact plan.",
+      "reason": "held source awaits reading",
       "digest": "7a3f43ef682993b5b349f562cb26600cb0b08d099b3f9a70c7409b47734ada70"
     },
     {
@@ -2369,43 +2369,43 @@
     {
       "record": "scripts/proofs/build-private-counter-bundle.sh",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "be8eb8cb2b439a181ae7f1a5f38d0994e3c697a8b12e4d01d4fba5c978931138"
+      "reason": "held source awaits reading",
+      "digest": "630757b4ed9fd4d6062a2974f404ca4f9a85bcf87bb88f3b4571d9b6842490f0"
     },
     {
       "record": "scripts/proofs/build-private-pair-caller.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b264decd9d362285572cd7180b717e6e6edc185116ee74eb2b4c3f54aa0f5056"
+      "reason": "held source awaits reading",
+      "digest": "43440623ed250211f4e35e95aef2222d5ea2cc161170253e76fe1d178603beea"
     },
     {
       "record": "scripts/proofs/build-sdk-pair-deployments.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "73da96b00fe61f0185aa1f8fc28d1e287c0fb5a6308ab47e67813b38a5b73f93"
+      "reason": "held source awaits reading",
+      "digest": "b9f38b957bda80e4abafb63d1fec79aea562a9642f1a3f4382470c25daf06fd5"
     },
     {
       "record": "scripts/proofs/check-bounded-observed-history.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "ca94b75eebb3d39f2a78dbf08f243a8db5d5a4315eda21f7f6c00a01d1fb0c69"
     },
     {
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "f484a67c0977a9da5355681e794db4fb6aa221d5178f8027c9646e423b936618"
     },
     {
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
       "step": "R6-R6d-mint",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "06b9ebfca137cd44d7a7e591fff0760bbc4686cc9620e2b570f1296241c520ab"
+      "reason": "held source awaits reading",
+      "digest": "0fbfedcbf337721ffa3d1a5a8d4b03f6b1615d9c8036dfa09131fa8f222c6753"
     },
     {
       "record": "scripts/proofs/check-escrow-linked-evidence.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "a44ad72988c0732298a54d1072198febd313b0fe1c51fe0acbaa707708a97f97"
     },
     {
@@ -2417,55 +2417,55 @@
     {
       "record": "scripts/proofs/check-foundation-elaboration.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "922ebc948433fa6f1fffd7a7ff000fcba2d4445f96a75142781c27ad29b21aa8"
     },
     {
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "39cfd284ae364aa8ecede6475ffa130643f961f60582290d1cc2b3b0ac97dbe7"
     },
     {
       "record": "scripts/proofs/check-foundation-source-profile.py",
       "step": "R6-a",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "f1c1335729109fa321223d9f1ff127372029e61b03fee9b6f4e57d37d5dface9"
+      "reason": "held source awaits reading",
+      "digest": "8658599e1059dbd154330e62cfa310e31f80403f89d793ca564633ac8d50f2ed"
     },
     {
       "record": "scripts/proofs/check-foundation-supplement.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "92800b2621e526b2e22341b40ecbecb4bd858efd2b6eb180bd40a35de5801e81"
     },
     {
       "record": "scripts/proofs/check-funded-mint-evidence-join.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "243bee257a5e96475fefca243ffc98b8ddb2a5d181627fcaafc6ebdfae5a84f0"
     },
     {
       "record": "scripts/proofs/check-mint-certified-evidence.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "82bf9cfbb443aaf34f73929cf253e58464caebbfc4bcc4920a61bc37b283ea7e"
     },
     {
       "record": "scripts/proofs/check-mint-committed-release-evidence.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "12b0622721a0780dcde792ee388e0b77e2132839315aad629cbe4ea71f93f2ad"
     },
     {
       "record": "scripts/proofs/check-mint-dust-evidence.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "1e292f31d0ddef4a636b7be5b487c86153ea2e86a092cf9e3e3cc13213656068"
     },
     {
       "record": "scripts/proofs/check-mint-membership-evidence.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "50867376a9db78e2217bda2114dea1a8cd7ba80d0812f1e0012cc326fdf18f60"
     },
     {
@@ -2483,13 +2483,13 @@
     {
       "record": "scripts/proofs/check-native-workload-evidence.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "36dac96906264e6938423ee4c39047021f4e515b462a087c0a67bee54e24adf5"
     },
     {
       "record": "scripts/proofs/check-observer-export.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "287ade91f2a26959b9ef1642f274fd7ec4e43c38143d80c683f3fcc0c3e47b59"
     },
     {
@@ -2502,342 +2502,342 @@
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c87f6dffecf6c3633f79fec7966b936c538a1cd26e0a6335fa0260a53ca14783"
+      "digest": "f9aa66b734df2d2dcfd6a1c3ab24a6da54975c1886f15c7a96f735e19c1b0cbf"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "efb548491a5cc1a6d219d2841283625e4cc41fa5394c055e53c9086a40d7a15e"
     },
     {
       "record": "scripts/proofs/check-private-claim-replay.py",
       "step": "R6-a2",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "31cd7ddf3d891ac4e6b12d67a69dc5f3885412b43a10a90b693187486f9b872a"
+      "digest": "3091f7f0b6f61833a448b57c998e2bed30bc111d27abc3037a201f7f913e8987"
     },
     {
       "record": "scripts/proofs/check-sdk-boundaries.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "f3bb05e5a5594e2cecb139a0f2e5e255cce6943e01258b7f415ed9ffab8e7d5f"
     },
     {
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ae2307f147275f2e98801bdbcaf5c1d7756cc0cbb8fcd043eccc9c2dbda1e99d"
+      "reason": "held source awaits reading",
+      "digest": "de4a406c42e1a3853d62331364c416964cc11e59725e62d646b8f16641de7b47"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "49b1ab7973561fbbaaa49312fa28798bcf82c5c4dc82b8be27f2f5ce60115e07"
+      "reason": "held source awaits reading",
+      "digest": "741cc788482733d48dbece07d45998d6538c1e4a82e4d398ae28103e6ad71810"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "ad56eed5322ab8acf5763e94de7b9f9907d1fecf30b1428b6ccc60e31c03b610"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-source.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "fb7ccec4c00bc9dcf95b2e2690f99e9326ff9a932af15d9fa946798339cb57b5"
+      "reason": "held source awaits reading",
+      "digest": "e7a075afce1ad4951dfd428f16a40b9f2cd004a5be9bf34c13bb9545920928d8"
     },
     {
       "record": "scripts/proofs/check-sdk-dedicated.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "affe34cf3c7130536d31fd5db11b762555d4c38868d22b398ca84809ae4aa97e"
     },
     {
       "record": "scripts/proofs/check-sdk-deployment-corpus.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "551a4ac7c0012890060fdcd20950d445a3cc7418c59e60de5db7ca9185a90210"
     },
     {
       "record": "scripts/proofs/check-sdk-finalized-identity.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "5a878e0400a97af04b4018c6f9630b8ae9a8e8fa01bb408b50fec8c60219a1ab"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-abi.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "37b04c34c3c4eb1ffeff8c062d54b90ccd1b0c7fe4819bd9eefe29857fe42760"
+      "reason": "held source awaits reading",
+      "digest": "ad3422665b35ece323581a14925dae4af0ea0f79a2adbcdcf723685189350397"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-deployment.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "3ff15743dac2ce1ec174b4475aab0ce9b9ff93360dcc15c3a2d29585c0d81f72"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-elaboration.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b0abb88ad0fd288f318aadc72dec377001998f97069ec8e6e6e69ac449b01f71"
+      "reason": "held source awaits reading",
+      "digest": "757f46fb2dcd4b5956e3fa9da0751f30325424b2037cf8878a7d144ed1d8c19a"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-inspection.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "b6624d27bd0e276e67d088ad7ed19bc70082f54c6a851f167eaca60a0ecb5078"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "db3b093eba33da2c5798af997220d573945dd7c781101a0979405533cdafb1a1"
+      "reason": "held source awaits reading",
+      "digest": "cade398aaf61aebdc3ccf3b031341372530aad2f41b42b4251ade5d82618e844"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "2c711a52fe66261314e09b356e4cc6745a027f1b886d717967836a808c2c5d25"
     },
     {
       "record": "scripts/proofs/check-sdk-operation-registry.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "d8e323febf45b65ab472287fbc92d71785f65d78c6d3096d7b1ffb99ba93952e"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-abi.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "8af0d5d313cac223094b67b5d84779f7c8254da204237b31d0b2f7998a1e5eef"
+      "reason": "held source awaits reading",
+      "digest": "a435fcc4a4ac6426ffd0ad3a7a70b6b9e525909ab67387eff30d299ac7f800ae"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-arguments.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "e95fd9d3f0ae6426e40beb90331de860ab7d82291f49a08d3d922c4b0aec0873"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-elaboration.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "51fbb358bb87a65b8b6d3ab994f32ee5fd3766849380067dd249ebfc92335f70"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-linked.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "822631e2da179c2faca9496a886597d7c6148fee195678a204e3543a53ee242f"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-matrix.sh",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "8c4bb40f972a3f52c0db8c46c0e879d5754843943af2ec1e9cadff2ec1631e4c"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7275e625c7c2df29ebc9b088ce67f31cb76a7003b99a2f9a4824955ac4ae16e1"
+      "reason": "held source awaits reading",
+      "digest": "96fa20dae418c1b8a6b0ea6ebacb60b630bc863ddafcee01fad0099bef6f4fcc"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "24f89b9c333427cf250abaadd6d2892184bf43dea415be31603ce35f6a2bc3f7"
+      "reason": "held source awaits reading",
+      "digest": "c24535158d45b66521cf5785039201cbc31aea6adccf8f2ba25b6213fa756ec3"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "853132e3b3386e024e69bf3c7b97cc92ed0e3817a24b452175998b214b61cbd6"
+      "reason": "held source awaits reading",
+      "digest": "d0cfdd6b33b1b749d660fdbfedb940bb6071f2cf28d7ace42adf75685d4f5355"
     },
     {
       "record": "scripts/proofs/check-sdk-pair.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "d5622a7379f114a695c405d05450bf4abbedef6fd38765d8d835271d0e397de0"
     },
     {
       "record": "scripts/proofs/check-sdk-rewrite-modes.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "26c75ffd7d940b49ab6cf5e4e42c0dd0ece00880dd764b3a4207f0d0049a3f7e"
+      "reason": "held source awaits reading",
+      "digest": "d5a8f2e8c22d72703aa07c9559988c441aa408da677184f5b74ddc0927aedaac"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-body.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "889aa29d7324be7a944521530a2153ac94e4f22b6fa6a6ebe2da209e8ba5ad34"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-compiler-agreement.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "0ca0d7e93ec08030e761473ebf5f5e3bcd9642cf12612e83b717380c3b2c5cc0"
+      "reason": "held source awaits reading",
+      "digest": "c2dae33afaca67e56ef9e189a05085d90258a8fb7dcdd02634aaa5f545015d53"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "215c14f28493a6db5a42d018fe218bf59bb02990a8ef465c7c6343569f86acb0"
+      "reason": "held source awaits reading",
+      "digest": "5d59fad55c9fef56fb2669af2455923c566ad447f7253509589a0090081e63fc"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
       "step": "R8",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "4337c49d19836fc677369e6769a37abdb973452f4d435d7554a06d85849e3104"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",
       "step": "R9d-ScalarWitness",
-      "reason": "The cited check does not establish the full stated claim.",
+      "reason": "held source awaits reading",
       "digest": "e2acdba4a47a75e92fa18d2a4bbbf3c3522ce5407d1536347bd824bfeeb2eaac"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-general.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "61e733ad87982a0140588b3ce5deabef91207e317bfda102c5042bd4061e7829"
+      "reason": "held source awaits reading",
+      "digest": "b4778f93361b1e382b83cbd6e7e580e3eec73c6b99caba27154a15248a16fc65"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-host-inputs.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e35e695de590f9c4bd03aebd7ea54eeccd79cbad02f995801f8be8637625e42c"
+      "reason": "held source awaits reading",
+      "digest": "0443ad214942093f3bfaa6a5f23c853edb22a7ee5025e9778f95a23856a9816f"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-independent-replies.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "c7e11aee9b7bb022a3e9c3431f81fccfe7ef043b95b4548ce087970ea16232c8"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-matrix.sh",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "b78ef1508efbae49bf54a508bbafcdc2c0723f0efcd5effdd50fc998ad5593ea"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-pending-lookup.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c4c626639576da20cc97c53806cf7aa3fba12b05fe026b7265a64880456b8223"
+      "reason": "held source awaits reading",
+      "digest": "834dedea53d837c033fc63eb3bfa0e2584a70549b6e8e8b757e53b7f41a4cdef"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ac4fdea0804453cf93d07ca267bcefe64afe5894979525a0e235a9394a22b968"
+      "reason": "held source awaits reading",
+      "digest": "757e8ecf235e9dfe5b4be4f6de86b543b7d1fb28cceef28ff850e2f279ba5b20"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "058d2c32bc2e3c274f11787dd243d55eb40b2110e1e737e620aaf0655ea28d2b"
+      "reason": "held source awaits reading",
+      "digest": "fa6a8419a5aa378194c3d0ad7b4c51de77511efc5593e0699644f6da779413b6"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "08ad0d4b5f9958e201c5980d10b298ed5ac4319beaa9d28ae10466705486a52f"
+      "reason": "held source awaits reading",
+      "digest": "938d6447ad3f6e0c9fdd05f41cd1b6ea5202abe0dc4b2f577965a7a17c3e22b5"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-staged-refusal.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "45c129e014300808cbfdc5145d54e9919a02222d9f30b71567ad1ac89d0acfaa"
+      "reason": "held source awaits reading",
+      "digest": "2015799b7a2d59221af3b28392b3cd840aa5aab51d6541de0331f985464e3bf1"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-tape.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "2469abc5d2c26514fe842b010fe7a25a5b88f3485aaae36116550419e76ccae3"
+      "reason": "held source awaits reading",
+      "digest": "39c3f67508e35a8ab4babb62613bcd07691cdc0df498dbb00ef05776f1d48712"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "e6080b8b1a6be146feb912ec129a4fc59196712b50009690792085690705d612"
     },
     {
       "record": "scripts/proofs/check-sdk-source-agreement.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "8a3cd9f443de27b73c6ca4b9a6568aee9a80115c99788263e8f66c2dadf8072d"
+      "reason": "held source awaits reading",
+      "digest": "545638904a6339d540be80eb895f20f4f0cdc3089eda8c1e6144b8fb71e9cda7"
     },
     {
       "record": "scripts/proofs/check-sdk-supplement.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "522244a24f6968447b39822fede50dd8c01a51baf717245713bff1ef4582a733"
     },
     {
       "record": "scripts/proofs/check-sdk-terminal-persistence.sh",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "2b307854fc33dd1fd70bc5ccc14c9a225ec92c69b1931cdb6987858ce313699e"
     },
     {
       "record": "scripts/proofs/export-private-claim-fixture.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "7729100072674d5eed3f902e334102bb1e8e2b3fb88a08d298a3cff04f91c106"
     },
     {
       "record": "scripts/proofs/foundation-bounded-completeness.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "13a54551ed1014cc12465c88f256471387a93bdd436445289887dea0cea4ed1e"
     },
     {
       "record": "scripts/proofs/native/harness.patch",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "f1b10c676b5a1d5d41c010217f4191cc057a1001ba4c7fb26e585ed19a261edf"
     },
     {
       "record": "scripts/proofs/native/mint_seed_owners.rs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "980356c6ccfb0e6afc776001f1d0784718ce1962a80c46957e0bf6752e5b67da"
     },
     {
       "record": "scripts/proofs/native_k9_android.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "a7f3a03693c1fb5270c7a6b2bda32f21eeb0d51b2179679e308ef0d445e0afaa"
     },
     {
       "record": "scripts/proofs/native_k9_cpp.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "7501bf42e95ee8e0ca082df5d831e7f8b10660d5c12d1c1b9652e8d7090fc302"
     },
     {
       "record": "scripts/proofs/rebuild-sdk-scalar.py",
       "step": "R8-rebuild",
-      "reason": "The cited check does not establish the full stated claim.",
+      "reason": "held source awaits reading",
       "digest": "af07c7e64f0adb0e5f752c2c9f4fe0816df92e79941ec1d63cdae098472fd5d9"
     },
     {
       "record": "scripts/proofs/replay-bounded-scalars-cost.sh",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "fba0fe717b45e744edcfed5e0a0d70a579901020833a0c4cd2425d69fe912e1c"
     },
     {
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "6c20ed32e063fc8c261a66ed255f19b30736e8dccda00bf1179c5e2085caa753"
+      "digest": "dcef22a8c2ff204504bb99b522a819cf3e64580df75e2cf4092e9569c95d4cfa"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf"
     },
     {
@@ -2861,13 +2861,13 @@
     {
       "record": "scripts/proofs/replay-foundation-syntax.sh",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "dcf357fe3631d4ecfb5dd24ed9b60c5daaf9de623ccb7403a20fcdcf5db81be4"
     },
     {
       "record": "scripts/proofs/replay-guarded-witness-comparison.sh",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "625f90128973eccd66a979d61b762430ac173a256e12100dad1395f348548a13"
     },
     {
@@ -2879,55 +2879,55 @@
     {
       "record": "scripts/proofs/replay-private-claim-hosts.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "37d621da2769a488f72bb1b1da77788986e42ec6bd39f56e976d0925a5a2dd64"
     },
     {
       "record": "scripts/proofs/replay-private-counter-finality.py",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c9c5928aaee2bc97dad34d30b4caff7e13921549d2c4608f7c0e50b31c3200d3"
+      "reason": "held source awaits reading",
+      "digest": "08c375915e38b96447e23fd7e661377426684082f1c971fb1eb0cbe5b0d31566"
     },
     {
       "record": "scripts/proofs/replay-private-pair-finality.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "6effae9ce98f0a5ecd8491b6557c732208246bf93aa486b441bb582e25fb30cb"
     },
     {
       "record": "scripts/proofs/replay-sdk-counter-finality.py",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "09f83f98112d852adf524c1bf4aa53bdbbd4b92d0b24619fd4a4798e9221a6ad"
+      "reason": "held source awaits reading",
+      "digest": "1234be74dfc93c351f708aff9626a2373b943e9fe5ebe65e8193a7162adc90d2"
     },
     {
       "record": "scripts/proofs/replay-sdk-initializer-finality.py",
       "step": "R9d-Initializer",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "76767ba564e8e61ccf92f5a3cb5e8f0f7702ad32ba85d8dbf2fdb190b3c65927"
     },
     {
       "record": "scripts/proofs/replay-sdk-pair-finality.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "0a60a9fdeb25173a144945ec04c2f7c00815be515bed15b4b0c54e8ccb547998"
     },
     {
       "record": "scripts/proofs/replay-sdk-pair-witness-call.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "51897e84ab625e1bc57239ede8649f27e8ebc10c8d61feacf21068c01c23eef9"
     },
     {
       "record": "scripts/proofs/replay-sdk-scalar-linux.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "9fa639063f04193f5862cc6da9cf332a6404f87bd4035f9eae87894bda2d4d97"
     },
     {
       "record": "scripts/proofs/replay-staged-upgrade.py",
       "step": "R9d-Staged-upgrade",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "74ba1259072c58e35c3a0e251fbffe08d3e5db1d254d421f81641e55daf75bea"
     },
     {
@@ -2939,19 +2939,19 @@
     {
       "record": "scripts/proofs/replay-token-rewrite-cost.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "b359143e9c3259706300f67329acdcdd85812f962b4ffb60ff07df492d2f4722"
     },
     {
       "record": "scripts/proofs/report-bounded-scalars.py",
       "step": "R6-i5",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4c6098ece74ebbb77cf5ba2c292eeca160e81cb57e30feea8226173c48c62ed9"
+      "reason": "held source awaits reading",
+      "digest": "025990bcaae04cff0a290813600429f8428e76f4cfff7620b5ea7a0f28cfc246"
     },
     {
       "record": "scripts/proofs/report-eligibility-registry.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "03a3c0cfad5d05e1b2a3e502eb06b43579fd4a8801329121d67b487b959a30a3"
     },
     {
@@ -2963,37 +2963,37 @@
     {
       "record": "scripts/proofs/sdk-operation-coverage.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "44ca2e7ef3941cf9c5524f84e2a1ef24d5ee5f04447d3c26127d236f268c4c0e"
     },
     {
       "record": "scripts/proofs/sdk_host_conformance.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "03532361426b2f88f697f23382e1557ac8aa5c6a0e953aa12527e6796369c025"
     },
     {
       "record": "scripts/proofs/sdk_named_readback.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "8860d0f3e5a21a3022b41427da392dd1ac33cb6ba278264fba171bf75e641ecb"
     },
     {
       "record": "scripts/proofs/sdk_pair_host_evidence.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "a21b5e11651f91a14d057fabdd9088f04e480afd9ba93b21328597e6a87dbe13"
     },
     {
       "record": "scripts/proofs/unchecked-literals.json",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "ab668d004b8023205fdec78a921af4db9d69d41c99a140204ce73c0e9d1ceb42"
     },
     {
       "record": "scripts/proofs/verify-proof-profile.py",
       "step": "R6-i",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "098d8cd181ed265f33ea1d17ce4bec946384acb97aef2fed0ab2f208a1fbff54"
     },
     {
@@ -3017,13 +3017,13 @@
     {
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
-      "reason": "No completed run of R11 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "9f64d91b57552303027fa84b5a029377b12cf24bc1717def608cfa61c07c08f5"
     },
     {
       "record": "scripts/record-pins/counters.json",
       "step": "R9d-Counters",
-      "reason": "No completed run of R9d-Counters on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "78353da787d6b77885f6c710fa2d7a452ab2de9f477ab4666f79f07dde7a9c05"
     },
     {
@@ -3035,7 +3035,7 @@
     {
       "record": "scripts/record-pins/initializer.json",
       "step": "R9d-Initializer",
-      "reason": "No completed run of R9d-Initializer on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "ef5468dac94d703c84ae0a0586b38921e1250068508b1b299b0b8f6220d51be9"
     },
     {
@@ -3059,7 +3059,7 @@
     {
       "record": "scripts/record-pins/pairs.json",
       "step": "R9d-Pairs",
-      "reason": "No completed run of R9d-Pairs on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5e45d4026a2d2e5202e82cd2b7b192e80f525179087db69bcfbd6d3dafe71d28"
     },
     {
@@ -3083,19 +3083,19 @@
     {
       "record": "scripts/record-pins/sdk-readbacks.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-records on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "5d7aceedd239f274dd83f44d67ab9eaaeab6a8a69f9d6e574c7849310ce113e1"
     },
     {
       "record": "scripts/record-pins/sdk-registrations.json",
       "step": "R6-records",
-      "reason": "No completed run of R6-records on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "853faf49c4b81bb41853a06724e75991b36c542155b008ae084b772e0a749c62"
     },
     {
       "record": "scripts/record-pins/staged-upgrade.json",
       "step": "R9d-Staged-upgrade",
-      "reason": "No completed run of R9d-Staged-upgrade on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "cc15c6ce8b61a85140e49595c795c6ab3a01bbfbfa949351ecf94a91b14771f4"
     },
     {
@@ -3107,7 +3107,7 @@
     {
       "record": "scripts/release/scope.json",
       "step": "R13",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "1727d1e2bcddc66621da69079cc968fa7e47213d78b3cde461b8513ee73bdea9"
     },
     {
@@ -3119,7 +3119,7 @@
     {
       "record": "sdk/node/tests/fixture_runtime.cc",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "f63e270ab1c37050de0838b5e5cd963c05e056f7fa3a12f87a69761039ca9cee"
     },
     {
@@ -3131,13 +3131,13 @@
     {
       "record": "sdk/typescript/test/caller-inspect-processor.mjs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "e09c0a6be8074ad667e1b267969c7ff29edf39984559b88bbc547c30b38943a6"
     },
     {
       "record": "sdk/typescript/test/check-caller-inspect-processors.sh",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "634330c913852df8d58aa6b553a3c100bb6292a11e57502d64465f831f9fc860"
     },
     {
@@ -3149,13 +3149,13 @@
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "c7ade07e631b7b93ff8a4aad6b787ac114e1ea72fe5c7a9cf67f6162bc2a01ba"
     },
     {
       "record": "sdk/typescript/test/pair-processor-matrix.mjs",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "59a77add6225d6c36181a287ffc9499ee2bc220c1107dd03e52c3d02795ca47f"
     },
     {
@@ -3167,19 +3167,19 @@
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "e9c9c9d6b58c62b082b8e4f792ee5b5f01aef6bbd8d21432785283441ba6f0b7"
     },
     {
       "record": "sdk/typescript/test/proof/counter-map-config.mjs",
       "step": "R9d-Counters",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "19749321158399b3453a1d2e00454aa52e2d87421e80eedc48e2a19ee75f73c6"
     },
     {
       "record": "sdk/typescript/test/proof/pair-config.mjs",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "92305da97a6d7983a3eabe6abfeacf81cc3c98340ed3c9eb11f53475f60beb3f"
     },
     {
@@ -3197,8 +3197,8 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "The retained reference needs a new comparison with the current inputs.\nreplay_corpus.REPLAY_BOOTSTRAP[browserController]: pinned 8277d3b9b7c12d934f8ecd193d581acc62d8ab23f42a73322e936e8cd707669e, built 511395efb63d30050e74cbec9bad2396b04f5c74d5c1d18ef5331a4fb2037a4a\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 8704479cfaaf01789db37dc4510094b90825045bdfef35d85f7adab29a1e3ad6, built 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253\nreplay_corpus.REPLAY_WORKERS[browserWorker]: pinned 767497a5d3bcc4ba6bd64f01c6a3b6a2eb662c77ddc8e3e690f217c6188ba827, built 5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71\nreplay_corpus.REPLAY_WORKERS[nodeWorker]: pinned 1993ffc9babd79b22ca6d49aab594d1caecb5f3c7242afd32316f38493e9489a, built abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966",
-      "digest": "3a4b18225458c21466db0fea71d18366adb58f269ace3319d4a421d3199b8214"
+      "reason": "held source awaits reading",
+      "digest": "3433617403deb1c635b73492802c20c0011fc4f6bc4fff194278a4928b6eabc4"
     },
     {
       "record": "sdk/typescript/test/replay_evidence.py",
@@ -3209,49 +3209,49 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "The retained reference needs a new comparison with the current inputs.\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned 90d5b47fd35ce2584556ab8536ec650ae6b67014c86eabd894023b5c4fc2fec1, built c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned db8f12e0e3c76fe618e9db61cca24cdb4b49a27e4289c91879040be035437bbe, built 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-53INFRKK.js]: pinned 01641a819bde3a3e8ba6c43aaa2676106fe36c5c7a09f9f501327f2630c11e21, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned nothing, built e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned nothing, built e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-LGXAC72Q.js]: pinned f6a0c88c3fa56376186b8509a2a212f7a35fe6d4ce556954157fc423a3c9e7bb, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned 1a6abbfda434919c3c13daca4a8904fd23b443225846a094c5aef21f22af1562, built e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 4820a2ac3d6c07981fc7d1e5d2e3f9db411d7204e5894b1862b1d58f5bb688cc, built 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/index.js]: pinned 0d9a93b67ed8037988ae1c320c23a9a028ccb1bb4db83ee73c11c478512bde09, built b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/transaction-host.js]: pinned 99f9e5fa8b1af0d510d413022c0bce258091db3833076acdf4b54b5c66955ba4, built 6d6fbb24df31d07fcdf5dc041ac56792a0c26ebe4d8f3d67d7ad7260aee40177\nreplay_graph.LIVE_GRAPH_SOURCES[fixture]: pinned 8f00cf00010b93aa1e78515925aa4cc97e8ff823350b9236f2726017a5a12867, built 45f3d7842d3ba4e9a6297a7d7d2b4f624ebdca48ca6f02fb71b623c1c7ae2d9b",
-      "digest": "b2a22ac7314ed7ac349f11c5e86a972103620f97693e47d3922ab6e010f34403"
+      "reason": "held source awaits reading",
+      "digest": "f24ae6c7ceb01a9cc54787f58cfb357118bc4e8211bc2fb8f9635df438dc8727"
     },
     {
       "record": "sdk/typescript/test/replay_pair_hosts.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "09a0e034a4ce04b5958535875acedb2a35a587e7ab3b49c18329fc688f60e902"
     },
     {
       "record": "sdk/typescript/test/replay_pair_results.py",
       "step": "R9d-Pairs",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "135835e18371a89c23a70c4273e1b780d0f97732e7214b358ec9bb7b2cdc56f7"
     },
     {
       "record": "sdk/typescript/test/replay_qualification.py",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "51d1f91cc210a5f8968cdfc5f7c6aa6ed604505ef375c41fa11f7c66c83b5daf"
     },
     {
       "record": "sdk/typescript/test/scalar-processor-matrix.mjs",
       "step": "R16-review",
-      "reason": "The review did not establish which current run supports this reference.",
+      "reason": "held source awaits reading",
       "digest": "08e416ed17a988affe36201e6c2f18c68c16ed82905d47eb36c8704667e0e859"
     },
     {
       "record": "sdk/typescript/test/scalar_review.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "24062fb7663c465c415d9b68c95af7c3f844273a63753de6026d98c1b01e0584"
     },
     {
       "record": "sdk/web/tests/fresh-localnet.json",
       "step": "R14",
-      "reason": "No completed run of R14 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "b4df8c3d5771ea7e592ac42c525f321e2152ba8c128f15c06124869e6b8449e8"
     },
     {
       "record": "tests/InnerProofs.lean",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "0df9a30566d5e968fd748bcb7376acdd29c287eee7b631d3ce5da2dfb6ec23e4"
     },
     {
@@ -3263,19 +3263,19 @@
     {
       "record": "tests/check-private-claim-current.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "89fb1cb35a11652173559c68e5c7f9f487b47bc305133093e39573f6ab267e71"
     },
     {
       "record": "tests/check-private-claim-hosts.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "e47facafb977f6d8cfa427f5044b18dc030c0b66b3ebabe1ea24bc519dac8463"
     },
     {
       "record": "tests/check-private-claim-restored.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "6e16797191e7723acbcca70c13c08637a23b4f31db5db4dc6f7ba81ec24be1c3"
     },
     {
@@ -3287,7 +3287,7 @@
     {
       "record": "tests/composite-types/manifest.json",
       "step": "R16-review",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "44a2cb848e0d453e3bc0a607c838958fcfc9868bc90fda345cc4ecbd5d320e32"
     },
     {
@@ -3383,19 +3383,19 @@
     {
       "record": "tests/helpers/helper-prove-evidence.json",
       "step": "R13c",
-      "reason": "No completed run of R13c on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "758ad5b0556c0cf76b513e31f3a6f891c8364a75ac47a2fd34a90fd12e7d99b5"
     },
     {
       "record": "tests/indexer-sdk-state-fixture.json",
       "step": "R14",
-      "reason": "No completed run of R14 on the current compiler and runtime. Retained for comparison only.",
+      "reason": "held source awaits reading",
       "digest": "d9130061388c33d76ae5467ed524eae57398ec462743abb049e696431efcbc9d"
     },
     {
       "record": "tests/modules/check-operation-coverage.py",
       "step": "R16-review",
-      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "reason": "held source awaits reading",
       "digest": "ee13279c1891aa2f15ce1e961dc886d89b6c00cd77584625e4b7c76a7b13b672"
     },
     {
@@ -3431,7 +3431,7 @@
     {
       "record": "tests/private-claim-current-state.mjs",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "6d76cc8dbbc3085eee2c20e77794fd28bd7c8b7c0451254295c1e865049fce31"
     },
     {
@@ -3497,13 +3497,13 @@
     {
       "record": "tests/test_confidential_token_funded_public.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "3734ec3e731fa2f965bf955d61a9a5d62a7c680152de46723c95647d86d775ca"
     },
     {
       "record": "tests/test_foundation_source_profile.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "4d92a8d6a910ee63580b29cb7bfd1ddcb12237b87eccedf29774bee9d0bcfca6"
     },
     {
@@ -3515,61 +3515,61 @@
     {
       "record": "tests/test_private_counter_finality.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "08b249915b2348a4b647a05b8fd9355f782ec2dcd523042a36caff6acdfe0f54"
     },
     {
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "1ea7b7af662fd67aec452df54fb4b139264856d6946443a55f13c3758d9c92a0"
+      "reason": "held source awaits reading",
+      "digest": "bd85e9b45287d66b69c5655d231bcacb4f45429161b78cd2d2511520686d0351"
     },
     {
       "record": "tests/test_sdk_initializer_finality.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "32fc9e9763944bb14be99553a83e159ae373be5e4504ec7dd70f9cc3878ca056"
     },
     {
       "record": "tests/test_sdk_inspection_finality.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "0d439c78e8fb05f2b4a563b15e86655769130793f952ffbce80b8b3e604177e1"
     },
     {
       "record": "tests/test_sdk_pair_host_evidence.py",
       "step": "R16-review",
-      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "reason": "held source awaits reading",
       "digest": "1937a18227fd80dfe699093bbd6272b4a27b15c4edcc87f28552b2b40353452c"
     },
     {
       "record": "theorem:Noctium.SDKApprovalIdentity.asked_once",
       "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
+      "reason": "held source awaits reading",
       "digest": "f6cbad3ad6325132f549404ad873f3d3bc761876fe82b5c9e2ebc9332cdc1f4c"
     },
     {
       "record": "theorem:Noctium.SDKApprovalIdentity.cancelled_after",
       "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
+      "reason": "held source awaits reading",
       "digest": "f6cbad3ad6325132f549404ad873f3d3bc761876fe82b5c9e2ebc9332cdc1f4c"
     },
     {
       "record": "theorem:Noctium.SDKDeploymentReceipt.crossed_node_rejected",
       "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
+      "reason": "held source awaits reading",
       "digest": "c720df6cb4b0739b10c43a0d90fd1ae736987b9c64771254e602515f92c84fe5"
     },
     {
       "record": "theorem:Noctium.SDKDeploymentReceipt.head_fixed_at_height",
       "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output\nno checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
+      "reason": "held source awaits reading",
       "digest": "34722b80c1f03137a4dd2027a7f64afec185f13fabf50b3ca38fcb94265c5401"
     },
     {
       "record": "theorem:Noctium.SDKDeploymentReceipt.inclusion_fixed",
       "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output\nno checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
+      "reason": "held source awaits reading",
       "digest": "34722b80c1f03137a4dd2027a7f64afec185f13fabf50b3ca38fcb94265c5401"
     }
   ]
