@@ -1,0 +1,26 @@
+import Contract
+import Noctium.Testing
+
+open Noctium.Testing
+test_interface Vault
+
+def tests : List Test := [
+  unit "vault map set counter and constructor" do
+    let owner := List.replicate 32 7
+    let start ← Vault.deploy (limit_ := 20)
+    let first ← call start (Vault.deposit (account := owner) (amount := 12))
+    unless Vault.limit first == some 20 do throw "wrong constructor value"
+    unless Vault.total first == some 12 do throw "wrong first total"
+    unless Vault.balances first owner == some 12 do throw "wrong first balance"
+    unless Vault.seen first owner do throw "missing membership"
+    unless Vault.deposits first == some 1 do throw "wrong first deposit count"
+    let next ← call first (Vault.deposit (account := owner) (amount := 4))
+    unless Vault.total next == some 16 do throw "wrong combined total"
+    unless Vault.balances next owner == some 16 do throw "wrong combined balance"
+    unless Vault.deposits next == some 2 do throw "wrong deposit count"
+    unless Vault.deposit.newTotal next == some 16 do throw "wrong deposit return"
+    let rejected ← refuse next "deposit exceeds the limit" (Vault.deposit (account := owner) (amount := 21))
+    unless Vault.total rejected == some 16 do throw "deposit refusal changed total"
+    unless Vault.balances rejected owner == some 16 do throw "deposit refusal changed balance"
+    unless Vault.deposits rejected == some 2 do throw "deposit refusal changed counter"
+]
