@@ -7,7 +7,7 @@ unset LEAN_PATH LEAN_SRC_PATH
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/mint.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
-roots=(proofs.StoredOperands examples.openzeppelin.ConfidentialToken examples.openzeppelin.ConfidentialTokenComposition)
+roots=(proofs.StoredOperands proofs.ConfidentialTokenPlanState examples.openzeppelin.ConfidentialToken examples.openzeppelin.ConfidentialTokenComposition)
 for part in Supply Comparison Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
     Pending Memo History RunExamples Observer Decryption Operation Witness \
     NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples \
