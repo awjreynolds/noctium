@@ -260,6 +260,10 @@ struct Call {
     changes: Option<Vec<dishonest::Change>>,
 }
 
+fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
+    &ledger::structure::INITIAL_PARAMETERS
+}
+
 fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
     let before = replay_state(plan, &call.before).context("starting state")?;
     if let Some(args) = &call.constructor {
@@ -271,7 +275,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
         plan,
         &call.inputs,
         &before,
-        &ledger::structure::INITIAL_PARAMETERS,
+        offline_parameters(),
         Default::default(),
     )
     .map_err(|error| {

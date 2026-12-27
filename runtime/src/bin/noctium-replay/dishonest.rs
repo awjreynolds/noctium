@@ -755,7 +755,7 @@ impl Trial<'_> {
             plan,
             &change.inputs,
             &state,
-            &ledger::structure::INITIAL_PARAMETERS,
+            offline_parameters(),
             Default::default(),
         )
         .ok();
@@ -840,7 +840,7 @@ pub(super) fn check(
         plan,
         &call.inputs,
         &state,
-        &ledger::structure::INITIAL_PARAMETERS,
+        offline_parameters(),
         Default::default(),
     )?;
     let assignment = subject.assignment(circuit, &honest)?;

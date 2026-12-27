@@ -79,7 +79,13 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
         ]);
         if grouped {
             source_inputs.insert("count".into(), json!("37"));
-            assert_eq!(binding["circuitOutputs"].as_array().unwrap().len(), 33);
+            assert_eq!(
+                binding["circuitOutputs"],
+                json!([
+                    {"name": "accountId", "type": "Bytes<32>"},
+                    {"name": "countValue", "type": "UIntRange<256>"}
+                ])
+            );
         }
         let mut session = Session::from_json_with_invocation_target(
             control.clone(),

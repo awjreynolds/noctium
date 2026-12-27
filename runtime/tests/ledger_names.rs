@@ -192,6 +192,43 @@ fn every_old_form_is_found_and_no_current_form() {
     }
 }
 
+const REPLAY: &str = "src/bin/noctium-replay.rs";
+const OFFLINE: &str = "fn offline_parameters() -> &'static ledger::structure::LedgerParameters {\n    &ledger::structure::INITIAL_PARAMETERS\n}";
+
+fn product_matches(path: &Path, source: &str, words: &[&str]) -> Vec<String> {
+    let mut permit = path == Path::new(REPLAY);
+    let mut found = Vec::new();
+    for (number, line) in split_tests(source).0 {
+        if !words.iter().any(|word| line.contains(word)) {
+            continue;
+        }
+        if permit && number >= 2 && source.lines().skip(number - 2).take(3).eq(OFFLINE.lines()) {
+            permit = false;
+            continue;
+        }
+        found.push(format!("{}:{number}: {line}", path.display()));
+    }
+    found
+}
+
+#[test]
+fn only_one_default_in_the_offline_replay_function_is_allowed() {
+    let replay = Path::new(REPLAY);
+    let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(replay)).unwrap();
+    assert_eq!(source.matches(OFFLINE).count(), 1);
+    assert!(product_matches(replay, OFFLINE, &BUILT_IN).is_empty());
+    let twice = format!("{OFFLINE}\n{OFFLINE}");
+    let outside = "fn other() { let _ = &ledger::structure::INITIAL_PARAMETERS; }";
+    for (file, text) in [
+        (REPLAY, twice.as_str()),
+        ("src/bin/other.rs", OFFLINE),
+        (REPLAY, outside),
+        ("src/bin/noctium-replay/hosted.rs", OFFLINE),
+    ] {
+        assert_eq!(product_matches(Path::new(file), text, &BUILT_IN).len(), 1);
+    }
+}
+
 /// Every line of the runtime that a user runs and that names one of these words.
 fn product_lines_with(words: &[&str]) -> Vec<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -206,11 +243,11 @@ fn product_lines_with(words: &[&str]) -> Vec<String> {
             continue;
         }
         product_files += 1;
-        for (number, line) in split_tests(source).0 {
-            if words.iter().any(|word| line.contains(word)) {
-                found.push(format!("{}:{number}: {line}", path.display()));
-            }
-        }
+        found.extend(product_matches(
+            path.strip_prefix(root).unwrap(),
+            source,
+            words,
+        ));
     }
     assert!(product_files > 20, "only {product_files} files were read");
     found
