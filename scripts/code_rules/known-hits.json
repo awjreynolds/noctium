@@ -828,7 +828,7 @@
 "scripts/proofs/replay-confidential-token-mint-case.py": {"comment": 4},
 "scripts/proofs/replay-confidential-token-mint.sh": {"comment": 2},
 "scripts/proofs/replay-confidential-token-transfer.sh": {"comment": 4},
-"scripts/proofs/replay-effect-calls.sh": {"comment": 5},
+"scripts/proofs/replay-effect-calls.sh": {"comment": 3},
 "scripts/proofs/replay-eligibility-escrow-artifact.sh": {"comment": 3},
 "scripts/proofs/replay-eligibility-escrow-composition.sh": {"comment": 4, "shell-warning": 1, "swallowed-error": 1},
 "scripts/proofs/replay-eligibility-escrow-funded.py": {"comment": 2, "swallowed-error": 1},
