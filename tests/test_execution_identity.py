@@ -1,5 +1,5 @@
 from copy import deepcopy
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import hashlib
 import json
 import sys
@@ -15,6 +15,24 @@ from execution_identity import FIELDS, PAYLOAD, reusable_run
 
 
 class IdentityTests(unittest.TestCase):
+    def test_record_and_readback_bind_all_recipe_contracts(self):
+        entries = {"b": "B.lean#B.run", "a": "A.lean#A.one", "other": "A.lean#A.two"}
+        recipe = {"entries": entries, "roles": [], "rows": {}, "expect": {}, "test": "x"}
+        root = Path("checkout")
+        identify = Mock(side_effect=ValueError("stop at compiler"))
+        live = {"replay": {"committed_compiler": identify}, "ROOT": root, "CHAIN": {}}
+        with self.assertRaisesRegex(ValueError, "stop at compiler"):
+            receipts.live_execution.subject_for("record", recipe, {}, None, None, live)
+        identify.assert_called_once_with(root, "A.lean", "B.lean")
+        with patch.dict(receipts.LIVE_RECIPES, {"record": recipe}), patch.object(
+                receipts, "compiler_digest", return_value="f" * 64) as current:
+            receipts.check_execution(root, "record", {"state": "identical"})
+            current.assert_called_once_with(root, "HEAD", "A.lean", "B.lean")
+        with patch.object(receipts, "compiler_digest", return_value="f" * 64) as current, patch.object(
+                receipts, "load", return_value={}):
+            receipts.check_execution(root, receipts.COIN_RECORD, {"state": "identical"}, {})
+            current.assert_called_once_with(root, "HEAD", coins.SOURCE)
+
     def test_promotion_changes_only_citations_and_never_accepts_a_row(self):
         source = coins.ROOT / "docs/compatibility"
         for path, section, field, expected in (

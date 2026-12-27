@@ -351,7 +351,7 @@ class Bundles(unittest.TestCase):
                 {"role": "verifierKey", "sha256": OTHER}, {"role": "abi", "sha256": STATE}]}))
             asked = []
             runner = SimpleNamespace(assembled=lambda part: asked.append(part) or made)
-            recipe = {"roles": ["ledger"], "entries": {"tip": "tests/A.lean#A.tip"}}
+            recipe = {"roles": ["ledger"], "entries": {"tip": "tests/A.lean#A.tip", "other": "tests/B.lean#B.run"}}
             log = Path(folder) / "step.log"
             log.write_text('{"status": "assembled", "k": 13, "rows": 6646}\n')
             step = {"ok": True, "files": {"A.other.witness.json": STATE}, "log": "a.log"}
@@ -373,6 +373,7 @@ class Bundles(unittest.TestCase):
                 "compilerDigest": PLAN, "nativeZkirRevision": "0" * 40, "k": 13, "rows": 6646,
                 "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN, "verifierKeySha256": OTHER})
         self.assertEqual(asked, [{"assemble": "A.tip", "source": "tests/A.lean",
+                                  "contracts": ["tests/A.lean", "tests/B.lean"],
                                   "roles": ["ledger"], "witness": has} for has in (False, True)])
 
     def test_new_receipt_binds_current_artifacts_only(self):
@@ -564,8 +565,12 @@ class RunInputs(unittest.TestCase):
             binary = put("build/native-220/target/test")
             recipe = FRESH_RECIPE | {"expect": {}, "roles": []}
             artifact = FRESH["artifacts"]["op"] | {"k": 9}
+            def identify(checkout, source):
+                self.assertEqual((checkout, source), (root, "file"))
+                return SimpleNamespace(digest=OTHER)
+
             replay = live["replay"] | {"PROFILE": "profile", "lean_closure": lambda _: [root / "import.lean"],
-                                       "committed_compiler": lambda _: SimpleNamespace(digest=OTHER)}
+                                       "committed_compiler": identify}
             versions = {"node": "v1", "docker": "1/1"}
             scope = live | {"ROOT": root, "replay": replay, "CHAIN": dict(live["CHAIN"]),
                             "OBSERVER_PACKAGES": root / "scripts/preview", "given_inputs": lambda *_: {},

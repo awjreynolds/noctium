@@ -1179,11 +1179,16 @@ class Commands(unittest.TestCase):
         part = {"assemble": "A.one", "source": "tests/ShieldedReceive.lean", "roles": []}
         roles = {}
         compiler = SimpleNamespace(digest="c" * 64, header=ROOT / "runtime/include/noctium_native.h")
+
+        def identify(root, source, profile, toolchain, *contracts):
+            self.assertEqual(contracts, ("tests/Other.lean",))
+            return compiler
+
         for witness in (True, False):
-            with patch.dict(assemble.__globals__, committed_compiler=lambda *_: compiler,
+            with patch.dict(assemble.__globals__, committed_compiler=identify,
                             emit=lambda *_: ({}, ROOT), digest_json=found,
                             digest_path=lambda _: "d"), self.assertRaises(Found) as caught:
-                assemble(runner, {**part, "witness": witness})
+                assemble(runner, {**part, "witness": witness, "contracts": ["tests/Other.lean"]})
             [roles[witness]] = caught.exception.args
         self.assertEqual(roles[True] - roles[False], {"witnessBinding", "witnessControl"})
 

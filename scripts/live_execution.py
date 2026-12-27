@@ -155,11 +155,15 @@ def current_authorization(root, name, recipe, current_compiler, runner):
 FRESH_LEDGER, SHARED_LEDGER = "fresh-development-ledger", "shared-development-ledger"
 
 
+def contract_sources(recipe):
+    return sorted({entry.split("#")[0] for entry in recipe["entries"].values()})
+
+
 def subject_for(name, recipe, built, cache, runner, live, ledger=FRESH_LEDGER):
     if recipe.keys() - RECIPE or not {"test", "entries", "expect", "rows", "roles"} <= recipe.keys():
         return None
     replay, root, chain = live["replay"], live["ROOT"], live["CHAIN"]
-    compiler = replay["committed_compiler"](root).digest
+    compiler = replay["committed_compiler"](root, *contract_sources(recipe)).digest
     sources = set()
     payloads, parameters = {}, {}
     for label, (folder, artifact) in built.items():

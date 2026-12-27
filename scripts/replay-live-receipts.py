@@ -196,6 +196,7 @@ def bundle(runner, recipe, label):
     if not step["ok"]:
         raise ReplayError(f"{source} did not compile; see {step['log']}")
     path = runner.assembled({"assemble": entry, "source": source, "roles": recipe["roles"],
+                             "contracts": live_execution["contract_sources"](recipe),
                              "witness": f"{entry}.witness.json" in step["files"]})
     manifest = json.loads((path / "manifest.json").read_text())
     digests = {ROLE_KEYS[item["role"]]: item["sha256"] for item in manifest["entries"]

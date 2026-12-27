@@ -1193,7 +1193,7 @@ class Runner:
         names = {"source": part["source"], "profile": "target.json"}
         toolchain = "tests/fixtures/caller-artifact/native-zkir.json"
         try:
-            compiler = committed_compiler(ROOT, part["source"], PROFILE, toolchain)
+            compiler = committed_compiler(ROOT, part["source"], PROFILE, toolchain, *part.get("contracts", ()))
         except SystemExit as error:
             raise ReplayError(str(error)) from error
         _, output = emit(part["source"], part["roles"])

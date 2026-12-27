@@ -87,18 +87,18 @@ def invalid_run(name, receipt, live):
 
 def check_execution(root, name, match, proof=None, runner=None):
     if name == COIN_RECORD and match["state"] == "identical":
-        from localnet10.coin_citations import INPUTS, verified
+        from localnet10.coin_citations import INPUTS, SOURCE, verified
         try:
             if runner is not None:
                 proof = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=live_execution.unique)
-            verified(load(root, name), proof, compiler_digest(root, "HEAD"))
+            verified(load(root, name), proof, compiler_digest(root, "HEAD", SOURCE))
         except (AttributeError, KeyError, OSError, TypeError, ValueError):
             return match | {"state": "missing or stale coin execution inputs"}
         return match | {"execution": proof}
     if name not in LIVE_RECIPES or match["state"] != "identical":
         return match
     recipe = LIVE_RECIPES[name]
-    compiler = compiler_digest(root, "HEAD")
+    compiler = compiler_digest(root, "HEAD", *live_execution.contract_sources(recipe))
     if runner is not None:
         proof = live_execution.current_authorization(root, name, recipe, compiler, runner)
     else:
