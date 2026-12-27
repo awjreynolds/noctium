@@ -87,7 +87,6 @@ Keep real witness files outside the repository.
 
 | Record | Profile | Covers |
 | --- | --- | --- |
-| [First local claim, 16 November 2026](../development/native-localnet.md) | `midnight-ledger-9` | An earlier harness and an earlier revision of the source. The current file has a different hash |
 | [Deployment audit, 26 December 2026](../development/private-claim-deployment-audit.md#ledger-10-development-replay-26-december-2026) | `midnight-ledger-10-zkir-4.0.0-rc.2` | The current source, finalized at blocks 25 and 28 on a development chain |
 | [SDK receipt replay](../development/private-claim-receipt-replay.md) | `midnight-ledger-9-zkir-3.2.1` | Rust, C++, Swift and Android emulator hosts |
 

@@ -254,7 +254,7 @@ class PrivateClaimHostTests(unittest.TestCase):
             stubs = dict(audit=lambda _: RECORD, bundle_compiler=lambda *args: COMPILER, prepare_fixture=lambda *args: (root, {}),
                          stage_states=lambda *args: root, verify_fixture=lambda *args: None,
                          build_checker=lambda _: root, replay_states=lambda *args: {})
-            cases = (dict(aar=aar, aar_sha256=pin), {}, dict(swift_only=True), dict(mode="swift"),
+            cases = (dict(mode="rust"), dict(aar=aar, aar_sha256=pin), {}, dict(swift_only=True), dict(mode="swift"),
                      dict(mode="rust-cpp", **library), dict(mode="all", aar=aar, aar_sha256=pin, **library))
             with patch.dict(replay.__globals__, stubs), patch.object(runpy, "run_path", side_effect=runner):
                 for i, args in enumerate(cases):
@@ -267,6 +267,8 @@ class PrivateClaimHostTests(unittest.TestCase):
                         self.assertIs(result[flag], False)
                     mode = "swift" if args.get("swift_only") else args.get("mode", "both")
                     self.assertEqual(tuple(result["hosts"]), HOST["MODES"][mode])
+                    if mode == "rust":
+                        self.assertEqual(tuple(result["hosts"]), ("rust",))
                     if "android" in result["hosts"]:
                         self.assertEqual(result["hosts"]["android"]["aarSource"],
                                          "caller-supplied with SHA-256" if "aar" in args else "built from checkout")

@@ -6,7 +6,7 @@
 
 The active Counter read, List iterator and Map iterator rows cover native checks and the shared ABI. Each row lists its Swift checks separately under `pausedHosts`. No Swift result counts toward acceptance.
 
-The 220 ASCII-sorted IDs exclude C-NATIVE-POSEIDON. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. The table currently lists 101 accepted rows, 118 open rows and one paused row. Accepted status rests on the recorded evidence and review. The final rebind still needs to replay rows against the completed tree.
+The 220 ASCII-sorted IDs exclude C-NATIVE-POSEIDON. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. The table currently lists 0 accepted rows, 219 open rows and 1 paused row. Only rows with current source and test bindings, matching replay observations and independent review count as accepted. The final rebind still needs to replay rows against the completed tree.
 
 Each row names a responsible work area, production path, domain, observable outcomes, check and outstanding work. Dependencies refer to required behaviors. The issue assignee owns changes within the area. Read the original sources named by the matching inventory ID alongside each domain. Current implementation limits describe gaps wherever the reference admits more. A check exercises the named path. Additional observations in the success, boundary and requiredWork fields remain mandatory. A standalone codec, partial implementation or narrower example never establishes the whole behavior.
 
@@ -109,7 +109,7 @@ python3 -B scripts/record-local-receipts.py
 
 The command needs a clean checkout. It empties `build/native-220/local` and builds every program there. It writes the receipts only when all chosen checks passed. Each receipt names the Noctium compiler, the Compact compiler and every test program that its check started, by the digest of the file.
 
-The table currently lists 101 accepted rows, 118 open rows and one paused row. The checker reports accepted rows whose evidence may not cover the stated criteria. The final rebind replays every row against the completed tree and updates status from the new results.
+The table currently lists 0 accepted rows, 219 open rows and 1 paused row. The checker requires each accepted row to have current source and test bindings and matching replay observations. The final rebind replays every row against the completed tree and updates status from the new results.
 
 `scripts/run-native-checks.py` runs the named Rust checks whose inputs come from the Noctium compiler and Compact 0.38.0 alone. The manual [native proof workflow](../../.github/workflows/native-proofs.yml) runs them in four shards. The first shard also runs the `committed` comparison. The same job then runs the other test programs that read committed circuits or plans, through the `plain` and `emitted` groups of [runtime-suites.json](runtime-suites.json). A test program that executes no test is reported as `NOT RUN`, and the run fails. A group without `features` builds for the default target, `FEATURES` in `scripts/rust_test_inventory.py`. [native-row-checks.txt](native-row-checks.txt) names each selected check, and gives the reason for each check left out, such as the proof parameters it needs. The runner fails when the rows give another list, or when a selected test did not run and pass. Pull requests compare the list without running the tests. After a reviewed change, `--update` rewrites it. A local run counts a pass that it reused from an earlier run apart from new ones.
 

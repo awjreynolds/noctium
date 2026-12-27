@@ -160,6 +160,23 @@ class HostRecovery(unittest.TestCase):
             self.record(**options)
         self.assertFalse(self.output.exists())
 
+    def test_fresh_recovery_counts_provider_requests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            parameters = Path(folder)
+            (parameters / "bls_midnight_2p9").write_bytes(b"parameters")
+            report = json.loads((ROOT / "sdk/web/tests/fresh-localnet.json").read_bytes())
+            del report["deploymentAndCallSubmissions"], report["observations"]
+            report["parametersSha256"] = sha256(b"parameters")
+            identity = {"k": 9, "manifestSha256": report["manifestSha256"]}
+            counts = {"chain.submit.v1": 2, "chain.observe.v1": 3}
+            check = record["fresh_report"]
+            self.assertEqual(check(report, counts, identity, parameters)["observations"], 3)
+            for key in counts:
+                with self.assertRaisesRegex(ReplayError, "two submissions and an observation"):
+                    check(report, counts | {key: 0}, identity, parameters)
+            with self.assertRaisesRegex(ReplayError, "manifestSha256"):
+                check(report, counts, identity | {"manifestSha256": "0" * 64}, parameters)
+
     def test_the_record_holds_both_halves_and_measured_digests(self):
         value = self.record()
         self.assertEqual((value["rust"], value["browserResult"]), (self.rust, self.browser))

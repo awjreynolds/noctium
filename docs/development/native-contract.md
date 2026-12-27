@@ -10,7 +10,6 @@ New native applications should start with the [Rust client](native-client.md), w
 
 The [local claim guide](local-claim.md) deploys and calls the private claim on a local network with one command.
 
-The [source-to-ledger run](native-localnet.md) cited here used Ledger 9.
 
 ## Compile the actual Lean source
 
@@ -82,7 +81,6 @@ These checks work without a chain. The second command needs a fetched contract s
 
 Each negative case names its expected `reason`. The top-level `replayReason` covers both replay and `--expect-rejection`. Both settings default to `circuit`. Use `state_transcript` for a spent nullifier or a state mismatch during execution. The checker prints the matching public reason and fails on any other error.
 
-The accepted source-to-ledger evidence is [native-localnet.md](native-localnet.md).
 
 ## Checkpoint a ledger transcript
 

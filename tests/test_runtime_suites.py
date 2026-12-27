@@ -63,6 +63,7 @@ class RuntimeSuites(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.repo = Repository(directory.name)
+        self.enterContext(patch.dict(CHECK["audit"].__globals__, paused_gap_problems=lambda *args: []))
 
     def assert_problem(self, expected, *steps):
         problems = self.repo.problems(*steps)

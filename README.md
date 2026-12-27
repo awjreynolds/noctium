@@ -65,7 +65,7 @@ The Rust host uses Midnight's pinned on-chain runtime to prepare native Impact l
 
 A private circuit input supplies a witness value for one call. Persisted private state lives in the application's wallet, and ledger cells and maps are public. Using a secret in arithmetic does not publish the result. `disclose(result)` authorizes public release, while an accepted proof also reveals its declared predicate. The [private state counter](examples/PrivateStateCounter.lean) shows readable private reads, typed callbacks, `prove` conditions and staged updates. See the [example guide](examples/README.md) and [privacy authoring review](docs/research/human-readable-privacy-authoring.md) for the boundaries and Compact's bounds.
 
-**Research preview.** The private-claim example has source correctness, native preservation and scoped privacy proofs, joined to exact retained artifacts by byte/build certificates. Retained byte and deployment receipts qualify their recorded historical commits. They do not qualify the renamed source tree. These are claim-specific guarantees. Native state examples include guarded effects, nested maps, records and Bytes32 SHA-256 account hashes. The historical selected claim has deployed verifier binding. Generic scalar lowering has soundness and source-completeness proofs. Frontend, broader circuit and ledger preservation remain open. See [what is proved and what is trusted](docs/designs/architecture.md#assurance-boundaries).
+**Research preview.** The private-claim example has source correctness, native preservation and scoped privacy proofs. These are claim-specific guarantees. Native state examples include guarded effects, nested maps, records and Bytes32 SHA-256 account hashes. The historical selected claim has deployed verifier binding. Generic scalar lowering has soundness and source-completeness proofs. Frontend, broader circuit and ledger preservation remain open. See [what is proved and what is trusted](docs/designs/architecture.md#assurance-boundaries).
 
 ## Try the compiler
 
@@ -83,7 +83,7 @@ The output includes the standalone `boundedRelation.zkir`, contract-call `Bounde
 
 For packaging a contract, `--emit ledger --emit witness` selects the ledger relations, Impact plans and their witness artifacts. Add `--bindings rust` for typed Rust witness modules. See [compiler output roles](docs/development/portable-artifacts.md#select-compiler-outputs).
 
-Add `--dedup-range-checks` to reuse earlier range checks and identical bounded comparisons. Generate fresh keys for any relation the pass changes. [Circuit-size measurements](docs/development/oz-compile-performance.md#reuse-existing-byte-leaves)
+Add `--dedup-range-checks` to reuse earlier range checks and identical bounded comparisons. Generate fresh keys for any relation the pass changes.
 
 For native proofs and transactions, follow the [Rust client guide](docs/development/native-client.md), [retained artifact workflow](docs/development/portable-artifacts.md) and [pinned native toolchain setup](docs/development/native-toolchain.md). Those paths add Rust, native build tools, proving parameters and an isolated localnet. The [local deployment harness](docs/development/native-contract.md) runs one claim from source on a development chain.
 
@@ -119,20 +119,11 @@ A Lean theorem establishes the proposition stated over its definitions and execu
 | [Proof audit](docs/development/proof-registration.md) | Exact theorem/model checks, fresh-kernel replay and transitive axiom checks. Functional and privacy obligations stay separate. |
 | [Native relation](docs/development/private-claim-lowering-proofs.md) and [state](docs/development/private-claim-native-state-proofs.md) | Claim-specific soundness for arbitrary satisfying assignments and checked VM traces, source completeness and transcript preservation. |
 | [Scoped privacy](docs/development/private-claim-native-privacy-proofs.md) | Equal public native observations for successful claim executions under explicit assumptions. Proof bytes, failures, logs and timing are excluded. |
-| [Exact artifacts](docs/development/private-claim-artifact-certificates.md) | Independent immutable-source builds and kernel checks bind the claim's functional/privacy proofs to retained raw bytes. |
 | [Deployed claim identity](docs/development/private-claim-deployment-audit.md) | Public-only auditing joins the pinned source certificate, native key generation, initialized state and finalized operation under explicit trusted-node assumptions. |
-| [Generic scalar lowering](docs/research/generic-scalar-preservation.md) | Soundness and source completeness for the actual scalar lowerer, with arbitrary native witnesses, explicit typed input/hash premises and independently pinned two-role kernel auditing. |
+| [Generic scalar lowering](docs/research/generic-scalar-preservation.md) | Soundness and source completeness for the actual scalar lowerer, with arbitrary native witnesses and explicit typed input/hash premises. |
 | [Native integration tests](docs/development/native-client.md#retained-qualification) | Open on Ledger 10 with ZKIR 4: proofs, funded transactions, finalized state checks and recovery through the Noctium client. |
 
 Native cryptography, parser/VM agreement, host behavior and authenticated authority inputs remain [trusted boundaries](docs/designs/architecture.md#assurance-boundaries). Localnet receipts provide integration evidence. They do not establish generic compiler correctness or production readiness.
-
-## OpenZeppelin benchmark
-
-These numbers are from 19 November 2026, with Compact 0.36.1 and ZKIR 3. They are not measured with Compact 0.38.0 and ZKIR 4 yet. Across 15 entrypoints paired by name, the Noctium port had the same proving-domain exponent (K) as Compact on 11, a lower K on three and a higher K on one. The chart also shows synthesis rows and source build times.
-
-[![OpenZeppelin confidential-token benchmark showing median source compilation time, output sizes, and K and synthesis rows for 15 entrypoints paired by name](docs/assets/noctium-performance.png)](docs/assets/noctium-performance.png)
-
-Three runs per compiler on an Apple M3 Max. The ports use different ABIs, state paths and output formats. Timings exclude key generation and proving. [Method and artifact inventory](docs/development/oz-compile-performance.md) · [Raw data](docs/development/oz-compile-performance.json)
 
 ## Direction and contributions
 

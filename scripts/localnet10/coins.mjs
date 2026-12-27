@@ -8,41 +8,15 @@ import { addNodeReasons } from './node-reasons.mjs';
 import { checkout, endpoints, nodeLog, params, rpc } from './stack.mjs';
 import { checkCoinEvidence, coinEvidence } from './coin-receipt.mjs';
 
-const source = 'tests/CoinClaims.lean';
+const coinRun = JSON.parse(readFileSync(new URL('./coin-run.json', import.meta.url), 'utf8'));
+const source = coinRun.source;
 const test = 'localnet::tests::coin_claims::a_node_settles_the_coins_of_each_part_once';
+if (test !== coinRun.test) throw new Error('The coin run config names another runtime test');
 const record = 'docs/development/coin-claims-localnet-receipt-v2.json';
 const { version, ledger } = serviceRelease('node');
-const contracts = {
-  CoinClaims: ['credit', 'store', 'storeTwice', 'payBoth', 'mergeBoth', 'mergeReceived', 'payAndReceive',
-    'splitAndReceive', 'mintTwice', 'twoParts', 'readBack', 'through', 'mintOut'],
-  CoinPlaces: ['keep', 'resetPot', 'spendPot', 'spendKept', 'spendPlaced'],
-  CoinConditions: ['save', 'paySaved', 'payReceived'],
-  CoinRelay: ['passOn', 'receiveEach'],
-  CoinInbox: ['take'],
-};
-const required = { calls: 31, refusals: 17 };
-const rows = {
-  'C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE': ['credit', 'store'],
-  'C-ADT-KERNEL-CLAIMZSWAPCOINSPEND': ['payAndReceive', 'passOn'],
-  'C-ADT-KERNEL-CLAIMZSWAPNULLIFIER': ['payAndReceive', 'mergeBoth'],
-  'C-ADT-KERNEL-MINTSHIELDED': ['credit'],
-  'C-ADT-CELL-RESETTODEFAULT': ['resetPot'],
-  'C-ADT-CELL-WRITECOIN': ['keep'],
-  'C-ADT-SET-INSERTCOIN': ['keep'],
-  'C-ADT-MAP-INSERTCOIN': ['store', 'keep'],
-  'C-ADT-LIST-PUSHFRONTCOIN': ['keep'],
-  'C-ADT-LIST-HEAD': ['spendKept'],
-  'C-ADT-LIST-POPFRONT': ['spendKept'],
-  'C-STDLIB-QUALIFIEDSHIELDEDCOININFO': ['payAndReceive', 'spendKept', 'spendPlaced'],
-  'C-STDLIB-SHIELDEDSENDRESULT': ['payAndReceive', 'spendKept'],
-  'C-STDLIB-MINTSHIELDEDTOKEN': ['mintOut'],
-  'C-STDLIB-RECEIVESHIELDED': ['credit', 'store', 'take'],
-  'C-STDLIB-SENDSHIELDED': ['payAndReceive', 'spendKept', 'spendPlaced'],
-  'C-STDLIB-SENDIMMEDIATESHIELDED': ['through', 'passOn'],
-  'C-STDLIB-MERGECOIN': ['mergeBoth'],
-  'C-STDLIB-MERGECOINIMMEDIATE': ['mergeReceived'],
-  'C-STDLIB-CREATEZSWAPINPUT': ['payAndReceive', 'through'],
-};
+const contracts = coinRun.contracts;
+const required = { calls: coinRun.calls, refusals: coinRun.refusals };
+const rows = coinRun.rows;
 
 function assemble(work) {
   commit();
@@ -55,24 +29,36 @@ function assemble(work) {
     }
   }
   writeFileSync(`${work}/manifests.json`, JSON.stringify(manifests));
+  return compilerDigest;
 }
 
 const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-function runTest(work) {
-  const output = read('cargo', cargo('test', '--lib', test, '--', '--ignored', '--exact', '--nocapture'), { env: { ...env,
+function runTest(work, executable) {
+  const output = spawnSync(executable, [test, '--ignored', '--exact', '--nocapture'], { encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024, cwd: checkout, env: { ...env,
     NOCTIUM_COIN_CLAIMS_BUNDLES: `${work}/bundles`, NOCTIUM_COIN_CLAIMS_MANIFESTS: readFileSync(`${work}/manifests.json`, 'utf8'),
     NOCTIUM_COIN_CLAIMS_PARAMETER_CACHE: params, NOCTIUM_COIN_CLAIMS_NODE: endpoints.node } });
-  process.stdout.write(output);
-  const reports = output.split('\n').filter((line) => line.startsWith('{'));
+  if (output.error) throw output.error;
+  process.stdout.write(output.stdout);
+  process.stderr.write(output.stderr);
+  if (output.status !== 0) throw new Error(`The coin test binary exited with ${output.status}`);
+  const reports = output.stdout.split('\n').filter((line) => line.startsWith('{'));
   if (reports.length !== 1) throw new Error(`The test printed ${reports.length} reports, not one`);
   return JSON.parse(reports[0]);
 }
 
-async function submit(work) {
+function readiness(mode, receiptPath, work, executable, compilerDigest) {
+  const output = read('python3', ['-B', 'scripts/localnet10/coin_readiness.py', mode,
+    '--record', receiptPath, '--work', work, '--compiled', `${work}/compiled`, '--runtime-binary', executable,
+    '--parameters', params, '--compiler', compilerDigest]);
+  return JSON.parse(output);
+}
+
+async function submit(work, executable) {
   const bundles = Object.values(contracts).flat().map((entry) => `${work}/bundles/${entry}`);
   const compilerDigest = read('python3', ['-B', 'scripts/compiler_identity.py', 'bundled', ...bundles]).trim();
-  const report = runTest(work);
+  const report = runTest(work, executable);
   await addNodeReasons(report, nodeLog);
   for (const [kind, count] of Object.entries(required)) {
     if (report[kind].length !== count) throw new Error(`The report has ${report[kind].length} ${kind}, not ${count}`);
@@ -104,22 +90,34 @@ async function submit(work) {
     ...coinEvidence(report.calls, artifacts),
   };
   checkCoinEvidence(receipt, report.calls, artifacts);
-  writeFileSync(`${checkout}/${record}`, `${JSON.stringify(receipt, null, 2)}\n`);
+  const staged = `${work}/coin-receipt.json`;
+  writeFileSync(staged, `${JSON.stringify(receipt, null, 2)}\n`);
+  const result = readiness('seal', staged, work, executable, compilerDigest);
+  if (result.status !== 'sealed') throw new Error(`The new coin run did not seal: ${JSON.stringify(result)}`);
+  writeFileSync(`${checkout}/${record}`, readFileSync(staged));
   console.log(`Wrote ${record}`);
 }
 
-const [mode, directory] = process.argv.slice(2);
-if (mode === 'submit' && directory) {
-  await submit(directory);
+const [mode, directory, executable] = process.argv.slice(2);
+if (mode === 'submit' && directory && executable) {
+  await submit(directory, executable);
 } else {
-  if (mode) throw new Error('Usage: node scripts/localnet10/coins.mjs [submit DIRECTORY]');
+  if (mode) throw new Error('Usage: node scripts/localnet10/coins.mjs [submit DIRECTORY RUNTIME_TEST_BINARY]');
   mkdirSync(`${checkout}/build/experiments/l10`, { recursive: true });
   const work = mkdtempSync(`${checkout}/build/experiments/l10/coins-`);
   try {
     commit();
-    prepare(work, source);
-    assemble(work);
-    process.exitCode = spawnSync(process.execPath, [`${checkout}/scripts/localnet10/stack.mjs`, 'run', process.execPath,
-      fileURLToPath(import.meta.url), 'submit', work], { stdio: 'inherit' }).status ?? 1;
+    const executable = prepare(work, source);
+    const compilerDigest = assemble(work);
+    const prior = readiness('inspect', `${checkout}/${record}`, work, executable, compilerDigest);
+    if (prior.status === 'reused') {
+      console.log(prior.message);
+    } else {
+      console.log(`coin run stale: ${prior.reason}; running a fresh local test`);
+      const launched = spawnSync(process.execPath, [`${checkout}/scripts/localnet10/stack.mjs`, 'run', process.execPath,
+        fileURLToPath(import.meta.url), 'submit', work, executable], { stdio: 'inherit' });
+      if (launched.error) throw launched.error;
+      process.exitCode = launched.status ?? 1;
+    }
   } finally { rmSync(work, { recursive: true }); }
 }

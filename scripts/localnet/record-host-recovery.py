@@ -185,11 +185,41 @@ def measure(arguments, revision):
             "providerSha256": digest(arguments.provider)}
 
 
+def fresh_report(result, counts, identity, parameters):
+    indexed["require_public"]("fresh", result, indexed["EVENTS"] | {
+        "entrypoint": (indexed["ENTRYPOINT"],), "profile": (live["PROFILE"],), "maxDust": (MAX_DUST,)})
+    compare("fresh", result, {"manifestSha256": identity["manifestSha256"],
+            "parametersSha256": digest(parameters / f"bls_midnight_2p{identity['k']}"),
+            "profile": live["PROFILE"], "entrypoint": indexed["ENTRYPOINT"]})
+    if counts.get("chain.submit.v1") != 2 or not counts.get("chain.observe.v1"):
+        raise ReplayError("fresh recovery requires two submissions and an observation")
+    return result | {"deploymentAndCallSubmissions": counts["chain.submit.v1"],
+                     "observations": counts["chain.observe.v1"]}
+
+
+def fresh_call(arguments, identity):
+    sys.path.insert(0, str(PAGE))
+    qualify = runpy.run_path(str(PAGE / "run-localnet.py"))["qualify"]
+    with tempfile.TemporaryDirectory() as folder, live["disposable_ledger"](arguments.port) as (endpoint, _):
+        web = Path(folder) / "web"
+        shutil.copytree(arguments.fresh_web, web)
+        for name in ("fresh-reply.mjs", "fresh-transaction.mjs"):
+            shutil.copy(PAGE / name, web)
+        (web / "witness-smoke.html").write_text('<script type="module" src="./fresh-transaction.mjs"></script>')
+        counts = {}
+        result = qualify(web, arguments.provider, endpoint, arguments.parameters, arguments.chrome, False, counts)
+        report = fresh_report(result, counts, identity, arguments.parameters)
+        calls = report["localnet"]
+        confirm(endpoint, "fresh", {"deployment": calls["deployment"], "call": calls["receipt"]})
+        live["replay"]["write_json"](arguments.output.with_name("fresh-localnet.json"), report)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "provider", "parameters", "chrome", "bundle", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--port", type=int, default=live["PORT"])
+    parser.add_argument("--fresh-web", type=Path)
     arguments = parser.parse_args()
     revision = live["replay"]["committed_revision"]()
     identity, measured = bundle_identity(arguments.bundle), measure(arguments, revision)
@@ -209,6 +239,8 @@ def main():
             {"deployment": finality["deployment"], "call": finality["receipt"]})
         record = join(arguments, identity, rust, browser, measured | {"nodeStates": states})
         worker_race(arguments, endpoint)
+    if arguments.fresh_web:
+        fresh_call(arguments, identity)
     if live["replay"]["committed_revision"]() != revision:
         raise ReplayError("the checkout changed during the run")
     recovery["check"](record)

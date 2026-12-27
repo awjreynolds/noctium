@@ -32,7 +32,7 @@ COUNTS = dict(operations=21, guaranteedOperations=21, fallibleOperations=0, acti
               privateInputCount=5, publicTranscriptInputCount=75, publicTranscriptOutputCount=6)
 HOSTS = {"swift": "macOS arm64", "android": "AOSP Android 35 ARM64 emulator",
          "cpp": "macOS arm64", "rust": "macOS arm64"}
-MODES = {"both": ("swift", "android"), "swift": ("swift",), "rust-cpp": ("cpp", "rust"),
+MODES = {"rust": ("rust",), "both": ("swift", "android"), "swift": ("swift",), "rust-cpp": ("cpp", "rust"),
          "all": tuple(HOSTS)}
 BINARIES = {"swift": {"swiftRuntime", "swiftTests"}, "android": {"androidAar", "androidApk"},
             "cpp": {"cppRuntime", "cppTests"}, "rust": {"rustRuntime", "rustTests"}}

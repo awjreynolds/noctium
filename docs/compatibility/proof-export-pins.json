@@ -218,9 +218,6 @@
   "records": [
     "tests/bounded-scalars-audit-evidence.json",
     "tests/deployment57-public/deployment.json",
-    "tests/generic-scalar-preservation-evidence.json",
-    "tests/generic-state66-public/qualification-evidence.json",
-    "tests/private-claim-artifacts-evidence.json",
     "tests/private-claim-lowering-evidence.json",
     "tests/private-claim-privacy-evidence.json",
     "tests/test_foundation_source_profile.py"

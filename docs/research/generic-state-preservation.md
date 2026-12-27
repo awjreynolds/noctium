@@ -11,38 +11,9 @@ The current proof work targets the always-active scalar ledger call backend. It 
 - `GenericStateGuardSoundness.accepted_requires_sound` covers a selected guarded source requirement under explicit scalar admission and successful plan assertions. `active_requires_true` recovers the raw condition only when the selected gate evaluates true. An inactive requirement can have a false raw condition while its totalized plan assertion succeeds.
 - `GenericStateOutputSoundness.outputFold_sound`, `GenericStateOutputBindings.outputFold_bindings`, and `GenericStateOutputOrder.outputFold_source_bindings_validated` cover scalar-admitted output expressions with `scalarFragment` validation. Their bound and assertion premises require a successful optional term interpretation. Arbitrary crypto-validated opaque outputs are outside that scalar theorem.
 - `ScalarSourceFrame.sourceFrame_of_requirements` constructs the typed source output frame from an accepted expected statement under `ScalarCircuitAdmission` and scalar read-alias premises. It follows the current seed, read-alias fold, output requirements, and source constraints. `GenericStateConverseNativeTrace` supplies the guarded scalar source tape, checked plan, and encoded successor on the converse path.
-- `GenericStateProofRoles` remains the live issue-66 root. Its current-head combined replay and independent audit are pending the `expectedImpactPayloads` migration in `GenericStateNativeSchedule` and `ScalarStateSoundness`. The earlier immutable-source qualification below applies to its pinned historical commit.
-
-## Immutable-source qualification
-
-The public soundness and completeness roles now have an independent immutable-source qualification. The checked source is public commit [`675ac78`](https://github.com/awjreynolds/noctium/commit/675ac782161d61af501dea04c4e214643e091014), tree `e881b160b0d63b2b6e2fc02a9d97eeaa8f440663`. Its fresh archive matched 592 exact Git blob and mode entries. [CI passed](https://github.com/awjreynolds/noctium/actions/runs/44059916928), and `bash scripts/check-lean.sh` passed on the archive in 126.159 seconds. Fresh CLI output matched all eight retained Impact and ZKIR artifacts across profiles 3.2.0 and 3.2.1.
-
-The final two-role export is 90,414,390 bytes with SHA-256 `28c25f37d4a5def604466d61252929139a87279cf0de302707dc59de66bab02a`. The independent audit passed in 549.623 seconds. It supplied the reviewed model export and explicit digest, checked the actual soundness and completeness theorem roles, replayed their data in a fresh Lean kernel, and found only `propext`, `Classical.choice`, and `Quot.sound`. All 11 adversarial cases were rejected. The qualified completeness result exposes the successful source read inputs and the equation binding its witness to the source-derived read assignment. From a successful original source call it constructs the decoded relation satisfaction and checked native trace, without assuming desired relation satisfaction, VM success, or a successor. Under its accepted-lowering, admission, and checked-plan premises, the soundness role establishes successful original source execution and its exact encoded native successor from an arbitrary satisfying assignment to the accepted relation.
-
-The historical qualification capped each input export at 128 MiB and each replay process at 300 seconds. These are input and time limits, not a hard memory bound. The separate native checker passed five cases on each profile and rejected eight binding mutations. Those checks generated no proof and submitted no ledger transaction. Public machine-readable results are in [`qualification-evidence.json`](../../tests/generic-state66-public/qualification-evidence.json).
-
-Reproduce the source and role audit from a fresh checkout of the pinned commit. Export the two roles from that source, then require the independently reviewed digest in the audit driver:
-
-```sh
-git clone https://github.com/awjreynolds/noctium.git noctium-generic-state66
-cd noctium-generic-state66
-git checkout 675ac782161d61af501dea04c4e214643e091014
-bash scripts/check-lean.sh
-lake env leanexport Noctium.Verification.GenericStateProofRoles -- \
-  Noctium.Verification.GenericStateAcceptedSoundness.accepted_entrypoint_run_sound \
-  Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete \
-  propext Classical.choice Quot.sound > /tmp/generic-state-model.ndjson
-python3 scripts/proofs/check-generic-state-proof-audit.py \
-  --output-dir /tmp/generic-state-audit \
-  --trusted-model-export /tmp/generic-state-model.ndjson \
-  --trusted-model-sha256 28c25f37d4a5def604466d61252929139a87279cf0de302707dc59de66bab02a
-```
-
-For the finite native-checker reproduction and profile-specific compilation steps, use the existing [fixture instructions](../../runtime/tests/fixtures/generic-state/README.md). The mixed-schema and computed-output checks remain finite evidence. They do not establish general compiler preservation.
+- `GenericStateProofRoles` remains the live issue-66 root. Its current-head combined replay and independent audit are pending the `expectedImpactPayloads` migration in `GenericStateNativeSchedule` and `ScalarStateSoundness`.
 
 The proof result covers the current always-active scalar cells, typed map inserts and absence checks, over arbitrary admitted current state and spans. Map-value reads, general native guards, and aggregate ledger effects remain outside scope. The raw JSON parser, pretty printer, file I/O, compiler frontend, native primitive/Rust agreement, cryptography and chain trust remain separate evidence boundaries. The plan-tree certificate is exact at the Lean compiler's pure constructor. It does not alone authenticate an external file. Generic readMap and guarded control need later backend support. This does not establish whole-compiler verification or completion of goals G1–G6.
-
-The fixed PrivateClaim source and certificate identities, and the historical scalar64 model authority, remain separate from this generic qualification. Four scalar proof helpers became public for this package. The independently rebuilt current scalar companion export has SHA-256 `932c7eced5658b2b8e1055ce4636e855b568333cbed96ffa509466cfd5cf3754` and passes fresh scalar role/type/axiom checks. The historical scalar64 pin is unchanged and correctly rejects changed current declarations. This separate companion pin applies to source `675ac782`, without relabelling either historical authority.
 
 ## Replay against current scalar lowering
 
@@ -58,7 +29,7 @@ lake env lean tests/Issue66GenericState.lean
 lake env lean tests/Issue66OutputBinding.lean
 ```
 
-The command above generates a model from the checkout for the replay regression. For independent qualification, pass the reviewed export and its separate pin with `--trusted-model-export` and `--trusted-model-sha256`. The historical pin applies to the source above.
+The command above generates a model from the checkout for the replay regression. For independent qualification, pass the reviewed export and its separate pin with `--trusted-model-export` and `--trusted-model-sha256`.
 
 
 ## Guarded scalar ledger replay

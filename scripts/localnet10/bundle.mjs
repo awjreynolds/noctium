@@ -25,7 +25,21 @@ export function prepare(work, source) {
   run('lake', ['exe', 'noctium', 'compile', source, '--emit', 'ledger', '--output', `${work}/compiled`]);
   run(process.execPath, ['scripts/zkir/bootstrap-native.mjs', `${work}/zkir`]);
   run('cargo', cargo('build', '--bin', 'noctium-bundle'));
-  run('cargo', cargo('test', '--lib', '--no-run'));
+  const output = read('cargo', cargo('test', '--lib', '--no-run', '--message-format=json'), { env });
+  return preparedTestExecutable(output);
+}
+
+export function preparedTestExecutable(output) {
+  let events;
+  try {
+    events = output.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    throw new Error('Cargo emitted non-JSON test build output');
+  }
+  const candidates = events.filter(({ reason, target, profile, executable }) =>
+    reason === 'compiler-artifact' && target?.name === 'noctium_runtime' && profile?.test === true && executable);
+  if (candidates.length !== 1) throw new Error(`Cargo reported ${candidates.length} runtime test executables`);
+  return candidates[0].executable;
 }
 
 /** The digest of the built compiler, for a source without changes. */

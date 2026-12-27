@@ -61,6 +61,7 @@ MANIFEST = "runtime/Cargo.toml"
 TARGET = "runtime/target"
 MACHINE_VARIABLES = ("NOCTIUM_CHECKOUT", "NOCTIUM_DEFAULT_CARGO_TARGET")
 STATUS = ROOT / "docs/compatibility/native-220-replay.json"
+WITHDRAWALS = ROOT / "scripts/code_rules/withdrawn-rows.json"
 GATE = runpy.run_path(str(Path(__file__).with_name("check-native-220.py")))
 OUT_OF_TIME = 75
 OUT_OF_SPACE = 76
@@ -148,6 +149,32 @@ def write_json(path, value):
     scratch = path.with_suffix(f".{os.getpid()}.tmp")
     scratch.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     scratch.replace(path)
+
+
+def write_table_summary(rows):
+    path = ROOT / "docs/compatibility/native-220.md"
+    if not path.is_file():
+        return
+    counts = Counter(row["status"] for row in rows)
+    GATE["write_summary"]({status: counts[status] for status in GATE["STATUSES"]}, path)
+
+
+def clear_completed_withdrawals(rows, revision, path=None):
+    path = path or WITHDRAWALS
+    if not path.is_file():
+        return
+    manifest = json.loads(path.read_bytes())
+    indexed = {row["id"]: row for row in rows}
+    removed = False
+    for key in list(manifest["rows"]):
+        row = indexed.get(key)
+        result = row.get("result", {}) if row else {}
+        if (row and row.get("status") == "accepted" and result.get("revision") == revision
+                and result.get("subjectSha256") == GATE["subject"](row)):
+            del manifest["rows"][key]
+            removed = True
+    if removed:
+        write_json(path, manifest)
 
 
 def compiler_files():
@@ -1427,9 +1454,14 @@ class RowReplay:
     def receipts(self, key, emitted):
         cited = [name for name in self.inventory.rows[key]["row"]["evidence"]
                  if receipts.is_receipt(name)]
-        return {name: receipts.compare(name, receipts.load(ROOT, name), emitted,
-                                       self.inventory.recipes["receiptChecks"].get(name))
-                for name in cited}
+        results = {}
+        for name in cited:
+            match = receipts.compare(name, receipts.load(ROOT, name), emitted,
+                                     self.inventory.recipes["receiptChecks"].get(name))
+            if name in receipts.LIVE_RECIPES or name == receipts.COIN_RECORD:
+                match = receipts.check_execution(ROOT, name, match, runtime=self.runner.runtime)
+            results[name] = match
+        return results
 
 
 def step_reads(steps):
@@ -1485,7 +1517,20 @@ def row_inputs(inventory, key, shared):
     files = digest_files(ROOT / name for name in row_reads(inventory, key))
     fixtures = {n: [f.get("source"), f.get("emit"), sorted(f.get("artifacts", ()))]
                 for n, f in inventory.fixtures(key).items()}
-    return digest_json([shared, files, inventory.command(key), inventory.recipes_for(key),
+    bindings = {}
+    evidence = set(inventory.rows[key]["row"]["evidence"])
+    if receipts.COIN_RECORD in evidence:
+        from localnet10.coin_citations import INPUTS
+        bindings[receipts.COIN_RECORD] = receipts.digest_content(ROOT / INPUTS)
+    for name in evidence & receipts.LIVE_RECIPES.keys():
+        proof = ROOT / "build/evidence-refresh/checked" / receipts.live_execution.digest(name)
+        bindings[name] = receipts.digest_content(proof)
+        program = receipts.load(ROOT, name).get("program", {}).get("path")
+        if program:
+            binary = ROOT / "build/native-220/target" / program
+            if binary.resolve().is_relative_to((ROOT / "build/native-220/target").resolve()):
+                bindings[program] = receipts.digest_content(binary)
+    return digest_json([shared, files, bindings, inventory.command(key), inventory.recipes_for(key),
                         inventory.checks(key), fixtures, inventory.committed_recipes(key)])
 
 
@@ -1855,6 +1900,9 @@ def rebind(arguments):
     for key, entry in inventory.rows.items():
         bind_row(entry["row"], states[key], revision, outcomes[key]["reads"], reviews.get(key))
     write_json(TABLE, inventory.table)
+    if "rows" in inventory.table:
+        write_table_summary(inventory.table["rows"])
+        clear_completed_withdrawals(inventory.table["rows"], revision)
     if STATUS.is_file():
         for key, prior in json.loads(STATUS.read_bytes())["rows"].items():
             if key in states and "history" in prior:

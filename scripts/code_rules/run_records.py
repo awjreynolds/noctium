@@ -11,8 +11,11 @@ import re
 import subprocess
 
 from code_rules.hits import Hit
-from code_rules.native_rows import RECIPES, RECORDS, TABLE, native_row_hits
+from code_rules.native_rows import RECIPES, RECORDS, TABLE, WITHDRAWALS, native_row_hits
+from code_rules.replay_withdrawals import TABLE as REPLAY_TABLE, mask_approved_replay_withdrawals
 from code_rules.tools import output
+from code_rules.withdrawn_rows import host_split
+from code_rules.withdrawn_rows import load as load_withdrawals
 
 PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
 RECORD = re.compile(
@@ -319,10 +322,28 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
             if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
                 approved.add(path)
     changed = list(changed_files(root, start))
-    if any(new in {TABLE, RECIPES, *RECORDS} for _, new in changed):
+    if any(new in {TABLE, RECIPES, WITHDRAWALS, *RECORDS} for _, new in changed):
         yield from native_row_hits(root, start)
     for old, new in changed:
+        if old == REPLAY_TABLE and new == REPLAY_TABLE and (root / WITHDRAWALS).is_file():
+            before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
+            after = json.loads((root / new).read_text())
+            manifest = load_withdrawals(root)
+            rows, findings = mask_approved_replay_withdrawals(
+                start, before["rows"], after["rows"], manifest)
+            yield from findings
+            normalized = {**after, "rows": rows}
+            for place in relabelled(before, normalized):
+                yield Hit("relabelled-record", new, 1, place)
+            continue
         if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
-            for place in relabelled(before, json.loads((root / new).read_text())):
+            after = json.loads((root / new).read_text())
+            if old == new == TABLE:
+                prior = {row["id"]: row for row in before["rows"]}
+                for index, row in enumerate(after["rows"]):
+                    previous = prior.get(row["id"])
+                    if previous and host_split(start, previous, row):
+                        after["rows"][index] = previous
+            for place in relabelled(before, after):
                 yield Hit("relabelled-record", new, 1, place)

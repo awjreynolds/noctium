@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "ownerDecision": "Paused by the owner on 26 December 2026. Swift, Kotlin and C/C++ hosts are paused until after 1.0.",
+  "files": [
+    "sdk/android/tests/test_check_android_aar.py",
+    "sdk/android/tests/test_check_smoke_emulator.py",
+    "sdk/android/tests/test_check_smoke_proof.py",
+    "sdk/bridge/BridgeCheck.kt",
+    "sdk/swift/SubmitLoss/SubmitLossTests.swift",
+    "sdk/swift/Tests/NoctiumTests/Bytes33MapPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift",
+    "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/FixedByteRecordSetPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/ForeignPointMerklePathTests.swift",
+    "sdk/swift/Tests/NoctiumTests/GenericRecordMapPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/GuardedNestedHistoryPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift",
+    "sdk/swift/Tests/NoctiumTests/NestedEitherWitnessTests.swift",
+    "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/NestedFixedByteRecordMapPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/NestedRecordMerklePathTests.swift",
+    "sdk/swift/Tests/NoctiumTests/NestedSetPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/RecordListPageTests.swift",
+    "sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift",
+    "sdk/swift/Tests/NoctiumTests/WitnessChainParametersTests.swift",
+    "sdk/swift/Tests/NoctiumTests/WitnessHandoffTests.swift",
+    "sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift",
+    "sdk/swift/Tests/NoctiumTests/WitnessVisibilitySessionTests.swift",
+    "tests/device/ios/Tests/DeviceCheck.swift",
+    "tests/test_device_qualification.py",
+    "tests/test_native_k7_android.py",
+    "tests/test_native_k7_audit.py",
+    "tests/test_native_k7_retained.py",
+    "tests/test_native_k7_swift.py",
+    "tests/test_native_k9_android.py",
+    "tests/test_native_k9_cpp.py",
+    "tests/test_private_claim_advanced_head.py",
+    "tests/test_private_claim_evidence_join.py",
+    "tests/test_private_claim_host_conformance.py",
+    "tests/test_private_claim_host_reader.py",
+    "tests/test_private_claim_hosts.py",
+    "tests/test_private_claim_native_handoff.py",
+    "tests/test_private_claim_receipt_batches.py",
+    "tests/test_private_claim_receipt_diagnostics.py",
+    "tests/test_private_claim_receipt_report.py",
+    "tests/test_private_claim_receipt_retention.py",
+    "tests/test_swift_rust_record.py"
+  ],
+  "rustTests": [
+    {
+      "path": "runtime/tests/collection_reads.rs",
+      "suite": "collection_reads",
+      "name": "android_collection_snapshot_transitions"
+    },
+    {
+      "path": "runtime/tests/merkle_reads.rs",
+      "suite": "merkle_reads",
+      "name": "the_cpp_client_gives_the_same_merkle_reads_as_the_c_abi"
+    },
+    {
+      "path": "runtime/tests/swift_bytes33_map_fixture.rs",
+      "suite": "swift_bytes33_map_fixture",
+      "name": "swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest"
+    },
+    {
+      "path": "runtime/tests/swift_generic_record_map_fixture.rs",
+      "suite": "swift_generic_record_map_fixture",
+      "name": "swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages"
+    },
+    {
+      "path": "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
+      "suite": "swift_nested_fixed_byte_record_map_fixture",
+      "name": "swift_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages"
+    },
+    {
+      "path": "runtime/tests/swift_nested_set_fixture.rs",
+      "suite": "swift_nested_set_fixture",
+      "name": "swift_nested_set_snapshots_replay_exact_native_pages"
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+RUN = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
+SCOPE = RUN["schedule"].__globals__
+
+
+def node(*after, **options):
+    return {"after": list(after), "outputs": []} | options
+
+
+class EvidenceRefresh(unittest.TestCase):
+    def test_graph_drivers_and_coverage(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        shell = RUN["DRIVER"].read_text()
+        drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
+        order = RUN["validate"](graph, set(drivers))
+        self.assertEqual(len(order), len(drivers))
+        self.assertEqual(len(order), 69)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 658)
+        for name, step in graph.items():
+            for parent in step["after"]:
+                self.assertLess(order.index(parent), order.index(name))
+        self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
+        self.assertLess(order.index("R12-list"), order.index("R12"))
+        self.assertLess(order.index("R15"), order.index("R12"))
+        self.assertEqual(graph["R9c-local"]["products"], ["raw-claims-localnet-receipt.json"])
+        self.assertIn("R9c-local", graph["R11"]["after"])
+        for script in ("raw-claims", "counter", "runtime"):
+            self.assertIn(f"node scripts/localnet10/{script}.mjs", shell)
+        self.assertEqual(graph["R9c"]["port"], 29944)
+        self.assertEqual(graph["R9b"]["port"], 41944)
+        self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
+        subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
+
+    def test_unknown_cycles_overlaps_and_paused_inputs(self):
+        validate = RUN["validate"]
+        for graph, reason in zip(({"R1": node("R2")}, {"R1": node("R1")},
+                      {"R1": node(outputs=["README.md", "README.md"])},
+                      {"R1": node(outputs=["sdk/swift/Package.swift"])},
+                      {"R1": node(outputs=["../README.md"])}),
+                                 ["invalid dependency", "cycle", "duplicate output", "paused", "unsafe"], strict=True):
+            with self.subTest(graph=graph), self.assertRaisesRegex(ValueError, reason):
+                validate(graph, set(graph))
+        with self.assertRaisesRegex(ValueError, "unmatched steps"):
+            validate({"R1": node()}, set())
+
+    def test_disk_limits_and_parallelism(self):
+        gib = RUN["GIB"]
+        graph = {str(i): node() for i in range(5)}
+        for free, expected in ((60*gib-1, 0), (60*gib, 1), (70*gib-1, 1), (70*gib, 3)):
+            self.assertEqual(len(RUN["pick"](graph, graph, RUN["slots"](free))), expected)
+        graph["4"]["light"] = True
+        self.assertEqual(RUN["pick"](graph, graph, 0), ["4"])
+        for flag in (dict(outputs=["out"]), dict(port=39944), dict(exclusive=True)):
+            graph["0"] = node(**flag)
+            self.assertEqual(RUN["pick"](graph, graph, 3), ["0"])
+
+    def test_plan_has_no_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "unused"
+            with patch.dict(SCOPE, STATE=state), patch.object(sys, "argv", ["refresh", "--plan"]), \
+                    patch.dict(SCOPE, run_step=lambda *args: self.fail("ran a producer")), \
+                    redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(RUN["main"](), 0)
+            self.assertFalse(state.exists())
+            self.assertIn("R9b\tPLAN\t5117", output.getvalue())
+            self.assertIn("review required", output.getvalue())
+            self.assertIn("no completed check", output.getvalue())
+
+    def test_checkpoint_refuses_changed_log_output_or_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            file = directory / "R1.json"
+            check = RUN["reason"]
+            self.assertTrue(check(file, "input", "out"))
+            file.write_text("{")
+            self.assertTrue(check(file, "input", "out"))
+            work = directory / "attempt"
+            work.mkdir()
+            (directory / "R1.current").symlink_to(work.name)
+            log = work / "step.log"
+            log.write_text("completed R1")
+            RUN["save"](file, dict(inputs="input", outputs="out", log="attempt/step.log",
+                                   sha256=RUN["sha"](log.read_bytes())))
+            self.assertFalse(check(file, "input", "out"))
+            self.assertTrue(check(file, "changed", "out"))
+            self.assertTrue(check(file, "input", "changed"))
+            log.write_text("other")
+            self.assertTrue(check(file, "input", "out"))
+            log.unlink()
+            self.assertTrue(check(file, "input", "out"))
+
+    def test_rejects_undeclared_intermediate_writes(self):
+        with self.assertRaisesRegex(ValueError, "unapproved preparation"):
+            RUN["validate"]({"R1": node(prepare=["README.md"])}, {"R1"})
+
+    def test_resume_requires_the_same_compiler_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("echo binary > compiler\necho completed R1\n")
+            step = node(light=True, tools=["compiler"])
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, changed=set, git=lambda *a: "head"):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), (), step["tools"])
+                self.assertFalse(RUN["reason"](*args))
+                (folder / "compiler").write_text("changed")
+                self.assertTrue(RUN["reason"](*args))
+                (folder / "compiler").unlink()
+                self.assertTrue(RUN["reason"](*args))
+
+    def test_products_are_rechecked_on_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text('echo bytes > "$2/report"\necho completed R1\n')
+            step = node(light=True, products=["report"])
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), step["products"])
+                self.assertFalse(RUN["reason"](*args))
+                report = folder / "R1.current/report"
+                report.write_text("tampered")
+                self.assertTrue(RUN["reason"](*args))
+                report.unlink()
+                self.assertTrue(RUN["reason"](*args))
+
+    def test_failed_output_is_quarantined_without_touching_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=folder, text=True).strip()
+            git("init", "-q")
+            (folder / "record").write_text("baseline")
+            git("add", "record")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "test")
+            driver = folder / "task.sh"
+            driver.write_text("echo partial > record\necho keep > unrelated\nexit 1\n")
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, git=git):
+                step = node(light=True, outputs=["record"])
+                status, log, _ = RUN["run_step"]("R1", step, folder, "a")
+                self.assertEqual(status, "FAILED")
+                self.assertEqual((folder / "record").read_text(), "baseline")
+                self.assertEqual((folder / "unrelated").read_text(), "keep\n")
+                self.assertEqual((Path(log).parent / "partial/record").read_text(), "partial\n")
+
+    def test_failure_blocks_descendants_but_not_other_work(self):
+        graph = {"R1": node(light=True), "R2": node("R1"), "R3": node(light=True)}
+        calls = []
+
+        def run(name, *args):
+            calls.append(name)
+            return ("FAILED" if name == "R1" else "PASS", "log", 1)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                SCOPE, STATE=Path(tmp), changed=set, run_step=run), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(RUN["schedule"](graph, graph, "a", Path(tmp), False), 1)
+        self.assertEqual(set(calls), {"R1", "R3"})
+        self.assertIn("R2\tBLOCKED", out.getvalue())
+
+    def test_gates_require_a_named_completion_and_protect_interrupted_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("exit 0\n")
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                execute = RUN["run_step"]
+                self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "FAILED")
+                driver.write_text("echo completed R1\n")
+                self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "PASS")
+                self.assertFalse(RUN["reason"](folder/"R1.json", "a", RUN["digest"]([])))
+                (folder / "R2.pending").write_text("in progress")
+                self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")
+
+
+if __name__ == "__main__":
+    unittest.main()

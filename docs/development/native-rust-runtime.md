@@ -14,7 +14,7 @@ Its `prepare` function accepts a plan, input map, initial charged state, ledger 
 
 The probe CLI additionally loads the earlier accepted fixture's initial and predicted contract state, compares exact serialized bytes, runs its five configured negative cases, and attempts replay against the successor state. The library does not require those golden files. They are conformance inputs for this CLI experiment.
 
-This is not a general witness-provider SDK, C ABI, mobile library, WASM runtime, cryptographic proving implementation, wallet, or transaction sender. It does not generate a proof or submit a transaction. The accepted-ledger evidence used for comparison remains the earlier [source-driven native POC](native-localnet.md).
+This is not a general witness-provider SDK, C ABI, mobile library, WASM runtime, cryptographic proving implementation, wallet, or transaction sender. It does not generate a proof or submit a transaction.
 
 ## Pins and dependency resolution
 

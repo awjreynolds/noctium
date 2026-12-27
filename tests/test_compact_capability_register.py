@@ -1,6 +1,8 @@
 """CLI mutation checks for the Compact capability register."""
 
 from copy import deepcopy
+from contextlib import redirect_stdout
+from io import StringIO
 import importlib.util
 import json
 from pathlib import Path
@@ -48,6 +50,35 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
     def test_default_matrix_passes(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_program_calls_are_lowered_and_named_only_for_cited_programs(self):
+        register = load_register()
+        features = self.original["features"]
+        cited = [feature for feature in features
+                 if feature["compared"].get("ledgerCall") == "cited-program"]
+        self.assertEqual(len(cited), 82)
+        for feature in cited:
+            compared = feature["compared"]
+            files = register.evidence_files(feature, set(self.original["evidenceKinds"]))
+            proof_test = register.names_proof_test(compared, files, feature["id"])
+            self.assertTrue(register.current_cited_program_call(files), feature["id"])
+            self.assertNotEqual(compared["noctium"], "ledger", feature["id"])
+            self.assertEqual(compared["ledgerTargets"], [], feature["id"])
+            self.assertNotIn("LEDGER", feature["observedEvidence"], feature["id"])
+            self.assertEqual(
+                compared["noctium"],
+                register.strongest_noctium_level(files, False, proof_test),
+                feature["id"])
+
+    def test_retired_comparison_studies_leave_the_artifact_ledger_row(self):
+        feature = next(row for row in self.original["features"]
+                       if row["id"] == "C-ARTIFACT-LEDGER")
+        retired = {"docs/development/oz-total-supply-comparison.json",
+                   "docs/development/oz-sweep-comparison.json",
+                   "docs/development/oz-transfer-comparison.json"}
+        self.assertTrue(retired.isdisjoint(feature["observedEvidence"]))
+        self.assertFalse(any(text in feature["notes"] for text in
+                             ("confidential-token transfer replay", "state preservation on overspend")))
 
     def test_changed_compact_version_pin_is_rejected(self):
         matrix = deepcopy(self.original)
@@ -405,6 +436,41 @@ class StrongWords(unittest.TestCase):
             {"transactions": [{**call, "height": 0}]},
             {"transactions": [{key: call[key] for key in call if key != "height"}]})
 
+    def test_a_cited_program_call_is_separate_from_a_feature_call(self):
+        files = self.register.evidence_files(self.row, set())
+        self.assertTrue(self.register.current_cited_program_call(files))
+        self.row["noctiumStatus"] = "same-results"
+        self.row["equivalence"] = "unverified"
+        self.row["compared"].update(noctium="proof", ledgerTargets=[], ledgerCall="cited-program")
+        self.register.validate_comparison(self.row, set())
+        self.row["compared"].pop("ledgerCall")
+        self.refused("ledger call of C-A is None and must be cited-program")
+
+    def test_summary_separates_program_calls_from_feature_calls(self):
+        feature = {"id": "C-A", "layer": "language", "noctiumStatus": "subset",
+                   "equivalence": "unverified", "requiredEvidence": ["LEDGER"],
+                   "compared": {"compact": "none", "noctium": "proof", "ledgerTargets": [],
+                                "ledgerCall": "cited-program"},
+                   "compactRun": {"result": "none"}}
+        output = StringIO()
+        with redirect_stdout(output):
+            self.register.summarize([feature])
+        self.assertIn("Rows with a finalized call for the feature", output.getvalue())
+        self.assertIn("Rows with a finalized call of a cited program on", output.getvalue())
+
+    def test_a_cited_program_call_requires_cited_source_and_applied_finality(self):
+        files = self.register.evidence_files(self.row, set())
+        for changes in (
+                {"source": ["tests/Other.lean"]},
+                {"target": "midnight-ledger-9-zkir-3.2.1"},
+                {"transactions": [{"event": "ContractCall", "outcome": "TxPartialSuccess", **BLOCK}]},
+                {"transactions": [{"event": "ContractDeploy", "outcome": "TxApplied", **BLOCK}]},
+                {"transactions": [{"event": "ContractCall", "outcome": "TxApplied"}]},
+                {"status": "needs evidence"}):
+            with self.subTest(changes=changes):
+                self.write_record(**changes)
+                self.assertFalse(self.register.current_cited_program_call(files))
+
     def test_a_withdrawn_record_does_not_count(self):
         withdrawn = {"status": "needs evidence"}
         call = {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}
@@ -436,7 +502,7 @@ class StrongWords(unittest.TestCase):
         self.refused("ledger call of C-A is None and must be feature")
         self.row.update(noctiumStatus="same-results", equivalence="unverified")
         self.row["compared"].update(noctium="proof", ledgerTargets=[], ledgerCall="program-only")
-        self.refused("ledger call of C-A is program-only and must be None")
+        self.refused("ledger call of C-A is program-only and must be cited-program")
 
     def test_a_record_of_the_feature_outweighs_one_of_the_program(self):
         call = {"operation": "keep", "result": "applied", "state": "as expected", "finality": BLOCK}
@@ -466,7 +532,7 @@ class StrongWords(unittest.TestCase):
         self.register.write_ledger_calls(path)
         after = json.loads(path.read_text())
         self.assertEqual(after["features"][0]["compared"]["ledgerCall"], "feature")
-        self.assertNotIn("ledgerCall", after["features"][1]["compared"])
+        self.assertEqual(after["features"][1]["compared"]["ledgerCall"], "cited-program")
         for matrix in (before, after):
             for row in matrix["features"]:
                 row["compared"].pop("ledgerCall", None)
