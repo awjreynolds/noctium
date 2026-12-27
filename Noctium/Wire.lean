@@ -38,8 +38,6 @@ private def FieldBytes.decodeFrame (field : FieldBytes type) (frame : Expr (.byt
         (.assertE (.eq (.bytesField encoded 0) (.bytesField input 0))
           (.assertE (.eq (.bytesField encoded 1) (.bytesField input 1)) result))))
 
-/-- Check that every byte from the given offset is zero. Each chunk is at most
-31 bytes, so its field projection cannot wrap modulo the field. -/
 private def assertZeroTail {length : Nat} (value : Expr (.bytes length))
     (offset : Nat) (body : Expr type) : Expr type :=
   if _beforeEnd : offset < length then
@@ -258,7 +256,6 @@ def ScalarCodec.serialize (codec : ScalarCodec type) (value : Expr type)
   sum ▸ Expr.concatBytes (.bytesLiteral versionWidth serializedVersion)
     (codec.encodeFrame value (length - versionWidth) room)
 
-/-- Require the declared version, a canonical value and zero padding. -/
 def ScalarCodec.deserialize (codec : ScalarCodec type) {length : Nat}
     (value : Expr (.bytes length)) : Expr type :=
   let input : Expr (.bytes length) := .ref "$serializedBytes"

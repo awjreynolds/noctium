@@ -150,7 +150,6 @@ theorem AdmittedState.encoded (admitted : AdmittedState declarations source slot
   · exact encoded
   · simp at encoded
 
-/-- The admitted initial state already has the empty call frame. -/
 theorem AdmittedState.call_frame {source : LedgerState}
     (admitted : AdmittedState declarations source slots) :
     source.resetCallEffects = source := by

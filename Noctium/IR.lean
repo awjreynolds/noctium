@@ -1473,15 +1473,12 @@ inductive ConstructorAction where
   | initializeCellFromCounter (state counter : String)
   deriving Repr
 
-/-- A registered standalone witness circuit evaluated before public initialization.
-Only its disclosed scalar result extends the constructor environment. -/
 structure ConstructorWitness where
   name : String
   type : Ty
   control : String
   deriving Repr
 
-/-- Fresh-deployment inputs and cell values. This metadata never enters a circuit. -/
 structure Constructor where
   parameters : List ConstructorParameter := []
   initializers : List ConstructorInitializer := []
