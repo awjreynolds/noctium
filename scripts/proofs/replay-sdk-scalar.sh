@@ -42,7 +42,7 @@ finish() {
 trap finish EXIT
 failed="$scratch/failed-checks"
 check() {
-  if [[ -n ${NOCTIUM_PIN_REVIEW:-} && $1 == python3 && ( ${3:-} == tests/* || ${4:-} == unittest ) ]]; then
+  if [[ -n ${NOCTIUM_PIN_REVIEW:-} && $1 == python3 && ( ${3:-} =~ ^tests/ || ${4:-} == unittest ) ]]; then
     set -- env -u NOCTIUM_PIN_REVIEW "$@"
   fi
   if [[ $first_pass == false ]]; then

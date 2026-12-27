@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import shutil
 import sys
 import tempfile
@@ -208,6 +209,8 @@ class ProofPins(unittest.TestCase):
     def test_negative_controls_keep_their_original_refusals(self):
         import subprocess
         shell = (ROOT / "scripts/proofs/replay-sdk-scalar.sh").read_text()
+        patterns = runpy.run_path(str(ROOT / "scripts/list-unrun-tests.py"))["named_patterns"]
+        self.assertNotIn("tests/*", patterns([("", shell)]))
         command = "check() {" + shell.split("check() {", 1)[1].split("\n}", 1)[0] + "\n}"
         probe = self.root / "tests"
         for file in (probe / "control.py", self.root / "production.py"):
