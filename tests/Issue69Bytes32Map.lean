@@ -18,8 +18,8 @@ noctium_contract Issue69Bytes32Map where
     insert registered[disclose(account)] := true
     member registered[probe] as present
     read registered[probe] as marker
-    require eq(present, true)
-    require eq(marker, true)
+    assert eq(present, true), "present must be true"
+    assert eq(marker, true), "marker must be true"
   end
 end
 

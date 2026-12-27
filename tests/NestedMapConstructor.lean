@@ -88,7 +88,7 @@ private def nestedMapConstructorManifest : Except String (Array Json) := do
             ctor with actions := [first,
               .insertNestedScalarMap state badOwner key .native value, third]}}
           match invalid.validate Capabilities.source with
-          | .error _ => _root_.Bool.true
+          | .error message => message.message == "constructor nested Map key or value type mismatch"
           | .ok _ => _root_.Bool.false
       | _ => _root_.Bool.false
   | none => _root_.Bool.false

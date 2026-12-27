@@ -387,7 +387,7 @@ noctium_contract CoinPlaces where
     discard changeA
     knownCoin(fields(disclose(b_nonce), disclose(b_color), disclose(b_value))) as next
     member bag[next] as present
-    require present
+    assert present, "present must hold"
     remove bag[next]
     sendCoin(next, contractOrUser(false, disclose(recipient)), next_value) as (sentB, changeB)
     discard changeB
@@ -453,3 +453,41 @@ noctium_contract CoinRelay where
 
   entry receiveEach from receiveEach entry "receiveEach" end
 end
+
+private def wholeClaims (contract : Contract) (name : String) (pays : _root_.Bool) :
+    Option (List (String × _root_.Bool)) := do
+  let ep ← contract.entrypoints.find? (·.name == name)
+  let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
+  let claims := ep.effects.zipIdx.filterMap fun (effect, index) =>
+    match effect with
+    | .shielded action .. => some (action.name, ep.effectGuardAt index)
+    | .claimShielded kind _ => some (kind.name, ep.effectGuardAt index)
+    | _ => none
+  claims.mapM fun (action, guard) => do
+    let active ← match guard with
+      | none => some _root_.Bool.true
+      | some condition => (condition.eval ctx [("pays", .bool pays)]).toOption
+    pure (action, active)
+
+private def paymentClaims (active : _root_.Bool) :=
+  [("spendShieldedInput", active), ("outputShielded", active)]
+
+#guard wholeClaims CoinPlaces "spendPot" _root_.Bool.false == some (paymentClaims _root_.Bool.true)
+#guard wholeClaims CoinClaims "payBoth" _root_.Bool.false == some (paymentClaims _root_.Bool.true ++ paymentClaims _root_.Bool.true)
+#guard [_root_.Bool.true, _root_.Bool.false].all fun active =>
+  wholeClaims CoinConditions "paySaved" active == some (paymentClaims active) &&
+  wholeClaims CoinConditions "payReceived" active ==
+    some (("receiveShielded", _root_.Bool.true) :: paymentClaims active)
+
+private def hashCount (contract : Contract) (name : String) : Option Nat := do
+  let ep ← contract.entrypoints.find? (·.name == name)
+  let program ← (Backend.Zkir.lowerEntrypoint contract.state ep).toOption
+  let rows ← (Backend.Native.arrayField program "instructions").toOption
+  pure (rows.toList.countP (Backend.Native.opcode · == "persistent_hash"))
+
+#guard hashCount CoinClaims "payAndReceive" == some 4
+#guard hashCount CoinClaims "mergeBoth" == some 3
+#guard hashCount CoinClaims "mintTwice" == some 4
+#guard hashCount CoinClaims "splitAndReceive" == some 4
+#guard hashCount CoinPlaces "spendKept" == some 4
+#guard hashCount CoinConditions "paySaved" == some 2

@@ -30,7 +30,7 @@ noctium_contract Wide where
 
   entry cells uses cellsInputs where
     read layout as version
-    require eq(version, uint(512))
+    assert eq(version, uint(512)), "check failed: eq(version, uint(512))"
     read c0 as currentFirst
     read c15 as currentLast
     return first : UInt 8 := currentFirst

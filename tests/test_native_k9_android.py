@@ -87,15 +87,15 @@ class AndroidK9(unittest.TestCase):
             self.refuse(stream({k: v for k, v in ROW.items() if k != name}), "proof fields")
             if type(value) is bool:
                 for bad in (not value, int(value), str(value).lower()):
-                    self.refuse(stream(dict(ROW, **{name: bad})), "proof fields")
+                    self.refuse(stream(dict(ROW, **{name: bad})), f"proof {name}$")
             else:
                 public = name in ("publicIntentHex", "publicIntentSha256")
                 self.refuse(
                     stream(dict(ROW, **{name: "1" * 64})),
-                    "intent digest" if public else "proof fields",
+                    "intent digest" if public else f"proof {name}$",
                 )
         self.refuse(stream(dict(ROW, privateJournal="private-sentinel")), "proof fields")
-        self.refuse(stream(dict(ROW, k=9.0)), "proof fields")
+        self.refuse(stream(dict(ROW, k=9.0)), "proof k$")
         for raw in ("", "f", "gg", "74 65 73 74", "FF", "74657375", True, 1, None):
             self.refuse(stream(dict(ROW, publicIntentHex=raw)),
                         "intent digest" if raw == "74657375" else "intent encoding")

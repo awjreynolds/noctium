@@ -247,8 +247,8 @@ noctium_contract Coins where
 
   entry passOn uses depositInputs arguments [offered, key] where
     readCaller as (present, isContract, caller, user)
-    require present
-    require isContract
+    assert present, "present must hold"
+    assert isContract, "isContract must hold"
     receiveCoin(disclose(offered), anyColor) as coin
     sendCoin(coin, caller, coin_value) as (sent, change)
     discard change
@@ -335,7 +335,7 @@ noctium_contract Nested where
     head queues[disclose(owner)] as first
     popFront queues[disclose(owner)]
     member bags[disclose(owner)][first] as present
-    require present
+    assert present, "present must hold"
     remove bags[disclose(owner)][first]
     write pot := first
   end
@@ -482,13 +482,13 @@ noctium_contract KeyKinds where
     remove byScalar[disclose(scalar)]
     read byPoint[disclose(point)] as pointCoin
     remove byPoint[disclose(point)]
-    require eq(flagCoin_nonce, fieldCoin_nonce)
-    require eq(smallCoin_nonce, fieldCoin_nonce)
-    require eq(shortCoin_nonce, fieldCoin_nonce)
-    require eq(longCoin_nonce, fieldCoin_nonce)
-    require eq(recordCoin_nonce, fieldCoin_nonce)
-    require eq(scalarCoin_nonce, fieldCoin_nonce)
-    require eq(pointCoin_nonce, fieldCoin_nonce)
+    assert eq(flagCoin_nonce, fieldCoin_nonce), "flagCoin_nonce does not match fieldCoin_nonce"
+    assert eq(smallCoin_nonce, fieldCoin_nonce), "smallCoin_nonce does not match fieldCoin_nonce"
+    assert eq(shortCoin_nonce, fieldCoin_nonce), "shortCoin_nonce does not match fieldCoin_nonce"
+    assert eq(longCoin_nonce, fieldCoin_nonce), "longCoin_nonce does not match fieldCoin_nonce"
+    assert eq(recordCoin_nonce, fieldCoin_nonce), "recordCoin_nonce does not match fieldCoin_nonce"
+    assert eq(scalarCoin_nonce, fieldCoin_nonce), "scalarCoin_nonce does not match fieldCoin_nonce"
+    assert eq(pointCoin_nonce, fieldCoin_nonce), "pointCoin_nonce does not match fieldCoin_nonce"
     sendCoin(fieldCoin, contractOrUser(false, fieldCoin_nonce), fieldCoin_value) as (sent, change)
     discard change
   end
@@ -737,6 +737,33 @@ private def paidToContract (name : String) : List (Option _root_.Bool) :=
     | .shielded (.output isContract) .. => some (isContract.eval context []).toOption
     | _ => none
 
-#guard paidToContract "burn" == [some _root_.Bool.false, some _root_.Bool.true]
-#guard paidToContract "passOn" == [some _root_.Bool.true, some _root_.Bool.true]
+#guard paidToContract "burn" == [some _root_.Bool.false]
+#guard paidToContract "passOn" == [some _root_.Bool.true]
 #guard paidToContract "split" == [some _root_.Bool.true, some _root_.Bool.true]
+
+noctium_contract WholePayment where
+  entry payAll uses depositInputs arguments [offered, key] where
+    receiveCoin(disclose(offered), anyColor) as coin
+    sendCoin(coin, contractOrUser(false, disclose(key)), coin_value) as (sent, change)
+    return change
+  end
+end
+
+#guard WholePayment.entrypoints.any fun ep =>
+  match ep.returns with
+  | {ty := .native, value := .cast .native (.bool _root_.Bool.false), ..} :: fields =>
+    fields.length == 5 && fields.all fun returned =>
+      match returned with
+      | {ty := .native, value := .select (.bool _root_.Bool.false) _ (.native 0), ..} =>
+        _root_.Bool.true
+      | _ => _root_.Bool.false
+  | _ => _root_.Bool.false
+
+private def paymentNonces : List String :=
+  (selected "pay").effects.filterMap fun
+    | .shielded _ nonce _ _ _ => some (reprStr nonce)
+    | _ => none
+
+#guard paymentNonces == [reprStr (Expr.ref "coin_nonce" : Expr (.bytes 32)),
+  reprStr (Wire.shieldedOutputNonce (.ref "coin_nonce")),
+  reprStr (Wire.shieldedChangeNonce (.ref "coin_nonce"))]

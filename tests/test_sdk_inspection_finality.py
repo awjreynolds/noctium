@@ -51,7 +51,7 @@ class InspectionFinality(unittest.TestCase):
         self.assertEqual(hashlib.sha256(raw).hexdigest(), "b666c4c4c7615a0a95aa15dd7984c2d02372ca1611d1c97546246b04594db079")
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report, inspect=True)), 6)
-        with self.assertRaisesRegex(ValueError, "unexpected initializer identity"):
+        with self.assertRaisesRegex(ValueError, "unexpected initializer identity operation$"):
             CHECK["validate"](report)
 
     def test_checked_actions(self):
@@ -61,23 +61,23 @@ class InspectionFinality(unittest.TestCase):
                          list(zip(["Deploy", "Call"] * 3, ("2", "5", "8", "11", "14", "17"), strict=True)))
 
     def test_exact_inventory_and_fields(self):
-        self.reject(lambda r: r["deployments"].reverse(), "unexpected initializer seed")
+        self.reject(lambda r: r["deployments"].reverse(), "unexpected initializer seed value$")
         self.reject(
-            lambda r: r["deployments"].pop(), r"zip\(\) argument 2 is longer than argument 1"
+            lambda r: r["deployments"].pop(), "unexpected initializer deployment count$"
         )
-        self.reject(lambda r: r["deployments"][0].update(extra=True), "unexpected initializer seed")
+        self.reject(lambda r: r["deployments"][0].update(extra=True), "unexpected initializer seed fields$")
         self.reject(
             lambda r: r["deployments"][0]["call"].update(extra=True),
             "unexpected initializer contract",
         )
         self.reject(
-            lambda r: r["deployments"][0].update(seedValue=19), "unexpected initializer seed"
+            lambda r: r["deployments"][0].update(seedValue=19), "unexpected initializer seed value$"
         )
 
     def test_state_and_identity_binding(self):
         self.reject(
             lambda r: r["deployments"][0]["call"].update(contractStateSha256="0" * 64),
-            "invalid ScalarWitness finality evidence",
+            "state digest$",
         )
         self.reject(
             lambda r: r["deployments"][0]["call"].update(contractStateBytes=1),
@@ -97,18 +97,18 @@ class InspectionFinality(unittest.TestCase):
             lambda r: r["deployments"][0]["call"].update(
                 transactionId=r["deployments"][0]["receipt"]["transactionId"]
             ),
-            "invalid ScalarWitness finality evidence",
+            "reused transaction$",
         )
 
     def test_inspection_requires_a_call_and_the_correct_mode(self):
-        self.reject(lambda r: r["deployments"][0].pop("call"), "unexpected initializer seed")
+        self.reject(lambda r: r["deployments"][0].pop("call"), "unexpected initializer seed fields$")
         self.reject(
             lambda r: r.update(operation="ConstructorPreflight.constructor"),
-            "unexpected initializer identity",
+            "unexpected initializer identity operation$",
         )
         self.reject(
             lambda r: r["deployments"][0]["call"].update(event="Deploy"),
-            "invalid ScalarWitness finality evidence",
+            "receipt event$",
         )
         self.reject(
             lambda r: r["deployments"][0]["call"].update(contractStateBytes=1528.0),
@@ -116,7 +116,7 @@ class InspectionFinality(unittest.TestCase):
         )
         report = sample()
         CHECK["validate"](report, inspect=True)
-        with self.assertRaisesRegex(ValueError, "unexpected initializer identity"):
+        with self.assertRaisesRegex(ValueError, "unexpected initializer identity operation$"):
             CHECK["validate"](report)
 
     def test_call_must_finalize_before_next_deployment(self):
@@ -136,12 +136,12 @@ class InspectionFinality(unittest.TestCase):
                     lambda r: r["deployments"][2]["call"].update(
                         {field: r["deployments"][0]["receipt"][field]}
                     ),
-                    "invalid ScalarWitness finality evidence",
+                    {"transactionId": "reused transaction$", "extrinsicHash": "reused extrinsic$"}.get(field, "reused block$"),
                 )
 
     def test_cross_seed_state(self):
         self.reject(lambda r: r["deployments"][1]["call"].update(
-            contractStateSha256=CHECK["SPENT"]["0"][1]), "invalid ScalarWitness finality evidence")
+            contractStateSha256=CHECK["SPENT"]["0"][1]), "state digest$")
 
 
 class GeneratedInspectionFinality(unittest.TestCase):
@@ -163,7 +163,7 @@ class GeneratedInspectionFinality(unittest.TestCase):
                          report[GENERATED_FIELD]["dist/inspect-live.mjs"])
 
     def test_generated_completion_required_per_seed(self):
-        with self.assertRaisesRegex(ValueError, "unexpected initializer seed"):
+        with self.assertRaisesRegex(ValueError, "unexpected initializer seed fields$"):
             CHECK["validate"]({**sample(), GENERATED_FIELD: self.pins}, generated=True)
         first, second, _ = self.report["deployments"]
         first["transcriptSha256"] = second["transcriptSha256"]
@@ -215,7 +215,7 @@ class GeneratedInspectionFinality(unittest.TestCase):
                     generated=generated,
                     has_generated_pins=GENERATED_FIELD in report,
                 ),
-                self.assertRaisesRegex(ValueError, "unexpected initializer identity"),
+                self.assertRaisesRegex(ValueError, "unexpected initializer identity fields$"),
             ):
                 CHECK["validate"](report, inspect=inspect, generated=generated)
 

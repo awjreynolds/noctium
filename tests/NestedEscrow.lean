@@ -47,17 +47,17 @@ noctium_contract NestedEscrow where
       disclose(spenderC1x), disclose(spenderC1y), disclose(spenderC2x), disclose(spenderC2y),
       disclose(memoX), disclose(memoY), disclose(memoAmount))
     read escrow[disclose(owner)][disclose(spender)] as observed
-    require eq(observed_ownerC1x, ownerC1x)
-    require eq(observed_ownerC1y, ownerC1y)
-    require eq(observed_ownerC2x, ownerC2x)
-    require eq(observed_ownerC2y, ownerC2y)
-    require eq(observed_spenderC1x, spenderC1x)
-    require eq(observed_spenderC1y, spenderC1y)
-    require eq(observed_spenderC2x, spenderC2x)
-    require eq(observed_spenderC2y, spenderC2y)
-    require eq(observed_memoX, memoX)
-    require eq(observed_memoY, memoY)
-    require eq(observed_memoAmount, memoAmount)
+    assert eq(observed_ownerC1x, ownerC1x), "observed_ownerC1x does not match ownerC1x"
+    assert eq(observed_ownerC1y, ownerC1y), "observed_ownerC1y does not match ownerC1y"
+    assert eq(observed_ownerC2x, ownerC2x), "observed_ownerC2x does not match ownerC2x"
+    assert eq(observed_ownerC2y, ownerC2y), "observed_ownerC2y does not match ownerC2y"
+    assert eq(observed_spenderC1x, spenderC1x), "observed_spenderC1x does not match spenderC1x"
+    assert eq(observed_spenderC1y, spenderC1y), "observed_spenderC1y does not match spenderC1y"
+    assert eq(observed_spenderC2x, spenderC2x), "observed_spenderC2x does not match spenderC2x"
+    assert eq(observed_spenderC2y, spenderC2y), "observed_spenderC2y does not match spenderC2y"
+    assert eq(observed_memoX, memoX), "observed_memoX does not match memoX"
+    assert eq(observed_memoY, memoY), "observed_memoY does not match memoY"
+    assert eq(observed_memoAmount, memoAmount), "observed_memoAmount does not match memoAmount"
   end
 end
 

@@ -55,8 +55,8 @@ end
 
 #guard amountEcho.outputs.map (·.name) == ["observed"]
 #guard groupedEcho.outputs.map (·.name) == [
-  "result.payloadResult.0", "result.payloadResult.1",
-  "result.amountResult", "result.countResult"]
+  "payloadResult", "amountResult", "countResult"]
+#guard groupedEcho.outputs.head?.map (·.ty) == some (.bytes 2)
 
 run_cmd do
   let entries := circuitRegistry.getState (← Lean.getEnv)
@@ -70,7 +70,5 @@ run_cmd do
     | throwError "missing registered grouped readable witness circuit"
   unless groupedInfo.nominalUIntOutputs == [
       ("amountResult", Amount.nominalType),
-      ("result.amountResult", Amount.nominalType),
-      ("countResult", Count.nominalType),
-      ("result.countResult", Count.nominalType)] do
+      ("countResult", Count.nominalType)] do
     throwError "grouped readable witness scalar output tags lost their physical names"

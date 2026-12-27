@@ -19,23 +19,23 @@ noctium_witness_circuit register where
   public account : Bytes32
   public recipient : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
-  prove eq(account, persistentHash32(accountSecret))
+  assert eq(account, persistentHash32(accountSecret)), "check failed: eq(account, persistentHash32(accountSecret))"
   let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
-  prove eq(recipient, jubjubMulGenerator(encryptionScalar))
-  prove eq(eq(recipient, identity), false)
+  assert eq(recipient, jubjubMulGenerator(encryptionScalar)), "check failed: eq(recipient, jubjubMulGenerator(encryptionScalar))"
+  assert eq(eq(recipient, identity), false), "recipient is the identity"
   let balanceR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:balance")])))
   let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:memo")])))
-  prove eq(eq(jubjubScalarToNative(encryptionScalar), 0), false)
-  prove eq(eq(jubjubScalarToNative(balanceR), 0), false)
-  prove eq(eq(jubjubScalarToNative(memoR), 0), false)
+  assert eq(eq(jubjubScalarToNative(encryptionScalar), 0), false), "encryptionScalar must be nonzero"
+  assert eq(eq(jubjubScalarToNative(balanceR), 0), false), "balanceR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(memoR), 0), false), "memoR must be nonzero"
   let amount : Native := cast(Native, plaintextField)
   let amountPoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(amount))
   let c1 : JubjubPoint := jubjubMulGenerator(balanceR)
   let c2 : JubjubPoint := jubjubAdd(amountPoint, jubjubMul(recipient, balanceR))
-  prove eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, encryptionScalar))), amountPoint)
+  assert eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, encryptionScalar))), amountPoint), "encrypted balance does not match the opening"
   let ephemeral : JubjubPoint := jubjubMulGenerator(memoR)
   let shared : JubjubPoint := jubjubMul(recipient, memoR)
   let recoveredShared : JubjubPoint := jubjubMul(ephemeral, encryptionScalar)
@@ -46,7 +46,7 @@ noctium_witness_circuit register where
   let recoveredMask : Native := degradeToNative(persistentHashVector32([
     recoveredDigest, bytes32("Noctium:memo:amount")]))
   let memoCiphertext : Native := add(amount, memoMask)
-  prove eq(sub(memoCiphertext, recoveredMask), amount)
+  assert eq(sub(memoCiphertext, recoveredMask), amount), "check failed: eq(sub(memoCiphertext, recoveredMask), amount)"
   stage Wallet.lastSeed := seed
   output c1x : Native := disclose(jubjubX(c1))
   output c1y : Native := disclose(jubjubY(c1))
@@ -66,12 +66,12 @@ noctium_contract HashWitness where
   cell memoY : Native
   cell memoAmount : Native
   entry register uses register where
-    write c1x := result.c1x
-    write c1y := result.c1y
-    write c2x := result.c2x
-    write c2y := result.c2y
-    write memoX := result.memoX
-    write memoY := result.memoY
-    write memoAmount := result.memoAmount
+    write c1x := c1x
+    write c1y := c1y
+    write c2x := c2x
+    write c2y := c2y
+    write memoX := memoX
+    write memoY := memoY
+    write memoAmount := memoAmount
   end
 end

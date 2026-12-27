@@ -16,6 +16,6 @@ rust_test() {
 node tests/compact/swift-nested-fixed-byte-record-map.mjs "$COMPACTC" \
   "$COMPACT_RUNTIME" >"$scratch/records.json"
 diff <(jq -S . "$scratch/records.json") \
-  <(jq -S . sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json)
+  <(jq -S . runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/compact.json)
 rust_test nested_fixed_byte_record_map_lookup_abi \
   selected_fixed_byte_record_map_lookup_matches_compact

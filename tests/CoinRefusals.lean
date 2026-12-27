@@ -947,7 +947,7 @@ noctium_contract PaidOnlyAsked where
     receiveCoin(disclose(offered), nativeToken()) as coin
     sendCoin(coin, contractOrUser(disclose(flag), disclose(key)), disclose(amount)) as (sent, change)
     discard change
-    require sent_isOwn
+    assert sent_isOwn, "sent_isOwn must hold"
   end
 end
 
@@ -956,7 +956,7 @@ end
 noctium_contract MintedOnlyAsked where
   entry call uses offers arguments [offered, key, amount, flag] where
     mintCoinTo(disclose(key), uint(1), disclose(key), contractOrUser(disclose(flag), disclose(key))) as paid
-    require paid_isOwn
+    assert paid_isOwn, "paid_isOwn must hold"
   end
 end
 
@@ -967,7 +967,7 @@ noctium_contract PaidOnlyReturned where
     receiveCoin(disclose(offered), nativeToken()) as coin
     sendCoin(coin, contractOrUser(disclose(flag), disclose(key)), disclose(amount)) as (sent, change)
     discard change
-    require sent_isOwn
+    assert sent_isOwn, "sent_isOwn must hold"
     return sent
   end
 end
@@ -1155,44 +1155,19 @@ noctium_contract RawNestedInsert where
   end
 end
 
-noctium_circuit keyOffers where
-  private offered : OfferedCoin
-  private text : OpaqueString
-  private point : JubjubPoint
-  private scalar : JubjubScalar
+noctium_circuit unsupportedKeys where
+  private binary : OpaqueBytes
 end
 
-/-- OpaqueString is only supported as a root Bytes32 tree Map value -/
+/-- state 'coins' uses a Map or Set key unsupported by the native runtime -/
 #guard_msgs (substring := true) in
-noctium_contract TextKey where
-  tree coins : OpaqueString => Coin
+noctium_contract OrdinaryRecordKeyRefusal where
+  tree coins : OpaqueBytes => struct Receipt { amount : UInt 64 }
 
-  entry call uses keyOffers arguments [offered, text, point, scalar] where
-    receiveCoin(disclose(offered), anyColor) as coin
-    insert coins[disclose(text)] := coin
+  entry check uses unsupportedKeys where
+    member coins[disclose(binary)] as found
   end
 end
-
-noctium_contract JubjubKeys where
-  tree byPoint : JubjubPoint => Coin
-  tree byScalar : JubjubScalar => Coin
-
-  entry intoPoint uses keyOffers arguments [offered, text, point, scalar] where
-    receiveCoin(disclose(offered), anyColor) as coin
-    insert byPoint[disclose(point)] := coin
-  end
-
-  entry intoScalar uses keyOffers arguments [offered, text, point, scalar] where
-    receiveCoin(disclose(offered), anyColor) as coin
-    insert byScalar[disclose(scalar)] := coin
-  end
-end
-
-#guard JubjubKeys.entrypoints.map (fun call =>
-  match Backend.Zkir.lowerEntrypoint JubjubKeys.state call .rangeAndAssertions with
-  | .ok _ => "compiled"
-  | .error refusal => refusal.message) ==
-  List.replicate 2 "opaque values require explicit encoding projections"
 
 private def storing (statement : Helpers.Statement) : Helpers.Program := {
   declarations := [{

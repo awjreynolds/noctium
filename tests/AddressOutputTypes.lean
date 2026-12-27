@@ -375,3 +375,11 @@ private def readForeign (value : Helpers.Term) (index : Nat) : Helpers.Term :=
 #guard keepsAddress (.ref "value")
   [.bind "value" bytes32 encoded,
     .branch (.ref "pick") [.bind "value" bytes32 (.ref "plain")] []]
+
+#guard match programOf [.bind "recipient" bytes32 encoded, .bind "raw" bytes32 (.ref "plain"),
+    .return (some encoded)] with
+  | .ok program =>
+    Bytes32Role.ofOutputs program "main" [("destination", .bytes 32), ("payload", .bytes 32)]
+      [("destination", "recipient"), ("payload", "raw")] ==
+        [("destination", .nominal .contractAddress)]
+  | .error _ => Bool.false

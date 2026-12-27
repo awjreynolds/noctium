@@ -37,6 +37,23 @@ test -f "$scratch/first/claimRelation.zkir"
 test -f "$scratch/first/PrivateClaim.claim.zkir"
 test -f "$scratch/first/PrivateClaim.claim.impact.json"
 test -f "$scratch/first/noctium.json"
+python3 - "$scratch/first" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+metadata = json.loads((root / "noctium.json").read_text())
+checks = metadata["contracts"][0]["entrypoints"][0]["assertionDiagnostics"]
+assert [row["message"] for row in checks] == [
+    "computedRoot does not match root", "computedNullifier does not match suppliedNullifier",
+    "claim root changed", "campaign changed", "nullifier already spent",
+]
+assert checks[:2] == metadata["circuits"][0]["assertionDiagnostics"]
+for artifact in root.glob("*.zkir"):
+    assert all(row["message"] not in artifact.read_text() for row in checks)
+print("PASS circuit and ledger diagnostics stay outside ZKIR")
+PYTHON
 grep -F '"deployable": false' "$scratch/first/noctium.json" > /dev/null
 grep -F '"ledger": "10.1.0.0-rc.2"' "$scratch/first/noctium.json" > /dev/null
 grep -F '"nativeCircuitFile": "PrivateClaim.claim.zkir"' "$scratch/first/noctium.json" > /dev/null
@@ -54,7 +71,8 @@ node --input-type=module - "$scratch/first/PrivateClaim.claim.impact.json" <<'JS
 import { readFileSync } from 'node:fs';
 import { deepStrictEqual, ok } from 'node:assert';
 const plan = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-deepStrictEqual(plan.schemaVersion, 1);
+deepStrictEqual(plan.schemaVersion, 2);
+deepStrictEqual(plan.circuit.sharedBindings, []);
 deepStrictEqual(plan.contractName, 'PrivateClaim');
 deepStrictEqual(plan.entrypoint, 'claim');
 deepStrictEqual(plan.nativeCircuitFile, 'PrivateClaim.claim.zkir');
@@ -85,7 +103,7 @@ noctium_circuit valid where
 end
 noctium_circuit invalid where
   private secret : Native
-  assert secret
+  assert secret, "secret must hold"
 end
 LEAN
 expect_failure "$cli" compile "$scratch/later-error.lean" --output "$scratch/later-output"

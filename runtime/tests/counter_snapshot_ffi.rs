@@ -26,7 +26,11 @@ struct Snapshot {
 impl Snapshot {
     fn new(kind: Value, state: StateValue<Db>) -> Self {
         let plan = serde_json::to_vec(&json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
+            "entrypoint": "read",
+            "circuit": {"inputs": [], "outputs": [], "sharedBindings": []},
+            "reads": [],
+            "operations": [],
             "target": profile::NAME,
             "targetProfile": profile::target_json(),
             "stateLayout": noctium_runtime::state_layout::supported_json(),

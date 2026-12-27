@@ -38,7 +38,7 @@ noctium_contract CounterCompare where
 
   entry inspectNested uses counterCompareInputs where
     when enabled counterLessThan epochs[disclose(owner)][disclose(spender)]
-      against assertThen(enabled, threshold) as isBelow
+      against assert(enabled, "enabled must hold", threshold) as isBelow
     return below : Bool := isBelow
   end
 end

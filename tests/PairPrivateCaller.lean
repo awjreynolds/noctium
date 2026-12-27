@@ -16,12 +16,13 @@ noctium_witness_circuit privatePairClaimInputs where
   private requestOkay : Bool
   private expected : UInt 8
   let authenticated := witness authenticateRequest(requestAmount)
-  prove eq(authenticated, requestAmount)
+  assert eq(authenticated, requestAmount), "authenticated does not match requestAmount"
   stage CallerWallet.lastRequest := authenticated
 end
 
 noctium_contract PairPrivateCaller where
   cell route : Bytes32
+  constructor(route : Bytes32) where initialize route := route end
   entry forward uses privatePairClaimInputs where
     read route as target
     claimContractCall(target,

@@ -153,14 +153,20 @@ fn both_branches_are_checked_and_join_requires_comparable_types() {
         )],
         vec![],
     );
-    assert!(Session::from_json(unknown, BTreeMap::new(), context(&[])).is_err());
+    refused(
+        Session::from_json(unknown, BTreeMap::new(), context(&[])),
+        "unbound control reference",
+    );
     let incompatible = plan(
         vec![ret(
             json!({"tag":"if","condition":b(true),"yes":c(1),"no":b(false)}),
         )],
         vec![],
     );
-    assert!(Session::from_json(incompatible, BTreeMap::new(), context(&[])).is_err());
+    refused(
+        Session::from_json(incompatible, BTreeMap::new(), context(&[])),
+        "control branch type mismatch",
+    );
 }
 #[test]
 fn payload_release_does_not_release_statement_guard_or_return_continuation() {
@@ -211,10 +217,9 @@ fn cancellation_drops_pending_request_and_rejects_late_responses() {
     let request = session.advance().unwrap();
     session.cancel().unwrap();
     refused(session.private_request(), "invalid control lifecycle state");
-    assert!(
-        session
-            .resume(response(&request["request"], json!("9")))
-            .is_err()
+    refused(
+        session.resume(response(&request["request"], json!("9"))),
+        "invalid control lifecycle state",
     );
     assert_eq!(session.advance().unwrap()["status"], "cancelled");
 }
@@ -224,10 +229,16 @@ fn missing_inactive_registration_and_raised_fuel_are_rejected() {
         vec![ret(c(1))],
         vec![json!({"name":"unused","type":"Native"})],
     );
-    assert!(Session::from_json(source, BTreeMap::new(), context(&[])).is_err());
+    refused(
+        Session::from_json(source, BTreeMap::new(), context(&[])),
+        "control witness requires registered provider",
+    );
     let mut source = plan(vec![ret(c(1))], vec![]);
     source["limits"]["maxSteps"] = json!(131073);
-    assert!(Session::from_json(source, BTreeMap::new(), context(&[])).is_err());
+    refused(
+        Session::from_json(source, BTreeMap::new(), context(&[])),
+        "control execution policy limit",
+    );
 }
 
 fn abi_take(token: u64, private: bool) -> Json {
@@ -466,7 +477,15 @@ fn typed_response_binding_failures_preserve_pending_continuation() {
             "schema" => response.schema = "Bool".into(),
             _ => response.value = json!("09"),
         };
-        assert!(session.resume(response).is_err());
+        refusal::refused_in(
+            changed,
+            session.resume(response),
+            if changed == "value" {
+                "Native input must be a canonical decimal string"
+            } else {
+                "invalid host response"
+            },
+        );
         assert_eq!(request, session.advance().unwrap());
     }
     session
@@ -535,13 +554,13 @@ fn static_resource_limits_cover_shared_doubling_calls_and_raw_tree_depth() {
     for _ in 0..129 {
         value = json!({"tag":"cast","type":"Native","value":value});
     }
-    assert!(
+    refused(
         Session::from_json(
             plan(vec![ret(value)], vec![]),
             BTreeMap::new(),
-            context(&[])
-        )
-        .is_err()
+            context(&[]),
+        ),
+        "control source resource limit",
     );
 }
 #[test]
@@ -554,7 +573,10 @@ fn direct_stage_rejects_unauthorized_keys_and_cancelled_invocations() {
     let stage = |key: &str, value: &str| {
         serde_json::from_value(json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":key,"type":"Native","value":value})).unwrap()
     };
-    assert!(session.stage(stage("outside/value", "1")).is_err());
+    refused(
+        session.stage(stage("outside/value", "1")),
+        "host capability denied",
+    );
     assert_eq!(
         session.private_request().unwrap()["invocationWrites"],
         json!({})
@@ -566,7 +588,10 @@ fn direct_stage_rejects_unauthorized_keys_and_cancelled_invocations() {
     );
     session.cancel().unwrap();
     refused(session.private_request(), "invalid control lifecycle state");
-    assert!(session.stage(stage("local/item", "4")).is_err());
+    refused(
+        session.stage(stage("local/item", "4")),
+        "invalid control lifecycle state",
+    );
 }
 
 #[test]
@@ -793,4 +818,36 @@ fn actual_source_single_branch_witness_and_overlay_are_lazy() {
             }
         );
     }
+}
+
+#[test]
+fn authored_assertion_rolls_back_staged_writes_in_host_and_c_abi() {
+    let source = plan(
+        vec![
+            expr(disclose(w("left", "Native"))),
+            json!({"tag":"stage","capability":"store","key":"local/item","type":"Native","value":c(9)}),
+            json!({"tag":"if","condition":b(false),"yes":[{"tag":"assert","condition":b(false),"message":"inactive"}],"no":[]}),
+            json!({"tag":"assert","condition":b(false),"message":"zero delta","span":{"file":"example.lean","line":3,"column":2}}),
+            expr(disclose(w("left", "Native"))),
+            ret(c(0)),
+        ],
+        vec![json!({"name":"left","type":"Native"})],
+    );
+    let mut direct = begin(source.clone());
+    let (result, calls) = drive(&mut direct);
+    assert_eq!(result["status"], "failed");
+    assert_eq!(result["error"]["message"], "zero delta");
+    assert_eq!(
+        result["error"]["span"],
+        json!({"file":"example.lean","line":3,"column":2})
+    );
+    assert_eq!(calls, ["left"]);
+    refused(
+        direct.private_completion(&json!({})),
+        "native witness inputs require a completed bound execution",
+    );
+    let (abi, trace, callbacks) = abi_drive(source);
+    assert_eq!(abi, result);
+    assert_eq!(trace, direct.private_trace());
+    assert_eq!(callbacks, calls);
 }

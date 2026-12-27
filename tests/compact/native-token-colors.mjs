@@ -40,6 +40,12 @@ try {
     tokenColor: Buffer.from(pureCircuits.deriveTokenColor(separator, address)).toString('hex'),
   }));
   assert.equal(new Set(results.map(({ tokenColor }) => tokenColor)).size, cases.length);
+  assert.deepEqual(results.map(({ tokenColor }) => tokenColor), [
+    'f134d9173e664429ea3152bf6097ed6daa96b76357737c1442a008b9ce3e4d3f',
+    '91592370010382a8902fc27fa786031af985768817d249f35c77b3678271cd42',
+    'ee4c98312eda93944f99b1462f74552d15fe1224e31533dd4ceaf50950a547d9',
+    '6290fa06dfb79c6071d8234f95bf3733d8902046bdda1c7a823655ad9c80accf',
+  ]);
   console.log(JSON.stringify({
     fixture: 'NativeTokenColors', compact: compilerVersion,
     nativeToken: '00'.repeat(32), cases: results,

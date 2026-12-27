@@ -138,6 +138,8 @@ private def returningProgram : Helpers.Program := {
 /-- error: duplicate constructor declaration -/
 #guard_msgs in
 noctium_contract DuplicateInitialization where
+  sealed cell marker : Native
+  sealed map entries : Native => Native
   constructor() where end
   constructor from initializeProgram entry "setup"
 end

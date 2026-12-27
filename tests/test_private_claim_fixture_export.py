@@ -42,7 +42,7 @@ class FixtureExportTest(unittest.TestCase):
         entries = [
             {"path": name, "sha256": synthetic_pin(f"{bundle}/{name}")}
             for name in ("source/claim.lean", "plan/entrypoint.impact.json", "circuit/entrypoint.zkir",
-                         "schema/noctium.json", "schema/abi.schema.json", "profile/target.json",
+                         "schema/noctium.json", "schema/noctium_native.h", "profile/target.json",
                          "keys/entrypoint.prover", "keys/entrypoint.verifier",
                          "provenance/native-zkir.json")
         ]
@@ -114,7 +114,7 @@ class FixtureExportTest(unittest.TestCase):
                 payload = path.read_bytes()
                 path.write_bytes(payload + b" changed")
                 try:
-                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                    with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: fixture file digest$"):
                         EXPORTER["validate"](self.raw)
                 finally:
                     path.write_bytes(payload)
@@ -122,14 +122,14 @@ class FixtureExportTest(unittest.TestCase):
         actual = self.root / "dereferenced"
         path.rename(actual)
         path.symlink_to(actual, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+        with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: regular file path$"):
             EXPORTER["validate"](self.raw)
         self.audit.assert_not_called()
 
     def test_funding_cache_is_optional_and_checked_separately(self):
         (self.cache / "dust/11/spend.verifier").write_bytes(b"changed")
         self.assertEqual(EXPORTER["validate"](self.raw)[0], self.files)
-        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+        with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: fixture file digest$"):
             EXPORTER["validate"](self.raw, self.cache)
 
     def test_changed_input_rolls_back_and_existing_output_is_preserved(self):
@@ -145,7 +145,7 @@ class FixtureExportTest(unittest.TestCase):
         output.rmdir()
         changed = self.raw / "execution/deployment.json"
         changed.write_bytes(b"changed after validation")
-        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+        with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: source digest$"):
             EXPORTER["export"](self.raw, output, pins)
         self.assertFalse(output.exists())
         self.assertEqual(changed.read_bytes(), b"changed after validation")

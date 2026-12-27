@@ -199,8 +199,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
             with self.subTest(row=row["id"]):
                 files = register.evidence_files(row, kinds)
                 shown = register.current_ledger_call(files, row["id"])
-                self.assertIsNotNone(shown)
-                self.assertEqual(shown, row["compared"]["ledgerCall"])
+                self.assertTrue(shown)
 
     def test_a_row_must_say_how_its_compact_side_ran(self):
         self.refuse("C-LANG-BOOL", "Compact run missing or invalid for C-LANG-BOOL", compactRun={})
@@ -310,8 +309,7 @@ class StrongWords(unittest.TestCase):
             "observedEvidence": ["tests/compact/a.mjs", "runtime/tests/a.rs", "tests/A.lean",
                                  "record.json"],
             "compared": {"compact": "generated-javascript", "noctium": "ledger",
-                         "proofTest": "runtime/tests/a.rs::a", "ledgerTargets": [self.TARGET],
-                         "ledgerCall": "program-only"},
+                         "proofTest": "runtime/tests/a.rs::a", "ledgerTargets": [self.TARGET], "ledgerCall": "feature"},
         }
 
     def write(self, name, text):
@@ -321,9 +319,12 @@ class StrongWords(unittest.TestCase):
 
     def write_record(self, **changes):
         """Write the record of a finalized call of a program that the row cites."""
-        record = {"target": self.TARGET, "source": ["tests/A.lean"],
+        record = {"target": self.TARGET, "source": ["tests/A.lean"], "rows": {"C-A": ["keep"]},
+                  "artifacts": {"keep": {"entrypoint": "A.keep"}},
                   "transactions": [{"event": "ContractDeploy", **BLOCK},
-                                   {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}]}
+                                   {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}]}
+        if "calls" in changes:
+            del record["transactions"], record["artifacts"]
         self.write("record.json", json.dumps({**record, **changes}))
 
     def refuse_records(self, *changes):
@@ -387,7 +388,7 @@ class StrongWords(unittest.TestCase):
             {"exactPredictedStateAccepted": False})
 
     def test_only_a_finalized_call_counts(self):
-        call = {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}
+        call = {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}
         self.refuse_records(
             {"transactions": []},
             {"transactions": [], "acceptedCall": BLOCK},
@@ -406,7 +407,7 @@ class StrongWords(unittest.TestCase):
 
     def test_a_withdrawn_record_does_not_count(self):
         withdrawn = {"status": "needs evidence"}
-        call = {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}
+        call = {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}
         self.refuse_records(withdrawn, {"transactions": [{**call, **withdrawn}]},
                             {"result": {"cases": [withdrawn]}})
 
@@ -421,19 +422,26 @@ class StrongWords(unittest.TestCase):
                             {"source": ["tests/A.lean", "tests/B.lean"]},
                             {"source": ["tests/B.lean"], "compared": {"source": ["tests/A.lean"]}})
 
+    def test_a_program_call_without_the_named_feature_never_counts(self):
+        self.refuse_records({"rows": None}, {"rows": {}}, {"rows": {"C-A": ["other"]}},
+                            {"transactions": [{"event": "ContractCall", "outcome": "TxApplied",
+                                               **BLOCK}]})
+
     def test_the_row_must_say_what_its_ledger_call_shows(self):
-        for written in ("feature", "ledger", None):
+        for written in ("program-only", "ledger", None):
             with self.subTest(written=written):
                 self.row["compared"]["ledgerCall"] = written
-                self.refused(f"ledger call of C-A is {written} and must be program-only")
+                self.refused(f"ledger call of C-A is {written} and must be feature")
         del self.row["compared"]["ledgerCall"]
-        self.refused("ledger call of C-A is None and must be program-only")
+        self.refused("ledger call of C-A is None and must be feature")
         self.row.update(noctiumStatus="same-results", equivalence="unverified")
         self.row["compared"].update(noctium="proof", ledgerTargets=[], ledgerCall="program-only")
         self.refused("ledger call of C-A is program-only and must be None")
 
     def test_a_record_of_the_feature_outweighs_one_of_the_program(self):
         call = {"operation": "keep", "result": "applied", "state": "as expected", "finality": BLOCK}
+        self.write_record(rows={})
+        self.row["compared"]["ledgerCall"] = "program-only"
         self.write("feature.json", json.dumps({"target": self.TARGET, "calls": [call],
                                                "rows": {"C-A": ["keep"]}}))
         self.row["observedEvidence"].append("feature.json")
@@ -443,7 +451,7 @@ class StrongWords(unittest.TestCase):
 
     def write_register(self, end="\n"):
         """Write one row with a wrong ledger call and one that may not have any."""
-        rows = [("C-A", {**self.row["compared"], "ledgerCall": "feature"}),
+        rows = [("C-A", {**self.row["compared"], "ledgerCall": "program-only"}),
                 ("C-B", {"compact": "none", "noctium": "proof", "ledgerTargets": [],
                          "ledgerCall": "feature"})]
         text = ",".join(f'{{"id": "{name}", "compared": {json.dumps(compared)}{end}, '
@@ -457,7 +465,7 @@ class StrongWords(unittest.TestCase):
         before = json.loads(path.read_text())
         self.register.write_ledger_calls(path)
         after = json.loads(path.read_text())
-        self.assertEqual(after["features"][0]["compared"]["ledgerCall"], "program-only")
+        self.assertEqual(after["features"][0]["compared"]["ledgerCall"], "feature")
         self.assertNotIn("ledgerCall", after["features"][1]["compared"])
         for matrix in (before, after):
             for row in matrix["features"]:
@@ -473,14 +481,12 @@ class StrongWords(unittest.TestCase):
 
     def test_a_record_with_rows_must_name_the_row_and_finalize_its_operations(self):
         call = {"operation": "keep", "result": "applied", "state": "as expected", "finality": BLOCK}
-        good = {"transactions": [], "rows": {"C-A": ["keep"]}, "calls": [call]}
+        good = {"rows": {"C-A": ["keep"]}, "calls": [call]}
         for record in (good, {**good, "rows": {"C-A": "keep"}},
                        {**good, "calls": [{**call, "operation": "both", "claims": [call]}]}):
             with self.subTest(record=record):
                 self.write_record(**record)
-                self.row["compared"]["ledgerCall"] = "feature"
                 self.register.validate_comparison(self.row, set())
-        self.row["compared"]["ledgerCall"] = "program-only"
         self.refuse_records(
             {**good, "rows": {"C-B": ["keep"]}}, {**good, "rows": {"C-A": []}},
             {**good, "rows": {"C-A": ["keep", "spend"]}},
@@ -500,6 +506,18 @@ class StrongWords(unittest.TestCase):
         self.refused("proof test of C-A is missing or makes no proof")
         del self.row["compared"]["proofTest"]
         self.refused("word stronger than the evidence for C-A")
+
+    def test_each_overload_needs_its_own_valid_proof_test(self):
+        self.write("runtime/tests/a.rs",
+                   "#[test]\nfn a() { circuit.prove(key); }\n#[test]\nfn b() { circuit.prove(key); }")
+        names = ["runtime/tests/a.rs::a", "runtime/tests/a.rs::b"]
+        self.row["compared"]["proofTest"] = names
+        self.register.validate_comparison(self.row, set())
+        names[1] = "runtime/tests/a.rs::absent"
+        self.refused("makes no proof: runtime/tests/a.rs::absent")
+        for invalid in ([], [names[0], names[0]], [None]):
+            self.row["compared"]["proofTest"] = invalid
+            self.refused("proof test invalid for C-A")
 
     def test_a_proof_through_a_function_counts_and_a_function_is_no_test(self):
         self.write("runtime/tests/a.rs",

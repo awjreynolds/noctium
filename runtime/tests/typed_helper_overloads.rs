@@ -45,8 +45,9 @@ fn selected_boolean_and_uint8_helpers_bind_native_results() -> Result<()> {
     assert_eq!(plan.circuit.inputs[0].ty, "Bool");
     assert_eq!(plan.circuit.inputs[1].name, "count");
     assert_eq!(plan.circuit.inputs[1].ty, "UIntRange<256>");
-    assert_eq!(binding["circuitOutputs"][0]["name"], "result.selectedBool");
-    assert_eq!(binding["circuitOutputs"][1]["name"], "result.selectedUint");
+    assert_eq!(binding["circuitOutputs"].as_array().unwrap().len(), 2);
+    assert_eq!(binding["circuitOutputs"][0]["name"], "selectedBool");
+    assert_eq!(binding["circuitOutputs"][1]["name"], "selectedUint");
     assert_eq!(plan.returns[0].name, "first");
     assert_eq!(plan.returns[1].name, "second");
 

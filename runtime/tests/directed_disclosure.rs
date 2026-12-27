@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
     Db, Value, artifacts,
-    client::{BoundTransaction, ChainAdapter, NetworkPolicy, Submission},
+    client::{ChainAdapter, NetworkPolicy, Submission},
     field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache},
@@ -131,7 +131,11 @@ async fn run() -> Result<Json> {
         .await?;
 
     let mut receipts = Vec::new();
-    for intent in [&deploy, call.native()] {
+    use noctium_runtime::client::TransactionSource;
+    for source in [
+        TransactionSource::Action(&deploy),
+        TransactionSource::Call(&call),
+    ] {
         let funding = DevelopmentFunding::new(
             &node,
             &dust,
@@ -147,8 +151,9 @@ async fn run() -> Result<Json> {
             |_: &UnsealedTransaction, requested: &NetworkPolicy| *requested == policy,
             StdRng::from_entropy(),
         );
-        let bound =
-            BoundTransaction::prepare(intent, policy.clone(), &node, &funding, &signing).await?;
+        let bound = source
+            .bind(policy.clone(), &node, &funding, &signing)
+            .await?;
         ensure!(
             node.submit(&bound)
                 .await

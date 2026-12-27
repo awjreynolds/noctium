@@ -208,12 +208,12 @@ class LayoutMigrationTests(unittest.TestCase):
         self.report["receipts"] = rows[:4] + rows[5:]
         self.refuse("receipt count")
         self.report["receipts"] = rows[:4] + [rows[5], rows[4]] + rows[6:]
-        self.refuse("address or order")
+        self.refuse("^staged upgrade: inclusion order$")
 
     def test_state_bytes(self):
         row = self.report["receipts"][4]
         row["contractStateHex"] = ("00" if row["contractStateHex"][:2] != "00" else "01") + row["contractStateHex"][2:]
-        self.refuse("invalid ScalarWitness finality evidence")
+        self.refuse("invalid ScalarWitness finality evidence: state digest$")
 
     def test_extrinsics(self):
         original = copy.deepcopy(self.report)
@@ -258,7 +258,7 @@ class LayoutMigrationTests(unittest.TestCase):
 
     def test_competing_retirement(self):
         main = self.report["receipts"][7]
-        self.refuse_competition("address or order", lambda races: races.update(retirement=main))
+        self.refuse_competition("^staged upgrade: inclusion order$", lambda races: races.update(retirement=main))
         self.refuse_competition("competing retirement", lambda races: races["retirement"].update(
             contractAddress=main["contractAddress"]))
         self.refuse_competition("competing retirement", lambda races: races["retirement"].update(

@@ -22,18 +22,29 @@ noctium_contract ProtectedCallee where
   end
 end
 
+noctium_interface MoveInterface where
+  entry move accepts [amount : Native] yields [result : Native]
+end
+
+noctium_implements ProtectedCallee implements MoveInterface
+
 noctium_circuit forwardingInput where
-  public target : Bytes32
-  private opening : Native
+  public target : ContractRef MoveInterface
+  public enabled : Bool
   private amount : Native
-  private expected : Native
 end
 
 noctium_contract ForwardingCaller where
   cell marker : Native
   entry forward uses forwardingInput where
-    claimContractCall(target,
-      disclose(callCommitment(ProtectedCallee, "move", opening, [amount], [expected])))
+    if enabled then {
+      let moved := call target.move(disclose(amount))
+      write marker := disclose(moved)
+    } else {
+      write marker := 0
+    }
+    read marker as current
+    return result : Native := current
   end
 end
 
@@ -162,3 +173,17 @@ private def checkCaller (caller : Option CallerAddress) (legacy : Option (List N
 #guard checkCaller none none Bool.false
 #guard checkCaller none (some parentAddress) Bool.true
 #guard checkCaller none (some otherAddress) Bool.false
+
+private def generatedForwardingClaim : _root_.Bool := Id.run do
+  let [ep] := ForwardingCaller.entrypoints | return Bool.false
+  let [site] := ep.continuations | return Bool.false
+  let [.claimContractCall (.ref "target") (.bytes32Literal selector)
+       (.disclose _ (.transientHash [.ref opening, .disclose _ (.ref "amount"), .ref result])),
+       .writeCell "marker" .native (.disclose _ (.ref resumed)), _, _] := ep.effects
+    | return Bool.false
+  return selector == EntryPointHash.hash "move" && opening == site.opening &&
+    site.wires == [result] && result == resumed && site.guard.isSome &&
+    site.method == "move" && site.arguments.map (·.name) == ["amount"] &&
+    site.results == [("result", .native)] && ep.effectGuards[0]?.join.isSome
+
+#guard generatedForwardingClaim

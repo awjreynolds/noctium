@@ -154,13 +154,16 @@ class SequenceBoundaryTest(unittest.TestCase):
         validate = RUNNER["check_sample"]
         raw = json.dumps(expected)
         self.assertEqual(validate(subprocess.CompletedProcess([], 0, raw), expected), expected)
-        for code, output in [(1, raw), (2, raw), (0, "null"), (0, "[]"), (0, "{"),
+        for (code, output), reason in zip([(1, raw), (2, raw), (0, "null"), (0, "[]"), (0, "{"),
                              (0, '{"status":"passed",' + raw[1:]),
                              (0, raw.replace("true", "1", 1)), (0, raw.replace("true", "false", 1)),
-                             (0, json.dumps({**expected, "replay": {"unexpected": "private-sentinel"}}))]:
+                             (0, json.dumps({**expected, "replay": {"unexpected": "private-sentinel"}}))],
+                                         ("exit-code", "failure-status", "report-object", "report-object", "json",
+                                          "duplicate-field", "nativeChecker", "nativeChecker", "replay"), strict=True):
             with self.assertRaises(RUNNER["CheckFailure"]) as caught:
                 validate(subprocess.CompletedProcess([], code, output), expected)
             self.assertEqual(caught.exception.boundary, "native-sample-report")
+            self.assertEqual(caught.exception.field, reason)
             self.assertNotIn("private-sentinel", json.dumps(vars(caught.exception)))
 
     def test_public_failure_fields_are_closed(self):
@@ -170,13 +173,15 @@ class SequenceBoundaryTest(unittest.TestCase):
         with self.assertRaises(RUNNER["CheckFailure"]) as caught:
             validate(subprocess.CompletedProcess([], 2, json.dumps(valid)), {})
         self.assertEqual((caught.exception.boundary, caught.exception.step), ("impact-state-layout", 3))
-        for change in ({"classification": "private-sentinel"}, {"extra": "private-sentinel"},
+        for change, reason in zip(({"classification": "private-sentinel"}, {"extra": "private-sentinel"},
                        *({"firstDivergence": {**detail, k: v}} for k, v in (
                            ("step", True), ("step", -1), ("field", {"private-sentinel": 1}),
-                           ("boundary", "private-sentinel"), ("field", "private-sentinel")))):
+                           ("boundary", "private-sentinel"), ("field", "private-sentinel")))),
+                                  ("classification", "failure-fields", "step", "step", "field", "boundary", "field"), strict=True):
             with self.assertRaises(RUNNER["CheckFailure"]) as caught:
                 validate(subprocess.CompletedProcess([], 2, json.dumps({**valid, **change})), {})
             self.assertEqual(caught.exception.boundary, "native-sample-report")
+            self.assertEqual(caught.exception.field, reason)
             self.assertNotIn("private-sentinel", json.dumps(vars(caught.exception)))
 
     def test_unreadable_child_output_is_infrastructure(self):
@@ -184,6 +189,7 @@ class SequenceBoundaryTest(unittest.TestCase):
             with self.assertRaises(RUNNER["CheckFailure"]) as caught:
                 RUNNER["run"](["candidate"], self.work, allow_failure=True)
         self.assertEqual(caught.exception.classification, "infrastructure-failure")
+        self.assertEqual(caught.exception.boundary, "command-start-or-timeout")
         self.assertNotIn("secret", str(caught.exception))
 
     def test_signal_is_infrastructure_even_when_semantic_refusal_is_allowed(self):

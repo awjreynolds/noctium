@@ -455,7 +455,7 @@ async fn run() -> Result<Json> {
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle])?,
-        br#"{"state":{"balance":"3","mark":"0"}}"#,
+        br#"{"state":{"initial":"3"}}"#,
         ttl,
         &mut OsRng,
     )?;

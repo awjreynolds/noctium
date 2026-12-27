@@ -1,5 +1,7 @@
 #[path = "common/input.rs"]
 mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use input::input_path;
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
@@ -171,7 +173,10 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         "spender".into(),
         json!({"kind":"bytes", "values":vec![2u8; 32]}),
     );
-    assert!(prepare(&reset, &missing_leaf, &initial, params, address).is_err());
+    refusal::refused(
+        prepare(&reset, &missing_leaf, &initial, params, address),
+        "native state prefix rejected",
+    );
 
     let (seed, seed_circuit) = fixture("bump");
     let seeded = prepare(&seed, &inputs(&seed, true), &initial, params, address).unwrap();
@@ -194,13 +199,19 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         ])
     );
     assert_eq!(observed.after.state, seeded.after.state);
-    assert!(prepare(&read, &inputs(&read, true), &initial, params, address).is_err());
+    refusal::refused(
+        prepare(&read, &inputs(&read, true), &initial, params, address),
+        "missing map path key",
+    );
     let mut absent = inputs(&read, true);
     absent.insert(
         "spender".into(),
         json!({"kind":"bytes", "values":vec![2u8; 32]}),
     );
-    assert!(prepare(&read, &absent, &seeded.after.state, params, address).is_err());
+    refusal::refused(
+        prepare(&read, &absent, &seeded.after.state, params, address),
+        "missing map path key",
+    );
     let reset_absent =
         prepare(&reset, &missing_leaf, &seeded.after.state, params, address).unwrap();
     check(&reset_absent, &reset_circuit).unwrap();
@@ -218,15 +229,15 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         ])
     );
     let (decrement, _) = fixture("decrement");
-    assert!(
+    refusal::refused(
         prepare(
             &decrement,
             &inputs(&decrement, true),
             &state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "native state prefix rejected",
     );
     let overflow = create_state(
         &bump,
@@ -236,7 +247,10 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         ]),
     )
     .unwrap();
-    assert!(prepare(&bump, &inputs(&bump, true), &overflow, params, address).is_err());
+    refusal::refused(
+        prepare(&bump, &inputs(&bump, true), &overflow, params, address),
+        "native state prefix rejected",
+    );
     let mut field_plan = bump.clone();
     field_plan.state[0].kind = json!({"tree":{"scalar":"Native"}});
     let wrong_codec = create_state(
@@ -244,5 +258,8 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         &BTreeMap::from([("total".into(), json!("0")), ("epochs".into(), json!([]))]),
     )
     .unwrap();
-    assert!(prepare(&bump, &inputs(&bump, true), &wrong_codec, params, address).is_err());
+    refusal::refused(
+        prepare(&bump, &inputs(&bump, true), &wrong_codec, params, address),
+        "state cell alignment or encoding mismatch",
+    );
 }

@@ -19,12 +19,12 @@ end
 
 noctium_circuit andEagerInput where
   private enabled : Bool
-  output andGuardValue : Bool := disclose(boolAnd(false, assertThen(enabled, true)))
+  output andGuardValue : Bool := disclose(boolAnd(false, assert(enabled, "enabled must hold", true)))
 end
 
 noctium_circuit orEagerInput where
   private enabled : Bool
-  output orGuardValue : Bool := disclose(boolOr(true, assertThen(enabled, false)))
+  output orGuardValue : Bool := disclose(boolOr(true, assert(enabled, "enabled must hold", false)))
 end
 
 noctium_contract BooleanGates where
@@ -86,7 +86,7 @@ private def failingBool : Expr .bool := .assertE (.bool Bool.false) (.bool Bool.
 noctium_circuit eagerXorWithTrue where
   public enabled : Bool
   public value : Bool
-  output flipped : Bool := boolXor(true, assertThen(enabled, value))
+  output flipped : Bool := boolXor(true, assert(enabled, "enabled must hold", value))
 end
 
 private def loweredOpcodes (circuit : Circuit) : Except String (Array String) := do
@@ -104,7 +104,7 @@ private def loweredOpcodes (circuit : Circuit) : Except String (Array String) :=
 
 noctium_circuit booleanNotRetainsPartialOperand where
   private enabled : Bool
-  let unused : Bool := boolNot(assertThen(enabled, true))
+  let unused : Bool := boolNot(assert(enabled, "enabled must hold", true))
   output result : Bool := true
 end
 
@@ -129,7 +129,8 @@ private def booleanNotAuthoringResult (value : _root_.Bool) :=
   | .ok [("inverted", .bool Bool.false)] => _root_.Bool.true
   | _ => _root_.Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Bool, found Native.
+help: Use a Bool condition, for example eq(value, 0) for a number. -/
 #guard_msgs in
 noctium_circuit invalidBooleanNotType where
   private value : Native
@@ -148,10 +149,11 @@ end
     {name := "right", ty := .bool, visibility := .private}]
   outputs := [{name := "result", ty := .bool, value := (Expr.boolXor (.ref "left") (.ref "right"))}]
 } with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'left' at <typed-ir>:1:1 reaches public output 'result'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Bool, found Native.
+help: Use a Bool condition, for example eq(value, 0) for a number. -/
 #guard_msgs in
 noctium_circuit invalidBooleanGateType where
   private left : Bool
@@ -159,8 +161,8 @@ noctium_circuit invalidBooleanGateType where
   output result : Bool := boolAnd(left, right)
 end
 
-private def booleanGateProducerAccepts (opcode : String)
-    (types : List NativeValueType) : _root_.Bool := Id.run do
+private def booleanGateProducerResult (opcode : String)
+    (types : List NativeValueType) : Except String Noctium.Backend.Native.State := Id.run do
   let expected : Expected := {
     mode := .relation, inputs := [], groups := [], returns := [], assertions := [], bounds := []}
   let names := types.zipIdx.map fun (_, index) => s!"%bool{index}"
@@ -169,27 +171,41 @@ private def booleanGateProducerAccepts (opcode : String)
   let state : State := {definitions := definitions}
   let instruction := Json.mkObj [
     ("op", toJson opcode), ("inputs", toJson names), ("output", toJson ("%out" : String))]
-  return (validateInstruction expected state instruction).isOk
+  return validateInstruction expected state instruction
 
-#guard booleanGateProducerAccepts "and" [.bool, .bool]
-#guard booleanGateProducerAccepts "and" [.bool]
-#guard booleanGateProducerAccepts "or" [.bool, .bool]
-#guard booleanGateProducerAccepts "xor" [.bool, .bool]
-#guard !(booleanGateProducerAccepts "and" [.native, .native])
-#guard !(booleanGateProducerAccepts "or" [.bool, .native])
-#guard !(booleanGateProducerAccepts "xor" [])
+#guard (booleanGateProducerResult "and" [.bool, .bool]).isOk
+#guard (booleanGateProducerResult "and" [.bool]).isOk
+#guard (booleanGateProducerResult "or" [.bool, .bool]).isOk
+#guard (booleanGateProducerResult "xor" [.bool, .bool]).isOk
+#guard match booleanGateProducerResult "and" [.native, .native] with
+  | .error e => e == "typed Boolean gate requires Bool operands"
+  | .ok _ => _root_.Bool.false
+#guard match booleanGateProducerResult "or" [.bool, .native] with
+  | .error e => e == "typed Boolean gate requires Bool operands"
+  | .ok _ => _root_.Bool.false
+#guard match booleanGateProducerResult "xor" [] with
+  | .error e => e == "typed Boolean gate requires at least one operand"
+  | .ok _ => _root_.Bool.false
 
-private def booleanConstantAccepts (encoding : List String) : _root_.Bool := Id.run do
+private def booleanConstantResult (encoding : List String) : Except String Noctium.Backend.Native.State := Id.run do
   let expected : Expected := {
     mode := .relation, inputs := [], groups := [], returns := [], assertions := [], bounds := []}
   let instruction := Json.mkObj [
     ("op", toJson ("load_constant" : String)), ("type", toJson ("Bool" : String)),
     ("encoding", toJson encoding), ("output", toJson ("%out" : String))]
-  return (validateInstruction expected {} instruction).isOk
+  return validateInstruction expected {} instruction
 
-#guard booleanConstantAccepts ["0x00"]
-#guard booleanConstantAccepts ["0x01"]
-#guard !(booleanConstantAccepts ["0x02"])
-#guard !(booleanConstantAccepts ["%bool0"])
-#guard !(booleanConstantAccepts ["0x0100"])
-#guard !(booleanConstantAccepts [])
+#guard (booleanConstantResult ["0x00"]).isOk
+#guard (booleanConstantResult ["0x01"]).isOk
+#guard match booleanConstantResult ["0x02"] with
+  | .error e => e == "Bool constant encoding must be zero or one"
+  | .ok _ => _root_.Bool.false
+#guard match booleanConstantResult ["%bool0"] with
+  | .error e => e == "native immediate must start with lowercase 0x"
+  | .ok _ => _root_.Bool.false
+#guard match booleanConstantResult ["0x0100"] with
+  | .error e => e == "nonminimal native immediate"
+  | .ok _ => _root_.Bool.false
+#guard match booleanConstantResult [] with
+  | .error e => e == "Bool constant requires exactly one encoded field"
+  | .ok _ => _root_.Bool.false

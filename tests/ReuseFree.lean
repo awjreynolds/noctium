@@ -110,6 +110,16 @@ private def rows (rewrites : Zkir.Rewrites) : Option (List Json) := do
   let program ← (Zkir.lowerEntrypoint BoundedScalars.state (← apply) rewrites).toOption
   return (← (Native.arrayField program "instructions").toOption).toList
 
+private def stoppedAt (program : List Json) (publicStream privateStream : List Nat)
+    (opcode : String) (bits : Option Nat := none) : _root_.Bool :=
+  match ({publicStream, privateStream} : Machine).run program with
+  | .ok _ => false
+  | .error index =>
+    match program[index]? with
+    | none => false
+    | some row => row.getObjValD "op" == toJson opcode &&
+        bits.all (fun width => row.getObjValD "bits" == toJson width)
+
 private def accepted (program : List Json) (publicStream privateStream : List Nat) :
     _root_.Bool :=
   match ({publicStream, privateStream} : Machine).run program with
@@ -126,8 +136,8 @@ run_meta do
     throwError "row counts are {[shipped, lowered, unshared].map List.length}"
   for program in [shipped, lowered, unshared] do
     unless accepted program [300, 0] [100, 200] do throwError "a right sum is rejected"
-    if accepted program [301, 0] [100, 200] then throwError "a wrong sum is accepted"
-    if accepted program [300, 0] [256, 44] then throwError "a wide operand is accepted"
+    unless stoppedAt program [301, 0] [100, 200] "assert" do throwError "wrong sum refusal"
+    unless stoppedAt program [300, 0] [256, 44] "constrain_bits" (some 8) do throwError "wide operand refusal"
 
 end Rows
 

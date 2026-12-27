@@ -540,9 +540,9 @@ fn run(
         operation
     };
     let mut plan: Plan = serde_json::from_value(json!({
-        "schemaVersion":1,
+        "schemaVersion":2,
         "entrypoint":"use",
-        "circuit":{
+        "circuit":{"sharedBindings":[],
             "inputs":[
                 private("nonce", "Bytes<32>"), private("color", "Bytes<32>"),
                 private("amount", U128), private("commitment", "Bytes<32>"),

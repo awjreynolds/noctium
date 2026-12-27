@@ -177,7 +177,7 @@ private def validateGuardedRecordMapEffect (effect : Effect) : Except Diagnostic
   | .error _ => _root_.Bool.false
 
 #guard match recordMapLookupRun _root_.Bool.true 513 recordMapInitialState with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "missing record Map key in 'memos'"
   | .ok _ => _root_.Bool.false
 
 private def undisclosedRecordMapMember : Entrypoint := {

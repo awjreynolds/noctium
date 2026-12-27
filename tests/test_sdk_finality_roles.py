@@ -88,23 +88,23 @@ class ScalarReviews(unittest.TestCase):
             scalar_review.PINS["run"] = scalar_review.sha(raw)
             reviews = self.review()
         self.assertEqual(reviews, {"operation": self.op, "parts": {"source": "not signed", "run": "not signed"},
-                                   "runs": dict.fromkeys(("hosts", "native", "native-loss"), "no run yet")})
+                                   "runs": {"hosts": "no run yet", "native": "paused", "native-loss": "paused"}})
         self.assertEqual((self.role["status"], self.checked, self.subjects()), ("missing", [], {}))
-        self.assertIn("sign those runs", self.role["repairAction"])
+        self.assertIn("paused", self.role["repairAction"])
         self.assertEqual(self.gaps(reviews).keys(), {
-            "deployed-identity", "review/source", "review/run/hosts", "review/run/native", "review/run/native-loss"})
+            "deployed-identity", "review/source", "review/run/hosts"})
 
     def test_the_source_part_alone_credits_no_run(self):
         with synthetic_run.signed_runs({}):
             Path(scalar_review.RUNS["hosts"]).write_bytes(b"hosts")
             reviews = self.review()
         self.assertEqual(len(self.checked), 1)
-        self.assertEqual(reviews["runs"], {"hosts": "not signed", "native": "no run yet", "native-loss": "no run yet"})
+        self.assertEqual(reviews["runs"], {"hosts": "not signed", "native": "paused", "native-loss": "paused"})
         self.assertEqual((self.role["status"], self.subjects()), ("missing", {}))
         self.assertNotIn("review/source", self.gaps(reviews))
         self.assertTrue(self.gaps(reviews)["review/run/hosts"].startswith("not signed"))
 
-    def test_signed_host_and_native_runs_credit_the_deployment(self):
+    def test_signed_paused_runs_never_credit_the_deployment(self):
         for missing in ("hosts", "native"):
             raws = {run: run.encode() for run in ("hosts", "native", "native-loss") if run != missing}
             with self.subTest(missing=missing), synthetic_run.signed_runs(raws):
@@ -112,9 +112,9 @@ class ScalarReviews(unittest.TestCase):
                 self.assertEqual(self.role["status"], "missing")
         with synthetic_run.signed_runs({"hosts": b"hosts", "native": b"native"}):
             reviews = self.review()
-        self.assertEqual((self.role["status"], self.role["finality"]), ("fixture-identity", self.finality))
-        self.assertEqual(self.gaps(reviews).keys(), {"review/run/native-loss"})
-        self.assertEqual(self.subjects()[self.op]["receipts"], {"3" * 64})
+        self.assertEqual(self.role["status"], "missing")
+        self.assertEqual(self.gaps(reviews).keys(), {"deployed-identity"})
+        self.assertEqual(self.subjects(), {})
 
     def test_a_signature_for_another_program_and_a_changed_run_are_errors(self):
         with synthetic_run.signed_runs({"hosts": b"hosts"}):

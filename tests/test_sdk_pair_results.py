@@ -32,25 +32,37 @@ class NamedResults(unittest.TestCase):
             self.assertEqual(set(pair["call"]), CHECK["AUDIT"]["FIELDS"])
 
     def test_single_commit_and_broadcast(self):
+        report = sample()
+        CHECK["validate"](report, False, START)
         for key in ("broadcasts", "commits"):
             for value in (True, 0, 2, "1"):
-                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
-                    CHECK["validate"](dict(sample(), **{key: value}), False, START)
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, f"^wrong {key}$"):
+                    CHECK["validate"](dict(report, **{key: value}), False, START)
 
     def test_result_required_and_private(self):
-        for changes in ({"resultChecked": False}, {"resultChecked": 1}, {"result": {"amount": "14"}},
-                        {"workerRestarted": True}, {"passed": 1}):
-            with self.subTest(changes=changes), self.assertRaises(ValueError):
-                CHECK["validate"](dict(sample(True), **changes), True, START)
+        report = sample(True)
+        CHECK["validate"](report, True, START)
+        for changes, reason in (({"resultChecked": False}, "unchecked named result"),
+                                ({"resultChecked": 1}, "unchecked named result"),
+                                ({"result": {"amount": "14"}}, "wrong result report"),
+                                ({"workerRestarted": True}, "unexpected restart"),
+                                ({"passed": 1}, "unexpected restart")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, f"^{reason}$"):
+                CHECK["validate"](dict(report, **changes), True, START)
 
     def test_state_and_receipt_identity(self):
-        for key, value in (("contractStateBytes", 1481), ("contractAddress", "e" * 64),
-                           ("contractStateSha256", CHECK["STATES"]["Deploy"]),
-                           ("privateResult", "14"), ("height", "1"),
-                           ("transactionId", sample()["deployment"]["transactionId"])):
+        for key, value, reason in (
+            ("contractStateBytes", 1481, "state length"),
+            ("contractAddress", "e" * 64, "call order"),
+            ("contractStateSha256", CHECK["STATES"]["Deploy"], "invalid ScalarWitness finality evidence: state digest"),
+            ("privateResult", "14", "receipt fields"),
+            ("height", "1", "invalid ScalarWitness finality evidence: finalized block"),
+            ("transactionId", sample()["deployment"]["transactionId"], "invalid ScalarWitness finality evidence: reused transaction"),
+        ):
             report = sample()
+            CHECK["validate"](report, False, START)
             report["call"][key] = value
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 CHECK["validate"](report, False, START)
 
     def test_launcher_requires_uninterrupted_success(self):
@@ -67,8 +79,9 @@ class NamedResults(unittest.TestCase):
                     launch(str(path), run_name="__main__")
                     output.assert_called_once()
                 else:
-                    with self.assertRaises(SystemExit):
+                    with self.assertRaises(SystemExit) as stopped:
                         launch(str(path), run_name="__main__")
+                    self.assertEqual(stopped.exception.code, "browser_worker_failed")
                     output.assert_not_called()
 
     def test_recovery_requires_host_specific_restart_and_counts(self):
@@ -79,12 +92,18 @@ class NamedResults(unittest.TestCase):
             if browser:
                 report["workerRestarted"] = True
             CHECK["validate"](report, browser, START, recovery=True)
-            with self.assertRaises(ValueError):
+            CHECK["validate"](sample(browser), browser, START)
+            with self.assertRaisesRegex(ValueError, "^wrong result report$"):
                 CHECK["validate"](report, browser, START)
-            for changes in ({"recoveries": True}, {"recoveries": 2 if browser else 1},
-                            {"workerRestarted": False}, {"broadcasts": 2}, {"commits": 1},
-                            {"result": {"amount": "14"}}, {"resultChecked": False}):
-                with self.subTest(browser=browser, changes=changes), self.assertRaises(ValueError):
+            for changes, reason in (
+                ({"recoveries": True}, "wrong recoveries"),
+                ({"recoveries": 2 if browser else 1}, "wrong recoveries"),
+                ({"workerRestarted": False}, "unexpected restart" if browser else "wrong result report"),
+                ({"broadcasts": 2}, "wrong broadcasts"), ({"commits": 1}, "wrong result report"),
+                ({"result": {"amount": "14"}}, "wrong result report"),
+                ({"resultChecked": False}, "unchecked named result"),
+            ):
+                with self.subTest(browser=browser, changes=changes), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                     CHECK["validate"](dict(report, **changes), browser, START, recovery=True)
 
 

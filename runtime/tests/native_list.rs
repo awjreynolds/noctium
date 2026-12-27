@@ -177,14 +177,13 @@ fn native_list_records_preserve_order_paths_guards_and_empty_pop() {
     .unwrap();
     check(&execution, &pop_circuit).unwrap();
     // The selected nested path must exist even when the root List is empty.
-    assert!(
-        QueryContext::new(initial.clone(), address)
-            .query(
-                &execution.program,
-                None,
-                &params.cost_model.runtime_cost_model
-            )
-            .is_err()
+    refused(
+        QueryContext::new(initial.clone(), address).query(
+            &execution.program,
+            None,
+            &params.cost_model.runtime_cost_model,
+        ),
+        "invalid operation for type: tried to idx, only map, array, and bmt are supported",
     );
     state = execution.after.state;
     inbox(&state, &[[3, 4], [1, 2]]);
@@ -265,14 +264,14 @@ fn native_list_records_preserve_order_paths_guards_and_empty_pop() {
         })
         .unwrap()
         .pop();
-    assert!(
+    refused(
         prepare(
             &malformed,
             &inputs(&malformed, 0, 1, 1, 2, true),
             &initial,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record expression count mismatch",
     );
 }

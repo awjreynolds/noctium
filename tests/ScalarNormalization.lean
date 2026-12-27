@@ -77,7 +77,9 @@ private def circuit (name : String) (expression : Expr ty) : Circuit :=
   | .ok _ => false
 #guard (Backend.Zkir.lowerCircuit (circuit "nested" nested)).isOk
 #guard (Backend.Zkir.lowerCircuit (circuit "unusedUnderflow" unusedUnderflow)).isOk
-#guard !(Backend.Zkir.lowerCircuit (circuit "eagerNarrowing" eagerNarrowing)).isOk
+#guard match (Backend.Zkir.lowerCircuit (circuit "eagerNarrowing" eagerNarrowing)) with
+  | .error message => message.message == "native producer invariant: native instruction 0: constant violates native range/equality constraint"
+  | .ok _ => _root_.Bool.false
 #guard (Backend.Zkir.lowerCircuit (circuit "boolRoundTrip" boolRoundTrip)).isOk
 #guard (Backend.Zkir.lowerCircuit (circuit "hash" (.poseidon2 2 (.native 3) (.native 4)))).isOk
 

@@ -1,0 +1,28 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+export ledger members: NumberedSet<Uint<8>>;
+
+export circuit add(x: Uint<8>): [] {
+  members.insert(disclose(x));
+}
+export circuit keep(x: Uint<8>): [] {
+  members.insertWithoutAdvancing(disclose(x));
+}
+export circuit inspect(x: Uint<8>): [Uint<64>, Uint<64>, Boolean, Boolean, Uint<64>, Boolean] {
+  return [members.read(), members.lookup(disclose(x)), members.member(disclose(x)),
+          members.isEmpty(), members.size(), members.lessThan(9)];
+}
+export circuit change(x: Uint<8>): [Uint<64>, Uint<64>, Uint<64>, Uint<64>] {
+  members.increment(4);
+  const first = members.read();
+  members.decrement(1);
+  const second = members.read();
+  members.raiseTo(12);
+  const third = members.read();
+  members.lowerTo(9);
+  members.remove(disclose(x));
+  return [first, second, third, members.read()];
+}
+export circuit clear(): [] {
+  members.resetToDefault();
+}

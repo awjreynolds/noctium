@@ -58,7 +58,7 @@ fn accumulator_types_select_named_fold_overloads() -> Result<()> {
             .iter()
             .map(|output| output["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["result.foldedBool", "result.foldedField"]
+        ["foldedBool", "foldedField"]
     );
 
     let state = create_state(&plan, &BTreeMap::new())?;

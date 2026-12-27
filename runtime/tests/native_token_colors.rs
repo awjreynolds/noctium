@@ -1,7 +1,10 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::QueryContext;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -123,12 +126,18 @@ fn explicit_token_color_arguments_and_results_match_compact() {
             bytes(&hex::decode(expected_color).unwrap())
         );
     }
-    for invalid in [
-        bytes(&[0; 31]),
-        bytes(&[0; 33]),
-        json!({"kind":"bytes","values":vec![256;32]}),
-        json!({"kind":"struct","id":"Noctium.Midnight.UserAddress",
+    for (invalid, reason) in [
+        (bytes(&[0; 31]), "byte input length mismatch"),
+        (bytes(&[0; 33]), "byte input length mismatch"),
+        (
+            json!({"kind":"bytes","values":vec![256;32]}),
+            "expected canonical byte integer",
+        ),
+        (
+            json!({"kind":"struct","id":"Noctium.Midnight.UserAddress",
             "fields":[{"name":"bytes","value":bytes(&[0; 32])}]}),
+            "invalid bytes object",
+        ),
     ] {
         for argument in ["domain", "contractAddress"] {
             let mut inputs = BTreeMap::<String, Json>::from([
@@ -136,15 +145,14 @@ fn explicit_token_color_arguments_and_results_match_compact() {
                 ("contractAddress".into(), bytes(&[0; 32])),
             ]);
             inputs.insert(argument.into(), invalid.clone());
-            assert!(
+            refused(
                 prepare_with_context(
                     &plan,
                     &inputs,
                     QueryContext::new(initial.clone(), address),
                     parameters,
-                )
-                .is_err(),
-                "accepted invalid {argument}: {invalid}"
+                ),
+                &format!("invalid input '{argument}': {reason}"),
             );
         }
     }

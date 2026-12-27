@@ -110,8 +110,10 @@ private def undisclosedTypedWrite : Program := {
   exports := [{name := "writePrivate", target := ⟨0, 0⟩, inputs := [
     {name := "secret", ty := .bytes 33, visibility := .private}]}]}
 
-#guard !(Helpers.compileHostedEntrypointForWithLimits {} undisclosedTypedWrite
-  "writePrivate" structuredTypedCellLedger).isOk
+#guard match (Helpers.compileHostedEntrypointForWithLimits {} undisclosedTypedWrite
+  "writePrivate" structuredTypedCellLedger) with
+  | .error e => e.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public cell write 'bytes33'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
 
 private def wrongTypedCell : Program := {
   structuredTypedCellProgram with declarations := structuredTypedCellProgram.declarations.map fun declaration =>
@@ -121,5 +123,7 @@ private def wrongTypedCell : Program := {
         .return none]}
     else declaration}
 
-#guard !(Helpers.compileHostedEntrypointForWithLimits {} wrongTypedCell
-  "update" structuredTypedCellLedger).isOk
+#guard match (Helpers.compileHostedEntrypointForWithLimits {} wrongTypedCell
+  "update" structuredTypedCellLedger) with
+  | .error e => e.message == "ledger cell 'bytes33' type mismatch"
+  | .ok _ => _root_.Bool.false

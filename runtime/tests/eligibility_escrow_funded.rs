@@ -13,8 +13,8 @@ use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
     client::{
-        BoundTransaction, ChainAdapter, ContractEvent, Error as ClientError, FinalizedReceipt,
-        NetworkPolicy, PublicTransactionReference, Submission,
+        ChainAdapter, ContractEvent, Error as ClientError, FinalizedReceipt, NetworkPolicy,
+        PublicTransactionReference, Submission,
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
@@ -455,9 +455,9 @@ async fn prove_deployment(
         .await?
         .1)
 }
-async fn finalize(
+async fn finalize<'a>(
     node: &Node,
-    intent: &noctium_runtime::proof::ProvedNativeIntent,
+    intent: impl Into<noctium_runtime::client::TransactionSource<'a>>,
     dust: &noctium_runtime::funding::DustMaterial,
     parameters: &TrustedParameters,
 ) -> Result<Finalized> {
@@ -477,7 +477,10 @@ async fn finalize(
         |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == &policy,
         StdRng::from_entropy(),
     );
-    let bound = BoundTransaction::prepare(intent, policy.clone(), node, &funding, &signer).await?;
+    let bound = intent
+        .into()
+        .bind(policy.clone(), node, &funding, &signer)
+        .await?;
     ensure!(
         node.submit(&bound)
             .await
@@ -1316,7 +1319,7 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             "correctly ordered proofs accepted on a different binding"
         );
         let proved = coordinator.attach(&proofs, &snapshot.state, &materials)?;
-        let call_public = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
+        let call_public = finalize(&node, &proved, &dust, &dust_parameters).await?;
         let receipt = &call_public.receipt;
         ensure!(
             receipt.chain.genesis == GENESIS

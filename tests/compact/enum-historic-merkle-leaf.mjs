@@ -120,6 +120,10 @@ try {
     assert.deepEqual(snapshot(), afterSecond);
   }
 
+  assert.deepEqual([afterFirst.root, afterSecond.root], [
+    '52338727732638548006345953549845904366783121056964119166615544019424479756183',
+    '15831237040453927935864996955634063830107168333773309502281365794546414537437',
+  ]);
   console.log(JSON.stringify({
     fixture: 'EnumHistoricMerkleLeaf',
     compact: compilerVersion,

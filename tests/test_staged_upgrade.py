@@ -18,6 +18,16 @@ RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
 INVALID_RECEIPT = "invalid ScalarWitness finality evidence"
 
 
+class RecoveryEntryTests(unittest.TestCase):
+    def test_recovery_field_types(self):
+        expected = {"submissions": 1, "terminalReplayMatched": True}
+        check = REPLAY["check_recovery_entry"]
+        check(expected, expected)
+        for field, value in (("submissions", True), ("terminalReplayMatched", 1)):
+            with self.assertRaisesRegex(ValueError, f"maintenance recovery {field}$"):
+                check(expected | {field: value}, expected)
+
+
 class CompilerDigestTests(unittest.TestCase):
     def setUp(self):
         self.digest = REPLAY["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
@@ -189,7 +199,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         ):
             with self.subTest(field=field, value=value):
                 report = {**self.report, field: value}
-                with self.assertRaisesRegex(ValueError, "staged upgrade: scope"):
+                with self.assertRaisesRegex(ValueError, f"staged upgrade: scope {field}$"):
                     REPLAY["validate"](report)
 
     def test_retained_recovery_report(self):
@@ -223,10 +233,10 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         verify = partial(REPLAY["validate_submission"], node=True, installed=True)
         self.assertEqual(verify(report | {"installedSdk": identity}), report["receipts"])
         for change, text in (
-            ({"files": {}}, "invalid SDK archive or installed files"),
-            ({"files": files | {"unknown": "4" * 64}}, "invalid SDK archive or installed files"),
-            ({"archiveSha256": "A" * 64}, "staged upgrade: installed SDK digest"),
-            ({"nativeRuntimeSha256": ""}, "staged upgrade: installed SDK digest"),
+            ({"files": {}}, "invalid SDK archive or installed files: inventory$"),
+            ({"files": files | {"unknown": "4" * 64}}, "invalid SDK archive or installed files: inventory$"),
+            ({"archiveSha256": "A" * 64}, "staged upgrade: installed SDK digest archiveSha256$"),
+            ({"nativeRuntimeSha256": ""}, "staged upgrade: installed SDK digest nativeRuntimeSha256$"),
             ({"extra": "5" * 64}, "staged upgrade: installed SDK fields"),
         ):
             with self.subTest(fields=list(change)), self.assertRaisesRegex(ValueError, text):
@@ -284,7 +294,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
                 report = self.proposal_report()
                 report["recoveries"][i]["proposal"][field] = value
                 with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(
-                        ValueError, "proposal subject"):
+                        ValueError, f"proposal subject {field}$"):
                     verify(report)
 
     def test_proposal_requires_every_live_refusal(self):
@@ -292,7 +302,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
             for skipped in self.proposal_report()["recoveries"][i]["proposal"]["refusals"]:
                 report = self.proposal_report()
                 report["recoveries"][i]["proposal"]["refusals"].remove(skipped)
-                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject"):
+                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject refusals$"):
                     REPLAY["validate_proposal"](report)
 
     def test_proposal_rejects_another_authority_or_malformed_values(self):
@@ -328,11 +338,12 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
             with self.subTest(i=i), self.assertRaisesRegex(ValueError, "signing digest"):
                 verify(report)
             other = self.proposal_report()["recoveries"][1 - i]["extrinsicHex"]
-            for value in (other, "", "0", "zz", None, 7):
+            for value, reason in ((other, "digest"), ("", "digest"), ("0", "encoding"),
+                                  ("zz", "hex"), (None, "encoding"), (7, "encoding")):
                 report = self.proposal_report()
                 report["recoveries"][i]["extrinsicHex"] = value
                 with self.subTest(i=i, value=str(value)[:8]), self.assertRaisesRegex(
-                        ValueError, "maintenance extrinsic"):
+                        ValueError, f"maintenance extrinsic {reason}$"):
                     verify(report)
 
     def test_proposals_are_distinct_and_share_one_owner(self):
@@ -366,7 +377,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         for i in range(2):
             report = self.proposal_report()
             report["recoveries"][i]["submissions"] = 2
-            with self.assertRaisesRegex(ValueError, "maintenance recovery"):
+            with self.assertRaisesRegex(ValueError, "maintenance recovery submissions$"):
                 verify(report)
             report = self.proposal_report()
             report["recoveries"][i]["submissionHost"] = "rust"
@@ -390,7 +401,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         # Prepared submissions keep their own evidence shape.
         report = self.proposal_report()
         del report["checkoutSdk"]
-        with self.assertRaisesRegex(ValueError, "maintenance recovery"):
+        with self.assertRaisesRegex(ValueError, "maintenance recovery fields$"):
             REPLAY["validate_submission"](report, node=True)
 
     def browser_report(self):
@@ -417,12 +428,12 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         self.assertEqual(verify(self.browser_report()), self.browser_report()["receipts"])
         for i in range(2):
             for field, value, label in (
-                ("submissionHost", "node", "browser submission"), ("submissions", 0, "browser submission"),
-                ("submissions", 2, "browser submission"), ("submissions", True, "browser submission"),
-                ("transactionId", "a" * 64, "browser submission"),
-                ("deploymentTransactionId", "a" * 64, "browser submission"),
-                ("chrome", "", "browser version"), ("chrome", None, "browser version"),
-                ("chrome", "1.2.3.4", "browser version"), ("ownerKeyHex", "00", "browser recovery fields"),
+                ("submissionHost", "node", "browser submission submissionHost$"), ("submissions", 0, "browser submission submissions$"),
+                ("submissions", 2, "browser submission submissions$"), ("submissions", True, "browser submission submissions$"),
+                ("transactionId", "a" * 64, "browser submission transactionId$"),
+                ("deploymentTransactionId", "a" * 64, "browser submission deploymentTransactionId$"),
+                ("chrome", "", "browser version format$"), ("chrome", None, "browser version format$"),
+                ("chrome", "1.2.3.4", "browser version mismatch$"), ("ownerKeyHex", "00", "browser recovery fields"),
             ):
                 report = self.browser_report()
                 report["recoveries"][i][field] = value
@@ -447,7 +458,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         report = self.browser_report()
         for entry in report["recoveries"]:
             entry["chrome"] = "0.0.0.0"
-        with self.assertRaisesRegex(ValueError, "browser version"):
+        with self.assertRaisesRegex(ValueError, "browser version format$"):
             REPLAY["validate_browser_proposal"](report)
 
     def test_browser_heads_never_move_back(self):
@@ -465,11 +476,11 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
             for skipped in refusals:
                 report = self.browser_report()
                 report["recoveries"][i]["proposal"]["refusals"].remove(skipped)
-                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject"):
+                with self.subTest(i=i, skipped=skipped), self.assertRaisesRegex(ValueError, "proposal subject refusals$"):
                     verify(report)
             report = self.browser_report()
             report["recoveries"][i]["extrinsicHex"] = report["recoveries"][1 - i]["extrinsicHex"]
-            with self.assertRaisesRegex(ValueError, "maintenance extrinsic"):
+            with self.assertRaisesRegex(ValueError, "maintenance extrinsic digest$"):
                 verify(report)
         report = self.browser_report()
         for bad in (report["recoveries"][:1], [], None):
@@ -478,16 +489,16 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         identity = report["installedSdk"]
         verify(report)
         for change, text in (
-            ({"archiveSha256": "A" * 64}, "staged upgrade: installed SDK fields"),
-            ({"files": {}}, "invalid SDK archive or installed files"),
-            ({"nativeRuntimeSha256": "1" * 64}, "staged upgrade: installed SDK fields"),
+            ({"archiveSha256": "A" * 64}, "staged upgrade: browser SDK archive digest$"),
+            ({"files": {}}, "invalid SDK archive or installed files: inventory$"),
+            ({"nativeRuntimeSha256": "1" * 64}, "staged upgrade: browser SDK fields$"),
         ):
             with self.subTest(change=list(change)), self.assertRaisesRegex(ValueError, text):
                 verify(report | {"installedSdk": identity | change})
         for extra in ({"nodeRecoveries": []}, {"checkoutSdk": {}}):
             with self.subTest(extra=list(extra)), self.assertRaisesRegex(ValueError, "browser evidence"):
                 verify(report | extra)
-        with self.assertRaisesRegex(ValueError, "scope"):
+        with self.assertRaisesRegex(ValueError, "scope releaseCredit$"):
             verify(report | {"releaseCredit": True})
 
     def test_downloaded_browser_report_can_be_checked_offline(self):
@@ -597,7 +608,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
                 ("attemptId", "a" * 64, fields), ("contractStateBytes", True, fields),
                 ("extrinsicIndex", entries[i]["terminal"]["extrinsicIndex"] + 1, inclusion),
                 ("transactionId", self.receipts[1]["transactionId"], inclusion),
-                ("event", "Call", shared), ("contractStateSha256", "a" * 64, shared),
+                ("event", "Call", shared + ": receipt event$"), ("contractStateSha256", "a" * 64, shared + ": state digest$"),
             ):
                 altered = self.node_report()
                 altered["nodeRecoveries"][i]["terminal"][key] = value
@@ -632,10 +643,10 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         self.assertEqual(REPLAY["validate_recovery"](report), self.receipts)
         entries = report["recoveries"]
         for invalid, text in (
-            (entries[::-1], "staged upgrade: maintenance recovery"),
+            (entries[::-1], "staged upgrade: maintenance recovery transactionId$"),
             (entries[:1], "staged upgrade: recovery count"),
             (entries + entries, "staged upgrade: recovery count"),
-            ([entries[0]] * 2, "staged upgrade: maintenance recovery"),
+            ([entries[0]] * 2, "staged upgrade: maintenance recovery transactionId$"),
         ):
             with self.subTest(entries=invalid), self.assertRaisesRegex(ValueError, text):
                 REPLAY["validate_recovery"](report | {"recoveries": invalid})
@@ -655,7 +666,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
                 report = self.recovery_report()
                 report["recoveries"][i][field] = value
                 with self.subTest(i=i, field=field, value=value), self.assertRaisesRegex(
-                        ValueError, "maintenance recovery"):
+                        ValueError, "maintenance recovery " + ("fields" if field == "unexpected" else field) + "$"):
                     REPLAY["validate_recovery"](report)
 
     def test_incomplete_history(self):
@@ -665,12 +676,19 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
 
     def test_wrong_event_for_stage(self):
         self.receipts[2]["event"] = "Call"
-        with self.assertRaisesRegex(ValueError, INVALID_RECEIPT):
+        with self.assertRaisesRegex(ValueError, INVALID_RECEIPT + ": receipt event$"):
             self.validate()
 
     def test_state_length(self):
         self.receipts[1]["contractStateBytes"] -= 1
         with self.assertRaisesRegex(ValueError, "staged upgrade: state size"):
+            self.validate()
+
+    def test_state_hex(self):
+        self.validate()
+        row = self.receipts[1]
+        row["contractStateHex"] = "zz" + row["contractStateHex"][2:]
+        with self.assertRaisesRegex(ValueError, "^staged upgrade: state hex$"):
             self.validate()
 
     def test_state_encoding_is_canonical(self):
@@ -683,18 +701,18 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
         row = self.receipts[1]
         state = row["contractStateHex"]
         row["contractStateHex"] = ("1" if state[0] == "0" else "0") + state[1:]
-        with self.assertRaisesRegex(ValueError, INVALID_RECEIPT):
+        with self.assertRaisesRegex(ValueError, INVALID_RECEIPT + ": state digest$"):
             self.validate()
 
     def test_rejects_receipt_from_another_contract(self):
         self.receipts[3]["contractAddress"] = self.receipts[0]["transactionId"]
-        with self.assertRaisesRegex(ValueError, "staged upgrade: address or order"):
+        with self.assertRaisesRegex(ValueError, "staged upgrade: contract address$"):
             self.validate()
 
     def test_inclusion_must_follow_previous_finalization(self):
         self.receipts[2]["finalizedHeight"] = self.receipts[3]["height"]
         self.receipts[2]["finalizedHash"] = self.receipts[2]["transactionId"]
-        with self.assertRaisesRegex(ValueError, "staged upgrade: address or order"):
+        with self.assertRaisesRegex(ValueError, "staged upgrade: inclusion order$"):
             self.validate()
 
     def test_rejects_reused_start_or_genesis_hash(self):
@@ -702,20 +720,20 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
             with self.subTest(block_hash=block_hash):
                 report = self.read_report()
                 report["receipts"][0].update(blockHash=block_hash, finalizedHash=block_hash)
-                with self.assertRaisesRegex(ValueError, "staged upgrade: address or order"):
+                with self.assertRaisesRegex(ValueError, "staged upgrade: reused start or genesis$"):
                     REPLAY["validate"](report)
 
     def test_rejects_duplicate_receipts_across_nonadjacent_stages(self):
         first = self.receipts[0]
-        for fields in (
-            {"transactionId": first["transactionId"]},
-            {"extrinsicHash": first["extrinsicHash"]},
-            {"blockHash": first["blockHash"], "finalizedHash": first["blockHash"]},
+        for fields, reason in (
+            ({"transactionId": first["transactionId"]}, "transaction"),
+            ({"extrinsicHash": first["extrinsicHash"]}, "extrinsic"),
+            ({"blockHash": first["blockHash"], "finalizedHash": first["blockHash"]}, "block"),
         ):
             with self.subTest(fields=fields):
                 report = self.read_report()
                 report["receipts"][-1].update(fields)
-                with self.assertRaisesRegex(ValueError, INVALID_RECEIPT):
+                with self.assertRaisesRegex(ValueError, INVALID_RECEIPT + f": reused {reason}$"):
                     REPLAY["validate"](report)
 
 

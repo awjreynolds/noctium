@@ -338,8 +338,14 @@ fn pair_witness_checks_callback_and_committed_stage() -> Result<()> {
     );
     let write = json!({"type":"UIntRange<256>","value":TOTAL});
     check_committed("r2", Some(write.clone()))?;
-    assert!(check_committed("r1", Some(write)).is_err());
-    assert!(check_committed("r2", Some(json!({"type":"Native","value":TOTAL}))).is_err());
+    refused(
+        check_committed("r1", Some(write)),
+        "expected exactly one PairWitness private call commit",
+    );
+    refused(
+        check_committed("r2", Some(json!({"type":"Native","value":TOTAL}))),
+        "wrong committed PairWitness stage",
+    );
     Ok(())
 }
 

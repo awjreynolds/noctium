@@ -1,0 +1,14 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger total: Counter;
+
+export circuit lowerTo(n: Uint<64>): Uint<64> {
+  total.lowerTo(disclose(n));
+  return total.read();
+}
+
+export circuit add(n: Uint<16>): Uint<64> {
+  total.increment(disclose(n));
+  return total.read();
+}

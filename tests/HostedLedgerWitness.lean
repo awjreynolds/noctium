@@ -52,7 +52,9 @@ private def cellSchema : List StateDecl := [{name := "balance", kind := .cell .n
     call.guarded && call.effectCount > 0 && !entrypoint.circuit.constraints.isEmpty
   | _ => _root_.Bool.false
 
-#guard !(Helpers.compileEntrypointForWithLimits {} hostedCellProgram "update" cellSchema).isOk
+#guard match (Helpers.compileEntrypointForWithLimits {} hostedCellProgram "update" cellSchema) with
+  | .error message => message.message == "native ledger helper capability unavailable: Noctium.Helpers.EffectKind.witness"
+  | .ok _ => _root_.Bool.false
 
 private def undisclosedProgram : Program := {
   hostedCellProgram with declarations := hostedCellProgram.declarations.map fun declaration =>
@@ -62,4 +64,6 @@ private def undisclosedProgram : Program := {
       .writeCell "balance" .native (.ref "next"),
       .return none]}}
 
-#guard !(Helpers.compileHostedEntrypointForWithLimits {} undisclosedProgram "update" cellSchema).isOk
+#guard match (Helpers.compileHostedEntrypointForWithLimits {} undisclosedProgram "update" cellSchema) with
+  | .error message => message.message == "undisclosed private provider result '$helper2' at <typed-ir>:1:1 reaches public cell write 'balance'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false

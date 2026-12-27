@@ -1,4 +1,9 @@
 //! Exercise actual emitted CALL constraints independently of provider and host checks.
+#[path = "common/constraints.rs"]
+mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
+use constraints::Relation;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -13,7 +18,12 @@ const SCALAR_CIRCUIT: &[u8] =
 const PAIR_CIRCUIT: &[u8] =
     include_bytes!("fixtures/witness/321/TypedWitness.PairWitness.claim.zkir");
 
-fn check_mutations(plan_json: &str, circuit_bytes: &[u8], inputs: Json, mutations: &[(&str, u64)]) {
+fn check_mutations(
+    plan_json: &str,
+    circuit_bytes: &[u8],
+    inputs: Json,
+    mutations: &[(&str, u64, &str)],
+) {
     let plan: Plan = serde_json::from_str(plan_json).unwrap();
     let inputs: BTreeMap<String, Json> = serde_json::from_value(inputs).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
@@ -27,6 +37,11 @@ fn check_mutations(plan_json: &str, circuit_bytes: &[u8], inputs: Json, mutation
     .unwrap();
     let circuit = IrSource::load(circuit_bytes).unwrap();
     check(&execution, &circuit).unwrap();
+    let relation = Relation::new(circuit_bytes);
+    let satisfied = |execution: &noctium_runtime::Execution| {
+        relation.satisfied(&[], execution, &execution.preimage, &[])
+    };
+    assert!(satisfied(&execution));
     let private_names: Vec<_> = plan
         .circuit
         .inputs
@@ -38,7 +53,7 @@ fn check_mutations(plan_json: &str, circuit_bytes: &[u8], inputs: Json, mutation
         private_names.len(),
         execution.preimage.private_transcript.len()
     );
-    for (name, dishonest_value) in mutations {
+    for (name, dishonest_value, reason) in mutations {
         let position = private_names
             .iter()
             .position(|input| input == name)
@@ -47,9 +62,15 @@ fn check_mutations(plan_json: &str, circuit_bytes: &[u8], inputs: Json, mutation
         execution.preimage.private_transcript[position] = Fr::from(*dishonest_value);
         // The host evaluator and provider validators have already run. Only the
         // upstream native relation checker sees this altered private preimage.
+        refusal::refused_in(name, execution.preimage.check(&circuit), reason);
+        refusal::refused_in(
+            name,
+            check(&execution, &circuit),
+            "native circuit assertion or preimage check failed",
+        );
         assert!(
-            check(&execution, &circuit).is_err(),
-            "unchecked leaf {name}"
+            !satisfied(&execution),
+            "the constraint system accepts {name} = {dishonest_value}"
         );
         execution.preimage.private_transcript[position] = honest_value;
         check(&execution, &circuit).unwrap();
@@ -70,12 +91,12 @@ fn check_scalar(plan: &str, circuit: &[u8]) {
             "$helper9":"14", "$helper12":"1", "$helper15":"14"
         }),
         &[
-            ("$helper3", 0),
-            ("$helper6", 0),
-            ("$helper9", 13),
-            ("$helper12", 0),
-            ("$helper15", 13),
-            ("$helper9", 256),
+            ("$helper3", 0, "Failed direct assertion"),
+            ("$helper6", 0, "Failed direct assertion"),
+            ("$helper9", 13, "Failed direct assertion"),
+            ("$helper12", 0, "Failed direct assertion"),
+            ("$helper15", 13, "Failed direct assertion"),
+            ("$helper9", 256, "is not 8-bit"),
         ],
     );
 }
@@ -94,12 +115,12 @@ fn check_pair(plan: &str, circuit: &[u8]) {
             "$helper7":"14", "$helper8":"1"
         }),
         &[
-            ("$helper7", 13),
-            ("$helper7", 256),
-            ("$helper8", 0),
-            ("$helper8", 2),
-            ("request.amount", 256),
-            ("request.okay", 2),
+            ("$helper7", 13, "Failed direct assertion"),
+            ("$helper7", 256, "is not 8-bit"),
+            ("$helper8", 0, "Failed direct assertion"),
+            ("$helper8", 2, "is not 1-bit"),
+            ("request.amount", 256, "is not 8-bit"),
+            ("request.okay", 2, "is not 1-bit"),
         ],
     );
 }

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+OFFLINE = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))["offline_environment"]
 BUILDER = runpy.run_path(str(ROOT / "scripts/proofs/build-private-pair-caller.py"))
 OPERATION = "TypedWitness.PairPrivateCaller.forward"
 
@@ -31,7 +32,7 @@ class PrivateCallerBundle(unittest.TestCase):
         bundle = Path(config[OPERATION]["bundle"])
         self.assertTrue(bundle.is_absolute())
         subprocess.run([self.cli, "verify", bundle, config[OPERATION]["manifestSha256"]],
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, env=OFFLINE())
         manifest = json.loads((bundle / "manifest.json").read_bytes())
         entries = {(entry["role"], entry["name"]): entry for entry in manifest["entries"]}
         parts = BUILDER["selection"](self.artifacts)

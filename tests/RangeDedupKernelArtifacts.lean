@@ -1,3 +1,4 @@
+import RangeDedupPilot
 import Noctium.Frontend
 import Noctium.Verification.ArtifactBytes
 import Noctium.Verification.RangeDedupKernel
@@ -25,22 +26,6 @@ open Lean Noctium
 open Noctium.Backend
 open Noctium.Verification.NativeRelation
 open scoped Noctium
-
-noctium_circuit rangeDedupArtifactPilot where
-  public value : UInt 8
-  public marker : Native
-  output first : UInt 8 := disclose(cast(UInt 8, value))
-  output middle : Native := disclose(marker)
-  output last : UInt 8 := disclose(cast(UInt 8, value))
-end
-
-noctium_contract RangeDedupArtifactPilot where
-  entry echo uses rangeDedupArtifactPilot where
-    return firstResult : UInt 8 := first
-    return middleResult : Native := middle
-    return lastResult : UInt 8 := last
-  end
-end
 
 private def echoEntrypoint : Entrypoint :=
   (RangeDedupArtifactPilot.entrypoints.find? (·.name == "echo")).getD
@@ -229,10 +214,9 @@ private def deduplicatedInstructions : Array Json := rangeInstructions deduplica
 private def defaultProgram : Program := decodedProgram defaultArtifact
 private def deduplicatedProgram : Program := decodedProgram deduplicatedArtifact
 
-private def validArtifact (artifact : Json) : _root_.Bool :=
-  match Noctium.Verification.NativeRelationJson.decode artifact with
-  | .error _ => _root_.Bool.false
-  | .ok _ => (Native.validate sourceExpected artifact).isOk
+private def checkArtifact (artifact : Json) : Except String Unit := do
+  discard (Noctium.Verification.NativeRelationJson.decode artifact)
+  Native.validate sourceExpected artifact
 
 private def replaceInstructions (artifact : Json) (instructions : Array Json) : Json :=
   Json.mkObj (((artifact.getObj?).toOption.getD {}).toList.map fun (name, value) =>
@@ -307,16 +291,24 @@ private theorem equivalentInstructionMembership :
   (deduplicatedInstructions.filter (fun item =>
     (Noctium.Verification.NativeRelationJson.stringField item "op").toOption != some "constrain_bits"))
 
-#guard validArtifact defaultArtifact
-#guard validArtifact deduplicatedArtifact
-#guard !(validArtifact (replaceInstructions defaultArtifact alteredRequiredRange))
-#guard !(validArtifact (match firstTwoPublicInputs with
+#guard (checkArtifact defaultArtifact).isOk
+#guard (checkArtifact deduplicatedArtifact).isOk
+#guard match (checkArtifact (replaceInstructions defaultArtifact alteredRequiredRange)) with
+  | .error e => e == "typed source range/Boolean requirement is absent from native constraints"
+  | .ok _ => _root_.Bool.false
+#guard match (checkArtifact (match firstTwoPublicInputs with
   | some (first, second) => replaceInstructions defaultArtifact
       (swapEntries defaultInstructions first second)
-  | none => defaultArtifact))
-#guard !(validArtifact (replaceInstructions defaultArtifact (removeFirstOp "impact" defaultInstructions)))
-#guard !(Noctium.Verification.NativeRelationJson.decode
-  (replaceInstructions defaultArtifact malformedRange)).isOk
+  | none => defaultArtifact)) with
+  | .error e => e == "native instruction 0: native transcript input schema/order mismatch"
+  | .ok _ => _root_.Bool.false
+#guard match (checkArtifact (replaceInstructions defaultArtifact (removeFirstOp "impact" defaultInstructions))) with
+  | .error e => e == "native instruction 5: native transcript activity grouping/payload mismatch"
+  | .ok _ => _root_.Bool.false
+#guard match (Noctium.Verification.NativeRelationJson.decode
+  (replaceInstructions defaultArtifact malformedRange)) with
+  | .error e => e == "unsupported native bit width"
+  | .ok _ => _root_.Bool.false
 
 theorem exactArtifactKernelPreservation
     (hash : Hash) (streams : InputStreams) (assignment : Assignment)

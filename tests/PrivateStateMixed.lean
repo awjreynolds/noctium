@@ -25,6 +25,13 @@ noctium_private_state Wallet where
   cell amount : Amount
 end
 
+/-- error: add codec 'PrivateStateMixed.receiptWire' to the circuit's using clause -/
+#guard_msgs in
+noctium_witness_circuit missingReceiptCodec where
+  read private Wallet.receipt as receipt
+  output result : Bool := true
+end
+
 noctium_witness_circuit consume using receiptWire where
   public expected : UInt 8
   private replacement : JubjubScalar
@@ -35,11 +42,11 @@ noctium_witness_circuit consume using receiptWire where
   read private Wallet.recipient as recipient
   read private Wallet.receipt as receipt
   read private Wallet.amount as previousAmount
-  prove enabled
-  prove eq(expected, add(previous, uint(1)))
-  prove eq(jubjubMulGenerator(secret), recipient)
-  prove eq(field(receipt, amount), expected)
-  prove field(receipt, okay)
+  assert enabled, "enabled must hold"
+  assert eq(expected, add(previous, uint(1))), "check failed: eq(expected, add(previous, uint(1)))"
+  assert eq(jubjubMulGenerator(secret), recipient), "check failed: eq(jubjubMulGenerator(secret), recipient)"
+  assert eq(field(receipt, amount), expected), "check failed: eq(field(receipt, amount), expected)"
+  assert field(receipt, okay), "check failed: field(receipt, okay)"
   stage Wallet.saved := expected
   stage Wallet.enabled := false
   stage Wallet.secret := replacement
@@ -48,9 +55,9 @@ noctium_witness_circuit consume using receiptWire where
   stage Wallet.amount := add(previousAmount, replacementAmount)
   read private Wallet.receipt as stagedReceipt
   read private Wallet.amount as stagedAmount
-  prove eq(field(stagedReceipt, amount), uint(3))
-  prove eq(field(stagedReceipt, okay), false)
-  prove eq(cast(Native, stagedAmount), cast(Native, add(previousAmount, replacementAmount)))
+  assert eq(field(stagedReceipt, amount), uint(3)), "check failed: eq(field(stagedReceipt, amount), uint(3))"
+  assert eq(field(stagedReceipt, okay), false), "check failed: eq(field(stagedReceipt, okay), false)"
+  assert eq(cast(Native, stagedAmount), cast(Native, add(previousAmount, replacementAmount))), "check failed: eq(cast(Native, stagedAmount), cast(Native, add(previousAmount, replacementAmount)))"
   output approved : Bool := disclose(field(receipt, okay))
   output units : UInt 8 := expected
   output releasedAmount : Native := cast(Native, disclose(stagedAmount))
@@ -60,20 +67,20 @@ noctium_witness_circuit consumeConditional using receiptWire where
   public expected : UInt 8
   public stageAgain : Bool
   read private Wallet.receipt as previous
-  prove eq(field(previous, amount), expected)
-  prove field(previous, okay)
+  assert eq(field(previous, amount), expected), "check failed: eq(field(previous, amount), expected)"
+  assert field(previous, okay), "check failed: field(previous, okay)"
   stage Wallet.receipt := record(Payload receiptWire, {amount := uint(3), okay := false})
   read private Wallet.receipt as first
-  prove eq(field(first, amount), uint(3))
-  prove eq(field(first, okay), false)
+  assert eq(field(first, amount), uint(3)), "check failed: eq(field(first, amount), uint(3))"
+  assert eq(field(first, okay), false), "check failed: eq(field(first, okay), false)"
   if stageAgain then
     stage Wallet.receipt := record(Payload receiptWire, {amount := uint(7), okay := true})
   end
   read private Wallet.receipt as final
   let expectedFinalAmount := if stageAgain then uint(7) else uint(3)
   let expectedFinalOkay := if stageAgain then true else false
-  prove eq(field(final, amount), expectedFinalAmount)
-  prove eq(field(final, okay), expectedFinalOkay)
+  assert eq(field(final, amount), expectedFinalAmount), "check failed: eq(field(final, amount), expectedFinalAmount)"
+  assert eq(field(final, okay), expectedFinalOkay), "check failed: eq(field(final, okay), expectedFinalOkay)"
   output firstAmount : UInt 8 := disclose(field(first, amount))
   output firstOkay : Bool := disclose(field(first, okay))
   output finalAmount : UInt 8 := disclose(field(final, amount))
@@ -82,6 +89,7 @@ end
 
 noctium_contract Meter where
   cell count : UInt 8
+  constructor(initial : UInt 8) where initialize count := initial end
   entry advance uses consume where
     write count := units
     return accepted : Bool := approved

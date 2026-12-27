@@ -143,17 +143,17 @@ class FinalizedIdentity(unittest.TestCase):
         report = copy.deepcopy(good)
         report["deployments"][0]["receipt"]["contractStateSha256"] = good["deployments"][1]["receipt"][
             "contractStateSha256"]
-        self.repinned_report(INSPECT, report, "invalid ScalarWitness finality evidence")
+        self.repinned_report(INSPECT, report, "invalid ScalarWitness finality evidence: state digest$")
         report = copy.deepcopy(good)
         report["deployments"][0]["call"]["contractStateSha256"] = good["deployments"][1]["call"][
             "contractStateSha256"]
-        self.repinned_report(INSPECT, report, "invalid ScalarWitness finality evidence")
+        self.repinned_report(INSPECT, report, "invalid ScalarWitness finality evidence: state digest$")
         report = copy.deepcopy(good)
         report["deployments"][0]["call"]["contractAddress"] = good["deployments"][1]["receipt"]["contractAddress"]
-        self.repinned_report(INSPECT, report, "initializer contract")
+        self.repinned_report(INSPECT, report, "initializer contract address$")
         report = copy.deepcopy(good)
         report["deployments"][1].pop("call")
-        self.repinned_report(INSPECT, report, "initializer seed")
+        self.repinned_report(INSPECT, report, "initializer seed fields$")
 
     def test_repin_cannot_cross_generated_transcript_or_deploy_action(self):
         report = json.loads(self.original[GENERATED])

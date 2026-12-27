@@ -35,14 +35,22 @@ private def emptyFabCommitType : CompositeType := .vector 0 (.scalar .native)
 
 #guard (validateFabCommitLayout scalarFabCommitEnvironment (.scalar .bool)
   [⟨.bool, .bool Bool.true⟩]).isOk
-#guard (validateFabCommitLayout scalarFabCommitEnvironment (.scalar .bool)
-  [scalarFabCommitPayload]).isOk == Bool.false
-#guard (validateFabCommitLayout scalarFabCommitEnvironment scalarFabCommitType
-  [scalarFabCommitPayload, scalarFabCommitPayload]).isOk == Bool.false
-#guard (validateFabHashLayout scalarFabCommitEnvironment scalarFabCommitType
-  [scalarFabCommitPayload]).isOk == Bool.false
-#guard (validateFabCommitLayout scalarFabCommitEnvironment
-  (.vector 1 (.scalar .native)) []).isOk == Bool.false
+#guard match (validateFabCommitLayout scalarFabCommitEnvironment (.scalar .bool)
+  [scalarFabCommitPayload]) with
+  | .error e => e == "unsupported or mismatched mixed FAB field 'payload'"
+  | .ok _ => _root_.Bool.false
+#guard match (validateFabCommitLayout scalarFabCommitEnvironment scalarFabCommitType
+  [scalarFabCommitPayload, scalarFabCommitPayload]) with
+  | .error e => e == "mixed FAB field count is outside the source limit or differs from its layout"
+  | .ok _ => _root_.Bool.false
+#guard match (validateFabHashLayout scalarFabCommitEnvironment scalarFabCommitType
+  [scalarFabCommitPayload]) with
+  | .error e => e == "mixed FAB hashing requires a structure, tuple or root vector"
+  | .ok _ => _root_.Bool.false
+#guard match (validateFabCommitLayout scalarFabCommitEnvironment
+  (.vector 1 (.scalar .native)) []) with
+  | .error e => e == "mixed FAB field count is outside the source limit or differs from its layout"
+  | .ok _ => _root_.Bool.false
 
 noctium_circuit scalarFabCommitInputs where
   private payload : Native

@@ -28,6 +28,7 @@ noctium_contract WhenForms where
   cell total : Native
   map scores : Native => Native
   set tags : Native
+  numberedSet rounds : Native
   counter visits
   list queue : Native
   list notes : struct Note {
@@ -147,7 +148,7 @@ noctium_contract WhenForms where
     return reached : Bool := value
   end
   entry requirement uses whenInputs where
-    when enabled require eq(owner, group)
+    when enabled assert eq(owner, group), "owner does not match group"
   end
 
   entry writeCell uses whenInputs where
@@ -173,6 +174,9 @@ noctium_contract WhenForms where
   end
   entry insertDeepRecordKeyRecord uses whenInputs where
     when enabled insert deepNotes[owner][group][fields(flag, amount)] := fields(flag, amount)
+  end
+  entry insertRound uses whenInputs where
+    when enabled insert rounds[item] keepingNumber
   end
   entry insertSet uses whenInputs where
     when enabled insert tags[item]
@@ -212,6 +216,12 @@ noctium_contract WhenForms where
   end
   entry decrementCounter uses whenInputs where
     when enabled decrement visits by narrow
+  end
+  entry raiseCounter uses whenInputs where
+    when enabled raise visits to later
+  end
+  entry lowerCounter uses whenInputs where
+    when enabled lower visits to position
   end
   entry resetPath uses whenInputs where
     when enabled reset scores
@@ -304,7 +314,8 @@ private def inputs (enabled : _root_.Bool) : EvalEnv := [
 private def deployed : LedgerState := {
   cells := [("total", .native 3)]
   maps := [("scores", [])]
-  trees := [("tags", .map []), ("visits", .scalar (.uint (2 ^ 64 - 1) 0)), ("queue", .list []),
+  trees := [("rounds", .map [(.uint 255 0, .scalar (.uint (2 ^ 64 - 1) 0)), (.uint 255 1, .map [])]),
+    ("tags", .map []), ("visits", .scalar (.uint (2 ^ 64 - 1) 0)), ("queue", .list []),
     ("notes", .list []), ("rootKeys", .map []), ("rootScores", .map []), ("rootNotes", .map []),
     ("groupKeys", .map []), ("groupScores", .map []), ("groupNotes", .map []),
     ("deepScores", .map []), ("deepNotes", .map []), ("hashes", .merkleTree 3 0),
@@ -456,9 +467,10 @@ private def actionHasCondition : ConstructorAction → _root_.Bool
   | .insertRecordKeyMap insertion => isCondition insertion.guard
   | .insertRecordMap _ _ _ guard | .pushRecordList _ _ guard | .insertRecordSet _ _ guard =>
     isCondition guard
+  | .step _ guard => isCondition guard
   | .counterIncrement action => isCondition action.guard
   | .initializeNestedMap .. | .insertNestedScalarMap .. | .initializeCellFromMapMember .. |
-    .initializeRecordCell .. | .initializeCellFromCounter .. => no
+    .merkleInsert .. | .initializeRecordCell .. | .initializeCellFromCounter .. => no
 
 #guard match WhenConstructor.constructor with
   | none => no

@@ -14,7 +14,7 @@ private def moduleOrigins : Bool := Id.run do
   let .ok plan := expansion.contractPlan expansion.root | return false
   let [reader, again, different, first] := plan.entrypoints | return false
   return plan.entrypoints.map (·.name) == ModuleLedger.entrypoints.map (·.name) &&
-    ModuleLedger.constructor.isNone &&
+    ModuleLedger.constructor.isSome &&
     reader.identity.module == expansion.root && reader.identity.member == 1 &&
     reader.stateIdentities == again.stateIdentities &&
     again.identity == first.identity && again.circuit == first.circuit &&

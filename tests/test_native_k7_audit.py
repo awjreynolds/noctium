@@ -37,6 +37,19 @@ class NativeK7AuditTests(Refusals):
             "cpp": SYNTHETIC["cpp_report"]("cpp") | CHECK["COMMON"],
         }
 
+    def test_build_requires_one_matching_executable(self):
+        with tempfile.TemporaryDirectory() as directory, patch("subprocess.run") as command:
+            target = Path(directory).resolve()
+            path = target / "audit"
+            path.touch()
+            row = json.dumps({"executable": str(path), "target": {"name": "audit", "kind": ["example"]}})
+            args = (target, "build", "example", "audit")
+            command.return_value.stdout = row
+            self.assertEqual(CHECK["build"](*args), path)
+            for output in ("", row + "\n" + row):
+                command.return_value.stdout = output
+                self.refused("executable count", CHECK["build"], *args)
+
     def test_the_bundle_pins_are_checked_before_a_build(self):
         for role in ("circuit", "plan", "witnessControl"):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
@@ -69,6 +82,7 @@ class NativeK7AuditTests(Refusals):
 
     def test_receipt_mutations(self):
         for host, source in self.reports.items():
+            CHECK["host_pair"](host, source)
             call = "receipt" if host == "rust" else "call"
             for key, value in (
                 ("event", "Deploy"), ("height", "08"), ("extrinsicIndex", True),
@@ -80,11 +94,23 @@ class NativeK7AuditTests(Refusals):
             ):
                 bad = copy.deepcopy(source)
                 bad[call][key] = value
-                with self.subTest(host=host, field=key), self.assertRaises(ValueError):
+                reason = {
+                    "event": "invalid ScalarWitness finality evidence: receipt event",
+                    "height": "invalid ScalarWitness finality evidence: height",
+                    "extrinsicIndex": "invalid ScalarWitness finality evidence: extrinsic index",
+                    "contractStateSha256": "invalid ScalarWitness finality evidence: state digest",
+                    "transactionId": "invalid ScalarWitness finality evidence: reused transaction",
+                    "contractStateBytes": "unexpected scalar witness canonical state size",
+                    "intentId": "unexpected scalar witness intent identity",
+                    "outcome": "unexpected scalar witness native receipt fields",
+                    "privateJournal": "unexpected scalar witness native receipt fields",
+                }[key]
+                with self.subTest(host=host, field=key), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                     CHECK["host_pair"](host, bad)
 
     def test_host_evidence_is_required(self):
         for host, source in self.reports.items():
+            CHECK["host_pair"](host, source)
             fields = dict(manifestSha256="1" * 64, circuitSha256="0" * 64, k=9.0)
             if host == "rust":
                 fields.update(privateCommitAfterFinality=1, privateCommits=True, privateRevision="r1",
@@ -94,13 +120,21 @@ class NativeK7AuditTests(Refusals):
                                    ("recoveredSha256", "1" * 64), ("submittedSha256", "2" * 64)):
                     bad = copy.deepcopy(source)
                     bad["recovery"][key] = value
-                    with self.subTest(host=host, field=key), self.assertRaises(ValueError):
+                    with self.subTest(host=host, field=key), self.assertRaisesRegex(ValueError, "^unexpected scalar witness Rust recovery$"):
                         CHECK["host_pair"](host, bad)
             else:
                 fields.update(recoveredAfterLostAck=1, sameTransactionBytes=False, providerCallCount=5.0,
                               recoveredTransactionId="0" * 64, sourcePrivateValueMatched=None)
             for key, value in fields.items():
-                with self.subTest(host=host, field=key), self.assertRaises(ValueError):
+                if key in ("manifestSha256", "circuitSha256", "k"):
+                    reason = "operation"
+                elif host == "cpp":
+                    reason = r"C\+\+ recovery"
+                elif key in ("providerCalls", "witnessControlSha256"):
+                    reason = "Rust corpus"
+                else:
+                    reason = "Rust effects"
+                with self.subTest(host=host, field=key), self.assertRaisesRegex(ValueError, f"^unexpected scalar witness {reason}$"):
                     CHECK["host_pair"](host, {**source, key: value})
 
     def test_the_rust_report_shows_a_refused_signature_the_fee_limit_and_one_commit(self):
@@ -137,19 +171,21 @@ class NativeK7AuditTests(Refusals):
         pairs = {k: CHECK["host_pair"](k, v) for k, v in self.reports.items()}
         CHECK["distinct"](pairs)
         for field in ("contractAddress", "transactionId", "extrinsicHash"):
+            reason = "independent contracts" if field == "contractAddress" else "independent transactions"
             crossed = copy.deepcopy(pairs)
             crossed["cpp"]["call"][field] = pairs["rust"]["call"][field]
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"^unexpected scalar witness {reason}$"):
                 CHECK["distinct"](crossed)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^unexpected scalar witness host coverage$"):
             CHECK["distinct"]({"rust": pairs["rust"]})
 
     @patch("sys.stderr", new=io.StringIO())
     def test_optional_receipts_are_closed_and_keep_the_submission_boundary(self):
         for host in ("swift", "android"):
             pair = SYNTHETIC["raw_pair"](host)
+            CHECK["host_pair"](host, pair)
             self.reports[host] = pair
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "^unexpected scalar witness mobile receipts$"):
                 CHECK["host_pair"](host, dict(pair, extra="sentinel"))
         seen = []
 
@@ -185,7 +221,7 @@ class NativeK7AuditTests(Refusals):
                         else:
                             self.assertEqual(evidence["boundary"], "lostSubmitAcknowledgement")
                             self.assertEqual(evidence["callbacks"], 5)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "^unexpected scalar witness runner selection$"):
                 CHECK["audit"]({"rust": None, "cpp": None, "unknown": None}, None, None)
 
     @patch("sys.stderr", new=io.StringIO())
@@ -193,13 +229,16 @@ class NativeK7AuditTests(Refusals):
         for host in ("swift", "android"):
             pair = SYNTHETIC["raw_pair"](host)
             dropped = dict(pair, submitReplyDiscarded=True, callSubmitDispatches=1)
+            CHECK["host_pair"](host, pair)
+            CHECK["host_pair"](host, dropped, drop_package_submit=True)
             self.reports[host] = dropped
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "^unexpected scalar witness mobile receipts$"):
                 CHECK["host_pair"](host, dropped)
             for bad in [pair, dict(dropped, extra=True), dict(dropped, submitReplyDiscarded=1),
                         dict(dropped, submitReplyDiscarded=False), dict(dropped, callSubmitDispatches=True),
                         dict(dropped, callSubmitDispatches=0), dict(dropped, callSubmitDispatches=2)]:
-                with self.subTest(host=host, keys=bad.keys()), self.assertRaises(ValueError):
+                reason = "mobile receipts" if "extra" in bad else "package submit loss"
+                with self.subTest(host=host, keys=bad.keys()), self.assertRaisesRegex(ValueError, f"^unexpected scalar witness {reason}$"):
                     CHECK["host_pair"](host, bad, drop_package_submit=True)
 
         @contextmanager
@@ -214,16 +253,27 @@ class NativeK7AuditTests(Refusals):
                 self.assertEqual(result["recovery"][host],
                                  dict(boundary="lostSubmitAcknowledgement", callSubmitDispatches=1,
                                       seedless=True, platform=platform))
-                with self.assertRaisesRegex(ValueError, "package recovery selection"):
+                with self.assertRaisesRegex(ValueError, "^unexpected scalar witness audit package recovery selection$"):
                     CHECK["audit"]({k: r for k, r in runners.items() if k != host},
                                    "auditor", "srs", drop_package_submit=True)
+
+    def test_package_recovery_preconditions(self):
+        self.refused("audit package recovery flag", CHECK["audit"], {}, None, None, drop_package_submit=1)
+        self.refused("replay package recovery flag", CHECK["replay"], None, None, drop_package_submit=0)
+        self.refused("replay package recovery selection", CHECK["replay"], None, None, drop_package_submit=True)
 
     def test_exact_single_rust_selector_without_skips_or_duplicate_report(self):
         success = ("test " + CHECK["SELECTOR"] + " ... ok\n").encode()
         row = json.dumps(self.reports["rust"]).encode() + b"\n"
         self.assertEqual(CHECK["rust_report"](row + success), self.reports["rust"])
-        for output in (row, success, row + row + success, row + success * 2, b'{"k":7,"k":8}\n' + success):
-            with self.assertRaises(ValueError):
+        for output, reason in (
+            (row, "unexpected scalar witness Rust selector"),
+            (success, "unexpected scalar witness Rust report count"),
+            (row + row + success, "unexpected scalar witness Rust report count"),
+            (row + success * 2, "unexpected scalar witness Rust selector"),
+            (b'{"k":7,"k":8}\n' + success, "invalid ScalarWitness finality evidence: duplicate field"),
+        ):
+            with self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 CHECK["rust_report"](output)
 
     @patch("sys.stderr", new=io.StringIO())
@@ -352,8 +402,12 @@ class Start(Refusals):
         return {}
 
     def test_no_ledger_starts_without_the_signed_source_part(self):
+        with synthetic_run.signed_parts():
+            self.assertEqual(self.replay(False)["sourceReviewSha256"], synthetic_run.SOURCE_REVIEW)
+        self.assertEqual(self.ledgers, ["rust", "cpp"])
+        self.ledgers.clear()
         with synthetic_run.signed_parts(synthetic_run.UNSIGNED):
-            with self.assertRaises(scalar_review.NotSigned):
+            with self.assertRaisesRegex(scalar_review.NotSigned, "^the source part of the ScalarWitness review is not signed$"):
                 self.replay(False)
             self.assertNotIn("sourceReviewSha256", self.replay(True))
         with synthetic_run.signed_parts(synthetic_run.OLDER_SOURCE_PART), \

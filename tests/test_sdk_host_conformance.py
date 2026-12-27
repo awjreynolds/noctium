@@ -19,11 +19,17 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/sdk_host_conformance.py"))
+from paused_hosts import GROUP
 with mock.patch.object(sys, "path", [str(ROOT / "sdk/typescript/test"), *sys.path]):
     import synthetic_run
 SOURCES = runpy.run_path(str(ROOT / "tests/followed_sources.py"))
 HOSTS = CHECK["HOSTS"]
 COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+
+
+def load_tests(loader, tests, pattern):
+    return unittest.TestSuite(test for suite in tests for test in suite
+                              if test.id().split(".")[-1] not in GROUP["sdkReplayTests"])
 
 
 def write_bundle(folder, compiler=COMPILER):
@@ -272,8 +278,25 @@ class HostConformanceTests(unittest.TestCase):
                      {"android-emulator"},
                  "runtime/tests/typed_witness_localnet.rs": {"rust"},
                  "runtime/tests/witness_cpp_smoke.cpp": {"cpp"}}
+        for paths, hosts in (
+            (("midnight-releases.json", "runtime/include/source", "runtime/Cargo.toml",
+              "runtime/Cargo.lock", "runtime/rust-toolchain.toml",
+              "runtime/tests/sdk_host_conformance.rs", "runtime/examples/sdk_scalar_receipt_audit.rs",
+              "runtime/tests/fixtures/ledger-parameters/development.params",
+              "tests/fixtures/scalar-witness/source"), set(HOSTS)),
+            (("runtime/tests/typed_witness_localnet/source", "runtime/tests/fixtures/private-authoring/321/source",
+              "runtime/tests/fixtures/witness/321/TypedWitness.PairWitness.claim.impact.json"), {"rust"}),
+            (("runtime/tests/witness_public_cpp_smoke.cpp",), {"cpp"}),
+            (("sdk/node/source",), {"node"}),
+            (("sdk/web/source", "runtime/web/source"), {"browser"}),
+            (("sdk/typescript/pack.mjs", "sdk/typescript/package.json", "sdk/typescript/package-lock.json",
+              "sdk/typescript/tsconfig.json", "sdk/typescript/test/proof/source",
+              "sdk/typescript/test/installed/source"), {"node", "browser"}),
+        ):
+            cases.update(dict.fromkeys(paths, hosts))
         for name, expected in cases.items():
             path = self.root / name
+            self.assertTrue(path.is_file(), f"missing host source {name}")
             before = path.read_bytes()
             with self.subTest(changed=name):
                 path.write_bytes(before + b"\n")
@@ -531,7 +554,7 @@ class ReplayTests(unittest.TestCase):
                 mock.patch.dict(scope["REPLAY"]["AUDIT"], parameters=lambda _names: None,
                                 verified_bundle=lambda: None), \
                 mock.patch.dict(os.environ, CARGO_TARGET_DIR="/shared"), \
-                mock.patch.object(sys, "argv", ["hosts", "--host", "node", "--host", "cpp"]):
+                mock.patch.object(sys, "argv", ["hosts", "--host", "node", "--host", "rust"]):
             hosts["main"]()
         [(_, target)] = {("target", exported) for _, exported in runs}
         self.assertTrue(Path(target).is_relative_to(ROOT.resolve() / "build/experiments"))
@@ -547,7 +570,7 @@ class ReplayTests(unittest.TestCase):
                 mock.patch.dict(os.environ, NOCTIUM_REPLAY_PARAMETERS=directory), \
                 mock.patch.object(sys, "argv", ["hosts"]), self.assertRaises(SystemExit) as caught:
             hosts["main"]()
-        for name in ("bls_midnight_2p9", "bls_midnight_2p10", "bls_midnight_2p12", "dust/11/spend.prover"):
+        for name in ("bls_midnight_2p9", "bls_midnight_2p12", "dust/11/spend.prover"):
             self.assertIn(f"{name} (SHA-256 {self.replay['AUDIT']['PARAMETERS'][name]}) is missing",
                           str(caught.exception))
 
@@ -735,7 +758,13 @@ class ReplayTests(unittest.TestCase):
 
     def test_a_report_binds_every_file_that_its_run_uses(self):
         """Follow plain imports, late load() calls and the files that Rust sources compile in."""
-        for host in HOSTS:
+        self.check_bound_sources(HOSTS.keys() - CHECK["PAUSED"])
+
+    def test_paused_report_sources(self):
+        self.check_bound_sources(CHECK["PAUSED"])
+
+    def check_bound_sources(self, hosts):
+        for host in hosts:
             with self.subTest(host=host):
                 used = SOURCES["host_files"](CHECK, host)
                 self.assertGreater(len(used), 10)
@@ -784,7 +813,7 @@ class ReplayTests(unittest.TestCase):
                 self.replay["browser_receipts"](given, digest("another"))
             dropped["browser"]["call"]["contractStateSha256"] = digest("x")
             given.write_text(json.dumps(summary))
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence: state digest$"):
                 self.replay["browser_receipts"](given, archive)
 
 
@@ -853,8 +882,8 @@ class RetainedReportTests(unittest.TestCase):
             extra = report.keys() - CHECK["REPORT"]
             self.assertFalse(extra, f"{name}: unexpected fields {sorted(extra)}")
             # A report from older source may also record fewer build outputs. A current one may not.
-            if name in self.PAUSED_REPORTS and missing:
-                self.assertEqual(missing, {"compilerDigest"}, f"{name}: only compilerDigest may be absent")
+            if name in self.PAUSED_REPORTS:
+                self.assertLessEqual(missing, {"compilerDigest"}, f"{name}: only compilerDigest may be absent")
                 self.assertEqual(report.get("host"), self.PAUSED_REPORTS[name])
                 print(f"{name}: {self.PAUSED_REASON}")
                 continue

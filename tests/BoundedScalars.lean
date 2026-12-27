@@ -9,7 +9,7 @@ noctium_circuit unsignedSum where
   private left : UInt 8
   private right : UInt 8
   let sum : UIntRange 511 := add(left, right)
-  assert eq(sum, expected)
+  assert eq(sum, expected), "sum does not match expected"
   output result : UIntRange 511 := disclose(sum)
 end
 
@@ -125,7 +125,7 @@ noctium_contract UnsignedLedger where
   cell total : UIntRange 511
   entry apply uses unsignedSum where
     read total as old
-    require eq(old, 0)
+    assert eq(old, 0), "old must be 0"
     write total := result
   end
 end
@@ -242,7 +242,8 @@ noctium_circuit badConstant where
   output value : UInt 8 := 256
 end
 
-/-- error: Noctium expression type mismatch; use an explicit narrowing cast -/
+/-- error: Noctium expression type mismatch; use an explicit narrowing cast. Expected UInt 8, found UInt 16.
+help: Widen the destination or check the range with cast(UInt 8, value). -/
 #guard_msgs in
 noctium_circuit implicitNarrowing where
   private wide : UInt 16
@@ -263,7 +264,8 @@ noctium_circuit typeOverflow where
   output result : UInt 248 := add(left, uint(1))
 end
 
-/-- error: Noctium expression type mismatch; use an explicit narrowing cast -/
+/-- error: Noctium expression type mismatch; use an explicit narrowing cast. Expected UInt 8, found UIntRange 511.
+help: Widen the destination or check the range with cast(UInt 8, value). -/
 #guard_msgs in
 noctium_circuit declaredZeroTooNarrow where
   private value : UInt 8

@@ -1,3 +1,5 @@
+#[path = "../common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -272,7 +274,10 @@ fn inspection_host_selection() {
     let node = include_bytes!("../../../sdk/typescript/test/generated/inspect-live.mjs");
     let dir = Path::new(".");
     validate_driver(Host::Node, node, dir).unwrap();
-    assert!(validate_driver(Host::Node, BRIDGE, dir).is_err());
+    refusal::refused(
+        validate_driver(Host::Node, BRIDGE, dir),
+        "SDK inspect driver digest",
+    );
     assert_eq!(
         validate_driver(Host::Chrome, node, dir)
             .unwrap_err()

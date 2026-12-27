@@ -73,6 +73,10 @@ class RuntimeSuites(unittest.TestCase):
         with self.assertRaisesRegex(CHECK["CheckError"], reason):
             self.repo.problems(*steps)
 
+    def test_web_library_does_not_count_as_the_runtime_library(self):
+        command = CHECK["parse_cargo"]("web", ["--manifest-path", "runtime/web/Cargo.toml", "--lib"])
+        self.assertEqual(command.suites, ["noctium-witness-web/--lib"])
+
     def test_unrun_suite_needs_a_job_or_a_listed_reason(self):
         self.repo.suite("sums", PLAIN)
         self.assert_problem("no job runs sums", "echo cargo")

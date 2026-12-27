@@ -38,11 +38,13 @@ def sameFields : LedgerValueType → Bool
   | .recordMapComposite keyEnv key valueEnv value => same keyEnv key && same valueEnv value
   | .list env type => compare env type (LedgerValueType.listElementFields env type)
   | .map _ value => sameFields value
-  | .scalar _ | .counter | .set _ | .merkleTree .. => true
+  | .scalar _ | .counter | .set _ | .numberedSet _ | .merkleTree .. => true
 where
   compare env type found :=
     Noctium.EffectCall.recordTypes env type == types found
   same env type := compare env type (LedgerValueType.cellRecordFields env type)
+
+#guard sameFields (.numberedSet .native)
 
 /-- The mark of a state whose record fields differ. One such row stops the producer. -/
 def otherFields : String := "other-record-fields"

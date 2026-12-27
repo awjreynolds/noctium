@@ -73,7 +73,7 @@ noctium_contract EffectCallReads where
 
   entry audit uses reading where
     read reserve as coin
-    absent audited[owner]
+    assert missing(audited[owner]), "audited already contains this key"
     insert audited[owner] := active
     return value : UInt 128 := coin_value
   end

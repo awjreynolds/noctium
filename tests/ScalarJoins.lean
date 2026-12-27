@@ -51,14 +51,14 @@ private def inputs (choice : _root_.Bool) : EvalEnv := [
   | .ok compiled => [Bool.true, Bool.false].all fun choice =>
     match compiled.circuit.run ctx (inputs choice) with
     | .ok values => values == [
-        ("result.selected", .native (if choice then 9 else 6)),
-        ("result.reversed", .native (if choice then 6 else 9)),
-        ("result.promoted", .native (if choice then 42 else 6)),
-        ("result.equal", .native 0), ("result.zero", .native 0)]
+        ("selected", .uint 9 (if choice then 9 else 6)),
+        ("reversed", .uint 9 (if choice then 6 else 9)),
+        ("promoted", .native (if choice then 42 else 6)),
+        ("equal", .bool Bool.false), ("zero", .bool Bool.false)]
     | _ => Bool.false
   | _ => Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Cannot combine Bool and UIntRange 7. -/
 #guard_msgs in
 noctium_circuit ordinaryBoolMismatch where
   output selected : Bool := select(true, true, uint(6))

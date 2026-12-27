@@ -54,37 +54,45 @@ class EventReceipts(unittest.TestCase):
         for name in ("active", "inactive"):
             receipt = fixture["receipts"][name]
             expected = reference["receipts"][name]["events"]
-            self.assertEqual(receipt["events"], expected)
+            self.assertEqual(receipt["events"], expected, "receipt events")
             previous = 0
-            self.assertEqual(len(fixture["indexerEvents"][name]), len(expected))
+            self.assertEqual(len(fixture["indexerEvents"][name]), len(expected), "event count")
             for record, event in zip(fixture["indexerEvents"][name], expected, strict=True):
-                self.assertGreater(record["id"], previous)
+                self.assertGreater(record["id"], previous, "event id")
                 previous = record["id"]
                 tag = event["tag"]
-                self.assertEqual(record["__typename"], kinds[tag])
-                self.assertEqual(record["version"], 1)
-                self.assertEqual(record["contractAddress"], address)
-                self.assertEqual(record["transaction"], {
+                self.assertEqual(record["__typename"], kinds[tag], "event order")
+                self.assertEqual(record["version"], 1, "event version")
+                self.assertEqual(record["contractAddress"], address, "contract address")
+                transaction = record["transaction"]
+                self.assertEqual(transaction["hash"], receipt["transactionId"], "transaction hash")
+                self.assertEqual(transaction["block"]["hash"], receipt["blockHash"], "block hash")
+                self.assertEqual(transaction["block"]["height"], receipt["height"], "block height")
+                self.assertEqual(transaction, {
                     "hash": receipt["transactionId"],
                     "block": {"hash": receipt["blockHash"], "height": receipt["height"]},
-                })
+                }, "transaction fields")
                 payload = bytes.fromhex(record.get("nullifier", ""))
-                self.assertEqual(len(payload), event["payloadLength"])
-                self.assertEqual(hashlib.sha256(payload).hexdigest(), event["payloadSha256"])
+                self.assertEqual(len(payload), event["payloadLength"], "payload length")
+                self.assertEqual(hashlib.sha256(payload).hexdigest(), event["payloadSha256"], "payload digest")
                 if tag == 0:
-                    self.assertEqual(payload.hex(), NULLIFIER)
+                    self.assertEqual(payload.hex(), NULLIFIER, "nullifier")
                 cell = (bytes.fromhex("906001") + payload + bytes.fromhex("2001")
                         if tag == 0 else bytes.fromhex("084000"))
                 wire = (b"midnight:event[v15]:" + bytes.fromhex("0800") + cell
                         + bytes.fromhex("04005d01" + receipt["transactionId"])
                         + bytes.fromhex("0000010003" + address + "38")
                         + b"logHelperSpend" + bytes([4, tag, event["version"]]))
-                self.assertEqual(bytes.fromhex(record["raw"]), wire)
+                self.assertEqual(bytes.fromhex(record["raw"]), wire, "raw event bytes")
 
     def test_raw_helper_records_and_substitutions(self):
         fixture = read("standard-helper-event-indexer-evidence")
         self.check_indexer(fixture)
-        for field in ("raw", "contractAddress", "transaction", "block", "height", "nullifier", "order"):
+        for field, reason in (
+            ("raw", "raw event bytes"), ("contractAddress", "contract address"),
+            ("transaction", "transaction hash"), ("block", "block hash"), ("height", "block height"),
+            ("nullifier", "payload digest"), ("order", "event order"),
+        ):
             with self.subTest(field=field):
                 changed = deepcopy(fixture)
                 records = changed["indexerEvents"]["active"]
@@ -99,7 +107,7 @@ class EventReceipts(unittest.TestCase):
                     spend["transaction"]["block"]["height"] += 1
                 else:
                     spend[field] = "ff" + spend[field][2:]
-                with self.assertRaises(AssertionError):
+                with self.assertRaisesRegex(AssertionError, f" : {reason}$"):
                     self.check_indexer(changed)
 
     @unittest.skipUnless(ARTIFACTS, "requires fresh ledger-only event artifacts")

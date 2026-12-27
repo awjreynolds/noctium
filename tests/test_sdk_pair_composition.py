@@ -336,13 +336,13 @@ class ComposedReceipt(unittest.TestCase):
                 {
                     "contractAddress": (arguments["contractAddress"], primary),
                     "contractStateBytes": (1, primary),
-                    "contractStateSha256": (digest(500), shared),
-                    "event": ("Deploy", shared),
+                    "contractStateSha256": (digest(500), shared + ": state digest$"),
+                    "event": ("Deploy", shared + ": receipt event$"),
                     "height": ("8", "unexpected composition height"),
-                    "transactionId": (arguments["transactionId"], shared),
+                    "transactionId": (arguments["transactionId"], shared + ": reused transaction$"),
                     "intentId": (caller["intentId"], "reused deployment intent"),
-                    "extrinsicHash": (caller["extrinsicHash"], shared),
-                    "blockHash": (caller["finalizedHash"], shared),
+                    "extrinsicHash": (caller["extrinsicHash"], shared + ": reused extrinsic$"),
+                    "blockHash": (caller["finalizedHash"], shared + ": reused block$"),
                 },
             ),
             (

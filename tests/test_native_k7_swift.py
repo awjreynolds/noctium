@@ -21,6 +21,10 @@ LOSS_CASE = SWIFT["LOSS_CASE"]
 MARKER = SWIFT["MARKER"]
 
 
+def swift_error(reason):
+    return f"^invalid Swift K7 replay: {reason}$"
+
+
 def output(raw, case=CASE):
     return f"{case} started.\n{MARKER}{raw}\n{case} passed (0.420 seconds).\n".encode()
 
@@ -41,12 +45,13 @@ class SwiftK7(unittest.TestCase):
 
     def test_lost_reply_requires_its_own_selector_and_durable_uncertainty(self):
         self.assertEqual(PARSE(self.loss_output, lost_submit=True), self.loss_pair)
-        for bad in (self.success, output(self.raw, LOSS_CASE), output(json.dumps(self.loss)),
-                    self.loss_output + self.success):
-            with self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"):
+        for bad, reason in zip((self.success, output(self.raw, LOSS_CASE), output(json.dumps(self.loss)),
+                    self.loss_output + self.success),
+                               ("case start", "report fields", "case start", "case count"), strict=True):
+            with self.assertRaisesRegex(ValueError, swift_error(reason)):
                 PARSE(bad, lost_submit=True)
         for bad in (self.loss_output, output(json.dumps(self.loss))):
-            with self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"):
+            with self.assertRaisesRegex(ValueError, swift_error("case start" if bad == self.loss_output else "report fields")):
                 PARSE(bad)
         for field, value in (("submittedPhase", "Submitted"), ("restoredPhase", "Committed"),
                              ("restoredDurable", 1), ("restoredDurable", False), ("restoredDurable", "true"),
@@ -55,7 +60,9 @@ class SwiftK7(unittest.TestCase):
                              ("sameTransactionBytes", False), ("privateAcknowledged", False),
                              ("recoveredTransactionId", self.pair["deployment"]["transactionId"]),
                              ("servicePayload", "private-sentinel")):
-            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^invalid Swift K7 replay$"):
+            reason = ("report fields" if field == "servicePayload" else
+                      "dispatch type" if field == "callSubmitDispatches" and value is True else field)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, swift_error(reason)):
                 PARSE(output(json.dumps({**self.loss, field: value}), LOSS_CASE), lost_submit=True)
 
     def test_only_the_loss_build_lists_the_additional_selector(self):
@@ -75,25 +82,25 @@ class SwiftK7(unittest.TestCase):
                     prefix = "swiftLoss" if loss else "swift"
                     self.assertEqual(set(files), {prefix + "Runtime", prefix + "Tests"})
                     self.assertEqual((work / "package/Tests/NoctiumTests/SubmitLossTests.swift").is_file(), loss)
-                    with self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"):
+                    with self.assertRaisesRegex(ValueError, swift_error("loss selector")):
                         SWIFT["build"](work, lost_submit=not loss)
 
     def test_only_one_exact_passing_case_and_one_report(self):
         self.assertEqual(PARSE(b"unrelated private diagnostic\n" + self.success), self.pair)
         for bad, text in (
-            (self.success * 2, "invalid Swift K7 replay"),
-            (self.success.replace(b" passed ", b" skipped "), "invalid Swift K7 replay"),
-            (self.success.replace(b" passed ", b" failed "), "invalid Swift K7 replay"),
-            (self.success.replace(b"TypedPrivateCommit", b"OtherTest"), "invalid Swift K7 replay"),
+            (self.success * 2, swift_error("case count")),
+            (self.success.replace(b" passed ", b" skipped "), swift_error("case result")),
+            (self.success.replace(b" passed ", b" failed "), swift_error("case result")),
+            (self.success.replace(b"TypedPrivateCommit", b"OtherTest"), swift_error("case start")),
             (
                 self.success.replace(MARKER.encode(), b"OTHER "),
-                r"not enough values to unpack \(expected 1, got 0\)",
+                swift_error("report count"),
             ),
             (
                 self.success + (MARKER + self.raw).encode(),
-                r"too many values to unpack \(expected 1(, got 2)?\)",
+                swift_error("report count"),
             ),
-            (output('{"callbacks":[],' + self.raw[1:]), "invalid ScalarWitness finality evidence"),
+            (output('{"callbacks":[],' + self.raw[1:]), "invalid ScalarWitness finality evidence: duplicate field$"),
         ):
             with self.assertRaisesRegex(ValueError, text):
                 PARSE(bad)
@@ -103,7 +110,7 @@ class SwiftK7(unittest.TestCase):
             for bad in (False, 1, None, "true"):
                 with (
                     self.subTest(key=key, bad=bad),
-                    self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"),
+                    self.assertRaisesRegex(ValueError, swift_error(key)),
                 ):
                     PARSE(output(json.dumps({**self.report, key: bad})))
         for key, bad in (("callbacks", self.report["callbacks"][::-1]), ("callbacks", ["cache"] * 5),
@@ -111,20 +118,20 @@ class SwiftK7(unittest.TestCase):
                          ("journal", "private marker")):
             with (
                 self.subTest(key=key),
-                self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"),
+                self.assertRaisesRegex(ValueError, swift_error("report fields" if key == "journal" else key)),
             ):
                 PARSE(output(json.dumps({**self.report, key: bad})))
 
     def test_receipt_fields_and_identity(self):
         for key, bad, text in (
-            ("intentId", self.pair["deployment"]["intentId"], "invalid Swift K7 replay"),
-            ("contractStateBytes", float(STATE_BYTES), "invalid Swift K7 replay"),
-            ("contractStateBytes", STATE_BYTES - 1, "invalid Swift K7 replay"),
-            ("privateWrite", "secret", "invalid Swift K7 replay"),
-            ("transactionId", "0" * 64, "invalid Swift K7 replay"),
-            ("height", "02", "invalid ScalarWitness finality evidence"),
-            ("event", "Deploy", "invalid ScalarWitness finality evidence"),
-            ("contractAddress", "0" * 64, "invalid ScalarWitness finality evidence"),
+            ("intentId", self.pair["deployment"]["intentId"], swift_error("reused intent")),
+            ("contractStateBytes", float(STATE_BYTES), swift_error("state size type")),
+            ("contractStateBytes", STATE_BYTES - 1, swift_error("state size")),
+            ("privateWrite", "secret", swift_error("receipt fields")),
+            ("transactionId", "0" * 64, swift_error("recoveredTransactionId")),
+            ("height", "02", "invalid ScalarWitness finality evidence: height$"),
+            ("event", "Deploy", "invalid ScalarWitness finality evidence: receipt event$"),
+            ("contractAddress", "0" * 64, "invalid ScalarWitness finality evidence: call address$"),
         ):
             report = deepcopy(self.report)
             report["call"][key] = bad
@@ -155,7 +162,7 @@ class SwiftK7(unittest.TestCase):
                     patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, response)) as invoke:
                 run, binaries = prepare(work, work, work)
                 self.assertEqual(binaries, files)
-                with self.assertRaisesRegex(ValueError, "invalid Swift K7 replay"):
+                with self.assertRaisesRegex(ValueError, swift_error("endpoint")):
                     run("https://example.org")
                 invoke.assert_not_called()
                 self.assertFalse((work / "fixture/localnet.json").exists())

@@ -39,14 +39,14 @@ noctium_witness_circuit compare using innerWire, outerWire where
   public firstAllowed : Bool
   public secondAllowed : Bool
   let selected := if choice then
-    let checked := assertUnit(firstAllowed, "left record denied") in
+    let checked := assert(firstAllowed, "left record denied") in
     let amount := witness markLeft() in
     record(Payload outerWire, {
       nested := record(Payload innerWire, {amount := amount, fromLeft := true}),
       marker := uint(1)
     })
   else
-    let checked := assertUnit(secondAllowed, "right record denied") in
+    let checked := assert(secondAllowed, "right record denied") in
     let amount := witness markRight() in
     record(Payload outerWire, {
       nested := record(Payload innerWire, {amount := amount, fromLeft := false}),

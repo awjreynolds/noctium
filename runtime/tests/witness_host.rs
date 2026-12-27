@@ -304,7 +304,10 @@ fn aggregate_registry_keeps_nominal_identity_and_roundtrips_typed_leaves() {
     let registry = registry();
     let input = value("Test.A", "123");
     registry.validate("Aggregate:t0", &input).unwrap();
-    assert!(registry.validate("Aggregate:t1", &input).is_err());
+    refused(
+        registry.validate("Aggregate:t1", &input),
+        "aggregate nominal type mismatch",
+    );
     assert_eq!(registry.leaf_types("Aggregate:t0").unwrap(), ["Native"]);
     assert_eq!(
         registry.flatten_leaves("Aggregate:t0", &input).unwrap(),
@@ -334,7 +337,10 @@ fn aggregate_registry_keeps_nominal_identity_and_roundtrips_typed_leaves() {
         type_token: "Aggregate:t1".into(),
         ..projection
     };
-    assert!(registry.projection_type("Aggregate:t0", &wrong).is_err());
+    refused(
+        registry.projection_type("Aggregate:t0", &wrong),
+        "aggregate projection type identity mismatch",
+    );
 }
 
 #[test]
@@ -383,10 +389,9 @@ fn aggregate_leaf_codec_preserves_variant_shapes_and_checked_index_types() {
     assert_eq!(token, "UIntRange<256>");
     assert_eq!(projected, json!("9"));
     assert_eq!(range, 1..2);
-    assert!(
-        vectors
-            .index_with_range("Aggregate:t0", &vector_value, 2)
-            .is_err()
+    refused(
+        vectors.index_with_range("Aggregate:t0", &vector_value, 2),
+        "aggregate vector index out of bounds",
     );
 
     let mut bytes = Registry::default();
@@ -538,17 +543,16 @@ fn registry_widens_structural_aggregate_leaves_and_reencodes_values() {
             {"kind":"bool","value":true}
         ]})
     );
-    assert!(
-        registry
-            .widen_aggregate_value(
-                "Aggregate:t0",
-                "Aggregate:t1",
-                &json!({"kind":"vector","items":[
-                    {"kind":"uint","maximum":"15","value":"16"},
-                    {"kind":"uint","maximum":"15","value":"12"}
-                ]})
-            )
-            .is_err()
+    refused(
+        registry.widen_aggregate_value(
+            "Aggregate:t0",
+            "Aggregate:t1",
+            &json!({"kind":"vector","items":[
+                {"kind":"uint","maximum":"15","value":"16"},
+                {"kind":"uint","maximum":"15","value":"12"}
+            ]}),
+        ),
+        "aggregate scalar outside declared range",
     );
 }
 
@@ -607,29 +611,26 @@ fn enum_tag_projection_returns_the_canonical_native_discriminant() {
         type_token: "Bool".into(),
         ..projection.clone()
     };
-    assert!(
-        enum_registry
-            .projection_type("Aggregate:t0", &wrong_type)
-            .is_err()
+    refused(
+        enum_registry.projection_type("Aggregate:t0", &wrong_type),
+        "aggregate projection type identity mismatch",
     );
-    assert!(
-        enum_registry
-            .project_with_range(
-                "Aggregate:t0",
-                &json!({
-                    "kind":"enum",
-                    "id":"Test.Choice",
-                    "variant":"Other",
-                    "fields":[{"name":"extra","value":{"kind":"native","value":"0"}}]
-                }),
-                &projection,
-            )
-            .is_err()
+    refused(
+        enum_registry.project_with_range(
+            "Aggregate:t0",
+            &json!({
+                "kind":"enum",
+                "id":"Test.Choice",
+                "variant":"Other",
+                "fields":[{"name":"extra","value":{"kind":"native","value":"0"}}]
+            }),
+            &projection,
+        ),
+        "aggregate field arity mismatch",
     );
-    assert!(
-        registry()
-            .projection_type("Aggregate:t0", &projection)
-            .is_err()
+    refused(
+        registry().projection_type("Aggregate:t0", &projection),
+        "aggregate projection kind and source type mismatch",
     );
 }
 
@@ -640,7 +641,10 @@ fn typed_provider_correlates_and_validates_without_exposing_arguments_in_metadat
         Type::parse("Aggregate:t0", &registry).unwrap(),
         Type::Aggregate(_)
     ));
-    assert!(Type::parse("Aggregate:t9", &registry).is_err());
+    refused(
+        Type::parse("Aggregate:t9", &registry),
+        "unknown aggregate type token",
+    );
     assert_eq!(ScalarType::parse("Bool").unwrap(), ScalarType::Bool);
     let mut runtime = host::Runtime::new_typed(
         context(),
@@ -661,47 +665,44 @@ fn typed_provider_correlates_and_validates_without_exposing_arguments_in_metadat
     assert!(request.to_string().find("987654321").is_none());
     assert_eq!(runtime.private_arguments().unwrap()["arguments"], arguments);
 
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                2,
-                Some(&"a".repeat(64)),
-                Some("witness.lookup.v1"),
-                Some("witness"),
-                Some("Bool"),
-                &json!(true),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            2,
+            Some(&"a".repeat(64)),
+            Some("witness.lookup.v1"),
+            Some("witness"),
+            Some("Bool"),
+            &json!(true),
+            &registry,
+        ),
+        "invalid host response",
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                1,
-                Some(&"a".repeat(64)),
-                Some("wrong.v1"),
-                Some("witness"),
-                Some("Bool"),
-                &json!(true),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            1,
+            Some(&"a".repeat(64)),
+            Some("wrong.v1"),
+            Some("witness"),
+            Some("Bool"),
+            &json!(true),
+            &registry,
+        ),
+        "invalid host response",
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                1,
-                Some(&"a".repeat(64)),
-                Some("witness.lookup.v1"),
-                Some("witness"),
-                Some("Bool"),
-                &json!("true"),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            1,
+            Some(&"a".repeat(64)),
+            Some("witness.lookup.v1"),
+            Some("witness"),
+            Some("Bool"),
+            &json!("true"),
+            &registry,
+        ),
+        "invalid host response",
     );
     assert_eq!(runtime.private_arguments().unwrap()["arguments"], arguments);
     assert_eq!(
@@ -719,19 +720,18 @@ fn typed_provider_correlates_and_validates_without_exposing_arguments_in_metadat
             .unwrap(),
         json!(true)
     );
-    assert!(
-        runtime
-            .finish_typed_input(
-                "lookup",
-                1,
-                Some(&"a".repeat(64)),
-                Some("witness.lookup.v1"),
-                Some("witness"),
-                Some("Bool"),
-                &json!(true),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.finish_typed_input(
+            "lookup",
+            1,
+            Some(&"a".repeat(64)),
+            Some("witness.lookup.v1"),
+            Some("witness"),
+            Some("Bool"),
+            &json!(true),
+            &registry,
+        ),
+        "invalid host lifecycle state",
     );
     refused(runtime.private_arguments(), "invalid host lifecycle state");
 }
@@ -747,16 +747,15 @@ fn typed_provider_rejects_extra_arguments_and_stages_checked_composites() {
         &registry,
     )
     .unwrap();
-    assert!(
-        runtime
-            .begin_typed_input(
-                "lookup",
-                1,
-                &signature(),
-                &json!({"subject":"1","extra":"2"}),
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.begin_typed_input(
+            "lookup",
+            1,
+            &signature(),
+            &json!({"subject":"1","extra":"2"}),
+            &registry,
+        ),
+        "invalid host response",
     );
     runtime
         .stage_typed(
@@ -771,20 +770,19 @@ fn typed_provider_rejects_extra_arguments_and_stages_checked_composites() {
             &registry,
         )
         .unwrap();
-    assert!(
-        runtime
-            .stage_typed(
-                host::Stage {
-                    abi_version: 2,
-                    operation: host::STAGE.into(),
-                    capability: "store".into(),
-                    key: "claims/other".into(),
-                    ty: "Aggregate:t1".into(),
-                    value: value("Test.A", "123"),
-                },
-                &registry
-            )
-            .is_err()
+    refused(
+        runtime.stage_typed(
+            host::Stage {
+                abi_version: 2,
+                operation: host::STAGE.into(),
+                capability: "store".into(),
+                key: "claims/other".into(),
+                ty: "Aggregate:t1".into(),
+                value: value("Test.A", "123"),
+            },
+            &registry,
+        ),
+        "invalid host response",
     );
     runtime.execution_finished(true).unwrap();
     runtime
@@ -928,8 +926,14 @@ fn scalar_read_rejects_lies_about_owned_stages_and_retains_retry() {
         .begin_typed_input("cache", 21, &signature, &json!({}), &registry)
         .unwrap();
     let pending = runtime.private_arguments().unwrap();
-    assert!(finish_read(&mut runtime, &registry, 21, "Bool", &json!(false)).is_err());
-    assert!(finish_read(&mut runtime, &registry, 21, "Native", &json!("1")).is_err());
+    refused(
+        finish_read(&mut runtime, &registry, 21, "Bool", &json!(false)),
+        "invalid host response",
+    );
+    refused(
+        finish_read(&mut runtime, &registry, 21, "Native", &json!("1")),
+        "invalid host response",
+    );
     assert_eq!(runtime.private_arguments().unwrap(), pending);
     assert_eq!(
         finish_read(&mut runtime, &registry, 21, "Bool", &json!(true)).unwrap(),
@@ -939,7 +943,10 @@ fn scalar_read_rejects_lies_about_owned_stages_and_retains_retry() {
     runtime
         .begin_typed_input("cache", 22, &signature, &json!({}), &registry)
         .unwrap();
-    assert!(finish_read(&mut runtime, &registry, 22, "Bool", &json!(true)).is_err());
+    refused(
+        finish_read(&mut runtime, &registry, 22, "Bool", &json!(true)),
+        "invalid host response",
+    );
     assert_eq!(
         finish_read(&mut runtime, &registry, 22, "Bool", &json!(false)).unwrap(),
         json!(false)
@@ -984,35 +991,35 @@ fn nominal_read_requires_exact_owned_stage_type_and_latest_value() {
         .begin_typed_input("cache", 31, &signature, &json!({}), &registry)
         .unwrap();
     let pending = runtime.private_arguments().unwrap();
-    assert!(
+    refused(
         finish_read(
             &mut runtime,
             &registry,
             31,
             "Aggregate:t0",
-            &value("Test.A", "999")
-        )
-        .is_err()
+            &value("Test.A", "999"),
+        ),
+        "invalid host response",
     );
-    assert!(
+    refused(
         finish_read(
             &mut runtime,
             &registry,
             31,
             "Aggregate:t1",
-            &value("Test.B", "123")
-        )
-        .is_err()
+            &value("Test.B", "123"),
+        ),
+        "invalid host response",
     );
-    assert!(
+    refused(
         finish_read(
             &mut runtime,
             &registry,
             31,
             "Aggregate:t0",
-            &value("Test.B", "123")
-        )
-        .is_err()
+            &value("Test.B", "123"),
+        ),
+        "invalid host response",
     );
     assert_eq!(runtime.private_arguments().unwrap(), pending);
     assert_eq!(
@@ -1035,15 +1042,15 @@ fn nominal_read_requires_exact_owned_stage_type_and_latest_value() {
     runtime
         .begin_typed_input("cache", 32, &signature, &json!({}), &registry)
         .unwrap();
-    assert!(
+    refused(
         finish_read(
             &mut runtime,
             &registry,
             32,
             "Aggregate:t0",
-            &value("Test.A", "123")
-        )
-        .is_err()
+            &value("Test.A", "123"),
+        ),
+        "invalid host response",
     );
     finish_read(
         &mut runtime,
@@ -1062,15 +1069,15 @@ fn nominal_read_requires_exact_owned_stage_type_and_latest_value() {
     runtime
         .begin_typed_input("cache", 33, &signature, &json!({}), &registry)
         .unwrap();
-    assert!(
+    refused(
         finish_read(
             &mut runtime,
             &registry,
             33,
             "Aggregate:t0",
-            &value("Test.A", "456")
-        )
-        .is_err()
+            &value("Test.A", "456"),
+        ),
+        "invalid host response",
     );
     assert_eq!(
         runtime.private_arguments().unwrap()["arguments"]["key"],
@@ -1513,7 +1520,7 @@ fn scalar_321_host_retries_each_overlay_read_and_freezes_only_the_last_write() {
             )
         };
         if read {
-            assert!(finish(&mut runtime, "0").is_err());
+            refused(finish(&mut runtime, "0"), "invalid host response");
             assert_eq!(runtime.private_arguments().unwrap(), pending);
         }
         let value = if read { "1" } else { "14" };

@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+OFFLINE = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))["offline_environment"]
 BUILDER = runpy.run_path(str(ROOT / "scripts/proofs/build-sdk-pair-deployments.py"))
 OPERATIONS = (
     "TypedWitness.PairWitness.claim",
@@ -37,7 +38,7 @@ class PairDeployments(unittest.TestCase):
                 bundle = Path(config[operation]["bundle"])
                 pin = config[operation]["manifestSha256"]
                 self.assertTrue(bundle.is_absolute())
-                subprocess.run([self.cli, "verify", bundle, pin], check=True, capture_output=True)
+                subprocess.run([self.cli, "verify", bundle, pin], check=True, capture_output=True, env=OFFLINE())
                 manifest = json.loads((bundle / "manifest.json").read_bytes())
                 entries = {entry["role"]: entry for entry in manifest["entries"]}
                 parts = [*shared, *selected[operation]]

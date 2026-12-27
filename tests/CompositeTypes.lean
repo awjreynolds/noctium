@@ -169,7 +169,8 @@ private def originalVariantOrder : CompositeEnv := {
 #guard isError (checkedExpansion defaultLimits {} (.bytes 16_777_216))
 #guard isError (checkedExpansion defaultLimits {} (.vector 0 (.bytes 16_777_216)))
 #guard (checkedLayout defaultLimits {} (.vector 0 (.bytes 16_777_216))).isOk
-#guard ((errorResult nestedEnvironment (.scalar (.uint (ScalarPolicy.maxUint + 1)))).isSome)
+#guard ((errorResult nestedEnvironment (.scalar (.uint (ScalarPolicy.maxUint + 1)))).map LayoutDiagnostic.message ==
+  some "unsigned type exceeds target maximum")
 #guard isError (layout {defaultLimits with maxExpandedLeaves := 1_000_000}
   nestedEnvironment .unit)
 #guard ((layoutResult nestedEnvironment (.vector 0 (.scalar .native))).map Layout.leafCount == some 0)

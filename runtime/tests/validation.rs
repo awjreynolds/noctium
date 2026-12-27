@@ -34,8 +34,8 @@ fn canonical_native_boundaries() {
 #[test]
 fn only_declared_public_outputs_leave_the_runtime() {
     let plan: Plan = serde_json::from_value(json!({
-        "schemaVersion":1,"entrypoint":"claim",
-        "circuit":{"inputs":[],"outputs":[{
+        "schemaVersion":2,"entrypoint":"claim",
+        "circuit":{"sharedBindings":[],"inputs":[],"outputs":[{
             "name":"secret","visibility":"private","type":"Native",
             "expression":{"tag":"constant","value":"42"}
         }]},"state":[],"operations":[],"reads":[]
@@ -85,8 +85,8 @@ fn official_poseidon_matches_qualified_public_fixture_vector() {
 #[test]
 fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
     let plan: Plan = serde_json::from_value(json!({
-        "schemaVersion":1,"entrypoint":"claim",
-        "circuit":{"inputs":[
+        "schemaVersion":2,"entrypoint":"claim",
+        "circuit":{"sharedBindings":[],"inputs":[
             {"name":"x","type":"Bool","visibility":"private"},
             {"name":"n","type":"Native","visibility":"private"}
         ],"outputs":[]},"state":[],"operations":[],"reads":[]
@@ -123,8 +123,10 @@ fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
         refused_in(case, parse(&plan, &inputs), reason);
     }
     let mut unsupported = plan;
-    unsupported.schema_version = 2;
-    refused(parse(&unsupported, &good), "unsupported plan schema");
+    for version in [1, 3] {
+        unsupported.schema_version = version;
+        refused_in(version, parse(&unsupported, &good), "unsupported plan schema");
+    }
 }
 
 #[test]
@@ -138,7 +140,7 @@ fn unknown_expression_variants_and_fields_reject() {
 
 #[test]
 fn unqualified_nonempty_map_state_rejects() {
-    let plan:Plan=serde_json::from_value(json!({"schemaVersion":1,"entrypoint":"claim","circuit":{"inputs":[],"outputs":[]},"state":[{"name":"spent","kind":{"map":["Native","Bool"]}}],"operations":[],"reads":[]})).unwrap();
+    let plan:Plan=serde_json::from_value(json!({"schemaVersion":2,"entrypoint":"claim","circuit":{"sharedBindings":[],"inputs":[],"outputs":[]},"state":[{"name":"spent","kind":{"map":["Native","Bool"]}}],"operations":[],"reads":[]})).unwrap();
     let plan = common::selected(plan);
     let config = serde_json::from_value(json!({"spent":[["1",true]]})).unwrap();
     assert!(noctium_runtime::create_state(&plan, &config).is_err());
@@ -146,7 +148,7 @@ fn unqualified_nonempty_map_state_rejects() {
 
 #[test]
 fn state_read_after_write_uses_the_native_tentative_state() {
-    let plan:Plan=serde_json::from_value(json!({"schemaVersion":1,"entrypoint":"claim","circuit":{"inputs":[],"outputs":[]},"state":[{"name":"root","kind":{"cell":"Native"}}],"operations":[
+    let plan:Plan=serde_json::from_value(json!({"schemaVersion":2,"entrypoint":"claim","circuit":{"sharedBindings":[],"inputs":[],"outputs":[]},"state":[{"name":"root","kind":{"cell":"Native"}}],"operations":[
         {"op":"push","storage":false,"alignment":"bytes:1","expression":{"tag":"constant","value":"0"}},
         {"op":"push","storage":true,"alignment":"field","expression":{"tag":"constant","value":"2"}},
         {"op":"insert","n":1},{"op":"dup"},{"op":"index","slot":0,"pushPath":false},

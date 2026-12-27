@@ -63,7 +63,9 @@ private def vmMatchesSource (ep : Entrypoint) (plan : Impact.Plan)
       final.2.maps.lookup "balances" == some [(.native 17, .native 7)]
   | _, _ => _root_.Bool.false
 
-#guard (recordUpdate (update _root_.Bool.true)).isOk == _root_.Bool.false
+#guard match (recordUpdate (update _root_.Bool.true)) with
+  | .error e => e == "missing map key in 'balances'"
+  | .ok _ => _root_.Bool.false
 
 open Lean Elab Command in
 run_cmd do

@@ -172,7 +172,7 @@ private def packedReturnOverwidthByteRejected : _root_.Bool := Id.run do
   | .error _ => return _root_.Bool.false
   | .ok compiledEntry =>
     match compiledEntry.run shieldedBurnReturnContext [] {trees := []} with
-    | .error _ => return _root_.Bool.true
+    | .error message => return message == "scalar conversion exceeds unsigned bound"
     | .ok _ => return _root_.Bool.false
 
 #guard packedReturnOverwidthByteRejected

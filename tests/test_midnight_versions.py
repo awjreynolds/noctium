@@ -377,6 +377,10 @@ def upstream_page(data, url):
     """Answer a request like the four public sites, from a release list."""
     for release in data["releases"]:
         if url.endswith(f"{release['commit']}/Cargo.lock"):
+            if "ledgerCommit" in release:
+                return ('[[package]]\nname = "midnight-ledger-v10"\n'
+                        'source = "git+https://github.com/midnightntwrk/midnight-ledger?'
+                        f'tag=crate-ledger-{release["ledger"]}#{release["ledgerCommit"]}"\n')
             return "".join(
                 f'[[package]]\nname = "{name}"\nversion = "{version}"\n'
                 for name, version in release["crates"].items()
@@ -414,6 +418,13 @@ class UpstreamCheck(unittest.TestCase):
             commit_of=lambda url, tag: tags.get((url, tag)),
         )
 
+    def test_service_lock_must_use_the_recorded_ledger(self):
+        for service in ("node", "indexer"):
+            for field, value in (("ledger", LEDGER["version"]), ("ledgerCommit", "0" * 40)):
+                with self.subTest(service=service, field=field):
+                    found = self.compare(lambda releases, _: releases[service].update({field: value}))
+                    self.assertEqual(found, [f"{service}: Cargo.lock differs from the listed ledger"])
+
     def test_accepts_what_upstream_has(self):
         self.assertEqual(self.compare(lambda releases, old: None), [])
 
@@ -428,6 +439,7 @@ class UpstreamCheck(unittest.TestCase):
             self.compare(move),
             [
                 f"node: {node['repository']} has tag {node['tag']} at {OTHER_COMMIT}",
+                "node: Cargo.lock differs from the listed ledger",
                 f"indexer: {indexer['repository']} has tag {indexer['tag']} at None",
                 f"midnight-js: {js['repository']} has tag {js['tag']} at {OTHER_COMMIT}",
                 *(

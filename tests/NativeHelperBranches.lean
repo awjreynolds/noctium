@@ -100,7 +100,7 @@ private def aggregateBranch : Program := {
 #guard match Helpers.compile (closedBranch [
   .branch (.bool Bool.true) [.assert (.bool Bool.false)] [], .return none] .unit) "main" with
   | .ok circuit => match circuit.run branchContext [] with
-    | .error _ => Bool.true
+    | .error message => message == "circuit constraint failed"
     | .ok _ => Bool.false
   | .error _ => Bool.false
 
@@ -119,7 +119,7 @@ private def emptyBranch (enabled : _root_.Bool) : Program := {
 
 #guard match Helpers.compile (emptyBranch Bool.true) "main" with
   | .ok circuit => match circuit.run branchContext [] with
-    | .error _ => Bool.true
+    | .error message => message == "helper assertion failed"
     | .ok _ => Bool.false
   | .error _ => Bool.false
 

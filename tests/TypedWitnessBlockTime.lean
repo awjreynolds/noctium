@@ -46,7 +46,7 @@ noctium_contract TypedWitnessBlockTime where
   cell total : UInt 8
   entry checkTime uses blockTimeRelation where
     when enabled blockTimeBefore(cutoff) as beforeDeadline
-    require beforeDeadline
+    assert beforeDeadline, "beforeDeadline must hold"
     write total := cast(UInt 8, result)
     return total : UInt 8 := cast(UInt 8, result)
   end

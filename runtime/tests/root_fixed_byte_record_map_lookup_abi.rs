@@ -74,7 +74,7 @@ fn lookup(
 #[test]
 fn root_fixed_byte_record_keys_match_compact_point_lookups() -> Result<()> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap");
+        .join("tests/fixtures/snapshots/FixedRecordMap");
     let plan = fs::read(fixture.join("plan.impact.json"))?;
     let state = fs::read(fixture.join("populated.state"))?;
     let original_state = state.clone();

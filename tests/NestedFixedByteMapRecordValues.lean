@@ -118,6 +118,8 @@ private def nestedByteRecordEnvironment : Types.CompositeEnv := {
     {id := "Outer", fields := [{name := "inner", type := .structure "Inner"}]}]
 }
 
-#guard !(LedgerValueType.validate Capabilities.source
+#guard match (LedgerValueType.validate Capabilities.source
   (.map (.bytes 32) (.map (.bytes 32)
-    (.composite nestedByteRecordEnvironment (.structure "Outer"))))).isOk
+    (.composite nestedByteRecordEnvironment (.structure "Outer"))))) with
+  | .error e => e == "typed ledger records must be flat Native, Bool, UInt, fixed Bytes, or JubjubPoint fields"
+  | .ok _ => _root_.Bool.false

@@ -50,7 +50,7 @@ noctium_contract BytesStorage where
     when eq(existedTree, true)
       read payloads[disclose(domain)][disclose(owner)] as previousTree
 
-    write emptyCell := disclose(reverseBytes(assertThen(enabled, empty0)))
+    write emptyCell := disclose(reverseBytes(assert(enabled, "enabled must hold", empty0)))
     write oneCell := disclose(payload1)
     write narrowCell := disclose(payload31)
     write wordCell := disclose(payload32)

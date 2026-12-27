@@ -133,3 +133,11 @@ end
 noctium_interface TooWideResult where
   entry update accepts [] yields [payload : Bytes 7936, flag : Bool]
 end
+
+/-- error: interface 'ScalarUpdate' has no entry 'missing' -/
+#guard_msgs in
+noctium_circuit absentInterfaceOperation where
+  public opening : Native
+  output binding : Native :=
+    callCommitment(ScalarTarget, ScalarUpdate, "missing", opening, [], [])
+end

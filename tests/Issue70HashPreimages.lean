@@ -19,10 +19,10 @@ noctium_contract Issue70HashPreimages where
   entry register uses issue70HashPreimages where
     insert registered[disclose(persistentHashVector32([bytes32("ElGamal:secretToScalar"), secret]))] := true
     member registered[expectedKey] as accountFound
-    require eq(accountFound, true)
+    assert eq(accountFound, true), "accountFound must be true"
     insert registered[disclose(persistentHashVector32([secret, bytes32("credit_balance"), secret, persistentHashNative(count)]))] := true
     member registered[expectedCredit] as creditFound
-    require eq(creditFound, true)
+    assert eq(creditFound, true), "creditFound must be true"
   end
 end
 

@@ -55,7 +55,8 @@ private def issue43Undisclosed : Entrypoint :=
     some (.disclose {} (.ref "enabled" : Expr .bool))]}
 
 #guard match Disclosure.entrypoint issue43Undisclosed with
-  | .error _ => Bool.true
+  | .error message => message.message.startsWith "undisclosed private control from parameter 'enabled' at tests/Issue43ConditionalWrites.lean:" &&
+      message.message.endsWith " reaches public cell write 'current'; disclose the controlling value explicitly"
   | .ok _ => Bool.false
 
 private def issue43Partial : Entrypoint :=
@@ -65,7 +66,7 @@ private def issue43Partial : Entrypoint :=
     effectGuards := [some (.disclose {} (.ref "enabled" : Expr .bool))]}
 
 #guard match issue43Partial.validate
-    {poseidon2 := Bool.true, stateCells := Bool.true, stateMaps := Bool.true}
+    {poseidon2 := Bool.true, stateMaps := Bool.true}
     Issue43ConditionalWrites.state with
   | .ok _ => Bool.true
   | .error _ => Bool.false
@@ -108,7 +109,10 @@ private def guardedFoldCheck (enabled : _root_.Bool) : Except String _root_.Bool
   let bad ← Verification.GuardedPlanExecution.evalPlan issue43Context badEnv plan
   let malformed := Verification.GuardedPlanExecution.evalPlan issue43Context complete
     {plan with activityGuards := [none]}
-  return !malformed.isOk && decide (machine = ⟨[.vector finalSlots], expectedReads⟩ ∧
+  let rejected := match malformed with
+    | .error message => message == "Impact operation activity guard count mismatch"
+    | .ok _ => Bool.false
+  return rejected && decide (machine = ⟨[.vector finalSlots], expectedReads⟩ ∧
     sourceEnv.lookup "readBack" = complete.lookup "readBack" ∧
     sourceEnv.lookup "observed" = complete.lookup "observed" ∧
     (if enabled then Verification.NativeState.run bad ⟨[.vector slots], []⟩ = none

@@ -15,7 +15,7 @@ noctium_witness_circuit witnessedPointHash where
   public expected : Bytes32
   let point : Secp256k1Point := witness pointForHash()
   let digest : Bytes32 := keccak256(point)
-  prove eq(digest, expected)
+  assert eq(digest, expected), "digest does not match expected"
   output hostedDigest : Bytes32 := disclose(digest)
 end
 

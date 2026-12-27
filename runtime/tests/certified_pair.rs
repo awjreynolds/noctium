@@ -20,9 +20,9 @@ const LEFT: u64 = 42;
 
 fn plan(entrypoint: &str, state: Json) -> Plan {
     serde_json::from_value(json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "entrypoint": entrypoint,
-        "circuit": {"name": "inputs", "inputs": [], "outputs": [], "constraints": []},
+        "circuit": {"sharedBindings":[],"name": "inputs", "inputs": [], "outputs": [], "constraints": []},
         "state": state,
         "operations": [],
         "reads": [],

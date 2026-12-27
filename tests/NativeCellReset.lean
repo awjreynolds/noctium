@@ -95,3 +95,12 @@ noctium_contract InvalidCellResetPath where
     when enabled reset amount[1]
   end
 end
+
+/-- error: cell reset does not accept a key path -/
+#guard_msgs in
+noctium_contract InvalidRecordCellResetPath where
+  cell point : struct Point { x : Native y : Native }
+  entry clear uses resetInputs where
+    when enabled reset point[1]
+  end
+end

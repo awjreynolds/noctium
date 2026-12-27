@@ -42,7 +42,7 @@ noctium_contract DirectSet where
   entry memberHeld uses heldInputs where
     read pot as held
     member bag[held] as present
-    require present
+    assert present, "present must hold"
   end
 
   entry memberHeldWhen uses heldInputs where
@@ -92,7 +92,7 @@ macro "make_coin_set " name:ident : command => `(
     entry memberHeld uses heldInputs where
       read pot as held
       member bag[held] as present
-      require present
+      assert present, "present must hold"
     end
 
     entry memberHeldWhen uses heldInputs where

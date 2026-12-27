@@ -799,6 +799,24 @@ enum Scenario {
     Pair,
 }
 
+fn check_private_outcome(approval_denied: bool, private_commits: u64) -> Result<()> {
+    ensure!(approval_denied, "expected noctium_client_Approval");
+    ensure!(private_commits == 1, "expected exactly one private commit");
+    Ok(())
+}
+
+#[test]
+fn qualification_requires_denied_approval_and_one_private_commit() {
+    check_private_outcome(true, 1).unwrap();
+    for (denied, commits, reason) in [
+        (false, 1, "expected noctium_client_Approval"),
+        (true, 0, "expected exactly one private commit"),
+        (true, 2, "expected exactly one private commit"),
+    ] {
+        refusal::refused(check_private_outcome(denied, commits), reason);
+    }
+}
+
 async fn run(scenario: Scenario) -> Result<Json> {
     let bundle_pin = required_env("NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(
@@ -870,7 +888,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let dust = cache.dust().await?;
     let dust_parameters = cache.parameters(dust.k()).await?;
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
-    let state_config = serde_json::to_vec(&json!({"state":{(cell):"0"}}))?;
+    let state_config = serde_json::to_vec(&json!({"state":{}}))?;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle])?,
         &state_config,
@@ -1028,6 +1046,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
     host.commit_again(&target, &attempt, &descriptor, &context)
         .await?;
     let private_commits = host.private_commits.get() - deployment_commits;
+    check_private_outcome(approval_denied, private_commits)?;
     ensure!(receipt["event"] == "Call", "wrong call receipt");
     ensure!(
         receipt["contractAddress"] == target.contract_address(),
@@ -1143,7 +1162,7 @@ async fn run_block_time() -> Result<Json> {
     let cutoff = now + 3_000;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle])?,
-        br#"{"state":{"total":"0"}}"#,
+        br#"{"state":{}}"#,
         ttl,
         &mut OsRng,
     )?;

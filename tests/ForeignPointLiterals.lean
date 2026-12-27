@@ -40,7 +40,8 @@ noctium_circuit rejectsOffCurvePoint where
   output point : Secp256k1Point := secp256k1Point(0, 1)
 end
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Secp256r1Point, found Secp256k1Point.
+help: Supply a Secp256r1Point expression here. -/
 #guard_msgs in
 noctium_circuit rejectsMismatchedPointFamily where
   output point : Secp256r1Point := secp256k1Point(55066263022277343669578718895168534326250603453777594175500187360389116729240,

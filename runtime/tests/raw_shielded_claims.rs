@@ -1,9 +1,12 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{Commitment, Nullifier},
     contract::ContractAddress,
 };
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -15,6 +18,7 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
         ("claimNullifier", 6, None, [1, 0, 0]),
         ("claimReceive", 7, None, [0, 1, 0]),
         ("claimSpend", 8, None, [0, 0, 1]),
+        ("claimEachKind", 9, None, [1, 1, 1]),
         ("guardedClaimReceive", 7, Some(false), [0, 0, 0]),
         ("guardedClaimReceive", 7, Some(true), [0, 1, 0]),
         ("helperClaimReceive", 7, Some(false), [0, 0, 0]),
@@ -74,13 +78,14 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
         );
     }
 
-    for entry in [
-        "claimNullifierTwice",
-        "claimReceiveTwice",
-        "claimSpendTwice",
+    for (entry, byte) in [
+        ("claimNullifierTwice", 6),
+        ("claimReceiveTwice", 7),
+        ("claimSpendTwice", 8),
     ] {
         let (plan, _) = fixture(entry)?;
-        let digest = json!({"kind": "bytes", "values": vec![6; 32]});
+        let digest = [byte; 32];
+        let digest = json!({"kind": "bytes", "values": digest});
         let repeated = prepare(
             &plan,
             &BTreeMap::from([("digest".into(), digest)]),
@@ -88,7 +93,11 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress(HashOutput([4; 32])),
         );
-        assert!(repeated.is_err(), "{entry} claimed one digest twice");
+        refused_in(
+            entry,
+            repeated,
+            "native state transcript rejected (spent nullifier or state mismatch)",
+        );
     }
 
     let entry = "guardedHelperClaimSpendNullifier";

@@ -17,7 +17,7 @@ private def unitIdentityHelperProgram : Program := {
 
 noctium_witness_circuit namedProofUnit where
   public allowed : Bool
-  prove allowed as checked
+  assert allowed, "allowed must hold" as checked
   let unitAlias := checked
 end
 
@@ -26,9 +26,9 @@ noctium_witness_circuit nestedUnitAssertion where
   public allowed : Bool
   public secondAllowed : Bool
   if enabled then
-    let checked := assertUnit(allowed, "first gate denied")
+    let checked := assert(allowed, "first gate denied")
     let unitAlias := checked
-    let secondChecked := assertUnit(secondAllowed, "second gate denied")
+    let secondChecked := assert(secondAllowed, "second gate denied")
     let secondAlias := secondChecked
   end
   let result : Native := if enabled then 7 else 9
@@ -40,16 +40,16 @@ noctium_witness_circuit conditionalUnitAssertion where
   public first : Bool
   public second : Bool
   let checked := if choice then
-    assertUnit(first, "positive arm denied")
+    assert(first, "positive arm denied")
   else
-    assertUnit(second, "negative arm denied")
+    assert(second, "negative arm denied")
   let result : Native := 7
   output value : Native := disclose(result)
 end
 
 noctium_witness_circuit unitHelperArgument with unitIdentityHelperProgram where
   public allowed : Bool
-  let checked := invoke(identityUnit, [assertUnit(allowed, "helper argument denied")])
+  let checked := invoke(identityUnit, [assert(allowed, "helper argument denied")])
   let result : Native := 11
   output value : Native := disclose(result)
 end
@@ -59,8 +59,8 @@ noctium_witness_circuit nestedUnitTuple where
   public second : Bool
   let payload : Native := 7
   let checked := tuple(
-    assertUnit(first, "outer tuple denied"),
-    tuple(assertUnit(second, "inner tuple denied"), payload)
+    assert(first, "outer tuple denied"),
+    tuple(assert(second, "inner tuple denied"), payload)
   )
   let result : Native := elementAt(elementAt(checked, 1), 1)
   output value : Native := disclose(result)
@@ -87,5 +87,5 @@ end
 #guard_msgs in
 noctium_witness_circuit duplicateProofName where
   public allowed : Bool
-  prove allowed as allowed
+  assert allowed, "allowed must hold" as allowed
 end

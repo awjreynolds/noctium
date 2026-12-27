@@ -240,6 +240,7 @@ class HostRecovery(unittest.TestCase):
 
     def test_every_field_of_the_record_is_required(self):
         value = self.record()
+        recovery["check"](value, RECORDED)
         unread = {"qualification", "compilerDigest", "revision", "browser", "limits",
                   "proofMs", "publicIntentBytes", "height", "extrinsicHash", "extrinsicIndex",
                   "contractStateBytes", "witnessControlSha256"}
@@ -250,6 +251,49 @@ class HostRecovery(unittest.TestCase):
                     yield (*path, name)
                     if type(inner) is dict:
                         yield from paths(inner, (*path, name))
+
+        subjects = {
+            "issue": "issue", "k": "circuit size", "nodeImage": "node image",
+            "bundleManifestSha256": "bundle", "bundleCircuitSha256": "circuit", "bundleImpactSha256": "plan",
+            "bundleVerifierKeySha256": "verifier key", "proofParametersSha256": "parameters",
+            "browserClientGenesis": "ledger", "profile": "profile", "manifestSha256": "bundle",
+            "parametersSha256": "parameters", "privateRevision": "Rust private revision",
+            "privateCommitAfterFinality": "Rust commit order", "providerCalls": "Rust callbacks",
+            "boundary": "Rust recovery", "journalReloaded": "Rust journal reload",
+            "recoveredSha256": "recovered Rust transaction", "genesis": "ledger", "circuitSha256": "circuit",
+            "impactSha256": "plan", "sourceResult": "private result", "privateValue": "private result",
+            "callbacks": "browser callbacks", "result": "private result",
+        }
+
+        def reason(path, change):
+            key = path[-1]
+            if path[:2] == ("rust", "exactState") and len(path) == 3:
+                return "another Rust exact state"
+            if change == "absent":
+                return f"no {key}"
+            if key in ("browserWasmSha256", "providerSha256"):
+                return "no digest for the measured files"
+            if key == "submittedSha256":
+                return "no digest for the submitted Rust transaction"
+            if path[0] == "nodeStates":
+                return f"another Rust {path[2]} state" + (" size" if key == "bytes" else "")
+            host = "Rust" if path[0] == "rust" else "browser"
+            if len(path) > 1 and path[-2] in ("deployment", "receipt"):
+                row = "deployment" if path[-2] == "deployment" else "call"
+                if key in ("transactionId", "contractAddress"):
+                    return f"no digest for the {host} {row}"
+                if key == "finalizedHeight":
+                    return f"another order of the {host} transactions"
+                part = {"event": "event", "blockHash": "block", "finalizedHash": "block",
+                        "contractStateSha256": "state"}[key]
+                return f"another {host} {row} {part}"
+            if key == "entrypoint":
+                return "another operation" if host == "Rust" else "another entrypoint"
+            if key in subjects:
+                return "another " + subjects[key]
+            part = {"approvalDenied": "declined approval", "privateCommits": "commit count",
+                    "maxDust": "funding limit", "broadcasts": "broadcast count"}.get(key, key)
+            return f"another {host} {part}"
 
         for path in paths(value):
             for change in ("absent", "other"):
@@ -263,9 +307,10 @@ class HostRecovery(unittest.TestCase):
                     del holder[path[-1]]
                 else:
                     holder[path[-1]] = another(holder[path[-1]])
-                with self.subTest(path=path, change=change), \
-                        self.assertRaises(recovery["RecoveryError"]):
-                    recovery["check"](changed, RECORDED)
+                with self.subTest(path=path, change=change):
+                    with self.assertRaises(recovery["RecoveryError"]) as refused:
+                        recovery["check"](changed, RECORDED)
+                    self.assertEqual(str(refused.exception), "the record has " + reason(path, change))
 
     def test_shared_or_disordered_transactions_are_refused(self):
         value = self.record()

@@ -25,24 +25,24 @@ noctium_circuit foreignOperations where
   let rBaseResult : Secp256r1Base := foreignMul(foreignAdd(rBase, secp256r1Base(2)), foreignInv(rBase))
   let rScalarResult : Secp256r1Scalar := foreignSub(foreignAdd(rScalar, secp256r1Scalar(1)), foreignNeg(rScalar))
   let rPointResult : Secp256r1Point := foreignAdd(curveMul(rPoint, rScalar), curveMulGenerator(rScalar))
-  assert eq(foreignAdd(kBase, foreignNeg(kBase)), secp256k1Base(0))
-  assert eq(foreignSub(foreignAdd(kBase, secp256k1Base(1)), secp256k1Base(1)), kBase)
-  assert eq(foreignMul(kScalar, foreignInv(kScalar)), secp256k1Scalar(1))
-  assert eq(foreignSub(foreignAdd(kScalar, secp256k1Scalar(1)), foreignNeg(kScalar)), kScalarResult)
-  assert eq(foreignAdd(kPoint, foreignNeg(kPoint)), secp256k1Identity())
-  assert eq(foreignSub(foreignAdd(kPoint, curveMulGenerator(kScalar)), curveMulGenerator(kScalar)), kPoint)
-  assert eq(curveFromCoordinates(curveX(kPoint), curveY(kPoint)), kPoint)
-  assert eq(fromBytes(Secp256k1Point, foreignToBytes(kPoint)), kPoint)
-  assert eq(fromBytes(Secp256k1Base, foreignToBytes(kBase)), kBase)
-  assert eq(foreignAdd(rBase, foreignNeg(rBase)), secp256r1Base(0))
-  assert eq(foreignSub(foreignAdd(rBase, secp256r1Base(1)), secp256r1Base(1)), rBase)
-  assert eq(foreignMul(rScalar, foreignInv(rScalar)), secp256r1Scalar(1))
-  assert eq(foreignSub(foreignAdd(rScalar, secp256r1Scalar(1)), foreignNeg(rScalar)), rScalarResult)
-  assert eq(foreignAdd(rPoint, foreignNeg(rPoint)), secp256r1Identity())
-  assert eq(foreignSub(foreignAdd(rPoint, curveMulGenerator(rScalar)), curveMulGenerator(rScalar)), rPoint)
-  assert eq(curveFromCoordinates(curveX(rPoint), curveY(rPoint)), rPoint)
-  assert eq(fromBytes(Secp256r1Point, foreignToBytes(rPoint)), rPoint)
-  assert eq(fromBytes(Secp256r1Base, foreignToBytes(rBase)), rBase)
+  assert eq(foreignAdd(kBase, foreignNeg(kBase)), secp256k1Base(0)), "check failed: eq(foreignAdd(kBase, foreignNeg(kBase)), secp256k1Base(0))"
+  assert eq(foreignSub(foreignAdd(kBase, secp256k1Base(1)), secp256k1Base(1)), kBase), "check failed: eq(foreignSub(foreignAdd(kBase, secp256k1Base(1)), secp256k1Base(1)), kBase)"
+  assert eq(foreignMul(kScalar, foreignInv(kScalar)), secp256k1Scalar(1)), "check failed: eq(foreignMul(kScalar, foreignInv(kScalar)), secp256k1Scalar(1))"
+  assert eq(foreignSub(foreignAdd(kScalar, secp256k1Scalar(1)), foreignNeg(kScalar)), kScalarResult), "check failed: eq(foreignSub(foreignAdd(kScalar, secp256k1Scalar(1)), foreignNeg(kScalar)), kScalarResult)"
+  assert eq(foreignAdd(kPoint, foreignNeg(kPoint)), secp256k1Identity()), "check failed: eq(foreignAdd(kPoint, foreignNeg(kPoint)), secp256k1Identity())"
+  assert eq(foreignSub(foreignAdd(kPoint, curveMulGenerator(kScalar)), curveMulGenerator(kScalar)), kPoint), "check failed: eq(foreignSub(foreignAdd(kPoint, curveMulGenerator(kScalar)), curveMulGenerator(kScalar)), kPoint)"
+  assert eq(curveFromCoordinates(curveX(kPoint), curveY(kPoint)), kPoint), "check failed: eq(curveFromCoordinates(curveX(kPoint), curveY(kPoint)), kPoint)"
+  assert eq(fromBytes(Secp256k1Point, foreignToBytes(kPoint)), kPoint), "check failed: eq(fromBytes(Secp256k1Point, foreignToBytes(kPoint)), kPoint)"
+  assert eq(fromBytes(Secp256k1Base, foreignToBytes(kBase)), kBase), "check failed: eq(fromBytes(Secp256k1Base, foreignToBytes(kBase)), kBase)"
+  assert eq(foreignAdd(rBase, foreignNeg(rBase)), secp256r1Base(0)), "check failed: eq(foreignAdd(rBase, foreignNeg(rBase)), secp256r1Base(0))"
+  assert eq(foreignSub(foreignAdd(rBase, secp256r1Base(1)), secp256r1Base(1)), rBase), "check failed: eq(foreignSub(foreignAdd(rBase, secp256r1Base(1)), secp256r1Base(1)), rBase)"
+  assert eq(foreignMul(rScalar, foreignInv(rScalar)), secp256r1Scalar(1)), "check failed: eq(foreignMul(rScalar, foreignInv(rScalar)), secp256r1Scalar(1))"
+  assert eq(foreignSub(foreignAdd(rScalar, secp256r1Scalar(1)), foreignNeg(rScalar)), rScalarResult), "check failed: eq(foreignSub(foreignAdd(rScalar, secp256r1Scalar(1)), foreignNeg(rScalar)), rScalarResult)"
+  assert eq(foreignAdd(rPoint, foreignNeg(rPoint)), secp256r1Identity()), "check failed: eq(foreignAdd(rPoint, foreignNeg(rPoint)), secp256r1Identity())"
+  assert eq(foreignSub(foreignAdd(rPoint, curveMulGenerator(rScalar)), curveMulGenerator(rScalar)), rPoint), "check failed: eq(foreignSub(foreignAdd(rPoint, curveMulGenerator(rScalar)), curveMulGenerator(rScalar)), rPoint)"
+  assert eq(curveFromCoordinates(curveX(rPoint), curveY(rPoint)), rPoint), "check failed: eq(curveFromCoordinates(curveX(rPoint), curveY(rPoint)), rPoint)"
+  assert eq(fromBytes(Secp256r1Point, foreignToBytes(rPoint)), rPoint), "check failed: eq(fromBytes(Secp256r1Point, foreignToBytes(rPoint)), rPoint)"
+  assert eq(fromBytes(Secp256r1Base, foreignToBytes(rBase)), rBase), "check failed: eq(fromBytes(Secp256r1Base, foreignToBytes(rBase)), rBase)"
   output kBaseValue : Secp256k1Base := disclose(kBaseResult)
   output kScalarValue : Secp256k1Scalar := disclose(kScalarResult)
   output kPointValue : Secp256k1Point := disclose(kPointResult)
@@ -53,7 +53,7 @@ noctium_circuit foreignOperations where
   output rPointBytesValue : Bytes 33 := disclose(foreignToBytes(rPointResult))
   output rawKBaseValue : Secp256k1Base := disclose(reduceBytes(Secp256k1Base, raw))
   output rawRScalarValue : Secp256r1Scalar := disclose(reduceBytes(Secp256r1Scalar, raw))
-  output emptyKBaseValue : Secp256k1Base := disclose(reduceBytes(Secp256k1Base, assertThen(enabled, bytes(0, ""))))
+  output emptyKBaseValue : Secp256k1Base := disclose(reduceBytes(Secp256k1Base, assert(enabled, "enabled must hold", bytes(0, ""))))
 end
 
 noctium_contract ForeignOperations where
@@ -105,29 +105,29 @@ private def foreignOperationsContext : EvalContext := {
 
 #guard match (Expr.foreignUnary (.inv (.base .secp256k1))
     (.foreignBase .secp256k1 0)).eval foreignOperationsContext [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "inverse of zero is undefined"
   | .ok _ => _root_.Bool.false
 #guard match (Expr.foreignUnary (.x .secp256k1)
     (.foreignIdentity .secp256k1)).eval foreignOperationsContext [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "foreign identity has no affine x coordinate"
   | .ok _ => _root_.Bool.false
 #guard match (Expr.foreignBinary (.fromCoordinates .secp256k1)
     (.foreignBase .secp256k1 0) (.foreignBase .secp256k1 0)).eval
     foreignOperationsContext [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "foreign point is not canonical or on curve"
   | .ok _ => _root_.Bool.false
 #guard match (Expr.foreignFromBytes (.point .secp256k1) (length := 33)
     (.bytesLiteral 33 (List.replicate 33 105))).eval foreignOperationsContext [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "qualified foreign point-decoding oracle is unavailable"
   | .ok _ => _root_.Bool.false
 #guard match (Expr.foreignFromBytes (.base .secp256k1) (length := 1025)
     (.bytesLiteral 1025 (List.replicate 1025 0))).validate Capabilities.source [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "byte string length exceeds the maximum of 1024"
   | .ok _ => _root_.Bool.false
 #guard match (Expr.foreignUnary (.inv (.base .secp256k1))
     (.foreignBase .secp256k1 1)).validate
     {Capabilities.source with foreignArithmetic := _root_.Bool.false} [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "target lacks foreign-curve arithmetic support"
   | .ok _ => _root_.Bool.false
 
 private def foreignPrivateLeak : Circuit := {
@@ -138,11 +138,11 @@ private def foreignPrivateLeak : Circuit := {
 }
 
 #guard match Disclosure.circuit foreignPrivateLeak with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'leak'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false
 
-private def foreignFromBytesProducerAccepts (inputType : NativeValueType)
-    (malformed : _root_.Bool) : _root_.Bool := Id.run do
+private def foreignFromBytesProducerResult (inputType : NativeValueType)
+    (malformed : _root_.Bool) : Except String Noctium.Backend.Native.State := Id.run do
   let expected : Expected := {
     mode := .relation, inputs := [], groups := [], returns := [], assertions := [], bounds := []}
   let state : State := {
@@ -154,11 +154,15 @@ private def foreignFromBytesProducerAccepts (inputType : NativeValueType)
     ("output", toJson ("%out" : String))]
   let instruction := Json.mkObj (fields ++ if malformed then
     [("extra", toJson _root_.Bool.true)] else [])
-  return (validateInstruction expected state instruction).isOk
+  return validateInstruction expected state instruction
 
-#guard foreignFromBytesProducerAccepts (.bytes 1) _root_.Bool.false
-#guard !(foreignFromBytesProducerAccepts .native _root_.Bool.false)
-#guard !(foreignFromBytesProducerAccepts (.bytes 1) _root_.Bool.true)
+#guard (foreignFromBytesProducerResult (.bytes 1) _root_.Bool.false).isOk
+#guard match foreignFromBytesProducerResult .native _root_.Bool.false with
+  | .error e => e == "foreign from_bytes requires typed bytes"
+  | .ok _ => _root_.Bool.false
+#guard match foreignFromBytesProducerResult (.bytes 1) _root_.Bool.true with
+  | .error e => e == "missing, unknown or mismatched native instruction fields"
+  | .ok _ => _root_.Bool.false
 
 /-- error: foreignInv does not accept point values -/
 #guard_msgs in

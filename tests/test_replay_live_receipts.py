@@ -37,6 +37,27 @@ class Settings(unittest.TestCase):
     names = {"node": "http://n", "cache": "/c", "bundles": "/b", "pins": '{"tip": "1"}',
              "pin.tip": "1", "bundle.tip": "/b/tip"}
 
+    def test_standalone_recipes_supply_constructor_arguments_only(self):
+        for recipe in RECIPES.values():
+            if recipe["test"] != "native_client":
+                continue
+            source, entry = next(iter(recipe["entries"].values())).split("#")
+            if "constructor(" not in (ROOT / source).read_text():
+                self.assertEqual(recipe["client"]["state"], {}, entry)
+
+    def test_standalone_proves_before_submission_without_sequence_decoding(self):
+        source = (ROOT / "runtime/examples/native_client.rs").read_text()
+        before_sequence, sequence = source.split("let Sequence {", 1)
+        for operation in ("ContractBundleSet::new", "ledger_fields(", "finalized_data("):
+            self.assertNotIn(operation, before_sequence)
+            self.assertIn(operation, sequence)
+        standalone = before_sequence.split("if !configuration.sequence {", 1)[1]
+        prepare = standalone.index("PreparedProof::from_config_in_block(")
+        prove = standalone.index("prove_call(&prepared).await?")
+        self.assertLess(prepare, prove)
+        self.assertLess(prove, standalone.index("submit("))
+        self.assertIn("return Ok(());", standalone)
+
     def test_prefix_and_explicit_settings(self):
         expand = live["environment"]
         self.assertEqual(expand({"prefix": "X"}, self.names),
@@ -56,7 +77,8 @@ class Settings(unittest.TestCase):
                          {"A": "/x/a.json"})
 
     def test_unknown_marker_is_an_error(self):
-        with self.assertRaises(KeyError):
+        self.assertEqual(live["fill"]("{pin.tip}", self.names), "1")
+        with self.assertRaisesRegex(live["ReplayError"], "^unknown live receipt marker$"):
             live["fill"]("{pin.spend}", self.names)
 
     def test_reports_ignore_log_text(self):
@@ -231,6 +253,24 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(ReplayError, "outcome TxFailed"):
             self.check(seen=seen)
 
+    def test_only_applied_named_entries_support_live_rows(self):
+        row = "C-ADT-COUNTER-INCREMENT"
+        recipe = {**self.recipe, "entries": {"bundle": "tests/A.lean#A.apply"},
+                  "rows": {row: ["bundle"]}}
+        seen = observed(CALL)
+        step = seen["transactions"][0]
+        step.update(event="ContractCall", entryPoints=["apply"])
+        live["check_report"](recipe, self.report, seen)
+        for change, fields in [
+                ({"rows": {"C-UNKNOWN": ["bundle"]}}, {}),
+                ({"rows": {row: ["missing"]}}, {}),
+                ({"entries": {"bundle": "A#A.apply", "second": "B#B.apply"}}, {}),
+                ({}, {"event": "ContractDeploy"}), ({}, {"entryPoints": ["reduce"]}),
+                ({"partial": 1}, {"outcome": "TxPartialSuccess"})]:
+            with self.subTest(change=change, fields=fields), self.assertRaisesRegex(ReplayError, "row"):
+                live["check_report"]({**recipe, **change}, self.report,
+                                     {**seen, "transactions": [{**step, **fields}]})
+
     def test_a_missing_block_reader_is_named_before_any_work(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(
                 SCOPE, OBSERVER_PACKAGES=Path(folder),
@@ -324,8 +364,10 @@ class Bundles(unittest.TestCase):
         artifacts = {"tip": {"source": source, "manifestSha256": MANIFEST,
                              "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN}}
         with patch.dict(SCOPE, program_record=lambda _: {"path": "p"}):
-            value = live["receipt"]({"test": "t"}, "0" * 40, SimpleNamespace(runtime=OTHER),
+            rows = {"C-ADT-COUNTER-INCREMENT": ["tip"]}
+            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(runtime=OTHER),
                                     artifacts, observed(CALL), {"transactionId": CALL})
+        self.assertEqual(value["rows"], rows)
         emitted = {CIRCUIT: [source, "A.tip.zkir"], PLAN: [source, "A.tip.impact.json"]}
         found = receipts.compare("docs/x-localnet-receipt.json", value, emitted)
         self.assertEqual((found["state"], found["unmatched"], found["live"]),
@@ -884,6 +926,14 @@ class Ledger(unittest.TestCase):
 
 
 class Recipes(unittest.TestCase):
+    def test_every_recipe_names_only_unambiguous_entries_of_known_rows(self):
+        for name, recipe in RECIPES.items():
+            with self.subTest(name=name):
+                self.assertIsInstance(recipe["rows"], dict)
+                names = [entry.rsplit(".", 1)[-1] for entry in recipe["entries"].values()]
+                live["check_rows"](recipe, [{"event": "ContractCall", "outcome": "TxApplied",
+                                             "entryPoints": names}])
+
     def test_each_live_selector_names_one_source_in_its_program(self):
         locations = live["replay"]["test_locations"]()
         for path, recipe in RECIPES.items():

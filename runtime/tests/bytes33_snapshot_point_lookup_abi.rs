@@ -10,7 +10,7 @@ use noctium_runtime::{
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-const FIXTURES: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map";
+const FIXTURES: &str = "tests/fixtures/snapshots/Bytes33Map";
 const ROOT_NAME: &str = "nlm_16288565938969572259_state_0";
 
 fn key(suffix: u8) -> Vec<u8> {

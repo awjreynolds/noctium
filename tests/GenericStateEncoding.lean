@@ -71,7 +71,7 @@ private def afterSource : LedgerState := {
 #guard match runEffects ctx [
   .writeCell "counter" .native (.native 1),
   .require (.eq (.ref "counter" : Expr .native) (.native 1))] [] before with
-    | .error _ => true
+    | .error message => message == "missing value 'counter'"
     | .ok _ => false
 
 #guard match runEffects ctx [

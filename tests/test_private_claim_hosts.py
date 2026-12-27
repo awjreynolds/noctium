@@ -33,6 +33,10 @@ def completed(status=0, stdout=b"", stderr=b""):
     return subprocess.CompletedProcess([], status, stdout, stderr)
 
 
+def host_error(reason):
+    return f"^PrivateClaim host check failed: {reason}$"
+
+
 class PrivateClaimHostTests(unittest.TestCase):
     def test_closed_proof_report(self):
         for host in HOST["HOSTS"]:
@@ -42,7 +46,7 @@ class PrivateClaimHostTests(unittest.TestCase):
             for key in good:
                 self.assertRaisesRegex(
                     ValueError,
-                    "PrivateClaim host check failed",
+                    host_error("report fields"),
                     check,
                     {k: v for k, v in good.items() if k != key},
                 )
@@ -54,11 +58,11 @@ class PrivateClaimHostTests(unittest.TestCase):
                                    binaries=dict.fromkeys(good["binaries"], "a" * 64)).items():
                 with self.subTest(host=host, key=key):
                     self.assertRaisesRegex(
-                        ValueError, "PrivateClaim host check failed", check, good | {key: value}
+                        ValueError, host_error({"publicIntentHex": "report fields", "publicIntentSha256": "intent digest", "binaries": "duplicate binaries"}.get(key, f"report {key}")), check, good | {key: value}
                     )
             self.assertRaisesRegex(
                 ValueError,
-                "PrivateClaim host check failed",
+                host_error("binary roles"),
                 check,
                 report("android" if host == "swift" else "swift"),
             )
@@ -68,16 +72,16 @@ class PrivateClaimHostTests(unittest.TestCase):
         locked = (HERE.parent / "zkir/package-lock.json").read_text()
         kept = HOST["keep_ledger_package"](json.loads(locked)["packages"])
         self.assertEqual(set(kept), {"", "node_modules/" + ledger})
-        for change in (
+        for change, reason in zip((
             lambda packages: packages[""]["dependencies"].update({ledger: "1.0.2"}),
             lambda packages: packages[""]["dependencies"].update({"other": "1.0.0"}),
             lambda packages: packages["node_modules/" + ledger].update(version="1.0.2"),
             lambda packages: packages["node_modules/" + ledger].update(integrity="sha512-other"),
-        ):
+        ), ("ledger dependencies", "ledger dependencies", "ledger package", "ledger package"), strict=True):
             packages = json.loads(locked)["packages"]
             self.assertIn(zkir, packages[""]["dependencies"])
             change(packages)
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed",
+            self.assertRaisesRegex(ValueError, host_error(reason),
                                    HOST["keep_ledger_package"], packages)
 
     def test_swift_selector_parser(self):
@@ -90,22 +94,26 @@ class PrivateClaimHostTests(unittest.TestCase):
 
         self.assertEqual(parse([start, row, passed]), {"proofVerified": True})
         self.assertIsNone(parse([start, "nativeStatus(1)", failed], 1, True))
-        for invalid in ([start, passed], [start, row, row, passed],
+        for invalid, reason in zip(([start, passed], [start, row, row, passed],
                         [start, marker + '{"x":0,"x":1}', passed],
                         [start, marker + '{"alteredPlanRefused":true}', passed],
                         [start, marker + '{"binaries":{}}', passed],
                         [start, row, failed], [start, row, passed, passed],
-                        [start.replace("K9", "K7"), row, passed]):
-            self.assertRaisesRegex(ValueError, "Swift PrivateClaim check failed", parse, invalid)
-        for invalid in ([start, "nativeStatus(2)", failed], [start, failed],
+                        [start.replace("K9", "K7"), row, passed]),
+                                   ("proof count", "proof count", "duplicate field", "reserved fields",
+                                    "reserved fields", "proof case", "case count", "case start"), strict=True):
+            self.assertRaisesRegex(ValueError, f"^Swift PrivateClaim check failed: {reason}$", parse, invalid)
+        for invalid, reason in zip(([start, "nativeStatus(2)", failed], [start, failed],
                         [start, row, "nativeStatus(1)", failed],
                         [start, "nativeStatus(1)", "nativeStatus(1)", failed],
-                        [start, "nativeStatus(1)", passed]):
+                        [start, "nativeStatus(1)", passed]),
+                                   ("negative status", "negative status", "unexpected proof",
+                                    "negative status", "negative case"), strict=True):
             self.assertRaisesRegex(
-                ValueError, "Swift PrivateClaim check failed", parse, invalid, 1, True
+                ValueError, f"^Swift PrivateClaim check failed: {reason}$", parse, invalid, 1, True
             )
         self.assertRaisesRegex(
-            ValueError, "Swift PrivateClaim check failed", parse, [start, row, passed], 1
+            ValueError, "^Swift PrivateClaim check failed: proof exit$", parse, [start, row, passed], 1
         )
 
     def test_rust_build_selects_locked_example_and_library(self):
@@ -138,22 +146,22 @@ class PrivateClaimHostTests(unittest.TestCase):
                 other = cargo / "outside-target"
                 other.touch()
                 for invalid, text in (
-                    (rows(example), r"not enough values to unpack \(expected 1, got 0\)"),
+                    (rows(example), "rustRuntime artifact count$"),
                     (
                         rows(example, example, runtime),
-                        r"too many values to unpack \(expected 1(, got 2)?\)",
+                        "rustTests artifact count$",
                     ),
                     (
                         rows(dict(example, executable=str(other)), runtime),
-                        "Rust PrivateClaim check failed",
+                        "artifact location$",
                     ),
                     (
                         rows(example, dict(runtime, features=["localnet"])),
-                        "Rust PrivateClaim check failed",
+                        "runtime features$",
                     ),
                     (
                         rows(example, dict(runtime, manifest_path=str(other))),
-                        r"not enough values to unpack \(expected 1, got 0\)",
+                        "rustRuntime artifact count$",
                     ),
                 ):
                     command.return_value = invalid
@@ -169,15 +177,15 @@ class PrivateClaimHostTests(unittest.TestCase):
             verify(root, pins)
             extra = root / "extra"
             extra.write_text("extra")
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
+            self.assertRaisesRegex(ValueError, host_error("fixture files"), verify, root, pins)
             extra.unlink()
             extra.symlink_to(file)
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
+            self.assertRaisesRegex(ValueError, host_error("fixture link"), verify, root, pins)
             extra.unlink()
             file.write_text("{}")
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
+            self.assertRaisesRegex(ValueError, host_error("fixture files"), verify, root, pins)
             file.unlink()
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", verify, root, pins)
+            self.assertRaisesRegex(ValueError, host_error("fixture files"), verify, root, pins)
 
     def test_the_specification_names_the_compiler_of_the_bundle(self):
         bundle = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -212,16 +220,19 @@ class PrivateClaimHostTests(unittest.TestCase):
             library = dict(cpp_library=dylib, cpp_library_sha256=HOST["digest"](dylib))
             alias = root / "alias.dylib"
             alias.symlink_to(dylib)
-            for invalid in (dict(aar=aar), dict(aar_sha256=pin), dict(aar=aar, aar_sha256="a" * 64),
+            for invalid, reason in zip((dict(aar=aar), dict(aar_sha256=pin), dict(aar=aar, aar_sha256="a" * 64),
                             dict(aar=aar, aar_sha256=pin, swift_only=True), library,
                             dict(mode="rust-cpp"), dict(mode="all", cpp_library=dylib),
                             dict(mode="all", cpp_library_sha256=library["cpp_library_sha256"]),
                             dict(mode="all", **(library | {"cpp_library": alias})),
                             dict(mode="all", **(library | {"cpp_library_sha256": "a" * 64})),
-                            dict(mode="rust-cpp", aar=aar, aar_sha256=pin, **library)):
+                            dict(mode="rust-cpp", aar=aar, aar_sha256=pin, **library)),
+                                       ("AAR arguments", "AAR arguments", "AAR bytes", "AAR selection",
+                                        "unused library", "missing library", "library pin", "missing library",
+                                        "library link", "library bytes", "AAR selection"), strict=True):
                 with patch.dict(replay.__globals__, dict(audit=lambda _: self.fail("audited before input validation"))):
                     self.assertRaisesRegex(
-                        ValueError, "PrivateClaim host check failed", replay, root, root, **invalid
+                        ValueError, host_error(reason), replay, root, root, **invalid
                     )
 
             def runner(path):
@@ -297,12 +308,12 @@ class StateReplayTests(unittest.TestCase):
                                "official circuit checking; no proof or transaction submission",
                          activityGroups=21, guaranteedOperations=21, fallibleOperations=0, operations=21,
                          privateInputCount=5, publicTranscriptInputCount=75, publicTranscriptOutputCount=6,
-                         negativeChecks=[dict(name=name, rejected=True)
+                         negativeChecks=[dict(name=name, rejected=True, reason="native circuit assertion or preimage check failed")
                                          for name in ("secret", "path", "direction", "root", "nullifier")],
                          predictedStateMatches=True, predictedStateSha256=digest,
-                         validCheck=True, deploymentFilesChecked=False, replayRejected=True, stateUnchangedOnRejection=True)
+                         validCheck=True, deploymentFilesChecked=False, replayRejected=True, replayReason="native state transcript rejected (spent nullifier or state mismatch)", stateUnchangedOnRejection=True)
         self.before = completed(1, stderr=b"noctium-runtime: execution accepted supplied state")
-        self.after = dict(runtime="native Rust", nodeInvoked=False, rejected=True, stateSha256=digest,
+        self.after = dict(runtime="native Rust", nodeInvoked=False, rejected=True, reason="native state transcript rejected (spent nullifier or state mismatch)", stateSha256=digest,
                           scope="execution and official circuit checking against supplied state",
                           stateUnchangedOnRejection=True)
         self.malformed = completed(1, stderr=b"noctium-runtime: invalid supplied contract state: bytes remaining")
@@ -324,14 +335,14 @@ class StateReplayTests(unittest.TestCase):
                         + negatives[1:]):
             self.assertRaisesRegex(
                 ValueError,
-                "PrivateClaim host check failed",
+                host_error("positive negativeChecks"),
                 self.run_checks,
                 negativeChecks=invalid,
             )
         for field in HOST["COUNTS"]:
             self.assertRaisesRegex(
                 ValueError,
-                "PrivateClaim host check failed",
+                host_error(f"positive {field}"),
                 self.run_checks,
                 **{field: self.good[field] + 1},
             )
@@ -339,7 +350,7 @@ class StateReplayTests(unittest.TestCase):
                                runtimeProfile="different", ledgerRevision="", zkirRevision="",
                                zkirRelease="3.2.0", privateInputs="PRIVATE").items():
             self.assertRaisesRegex(
-                ValueError, "PrivateClaim host check failed", self.run_checks, **{key: value}
+                ValueError, host_error("positive fields" if key == "privateInputs" else f"positive {key}"), self.run_checks, **{key: value}
             )
 
     def test_state_replay_requires_explicit_absence_of_deployment_check(self):
@@ -351,19 +362,20 @@ class StateReplayTests(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", self.run_checks)
 
     def test_corrupt_or_wrong_rejection(self):
-        for altered in (completed(1, stderr=b"other failure"), completed(0, stderr=self.before.stderr),
-                        completed(1, stdout=b"unrelated", stderr=self.before.stderr)):
+        for altered, reason in zip((completed(1, stderr=b"other failure"), completed(0, stderr=self.before.stderr),
+                        completed(1, stdout=b"unrelated", stderr=self.before.stderr)),
+                                   ("initial diagnostic", "initial exit", "initial stdout"), strict=True):
             with patch.object(self, "before", altered):
                 self.assertRaisesRegex(
-                    ValueError, "PrivateClaim host check failed", self.run_checks
+                    ValueError, host_error(reason), self.run_checks
                 )
         for altered in (dict(stateSha256="a" * 64), dict(stateUnchangedOnRejection=1), dict(rejected=False)):
             with patch.dict(self.after, altered):
                 self.assertRaisesRegex(
-                    ValueError, "PrivateClaim host check failed", self.run_checks
+                    ValueError, host_error("consumed report"), self.run_checks
                 )
         with patch.object(self, "malformed", self.before):
-            self.assertRaisesRegex(ValueError, "PrivateClaim host check failed", self.run_checks)
+            self.assertRaisesRegex(ValueError, host_error("malformed diagnostic"), self.run_checks)
 
 
 if __name__ == "__main__":

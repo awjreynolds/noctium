@@ -65,10 +65,19 @@ fn page(plan: &[u8], state: &[u8], name: &str, offset: usize, digest: &str) -> R
 #[test]
 #[ignore = "requires fresh FixedByteCollectionKeys artifacts and pinned Compact output"]
 fn swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest() -> Result<()> {
+    check_fixture("../sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map")
+}
+
+#[test]
+#[ignore = "requires fresh FixedByteCollectionKeys artifacts and pinned Compact output"]
+fn runtime_bytes33_map_fixture_matches_compact_and_rejects_bad_digest() -> Result<()> {
+    check_fixture("tests/fixtures/snapshots/Bytes33Map")
+}
+
+fn check_fixture(directory: &str) -> Result<()> {
     let generated = std::env::var("NOCTIUM_FIXED_BYTE_KEYS_DIR")?;
     let generated = Path::new(&generated);
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
     let plan = std::fs::read(generated.join("FixedByteGenericCollectionKeys.putWide.impact.json"))?;
     let circuit = IrSource::load(std::fs::File::open(
         generated.join("FixedByteGenericCollectionKeys.putWide.zkir"),

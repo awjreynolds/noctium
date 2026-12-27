@@ -1272,10 +1272,38 @@ fn symlinks_in_sources_payloads_or_bundle_roots_reject() {
 }
 
 #[test]
+fn the_abi_role_only_accepts_the_native_header_name() {
+    let fixture = Fixture::new();
+    let mut recipe = fixture.recipe();
+    let abi = recipe
+        .files
+        .iter_mut()
+        .find(|file| file.role == Role::Abi)
+        .unwrap();
+    assert_eq!(abi.name, "noctium_native.h");
+    abi.name = "abi.schema.json".into();
+    assert_eq!(
+        assemble(recipe, &fixture.path("schema"))
+            .unwrap_err()
+            .to_string(),
+        "invalid_role: file name does not match its public artifact role"
+    );
+}
+
+#[test]
 fn a_native_header_needs_the_abi_version_of_the_library() {
     let fixture = Fixture::new();
     let version = "#define NOCTIUM_NATIVE_ABI_VERSION 1u\n";
     let refused = "invalid_abi: native ABI header has no NOCTIUM_NATIVE_ABI_VERSION 1";
+    let stale = NATIVE_HEADER.replace("noctium_native_prepare_call(", "noctium_native_old_call(");
+    assert_ne!(stale, NATIVE_HEADER);
+    fs::write(fixture.path("noctium_native.h"), stale).unwrap();
+    assert_eq!(
+        assemble(fixture.recipe(), &fixture.path("stale"))
+            .unwrap_err()
+            .to_string(),
+        "invalid_abi: native ABI header differs from this runtime"
+    );
     let headers = [
         (
             "own",

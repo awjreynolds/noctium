@@ -15,8 +15,15 @@ ENDPOINT = CHECK["ENDPOINT"]
 SENTINEL = "PRIVATE-FINALITY-SENTINEL"
 
 
+def refusal(reason):
+    return f"^invalid ScalarWitness finality evidence: {reason}$"
+
+
 def digest(n):
     return f"{n:064x}"
+
+def failure(stage, reason):
+    return f"^ScalarWitness finality {stage} check failed: {reason}$"
 
 
 def extrinsic(n):
@@ -65,8 +72,12 @@ class RunBinding(unittest.TestCase):
                     bad = copy.deepcopy(self.pairs)
                     bad[scenario][host][role][key] = bad[other][worker][event][key]
                     with self.subTest(field=key, first=slots[i], second=(other, worker, event)):
+                        if (scenario, host) == (other, worker):
+                            reason = "reused transaction" if key == "transactionId" else "reused extrinsic"
+                        else:
+                            reason = "corpus transactions" if key == "transactionId" else "corpus extrinsics"
                         with self.assertRaisesRegex(
-                            ValueError, "invalid ScalarWitness finality evidence"
+                            ValueError, refusal(reason)
                         ):
                             CHECK["validate_corpus"](bad, self.heads)
 
@@ -83,7 +94,7 @@ class RunBinding(unittest.TestCase):
                     obj["wallet"] = SENTINEL
                 with (
                     self.subTest(path=path, action=action),
-                    self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                    self.assertRaisesRegex(ValueError, refusal(("receipt scenarios", "receipt hosts", "pair fields")[len(path)])),
                 ):
                     CHECK["validate_corpus"](bad, self.heads)
         for scenario, hosts in self.pairs.items():
@@ -97,10 +108,12 @@ class RunBinding(unittest.TestCase):
                     for key, value in changes.items():
                         bad = copy.deepcopy(self.pairs)
                         bad[scenario][host][role][key] = value
+                        reason = {"event": "receipt event", "contractStateSha256": "state digest",
+                                  "contractAddress": "call address"}.get(key, "receipt fields")
                         with (
                             self.subTest(slot=(scenario, host, role), field=key),
                             self.assertRaisesRegex(
-                                ValueError, "invalid ScalarWitness finality evidence"
+                                ValueError, refusal(reason)
                             ),
                         ):
                             CHECK["validate_corpus"](bad, self.heads)
@@ -115,13 +128,13 @@ class RunBinding(unittest.TestCase):
                         with (
                             self.subTest(slot=(scenario, host, index), value=value),
                             self.assertRaisesRegex(
-                                ValueError, "invalid ScalarWitness finality evidence"
+                                ValueError, refusal("inclusion height" if index == 0 else "observed height")
                             ),
                         ):
                             CHECK["validate_corpus"](self.pairs, bad)
             swapped = copy.deepcopy(self.pairs)
             swapped[scenario] = {"node": swapped[scenario]["browser"], "browser": swapped[scenario]["node"]}
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, refusal("inclusion height")):
                 CHECK["validate_corpus"](swapped, self.heads)
 
     def test_fresh_corpus_requires_four_strict_pre_deployment_pins(self):
@@ -144,10 +157,21 @@ class RunBinding(unittest.TestCase):
                 ] + [{"wallet": SENTINEL}]:
                     bad = copy.deepcopy(starts)
                     bad[scenario][host] = start | change
+                    field, value = next(iter(change.items()))
+                    if field == "height":
+                        reason = ("start genesis" if value == "0" else
+                                  "deployment before or at start" if value in (pair["deployment"]["height"], pair["call"]["height"])
+                                  else "height")
+                    elif field == "blockHash":
+                        reason = ("start genesis" if value == CHECK["GENESIS"] else
+                                  "start block reused" if value in (pair["deployment"]["blockHash"], pair["call"]["finalizedHash"])
+                                  else "start hash")
+                    else:
+                        reason = "start fields"
                     with (
                         self.subTest(scenario=scenario, host=host, change=change),
                         self.assertRaisesRegex(
-                            ValueError, "invalid ScalarWitness finality evidence"
+                            ValueError, refusal(reason)
                         ),
                     ):
                         fresh(self.pairs, self.heads, bad)
@@ -161,16 +185,18 @@ class RunBinding(unittest.TestCase):
                     obj.pop(next(iter(obj)))
                 else:
                     obj["unexpected"] = SENTINEL
-                with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+                with self.assertRaisesRegex(ValueError, refusal(("observation scenarios", "observation hosts", "start fields")[len(path)])):
                     fresh(self.pairs, self.heads, bad)
         swapped = copy.deepcopy(starts)
         swapped["normal"]["node"] = starts["dropped"]["browser"]
-        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+        with self.assertRaisesRegex(ValueError, refusal("deployment before or at start")):
             fresh(self.pairs, self.heads, swapped)
         for scenario, ack in [("normal", None), ("normal", "8"), ("dropped", "19")]:
             bad = copy.deepcopy(self.heads)
             bad[scenario]["node"][1] = ack
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            reason = ("dropped acknowledgement" if scenario == "dropped" else
+                      "height" if ack is None else "acknowledgement order")
+            with self.assertRaisesRegex(ValueError, refusal(reason)):
                 fresh(self.pairs, bad, starts)
 
 
@@ -190,15 +216,22 @@ class PublicShape(unittest.TestCase):
             ("outcome", "partialSuccess"), ("attemptId", SENTINEL), ("journal", SENTINEL),
             ("contractState", [1, 2]), ("intentId", digest(1))
         ]:
+            reason = {
+                "height": "height", "finalizedHeight": "finalized block order" if bad == "7" else "height",
+                "finalizedHash": "finalized block hash", "blockHash": "reused block", "event": "receipt event",
+                "transactionId": "receipt digest encoding" if bad == "A"*64 else "reused transaction",
+                "contractAddress": "call address", "contractStateSha256": "state digest",
+                "extrinsicIndex": "extrinsic index", "extrinsicHash": "reused extrinsic",
+            }.get(field, "receipt fields")
             with (
                 self.subTest(field=field),
-                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                self.assertRaisesRegex(ValueError, refusal(reason)),
             ):
                 CHECK["validate"]({**pair, "call": {**pair["call"], field: bad}})
         for bad in ({"call": pair["call"]}, {**pair, "private": SENTINEL},
                     {**pair, "deployment": {**pair["deployment"], "finalizedHeight": "8",
                                            "finalizedHash": digest(8)}}):
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, refusal("call order" if "deployment" in bad and "private" not in bad else "pair fields")):
                 CHECK["validate"](bad)
 
     def test_duplicate_keys_and_sizes(self):
@@ -206,24 +239,25 @@ class PublicShape(unittest.TestCase):
         for bad, text in (
             (
                 wire.replace(b'"height":', b'"height":"1","height":', 1),
-                "invalid ScalarWitness finality evidence",
+                "duplicate field",
             ),
-            (wire + b" " * CHECK["MAX_REPORT"], "invalid ScalarWitness finality evidence"),
-            (b"\xff", "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"),
+            (wire + b" " * CHECK["MAX_REPORT"], "report size"),
+            (b"\xff", "report UTF-8"),
+            (b"{", "report JSON"),
         ):
-            with self.assertRaisesRegex(ValueError, text):
+            with self.assertRaisesRegex(ValueError, refusal(text)):
                 CHECK["parse"](bad)
 
     def test_continuation_requires_all_three_public_receipts(self):
         report = continuation()
         validate = CHECK["validate_continuation"]
         self.assertEqual(validate(report), report)
-        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+        with self.assertRaisesRegex(ValueError, refusal("pair fields")):
             CHECK["validate"](report)
         for bad in (sample(), {**report, "wallet": SENTINEL}, {**report, "secondCall": None}):
             with (
                 self.subTest(bad=bad),
-                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                self.assertRaisesRegex(ValueError, refusal("receipt fields" if bad.get("secondCall", True) is None else "continuation fields")),
             ):
                 validate(bad)
         for role in report:
@@ -231,7 +265,7 @@ class PublicShape(unittest.TestCase):
             bad[role]["contractState"] = SENTINEL
             with (
                 self.subTest(role=role),
-                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                self.assertRaisesRegex(ValueError, refusal("receipt fields")),
             ):
                 validate(bad)
         for role, state in (("call", CHECK["SECOND_CALL_STATE"]), ("secondCall", CHECK["STATES"]["Call"])):
@@ -239,7 +273,7 @@ class PublicShape(unittest.TestCase):
             bad[role]["contractStateSha256"] = state
             with (
                 self.subTest(role=role),
-                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                self.assertRaisesRegex(ValueError, refusal("state digest")),
             ):
                 validate(bad)
 
@@ -254,9 +288,15 @@ class PublicShape(unittest.TestCase):
         ]
         for field, value in changes:
             bad = {**report, "secondCall": {**report["secondCall"], field: value}}
+            reason = {"transactionId": "reused transaction", "extrinsicHash": "reused extrinsic",
+                      "blockHash": "reused block", "finalizedHash": "reused block",
+                      "contractAddress": "second call address", "event": "receipt event",
+                      "height": "height" if value == "011" else "second call order",
+                      "finalizedHeight": "finalized block order", "extrinsicIndex": "extrinsic index",
+                      "proof": "receipt fields"}[field]
             with (
                 self.subTest(field=field, value=value),
-                self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"),
+                self.assertRaisesRegex(ValueError, refusal(reason)),
             ):
                 CHECK["validate_continuation"](bad)
 
@@ -270,11 +310,13 @@ class PublicShape(unittest.TestCase):
             http.assert_called_once_with("127.0.0.1", 39944, timeout=10)
             for changed in ({"id": True}, {"id": 2}, {"jsonrpc": "1.0"}, {"error": SENTINEL}):
                 reply.read.return_value = json.dumps({**envelope, **changed}).encode()
-                with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+                reason = ("RPC fields" if "error" in changed else "RPC version" if "jsonrpc" in changed
+                          else "RPC id type" if changed["id"] is True else "RPC id")
+                with self.assertRaisesRegex(ValueError, refusal(reason)):
                     CHECK["rpc"]("chain_getFinalizedHead", [])
             reply.status = 307
             reply.read.return_value = json.dumps(envelope).encode()
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, refusal("RPC status")):
                 CHECK["rpc"]("chain_getFinalizedHead", [])
 
 
@@ -348,16 +390,16 @@ class LiveBoundary(unittest.TestCase):
             self.assertEqual(json.loads(self.run.call_args.kwargs["input"]), self.pair)
             self.run.reset_mock()
             with mock.patch.dict(self.answers, {("chain_getBlockHash", (n,)): "0x" + digest(777)}):
-                with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                with self.assertRaisesRegex(RuntimeError, failure("node", "ledger genesis" if n == 0 else "canonical start")):
                     VERIFY(*args, start=start)
             self.run.assert_not_called()
 
     def test_capture_rejects_wrong_ledger_or_ambiguous_tip_without_diagnostics(self):
         capture = CHECK["capture_start"]
-        with self.assertRaisesRegex(RuntimeError, "start check failed"):
+        with self.assertRaisesRegex(RuntimeError, failure("start", "start endpoint")):
             capture(ENDPOINT + "/other")
         self.rpc.assert_not_called()
-        for changed in [
+        for changed, reason in zip([
             {("chain_getBlockHash", (0,)): "0x" + digest(1)},
             {("chain_getFinalizedHead", ()): SENTINEL},
             {("chain_getBlockHash", (10,)): "0x" + digest(9)},
@@ -366,15 +408,15 @@ class LiveBoundary(unittest.TestCase):
             {("chain_getFinalizedHead", ()): "0x" + CHECK["GENESIS"],
              ("chain_getHeader", ("0x" + CHECK["GENESIS"],)): {"number": "0xa"},
              ("chain_getBlockHash", (10,)): "0x" + CHECK["GENESIS"]},
-        ]:
+        ], ["ledger genesis", "head hash", "canonical head", "canonical head", "header height", "head genesis"], strict=True):
             with mock.patch.dict(self.answers, changed):
-                with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality start check failed$"):
+                with self.assertRaisesRegex(RuntimeError, failure("start", reason)):
                     capture(ENDPOINT)
         self.run.assert_not_called()
 
     def test_preexisting_deployment_rejected_before_auditor(self):
         for n in (5, 6, 10):
-            with self.assertRaisesRegex(RuntimeError, "node check failed"):
+            with self.assertRaisesRegex(RuntimeError, failure("node", "deployment before or at start")):
                 VERIFY(ENDPOINT, self.pair, Path(__file__), Path(__file__),
                        start={"height": str(n), "blockHash": digest(n)})
         self.run.assert_not_called()
@@ -398,10 +440,14 @@ class LiveBoundary(unittest.TestCase):
         for key in self.answers:
             method, _ = key
             wrong = {"chain_getBlock": {"block": {"header": {"number": "0x9"}, "extrinsics": []}},
-                     "chain_getHeader": {"number": "0x7"},
+                     "chain_getHeader": {"number": "0x5"}, "chain_getFinalizedHead": SENTINEL,
                      "midnight_contractState": "ab" * CHECK["STATE_BYTES"]}.get(method, "0x" + digest(77))
             with self.subTest(key=key), mock.patch.dict(self.answers, {key: wrong}):
-                with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                reason = {"chain_getBlock": "included header", "midnight_contractState": "node state digest",
+                          "chain_getBlockHash": "ledger genesis" if key[1] == (0,) else
+                          "canonical head" if key[1] == (10,) else "canonical receipt block",
+                          "chain_getHeader": "canonical head", "chain_getFinalizedHead": "head hash"}[method]
+                with self.assertRaisesRegex(RuntimeError, failure("node", reason)):
                     self.verify()
         self.run.assert_not_called()
 
@@ -410,29 +456,30 @@ class LiveBoundary(unittest.TestCase):
         tx = extrinsic(8).hex()
         for values in ([tx, "1234"], [tx, tx], ["1234", "11"], ["1234", "zz"]):
             self.answers[key]["block"]["extrinsics"] = values
-            with self.assertRaisesRegex(RuntimeError, "node check failed"):
+            with self.assertRaisesRegex(RuntimeError, failure("node", "binary encoding" if "zz" in values else "extrinsic match")):
                 self.verify()
         self.run.assert_not_called()
 
     def test_reject_wrong_target_and_material(self):
-        with self.assertRaisesRegex(RuntimeError, "input check failed"):
+        with self.assertRaisesRegex(RuntimeError, failure("input", "audit endpoint")):
             VERIFY(ENDPOINT + "/extra", self.pair, Path(__file__), Path(__file__))
         with mock.patch.dict(VERIFY.__globals__, {"SRS": digest(0)}):
-            with self.assertRaisesRegex(RuntimeError, "parameters check failed"):
+            with self.assertRaisesRegex(RuntimeError, failure("parameters", "parameter digest")):
                 self.verify()
         self.run.assert_not_called()
 
     def test_auditor_mismatch_and_diagnostics(self):
         altered = copy.deepcopy(self.pair)
         altered["call"]["transactionId"] = digest(78)
-        for output in [json.dumps(altered), json.dumps({**self.pair, "wallet": SENTINEL}), SENTINEL]:
+        for output, reason in zip([json.dumps(altered), json.dumps({**self.pair, "wallet": SENTINEL}), SENTINEL],
+                                  ["auditor response", "pair fields", "report JSON"], strict=True):
             self.run.return_value.stdout = output.encode()
-            with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality auditor check failed$"):
+            with self.assertRaisesRegex(RuntimeError, failure("auditor", reason)):
                 self.verify()
         for error in (subprocess.CalledProcessError(1, [SENTINEL], stderr=SENTINEL),
                       subprocess.TimeoutExpired([SENTINEL], 1)):
             self.run.side_effect = error
-            with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality auditor check failed$"):
+            with self.assertRaisesRegex(RuntimeError, failure("auditor", "timeout" if isinstance(error, subprocess.TimeoutExpired) else "exit status")):
                 self.verify()
 
     def test_continuation_rechecks_three_receipts_before_the_audit(self):
@@ -453,7 +500,9 @@ class LiveBoundary(unittest.TestCase):
             }
             for key, value in changed.items():
                 with self.subTest(role=role, key=key), mock.patch.dict(self.answers, {key: value}):
-                    with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                    reason = {"chain_getBlockHash": "canonical receipt block", "chain_getBlock": "block response",
+                              "midnight_contractState": "node state digest"}[key[0]]
+                    with self.assertRaisesRegex(RuntimeError, failure("node", reason)):
                         self.verify_continuation()
         self.run.assert_not_called()
 
@@ -469,7 +518,7 @@ class LiveBoundary(unittest.TestCase):
             {("midnight_contractState", (second["contractAddress"], "0x" + digest(10))): self.states["Deploy"].hex()},
         ]:
             with self.subTest(changed=list(changed)), mock.patch.dict(self.answers, changed):
-                with self.assertRaisesRegex(RuntimeError, "node check failed"):
+                with self.assertRaisesRegex(RuntimeError, failure("node", "node state digest" if next(iter(changed))[0] == "midnight_contractState" else "canonical parent")):
                     self.verify_continuation()
         self.run.assert_not_called()
 
@@ -480,11 +529,12 @@ class LiveBoundary(unittest.TestCase):
             ("chain_getFinalizedHead", ()): head,
             ("chain_getHeader", (head,)): {"number": "0xb"},
         }):
-            with self.assertRaisesRegex(RuntimeError, "node check failed"):
+            with self.assertRaisesRegex(RuntimeError, failure("node", "unfinalized receipt")):
                 self.verify_continuation()
         for start in (None, {"height": "4", "blockHash": digest(42)}, self.report["deployment"]):
             self.start = start
-            with self.subTest(start=start), self.assertRaisesRegex(RuntimeError, "node check failed"):
+            reason = "missing start" if start is None else "canonical start" if "height" in start and "event" not in start else "start fields"
+            with self.subTest(start=start), self.assertRaisesRegex(RuntimeError, failure("node", reason)):
                 self.verify_continuation()
         self.run.assert_not_called()
 
@@ -493,11 +543,12 @@ class LiveBoundary(unittest.TestCase):
         altered = copy.deepcopy(self.report)
         altered["secondCall"]["transactionId"] = digest(75)
         wire = json.dumps(self.report)
-        for output in (json.dumps(sample()), json.dumps(altered),
+        for output, reason in zip((json.dumps(sample()), json.dumps(altered),
                        wire.replace('"secondCall":', '"secondCall":null,"secondCall":', 1),
-                       wire + " " * CHECK["MAX_REPORT"]):
+                       wire + " " * CHECK["MAX_REPORT"]),
+                                  ["continuation fields", "auditor response", "duplicate field", "report size"], strict=True):
             self.run.return_value.stdout = output.encode()
-            with self.assertRaisesRegex(RuntimeError, "^ScalarWitness finality auditor check failed$"):
+            with self.assertRaisesRegex(RuntimeError, failure("auditor", reason)):
                 self.verify_continuation()
 
 

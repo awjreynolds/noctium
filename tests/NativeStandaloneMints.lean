@@ -75,8 +75,8 @@ private def runSeparatedMint (shieldedAmount unshieldedAmount : Nat)
   }
   match runStandaloneMint 17 Bool.true Bool.true initial with
   | .ok (_, state) =>
-    state.shieldedMints == [(standaloneMintDomain, 22), (otherDomain, 4)] &&
-    state.unshieldedMints == [(standaloneMintDomain, 24)]
+    state.shieldedMints == [(standaloneMintDomain, 19)] &&
+    state.unshieldedMints == [(standaloneMintDomain, 19)]
   | .error _ => Bool.false
 
 #guard match runStandaloneMint 19 Bool.false Bool.false {
@@ -84,14 +84,22 @@ private def runSeparatedMint (shieldedAmount unshieldedAmount : Nat)
     unshieldedMints := [(standaloneMintDomain, 5)]
   } with
   | .ok (_, state) =>
-    state.shieldedMints == [(standaloneMintDomain, 3)] &&
-    state.unshieldedMints == [(standaloneMintDomain, 5)]
+    state.shieldedMints.isEmpty && state.unshieldedMints.isEmpty
   | .error _ => Bool.false
 
 #guard match runStandaloneMint (2 ^ 64 - 1) Bool.true Bool.false with
   | .ok (_, state) =>
     state.shieldedMints == [(standaloneMintDomain, 2 ^ 64 - 1)] &&
     state.unshieldedMints == [(standaloneMintDomain, 2 ^ 64 - 1)]
+  | .error _ => Bool.false
+
+#guard match runStandaloneMint (2 ^ 64 - 1) Bool.true Bool.false with
+  | .ok (_, first) =>
+    match runStandaloneMint 1 Bool.true Bool.false first with
+    | .ok (_, second) =>
+      second.shieldedMints == [(standaloneMintDomain, 1)] &&
+      second.unshieldedMints == [(standaloneMintDomain, 1)]
+    | .error _ => Bool.false
   | .error _ => Bool.false
 
 #guard match runStandaloneMint (2 ^ 64 - 1) Bool.true Bool.true with

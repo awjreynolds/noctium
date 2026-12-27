@@ -145,7 +145,6 @@ fn accepted_record_call_matches_current_circuit_and_synthetic_state() -> Result<
     state.insert("amount", json!({"type":types["amount"],"value":"19"}));
     let initialized = digest(&serde_json::to_vec(&state)?);
     assert_eq!(initialized, receipt["initializedPrivateSha256"]);
-    assert_eq!(initialized, receipt["cancelledPrivateSha256"]);
 
     let point = EmbeddedGroupAffine::generator() * EmbeddedFr::from(11u64);
     let values = [

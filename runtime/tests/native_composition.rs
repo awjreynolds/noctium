@@ -1,4 +1,7 @@
 #[cfg(feature = "localnet")]
+#[path = "common/call_relation.rs"]
+mod call_relation;
+#[cfg(feature = "localnet")]
 #[path = "common/node_refusal.rs"]
 mod node_refusal;
 #[cfg(feature = "localnet")]
@@ -1037,10 +1040,9 @@ fn run_local_composition(case: LocalCase) {
     use futures::{executor::block_on, future::pending};
     use noctium_runtime::{
         assembly::NativeIntent,
-        client::{BoundTransaction, ChainAdapter, FinalizedReceipt, NetworkPolicy, Submission},
+        client::{ChainAdapter, FinalizedReceipt, NetworkPolicy, Submission},
         funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
         localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-        proof::ProvedNativeIntent,
     };
     use rand::{SeedableRng, rngs::StdRng};
     use sha2::{Digest, Sha256};
@@ -1088,27 +1090,28 @@ fn run_local_composition(case: LocalCase) {
                 StdRng::from_entropy(),
             )
         };
-        let submit = async |intent: &ProvedNativeIntent| -> FinalizedReceipt {
-            let bound =
-                BoundTransaction::prepare(intent, policy.clone(), &node, &funding(), &signer())
+        let submit =
+            async |intent: noctium_runtime::client::TransactionSource<'_>| -> FinalizedReceipt {
+                let bound = intent
+                    .bind(policy.clone(), &node, &funding(), &signer())
                     .await
                     .unwrap();
-            eprintln!("submit {}", bound.transaction_id());
-            assert!(!matches!(
-                node.submit(&bound).await.unwrap(),
-                Submission::Rejected
-            ));
-            let deadline = Instant::now() + Duration::from_secs(120);
-            loop {
-                if let Some(receipt) = node.finalized_receipt(&bound).unwrap() {
-                    bound.check_receipt(&receipt).unwrap();
-                    submitted.replace(bound.bytes().to_vec());
-                    return receipt;
+                eprintln!("submit {}", bound.transaction_id());
+                assert!(!matches!(
+                    node.submit(&bound).await.unwrap(),
+                    Submission::Rejected
+                ));
+                let deadline = Instant::now() + Duration::from_secs(120);
+                loop {
+                    if let Some(receipt) = node.finalized_receipt(&bound).unwrap() {
+                        bound.check_receipt(&receipt).unwrap();
+                        submitted.replace(bound.bytes().to_vec());
+                        return receipt;
+                    }
+                    assert!(Instant::now() < deadline, "localnet finality timeout");
+                    std::thread::sleep(Duration::from_secs(2));
                 }
-                assert!(Instant::now() < deadline, "localnet finality timeout");
-                std::thread::sleep(Duration::from_secs(2));
-            }
-        };
+            };
 
         let ttl = snapshot.block.tblock.to_secs() + 1800;
         let deploy = async |deployment: &ContractDeploy<Db>| {
@@ -1127,7 +1130,7 @@ fn run_local_composition(case: LocalCase) {
                 )
                 .await
                 .unwrap();
-            submit(&deployment).await
+            submit((&deployment).into()).await
         };
         match case {
             LocalCase::Plain
@@ -1291,7 +1294,7 @@ fn run_local_composition(case: LocalCase) {
             contracts,
         )
         .await;
-        let receipt = submit(proved.native()).await;
+        let receipt = submit((&proved).into()).await;
         assert_eq!(
             receipt.contract_address,
             hex::encode(pair.caller.deploy.address().0.0)
@@ -1384,12 +1387,10 @@ async fn qualify_caller(
     node: &noctium_runtime::localnet::Node,
     deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
     submit: impl AsyncFn(
-        &noctium_runtime::proof::ProvedNativeIntent,
+        noctium_runtime::client::TransactionSource<'_>,
     ) -> noctium_runtime::client::FinalizedReceipt,
 ) {
-    use coin_structure::coin::PublicAddress;
-    use futures::future::pending;
-    use noctium_runtime::prepare_with_context;
+    use noctium_runtime::assembly::continuation::{Material, prepare_and_prove};
 
     let caller = Operation::load(
         "caller",
@@ -1409,63 +1410,46 @@ async fn qualify_caller(
     let parent_deployed = deploy(&caller.deploy).await;
     let child_deployed = deploy(&callee.deploy).await;
     let live = node.sync().unwrap();
-    let parent_state = live.state.contract.get(&parent).unwrap().data.clone();
-    let child_state = live.state.contract.get(&child).unwrap().data.clone();
-    let forwarded = prepare(
-        &caller.plan,
+    let (proved, outputs) = prepare_and_prove(
+        &live,
+        parent,
+        &Material {
+            bundle: caller.bundle,
+            parameters: caller.srs,
+        },
         &BTreeMap::from([
             ("target".into(), bytes32(child.0)),
-            ("opening".into(), json!("101")),
+            ("enabled".into(), json!(true)),
             ("amount".into(), json!("3")),
-            ("expected".into(), json!("13")),
         ]),
-        &parent_state,
-        &live.state.parameters,
-        parent,
-    )
-    .unwrap();
-    let mut context = QueryContext::new(child_state, child);
-    context.call_context.caller = Some(PublicAddress::Contract(parent));
-    let protected = prepare_with_context(
-        &callee.plan,
-        &BTreeMap::from([("amount".into(), json!("3"))]),
-        context.clone(),
-        &live.state.parameters,
-    )
-    .unwrap();
-    let calls = [
-        checked_call(
-            &forwarded,
-            &caller.circuit,
-            parent_state,
-            parent,
-            caller.entry.clone(),
-            Fr::from(73u64),
-        ),
-        CheckedNativeCall {
-            execution: &protected,
-            circuit: &callee.circuit,
-            initial_context: context,
-            entry_point: callee.entry.clone(),
-            communication_commitment_rand: Fr::from(101u64),
-        },
-    ];
-    let intent = assemble_checked_calls(
-        &calls,
-        &live.state.parameters,
         live.block.tblock.to_secs() + 1800,
-        &mut OsRng,
+        |address, method| {
+            assert_eq!(address, child);
+            assert_eq!(method, "move");
+            Ok(Material {
+                bundle: callee.bundle,
+                parameters: callee.srs,
+            })
+        },
     )
+    .await
     .unwrap();
-    let selected = [caller.proof_selection(), callee.proof_selection()];
-    let prepared = PreparedComposition::from_intent(intent, &live.state, &selected).unwrap();
-    let proved = prepared.prove_locally(OsRng, pending()).await.unwrap();
-    let receipt = submit(proved.native()).await;
+    assert_eq!(outputs["result"], json!("13"));
+    let receipt = submit((&proved).into()).await;
     let address = hex::encode(child.0.0);
     let bytes = &receipt.secondary_states[&address];
     let state = serialize::tagged_deserialize::<ContractState<Db>>(&mut bytes.as_slice()).unwrap();
     assert_eq!(receipt.contract_address, hex::encode(parent.0.0));
-    assert_eq!(receipt.contract_state, parent_deployed.contract_state);
+    let mut expected = caller.deploy.initial_state.clone();
+    expected.data = create_state(
+        &caller.plan,
+        &BTreeMap::from([("marker".into(), json!("13"))]),
+    )
+    .unwrap();
+    assert_eq!(
+        receipt.contract_state,
+        noctium_runtime::deployment_audit::encode(&expected).unwrap()
+    );
     assert_eq!(
         state.data,
         create_state(&callee.plan, &callee_state("13")).unwrap()
@@ -1486,7 +1470,7 @@ async fn qualify_typed_caller(
     node: &noctium_runtime::localnet::Node,
     deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
     submit: impl AsyncFn(
-        &noctium_runtime::proof::ProvedNativeIntent,
+        noctium_runtime::client::TransactionSource<'_>,
     ) -> noctium_runtime::client::FinalizedReceipt,
 ) {
     use coin_structure::coin::PublicAddress;
@@ -1632,7 +1616,7 @@ async fn qualify_typed_caller(
     let selected = [reporter.proof_selection(), lookup.proof_selection()];
     let prepared = PreparedComposition::from_intent(intent, &live.state, &selected).unwrap();
     let proved = prepared.prove_locally(OsRng, pending()).await.unwrap();
-    let receipt = submit(proved.native()).await;
+    let receipt = submit((&proved).into()).await;
 
     let expected_reporter = create_state(
         &reporter.plan,
@@ -1680,11 +1664,9 @@ async fn qualify_stored_typed_reference(
     node: &noctium_runtime::localnet::Node,
     deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
     submit: impl AsyncFn(
-        &noctium_runtime::proof::ProvedNativeIntent,
+        noctium_runtime::client::TransactionSource<'_>,
     ) -> noctium_runtime::client::FinalizedReceipt,
 ) {
-    use futures::future::pending;
-
     let callee = Operation::load(
         "callee",
         "update",
@@ -1761,15 +1743,16 @@ async fn qualify_stored_typed_reference(
         .expect("deployed typed-reference callee")
         .data
         .clone();
+    let relation = call_relation::load(caller.bundle.file(Role::Plan).unwrap()).unwrap();
     let forward_inputs = BTreeMap::from([
         ("keyTarget".into(), bytes32(key_target.0)),
-        ("opening".into(), json!("101")),
+        ("noctium_opening_0".into(), json!("101")),
         ("amount".into(), json!("7")),
-        ("expected".into(), json!("7")),
+        ("noctium_result_1".into(), json!("7")),
     ]);
     let callee_inputs = BTreeMap::from([("amount".into(), json!("7"))]);
     let forward = prepare(
-        &caller.plan,
+        &relation,
         &forward_inputs,
         &caller_data,
         &live.state.parameters,
@@ -1861,9 +1844,9 @@ async fn qualify_stored_typed_reference(
         UNMATCHED_CLAIM,
     );
     let mut wrong_expected_inputs = forward_inputs.clone();
-    wrong_expected_inputs.insert("expected".into(), json!("8"));
+    wrong_expected_inputs.insert("noctium_result_1".into(), json!("8"));
     let wrong_expected = prepare(
-        &caller.plan,
+        &relation,
         &wrong_expected_inputs,
         &caller_data,
         &live.state.parameters,
@@ -1882,11 +1865,32 @@ async fn qualify_stored_typed_reference(
         UNMATCHED_CLAIM,
     );
 
-    let intent = assemble(&forward, &update, target_address, callee.entry.clone()).unwrap();
-    let selected = [caller.proof_selection(), callee.proof_selection()];
-    let prepared = PreparedComposition::from_intent(intent, &live.state, &selected).unwrap();
-    let proved = prepared.prove_locally(OsRng, pending()).await.unwrap();
-    let receipt = submit(proved.native()).await;
+    use noctium_runtime::assembly::continuation::{Material, prepare_and_prove};
+    let parent = Material {
+        bundle: caller.bundle,
+        parameters: caller.srs,
+    };
+    let (proved, _) = prepare_and_prove(
+        &live,
+        caller_address,
+        &parent,
+        &BTreeMap::from([
+            ("keyTarget".into(), bytes32(key_target.0)),
+            ("amount".into(), json!("7")),
+        ]),
+        ttl,
+        |address, method| {
+            assert_eq!(address, target_address);
+            assert_eq!(method, "update");
+            Ok(Material {
+                bundle: callee.bundle,
+                parameters: callee.srs,
+            })
+        },
+    )
+    .await
+    .unwrap();
+    let receipt = submit((&proved).into()).await;
 
     assert_eq!(receipt.contract_address, hex::encode(caller_address.0.0));
     assert_eq!(receipt.secondary_states.len(), 1);
@@ -1925,7 +1929,7 @@ async fn qualify_registry(
     node: &noctium_runtime::localnet::Node,
     deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
     submit: impl AsyncFn(
-        &noctium_runtime::proof::ProvedNativeIntent,
+        noctium_runtime::client::TransactionSource<'_>,
     ) -> noctium_runtime::client::FinalizedReceipt,
 ) {
     use futures::future::pending;
@@ -1973,7 +1977,7 @@ async fn qualify_registry(
     let prove = async |intent, state: &LedgerState<Db>, selected: &[CompositionMaterial<'_>]| {
         let prepared = PreparedComposition::from_intent(intent, state, selected).unwrap();
         let proved = prepared.prove_locally(OsRng, pending()).await.unwrap();
-        submit(proved.native()).await
+        submit((&proved).into()).await
     };
     let mut field_bytes = [0u8; 32];
     field_bytes[0] = 9;

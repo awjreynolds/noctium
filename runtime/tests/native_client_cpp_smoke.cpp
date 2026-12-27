@@ -33,7 +33,7 @@ static void write(const char* path,const std::string& bytes,bool secret=false){i
 
 static std::string context(const std::string& id,const std::string& ns,bool stale=false){return "{\"protocolVersion\":1,\"namespace\":\""+ns+"\",\"baseRevision\":\""+(stale?"stale":"r0")+"\",\"attemptId\":\""+id+"\",\"capabilities\":[{\"id\":\"store\",\"namespace\":\""+ns+"\",\"keyPrefix\":\"claims/\",\"operations\":[\"private_state.stage.v1\",\"private_state.compare_exchange.v1\"]}],\"operations\":[],\"providers\":[],\"commitCapability\":\"store\"}";}
 static std::string setup(const std::string& ctx){return "{\"hostContext\":"+ctx+",\"stages\":[{\"abiVersion\":1,\"operation\":\"private_state.stage.v1\",\"capability\":\"store\",\"key\":\"claims/accepted\",\"type\":\"Bool\",\"value\":true}]}";}
-static std::string metadata(const std::string& s){return "{\"abiVersion\":1,\"requestId\":\""+field(s,"requestId")+"\",\"operation\":\""+field(s,"operation")+"\",\"capability\":\""+field(s,"capability")+"\",\"schema\":\""+field(s,"schema")+"\",\"profile\":\""+field(s,"profile")+"\"}";}
+static std::string metadata(const std::string& s){return "{\"abiVersion\":1,\"requestId\":\""+field(s,"requestId")+"\",\"operation\":\""+field(s,"operation")+"\",\"capability\":\""+field(s,"capability")+"\",\"schema\":\""+field(s,"schema")+"\",\"profile\":\""+field(s,"profile")+"\""+(s.find("\"intentSha256\"")==std::string::npos ? "" : ",\"intentSha256\":\""+field(s,"intentSha256")+"\"")+"}";}
 static uint64_t open_adapter(const Bytes& config,bool wallet){Bytes seed(32);seed[31]=1;uint64_t a=0;assert(noctium_localnet_open(config.data(),config.size(),wallet?seed.data():nullptr,wallet?seed.size():0,&a)==NOCTIUM_NATIVE_OK);wipe(seed);return a;}
 enum class RecoveryStep { ordinary, prepare_call, drop_submit, reload, observe, commit };
 
@@ -66,12 +66,14 @@ static bool allows_service(const Host& host, const std::string& op) {
   }
   return false;
 }
-static std::string drive(uint64_t c,Host& h,std::string status={}){
+static std::string drive(uint64_t c,Host& h,std::string status={},const std::string& digest={}){
   for(unsigned steps=0;steps<2048;++steps){
     if(status.empty()){uint64_t token=0;assert(noctium_client_advance(c,&token)==NOCTIUM_NATIVE_OK);status=text(take(token));}
     if(field(status,"status")!="need_host")return status;
     const auto op = field(status, "operation");
     assert(allows_service(h, op));
+    if (op == "funding.native.v1" || op == "approval.sign.v1")
+      assert(digest.size() == 64 && field(status, "intentSha256") == digest);
     if (h.recovery_step == RecoveryStep::drop_submit && op == "chain.submit.v1") {
       assert(number(status, "abiVersion") == "1");
       assert(field(status, "capability") == "localnet");
@@ -105,7 +107,16 @@ static std::string drive(uint64_t c,Host& h,std::string status={}){
     status=next;
   }assert(false);return{};
 }
-static std::string command(uint64_t c,const char* op,Host& host){uint64_t out=0;assert(noctium_client_command(c,reinterpret_cast<const uint8_t*>(op),std::char_traits<char>::length(op),&out)==NOCTIUM_NATIVE_OK);return drive(c,host,text(take(out)));}
+static std::string command(uint64_t c,const char* op,Host& host){
+  uint64_t out=0;
+  std::string digest;
+  if(std::string(op)=="prepare"){
+    assert(noctium_client_advance(c,&out)==NOCTIUM_NATIVE_OK);
+    digest=field(text(take(out)),"intentSha256");
+  }
+  assert(noctium_client_command(c,reinterpret_cast<const uint8_t*>(op),std::char_traits<char>::length(op),&out)==NOCTIUM_NATIVE_OK);
+  return drive(c,host,text(take(out)),digest);
+}
 static std::string observe(uint64_t c,Host& h){for(unsigned i=0;i<180;++i){auto s=command(c,"observe",h);if(s.find("\"receipt\":")!=std::string::npos)return s;assert(field(s,"status")=="step_done");std::this_thread::sleep_for(std::chrono::milliseconds(500));}assert(false);return{};}
 static Bytes transaction(uint64_t c){uint64_t t=0;assert(noctium_client_transaction(c,&t)==NOCTIUM_NATIVE_OK);return take(t);}
 static Bytes state(uint64_t c){uint64_t t=0;assert(noctium_client_receipt_state(c,&t)==NOCTIUM_NATIVE_OK);return take(t);}
@@ -163,7 +174,7 @@ static Bytes chain_parameters(Host& host) {
 }
 
 static uint64_t finalize_module_call(uint64_t client, const std::string& operation,
-                                    Host& host, bool recovery, std::string* revision = nullptr) {
+                                    Host& host, bool recovery, std::string* revision = nullptr, std::string* transaction_id = nullptr) {
   if (!recovery) {
     assert(field(command(client, "prepare", host), "phase") == "Prepared");
     assert(field(command(client, "submit", host), "status") == "step_done");
@@ -175,6 +186,7 @@ static uint64_t finalize_module_call(uint64_t client, const std::string& operati
   const auto accepted = command(client, "commit", host);
   assert(field(accepted, "phase") == "Committed");
   assert(accepted.find("\"privateCommitted\":true") != std::string::npos);
+  if (transaction_id) *transaction_id = field(accepted, "transactionId");
   if (revision) *revision = field(accepted, "privateRevision");
   require_ok(noctium_native_contract_state_take(client, &next), "take committed state");
   uint64_t duplicate = 99;
@@ -348,6 +360,9 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
     reference = text(private_reference);
     wipe(private_reference);
     const auto deploy_id = field(reference, "deploymentAttempt");
+    target_descriptor = "{\"target\":" + target_descriptor + ",\"client\":" + text(descriptor)
+        + ",\"transactionId\":\"" + field(reference, "deploymentTransaction")
+        + "\",\"contractAddress\":\"" + field(reference, "contractAddress") + "\"}";
     require_ok(noctium_native_contract_target_restore(
         bytes(target_descriptor), target_descriptor.size(), state_config.data(), state_config.size(),
         entropy.data(), entropy.size(), bytes(deploy_id), deploy_id.size(),
@@ -410,7 +425,8 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
     require_ok(noctium_native_contract_target_check_keys(
         target, bytes(keys), keys.size(), srs.data(), srs.size()), "check module keys");
     require_ok(start_deployment(), "start module deployment");
-    current = finalize_module_call(deployment, "deploy", host, false);
+    std::string deployment_transaction;
+    current = finalize_module_call(deployment, "deploy", host, false, nullptr, &deployment_transaction);
     const auto call_id = attempt_id();
     const auto first = start(first_operation, "11", call_id);
     assert(field(command(first, "prepare", host), "phase") == "Prepared");
@@ -429,7 +445,8 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
       wipe(private_data);
     }
     require_ok(noctium_client_detach(first), "detach uncertain client");
-    write(handoff, "{\"deploymentAttempt\":\"" + deploy_id + "\",\"callAttempt\":\"" + call_id
+    write(handoff, "{\"deploymentTransaction\":\"" + deployment_transaction
+          + "\",\"deploymentAttempt\":\"" + deploy_id + "\",\"callAttempt\":\"" + call_id
           + "\",\"transactionId\":\"" + field(uncertain, "transactionId")
           + "\",\"contractAddress\":\"" + address + "\",\"transactionHex\":\"" + hex(sealed)
           + "\"" + (typed ? ",\"typedContext\":" + recovery_context : "") + "}", true);
@@ -442,13 +459,19 @@ static int modules(int argc, char** argv, bool recovery, bool typed = false) {
     const auto deploy_id = field(reference, "deploymentAttempt");
     const auto crossed_context = context(deploy_id, module_namespace(deploy_id));
     uint64_t denied = 99;
-    const auto crossed = noctium_native_contract_call_recover(
-        target, bytes(call_id), call_id.size(), descriptor.data(), descriptor.size(),
+    const auto expected = field(reference, "transactionId");
+    auto other = expected;
+    other[0] = expected[0] == 'a' ? 'b' : 'a';
+    assert(noctium_native_contract_call_recover_checked(
+        target, bytes(call_id), call_id.size(), bytes(other), other.size(), descriptor.data(), descriptor.size(),
+        bytes(host_context), host_context.size(), &denied) == NOCTIUM_NATIVE_INVALID_RESPONSE && denied == 0);
+    const auto crossed = noctium_native_contract_call_recover_checked(
+        target, bytes(call_id), call_id.size(), bytes(expected), expected.size(), descriptor.data(), descriptor.size(),
         bytes(crossed_context), crossed_context.size(), &denied);
     assert(crossed != NOCTIUM_NATIVE_OK && denied == 0);
     uint64_t first = 0;
-    require_ok(noctium_native_contract_call_recover(
-        target, bytes(call_id), call_id.size(), descriptor.data(), descriptor.size(),
+    require_ok(noctium_native_contract_call_recover_checked(
+        target, bytes(call_id), call_id.size(), bytes(expected), expected.size(), descriptor.data(), descriptor.size(),
         bytes(host_context), host_context.size(), &first), "recover module call");
     for (volatile auto& byte : host_context) byte = 0;
     drive(first, host);

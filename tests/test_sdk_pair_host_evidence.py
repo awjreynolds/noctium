@@ -85,13 +85,13 @@ class PairHostEvidenceTest(unittest.TestCase):
                 lambda report: report["call"].update(contractStateBytes=1483),
                 "contract state length",
             ),
-            (lambda report: report["deployment"].update(event="Call"), shared),
-            (lambda report: report["call"].update(contractStateSha256="f" * 64), shared),
+            (lambda report: report["deployment"].update(event="Call"), shared + ": receipt event$"),
+            (lambda report: report["call"].update(contractStateSha256="f" * 64), shared + ": state digest$"),
             (
                 lambda report: report["call"].update(contractAddress=digest(999)),
                 "deployment and call order",
             ),
-            (lambda report: report["call"].update(height="2"), shared),
+            (lambda report: report["call"].update(height="2"), shared + ": finalized block hash$"),
             (lambda report: report.update(passed=1), "browser restart"),
         )
         for edit, text in changes:
@@ -105,7 +105,7 @@ class PairHostEvidenceTest(unittest.TestCase):
     def test_rejects_start_and_browser_scope_changes(self):
         report = host_report(100, browser=True)
         CHECK["validate_host"](report, True, START)
-        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence: deployment before or at start$"):
             CHECK["validate_host"](report, True, {"height": "3", "blockHash": digest(100 + 3)})
         with self.assertRaisesRegex(ValueError, "host fields"):
             CHECK["validate_host"](report, False, START)
@@ -122,9 +122,9 @@ class PairHostEvidenceTest(unittest.TestCase):
                 "contractAddress",
                 "invalid PairWitness host evidence: reused contract address across pairs",
             ),
-            ("transactionId", "invalid ScalarWitness finality evidence"),
-            ("extrinsicHash", "invalid ScalarWitness finality evidence"),
-            ("blockHash", "invalid ScalarWitness finality evidence"),
+            ("transactionId", "invalid ScalarWitness finality evidence: reused transaction$"),
+            ("extrinsicHash", "invalid ScalarWitness finality evidence: reused extrinsic$"),
+            ("blockHash", "invalid ScalarWitness finality evidence: reused block$"),
         ):
             with self.subTest(field=field):
                 changed = deepcopy(browser)

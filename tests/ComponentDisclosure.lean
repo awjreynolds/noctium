@@ -353,18 +353,18 @@ private def publicEnumProjection : Program := exportedProgram [
     [("choice", .enumeration "Demo.Choice")]
   ] [] [{name := "choice", type := .enumeration "Demo.Choice", visibility := .public}]
 
-private def enumProjectionAccepts (tag : Nat) : Bool :=
+private def enumProjectionMatches (tag : Nat) (expected : Option String) : Bool :=
   match Helpers.compile publicEnumProjection "entry" with
   | .error _ => false
   | .ok circuit =>
     match circuit.run
         {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"} [
           ("choice.$tag", .native tag), ("choice.$payload0", .native 0)] with
-    | .ok _ => true
-    | .error _ => false
+    | .ok _ => expected.isNone
+    | .error message => some message == expected
 
-#guard enumProjectionAccepts 0
-#guard !enumProjectionAccepts 1
+#guard enumProjectionMatches 0 none
+#guard enumProjectionMatches 1 (some "circuit constraint failed")
 
 -- Empty aggregate selections keep their hidden selector metadata even without component leaves.
 private def emptyVectorProgram : Program := exportedProgram [

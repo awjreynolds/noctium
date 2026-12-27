@@ -27,6 +27,7 @@ end
 noctium_contract Issue43GuardedReads where
   cell marker : Native
   map balances : Native => Native
+  constructor() where initialize marker := 23 end
   entry update uses issue43GuardedReads where
     member balances[account] as existed
     when existed read marker as skippedCell

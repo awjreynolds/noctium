@@ -12,7 +12,7 @@ noctium_contract NativeBlockTime where
   entry checkTime uses timeInputs where
     if enabled then {
       when eq(enabled, false) blockTimeAtOrAfter(cutoff) as skipped
-      require eq(skipped, false)
+      assert eq(skipped, false), "skipped must be false"
     } else {}
     when enabled blockTimeBefore(cutoff) as before
     when enabled blockTimeAfter(cutoff) as after

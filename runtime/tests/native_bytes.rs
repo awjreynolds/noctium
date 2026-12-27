@@ -113,7 +113,11 @@ fn assert_wide_public_round_trip(
     );
 
     inputs.insert("payload".into(), bytes(&payload[..length - 1]));
-    assert!(prepare(&plan, &inputs, &initial, params, address).is_err());
+    refusal::refused_in(
+        entry,
+        prepare(&plan, &inputs, &initial, params, address),
+        "invalid input 'payload': byte input length mismatch",
+    );
 
     let (commitment, randomness) = execution
         .preimage
@@ -163,7 +167,11 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
             "Communications commitment mismatch",
         );
         inputs.insert("payload".into(), bytes(&payload[1..]));
-        assert!(prepare(&plan, &inputs, &state, params, address).is_err());
+        refusal::refused_in(
+            entry,
+            prepare(&plan, &inputs, &state, params, address),
+            "invalid input 'payload': byte input length mismatch",
+        );
     }
 
     let (plan, circuit, _) = wide_fixture(&output, "split4097")?;
@@ -190,7 +198,10 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
         length: 16_777_217,
         values: vec![],
     };
-    assert!(noctium_runtime::evaluate(&oversized_literal, &BTreeMap::new()).is_err());
+    refused(
+        noctium_runtime::evaluate(&oversized_literal, &BTreeMap::new()),
+        "byte length exceeds compiler limit",
+    );
     Ok(())
 }
 
@@ -343,7 +354,15 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
         ScalarType::Bytes(1 << 24)
     );
     for token in ["Bytes<16777217>", "Bytes<01>", "Bytes<-1>", "Bytes<>"] {
-        assert!(ScalarType::parse(token).is_err());
+        refusal::refused_in(
+            token,
+            ScalarType::parse(token),
+            if token == "Bytes<16777217>" {
+                "byte length exceeds compiler limit"
+            } else {
+                "expected canonical byte length"
+            },
+        );
     }
 
     let empty_plan: Plan = serde_json::from_str(include_str!(

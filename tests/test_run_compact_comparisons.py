@@ -145,6 +145,12 @@ class Record(unittest.TestCase):
         RUNNER["write_record"]({name: outcome}, dict.fromkeys(chosen), "0.38.0 (d542da7d7 x)")
         return json.loads((self.root / "runs.json").read_text())["programs"]
 
+    def test_exit_only_scripts_name_the_limit_in_the_record(self):
+        self.write("tool.sh", "exit 0")
+        outcome = RUNNER["Outcome"](None, "", None, 1.0)
+        record = RUNNER["run_record"](self.programs / "tool.sh", outcome, "version")
+        self.assertEqual(record.get("checked"), "exit status only")
+
     def test_it_holds_the_digests_of_a_program_and_of_the_files_that_it_names(self):
         run = self.recorded("a.mjs")["a.mjs"]
         self.assertEqual([run["result"], run["compactc"], run["seconds"]],

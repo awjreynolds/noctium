@@ -1,0 +1,237 @@
+import Noctium.Testing
+
+open Noctium.Testing
+
+private def failure (test : Test) : String :=
+  match test.result with
+  | .ok _ => "unexpected success"
+  | .error reason => reason
+
+#guard failure (unit "empty" (pure ())) == "no typed calls recorded"
+#guard failure (property "noop" [1] fun _ => pure ()) == "no typed calls recorded"
+#guard failure (property "empty" ([] : List Nat) fun _ => pure ()) == "no cases"
+#guard failure (property "late" [1, 2, 3] fun n => do
+  if n > 1 then throw s!"bad input {n}") == "case 2: bad input 2"
+#guard failure (stateMachine "empty" 0 ([] : List Nat) fun s n => pure (s + n)) == "no actions"
+#guard failure (stateMachine "thread state" 0 [1, 2, 3] fun s n => do
+  if s == 3 then throw s!"stop at {n}"
+  return s + n) == "step 3: stop at 3"
+
+
+private def ctx : Noctium.EvalContext := {
+  modulus := 101
+  poseidon2 := fun _ _ _ => .error "unexpected hash"
+}
+
+private def sample : Call := {
+  entry := {
+    name := "pay"
+    span := ⟨"Contract.lean", 9, 3⟩
+    circuit := {
+      name := "payment"
+      span := ⟨"Contract.lean", 2, 1⟩
+      inputs := [
+        ⟨"amount", .native, .public, {}⟩,
+        ⟨"secret", .native, .private, {}⟩
+      ]
+    }
+    effects := [.require (.bool false), .require (.bool false)]
+    effectGuards := [some (.bool false), none]
+    effectSpans := [⟨"Contract.lean", 10, 5⟩, ⟨"Contract.lean", 11, 5⟩]
+  }
+  inputs := [("secret", .native 73), ("amount", .native 7)]
+}
+
+private def expectSuccess (call : Call) : Test :=
+  unit "trace" (discard (call.check ctx {} fun result => discard result))
+
+#guard failure (expectSuccess sample) ==
+  "state transition guard failed\n  pay(amount=7) at Contract.lean:11:5"
+#guard failure (expectSuccess {sample with inputs := [("secret", .native 73)]}) ==
+  "missing input 'amount'\n  pay() at Contract.lean:2:1"
+#guard failure (expectSuccess {sample with entry := {sample.entry with effectSpans := []}}) ==
+  "state transition guard failed\n  pay(amount=7) at Contract.lean:9:3"
+
+#guard failure (stateMachine "prefix" 0 [1, 2, 3] (fun s n => do
+  if n == 2 then throw "stop"
+  return s + n) (some fun n =>
+    {sample with inputs := [("secret", .native 73), ("amount", .native n)]})) ==
+  "step 2: stop\n  public actions: pay(amount=1) -> pay(amount=2)"
+
+private def providerCall : Call :=
+  {sample with entry := {sample.entry with circuit :=
+    {sample.entry.circuit with privateOrigins := [("amount", .provider)]}}}
+
+#guard failure (stateMachine "origin" 0 [providerCall] (fun _ _ => throw "stop") (some id)) ==
+  "step 1: stop\n  public actions: pay()"
+
+#guard failure (unit "private" (discard (sample.check ctx {} fun _ => throw "secret 73"))) ==
+  "state transition guard failed\n  pay(amount=7) at Contract.lean:11:5"
+
+private def replayOrder : Check Unit := do
+  for n in [7, 3, 8] do
+    let call := { sample with inputs := [("secret", .native 73), ("amount", .native n)] }
+    discard (call.check ctx {cells := [("price", .native n)]} fun _ => pure ())
+
+#guard match replayOrder.run #[] with
+  | .error _ => false
+  | .ok (_, calls) =>
+    let order := calls.toList.map (·.json) |>.map (fun call => do
+      let inputs ← call.getObjVal? "inputs"
+      let before ← call.getObjVal? "before"
+      let after ← call.getObjVal? "after"
+      pure (← inputs.getObjValAs? String "amount", ← before.getObjValAs? String "price",
+        before == after, ← call.getObjValAs? Bool "refused"))
+    order.map Except.toOption ==
+      [some ("7", "7", true, true), some ("3", "3", true, true), some ("8", "8", true, true)]
+
+private def steps : Noctium.Contract := {
+  name := "Steps"
+  state := [{ name := "price", kind := .cell .native }]
+  constructor := some { initializers := [⟨"price", .scalar .native, .scalar (.native 5)⟩] }
+  entrypoints := [
+    { name := "start", circuit := sample.entry.circuit
+      effects := [.writeCell "price" .native (.native 8),
+        .require (.eq (.ref "amount" : Noctium.Expr .native) (.native 7))] },
+    { name := "finish", circuit := sample.entry.circuit
+      effects := [.readCell "price" "old" .native,
+        .require (.eq (.ref "old" : Noctium.Expr .native) (.native 8)),
+        .writeCell "price" .native (.native 9)] }]
+}
+
+test_interface steps
+
+private def start (amount : Nat) := steps.start (amount := amount) (secret := 73)
+private def finish := steps.finish (amount := 7) (secret := 73)
+
+private def generated : SequenceConfig := {
+  seed := 42
+  runs := 6
+  depth := 8
+  replayRun := 2
+  calls := [fun g => start (randNat g 6 7).1, fun _ => finish]
+  invariants := [("initialized", fun s => (steps.price s).isSome)]
+}
+
+private def trial (config : SequenceConfig) := sequences "steps" steps.deploy config
+
+private def broken := trial { generated with invariants := generated.invariants ++
+  [("never nine", fun s => steps.price s != some 9)] }
+
+#guard (trial generated).result.isOk
+#guard failure broken ==
+  "invariant never nine failed, shortened to 2 calls: start(amount=7) -> finish(amount=7)"
+#guard match broken.failureReplay with
+  | none => false
+  | some record => match record.run #[] with
+    | .error _ => false
+    | .ok (_, calls) =>
+      (calls.toList.map (·.json)).map (fun row => ((row.getObjValAs? String "operation").toOption,
+        ((row.getObjVal? "after").bind (·.getObjValAs? String "price")).toOption)) ==
+        [(some "start", some "8"), (some "finish", some "9")]
+
+#guard failure (trial { generated with depth := 0 }) == "invalid sequence bounds or replay run"
+#guard failure (trial { generated with replayRun := 7 }) == "invalid sequence bounds or replay run"
+#guard failure (trial { generated with invariants := [] }) ==
+  "provide distinct named calls and invariants"
+#guard failure (trial { generated with calls := generated.calls ++ generated.calls }) ==
+  "provide distinct named calls and invariants"
+#guard failure (trial { generated with calls := [fun _ => {finish with request := sample}] }) == "unknown call pay"
+#guard failure (trial { generated with calls := [fun _ => {start 7 with request := {(start 7).request with inputs := [("secret", .native 73)]}}] }) ==
+  "evaluation failed at start(): missing input 'amount'\n  start() at Contract.lean:2:1"
+
+#guard (trial generated).name ==
+  "steps (seed 42) source: 6 sequences of length 8, 15 accepted, 33 refused, replay run 2"
+#guard failure (trial { generated with calls := [fun _ => finish] }) ==
+  "6 sequences of length 8, 0 accepted, 48 refused, never accepted: finish"
+#guard failure (trial { generated with depth := 1, calls :=
+    [fun _ => start 7, fun _ => finish] }) ==
+  "6 sequences of length 1, 4 accepted, 2 refused, never accepted: finish"
+
+private def replayTrace (test : Test) : Except String (List (String × Bool × String)) := do
+  let (_, calls) ← test.check.run #[]
+  (calls.toList.map (·.json)).mapM fun row => do
+    let before ← row.getObjVal? "before"
+    let after ← row.getObjVal? "after"
+    let refused ← row.getObjValAs? Bool "refused"
+    if refused && before != after then throw "refused call changed state"
+    return (← row.getObjValAs? String "operation", refused, ← before.getObjValAs? String "price")
+
+#guard (replayTrace (trial generated)).toOption == some [
+  ("finish", true, "5"), ("start", true, "5"), ("finish", true, "5"), ("start", true, "5"),
+  ("start", true, "5"), ("start", false, "5"), ("start", true, "8"), ("start", false, "8")]
+#guard (replayTrace (trial { generated with seed := 43 })).toOption !=
+  (replayTrace (trial generated)).toOption
+
+#guard broken.name == "steps (seed 42) source: 1 sequence of length 7, 2 accepted, 5 refused"
+#guard failure (trial { generated with runs := 1, replayRun := 1, depth := 1, calls := [fun _ => finish] }) ==
+  "1 sequence of length 1, 0 accepted, 1 refused, never accepted: finish"
+
+#guard broken.sequenceResult.map Lean.toJson == some (Lean.Json.mkObj [
+  ("seed", 42), ("runs", 6), ("depth", 8), ("attemptedRuns", 1),
+  ("accepted", 2), ("refused", 5), ("failure", "never nine"),
+  ("shortSequence", Lean.toJson ["start(amount=7)", "finish(amount=7)"])])
+
+#guard (trial generated).sequenceResult.map Lean.toJson == some (Lean.Json.mkObj [
+  ("seed", 42), ("runs", 6), ("depth", 8), ("attemptedRuns", 6),
+  ("accepted", 15), ("refused", 33), ("failure", .null), ("shortSequence", .arr #[])])
+
+open scoped Noctium
+
+noctium_circuit rewardInputs where
+  private base : UInt 8
+  private bonus : UInt 8
+  output amount : UInt 16 := disclose(add(base, bonus))
+  assert base > 0, "empty base"
+end
+
+noctium_contract Reward where
+  cell limit : UInt 16
+  constructor() where
+    initialize limit := 100
+  end
+  entry claim uses rewardInputs where
+    read limit as left
+    assert amount <= left, "reserve too low"
+  end
+  entry quote uses rewardInputs where
+    assert amount > 0, "empty quote"
+  end
+end
+
+test_interface Reward
+
+private def claim (base : Nat) := Reward.claim (base := base) (bonus := 3)
+
+#guard (unit "typed outputs" do
+  let initial ← Reward.deploy
+  unless Reward.claim.amount initial == none do throw "output before call"
+  let paid ← call initial (claim 9)
+  unless Reward.claim.amount paid == some 12 do throw "wrong payout"
+  unless Reward.quote.amount paid == none do throw "wrong operation"
+  let kept ← refuse paid "reserve too low" (claim 99)
+  unless Reward.claim.amount kept == none do throw "stale output").result.isOk
+
+private def firstFailure (action : Action) (expected : Option String := none) : String :=
+  failure (unit "claim" do
+    let initial ← Reward.deploy
+    match expected with
+    | none => discard (call initial action)
+    | some message => discard (refuse initial message action))
+
+#guard (firstFailure (claim 300)).contains "input base = 300 exceeds limit 255"
+#guard (firstFailure (claim 99)).contains "unexpected refusal: reserve too low"
+#guard (firstFailure (claim 0)).contains "unexpected refusal: empty base"
+#guard (firstFailure (claim 99) (some "typo")).contains "expected refusal: typo, actual: reserve too low"
+#guard (firstFailure (claim 9) (some "timeout")).contains "expected refusal: timeout, actual: accepted"
+
+#guard (failure (sequences "bad input" Reward.deploy {
+  seed := 1, runs := 1, depth := 1
+  calls := [fun _ => claim 300]
+  invariants := [("unused", fun _ => Bool.true)]
+})).contains "input base = 300 exceeds limit 255"
+
+#guard (failure (unit "constructor range" (discard
+  (deployContract Reward [("limit", .uint 255 300)] [])))) == "input limit = 300 exceeds limit 255"
+#guard (failure (unit "wallet range" (discard
+  (deployContract Reward [] [("key", .bytes 1 [256])])))) == "input key = 256 exceeds limit 255"

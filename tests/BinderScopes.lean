@@ -412,7 +412,7 @@ private def surfaceFunctions : List Function :=
 private def surfaceHelpers : Helpers.Program := {helperProgram surfaceFunctions with exports := []}
 
 /-- `for index in 0 ..< 2 do let bound := value  if condition then let inner := checked
-prove eq(inner, inner) end end` -/
+assert eq(inner, inner), "inner must match itself" end end` -/
 private structure Block where
   index : String
   bound : String
@@ -485,7 +485,7 @@ private unsafe def runReadable (count seed : Nat) : CommandElabM Unit := do
         let $(identifier block.bound):ident := $(← valueSyntax block.value)
         if $(← conditionSyntax block.condition) then
           let $inner:ident := $(← valueSyntax block.checked)
-          prove eq($inner:ident, $inner:ident)
+          assert eq($inner:ident, $inner:ident), "check failed: eq(inner:ident, inner:ident)"
         end
       end
       output e : Native := $(← valueSyntax program.outputE)

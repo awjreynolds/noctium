@@ -19,7 +19,9 @@ use transient_crypto::{
         ParamsProver, ParamsProverProvider, ParamsVerifier, Proof, ProverKey, TranscriptHash, Zkir,
     },
 };
-use zkir_cases::{Case, TYPES, load, offered, overloads, pack, replaced, sample, sample_bytes};
+use zkir_cases::{
+    Case, NATIVE, TYPES, load, offered, overloads, pack, replaced, sample, sample_bytes,
+};
 
 const MATRIX: &str = include_str!("../../docs/compatibility/zkir-feature-matrix.json");
 const K14_SRS_SHA256: &str = "fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244";
@@ -524,4 +526,116 @@ fn proved_rows_match_the_matrix() {
     assert_eq!(proved, recorded);
     let covered: BTreeSet<_> = proved.iter().map(|(op, _, _)| *op).collect();
     assert_eq!(covered, operations);
+}
+
+struct Looser {
+    honest: Case,
+    supplied: Case,
+    executor: &'static str,
+    closing: Json,
+}
+
+fn native(values: &[u64]) -> Vec<Fr> {
+    values.iter().copied().map(Fr::from).collect()
+}
+
+fn natives(values: &[u64], body: Vec<Json>) -> Case {
+    Case {
+        inputs: values
+            .iter()
+            .map(|value| (NATIVE.into(), native(&[*value])))
+            .collect(),
+        body,
+        ..Case::default()
+    }
+}
+
+fn skipped_input(op: &str) -> Looser {
+    let body = vec![
+        json!({"op": op, "guard": "%i0", "type": NATIVE, "output": "%x"}),
+        json!({"op": "impact", "guard": "0x01", "inputs": ["%x"]}),
+    ];
+    let honest = replaced(natives(&[0], body), |case| {
+        case.public_inputs = native(&[0])
+    });
+    let supplied = replaced(honest.clone(), |case| {
+        case.public_inputs = native(&[7]);
+        match op {
+            "private_input" => case.private = native(&[7]),
+            _ => case.public_outputs = native(&[7]),
+        }
+    });
+    Looser {
+        honest,
+        supplied,
+        executor: "Public transcript input mismatch for input 0",
+        closing: json!({"op": "constrain_eq", "a": "%x", "b": "0x00"}),
+    }
+}
+
+fn asserted_two() -> Looser {
+    let body = vec![json!({"op": "assert", "cond": "%i0"})];
+    Looser {
+        honest: natives(&[1], body.clone()),
+        supplied: natives(&[2], body),
+        executor: "Expected boolean, found",
+        closing: json!({"op": "constrain_to_boolean", "val": "%i0"}),
+    }
+}
+
+fn compared(bits: u32, left: u64) -> Looser {
+    let body = vec![
+        json!({"op": "less_than", "a": "%i0", "b": "%i1", "bits": bits, "output": "%less"}),
+        json!({"op": "constrain_eq", "a": "%less", "b": "0x01"}),
+    ];
+    Looser {
+        honest: natives(&[0, 1], body.clone()),
+        supplied: natives(&[left, left + 1], body),
+        executor: "-bit",
+        closing: json!({"op": "constrain_bits", "val": "%i0", "bits": bits}),
+    }
+}
+
+fn proves(honest: &Case, supplied: &Case) -> bool {
+    let k = load(&honest.relation()).k();
+    let (keys, proof, statement) = Keys::generate(honest, k);
+    assert!(keys.verifies(&proof, &statement));
+    let claimed = [native(&[42]), supplied.public_inputs.clone()].concat();
+    keys.accepts(witness(supplied, honest), &claimed)
+}
+
+fn looser_than_the_executor(name: &str, case: &Looser) {
+    let relation = load(&case.honest.relation());
+    let refused = case.supplied.preimage().check(&relation).unwrap_err();
+    let refused = format!("{refused:#}");
+    assert!(refused.contains(case.executor), "{name}: {refused}");
+    assert!(proves(&case.honest, &case.supplied), "{name}: no proof");
+    let closed = |case: &Case, closing: &Json| {
+        replaced(case.clone(), |case| case.body.push(closing.clone()))
+    };
+    assert!(
+        !proves(
+            &closed(&case.honest, &case.closing),
+            &closed(&case.supplied, &case.closing)
+        ),
+        "{name}: the added constraint does not refuse the value"
+    );
+}
+
+#[test]
+#[ignore = "requires the pinned K14 parameters in NOCTIUM_NATIVE_K14_SRS"]
+fn a_proof_accepts_values_that_the_executor_refuses() {
+    for (name, case) in [
+        ("skipped private input", skipped_input("private_input")),
+        ("skipped public input", skipped_input("public_input")),
+        ("assertion of two", asserted_two()),
+        ("three-bit comparison", compared(3, 8)),
+        ("one-bit comparison", compared(1, 2)),
+        ("odd comparison", compared(5, 32)),
+    ] {
+        looser_than_the_executor(name, &case);
+    }
+    let case = asserted_two();
+    let zero = replaced(case.supplied, |case| case.inputs[0].1 = native(&[0]));
+    assert!(!proves(&case.honest, &zero), "assertion of zero");
 }

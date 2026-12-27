@@ -131,10 +131,19 @@ echo compiled > "$target"
         self.assertCountEqual(ran[1:3], ["Left", "Right"])
         self.assertEqual(ran[3:], ["Final"])
 
+    def check_control(self):
+        control = ProofClosure()
+        self.addCleanup(control.doCleanups)
+        control.setUp()
+        control.check_success(control.replay("2"))
+
     def test_invalid_jobs_fail_before_build(self):
+        self.check_control()
         for jobs in ("", "0", "5", "two", "-1", "1.5"):
             with self.subTest(jobs=jobs):
-                self.assertNotEqual(self.replay(jobs).returncode, 0)
+                result = self.replay(jobs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("NOCTIUM_PROOF_JOBS must be 1, 2, 3 or 4", result.stderr)
                 self.assertFalse((self.base / "lake.called").exists())
 
     def test_failure_waits_for_running_sibling_and_stops_dependants(self):
@@ -145,14 +154,21 @@ echo compiled > "$target"
         self.assertNotIn("Final", (self.base / "started").read_text())
 
     def test_stale_target_rejected(self):
+        self.check_control()
         output = self.scratch / "oleans/examples/Base.olean"
         output.parent.mkdir(parents=True)
         output.write_text("old")
-        self.assertNotEqual(self.replay("2").returncode, 0)
+        result = self.replay("2")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(str(self.scratch / "oleans"), result.stderr)
+        self.assertIn("File exists", result.stderr)
         self.assertEqual(output.read_text(), "old")
 
     def test_changed_source_is_rejected(self):
-        self.assertNotEqual(self.replay("2", "changed").returncode, 0)
+        self.check_control()
+        result = self.replay("2", "changed")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("proof source changed during replay: examples/Base.lean", result.stderr)
 
     def test_implicit_lake_root_checked_before_first_local_module(self):
         result = self.replay("4", "changed_root")
@@ -190,7 +206,10 @@ echo compiled > "$target"
         self.assert_invalid_output("linked")
 
     def assert_invalid_output(self, mode):
-        self.assertNotEqual(self.replay("2", mode).returncode, 0)
+        self.check_control()
+        result = self.replay("2", mode)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"invalid isolated Lean output: {self.scratch}/oleans/proofs/Left.olean", result.stderr)
         self.assertNotIn("Final", (self.base / "started").read_text())
 
 

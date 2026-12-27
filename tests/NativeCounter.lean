@@ -48,8 +48,8 @@ noctium_contract NativeCounter where
     reset epochs[disclose(owner)][disclose(spender)]
     read total as totalAfterReset
     read epochs[disclose(owner)][disclose(spender)] as epochAfterReset
-    require eq(totalAfterReset, uint(0))
-    require eq(epochAfterReset, uint(0))
+    assert eq(totalAfterReset, uint(0)), "check failed: eq(totalAfterReset, uint(0))"
+    assert eq(epochAfterReset, uint(0)), "check failed: eq(epochAfterReset, uint(0))"
   end
   entry guarded uses counterPaths where
     when enabled increment epochs[disclose(owner)][disclose(spender)] by 5

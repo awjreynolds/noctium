@@ -112,7 +112,7 @@ class NativeHandoffTest(unittest.TestCase):
             self.assertEqual(run(self.start), (self.pair, handoff.CALL_RECOVERY))
             self.assertEqual(invoke.call_args.args[0], [
                 work / "native-host-bin/sdk_private_claim_localnet", "--drop-call-submit", fixture])
-        with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+        with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: receipt pair fields$"):
             native.receipts(raw, 0, self.start)
         work, fixture, run, _ = self.prepare("cpp", drop_call_submit=True)
         with patch.object(native.subprocess, "run", return_value=self.result(raw)) as invoke:
@@ -127,7 +127,7 @@ class NativeHandoffTest(unittest.TestCase):
             record = self.pair if recovery is None else dict(self.pair, recovery=recovery)
             with (
                 self.subTest(recovery=recovery),
-                self.assertRaisesRegex(ValueError, "K9 development handoff rejected"),
+                self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: recovery payload$"),
             ):
                 native.receipts(handoff.encode(record), 0, self.start, drop_call_submit=True)
 
@@ -151,7 +151,7 @@ class NativeHandoffTest(unittest.TestCase):
                 if before_launch:
                     change()
                 with patch.object(native.subprocess, "run", side_effect=invoke) as launch:
-                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                    with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: staged binary pins$"):
                         run(self.start)
                     self.assertEqual(launch.call_count, 0 if before_launch else 1)
 
@@ -161,11 +161,11 @@ class NativeHandoffTest(unittest.TestCase):
             (
                 b"{",
                 0,
-                r"Expecting property name enclosed in double quotes: line 1 column 2 \(char 1\)",
+                "^invalid native receipt JSON$",
             ),
-            (raw + b"\nextra output", 0, "K9 development handoff rejected"),
-            (raw, 1, "K9 development handoff rejected"),
-            (b'{"deployment": null,' + raw[1:], 0, "invalid ScalarWitness finality evidence"),
+            (raw + b"\nextra output", 0, "^K9 development handoff rejected: native line count$"),
+            (raw, 1, "^K9 development handoff rejected: native exit code$"),
+            (b'{"deployment": null,' + raw[1:], 0, "^invalid ScalarWitness finality evidence: duplicate field$"),
         ):
             with self.subTest(output=output, code=code), self.assertRaisesRegex(ValueError, text):
                 native.receipts(output, code, self.start)
@@ -174,17 +174,17 @@ class NativeHandoffTest(unittest.TestCase):
             altered["call"][field] = altered["deployment"][field]
             with (
                 self.subTest(reused=field),
-                self.assertRaisesRegex(ValueError, "K9 development handoff rejected"),
+                self.assertRaisesRegex(ValueError, f"^K9 development handoff rejected: reused {field}$"),
             ):
                 native.receipts(handoff.encode(altered), 0, self.start)
 
     def test_unparseable_result_does_not_authorize_a_second_submission(self):
         _, _, run, _ = self.prepare("rust")
         with patch.object(native.subprocess, "run", return_value=self.result(stdout=b"invalid")) as invoke:
-            with self.assertRaisesRegex(ValueError, r"Expecting value: line 1 column 1 \(char 0\)"):
+            with self.assertRaisesRegex(ValueError, "^invalid native receipt JSON$"):
                 run(self.start)
             invoke.return_value = self.result()
-            with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+            with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: runner already invoked$"):
                 run(self.start)
             invoke.assert_called_once()
 
@@ -201,7 +201,7 @@ class NativeHandoffTest(unittest.TestCase):
                         run(self.start)
                     invoke.side_effect = None
                     invoke.return_value = self.result()
-                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                    with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: runner already invoked$"):
                         run(self.start)
                     if host == "rust":
                         # The staged executable reserves this handoff before
@@ -219,7 +219,7 @@ class NativeHandoffTest(unittest.TestCase):
                 journal = fixture / "journal"
                 journal.mkdir()
                 with patch.object(native.subprocess, "run", return_value=self.result()) as invoke:
-                    with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+                    with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: existing journal$"):
                         run(self.start)
                     invoke.assert_not_called()
                 self.assertTrue(journal.is_dir())
@@ -228,9 +228,9 @@ class NativeHandoffTest(unittest.TestCase):
         _, _, run, _ = self.prepare("cpp")
         later_start = {"height": self.pair["deployment"]["height"], "blockHash": "f" * 64}
         with patch.object(native.subprocess, "run", return_value=self.result()) as invoke:
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, "^invalid ScalarWitness finality evidence: deployment before or at start$"):
                 run(later_start)
-            with self.assertRaisesRegex(ValueError, "K9 development handoff rejected"):
+            with self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: runner already invoked$"):
                 run(self.start)
             invoke.assert_called_once()
 

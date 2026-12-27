@@ -19,7 +19,14 @@ const record = {
   event: {section: 'midnight', method: 'TxPartialSuccess', data: {toJSON: () => [fields]}},
 };
 const arg = {toU8a: (bare) => bare ? Buffer.from('abcd', 'hex') : Buffer.alloc(0)};
-const block = {extrinsics: [{hash, method: {args: [arg]}}]};
+const applied = process.env.CASE === 'applied';
+const events = applied ? [
+  {...record, event: {...record.event, method: 'ContractCall',
+    data: {toJSON: () => [{...fields, contractAddress: '0x56'}]}}},
+  {...record, event: {...record.event, method: 'TxApplied'}},
+] : [record];
+const toHex = () => Buffer.from('midnight:transaction[').toString('hex');
+const block = {extrinsics: [{hash, toHex, method: {args: [arg]}}]};
 exports.WsProvider = class {
   async send(method, args) {
     if (method !== 'midnight_contractState' || args.join() !== '56,0x12') throw Error('wrong state request');
@@ -32,16 +39,17 @@ exports.ApiPromise = {create: async () => ({
             getHeader: () => ({number}), getBlock: () => ({block})},
     state: {getRuntimeVersion: () => ({specVersion: number, transactionVersion: number})},
   },
-  at: () => ({query: {system: {events: () => [record]}}}),
+  at: () => ({query: {system: {events: () => events}}}),
   disconnect() {},
 })};
 """
 LEDGER = """
-class ContractCall { address = '56'; }
+class ContractCall { address = '56'; entryPoint = 'apply'; }
 exports.ContractCall = ContractCall;
 exports.Transaction = {deserialize(...args) {
   const mode = process.env.CASE;
-  if (args[3].toString('hex') !== 'abcd' || ['decode', 'address'].includes(mode)) throw Error('decode failed');
+  const expected = mode === 'applied' ? Buffer.from('midnight:transaction[').toString('hex') : 'abcd';
+  if (args[3].toString('hex') !== expected || ['decode', 'address'].includes(mode)) throw Error('decode failed');
   const actions = [{}];
   if (mode !== 'none') actions.push(new ContractCall());
   const extra = mode === 'two' ? [new ContractCall()] : [];
@@ -57,7 +65,7 @@ class PartialObserver(unittest.TestCase):
             base = Path(folder)
             local = base / 'localnet'
             local.mkdir()
-            for name in ('observe-contracts.mjs', 'partial-call.mjs'):
+            for name in ('observe-contracts.mjs', 'partial-call.mjs', 'call-entries.mjs'):
                 shutil.copy(ROOT / 'scripts/localnet' / name, local)
             for package, source in (('@polkadot/api', NODE), ('@midnightntwrk/ledger-v10', LEDGER)):
                 package_dir = base / 'preview/node_modules' / package
@@ -76,6 +84,13 @@ class PartialObserver(unittest.TestCase):
                 self.assertEqual(row['contractAddress'], '56')
                 self.assertEqual(row['stateBytes'], 2)
                 self.assertEqual(row['stateSha256'], hashlib.sha256(bytes.fromhex('7890')).hexdigest())
+
+    def test_applied_call_retains_both_entry_and_state(self):
+        result = self.observe('applied')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row, = json.loads(result.stdout)['transactions']
+        self.assertEqual(row['entryPoints'], ['apply'])
+        self.assertEqual(row['stateSha256'], hashlib.sha256(bytes.fromhex('7890')).hexdigest())
 
     def test_refuse_unverified_partial_calls(self):
         for case, error in [('decode', 'decode failed'), ('id', 'ID differs'),

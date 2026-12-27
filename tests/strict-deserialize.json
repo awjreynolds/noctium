@@ -1,0 +1,90 @@
+[
+  {
+    "id": "jubjub-scalar/order",
+    "entry": "jubjubScalar"
+  },
+  {
+    "id": "jubjub-scalar/order+5",
+    "entry": "jubjubScalar"
+  },
+  {
+    "id": "jubjub-scalar/field-order",
+    "entry": "jubjubScalar"
+  },
+  {
+    "id": "jubjub-scalar/all-ones",
+    "entry": "jubjubScalar"
+  },
+  {
+    "id": "secp256k1-base/order",
+    "entry": "secp256k1Base"
+  },
+  {
+    "id": "secp256k1-base/all-ones",
+    "entry": "secp256k1Base"
+  },
+  {
+    "id": "secp256k1-scalar/order",
+    "entry": "secp256k1Scalar"
+  },
+  {
+    "id": "secp256k1-scalar/all-ones",
+    "entry": "secp256k1Scalar"
+  },
+  {
+    "id": "secp256r1-base/order",
+    "entry": "secp256r1Base"
+  },
+  {
+    "id": "secp256r1-base/all-ones",
+    "entry": "secp256r1Base"
+  },
+  {
+    "id": "secp256r1-scalar/order",
+    "entry": "secp256r1Scalar"
+  },
+  {
+    "id": "secp256r1-scalar/all-ones",
+    "entry": "secp256r1Scalar"
+  },
+  {
+    "id": "curve25519-base/order",
+    "entry": "curve25519Base"
+  },
+  {
+    "id": "curve25519-base/all-ones",
+    "entry": "curve25519Base"
+  },
+  {
+    "id": "curve25519-scalar/order",
+    "entry": "curve25519Scalar"
+  },
+  {
+    "id": "curve25519-scalar/all-ones",
+    "entry": "curve25519Scalar"
+  },
+  {
+    "id": "struct/nested-reduces",
+    "entry": "structOuter"
+  },
+  {
+    "id": "boolean/padding",
+    "entry": "booleanPadded",
+    "bytes": "00000109"
+  },
+  {
+    "id": "struct/padding",
+    "entry": "structPadded",
+    "bytes": "00000109"
+  },
+  {
+    "id": "either/absent-maybe-tuple-vector-scalar",
+    "entry": "structChoice",
+    "bytes": "00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00"
+  },
+  {
+    "id": "tuple/empty-padding",
+    "entry": "structEmptyPadded",
+    "bytes": "00000009"
+  }
+]

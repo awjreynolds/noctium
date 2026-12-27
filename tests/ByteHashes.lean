@@ -18,7 +18,7 @@ noctium_circuit hashValues where
   let keccak32 : Bytes 32 := keccak256(payload32)
   let keccak33 : Bytes 32 := keccak256(payload33)
   let shaWindow : Bytes 33 := sliceBytes(shaPayload, 31, 64)
-  assert eq(concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow), shaPayload)
+  assert eq(concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow), shaPayload), "check failed: eq(concatBytes(sliceBytes(shaPayload, 0, 31), shaWindow), shaPayload)"
   output sha31First : UInt 8 := disclose(byteAt(sha31, 0))
   output sha31Last : UInt 8 := disclose(byteAt(sha31, 63))
   output sha32First : UInt 8 := disclose(byteAt(sha32, 0))
@@ -65,8 +65,8 @@ noctium_contract ByteHashes where
     write keccak33Last := keccak33Last
     write shaWindowFirst := shaWindowFirst
     write shaWindowLast := shaWindowLast
-    return shaEmpty : Bytes 64 := disclose(sha512(assertThen(enabled, bytes(0, ""))))
-    return keccakEmpty : Bytes32 := disclose(keccak256(assertThen(enabled, bytes(0, ""))))
+    return shaEmpty : Bytes 64 := disclose(sha512(assert(enabled, "enabled must hold", bytes(0, ""))))
+    return keccakEmpty : Bytes32 := disclose(keccak256(assert(enabled, "enabled must hold", bytes(0, ""))))
     return shaAbc : Bytes 64 := disclose(sha512(bytes(3, "abc")))
     return keccakAbc : Bytes32 := disclose(keccak256(bytes(3, "abc")))
     return shaPayload : Bytes 64 := disclose(sha512(payload))

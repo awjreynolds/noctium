@@ -10,7 +10,7 @@ noctium_contract LooseQuota where
   cell left : UInt 32
   entry take uses looseInputs arguments [count] where
     read left as available
-    require eq(disclose(sub(available, count)), disclose(sub(available, count)))
+    assert disclose(count <= available), "insufficient quota"
   end
 end
 

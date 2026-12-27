@@ -9,13 +9,13 @@ use noctium_runtime::{
 use serde_json::{Value, json};
 
 const PLAN: &[u8] = include_bytes!(
-    "../../sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/plan.impact.json"
+    "fixtures/snapshots/ForeignPointMerklePath/plan.impact.json"
 );
 const SNAPSHOT: &[u8] = include_bytes!(
-    "../../sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/append.state"
+    "fixtures/snapshots/ForeignPointMerklePath/append.state"
 );
 const COMPACT: &str =
-    include_str!("../../sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json");
+    include_str!("fixtures/snapshots/ForeignPointMerklePath/compact.json");
 const ROOT: &str = "16513985350471895405034118975452176211571932232101708916376751074754561958312";
 const ZERO_CANDIDATE: &str =
     "35734388770706037965419088983234587329655180963606935885597261560364317588468";

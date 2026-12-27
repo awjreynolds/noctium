@@ -1,6 +1,6 @@
 import proofs.PrivateClaimVerification
 
-/- Engineer A. The page docs/guide/exercises/claim-property.md states the task.
+/- Engineer A. The page docs/development/exercises/claim-property.md states the task.
 Replace the body of `postcondition` and every `sorry`. Keep the rest. -/
 namespace ClaimProperty
 open Noctium Verification PrivateClaimProofs

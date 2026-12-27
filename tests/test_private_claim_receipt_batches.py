@@ -27,6 +27,10 @@ MOBILE_BINARIES = FIXTURE["BINARIES"]
 DESKTOP_BINARIES = FIXTURE["NATIVE_BINARIES"]
 
 
+def refusal(reason):
+    return f"^{CHECKER['INVALID']}: {reason}$"
+
+
 class ReceiptBatchesTest(unittest.TestCase):
     def setUp(self):
         fixture = FIXTURE["ReportTest"]()
@@ -87,21 +91,21 @@ class ReceiptBatchesTest(unittest.TestCase):
             self.assertEqual(result["publicStateBytes"][event], row["contractStateBytes"])
 
     def test_requires_the_separate_report_and_binary_pins(self):
-        for override in (
+        for override, reason in zip((
             {"mobile_pin": "1" * 64}, {"desktop_pin": "1" * 64},
             {"mobile_auditor_pin": DESKTOP_AUDITOR}, {"desktop_auditor_pin": MOBILE_AUDITOR},
             {"mobile_binary_pins": MOBILE_BINARIES | {"swiftTests": "1" * 64}},
             {"desktop_binary_pins": DESKTOP_BINARIES | {"rustTests": "1" * 64}},
-        ):
+        ), ("report pin", "report pin", "auditor pin", "auditor pin", "binary pins", "binary pins"), strict=True):
             with (
                 self.subTest(override=override),
                 self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+                    ValueError, refusal(reason)
                 ),
             ):
                 self.compare(**override)
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+            ValueError, refusal("host set")
         ):
             self.compare(desktop=self.mobile)
 
@@ -120,7 +124,7 @@ class ReceiptBatchesTest(unittest.TestCase):
                     auditor_pin=DESKTOP_AUDITOR, binary_pins=DESKTOP_BINARIES,
                 )
                 self.assertEqual(reviewed["checkedReceipts"], 4)
-                with self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal(f"reused {field}")):
                     self.compare(desktop=desktop)
 
     def test_rejects_different_state_pins_with_fresh_report_pins(self):
@@ -128,7 +132,7 @@ class ReceiptBatchesTest(unittest.TestCase):
             with (
                 self.subTest(field=field),
                 self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+                    ValueError, refusal("state digest" if field == "contractStateSha256" else "state size")
                 ),
             ):
                 desktop = deepcopy(self.desktop)
@@ -175,7 +179,7 @@ class ReceiptBatchesTest(unittest.TestCase):
             with self.subTest(modes=[run[0] for run in additional]):
                 runs = partial + additional
                 self.assertEqual(self.compare(recovery_reports=runs)["checkedReceipts"], 8 + 2 * len(runs))
-                with self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("suffix auditor" if additional and additional[0][0].endswith("-suffix") else "suffix hosts")):
                     self.compare(recovery_reports=runs, require_all_public_suffixes=True)
 
     def normal_cli_args(self, directory):
@@ -259,15 +263,15 @@ class ReceiptBatchesTest(unittest.TestCase):
         cpp = self.recovery_run("cpp")
         mode, raw, pin, auditor, binaries = rust
         self.assertEqual(self.compare(recovery_reports=(rust, cpp))["checkedReceipts"], 12)
-        for runs in (
+        for runs, reason in zip((
             (("rust", raw, pin, auditor, binaries),),
             ((mode, raw, cpp[2], auditor, binaries), cpp),
             ((mode, raw, pin, cpp[3], binaries), cpp),
             ((mode, raw, pin, auditor, cpp[4]), cpp),
             ((mode, raw, pin, auditor, {"rustTests": DESKTOP_BINARIES["rustTests"]}), cpp),
             ((mode, raw, pin, auditor, {}),),
-        ):
-            with self.subTest(modes=[row[0] for row in runs]), self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+        ), ("recovery mode", "report pin", "auditor pin", "binary roles", "binary pins", "binary roles"), strict=True):
+            with self.subTest(modes=[row[0] for row in runs]), self.assertRaisesRegex(ValueError, refusal(reason)):
                 self.compare(recovery_reports=runs)
 
     def test_rejects_two_individually_valid_reports_for_the_same_recovery_mode(self):
@@ -278,7 +282,7 @@ class ReceiptBatchesTest(unittest.TestCase):
         self.assertNotEqual(first[2], second[2])
         for run in (first, second):
             self.assertEqual(self.compare(recovery_reports=(run,))["checkedReceipts"], 10)
-        with self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+        with self.assertRaisesRegex(ValueError, refusal("duplicate recovery mode")):
             self.compare(recovery_reports=(first, second))
 
     def test_refuses_recovery_identity_reuse_across_reports(self):
@@ -299,7 +303,7 @@ class ReceiptBatchesTest(unittest.TestCase):
                     mode, raw, pin, auditor, binaries = changed
                     individual = RECEIPT["review"](raw, pin, mode=mode, auditor_pin=auditor, binary_pins=binaries)
                     self.assertEqual(individual["checkedReceipts"], 2)
-                    with self.assertRaisesRegex(ValueError, CHECKER["INVALID"]):
+                    with self.assertRaisesRegex(ValueError, refusal(f"reused {field}")):
                         self.compare(recovery_reports=(*other_recovery, changed))
 
 

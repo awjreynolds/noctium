@@ -1,10 +1,9 @@
 {
   "tests/BalancedUintProductInvalid.lean": {
     "errors": [
-      "unsigned type exceeds target maximum",
-      "entrypoint requires a registered Noctium circuit"
+      "unsigned type exceeds target maximum"
     ],
-    "reason": "The compiler must reject this source."
+    "reason": "Reject the oversized product once. Suppress the dependent entrypoint error."
   },
   "tests/ComputedByteWindowInvalid.lean": {
     "errors": [

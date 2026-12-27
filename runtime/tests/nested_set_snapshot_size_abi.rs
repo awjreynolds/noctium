@@ -10,7 +10,7 @@ use noctium_runtime::{
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-const FIXTURES: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet";
+const FIXTURES: &str = "tests/fixtures/snapshots/NestedSet";
 
 fn owner(suffix: u8) -> Value {
     let mut bytes = vec![7u8; 32];

@@ -30,3 +30,20 @@ def main (args : List String) : IO Unit := do
     | .ok json => pure json
     | .error e => throw (IO.userError e)
   IO.println ops.compress
+
+private def pathPlan : Plan := {operations := [
+  .indexPath 4 true [.sized 2 (.native 513), .bit true],
+  .push (.field (.native 99)) true, .insert 3, .subImmediate (.uint (2^32-1) 7)]}
+
+private def pathJson : Except String Lean.Json :=
+  pathPlan.toJson {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "hash"} []
+
+#guard match pathJson, Lean.Json.parse r#"[
+  {"idx":{"cached":false,"pushPath":true,"path":[
+    {"tag":"value","value":{"value":[[4]],"alignment":[{"tag":"atom","value":{"tag":"bytes","length":1}}]}},
+    {"tag":"value","value":{"value":[[1,2]],"alignment":[{"tag":"atom","value":{"tag":"bytes","length":2}}]}},
+    {"tag":"value","value":{"value":[[1]],"alignment":[{"tag":"atom","value":{"tag":"bytes","length":1}}]}}]}},
+  {"push":{"storage":true,"value":{"tag":"cell","content":{"value":[[99]],"alignment":[{"tag":"atom","value":{"tag":"field"}}]}}}},
+  {"ins":{"cached":false,"n":3}},{"subi":{"immediate":7}}]"# with
+  | .ok actual, .ok expected => actual == expected
+  | _, _ => false

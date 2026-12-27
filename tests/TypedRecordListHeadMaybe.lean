@@ -80,7 +80,7 @@ private def overwideUIntListEnvironment : Types.CompositeEnv := {
 
 #guard match LedgerValueType.listElementFields overwideUIntListEnvironment
     (.structure "OverwideUIntMemo") with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "unsigned type exceeds target maximum"
   | .ok _ => _root_.Bool.false
 
 private def nestedTypedListEnvironment : Types.CompositeEnv := {

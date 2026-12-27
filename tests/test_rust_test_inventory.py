@@ -69,11 +69,12 @@ class SourceReader(unittest.TestCase):
         cases! { first: 0, second: 1 }'''
         self.assertEqual(self.read({"root.rs": macro}), {"first": True, "second": True})
         for change in (("$name", "$other"), ("$name:ident:", "$name:ident =")):
-            with self.assertRaises(rust.InventoryError):
+            with self.assertRaisesRegex(rust.InventoryError, r"root\.rs: cannot read tests from cases!$"):
                 self.read({"root.rs": macro.replace(*change)})
 
     def test_unknown_condition_fails(self):
-        with self.assertRaises(rust.InventoryError):
+        self.assertEqual(self.read({"root.rs": "#[test]\nfn a() {}"}), {"a": False})
+        with self.assertRaisesRegex(rust.InventoryError, "^unknown cfg predicate 'windows'$"):
             self.read({"root.rs": "#[cfg(windows)]\n#[test]\nfn a() {}"})
 
 

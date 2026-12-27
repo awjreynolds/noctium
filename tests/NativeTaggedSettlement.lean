@@ -47,8 +47,8 @@ noctium_contract NativeTaggedSettlement where
       bytes32("midnight:derive_token"), domain, own]), true) as priorUnshielded
     tokenBalance(persistentHashVector32([
       bytes32("midnight:derive_token"), domain, own]), false) as priorShielded
-    require eq(priorUnshielded, 0)
-    require eq(priorShielded, 0)
+    assert eq(priorUnshielded, 0), "priorUnshielded must be 0"
+    assert eq(priorShielded, 0), "priorShielded must be 0"
   end
 end
 
@@ -161,7 +161,7 @@ private def runTaggedSettle (ctx : EvalContext) (domain : List Nat) (state : Led
   }
   match runTaggedSettle ctx domain initial with
   | .ok (_, state) =>
-    state.unshieldedMints == [(domain, 17), (List.replicate 32 99, 3)] &&
+    state.unshieldedMints == [(domain, 17)] &&
     state.shieldedMints == [(domain, 23)] &&
     state.unshieldedInputs.lookup {color := color, isUnshielded := Bool.true} == some 24 &&
     state.unshieldedInputs.lookup {color := color, isUnshielded := Bool.false} == some 30 &&

@@ -65,7 +65,7 @@ class NativeToolTest(unittest.TestCase):
 
     def test_another_program_with_a_matching_manifest_is_refused(self):
         self.manifest()
-        self.refused("is not the reviewed program")
+        self.refused("is not the reviewed program for darwin-arm64.*request a digest review")
 
     def test_a_manifest_cannot_name_another_host_than_the_machine(self):
         for host in ("linux-x64", "darwin-x64", None):

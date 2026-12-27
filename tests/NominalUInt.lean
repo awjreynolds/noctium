@@ -168,7 +168,7 @@ noctium_contract NominalAmountMaps where
   end
   entry removeAmount uses nominalMapValues where
     remove balances[disclose(key)]
-    absent balances[disclose(key)]
+    assert missing(balances[disclose(key)]), "balances already contains this key"
     member balances[disclose(key)] as hasKey
     return present : Bool := hasKey
   end
@@ -770,7 +770,9 @@ private def nominalHelperCellRoundTrip : Except String _root_.Bool := do
   let (_, rawState) ← setRaw.run context [("raw", .uint 511 255)] amountState
   pure (amountState.cells.lookup "balance" == some (.uint 255 41) &&
     rawState.cells.lookup "balance" == some (.uint 255 255) &&
-    !(setRaw.run context [("raw", .uint 511 256)] rawState).isOk)
+    match setRaw.run context [("raw", .uint 511 256)] rawState with
+    | .error message => message == "scalar conversion exceeds unsigned bound"
+    | .ok _ => Bool.false)
 
 #guard nominalHelperCellRoundTrip.toOption == some Bool.true
 
@@ -818,7 +820,7 @@ private def crossedNominalHelperProgram : Program := {
   | .ok compiled =>
     match compiled.circuit.run context [
       ("left", .uint 255 255), ("right", .uint 255 1)] with
-    | .error _ => Bool.true
+    | .error message => message == "scalar conversion exceeds unsigned bound"
     | _ => Bool.false
   | .error _ => Bool.false
 
@@ -837,7 +839,7 @@ private def crossedNominalHelperProgram : Program := {
 #guard match Noctium.Witness.compile checkedAmountCast.__program castEntry with
   | .ok compiled =>
     match compiled.circuit.run context [("raw", .uint 511 256)] with
-    | .error _ => Bool.true
+    | .error message => message == "scalar conversion exceeds unsigned bound"
     | _ => Bool.false
   | .error _ => Bool.false
 
@@ -848,7 +850,7 @@ private def crossedNominalHelperProgram : Program := {
 
 #guard match lowLevelAmountArithmetic.run context [
     ("left", .uint 255 255), ("right", .uint 255 1)] with
-  | .error _ => Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | _ => Bool.false
 
 #guard match lowLevelAmountCast.run context [("raw", .uint 511 255)] with
@@ -856,7 +858,7 @@ private def crossedNominalHelperProgram : Program := {
   | _ => Bool.false
 
 #guard match lowLevelAmountCast.run context [("raw", .uint 511 256)] with
-  | .error _ => Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | _ => Bool.false
 
 #guard match lowLevelAmountUnderlyingCast.run context [("amount", .uint 255 255)] with
@@ -889,7 +891,7 @@ end
 noctium_circuit rejectsLowLevelAliasAssertion where
   private amount : Amount
   private count : Count
-  assert eq(amount, count)
+  assert eq(amount, count), "amount does not match count"
 end
 
 /-- error: nominal UInt values require an explicit cast and must match the target type -/
@@ -975,7 +977,7 @@ end
 noctium_contract rejectsNominalMapAbsentKey where
   map balances : Count => Amount
   entry inspect uses nominalMapValues where
-    absent balances[disclose(amount)]
+    assert missing(balances[disclose(amount)]), "balances already contains this key"
   end
 end
 
@@ -1117,7 +1119,7 @@ end
 noctium_contract rejectsNominalRequireAliasMismatch where
   cell scratch : UInt 8
   entry check uses nominalConditionValues where
-    require eq(amount, count)
+    assert eq(amount, count), "amount does not match count"
   end
 end
 

@@ -10,7 +10,7 @@ example : ModuleLedger.entrypoints.length = 4 := rfl
 #guard (contractValue? {ModuleLedger with state := []}).isNone
 #guard (contractValue? {ModuleLedger with state := [{name := "p", kind := .cell .jubjubPoint}]}).isNone
 example : (step? (.claimContractCall (.ref "a") (.ref "e") (.ref "h"))).isNone = .true := by rfl
-example : (body? {ModuleLedger with «constructor» := some {}}).isNone = .true := by rfl
+example : (body? {ModuleLedger with «constructor» := some {parameters := [{name := "seed", type := .scalar .native}]}}).isNone = .true := by rfl
 example : (entry? {ModuleLedger.entrypoints[0] with callInputs := ["value"]}).isNone = .true := by rfl
 example : (cell? {ModuleLedger.state[0] with «sealed» := .true}).isNone = .true := by rfl
 

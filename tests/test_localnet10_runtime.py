@@ -91,6 +91,15 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class CostTables(unittest.TestCase):
+    def test_localnet_executions_use_chain_parameters(self):
+        suites = sorted((ROOT / "runtime/tests").glob("*_localnet.rs"))
+        self.assertIn(ROOT / "runtime/tests/private_record_stage_localnet.rs", suites)
+        for suite in suites:
+            with self.subTest(suite=suite.name):
+                self.assertNotRegex(suite.read_text(), r"\bINITIAL_PARAMETERS\b")
+
+
 class Runtime(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -136,9 +145,9 @@ class Runtime(unittest.TestCase):
     def test_a_run_records_the_commit_the_source_and_the_circuit_of_the_compiler(self):
         for words, source, entry, private in (
                 ([], "examples/midnight/Counter.lean", "Counter.increment",
-                 {"inputs": {}, "state": {"round": "0"}}),
+                 {"inputs": {}, "state": {}}),
                 (["counter"], "examples/midnight/Counter.lean", "Counter.increment",
-                 {"inputs": {}, "state": {"round": "0"}}),
+                 {"inputs": {}, "state": {}}),
                 (["claim"], "examples/PrivateClaim.lean", "PrivateClaim.claim",
                  {"secret": "claim"})):
             with self.subTest(words=words):
@@ -253,6 +262,36 @@ cat "$CASE_REPORT"
 """
 
 
+class NodeReasons(unittest.TestCase):
+    def test_wait_for_all_reasons_and_still_reject_conflicts(self):
+        script = """
+import assert from 'node:assert/strict';
+import { addNodeReasons } from './scripts/localnet10/node-reasons.mjs';
+const refused = 'Rejected transaction abc from mempool: invalid';
+const partial = 'Non guaranteed part of the transaction failed tx_hash = [Ok([10])], segments = [failed]';
+const report = () => ({calls: [{operation: 'send', identifiers: ['0a'], expectedReason: 'failed'}],
+                       refusals: [{case: 'duplicate', refusedTransaction: 'abc', expectedReason: 'invalid'}]});
+for (const first of [partial, refused]) {
+  const run = report();
+  let reads = 0;
+  await addNodeReasons(run, async () => ++reads === 1 ? first : [partial, refused].join('\\n'));
+  assert.equal(reads, 2);
+  assert.equal(run.calls[0].nodeReason, 'failed');
+  assert.equal(run.refusals[0].nodeReason, 'invalid');
+}
+for (const [lines, reason] of [
+  [[partial], /duplicate: the node logged no reason/],
+  [[refused], /send: the node logged no reason/],
+  [[partial, refused + ' extra'], /duplicate: the node logged.*extra/s],
+  [[partial, refused, refused + ' extra'], /more than one reason/],
+  [[partial, refused, refused.replace('abc', 'xyz')], /also refused xyz/],
+]) {
+  await assert.rejects(addNodeReasons(report(), async () => lines.join('\\n'), 0.1), reason);
+}
+"""
+        subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
+
+
 class Coins(unittest.TestCase):
     """The record of the coin run names the compiler of the bundles that it proved with."""
 
@@ -265,7 +304,8 @@ class Coins(unittest.TestCase):
         contracts, rows = (dict(re.findall(r"^  '?([\w-]+)'?: \[([^\]]*)\]", block, re.M))
                            for block in (program.split(f"const {name} = {{")[1].split("\n};")[0]
                                          for name in ("contracts", "rows")))
-        for name in (COINS, NODE_REASONS, BUNDLER, IDENTITY, PROFILE):
+        for name in (COINS, NODE_REASONS, BUNDLER, IDENTITY, PROFILE, "midnight-releases.json",
+                     "scripts/localnet10/service-release.mjs"):
             self.write(self.root / name, (ROOT / name).read_text())
         self.write(self.root / "scripts/localnet10/stack.mjs", COIN_STACK)
         self.write(self.root / "tests/CoinClaims.lean", "coin source")
@@ -310,6 +350,19 @@ class Coins(unittest.TestCase):
         return subprocess.run(["node", str(self.root / COINS), "submit", str(self.work)],
                               env=self.environment, capture_output=True, text=True, check=False,
                               timeout=60)
+
+    def test_the_record_uses_the_node_ledger_from_the_release_list(self):
+        path = self.root / "midnight-releases.json"
+        data = json.loads(path.read_bytes())
+        node = next(item for item in data["releases"] if item["name"] == "node")
+        node["ledger"] = "changed"
+        self.write(path, json.dumps(data))
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                 "commit.gpgsign=false", "commit", "-am", "change ledger", "--quiet", "--no-verify")
+        result = self.submit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = self.root / "docs/development/coin-claims-localnet-receipt.json"
+        self.assertEqual(json.loads(record.read_bytes())["node"]["ledger"], "changed")
 
     def test_the_record_names_the_compiler_of_its_bundles(self):
         result = self.submit()

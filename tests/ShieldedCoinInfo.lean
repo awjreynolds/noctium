@@ -59,14 +59,18 @@ private def coinFields (value : Nat) : List (String × Types.AggregateValue) := 
   ("value", .scalar (.uint shieldedCoinInfoMaximum) value)
 ]
 
-private def validCoinFields (fields : List (String × Types.AggregateValue)) : _root_.Bool :=
-  match Types.compileType shieldedCoinInfoEnvironment shieldedCoinInfoType with
-  | .ok compiled =>
-    (Types.checkValue compiled (.structure Noctium.Midnight.ShieldedCoinInfo.id fields)).isOk
-  | .error _ => Bool.false
+private def checkCoinFields (fields : List (String × Types.AggregateValue)) : Except String Unit := do
+  let compiled ← (Types.compileType shieldedCoinInfoEnvironment shieldedCoinInfoType).mapError Types.LayoutDiagnostic.message
+  discard <| Types.checkValue compiled (.structure Noctium.Midnight.ShieldedCoinInfo.id fields)
 
-#guard validCoinFields (coinFields 0)
-#guard validCoinFields (coinFields shieldedCoinInfoMaximum)
-#guard !validCoinFields (coinFields (shieldedCoinInfoMaximum + 1))
-#guard !validCoinFields (coinFields 0).reverse
-#guard !validCoinFields (coinFields 0 ++ [("mtIndex", .scalar (.uint (2 ^ 64 - 1)) 0)])
+#guard (checkCoinFields (coinFields 0)).isOk
+#guard (checkCoinFields (coinFields shieldedCoinInfoMaximum)).isOk
+#guard match checkCoinFields (coinFields (shieldedCoinInfoMaximum + 1)) with
+  | .error message => message == "aggregate scalar is outside its type"
+  | .ok _ => Bool.false
+#guard match checkCoinFields (coinFields 0).reverse with
+  | .error message => message == "aggregate struct field order mismatch"
+  | .ok _ => Bool.false
+#guard match checkCoinFields (coinFields 0 ++ [("mtIndex", .scalar (.uint (2 ^ 64 - 1)) 0)]) with
+  | .error message => message == "aggregate struct field order mismatch"
+  | .ok _ => Bool.false

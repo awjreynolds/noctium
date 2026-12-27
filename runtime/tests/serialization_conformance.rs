@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
 const CASES: &str = include_str!("../../tests/compact/serialization-v0.json");
-const REDUCING_CASES: usize = 17;
+const STRICT: &str = include_str!("../../tests/strict-deserialize.json");
 
 fn text<'a>(value: &'a Json, key: &str) -> &'a str {
     value[key].as_str().expect("text field")
@@ -101,8 +101,8 @@ struct Codec {
 }
 
 impl Codec {
-    fn load(root: &PathBuf, ty: &Json) -> Result<Self> {
-        let name = format!("SerializationConformance.Codec.{}", entry(ty));
+    fn load(root: &PathBuf, entry: &str) -> Result<Self> {
+        let name = format!("SerializationConformance.Codec.{entry}");
         let plan = fs::read(root.join(format!("{name}.impact.json"))).context(name.clone())?;
         Ok(Self {
             plan: serde_json::from_slice(&plan)?,
@@ -146,11 +146,13 @@ fn published_compact_serialization_cases_hold_on_the_host_and_in_the_circuit() -
     assert_eq!(document["major"], 0);
     let cases = items(&document, "cases");
     assert_eq!(cases.len(), 88);
-    let mut reducing = 0;
+    let strict: Vec<Json> = serde_json::from_str(STRICT)?;
+    let mut refused = std::collections::BTreeSet::new();
+    let mut round_trips = 0;
     for case in cases {
         let id = text(case, "id");
         let frame = hex::decode(text(case, "bytes"))?;
-        let codec = Codec::load(&root, &case["type"])?;
+        let codec = Codec::load(&root, &entry(&case["type"]))?;
         if let Some(error) = case["error"].as_str() {
             let native = case["type"].to_string().contains(r#""kind":"field""#);
             let reason = match error {
@@ -162,6 +164,18 @@ fn published_compact_serialization_cases_hold_on_the_host_and_in_the_circuit() -
             codec.circuit_refuses(id, &frame)?;
             continue;
         }
+        if text(case, "operation") == "deserialize" {
+            let row = strict
+                .iter()
+                .find(|row| row["id"] == id)
+                .context(id.to_owned())?;
+            assert_eq!(text(row, "entry"), entry(&case["type"]), "{id}");
+            assert!(refused.insert(id), "{id}");
+            refused_in(id, codec.run(&frame), "helper assertion failed");
+            codec.circuit_refuses(id, &frame)?;
+            println!("refused {id}");
+            continue;
+        }
         let execution = codec.run(&frame).context(id.to_owned())?;
         check(&execution, &codec.circuit).context(id.to_owned())?;
         let returns = execution.returns_json();
@@ -169,17 +183,28 @@ fn published_compact_serialization_cases_hold_on_the_host_and_in_the_circuit() -
         let value = notation(&case["type"], value.context("returned value")?)?;
         assert_eq!(value, case["value"], "{id}");
         let encoding = json!({"kind":"bytes","values":frame});
-        match text(case, "operation") {
-            "round_trip" => assert_eq!(returns["encoding"], encoding, "{id}"),
-            "deserialize" => {
-                reducing += 1;
-                assert_ne!(returns["encoding"], encoding, "{id}");
-                assert_eq!(returns["encoding"]["values"][0], 0);
-                assert_eq!(returns["encoding"]["values"][1], 0);
-            }
-            other => bail!("{id}: unknown operation {other}"),
+        assert_eq!(text(case, "operation"), "round_trip", "{id}");
+        assert_eq!(returns["encoding"], encoding, "{id}");
+        round_trips += 1;
+    }
+    assert_eq!(round_trips, 52);
+    assert_eq!(refused.len(), 17);
+    for row in &strict {
+        let id = text(row, "id");
+        if let Some(bytes) = row["bytes"].as_str() {
+            let codec = Codec::load(&root, text(row, "entry"))?;
+            let frame = hex::decode(bytes)?;
+            let reason = match id {
+                "struct/padding" | "tuple/empty-padding" => "unsigned value outside declared type",
+                _ => "helper assertion failed",
+            };
+            refused_in(id, codec.run(&frame), reason);
+            codec.circuit_refuses(id, &frame)?;
+            assert!(refused.insert(id), "{id}");
+        } else {
+            assert!(refused.contains(id), "{id}");
         }
     }
-    assert_eq!(reducing, REDUCING_CASES);
+    assert_eq!(refused.len(), 21);
     Ok(())
 }

@@ -1,0 +1,19 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+contract NativeForwardingCallee {
+  circuit move(amount: Field): Field;
+}
+
+contract implements NativeForwardingCallee;
+
+export ledger total: Field;
+
+constructor() {
+  total = 10 as Field;
+}
+
+export circuit move(amount: Field): Field {
+  total = total + disclose(amount);
+  return total;
+}

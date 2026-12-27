@@ -86,5 +86,5 @@ private def foreignTreeRecordEnvironment : Types.CompositeEnv := {
 
 #guard match (LedgerValueType.composite foreignTreeRecordEnvironment
     (.structure "ForeignTree.ForeignRecord")).validate Capabilities.source with
-  | .error _ => Bool.true
+  | .error message => message == "typed ledger records must be flat Native, Bool, UInt, fixed Bytes, or JubjubPoint fields"
   | .ok _ => Bool.false

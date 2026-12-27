@@ -73,7 +73,6 @@ end
 
 noctium_circuit nominalUIntInterfaceCallInputs where
   private amount : TypedRefAmount
-  private expected : TypedRefAmount
 end
 
 noctium_contract NominalUIntInterfaceCaller where
@@ -83,7 +82,7 @@ noctium_contract NominalUIntInterfaceCaller where
   end
   entry call uses nominalUIntInterfaceCallInputs where
     read route as target
-    claimContractCall(target, disclose(callCommitment("update", 1, [amount], [expected])))
+    let reply := call target.update(amount)
   end
 end
 
@@ -119,40 +118,41 @@ noctium_implements WrongNominalInterfaceResult implements NominalUIntInterface
 noctium_circuit nominalInterfaceCallerInputs where
   private target : ContractRef NominalUIntInterface
   private amount : TypedRefAmount
-  private expected : TypedRefAmount
 end
 
 noctium_contract NominalUIntInterfaceDirectCaller where
   entry call uses nominalInterfaceCallerInputs where
-    claimContractCall(disclose(target), disclose(callCommitment("update", 1, [amount], [expected])))
+    let visible := disclose(target)
+    let reply := call visible.update(amount)
   end
 end
 
 noctium_circuit wrongNominalInterfaceCallArgument where
   private target : ContractRef NominalUIntInterface
   private amount : TypedRefCount
-  private expected : TypedRefAmount
 end
 
 /-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalInterfaceCallArgument where
   entry call uses wrongNominalInterfaceCallArgument where
-    claimContractCall(disclose(target), disclose(callCommitment("update", 1, [amount], [expected])))
+    let visible := disclose(target)
+    let reply := call visible.update(amount)
   end
 end
 
 noctium_circuit wrongNominalInterfaceCallResult where
   private target : ContractRef NominalUIntInterface
   private amount : TypedRefAmount
-  private expected : TypedRefCount
 end
 
 /-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract WrongNominalInterfaceCallResult where
   entry call uses wrongNominalInterfaceCallResult where
-    claimContractCall(disclose(target), disclose(callCommitment("update", 1, [amount], [expected])))
+    let visible := disclose(target)
+    let reply := call visible.update(amount)
+    return actual : TypedRefCount := disclose(reply)
   end
 end
 
@@ -257,21 +257,18 @@ end
 noctium_implements RawBytesEchoTarget implements TypedRefEcho
 
 noctium_circuit typedRefForwardInputs where
-  private opening : Native
   private amount : UInt 8
-  private expected : UInt 8
 end
 
 noctium_circuit typedRefEchoCallInputs where
-  private opening : Native
   private target : ContractRef TypedRefEcho
   private argument : ContractRef TypedRefUpdate
-  private expected : ContractRef TypedRefUpdate
 end
 
 noctium_contract TypedRefEchoCaller where
   entry forward uses typedRefEchoCallInputs where
-    claimContractCall(disclose(target), disclose(callCommitment("echo", opening, [argument], [expected])))
+    let visible := disclose(target)
+    let reply := call visible.echo(argument)
   end
 end
 
@@ -292,62 +289,60 @@ noctium_contract TypedRefGroupedEchoCaller where
 end
 
 noctium_circuit wrongTypedEchoArgumentInputs where
-  private opening : Native
   private target : ContractRef TypedRefEcho
   private argument : ContractRef TypedRefOther
-  private expected : ContractRef TypedRefUpdate
 end
 
 /-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedEchoArgumentCaller where
   entry forward uses wrongTypedEchoArgumentInputs where
-    claimContractCall(disclose(target), callCommitment("echo", opening, [argument], [expected]))
+    let visible := disclose(target)
+    let reply := call visible.echo(argument)
   end
 end
 
 noctium_circuit wrongTypedEchoResultInputs where
-  private opening : Native
   private target : ContractRef TypedRefEcho
   private argument : ContractRef TypedRefUpdate
-  private expected : ContractRef TypedRefOther
 end
 
 /-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract WrongTypedEchoResultCaller where
   entry forward uses wrongTypedEchoResultInputs where
-    claimContractCall(disclose(target), callCommitment("echo", opening, [argument], [expected]))
+    let visible := disclose(target)
+    let reply := call visible.echo(argument)
+    return actual : ContractRef TypedRefOther := disclose(reply)
   end
 end
 
 noctium_circuit rawTypedEchoArgumentInputs where
-  private opening : Native
   private target : ContractRef TypedRefEcho
   private argument : Bytes32
-  private expected : ContractRef TypedRefUpdate
 end
 
 /-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract RawTypedEchoArgumentCaller where
   entry forward uses rawTypedEchoArgumentInputs where
-    claimContractCall(disclose(target), callCommitment("echo", opening, [argument], [expected]))
+    let visible := disclose(target)
+    let reply := call visible.echo(argument)
   end
 end
 
 noctium_circuit rawTypedEchoResultInputs where
-  private opening : Native
   private target : ContractRef TypedRefEcho
   private argument : ContractRef TypedRefUpdate
-  private expected : Bytes32
 end
 
 /-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_contract RawTypedEchoResultCaller where
   entry forward uses rawTypedEchoResultInputs where
-    claimContractCall(disclose(target), callCommitment("echo", opening, [argument], [expected]))
+    let visible := disclose(target)
+    let reply := call visible.echo(argument)
+    return actual : Bytes32 := disclose(reply)
   end
 end
 
@@ -367,9 +362,7 @@ end
 
 noctium_circuit typedRefNestedForwardInputs where
   private owner : Bytes32
-  private opening : Native
   private amount : UInt 8
-  private expected : UInt 8
 end
 
 noctium_circuit wrongTypedRefNestedInsertInputs where
@@ -395,9 +388,7 @@ end
 noctium_circuit typedRefDeepForwardInputs where
   private owner : Bytes32
   private bucket : Bytes32
-  private opening : Native
   private amount : UInt 8
-  private expected : UInt 8
 end
 
 noctium_circuit wrongTypedRefDeepInsertInputs where
@@ -413,7 +404,7 @@ noctium_contract TypedRefCaller where
   end
   entry forward uses typedRefForwardInputs where
     read route as target
-    claimContractCall(target, disclose(callCommitment("update", opening, [amount], [expected])))
+    let reply := call target.update(amount)
   end
   entry rotate uses typedRefRotateInputs where
     write route := nextRoute
@@ -427,7 +418,7 @@ noctium_contract TypedRefListCaller where
   end
   entry forward uses typedRefForwardInputs where
     head routes as target
-    claimContractCall(target, disclose(callCommitment("update", opening, [amount], [expected])))
+    let reply := call target.update(amount)
   end
   entry addRoute uses typedRefRotateInputs where
     pushFront routes := nextRoute
@@ -444,9 +435,8 @@ noctium_contract TypedRefRecordCaller where
   end
   entry forward uses typedRefForwardInputs where
     read route as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 end
 
@@ -460,9 +450,8 @@ noctium_contract TypedRefRecordListCaller where
   end
   entry forward uses typedRefForwardInputs where
     head routes as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 end
 
@@ -474,11 +463,10 @@ noctium_contract TypedRefNestedMapCaller where
   entry insertRoute uses typedRefNestedInsertInputs arguments [owner, replacement] where
     insert routes[disclose(owner)] := fields(disclose(replacement), true)
   end
-  entry forward uses typedRefNestedForwardInputs arguments [owner, opening, amount, expected] where
+  entry forward uses typedRefNestedForwardInputs arguments [owner, amount] where
     read routes[disclose(owner)] as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 end
 
@@ -494,17 +482,15 @@ noctium_contract TypedRefNestedListCaller where
   entry addRoute uses typedRefNestedInsertInputs arguments [owner, replacement] where
     pushFront routes[disclose(owner)] := fields(disclose(replacement), true)
   end
-  entry forward uses typedRefNestedForwardInputs arguments [owner, opening, amount, expected] where
+  entry forward uses typedRefNestedForwardInputs arguments [owner, amount] where
     head routes[disclose(owner)] as routeHead
-    require routeHead_enabled
-    claimContractCall(routeHead_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert routeHead_enabled, "routeHead_enabled must hold"
+    let reply := call routeHead_target.update(amount)
   end
-  entry forwardOptional uses typedRefNestedForwardInputs arguments [owner, opening, amount, expected] where
+  entry forwardOptional uses typedRefNestedForwardInputs arguments [owner, amount] where
     headOrDefault routes[disclose(owner)] as (routePresent, routeHead)
-    when routePresent require routeHead_enabled
-    when routePresent claimContractCall(routeHead_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    when routePresent assert routeHead_enabled, "routeHead_enabled must hold"
+    if routePresent then { let reply := call routeHead_target.update(amount) } else {}
   end
 end
 
@@ -523,11 +509,10 @@ noctium_contract TypedRefDeepMapCaller where
   entry insertRoute uses typedRefDeepInsertInputs arguments [owner, bucket, replacement] where
     insert routes[disclose(owner)][disclose(bucket)] := fields(disclose(replacement), true)
   end
-  entry forward uses typedRefDeepForwardInputs arguments [owner, bucket, opening, amount, expected] where
+  entry forward uses typedRefDeepForwardInputs arguments [owner, bucket, amount] where
     read routes[disclose(owner)][disclose(bucket)] as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 end
 
@@ -551,17 +536,15 @@ noctium_contract TypedRefDeepListCaller where
   entry addRoute uses typedRefDeepInsertInputs arguments [owner, bucket, replacement] where
     pushFront routes[disclose(owner)][disclose(bucket)] := fields(disclose(replacement), true)
   end
-  entry forward uses typedRefDeepForwardInputs arguments [owner, bucket, opening, amount, expected] where
+  entry forward uses typedRefDeepForwardInputs arguments [owner, bucket, amount] where
     head routes[disclose(owner)][disclose(bucket)] as routeHead
-    require routeHead_enabled
-    claimContractCall(routeHead_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert routeHead_enabled, "routeHead_enabled must hold"
+    let reply := call routeHead_target.update(amount)
   end
-  entry forwardOptional uses typedRefDeepForwardInputs arguments [owner, bucket, opening, amount, expected] where
+  entry forwardOptional uses typedRefDeepForwardInputs arguments [owner, bucket, amount] where
     headOrDefault routes[disclose(owner)][disclose(bucket)] as (routePresent, routeHead)
-    when routePresent require routeHead_enabled
-    when routePresent claimContractCall(routeHead_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    when routePresent assert routeHead_enabled, "routeHead_enabled must hold"
+    if routePresent then { let reply := call routeHead_target.update(amount) } else {}
   end
 end
 
@@ -633,7 +616,7 @@ end
 
 noctium_contract TypedRefDirectCaller where
   entry forward uses typedRefPrivateTarget where
-    claimContractCall(route, callCommitment("update", 1, [7], [7]))
+    let reply := call route.update(7)
   end
 end
 
@@ -641,7 +624,7 @@ end
 #guard_msgs (substring := true) in
 noctium_contract UndisclosedTypedRefTarget where
   entry forward uses typedRefPrivateTarget where
-    claimContractCall(target, callCommitment("update", 1, [7], [7]))
+    let reply := call target.update(7)
   end
 end
 
@@ -669,7 +652,7 @@ noctium_contract WrongTypedRefMethod where
   cell route : ContractRef TypedRefUpdate
   entry forward uses typedRefForwardInputs where
     read route as target
-    claimContractCall(target, disclose(callCommitment("close", opening, [], [])))
+    call target.close()
   end
 end
 
@@ -688,9 +671,7 @@ end
 
 noctium_circuit typedRefRecordKeyForwardInputs where
   private keyTarget : ContractRef TypedRefUpdate
-  private opening : Native
   private amount : UInt 8
-  private expected : UInt 8
 end
 
 noctium_circuit typedRefRecordKeyNestedInitInputs where
@@ -706,9 +687,7 @@ end
 noctium_circuit typedRefRecordKeyNestedForwardInputs where
   private owner : Bytes32
   private keyTarget : ContractRef TypedRefUpdate
-  private opening : Native
   private amount : UInt 8
-  private expected : UInt 8
 end
 
 noctium_contract TypedRefRecordKeyCaller where
@@ -737,18 +716,16 @@ noctium_contract TypedRefRecordKeyCaller where
   end
 
   entry forward uses typedRefRecordKeyForwardInputs
-      arguments [keyTarget, opening, amount, expected] where
+      arguments [keyTarget, amount] where
     read routes[fields(disclose(keyTarget), true)] as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 
   entry forwardDirect uses typedRefRecordKeyForwardInputs
-      arguments [keyTarget, opening, amount, expected] where
+      arguments [keyTarget, amount] where
     read direct[fields(disclose(keyTarget), true)] as target
-    claimContractCall(target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    let reply := call target.update(amount)
   end
 
   entry initializeOwner uses typedRefRecordKeyNestedInitInputs arguments [owner] where
@@ -763,11 +740,10 @@ noctium_contract TypedRefRecordKeyCaller where
   end
 
   entry forwardNested uses typedRefRecordKeyNestedForwardInputs
-      arguments [owner, keyTarget, opening, amount, expected] where
+      arguments [owner, keyTarget, amount] where
     read nested[disclose(owner)][fields(disclose(keyTarget), true)] as stored
-    require stored_enabled
-    claimContractCall(stored_target,
-      disclose(callCommitment("update", opening, [amount], [expected])))
+    assert stored_enabled, "stored_enabled must hold"
+    let reply := call stored_target.update(amount)
   end
 end
 
@@ -852,3 +828,28 @@ private def typedRefRecordKeyEntry (name : String) : Entrypoint :=
   (typedRefRecordKeyEntry "forwardNested")).isOk
 #guard TypedRefRecordKeyCaller.entrypoints.all fun operation =>
   (Backend.Zkir.lowerEntrypoint TypedRefRecordKeyCaller.state operation).isOk
+
+noctium_interface NotifyInterface where
+  entry notify accepts [amount : Native] yields []
+end
+
+noctium_circuit notifyInputs where
+  public receiver : ContractRef NotifyInterface
+end
+
+noctium_contract NotifyCaller where
+  entry forward uses notifyInputs where
+    call receiver.notify(7)
+  end
+end
+
+#guard NotifyCaller.entrypoints.all fun ep =>
+  ep.continuations.length == 1 && ep.continuations.all (·.results.isEmpty)
+
+/-- error: use call target.method(arguments) for a typed scalar call -/
+#guard_msgs (substring := true) in
+noctium_contract ProposedTypedResult where
+  entry forward uses typedRefPrivateTarget where
+    claimContractCall(route, callCommitment("update", 1, [7], [7]))
+  end
+end

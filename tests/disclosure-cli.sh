@@ -128,7 +128,7 @@ end
 noctium_contract unauthorized where
   map values : Native => Bool
   entry apply uses localRelation where
-    absent values[key]
+    assert missing(values[key]), "key already used"
   end
 end
 LEAN

@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     zkir::{
@@ -234,36 +236,72 @@ fn canonical_native_codec_covers_all_six_foreign_types() {
                 longer.push(Fr::from(0u64));
                 longer
             }] {
-                assert!(ForeignValue::decode(ty, &invalid).is_err());
+                refusal::refused_in(
+                    ty.source_name(),
+                    ForeignValue::decode(ty, &invalid),
+                    &format!("wrong native field count for {}", ty.source_name()),
+                );
             }
         }
 
         let mut altered_identity_flag = generator_encoding.clone();
         altered_identity_flag[4] = Fr::from(1u64);
-        assert!(ForeignValue::decode(ty, &altered_identity_flag).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(ty, &altered_identity_flag),
+            &format!(
+                "The encoded value of type {} is not in canonical form",
+                ty.source_name()
+            ),
+        );
 
         let mut altered_identity_coordinates = identity_encoding.clone();
         altered_identity_coordinates[0] = Fr::from(0u64);
-        assert!(ForeignValue::decode(ty, &altered_identity_coordinates).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(ty, &altered_identity_coordinates),
+            &format!(
+                "The encoded value of type {} is not in canonical form",
+                ty.source_name()
+            ),
+        );
 
         let mut off_curve = generator_encoding.clone();
         off_curve[0] = off_curve[0] + Fr::from(1u64);
-        assert!(ForeignValue::decode(ty, &off_curve).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(ty, &off_curve),
+            &format!("] as {}", ty.source_name()),
+        );
     }
 
     for (ty, native_type, encoded) in &canonical_fields {
-        assert!(ForeignValue::decode(*ty, &encoded[..encoded.len() - 1]).is_err());
-        assert!(
-            ForeignValue::decode(*ty, &[encoded.as_slice(), &[Fr::from(0u64)]].concat()).is_err()
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &encoded[..encoded.len() - 1]),
+            &format!("wrong native field count for {}", ty.source_name()),
+        );
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &[encoded.as_slice(), &[Fr::from(0u64)]].concat()),
+            &format!("wrong native field count for {}", ty.source_name()),
         );
 
         let mut oversized_low = encoded.clone();
         oversized_low[0] = from_biguint(&(BigUint::from(1u8) << 192));
-        assert!(ForeignValue::decode(*ty, &oversized_low).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &oversized_low),
+            &format!("] as {}", ty.source_name()),
+        );
 
         let mut oversized_high = encoded.clone();
         oversized_high[1] = from_biguint(&(BigUint::from(1u8) << 64));
-        assert!(ForeignValue::decode(*ty, &oversized_high).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &oversized_high),
+            &format!("] as {}", ty.source_name()),
+        );
 
         let mut alternate_limbs = native_encoding(&native_value(native_type, &[0u8]));
         let low = as_biguint(alternate_limbs[0].clone());
@@ -271,7 +309,11 @@ fn canonical_native_codec_covers_all_six_foreign_types() {
         assert!(high > BigUint::from(0u8));
         alternate_limbs[0] = from_biguint(&(low + (BigUint::from(1u8) << 192)));
         alternate_limbs[1] = from_biguint(&(high - BigUint::from(1u8)));
-        assert!(ForeignValue::decode(*ty, &alternate_limbs).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &alternate_limbs),
+            &format!("] as {}", ty.source_name()),
+        );
 
         let zero = native_encoding(&native_value(native_type, &[0u8]));
         let packed = as_biguint(zero[0].clone()) + (as_biguint(zero[1].clone()) << 192);
@@ -281,6 +323,13 @@ fn canonical_native_codec_covers_all_six_foreign_types() {
             from_biguint(&(&noncanonical & &mask)),
             from_biguint(&(noncanonical >> 192)),
         ];
-        assert!(ForeignValue::decode(*ty, &modulus_limbs).is_err());
+        refusal::refused_in(
+            ty.source_name(),
+            ForeignValue::decode(*ty, &modulus_limbs),
+            &format!(
+                "The encoded value of type {} is not in canonical form",
+                ty.source_name()
+            ),
+        );
     }
 }

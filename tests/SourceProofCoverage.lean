@@ -19,7 +19,7 @@ def sameNameContract : Contract := {
 }
 
 def withoutSettlementEffects (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 def specification : Specification := {
   initial := fun state => state = {}

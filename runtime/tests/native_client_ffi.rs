@@ -26,7 +26,7 @@ unsafe fn status(c: u64) -> Value {
     serde_json::from_slice(&unsafe { take(t) }).unwrap()
 }
 fn reply(s: &Value) -> Value {
-    json!({"abiVersion":1,"requestId":s["requestId"],"operation":s["operation"],"capability":s["capability"],"schema":s["schema"],"profile":s["profile"]})
+    json!({"abiVersion":1,"requestId":s["requestId"],"operation":s["operation"],"capability":s["capability"],"schema":s["schema"],"profile":s["profile"],"intentSha256":s["intentSha256"]})
 }
 unsafe fn resume(c: u64, m: &Value, r: u64) -> (i32, u64) {
     let m = serde_json::to_vec(m).unwrap();

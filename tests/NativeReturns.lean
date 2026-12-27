@@ -49,7 +49,8 @@ private def nativeReturnsPrivateLeak : Noctium.Entrypoint :=
 
 #guard match Noctium.Disclosure.entrypoint
     nativeReturnsPrivateLeak with
-  | .error _ => Bool.true
+  | .error message => message.message.startsWith "undisclosed private parameter 'amount' at tests/NativeReturns.lean:" &&
+      message.message.endsWith " reaches public entrypoint return 'leaked'; use disclose(...) for the released value"
   | .ok _ => Bool.false
 
 private def callArgumentSchema (names : List String) (visibility : Noctium.Visibility := .private)
@@ -59,9 +60,15 @@ private def callArgumentSchema (names : List String) (visibility : Noctium.Visib
     Noctium.Capabilities.crypto []
 
 #guard (callArgumentSchema ["value"]).isOk
-#guard !(callArgumentSchema ["missing"]).isOk
-#guard !(callArgumentSchema ["value", "value"]).isOk
-#guard !(callArgumentSchema ["value"] .public).isOk
+#guard match (callArgumentSchema ["missing"]) with
+  | .error message => message.message == "unknown circuit call argument 'missing'"
+  | .ok _ => _root_.Bool.false
+#guard match (callArgumentSchema ["value", "value"]) with
+  | .error message => message.message == "duplicate native call argument"
+  | .ok _ => _root_.Bool.false
+#guard match (callArgumentSchema ["value"] .public) with
+  | .error message => message.message == "call argument 'value' must be a private circuit input"
+  | .ok _ => _root_.Bool.false
 #guard (callArgumentSchema ["value"] .private (.uint 7)).isOk
 
 namespace NativeReturnsProof

@@ -107,7 +107,7 @@ def files_read(scope):
     }
     specs = [part for row in scope["operations"] for part in row["receipts"]]
     specs += [row["receipt"] for row in scope["constructors"] + scope["compositions"]]
-    names |= {spec["file"] for spec in specs + scope["lifecycle"] + scope["hostArtifacts"]}
+    names |= {spec["file"] for spec in specs + scope["lifecycle"]}
     names |= {link["file"] for spec in specs for link in spec.get("linked", [])}
     names |= {
         row["file"]
@@ -347,7 +347,6 @@ class EvidenceTests(ReleaseCase):
             (self.pair["file"], "/chain/genesis", "wrong network"),
             (self.pair["file"], "/chain/profile", "wrong profile"),
             ("docs/development/private-counter-finality.json", "/genesis", "wrong network"),
-            (SCOPE["hostArtifacts"][0]["file"], "/profile", "wrong profile"),
             (SCOPE["lifecycle"][0]["file"], "/genesis", "wrong network"),
             (deployment, "/targetProfile/name", "cites another version"),
         ]:
@@ -367,7 +366,6 @@ class EvidenceTests(ReleaseCase):
                 "/bundles/registry/verifierKeySha256",
                 "stale evidence, verifierKey",
             ),
-            (SCOPE["hostArtifacts"][0]["file"], "/circuitSha256", "stale evidence, circuit"),
         ]:
             with self.subTest(name=name, path=path):
                 saved = (self.repository.root / name).read_bytes()
@@ -552,6 +550,26 @@ class CompareTests(ReleaseCase):
 
 
 class BuildInputTests(ReleaseCase):
+    def test_host_records_still_require_the_right_profile_and_circuit(self):
+        spec = {**SCOPE["hostArtifacts"][0], "file": "host.json"}
+        record = {"profile": PROFILE, **{path[1:]: "1" * 64 for path in spec["binds"].values()}}
+        (self.repository.root / spec["file"]).write_bytes(encoded(record))
+        tree = self.repository.tree()
+        self.refuses("wrong profile", release.host_artifacts, tree, "wrong", spec, {})
+        measured = {key: release.pointer(record, path, spec["file"])
+                    for key, path in spec["binds"].items()}
+        measured["circuit"] = "0" * 64
+        self.refuses("stale evidence, circuit", release.host_artifacts, tree, record["profile"],
+                     spec, measured)
+
+    def test_runtime_manifest_changes_every_adapter_building_the_crate(self):
+        before = self.repository.tree(self.repository.first)
+        (self.repository.root / "runtime/Cargo.toml").write_text("changed")
+        after = self.repository.tree(self.repository.commit())
+        changed = {name for name, paths in release.HOSTS.items() if before.group(paths) != after.group(paths)}
+        self.assertEqual(changed, {"rust", "node", "browser"})
+
+
     def test_a_replaced_zkir_binary_or_parameter_file_is_refused(self):
         reviewed = json.loads((ROOT / release.ZKIR_BUILD).read_text())
         (self.work / "zkir/bin").mkdir(parents=True)

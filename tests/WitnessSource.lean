@@ -93,6 +93,7 @@ end
 
 noctium_contract PairCaller where
   cell route : Bytes32
+  constructor(route : Bytes32) where initialize route := route end
   entry forward uses pairClaimInputs where
     read route as target
     claimContractCall(target,

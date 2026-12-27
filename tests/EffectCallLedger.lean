@@ -25,7 +25,7 @@ noctium_contract EffectCallLedger where
 
   entry spend uses counterChange where
     counterLessThan total against limit as isBelow
-    require isBelow
+    assert isBelow, "isBelow must hold"
     increment total by disclose(amount)
     when refund decrement total by 2
     read total as spent
@@ -34,17 +34,17 @@ noctium_contract EffectCallLedger where
 
   entry vote uses ballot where
     when active read chair as holder
-    when active require eq(round, uint(3))
+    when active assert eq(round, uint(3)), "check failed: eq(round, uint(3))"
     when active insert votes[support] := cast(UInt 8, disclose(weight))
     return previous : Bytes32 := holder
   end
 
   entry enroll uses ballot where
     read total as observed
-    absent votes[support]
+    assert missing(votes[support]), "votes already contains this key"
     insert votes[support] := 1
     remove votes[active]
-    absent votes[active]
+    assert missing(votes[active]), "votes already contains this key"
     return count : UInt 64 := observed
   end
 end

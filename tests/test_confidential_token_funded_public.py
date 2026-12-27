@@ -131,8 +131,9 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 self.assertEqual(marker.read_bytes(), b"passed")
                 self.assertTrue(run.call_args.kwargs["capture_output"])
                 self.assertEqual(run.call_args.kwargs["env"]["LEAN_PATH"], "fresh")
-                with self.assertRaises(FileExistsError):
+                with self.assertRaises(FileExistsError) as existing:
                     check("mint-linked.json")
+                self.assertEqual(Path(existing.exception.filename), marker)
 
                 self.assertNotEqual(check("unknown.json"), 0)
                 self.assertNotEqual(check("claim-linked.json"), 0)
@@ -146,8 +147,9 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 self.assertEqual(check("claim-linked.json"), 0)
                 self.assertEqual(claim.read_bytes(), b"passed")
                 self.assertTrue(run.call_args.args[0][-2].endswith("TokenMinter.claimMint.zkir"))
-                with self.assertRaises(FileExistsError):
+                with self.assertRaises(FileExistsError) as existing:
                     check("claim-linked.json")
+                self.assertEqual(Path(existing.exception.filename), claim)
 
     def test_checkout_target_without_project_toolchain(self):
         local_env = ADAPTER["local_env"]
@@ -267,6 +269,9 @@ class FundedPublicAdapterTest(unittest.TestCase):
             stale.touch(mode=0o700)
             plain = target / "not-executable"
             plain.touch(mode=0o600)
+            success = subprocess.CompletedProcess([], 0, cargo_artifact(stale), "")
+            with mock.patch.dict(build.__globals__, run=mock.Mock(return_value=success)):
+                self.assertEqual(build({"CARGO_TARGET_DIR": str(target)}), stale)
             for label, stdout in {
                 "malformed": "invalid JSON",
                 "missing": '{"reason":"build-finished","success":true}',
@@ -281,7 +286,15 @@ class FundedPublicAdapterTest(unittest.TestCase):
             }.items():
                 run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout, ""))
                 with self.subTest(label), mock.patch.dict(build.__globals__, run=run):
-                    with self.assertRaises(ADAPTER["ReplayError"]):
+                    if label == "malformed":
+                        reason = "invalid Cargo build output"
+                    elif label in ("missing", "wrong kind", "wrong name", "duplicate"):
+                        reason = "expected exactly one native bundle tool artifact"
+                    elif label == "null":
+                        reason = "missing native bundle tool path"
+                    else:
+                        reason = "invalid native bundle tool executable"
+                    with self.assertRaisesRegex(ADAPTER["ReplayError"], f"^{reason}$"):
                         build({"CARGO_TARGET_DIR": str(target)})
 
     def test_caller_import_comes_from_private_build_before_emission(self):
@@ -307,13 +320,13 @@ class FundedPublicAdapterTest(unittest.TestCase):
                     self.assertEqual(env["NOCTIUM_USE_LEAN_PATH"], "1")
                     self.assertEqual(env["LEAN_PATH"].split(os.pathsep),
                                      [str(work / "oleans"), "lake-imports"])
-                    raise StopIteration
+                    raise StopIteration("caller import checked")
                 return subprocess.CompletedProcess(args, 0, "lake-imports\n", "")
 
             with mock.patch.dict(prepare.__globals__, run=run,
                                  validate_toolchain=lambda: None,
                                  committed_compiler=lambda *_inputs: None):
-                with self.assertRaises(StopIteration):
+                with self.assertRaisesRegex(StopIteration, "^caller import checked$"):
                     prepare(env, work)
             self.assertEqual(env, {"LEAN_PATH": "previous", "CARGO_TARGET_DIR": str(target)})
 
@@ -429,8 +442,12 @@ class FundedPublicAdapterTest(unittest.TestCase):
         row = marker + json.dumps(fields)
         self.assertEqual(gate("other test output\n" + row, mint), fields)
         other = public["receipts"]["registerWithKey"]
-        invalid = ["", row + "\n" + row, "prefix " + row, marker + "null", marker + "{",
-                   row[:-1] + ',"claimChecked":true}', row[:-1] + ',"secret":"sentinel"}']
+        missing = "expected one settled mint release observation"
+        mismatch = "settled release differs from the verified linked mint"
+        cases = [("", missing), (row + "\n" + row, missing), ("prefix " + row, missing),
+                 (marker + "{", "malformed settled release observation"),
+                 (row[:-1] + ',"claimChecked":true}', "duplicate settled release field")]
+        invalid = [marker + "null", row[:-1] + ',"secret":"sentinel"}']
         for key in fields:
             invalid.append(marker + json.dumps({k: v for k, v in fields.items() if k != key}))
         for key in keys:
@@ -438,9 +455,11 @@ class FundedPublicAdapterTest(unittest.TestCase):
         for key, wrong in [("schemaVersion", True), ("schemaVersion", 1.0),
                            ("claimChecked", 1), ("membershipChecked", False)]:
             invalid.append(marker + json.dumps(dict(fields, **{key: wrong})))
-        for pos, text in enumerate(invalid):
+        cases.extend((text, mismatch) for text in invalid)
+        for pos, (text, reason) in enumerate(cases):
             with self.subTest(index=pos), self.assertRaises(ADAPTER["ReplayError"]) as refused:
                 gate(text, mint)
+            self.assertEqual(str(refused.exception), reason)
             self.assertNotIn("sentinel", str(refused.exception))
 
     def test_settled_release_output_binds_the_checked_report_and_dust(self):
@@ -552,6 +571,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
             "dustSpentSpecks": "10",
         }
         valid = marker + json.dumps(row)
+        ADAPTER["validate_dust_observation"](valid, mint)
         duplicate_field = valid[:-1] + ', "fundingSegment": 2}'
         cases = [
             ("", "exactly one DUST observation"),
@@ -564,6 +584,8 @@ class FundedPublicAdapterTest(unittest.TestCase):
         for stdout, detail in cases:
             with self.subTest(detail=detail), self.assertRaisesRegex(ADAPTER["ReplayError"], detail):
                 ADAPTER["validate_dust_observation"](stdout, mint)
+        reasons = {"fundingSegment": "wrong DUST funding segment",
+                   "dustSpendCount": "invalid DUST spend count", "dustSpentSpecks": "invalid DUST spend total"}
         for field, invalid in {
             "fundingSegment": (1, 2.0, "2", True),
             "dustSpendCount": (0, 9, "2", 2.0, True),
@@ -572,7 +594,8 @@ class FundedPublicAdapterTest(unittest.TestCase):
             ),
         }.items():
             for value in invalid:
-                with self.subTest(field=field, value=value), self.assertRaises(ADAPTER["ReplayError"]):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(
+                        ADAPTER["ReplayError"], f"^{reasons[field]}$"):
                     changed = dict(row, **{field: value})
                     ADAPTER["validate_dust_observation"](marker + json.dumps(changed), mint)
 

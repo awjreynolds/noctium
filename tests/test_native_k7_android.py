@@ -114,8 +114,8 @@ class AndroidK7(unittest.TestCase):
             ("intentId", pair()["deployment"]["intentId"], "Android K7 duplicate intent"),
             ("contractStateBytes", float(STATE_BYTES), "Android K7 receipt fields"),
             ("contractStateBytes", STATE_BYTES - 1, "Android K7 receipt fields"),
-            ("event", "Deploy", "invalid ScalarWitness finality evidence"),
-            ("contractStateSha256", "0" * 64, "invalid ScalarWitness finality evidence"),
+            ("event", "Deploy", "invalid ScalarWitness finality evidence: receipt event$"),
+            ("contractStateSha256", "0" * 64, "invalid ScalarWitness finality evidence: state digest$"),
             ("private", "private-sentinel", "Android K7 receipt fields"),
         ):
             report = pair()

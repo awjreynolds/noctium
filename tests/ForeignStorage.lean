@@ -241,7 +241,7 @@ private def foreignStorageRun : Except String (EvalEnv × LedgerState) :=
     (("kBase", .foreignBase .secp256k1 (Foreign.Curve.baseModulus .secp256k1)) ::
       foreignStorageBoundaryInputs.filter (fun (name, _) => name != "kBase"))
     foreignStorageInitial with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'kBase'"
   | .ok _ => _root_.Bool.false
 
 private def foreignStorageUndisclosedWrite : Entrypoint := {
@@ -252,5 +252,6 @@ private def foreignStorageUndisclosedWrite : Entrypoint := {
 }
 
 #guard match Disclosure.entrypoint foreignStorageUndisclosedWrite with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message.startsWith "undisclosed private parameter 'kBase' at tests/ForeignStorage.lean:" &&
+      message.message.endsWith " reaches public cell write 'kBaseCell'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false

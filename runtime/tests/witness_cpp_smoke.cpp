@@ -200,10 +200,10 @@ static std::string client_metadata(const std::string& json) {
   return "{\"abiVersion\":1,\"requestId\":\""+field(json,"requestId")+
     "\",\"operation\":\""+field(json,"operation")+"\",\"capability\":\""+
     field(json,"capability")+"\",\"schema\":\""+field(json,"schema")+
-    "\",\"profile\":\""+field(json,"profile")+"\"}";
+    "\",\"profile\":\""+field(json,"profile")+"\""+(json.find("\"intentSha256\"")==std::string::npos ? "" : ",\"intentSha256\":\""+field(json,"intentSha256")+"\"")+"}";
 }
 
-static std::string drive_client(uint64_t client,uint64_t adapter,std::string status={},bool lose_ack=false) {
+static std::string drive_client(uint64_t client,uint64_t adapter,std::string status={},bool lose_ack=false,const std::string& digest={}) {
   for(unsigned step=0;step<2048;++step){
     if(status.empty()){
       uint64_t result=0;
@@ -214,6 +214,9 @@ static std::string drive_client(uint64_t client,uint64_t adapter,std::string sta
       assert(!lose_ack);
       return status;
     }
+    const auto op=field(status,"operation");
+    if(op=="funding.native.v1"||op=="approval.sign.v1")
+      assert(digest.size()==64&&field(status,"intentSha256")==digest);
     uint64_t request=0;
     assert(noctium_client_request(client,&request)==NOCTIUM_NATIVE_OK);
     if(status.find("\"hasPrivateArguments\":true")!=std::string::npos){
@@ -248,11 +251,11 @@ static std::string drive_client(uint64_t client,uint64_t adapter,std::string sta
   return {};
 }
 
-static std::string client_command(uint64_t client,uint64_t adapter,const std::string& command,bool lose_ack=false) {
+static std::string client_command(uint64_t client,uint64_t adapter,const std::string& command,bool lose_ack=false,const std::string& digest={}) {
   uint64_t result=0;
   assert(noctium_client_command(client,
     reinterpret_cast<const uint8_t*>(command.data()),command.size(),&result)==NOCTIUM_NATIVE_OK);
-  return drive_client(client,adapter,take_native(result),lose_ack);
+  return drive_client(client,adapter,take_native(result),lose_ack,digest);
 }
 
 static std::string observe_client(uint64_t client,uint64_t adapter) {
@@ -494,7 +497,7 @@ static int run_native_witness(int argc,char** argv) {
   assert(noctium_client_start(proof,0,
     reinterpret_cast<const uint8_t*>(client_descriptor.data()),client_descriptor.size(),
     reinterpret_cast<const uint8_t*>(deploy_setup.data()),deploy_setup.size(),&deployment_client)==NOCTIUM_NATIVE_OK);
-  const auto deployment_prepared=client_command(deployment_client,adapter,"prepare");
+  const auto deployment_prepared=client_command(deployment_client,adapter,"prepare",false,field(proved,"deploymentIntentSha256"));
   if(field(deployment_prepared,"status")!="step_done"){
     std::cerr<<deployment_prepared<<std::endl;
     assert(false&&"typed witness deployment prepare failed");
@@ -525,7 +528,7 @@ static int run_native_witness(int argc,char** argv) {
   uint64_t duplicate=99;
   assert(noctium_client_start_from_witness(proof,
     reinterpret_cast<const uint8_t*>(client_descriptor.data()),client_descriptor.size(),&duplicate)==NOCTIUM_NATIVE_INVALID_STATE&&duplicate==0);
-  const auto call_prepared=client_command(client,adapter,"prepare");
+  const auto call_prepared=client_command(client,adapter,"prepare",false,field(proved,"intentSha256"));
   if(field(call_prepared,"status")!="step_done"){
     std::cerr<<call_prepared<<std::endl;
     assert(false&&"typed witness call prepare failed");

@@ -2,16 +2,19 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import * as ledger from '../scripts/zkir/node_modules/@midnightntwrk/ledger-v10/midnight_ledger_wasm_v10_fs.js';
-import {checker, prove, relation, sha256} from '../scripts/zkir/relation.mjs';
-
 const [artifactPath, nativeCli, ...extra] = process.argv.slice(2);
 if (!artifactPath || extra.length) {
   throw Error('Usage: node tests/private-claim-lowering-checker.mjs claimRelation.zkir [ZKIR_CLI]');
 }
+const params = process.env.MIDNIGHT_PP;
+if (nativeCli && (!params || !statSync(params, {throwIfNoEntry: false})?.isDirectory())) {
+  throw Error('set MIDNIGHT_PP to the verified proving parameter directory');
+}
+const {checker, ledger, prove, relation, sha256} = await import('../scripts/zkir/relation.mjs');
 const field = {tag: 'atom', value: {tag: 'field'}};
 const hash = values => ledger.valueToBigInt(
   ledger.transientHash(values.map(() => field), values.flatMap(ledger.bigIntToValue)));
@@ -62,7 +65,8 @@ if (nativeCli) {
       const input = join(directory, `${name}.zkir`);
       await writeFile(input, text);
       execFileSync(resolve(nativeCli), ['compile', input, `${input}.prover`, `${input}.verifier`],
-        {stdio: 'pipe', timeout: 120_000});
+        {stdio: 'pipe', timeout: 120_000,
+          env: {...process.env, MIDNIGHT_PP: resolve(params), MIDNIGHT_PARAM_SOURCE: 'file:///unavailable/'}});
       return [`${input}.prover`, `${input}.verifier`];
     };
     const [, otherVerifier] = await keys('swapped', JSON.stringify(swapped));

@@ -68,7 +68,7 @@ private def ledgerRequirementsAreOrdered (effects : List Effect) : Bool :=
 
 #guard match compile positiveProgram "main" with
   | .ok circuit =>
-    circuit.constraints.length == 1201 && constraintsAreOrdered circuit.constraints &&
+    circuit.constraints.length == 1200 && constraintsAreOrdered circuit.constraints &&
       circuit.outputs.isEmpty && circuit.inputs.length == 1 &&
       circuit.inputs.head?.map (·.visibility == .private) == some true
   | .error _ => _root_.Bool.false

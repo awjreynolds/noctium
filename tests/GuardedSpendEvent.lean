@@ -29,3 +29,40 @@ noctium_contract InvalidBurnEvent where
       domainSep := domain, tokenType := token, amount := amount)
   end
 end
+
+private def spendPayload : Noctium.Effect → Option (List Nat)
+  | .emitEvent .unshieldedSpend payload =>
+    let ctx : Noctium.EvalContext := {
+      modulus := Noctium.Field.modulus
+      poseidon2 := fun _ _ _ => .error "unexpected hash"}
+    (payload.eval ctx [("isUser", .bool Bool.true), ("userKey", .bytes 32 (List.replicate 32 2)),
+      ("contractAddress", .bytes 32 (List.replicate 32 3)), ("domain", .bytes 32 (List.replicate 32 4)),
+      ("token", .bytes 32 (List.replicate 32 5)), ("amount", .uint (2 ^ 128 - 1) 0x0706)]).toOption
+  | _ => none
+
+#guard (GuardedSpendEvent.entrypoints.flatMap (·.effects)).map spendPayload ==
+  [some ([1] ++ [2, 3, 4, 5].flatMap (List.replicate 32) ++ [6, 7] ++ List.replicate 14 0)]
+
+/-- error: duplicate event field 'nullifier' -/
+#guard_msgs in
+noctium_contract DuplicateEventField where
+  entry log uses spendEventInputs where
+    emitEvent(ShieldedSpend, nullifier := token, nullifier := domain)
+  end
+end
+
+/-- error: missing event field 'nullifier' -/
+#guard_msgs in
+noctium_contract MissingEventField where
+  entry log uses spendEventInputs where
+    emitEvent(ShieldedSpend)
+  end
+end
+
+/-- error: unknown standard event -/
+#guard_msgs in
+noctium_contract UnknownEventKind where
+  entry log uses spendEventInputs where
+    emitEvent(Spend)
+  end
+end

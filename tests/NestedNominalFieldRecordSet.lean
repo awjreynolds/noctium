@@ -113,7 +113,9 @@ private def update (amount : Nat) (adding removing : _root_.Bool) (state : Ledge
       | .error _ => _root_.Bool.false
   | .error _ => _root_.Bool.false
 
-#guard !(update 17 _root_.Bool.false _root_.Bool.false initialState).isOk
+#guard match (update 17 _root_.Bool.false _root_.Bool.false initialState) with
+  | .error message => message == "missing record Set parent 'buckets'"
+  | .ok _ => _root_.Bool.false
 
 #guard match Backend.Impact.lower NestedRecordSet.state (getEntry "update") with
   | .ok plan => plan.operations.any (fun op => match op with

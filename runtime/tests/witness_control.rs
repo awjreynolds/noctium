@@ -928,9 +928,10 @@ fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
             if name == "cache" {
                 assert_eq!(private["arguments"]["key"], "cache/last");
                 let wrong = reply(request, &attempt, "value", Some(json!("0")));
-                assert!(
-                    session.resume_typed(wrong).is_err(),
-                    "cache reply must match the staged value"
+                refused_in(
+                    "cache reply must match the staged value",
+                    session.resume_typed(wrong),
+                    "invalid host response",
                 );
                 assert_eq!(session.advance()?, pending);
                 assert_eq!(session.private_request()?, private);
@@ -945,7 +946,7 @@ fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
             terminal["status"], expected_status,
             "lookup replies {lookups:?}"
         );
-        assert!(session.private_request().is_err());
+        refused(session.private_request(), "invalid control lifecycle state");
         if expected_status == "completed" {
             assert_eq!(terminal["result"], "14");
             let completion = session.private_completion(relation)?;
@@ -954,7 +955,10 @@ fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
                 json!({"cache/last": {"type": "UIntRange<256>", "value": "14"}})
             );
         } else {
-            assert!(session.private_completion(relation).is_err());
+            refused(
+                session.private_completion(relation),
+                "native witness inputs require a completed bound execution",
+            );
         }
         assert_eq!(session.advance()?, terminal);
     }
@@ -1073,13 +1077,15 @@ fn malformed_crossed_reordered_and_provider_failure_responses_keep_or_reject_the
     let first = session.advance().unwrap();
     let mut malformed = reply_json(&first["request"], &attempt, "value", Some(json!("0")));
     malformed["requestId"] = json!("01");
-    assert!(
-        session
-            .resume_typed(serde_json::from_value(malformed).unwrap())
-            .is_err()
+    refused(
+        session.resume_typed(serde_json::from_value(malformed).unwrap()),
+        "noncanonical control request id",
     );
     let bad_shape = reply(&first["request"], &attempt, "value", Some(json!("00")));
-    assert!(session.resume_typed(bad_shape).is_err());
+    refused(
+        session.resume_typed(bad_shape),
+        "expected canonical unsigned decimal string",
+    );
     assert_eq!(session.advance().unwrap(), first);
     respond_scalar(&mut session, &first["request"], &attempt);
     let second = session.advance().unwrap();
@@ -2287,9 +2293,21 @@ fn assemble_pair_arguments(
         assert!(calls.next().unwrap().calls(calls.next().unwrap()));
         assert!(calls.next().is_none());
     }
-    assert!(assemble("6", true, "14").is_err());
-    assert!(assemble("7", false, "14").is_err());
-    assert!(assemble("7", true, "13").is_err());
+    refused_in(
+        "amount",
+        assemble("6", true, "14"),
+        "contract claim has no matching later call in this intent",
+    );
+    refused_in(
+        "approval",
+        assemble("7", false, "14"),
+        "contract claim has no matching later call in this intent",
+    );
+    refused_in(
+        "result",
+        assemble("7", true, "13"),
+        "contract claim has no matching later call in this intent",
+    );
 
     for fields in [
         json!(["request.okay", "request.amount"]),
@@ -2743,25 +2761,23 @@ fn same_provider_across_live_sessions_rejects_crossed_replies() {
     let b = second.advance().unwrap();
     assert_eq!(a["request"]["name"], b["request"]["name"]);
     assert_ne!(a["request"]["requestId"], b["request"]["requestId"]);
-    assert!(
-        second
-            .resume_typed(reply(
-                &a["request"],
-                &"1".repeat(64),
-                "value",
-                Some(json!("0"))
-            ))
-            .is_err()
+    refused(
+        second.resume_typed(reply(
+            &a["request"],
+            &"1".repeat(64),
+            "value",
+            Some(json!("0")),
+        )),
+        "invalid typed control host response",
     );
-    assert!(
-        first
-            .resume_typed(reply(
-                &b["request"],
-                &"2".repeat(64),
-                "value",
-                Some(json!("0"))
-            ))
-            .is_err()
+    refused(
+        first.resume_typed(reply(
+            &b["request"],
+            &"2".repeat(64),
+            "value",
+            Some(json!("0")),
+        )),
+        "invalid typed control host response",
     );
     assert_eq!(first.advance().unwrap(), a);
     assert_eq!(second.advance().unwrap(), b);
@@ -2774,14 +2790,14 @@ fn unit_and_zero_leaf_nominal_calls_have_canonical_values_and_keep_call_records(
     let pending = unit.advance().unwrap();
     assert_eq!(pending["request"]["name"], "unit");
     assert_eq!(pending["request"]["arguments"], json!([]));
-    assert!(
+    refused(
         unit.resume_typed(reply(
             &pending["request"],
             &attempt,
             "value",
-            Some(Json::Null)
-        ))
-        .is_err()
+            Some(Json::Null),
+        )),
+        "invalid Unit value",
     );
     let mut missing = reply_json(
         &pending["request"],
@@ -2790,9 +2806,9 @@ fn unit_and_zero_leaf_nominal_calls_have_canonical_values_and_keep_call_records(
         Some(json!({"kind":"unit"})),
     );
     missing.as_object_mut().unwrap().remove("value");
-    assert!(
-        unit.resume_typed(serde_json::from_value::<TypedResponse>(missing).unwrap())
-            .is_err()
+    refused(
+        unit.resume_typed(serde_json::from_value::<TypedResponse>(missing).unwrap()),
+        "missing typed provider value",
     );
     assert_eq!(unit.advance().unwrap(), pending);
     unit.resume_typed(reply(

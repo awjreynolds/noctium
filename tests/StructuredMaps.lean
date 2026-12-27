@@ -36,7 +36,9 @@ noctium_contract StructuredMaps where
   entry update from structuredMapProgram entry "update" end
 end
 
-#guard !(Helpers.compile structuredMapProgram "update").isOk
+#guard match (Helpers.compile structuredMapProgram "update") with
+  | .error message => message.message == "native helper capability unavailable: Noctium.Helpers.EffectKind.ledgerRead"
+  | .ok _ => _root_.Bool.false
 #guard (Helpers.compileEntrypointFor structuredMapProgram "update" StructuredMaps.state).isOk
 
 private def undisclosedMapKey : Program := {
@@ -51,7 +53,9 @@ private def undisclosedMapKey : Program := {
       {name := "account", ty := .bytes 32, visibility := .private}]}]
 }
 
-#guard !(Helpers.compileEntrypointFor undisclosedMapKey "write" StructuredMaps.state).isOk
+#guard match (Helpers.compileEntrypointFor undisclosedMapKey "write" StructuredMaps.state) with
+  | .error message => message.message == "undisclosed private parameter 'account' at <typed-ir>:1:1 reaches public map write key 'balances'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
 
 private def wrongMapKeyType : Program := {
   structuredMapProgram with
@@ -63,4 +67,6 @@ private def wrongMapKeyType : Program := {
     exports := [{name := "update", target := ⟨0, 0⟩}]
 }
 
-#guard !(Helpers.compileEntrypointFor wrongMapKeyType "update" StructuredMaps.state).isOk
+#guard match (Helpers.compileEntrypointFor wrongMapKeyType "update" StructuredMaps.state) with
+  | .error message => message.message == "ledger map 'balances' type mismatch"
+  | .ok _ => _root_.Bool.false

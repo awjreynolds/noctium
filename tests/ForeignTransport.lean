@@ -24,12 +24,12 @@ noctium_circuit foreignTransportInputs where
   let chosenRBase : Secp256r1Base := select(choose, actualRBase, secp256r1Base(1))
   let chosenRScalar : Secp256r1Scalar := select(choose, actualRScalar, secp256r1Scalar(0))
   let chosenRPoint : Secp256r1Point := select(choose, actualRPoint, secp256r1Identity())
-  assert eq(chosenKBase, expectedKBase)
-  assert eq(chosenKScalar, expectedKScalar)
-  assert eq(chosenKPoint, expectedKPoint)
-  assert eq(chosenRBase, expectedRBase)
-  assert eq(chosenRScalar, expectedRScalar)
-  assert eq(chosenRPoint, expectedRPoint)
+  assert eq(chosenKBase, expectedKBase), "chosenKBase does not match expectedKBase"
+  assert eq(chosenKScalar, expectedKScalar), "chosenKScalar does not match expectedKScalar"
+  assert eq(chosenKPoint, expectedKPoint), "chosenKPoint does not match expectedKPoint"
+  assert eq(chosenRBase, expectedRBase), "chosenRBase does not match expectedRBase"
+  assert eq(chosenRScalar, expectedRScalar), "chosenRScalar does not match expectedRScalar"
+  assert eq(chosenRPoint, expectedRPoint), "chosenRPoint does not match expectedRPoint"
   output kBaseValue : Secp256k1Base := disclose(chosenKBase)
   output kScalarValue : Secp256k1Scalar := disclose(chosenKScalar)
   output kPointValue : Secp256k1Point := disclose(chosenKPoint)

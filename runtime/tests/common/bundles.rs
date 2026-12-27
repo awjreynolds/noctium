@@ -56,8 +56,7 @@ pub fn emitted_recipe(source: &str, emitted: &Path, entry: &str) -> Recipe {
     }
 }
 
-pub const NATIVE_HEADER: &str =
-    "#define NOCTIUM_NATIVE_ABI_VERSION 1u\nint noctium_native_begin(void);\n";
+pub const NATIVE_HEADER: &str = include_str!("../../include/noctium_native.h");
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 pub struct Fixture {
@@ -81,8 +80,8 @@ impl Fixture {
         let plan_file = fixture.file_name("call", "impact.json");
         fs::write(fixture.path("Contract.lean"), b"import Noctium\n").unwrap();
         fs::write(fixture.path("entry.zkir"), json!({"version":noctium_runtime::profile::zkir_version(),"do_communications_commitment":true,"instructions":[],"inputs":[],"outputs":[]}).to_string()).unwrap();
-        let circuit = json!({"name":"relation","file":"relation.zkir","inputs":[],"outputs":[],"constraints":[]});
-        fs::write(fixture.path("entry.impact.json"), json!({"schemaVersion":1,"nativeCircuitFile":circuit_file,"contractName":contract,"entrypoint":"call","operations":[],"reads":[],"state":[],"circuit":circuit}).to_string()).unwrap();
+        let circuit = json!({"name":"relation","file":"relation.zkir","sharedBindings":[],"inputs":[],"outputs":[],"constraints":[]});
+        fs::write(fixture.path("entry.impact.json"), json!({"schemaVersion":2,"nativeCircuitFile":circuit_file,"contractName":contract,"entrypoint":"call","operations":[],"reads":[],"state":[],"circuit":circuit}).to_string()).unwrap();
         let profile = noctium_runtime::profile::target_json();
         fs::write(fixture.path("target.json"), profile.to_string()).unwrap();
         fs::write(fixture.path("noctium.json"), json!({"schemaVersion":4,"stateLayout":noctium_runtime::state_layout::supported_json(),"roles":["ledger","standalone","witness"],"artifacts":fixture.inventory(&["call"]),"target":noctium_runtime::profile::NAME,"targetProfile":profile,"contracts":[{"name":contract,"state":[],"entrypoints":[{"name":"call","circuit":"relation","nativeCircuitFile":circuit_file,"nativePlanFile":plan_file}]}],"circuits":[circuit]}).to_string()).unwrap();

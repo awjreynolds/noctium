@@ -68,9 +68,7 @@ noctium_contract VectorSetWrongWidth where
   end
 end
 
-/-- root Set vectors require Native elements -/
-#guard_msgs (substring := true) in
-noctium_contract VectorSetWrongElement where
+noctium_contract VectorSetBooleanElements where
   set vectorKeys : Vector(2, Bool)
 end
 

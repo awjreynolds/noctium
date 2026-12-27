@@ -166,3 +166,13 @@ noctium_contract NominalUInt64CounterSnapshotRejected where
     initializeCounter snapshot from total
   end
 end
+
+/-- error: counter snapshot requires a UInt64 Cell -/
+#guard_msgs in
+noctium_contract NarrowCounterSnapshot where
+  sealed counter total
+  sealed cell saved : UInt 32
+  constructor() where
+    initializeCounter saved from total
+  end
+end

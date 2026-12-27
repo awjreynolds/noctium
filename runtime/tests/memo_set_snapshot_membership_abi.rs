@@ -10,7 +10,7 @@ use noctium_runtime::{
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-const FIXTURES: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet";
+const FIXTURES: &str = "tests/fixtures/snapshots/RecordSet";
 
 fn member(plan: &[u8], state: &[u8], key: Value, state_digest: &str) -> Result<Value, i32> {
     let request = serde_json::to_vec(&json!({

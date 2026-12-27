@@ -17,6 +17,7 @@ end
 
 noctium_contract OpaqueByteWitnessCell where
   cell bytes : OpaqueBytes
+  constructor(initial : OpaqueBytes) where initialize bytes := initial end
   entry publish uses OpaqueByteWitnessCell.discloseBytes where
     write bytes := disclosedBytes
   end

@@ -100,9 +100,10 @@ private def recordEntry (name : String) : Entrypoint :=
 #guard ((recordEntry "pushList").validate Capabilities.source RecordStorage.state).isOk
 #guard ((recordEntry "readList").validate Capabilities.source RecordStorage.state).isOk
 
-#guard match (recordEntry "writeCell").validate
-    {Capabilities.source with stateCells := _root_.Bool.false} RecordStorage.state with
-  | .error diagnostic => diagnostic.message == "target lacks state cells"
+#guard ((recordEntry "writeCell").validate Capabilities.crypto RecordStorage.state).isOk
+#guard ((recordEntry "readCell").validate Capabilities.crypto RecordStorage.state).isOk
+#guard match (recordEntry "writeMap").validate Capabilities.crypto RecordStorage.state with
+  | .error diagnostic => diagnostic.message == "target lacks state maps"
   | .ok _ => _root_.Bool.false
 
 private def recordStorageContext : EvalContext := {

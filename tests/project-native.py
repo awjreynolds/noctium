@@ -1,0 +1,153 @@
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+CLI = ROOT / ".lake/build/bin/noctium"
+HOST = ROOT / "runtime/target/debug/noctium-replay"
+SECRET = "3567190281"
+
+
+def check(*args, calls=None, refusal=None):
+    result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True,
+                            input=json.dumps(calls) if calls is not None else None)
+    output = result.stdout + result.stderr
+    if SECRET in output:
+        raise AssertionError("private input reached the report")
+    if refusal is None:
+        assert result.returncode == 0, output
+    else:
+        assert result.returncode != 0 and refusal in output, output
+    return output
+
+
+def exercise(work):
+    source = work / "Contract.lean"
+    source.write_text("""import Noctium.Frontend
+open scoped Noctium
+
+noctium_circuit priceInputs where
+  public seen : UInt 32
+  private secret : UInt 32
+  assert eq(secret, seen), "wrong witness"
+  output quoted : UInt 32 := seen
+end
+
+noctium_contract Quote where
+  cell price : UInt 32
+  entry update uses priceInputs where
+    write price := quoted
+  end
+  entry verify uses priceInputs where
+    read price as current
+    assert eq(current, seen), "stale"
+  end
+end
+""")
+    bundle = work / "bundle"
+    check(CLI, "compile", source, "--output", bundle)
+    baseline = work / "baseline.json"
+    report = check(CLI, "cost", bundle, "--save", baseline)
+    assert "Circuit size is not a ledger fee" in report
+    sizes = json.loads(baseline.read_bytes())
+    assert [row["operation"] for row in sizes] == ["Quote.update", "Quote.verify"]
+    assert all(row["rows"] > 0 and row["k"] > 0 for row in sizes)
+    assert sizes[0]["rows"] != sizes[1]["rows"]
+    check(CLI, "cost", bundle, "--baseline", baseline)
+    check(CLI, "cost", bundle, "--save", baseline, refusal="File exists")
+    for changed, message in [
+            (sizes[:1], "extra operation Quote.verify"),
+            (sizes + [dict(sizes[0], operation="Quote.extra")], "missing operation Quote.extra"),
+            (sizes + sizes, "duplicate baseline operation"),
+            ([sizes[0], dict(sizes[1], rows=sizes[1]["rows"] - 1)], "Quote.verify rows"),
+            ([dict(sizes[0], k=sizes[0]["k"] - 1), sizes[1]], "Quote.update k")]:
+        baseline.write_text(json.dumps(changed))
+        check(CLI, "cost", bundle, "--baseline", baseline, refusal=message)
+    print("PASS per-operation rows, k, growth, missing, extra and duplicate operations")
+    call = dict(operation="update", inputs=dict(seen="8", secret="8"), before=dict(price="5"),
+                after=dict(price="8"), outputs=dict(quoted="8"), refused=False)
+    wrong = dict(call, inputs=dict(seen="8", secret=SECRET))
+    refused = dict(wrong, refused=True, after=call["before"], outputs={})
+    check(HOST, "replay", bundle, calls=[refused, call])
+    untested = check(HOST, "replay", bundle, calls=[refused])
+    for operation in ("Quote.update", "Quote.verify"):
+        assert f"{operation}: NOT CHECKED, no accepted call in the tests" in untested, untested
+    for changed, field in [
+            (dict(refused, refused=False), "refusal"), (wrong, "refusal"),
+            (dict(call, refused=True), "refusal"),
+            (dict(call, inputs=dict(seen="8")), "inputs"),
+            (dict(call, outputs=dict(quoted="7")), "outputs"),
+            (dict(call, after=dict(price="7")), "state after call"),
+            (dict(refused, after=dict(price="8")), "state after refusal")]:
+        check(HOST, "replay", bundle, calls=[call, changed],
+              refusal=f"call 2 Quote.update: {field}")
+    report = check(HOST, "replay", bundle, calls=[dict(call, changes=[])])
+    assert "Quote.update: " in report and "refused by the circuit" in report, report
+    assert "Quote.verify: NOT CHECKED, no accepted call in the tests" in report, report
+    lie = dict(names=["secret"], state=None, inputs=dict(seen="8", secret=SECRET),
+               before=call["before"], after=call["after"], outputs=call["outputs"], refused=False)
+    check(HOST, "replay", bundle, calls=[dict(call, changes=[lie])],
+          refusal="FAIL changed secret: differs from the source call in refusal")
+    print("PASS changed values, unchecked operations and a wrong source verdict")
+    print("PASS private witness, refusal, retry, missing input, outputs, state and redaction")
+    for file, replacement in [("Quote.update.impact.json", b" "),
+                              ("Quote.update.zkir", b"{"), ("noctium.json", b"{")]:
+        path = bundle / file
+        original = path.read_bytes()
+        path.write_bytes(original + replacement)
+        check(CLI, "cost", bundle, refusal="malformed artifact or plan/circuit mismatch")
+        check(HOST, "replay", bundle, calls=[call], refusal="malformed artifact or plan/circuit mismatch")
+        path.write_bytes(original)
+    print("PASS plan digest mismatch and malformed artifacts")
+
+
+def storage(work):
+    for project in ("examples/Token", "tests/ReplayCollections"):
+        bundle = work / Path(project).name
+        check(CLI, "compile", ROOT / project / "Contract.lean", "--output", bundle)
+        check(HOST, "check-replay", bundle)
+        check(HOST, "replay", bundle, calls=[], refusal="empty replay")
+        print(f"PASS replay support for {project}")
+    supported = {
+        "AggregateState": ["state composite", "operation pushFields"],
+        "ConstructorLoops": ["constructor mapInsert", "state map"],
+    }
+    for source, expected in [
+            ("AggregateState", ["operation indexRecordPath", "operation merkleTreeInsertHash", "state merkleTree"]),
+            ("ConstructorLoops", ["constructor decrement"]),
+            ("ConstructorMerkle", ["constructor merkleInsert", "state merkleTree"]),
+            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"]),
+            ("CounterRaise", ["operation counterRaiseTo"]),
+            ("CounterLower", ["operation counterLowerTo"])]:
+        bundle = work / source
+        check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        check(CLI, "cost", bundle)
+        for command in ["check-replay", "replay"]:
+            output = check(HOST, command, bundle, calls=[], refusal="unsupported native replay")
+            for name in supported.get(source, []):
+                assert name not in output, (source, name, output)
+            for name in expected:
+                assert f"{source}." in output and name in output, (source, name, output)
+        print(f"PASS named replay limits for {source}")
+    for source, operation, inputs, before, after, outputs in [
+            ("LedgerLocals", "applyDelta", {"delta": "7"}, {"total": "10", "previous": "0"},
+             {"total": "17", "previous": "10"}, {"original": "10", "current": "17", "expected": "17"}),
+            ("LedgerLoops", "applyBatch", {"amounts.0": "2", "amounts.1": "4", "amounts.2": "7"},
+             {"total": "0"}, {"total": "6247"}, {"sum": "6247"})]:
+        bundle = work / source
+        check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        call = dict(operation=operation, inputs=inputs, before=before, after=after,
+                    outputs=outputs, refused=False)
+        check(HOST, "check-replay", bundle)
+        check(HOST, "replay", bundle, calls=[call])
+        check(HOST, "replay", bundle, calls=[dict(call, after=before)], refusal="state after call")
+        print(f"PASS replay and wrong state refusal for {source}")
+
+
+if __name__ == "__main__":
+    scratch = ROOT / "build/experiments"
+    scratch.mkdir(exist_ok=True, parents=True)
+    with TemporaryDirectory(dir=scratch) as directory:
+        exercise(Path(directory))
+        storage(Path(directory))

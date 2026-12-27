@@ -6,11 +6,10 @@ use noctium_runtime::{
 };
 use onchain_runtime::{
     ops::Op,
-    state::{ChargedState, ContractState, StateValue},
+    state::{ChargedState, StateValue},
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
-use serialize::tagged_serialize;
 use std::{
     collections::BTreeMap,
     env,
@@ -309,20 +308,15 @@ fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
     };
 
     let underflow_state = seed(0, 10);
-    let before = underflow_state.clone();
-    assert!(
+    refused(
         prepare(
             &reduce,
             &inputs(&reduce, 4, 7, 1, true),
             &underflow_state,
             parameters,
             address,
-        )
-        .is_err()
-    );
-    assert_eq!(
-        underflow_state, before,
-        "failed call changed the prior state"
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(total(&underflow_state), AlignedValue::from(10u64));
     assert_eq!(epoch(&underflow_state, 4, 7), AlignedValue::from(0u64));
@@ -402,14 +396,6 @@ fn near_limit_state(selected: u64) -> ChargedState<Db> {
     ))
 }
 
-fn tagged_state(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
-    let mut bytes = Vec::new();
-    tagged_serialize(&contract, &mut bytes).unwrap();
-    bytes
-}
-
 #[test]
 #[ignore = "requires fresh CounterAmounts ledger outputs in NOCTIUM_COUNTER_AMOUNTS_DIR"]
 fn nested_increment_overflow_rejects_after_valid_root_increment() {
@@ -443,18 +429,16 @@ fn nested_increment_overflow_rejects_after_valid_root_increment() {
     assert_eq!(epoch(&accepted.after.state, 4, 9), AlignedValue::from(9u64));
 
     let rejected_start = near_limit_state(u64::MAX);
-    let before = tagged_state(rejected_start.clone());
-    assert!(
+    refused(
         prepare(
             &apply,
             &inputs(&apply, 4, 7, 1, true),
             &rejected_start,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "native state prefix rejected",
     );
-    assert_eq!(tagged_state(rejected_start.clone()), before);
     assert_eq!(total(&rejected_start), AlignedValue::from(10u64));
     assert_eq!(epoch(&rejected_start, 4, 7), AlignedValue::from(u64::MAX));
     assert_eq!(epoch(&rejected_start, 4, 9), AlignedValue::from(9u64));

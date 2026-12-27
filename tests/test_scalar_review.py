@@ -255,10 +255,10 @@ class RunPart(Review):
         self.assertIsInstance(self.refuses_run("does not sign", "native-loss"), reviews.NotSigned)
 
     def test_each_run_has_an_explicit_state(self):
-        self.assertEqual(reviews.run_states(), {"hosts": "signed", "native": "signed", "native-loss": "no run yet"})
+        self.assertEqual(reviews.run_states(), {"hosts": "signed", "native": "paused", "native-loss": "paused"})
         self.unsign("run")
         self.assertEqual(reviews.run_states(),
-                         {"hosts": "not signed", "native": "not signed", "native-loss": "no run yet"})
+                         {"hosts": "not signed", "native": "paused", "native-loss": "paused"})
         self.sign_run()
         self.write(HOSTS, "another run\n")
         with self.assertRaisesRegex(ValueError, "changed after it was signed"):

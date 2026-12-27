@@ -43,3 +43,16 @@ private def resultValue (value : Except String Value) : Option (Kind × Nat) :=
 
 example (a b m n : Nat) (ha : a ≤ m) (hb : b ≤ n) : a + b ≤ m + n :=
   addition_range a b m n ha hb
+
+#guard kindResult (sized 248) == some (.uint maxUint)
+#guard kindError (infer .mul (.uint 0) (.uint (maxUint + 1))) == some "unsigned type exceeds target maximum"
+#guard !accepts .bool 2
+#guard !accepts .native Noctium.Field.modulus
+#guard resultValue (literal maxUint) == some (.uint maxUint, maxUint)
+#guard resultValue (evaluate .sub ⟨.uint 7, 7⟩ ⟨.uint 7, 7⟩) == some (.uint 7, 0)
+#guard resultValue (evaluate .add ⟨.native, Noctium.Field.modulus - 1⟩ ⟨.native, 1⟩) == some (.native, 0)
+#guard resultValue (evaluate .mul ⟨.native, Noctium.Field.modulus - 1⟩ ⟨.native, 2⟩) ==
+  some (.native, Noctium.Field.modulus - 2)
+#guard match evaluate .add ⟨.native, 0⟩ ⟨.uint 7, 8⟩ with
+  | .error message => message == "scalar value is outside its declared type"
+  | .ok _ => false

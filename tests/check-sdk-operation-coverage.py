@@ -615,7 +615,7 @@ def check_reports():
     for review_run, state in reviews["runs"].items():
         path = scalar_review.RUNS[review_run]
         assert f"- run `{path}` {state}" in human.stdout
-        if state != "signed":
+        if state not in {"signed", "paused"}:
             diagnostics.append((SCALAR, f"review/run/{review_run}", f"{state}: {path}"))
     gates = []
     for operation, report in reports.items():

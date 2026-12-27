@@ -48,7 +48,7 @@ noctium_witness_circuit compactSizedLoop where
   public x : UInt 8
   for i in 0 ..< 4096 do
     let ok : Bool := witness stepAllowed(x)
-    prove ok
+    assert ok, "ok must hold"
   end
   output same : UInt 8 := x
 end
@@ -77,9 +77,9 @@ private def refusedByBoth : List String := [
   "emitEvent(Paused)", "claimContractCall(target, commitment, claimed)", "readSelf as own", "checkpoint",
   "mintUnshielded(domain, a)", "blockTimeBefore(5) as early"]
 
-private def refusedByNoctium : List String := [
+private def acceptedByBoth : List String := [
   "decrement count by a", "remove members[a]", "remove amounts[a]", "member members[a] as present",
-  "read amounts[a] as stored", "read amount as stored", "require eq(a, 5)", "reset members"]
+  "read amounts[a] as stored", "read amount as stored", "assert eq(a, 5), \"expected five\"", "reset members"]
 
 open Lean Elab Command in
 run_cmd do
@@ -87,6 +87,8 @@ run_cmd do
   let parses := fun source => (Parser.runParserCategory environment `command source).isOk
   for step in ["", "increment count by a", "readCaller as (present, kind, low, high)"] do
     unless parses (constructorWith step) do throwError "refused in a constructor: {step}"
-  for step in refusedByBoth ++ refusedByNoctium do
+  for step in acceptedByBoth do
+    unless parses (entryWith step) && parses (constructorWith step) do throwError "refused shared step: {step}"
+  for step in refusedByBoth do
     unless parses (entryWith step) do throwError "refused in an entry: {step}"
     if parses (constructorWith step) then throwError "accepted in a constructor: {step}"

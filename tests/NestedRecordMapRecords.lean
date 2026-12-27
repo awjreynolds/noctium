@@ -264,7 +264,8 @@ private def nestedRecordMapRecordsScenario : Except String _root_.Bool := do
       ("storedCode", .uint 65535 0)] do
     throw "changed nested record field did not produce a guarded miss"
   match nestedRecordMapRecordsLookup 1 _root_.Bool.true 514 _root_.Bool.true state with
-  | .error _ => pure ()
+  | .error message =>
+    unless message == "missing record Map key in 'memos'" do throw message
   | .ok _ => throw "strict nested composite-valued Map read accepted a missing key"
   let (inactiveRemove, state) ← nestedRecordMapRecordsRemove 1 _root_.Bool.false 513 _root_.Bool.false state
   unless nestedRecordMapRecordsOutputsMatch inactiveRemove [

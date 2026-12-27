@@ -52,3 +52,6 @@ private def initialState : LedgerState := {
 ] {cells := [("same", .native 1), ("same", .bool true)]} = none)
 #guard decide (encodeInitialState declarations {initialState with
   events := [(.paused, [])], shieldedMints := [([], 1)]} = none)
+#guard decide (encodeInitialState declarations {initialState with shieldedClaims := [(.receive, List.range 32)]} = none)
+#guard decide (encodeInitialState declarations {initialState with shieldedMints := [(List.range 32, 1)]} = none)
+#guard decide (encodeInitialState declarations {initialState with unshieldedMints := [(List.range 32, 1)]} = none)

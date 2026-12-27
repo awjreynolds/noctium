@@ -1,3 +1,5 @@
+#[path = "common/call_relation.rs"]
+mod call_relation;
 use anyhow::Context;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -23,7 +25,7 @@ use ledger::structure::INITIAL_PARAMETERS;
 fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR")?);
     let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
-        let plan = serde_json::from_reader(File::open(
+        let plan = call_relation::load(File::open(
             directory.join(format!("TypedRef{stem}.impact.json")),
         )?)?;
         let circuit = IrSource::load(File::open(directory.join(format!("TypedRef{stem}.zkir")))?)?;
@@ -67,9 +69,9 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
     };
     let initial_caller = caller_state(target)?;
     let forward_inputs = BTreeMap::from([
-        ("opening".into(), json!("101")),
+        ("noctium_opening_0".into(), json!("101")),
         ("amount".into(), json!("7")),
-        ("expected".into(), json!("7")),
+        ("noctium_result_1".into(), json!("7")),
     ]);
     let assemble = |source: &noctium_runtime::Execution,
                     circuit: &IrSource,
@@ -399,10 +401,10 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
     );
 
     let echo_inputs = BTreeMap::from([
-        ("opening".into(), json!("101")),
+        ("noctium_opening_0".into(), json!("101")),
         ("target".into(), bytes_value(echo_target_address)),
         ("argument".into(), bytes_value(echo_value)),
-        ("expected".into(), bytes_value(echo_value)),
+        ("noctium_result_1".into(), bytes_value(echo_value)),
     ]);
     let echo_entry = EntryPointBuf(b"echo".to_vec());
     let prepare_echo_caller = |inputs: &BTreeMap<String, serde_json::Value>| {
@@ -458,7 +460,7 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
     assert_eq!(echo_calls[1].address, echo_target_address);
 
     let mut wrong_expected = echo_inputs.clone();
-    wrong_expected.insert("expected".into(), bytes_value(substitute));
+    wrong_expected.insert("noctium_result_1".into(), bytes_value(substitute));
     let wrong_expected_execution = prepare_echo_caller(&wrong_expected)?;
     assert!(assemble_echo(&wrong_expected_execution, &echo_target_execution).is_err());
 

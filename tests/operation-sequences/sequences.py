@@ -112,9 +112,9 @@ MINT_ENTRY = EDITS["MINT_ENTRY"]
 
 def drop_single_use_checks(text):
     for line in (
-        "    require eq(spent, false)\n",
-        "    require eq(eq(funded, 0), false)\n",
-        "    require eq(previousCredit, 0)\n",
+        '    assert eq(spent, false), "claim already spent"\n',
+        '    assert eq(eq(funded, 0), false), "escrow has no funds"\n',
+        '    assert eq(previousCredit, 0), "beneficiary already credited"\n',
     ):
         text = replace(line, "")(text)
     return text

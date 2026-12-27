@@ -18,6 +18,17 @@ OPERATION = "PrivateClaim.claim"
 HASH_AGREEMENT_FIELD = "hashAndNativeImplementationAgreementRequired"
 
 
+class ArtifactAuditTests(unittest.TestCase):
+    def test_each_artifact_audit_claim(self):
+        ledger = runpy.run_path(str(ROOT / "scripts/proofs/foundation-private-claim-ledger.py"))
+        audit = json.loads(PATH.read_bytes())["artifactAudit"]
+        check = ledger["check_audit"]
+        check(audit, audit["axioms"])
+        for key in (*ledger["REQUIRED"], *ledger["LIMITS"]):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"incomplete artifact audit: {key}$"):
+                check(audit | {key: int(audit[key])}, audit["axioms"])
+
+
 class PrivateClaimLedgerDependencyTests(unittest.TestCase):
     def setUp(self):
         self.profile, raw, self.target = FOUNDATION["profile_data"]()
@@ -155,6 +166,10 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
             path = Path(directory) / "ledger.json"
             for key, value, text in changes:
                 changed = copy.deepcopy(record)
+                if text == identity:
+                    text += ": " + (key[0] if isinstance(key, tuple) else key) + "$"
+                elif text == audit:
+                    text += ": " + key[1] + "$"
                 if isinstance(key, tuple):
                     changed[key[0]][key[1]] = value
                 else:

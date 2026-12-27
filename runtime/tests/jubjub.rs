@@ -142,6 +142,32 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     identity_key.insert("pk".into(), point(EmbeddedGroupAffine::identity()));
     rejects(&plan, &circuit, &initial, &identity_key);
 
+    let mut source: Json = serde_json::from_slice(CIRCUIT).unwrap();
+    let ops = source["instructions"].as_array_mut().unwrap();
+    let sk = &ops
+        .iter()
+        .find(|op| op["op"] == "constrain_eq" && op["a"] == "%input_sk")
+        .unwrap()["b"];
+    let nonzero = ops
+        .windows(3)
+        .position(|w| {
+            w[0]["op"] == "test_eq"
+                && &w[0]["a"] == sk
+                && w[0]["b"] == "0x00"
+                && w[1]["op"] == "test_eq"
+                && w[1]["a"] == w[0]["output"]
+                && w[1]["b"] == "0x00"
+                && w[2]["op"] == "assert"
+                && w[2]["cond"] == w[1]["output"]
+        })
+        .unwrap();
+    ops.remove(nonzero + 2);
+    let allow_zero_secret =
+        IrSource::load(serde_json::to_vec(&source).unwrap().as_slice()).unwrap();
+    check(&first, &allow_zero_secret).unwrap();
+    identity_key.insert("sk".into(), scalar("0"));
+    rejects(&plan, &allow_zero_secret, &initial, &identity_key);
+
     // q+7 has the same reduced scalar as 7, but is forbidden by the typed-input roundtrip constraint.
     assert_eq!(second.preimage.private_transcript.len(), 3);
     let aliased = BigUint::parse_bytes(ORDER.as_bytes(), 10).unwrap() + BigUint::from(7u8);
@@ -166,24 +192,53 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
         environment(&plan, &wrong_coordinate),
         "invalid input 'pk': Jubjub coordinates do not round trip",
     );
-    for invalid in [
-        scalar(ORDER),
-        scalar("07"),
-        json!("7"),
-        json!({"kind":"jubjubScalar","value":"7","extra":0}),
+    for (invalid, reason) in [
+        (
+            scalar(ORDER),
+            "invalid input 'sk': Jubjub scalar out of range",
+        ),
+        (
+            scalar("07"),
+            "invalid input 'sk': Native input must be a canonical decimal string",
+        ),
+        (
+            json!("7"),
+            "invalid input 'sk': expected JubjubScalar object",
+        ),
+        (
+            json!({"kind":"jubjubScalar","value":"7","extra":0}),
+            "invalid input 'sk': invalid JubjubScalar object",
+        ),
     ] {
         let mut bad = valid.clone();
         bad.insert("sk".into(), invalid);
-        assert!(environment(&plan, &bad).is_err());
+        refusal::refused_in(
+            format_args!("{:?}", bad["sk"]),
+            environment(&plan, &bad),
+            reason,
+        );
     }
-    for invalid in [
-        json!({"kind":"jubjubPoint","x":"0","y":"0"}),
-        json!({"kind":"jubjubPoint","x":"0","y":(BigUint::parse_bytes(MODULUS.as_bytes(),10).unwrap()-BigUint::from(1u8)).to_str_radix(10)}),
-        json!({"kind":"jubjubPoint","x":"00","y":"1"}),
+    for (invalid, reason) in [
+        (
+            json!({"kind":"jubjubPoint","x":"0","y":"0"}),
+            "invalid input 'pk': invalid Jubjub point",
+        ),
+        (
+            json!({"kind":"jubjubPoint","x":"0","y":(BigUint::parse_bytes(MODULUS.as_bytes(),10).unwrap()-BigUint::from(1u8)).to_str_radix(10)}),
+            "invalid input 'pk': invalid Jubjub point",
+        ),
+        (
+            json!({"kind":"jubjubPoint","x":"00","y":"1"}),
+            "invalid input 'pk': Native input must be a canonical decimal string",
+        ),
     ] {
         let mut bad = valid.clone();
         bad.insert("pk".into(), invalid);
-        assert!(environment(&plan, &bad).is_err());
+        refusal::refused_in(
+            format_args!("{:?}", bad["pk"]),
+            environment(&plan, &bad),
+            reason,
+        );
     }
     let mut identity = valid.clone();
     identity.insert("pk".into(), point(EmbeddedGroupAffine::identity()));

@@ -6,7 +6,7 @@ noctium_circuit nestedStateBounds where
   public bucket : Native
 end
 
-/-- error: unsupported Noctium type -/
+/-- error: unsupported Noctium type 'Kernel' -/
 #guard_msgs in
 noctium_contract RejectNestedKernel where
   tree ledgerMap : Bytes32 => Kernel

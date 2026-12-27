@@ -45,6 +45,16 @@ private def apply : Option Entrypoint := BoundedScalars.entrypoints.head?
 #guard counts ConfidentialToken.state (token "transfer") == some (731, 688, 20, 13)
 
 /-- Run a program, then check its final assignment against every row. -/
+private def stoppedAt (program : List Json) (publicStream privateStream : List Nat)
+    (opcode : String) (bits : Option Nat := none) : _root_.Bool :=
+  match ({publicStream, privateStream} : Machine).run program with
+  | .ok _ => false
+  | .error index =>
+    match program[index]? with
+    | none => false
+    | some row => row.getObjValD "op" == toJson opcode &&
+        bits.all (fun width => row.getObjValD "bits" == toJson width)
+
 private def accepted (rewrites : Zkir.Rewrites) (publicStream privateStream : List Nat) :
     Option _root_.Bool := do
   let program ← rows BoundedScalars.state apply rewrites
@@ -56,10 +66,15 @@ private def accepted (rewrites : Zkir.Rewrites) (publicStream privateStream : Li
 #guard accepted .disabled [300, 0] [100, 200] == some true
 #guard accepted .rangeAndAssertions [300, 0] [100, 200] == some true
 -- It rejects a wrong sum and a wide operand in both.
-#guard accepted .disabled [301, 0] [100, 200] == some false
-#guard accepted .rangeAndAssertions [301, 0] [100, 200] == some false
-#guard accepted .disabled [300, 0] [256, 44] == some false
-#guard accepted .rangeAndAssertions [300, 0] [256, 44] == some false
+private def rejectedAtExpectedRows (rewrites : Zkir.Rewrites) : _root_.Bool :=
+  match rows BoundedScalars.state apply rewrites with
+  | none => false
+  | some program =>
+    stoppedAt program [301, 0] [100, 200] "assert" &&
+    stoppedAt program [300, 0] [256, 44] "constrain_bits" (some 8)
+
+#guard rejectedAtExpectedRows .disabled
+#guard rejectedAtExpectedRows .rangeAndAssertions
 
 /-- The theorem for the default build has no premise left but acceptance.
 `nativeRows` gives no result for curve and hash rows. For a token call it accepts

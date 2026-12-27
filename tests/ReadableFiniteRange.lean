@@ -42,7 +42,7 @@ noctium_witness_circuit readableRangeShadow where
   for index in (1) ..< (3) do
     witness rangeShadowObserve(index, previous)
   end
-  prove eq(index, 1)
+  assert eq(index, 1), "index must be 1"
   witness rangeShadowObserve(index, previous)
 end
 
@@ -101,7 +101,7 @@ noctium_witness_circuit readableRange where
   for i in 1 ..< 3 do
     read private RangeWallet.last as previous
     let next : Native := witness rangeStep(i, previous)
-    prove eq(next, add(previous, i))
+    assert eq(next, add(previous, i)), "check failed: eq(next, add(previous, i))"
     stage RangeWallet.last := next
     for j in 0 ..< 1 do
       witness rangeObserve(add(i, j))
@@ -111,7 +111,7 @@ noctium_witness_circuit readableRange where
     witness rangeObserve(skipped)
   end
   read private RangeWallet.last as finalValue
-  prove eq(finalValue, expected)
+  assert eq(finalValue, expected), "finalValue does not match expected"
   output checked : Native := expected
 end
 
@@ -127,7 +127,7 @@ end
 #guard_msgs in
 noctium_witness_circuit escapedIndex where
   for i in 0 ..< 1 do
-    prove eq(i, 0)
+    assert eq(i, 0), "i must be 0"
   end
   output escaped : Native := i
 end

@@ -101,7 +101,7 @@ OPERATIONS = {
             },
             {
                 "id": "allow-second-claim",
-                "files": {CLAIM: replace("    absent spent[nullifier]\n", "")},
+                "files": {CLAIM: replace('    assert missing(spent[nullifier]), "nullifier already spent"\n', "")},
                 "breaks": "effects_reject_recorded",
             },
         ],
@@ -136,7 +136,7 @@ OPERATIONS = {
                 "id": "skip-epoch-check",
                 "files": {
                     TOKEN: replace(
-                        "require eq(actualEpoch, epoch)", "require eq(epoch, epoch)", *MINT_ENTRY
+                        'assert eq(actualEpoch, epoch), "epoch changed"', 'assert eq(epoch, epoch), "epoch changed"', *MINT_ENTRY
                     )
                 },
                 "breaks": "mint_run_stale_epoch",

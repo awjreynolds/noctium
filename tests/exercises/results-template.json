@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "date": null,
+  "commit": null,
+  "attemptsStarted": null,
+  "attempts": [
+    {
+      "exercise": null,
+      "participant": null,
+      "peopleOnAttempt": null,
+      "outsideCompilerTeam": null,
+      "leanExperience": null,
+      "outcome": null,
+      "stopReason": null,
+      "organiserHints": null,
+      "engineeringMinutes": null,
+      "coldCheckSeconds": null,
+      "incrementalCheckSeconds": null,
+      "coldReplayPassed": null,
+      "diagnosis": null,
+      "artifactSha256": null,
+      "diagnosticsSeen": null,
+      "unusableDiagnostics": []
+    }
+  ]
+}

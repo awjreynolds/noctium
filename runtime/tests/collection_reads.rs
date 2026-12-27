@@ -507,7 +507,10 @@ fn native_key(value: u64) -> Value {
 
 fn plan(state: Vec<Value>) -> Value {
     json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
+        "entrypoint": "read",
+        "circuit": {"inputs": [], "outputs": [], "sharedBindings": []},
+        "reads": [],
         "target": profile::NAME,
         "targetProfile": profile::target_json(),
         "stateLayout": noctium_runtime::state_layout::supported_json(),
@@ -972,7 +975,7 @@ fn swift_nested_field_bool_snapshot() -> Snapshot {
 fn swift_nested_field_bool_map_fixture_matches_compact_and_native_abi() -> anyhow::Result<()> {
     let _guard = one_page_test_at_a_time();
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap");
+        .join("tests/fixtures/snapshots/NestedFieldBoolMap");
     let compact: Value = serde_json::from_slice(&std::fs::read(fixture.join("compact.json"))?)?;
     assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
     assert_eq!(compact["runtime"], "0.23.0");
@@ -1433,18 +1436,18 @@ fn coin_set_pages_decode_records_and_validate_all_members() {
         INVALID_ARGUMENT
     );
 
-    let malformed_marker = coin_set_snapshot(vec![
-        (coin_key(2, 5), StateValue::Null),
-        (coin_key(3, 7), StateValue::Null),
-        (
-            coin_key(4, 9),
-            StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
-        ),
-    ]);
-    assert_eq!(
-        malformed_marker.status("coinSet", 0, 1, &artifacts::digest(&malformed_marker.state)),
-        INVALID_ARGUMENT
-    );
+    let member = StateValue::Cell(Sp::new(field_value(Fr::from(1u64))));
+    for (marker, expected) in [(StateValue::Null, OK), (member, INVALID_ARGUMENT)] {
+        let third = coin_set_snapshot(vec![
+            (coin_key(2, 5), StateValue::Null),
+            (coin_key(3, 7), StateValue::Null),
+            (coin_key(4, 9), marker),
+        ]);
+        assert_eq!(
+            third.status("coinSet", 0, 1, &artifacts::digest(&third.state)),
+            expected
+        );
+    }
 }
 
 #[test]
@@ -1927,7 +1930,7 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
 #[test]
 fn swift_record_list_fixture_replays_exact_native_pages() {
     let _guard = one_page_test_at_a_time();
-    const ROOT: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/RecordList";
+    const ROOT: &str = "tests/fixtures/snapshots/RecordList";
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(ROOT);
     let plan = std::fs::read(directory.join("plan.impact.json")).unwrap();
     let record = |values: [u64; 4]| {
@@ -2175,17 +2178,24 @@ fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
         INVALID_ARGUMENT
     );
 
-    let malformed_key = field_value(Fr::from(513u64));
-    let malformed_map = HashMap::new().insert(
-        malformed_key,
-        StateValue::Cell(Sp::new(field_value(Fr::from(33u64)))),
+    let one_entry = |key: AlignedValue| {
+        let map = HashMap::new().insert(key, StateValue::Cell(Sp::new(AlignedValue::from(33u16))));
+        Snapshot::from_plan_bytes(
+            plan_bytes.clone(),
+            ChargedState::new(StateValue::Array(vec![StateValue::Map(map)].into())),
+        )
+    };
+    let record_key = AlignedValue::concat(&[AlignedValue::from(true), AlignedValue::from(513u16)]);
+    assert_eq!(
+        one_entry(record_key).page("memos", 0, 2),
+        json!({
+            "abiVersion":1,
+            "kind":"map",
+            "entries":[{"key":{"active":true,"amount":"513"},"value":"33"}],
+            "nextOffset":null
+        })
     );
-    let malformed_payload = Snapshot::from_plan_bytes(
-        plan_bytes,
-        ChargedState::new(StateValue::Array(
-            vec![StateValue::Map(malformed_map)].into(),
-        )),
-    );
+    let malformed_payload = one_entry(field_value(Fr::from(513u64)));
     assert_eq!(
         malformed_payload.status("memos", 0, 2, &artifacts::digest(&malformed_payload.state)),
         INVALID_ARGUMENT
@@ -2292,18 +2302,26 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         )
         .unwrap()
     }
-    let malformed_key =
-        AlignedValue::concat(&[aligned_bytes(&tag), aligned_bytes(&first_id[..32])]);
-    let malformed_map = HashMap::new().insert(
-        malformed_key,
-        StateValue::Cell(Sp::new(field_value(Fr::from(101u64)))),
+    let one_entry = |id: &[u8]| {
+        let map = HashMap::new().insert(
+            AlignedValue::concat(&[aligned_bytes(&tag), aligned_bytes(id)]),
+            StateValue::Cell(Sp::new(AlignedValue::from(101u16))),
+        );
+        Snapshot::from_plan_bytes(
+            plan_bytes.clone(),
+            ChargedState::new(StateValue::Array(vec![StateValue::Map(map)].into())),
+        )
+    };
+    assert_eq!(
+        one_entry(&first_id).page("memos", 0, 1),
+        json!({
+            "abiVersion": 1,
+            "kind": "map",
+            "entries": [compact_entries[0]],
+            "nextOffset": null
+        })
     );
-    let malformed = Snapshot::from_plan_bytes(
-        plan_bytes,
-        ChargedState::new(StateValue::Array(
-            vec![StateValue::Map(malformed_map)].into(),
-        )),
-    );
+    let malformed = one_entry(&first_id[..32]);
     assert_eq!(
         malformed.status("memos", 0, 1, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
@@ -3401,4 +3419,49 @@ fn bytes33_map_pages_match_compact_after_overwrite() -> anyhow::Result<()> {
         "reject a 32-byte key for the Bytes<33> map"
     );
     Ok(())
+}
+
+#[test]
+#[ignore = "requires freshly emitted EnumState in NOCTIUM_LANGUAGE_DIR"]
+fn enum_getters_read_one_byte_and_reject_an_unknown_stored_ordinal() {
+    let _guard = one_page_test_at_a_time();
+    let directory =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_LANGUAGE_DIR").unwrap()).join("EnumState");
+    let bytes = std::fs::read(directory.join("EnumState.Workflow.store.impact.json")).unwrap();
+    let plan: Plan = serde_json::from_slice(&bytes).unwrap();
+    let initial = noctium_runtime::constructor::deployment_state(
+        &plan,
+        &BTreeMap::from([("initial".into(), json!("0"))]),
+    )
+    .unwrap();
+    let execution = prepare(
+        &plan,
+        &BTreeMap::from([("p".into(), json!("2")), ("q".into(), json!("0"))]),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        Default::default(),
+    )
+    .unwrap();
+    let circuit = IrSource::load(
+        std::fs::File::open(directory.join("EnumState.Workflow.store.zkir")).unwrap(),
+    )
+    .unwrap();
+    check(&execution, &circuit).unwrap();
+    let state = execution.after.state;
+    let snapshot = Snapshot::from_plan_bytes(bytes.clone(), state.clone());
+    assert_eq!(snapshot.cell_get("phase")["value"], "2");
+    assert_eq!(snapshot.lookup("phases", json!("2"))["value"], "2");
+    assert_eq!(snapshot.member("seen", json!("2"))["member"], true);
+    let StateValue::Array(root) = state.get_ref() else {
+        panic!()
+    };
+    let bad = StateValue::Cell(Sp::new(AlignedValue::from(3u8)));
+    let invalid = Snapshot::from_plan_bytes(
+        bytes,
+        ChargedState::new(StateValue::Array(root.insert(0, bad).unwrap())),
+    );
+    assert_eq!(invalid.cell_get_with_request(json!({
+        "abiVersion":1,"planSha256":artifacts::digest(&invalid.plan),"stateSha256":artifacts::digest(&invalid.state),
+        "name":"phase","keys":[]
+    })),Err(INVALID_ARGUMENT));
 }

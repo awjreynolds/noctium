@@ -7,7 +7,7 @@ noctium_circuit redeemInputs where
   public tag : Native
   public amount : UInt 32
   private code : Native
-  assert eq(poseidon2(21, code, 0), tag)
+  assert eq(poseidon2(21, code, 0), tag), "check failed: eq(poseidon2(21, code, 0), tag)"
 end
 
 noctium_contract Voucher where
@@ -15,7 +15,7 @@ noctium_contract Voucher where
   cell remaining : UInt 32
   entry redeem uses redeemInputs where
     read voucherTag as registered
-    require eq(registered, tag)
+    assert eq(registered, tag), "registered does not match tag"
     read remaining as available
     write remaining := sub(available, amount)
   end

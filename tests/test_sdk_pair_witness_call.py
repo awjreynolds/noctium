@@ -71,9 +71,9 @@ class PairWitnessCallTest(unittest.TestCase):
                          [sample_report()["deployment"], sample_report()["receipt"]])
         crossed = "crossed PairWitness deployment and call"
         shared = "invalid ScalarWitness finality evidence"
-        for changes, text in (({"contractAddress": "e" * 64}, crossed), ({"height": "2"}, shared),
+        for changes, text in (({"contractAddress": "e" * 64}, crossed), ({"height": "2"}, shared + ": finalized block hash$"),
                               ({"contractStateSha256": "6" * 64}, "unchanged PairWitness state"),
-                              ({"intentId": "7" * 64}, crossed), ({"event": "Deploy"}, shared),
+                              ({"intentId": "7" * 64}, crossed), ({"event": "Deploy"}, shared + ": receipt event$"),
                               ({"contractStateBytes": True}, "unexpected PairWitness receipt")):
             with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, text):
                 report = sample_report()

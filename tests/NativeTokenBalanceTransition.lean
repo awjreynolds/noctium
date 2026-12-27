@@ -24,6 +24,7 @@ end
 
 noctium_contract NativeTokenBalanceTransition where
   cell recorded : UInt 128
+  constructor(initial : UInt 128) where initialize recorded := initial end
   entry mint uses balanceTransitionMintInputs where
     mintUnshieldedTo(domain, amount, true, recipient) as mintedColor
     return color : Bytes32 := disclose(mintedColor)

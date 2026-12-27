@@ -46,3 +46,16 @@ noctium_contract EnumHistoricMerkleLeaf where
     return knownRoot : Bool := known
   end
 end
+
+noctium_circuit rawOrdinalInput where
+  public ordinal : UInt 1
+end
+
+/-- error: MerkleTree enum leaf type mismatch -/
+#guard_msgs in
+noctium_contract RejectRawEnumOrdinal where
+  historicMerkleTree history : 2 of LeafMarker
+  entry appendLeaf uses rawOrdinalInput where
+    insertLeaf history := ordinal
+  end
+end

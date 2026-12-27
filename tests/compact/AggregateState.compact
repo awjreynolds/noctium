@@ -1,0 +1,23 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger slots: Vector<2, Uint<8>>;
+export ledger pair: [Boolean, Uint<8>];
+export ledger choice: Either<Uint<8>, Uint<8>>;
+export ledger optional: Maybe<Uint<8>>;
+export ledger pairs: Map<[Boolean, Uint<8>], Maybe<Uint<8>>>;
+export ledger members: Set<Vector<2, Uint<8>>>;
+export ledger leaves: MerkleTree<3, Either<Uint<8>, Uint<8>>>;
+export ledger history: HistoricMerkleTree<3, Maybe<Uint<8>>>;
+
+export circuit store(a: Uint<8>, b: Uint<8>): [Uint<8>, Uint<8>, Boolean, Uint<8>, Boolean, Uint<8>, Boolean, Uint<8>, Uint<8>, Boolean] {
+  slots = [disclose(a), disclose(b)];
+  pair = [true, disclose(a)];
+  choice = right<Uint<8>, Uint<8>>(disclose(b));
+  optional = some<Uint<8>>(disclose(b));
+  pairs.insert(pair, optional);
+  members.insert(slots);
+  leaves.insert(choice);
+  history.insert(optional);
+  return [slots[0], slots[1], pair[0], pair[1], choice.is_left, choice.right, optional.is_some, optional.value, pairs.lookup(pair).value, members.member(slots)];
+}

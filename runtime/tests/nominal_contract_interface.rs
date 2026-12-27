@@ -1,3 +1,5 @@
+#[path = "common/call_relation.rs"]
+mod call_relation;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -23,8 +25,7 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
             .expect("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR"),
     );
     let load = |stem: &str| -> Result<(Plan, IrSource)> {
-        let plan =
-            serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
+        let plan = call_relation::load(File::open(directory.join(format!("{stem}.impact.json")))?)?;
         let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
@@ -59,8 +60,9 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
     );
 
     let caller_inputs = BTreeMap::from([
+        ("noctium_opening_0".into(), json!("1")),
         ("amount".into(), json!("7")),
-        ("expected".into(), json!("7")),
+        ("noctium_result_1".into(), json!("7")),
     ]);
     let caller_execution = prepare(
         &caller_plan,
@@ -100,7 +102,7 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
     assert_eq!(calls[1].address, target);
 
     let mut wrong_expected = caller_inputs;
-    wrong_expected.insert("expected".into(), json!("8"));
+    wrong_expected.insert("noctium_result_1".into(), json!("8"));
     let wrong_expected_execution = prepare(
         &caller_plan,
         &wrong_expected,

@@ -20,7 +20,7 @@ end
 noctium_contract TaggedRecipientCollision where
   entry distribute uses taggedRecipientCollisionInputs where
     readSelf as own
-    require eq(own, ownBytes)
+    assert eq(own, ownBytes), "own does not match ownBytes"
     mintUnshieldedTo(domain, 10, true, own) as color
     incUnshieldedOutputs(color, 7, true)
     claimUnshieldedCoinSpend(color, 7, true, true, own)

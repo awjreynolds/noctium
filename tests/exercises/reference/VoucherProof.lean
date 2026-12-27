@@ -20,11 +20,14 @@ def testContext : EvalContext := {
 
 theorem spends : redeem.run testContext (inputs 30 12 9) (state 30 42) = .ok ([], state 30 30) := by
   with_unfolding_all rfl
-theorem wrong_code : (redeem.run testContext (inputs 30 12 8) (state 30 42)).isOk = Bool.false := by
+theorem wrong_code :
+    redeem.run testContext (inputs 30 12 8) (state 30 42) = .error "circuit constraint failed" := by
   with_unfolding_all rfl
-theorem wrong_tag : (redeem.run testContext (inputs 31 12 10) (state 30 42)).isOk = Bool.false := by
+theorem wrong_tag :
+    redeem.run testContext (inputs 31 12 10) (state 30 42) = .error "state transition guard failed" := by
   with_unfolding_all rfl
-theorem overdraw : (redeem.run testContext (inputs 30 43 9) (state 30 42)).isOk = Bool.false := by
+theorem overdraw :
+    redeem.run testContext (inputs 30 43 9) (state 30 42) = .error "unsigned subtraction underflow" := by
   with_unfolding_all rfl
 
 structure Canonical (ctx : EvalContext) (tag amount code : Nat) : Prop where

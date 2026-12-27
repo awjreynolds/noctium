@@ -31,8 +31,8 @@ noctium_witness_circuit hostedFabDigests using digestWire where
   let payload := witness payloadForDigest()
   let sha := sha512(payload)
   let keccak := keccak256(payload)
-  prove eq(sha, expectedSha)
-  prove eq(keccak, expectedKeccak)
+  assert eq(sha, expectedSha), "sha does not match expectedSha"
+  assert eq(keccak, expectedKeccak), "keccak does not match expectedKeccak"
   output checkedSha : Bytes 64 := disclose(sha)
   output checkedKeccak : Bytes32 := disclose(keccak)
 end

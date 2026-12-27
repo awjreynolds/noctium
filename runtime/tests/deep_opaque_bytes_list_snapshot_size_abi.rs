@@ -10,7 +10,7 @@ use noctium_runtime::{
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-const FIXTURES: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList";
+const FIXTURES: &str = "tests/fixtures/snapshots/DeepOpaqueBytesList";
 
 fn key(byte: u8, width: usize) -> Value {
     json!({"type":"Bytes<32>","value":{"kind":"bytes","values":vec![byte; width]}})
