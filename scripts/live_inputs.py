@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 
+from compiler_identity import SOURCES
 from paused_hosts import active
 
 LIVE_PIN = "scripts/record-pins/live-receipts.json"
@@ -36,6 +37,12 @@ def program_files(root, target):
     found = {str(p.relative_to(root)) for p in files}
     if target == "deployment_audit":
         found.add("scripts/compiler_identity.py")
+        for name in SOURCES:
+            source = root / name
+            if source.is_dir():
+                found.update(str(p.relative_to(root)) for p in source.rglob("*") if p.is_file())
+            else:
+                found.add(name)
     for path in files:
         if path.suffix != ".rs":
             continue

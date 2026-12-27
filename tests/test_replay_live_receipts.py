@@ -616,6 +616,27 @@ class RunInputs(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unlisted live inputs.*omitted"):
                     check()
 
+    def test_only_deployment_audit_reads_the_wide_compiler(self):
+        inputs = live["live_inputs"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            module = root / "Noctium/Verification/SourceEffects.lean"
+            module.parent.mkdir(parents=True)
+            module.write_text("before")
+            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py",
+                         *set(inputs.SOURCES) - {"Noctium"}):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+
+            def subject(program):
+                paths = inputs.run_files(root, {"program": program, "entries": {}}, {})
+                return receipts.live_execution.digest([(p, (root / p).read_text()) for p in sorted(paths)])
+
+            audit, library = subject("deployment_audit"), subject("--lib")
+            module.write_text("after")
+            self.assertNotEqual(audit, subject("deployment_audit"))
+            self.assertEqual(library, subject("--lib"))
+
     def test_compiled_and_read_files_follow_each_program(self):
         inputs = live["live_inputs"]
         with tempfile.TemporaryDirectory() as folder:
