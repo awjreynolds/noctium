@@ -48,12 +48,14 @@ def read_blob(reader, blob):
     return data.decode()
 
 
-def resolve_module(files, path, parts, builtin):
+def resolve_module(files, path, parts, builtin, staged=()):
     if not parts or any(p in ("", ".", "..") or "/" in p or "\\" in p for p in parts):
         raise ValueError(f"invalid import in {path}")
     name = "/".join(parts) + ".lean"
     sibling = str(Path(path).parent / name)
     candidates = {name, sibling} & files.keys() if len(parts) == 1 else {name} & files.keys()
+    if len(parts) == 1:
+        candidates.update(p for p in staged if Path(p).name == name and p in files)
     if (builtin / name).with_suffix(".olean").is_file():
         if candidates:
             raise ValueError(f"shadowed toolchain import {name}")
@@ -72,7 +74,7 @@ def imports(parser, path, source):
     return json.loads(line)
 
 
-def output_modules(root, files, contracts):
+def output_modules(root, files, contracts, staged=()):
     if json.loads(git(root, "cat-file", "blob", files["lake-manifest.json"]))["packages"]:
         raise ValueError("compiler identity requires review of external Lake packages")
     builtin = Path(subprocess.check_output(["lean", "--print-libdir"], cwd=root, text=True).strip())
@@ -103,7 +105,7 @@ def output_modules(root, files, contracts):
             if contract:
                 source = "import Noctium.Compiler " + source
             for parts in imports(parser, path, source):
-                if name := resolve_module(files, path, parts, builtin):
+                if name := resolve_module(files, path, parts, builtin, staged):
                     pending.append((name, False))
     if parser.returncode or reader.returncode:
         raise ValueError("compiler import discovery failed")
@@ -122,12 +124,12 @@ def check_lean_environment():
             raise ValueError(f"unset {name} before identifying live compiler inputs")
 
 
-def emission_inputs(root, files, contracts):
+def emission_inputs(root, files, contracts, staged=()):
     check_lean_environment()
     for name in CONFIG:
         if (Path(root) / name).read_bytes() != git(root, "cat-file", "blob", files[name]):
             raise ValueError(f"use a checkout with the requested {name}")
-    modules, options = output_modules(root, files, contracts)
+    modules, options = output_modules(root, files, contracts, staged)
     return modules.union(CONFIG), options
 
 
@@ -139,13 +141,15 @@ def compiler_digest(root, commit, *contracts):
     return identity(files, files, "proof")
 
 
-def committed_compiler(root, *packed, proof=False):
+def committed_compiler(root, *packed, proof=False, proof_imports=()):
     """Identify a built compiler and the commit supplying its inputs.
 
     Refuse if a source, the header or a packed file has uncommitted changes, or if the built
     compiler is older than its sources.
     """
-    inputs = [*SOURCES, HEADER, *map(str, packed)]
+    if proof_imports and not proof:
+        raise ValueError("staged imports require a proof record")
+    inputs = [*SOURCES, HEADER, *map(str, packed), *proof_imports]
     changed = git(root, "status", "--porcelain", "--untracked-files=all", "--", *inputs).decode()
     if changed:
         raise SystemExit(f"commit these bundle inputs first:\n{changed.rstrip()}")
@@ -160,7 +164,7 @@ def committed_compiler(root, *packed, proof=False):
     modules = []
     if contracts:
         files = source_tree(root, commit)
-        paths, options = emission_inputs(root, files, contracts)
+        paths, options = emission_inputs(root, files, contracts, proof_imports)
         changed = git(root, "status", "--porcelain", "--", *sorted(paths)).decode()
         if changed:
             raise SystemExit(f"commit these bundle inputs first:\n{changed.rstrip()}")

@@ -352,6 +352,20 @@ def without_build_inventory(source):
 
 
 class LakeInventoryTests(unittest.TestCase):
+    def test_ticket_terms_supply_the_staged_verification_imports(self):
+        run = runpy.run_path(str(ROOT / "scripts/proofs/replay-ticket-pair.py"))["run_live"]
+        original = subprocess.run
+
+        def inspect(command, **kwargs):
+            if command[:3] == ["lake", "build", "--no-build"]:
+                self.assertIn("+Noctium.Verification.AtomicPair", command)
+                self.assertIn("+Noctium.Verification.SourceEffects", command)
+                raise ValueError("checked staged terms")
+            return original(command, **kwargs)
+
+        with patch("subprocess.run", inspect), self.assertRaisesRegex(ValueError, "checked staged terms"):
+            run(None, None)
+
     def test_proof_identity_ignores_build_flags(self):
         digest = IDENTITY["compiler_digest"]
         wide = digest(ROOT, "HEAD")
