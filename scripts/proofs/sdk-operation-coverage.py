@@ -701,8 +701,10 @@ def gate_subjects(index, reports):
     return subjects
 
 
-def review(directory, inventory=None, *, live=False, source_only=False):
+def review(directory, inventory=None, *, live=False, source_only=False, records_only=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
+    if records_only:
+        require(inventory is not None and not live and not source_only, "record review needs fresh compiler output")
     if source_only:
         require(inventory is not None and not live, "source review needs fresh compiler output")
         runpy.run_path(str(HERE / "write-sdk-readbacks.py"))["check_records"](
@@ -769,15 +771,6 @@ def review(directory, inventory=None, *, live=False, source_only=False):
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
-    deployed = FINALIZED["check"](index, target, SDK["registry_pin"])
-    shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
-    for op in (INIT_OP, INSPECT_OP):
-        apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
-    reviews = scalar_reviews(reports[OP], raw)
-    apply_scalar_finality(index, target, reviews)
-    pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
-    for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
-        apply_finality(index, target, op, pair_identities[op])
     sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
     pair_registration = pair_registration_trace(index, SDK["ROOT"])
@@ -788,6 +781,17 @@ def review(directory, inventory=None, *, live=False, source_only=False):
     apply_elaboration(index, sources["caller-source"], CALLER_OP)
     for op in (INIT_OP, INSPECT_OP):
         apply_elaboration(index, sources["constructor-agreement"], op)
+    if records_only:
+        return {"recordReviewOnly": True, "releaseApproved": False, "operations": sorted(reports)}
+    deployed = FINALIZED["check"](index, target, SDK["registry_pin"])
+    shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
+    for op in (INIT_OP, INSPECT_OP):
+        apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
+    reviews = scalar_reviews(reports[OP], raw)
+    apply_scalar_finality(index, target, reviews)
+    pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
+    for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
+        apply_finality(index, target, op, pair_identities[op])
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"], "reviews": reviews,
@@ -1008,12 +1012,14 @@ def main():
     parser.add_argument("--scalar-registration", action="store_true",
                         help=argparse.SUPPRESS)
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
-    parser.add_argument("--source-only", action="store_true")
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument("--source-only", action="store_true")
+    phase.add_argument("--records-only", action="store_true")
     args = parser.parse_args()
-    if args.source_only and (args.policy != "sdk-development-v1" or args.format != "json"):
+    if (args.source_only or args.records_only) and (args.policy != "sdk-development-v1" or args.format != "json"):
         parser.error("source review requires the development policy and JSON")
     try:
-        result = review(args.directory, args.inventory, source_only=args.source_only)
+        result = review(args.directory, args.inventory, source_only=args.source_only, records_only=args.records_only)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]

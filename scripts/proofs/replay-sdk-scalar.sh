@@ -3,13 +3,18 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
+records=false
+if [[ $# == 2 && $2 == --check-records ]]; then
+  records=true
+  set -- "$1"
+fi
 produce=false
 if [[ $# == 2 && $2 == --produce-records ]]; then
   produce=true
   set -- "$1"
 fi
 if [[ $# -lt 1 || $# -gt 2 || "${2:---first-pass}" != --first-pass || -e "$1" || -L "$1" ]]; then
-  echo "usage: $0 NEW_REPORT_DIRECTORY [--first-pass | --produce-records]" >&2
+  echo "usage: $0 NEW_REPORT_DIRECTORY [--first-pass | --produce-records | --check-records]" >&2
   echo "--first-pass goes on after a failed check and lists them all. When none failed, it makes" >&2
   echo "the report that a reviewer signs. It always ends with an error and is no evidence." >&2
   exit 2
@@ -430,7 +435,13 @@ pair_checks() {
   else
     check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_registration
   fi
-  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
+  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition.ComposedReceipt tests.test_sdk_pair_witness_call.PairWitnessCallTest tests.test_sdk_finality_roles tests.test_sdk_scalar_deployed_identity
+  if $first_pass || $records; then
+    echo "R8 judges tests.test_sdk_finalized_identity after R9d-Initializer, tests.test_sdk_pair_composition.RetainedRecovery and tests.test_sdk_pair_witness_call.RetainedWitnessCall after R9d-Pairs."
+    echo "R8 judges finality, pair identities, gates, operation and registration coverage tests and the scalar edition after R6-i4."
+  else
+    check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_finalized_identity tests.test_sdk_pair_composition.RetainedRecovery tests.test_sdk_pair_witness_call.RetainedWitnessCall
+  fi
   check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
@@ -473,7 +484,14 @@ cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-dep
 cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
 # Check the same compiler files again after all proofs and runtime tests, before publication.
 coverage=()
-if $first_pass; then coverage+=(--source-only); fi
+if $first_pass; then
+  echo "R6-i judges retained scalar and pair registrations, tests/check-sdk-scalar-registration.py, check-named-sdk-readbacks.py, tests.test_sdk_pair_registration and check-scalar-profile.py."
+  echo "R6-i judges tests.test_sdk_scalar_readback, tests.test_sdk_constructor_conformance, tests.test_sdk_inspect_readback, tests.test_sdk_pair_readback and tests.test_sdk_caller_readback."
+  echo "R6-i judges conformance traces, source agreement and registration coverage against the renewed records."
+  coverage+=(--source-only)
+elif $records; then
+  coverage+=(--records-only)
+fi
 python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" "${coverage[@]}" \
   --inventory "$scratch" --policy sdk-development-v1 > /dev/null
 mkdir "$1"
@@ -489,6 +507,7 @@ if [[ $# == 2 ]]; then
   echo "the first pass did not end with an error" >&2
   exit 1
 fi
+if $records; then exit 0; fi
 env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
 env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-registration-coverage.py "$1"
 cp "$NOCTIUM_SCALAR_STATEMENT_FIXTURE" "$1/sdk-scalar-statement.json"

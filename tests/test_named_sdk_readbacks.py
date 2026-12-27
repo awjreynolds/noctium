@@ -67,6 +67,14 @@ class Commands(unittest.TestCase):
         self.checkout.commit("digests")
         self.checkout.run()
         self.use_checkout()
+        self.signature = self.enterContext(patch.object(WRITE["COVERAGE"]["scalar_review"], "main"))
+
+    def test_unsigned_source_stops_the_direct_writer(self):
+        self.signature.side_effect = SystemExit("unsigned source")
+        before = self.files()
+        self.assertEqual(self.invoke(WRITE, self.checkout.root / "build")[0], "unsigned source")
+        self.signature.assert_called_once_with([])
+        self.assertEqual(self.files(), before)
 
     def write_pins(self):
         self.checkout.write("scripts/record-pins/sdk-readbacks.json", json.dumps({

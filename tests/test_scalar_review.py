@@ -1,4 +1,5 @@
 """Check what both parts of the ScalarWitness review must share with the program and its runs."""
+from collections import Counter
 from contextlib import redirect_stderr
 from copy import deepcopy
 import hashlib
@@ -6,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -462,20 +464,52 @@ class CollectingPass(unittest.TestCase):
             for producer in producers:
                 self.assertLess(index(producer), index(consumer), producer)
 
-    def test_only_record_comparisons_wait_for_the_signed_producer(self):
-        _, first, _, _ = self.replay("--first-pass")
-        _, ordinary, _, _ = self.replay()
-        for case in ("check-sdk-scalar-registration.py", "check-sdk-pair-registration.py"):
-            self.assertTrue(any(case in call and call.endswith(" --produce") for call in first))
-            self.assertTrue(any(case in call and not call.endswith(" --produce") for call in ordinary))
-        self.assertTrue(any("check-named-sdk-readbacks.py" in call and "--first-pass" in call for call in first))
-        self.assertTrue(any("check-named-sdk-readbacks.py" in call and "--first-pass" not in call for call in ordinary))
-        self.assertTrue(any("sdk-operation-coverage.py" in call and "--source-only" in call for call in first))
-        self.assertFalse(any("--source-only" in call for call in ordinary))
-        for case in ("tests/check-sdk-scalar-registration.py", "tests.test_sdk_pair_registration",
-                     "tests.test_sdk_scalar_readback", "tests/check-sdk-registration-coverage.py"):
-            self.assertFalse(any(case in call for call in first))
-            self.assertTrue(any(case in call for call in ordinary))
+    def test_every_deferred_check_runs_in_the_complete_pass(self):
+        def calls(*options):
+            result, lines, failed, made = self.replay(*options)
+            self.assertTrue(made, result.stderr)
+            self.assertFalse(failed)
+            self.assertEqual(result.returncode, int(options == ("--first-pass",)))
+            return Counter(re.sub(r"build/experiments/sdk-scalar[.][a-zA-Z0-9]{6}", "run",
+                                  line.replace(str(self.root) + "/", "").removeprefix("python3 -B "))
+                           for line in lines)
+
+        first, records, complete = calls("--first-pass"), calls("--check-records"), calls()
+        coverage = "scripts/proofs/sdk-operation-coverage.py run/scalar-report "
+        policy = "--inventory run --policy sdk-development-v1"
+        finality = Counter([
+            "-m unittest tests.test_sdk_finalized_identity tests.test_sdk_pair_composition.RetainedRecovery "
+            "tests.test_sdk_pair_witness_call.RetainedWitnessCall",
+            coverage + policy,
+            "tests/check-sdk-operation-coverage.py report run",
+            "tests/check-sdk-registration-coverage.py report",
+            "tests/check-sdk-scalar-edition.py report run/first input run/scalar-statement.json",
+        ])
+        registrations = [f"scripts/proofs/check-sdk-{op}-registration.py run/{op}-registration run/first leanexport"
+                         for op in ("scalar", "pair")]
+        review = ["sdk/typescript/test/scalar_review.py", "sdk/typescript/test/check-scalar-profile.py report",
+                  "scripts/proofs/check-named-sdk-readbacks.py run/readbacks"]
+        retained = Counter([
+            *registrations, *review, "tests/check-sdk-scalar-registration.py run/first",
+            "-m unittest tests.test_sdk_pair_registration",
+            "-m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance "
+            "tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback",
+        ])
+        self.assertEqual(complete - first, retained + finality)
+        self.assertEqual(first - complete, Counter([
+            *(call + " --produce" for call in registrations),
+            *(call + " --first-pass" for call in review),
+            "scripts/proofs/write-sdk-readbacks.py run --first-pass", coverage + "--source-only " + policy,
+        ]))
+        self.assertEqual(complete - records, finality)
+        self.assertEqual(records - complete, Counter([coverage + "--records-only " + policy]))
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        self.assertIn("R6-i-first-pass", graph["R8"]["after"])
+        self.assertLessEqual({"R9d-Initializer", "R9d-Pairs", "R6-i4"}, set(graph["R6-i-first-pass"]["after"]))
+        steps = (ROOT / "scripts/evidence-steps.sh").read_text()
+        self.assertIn('bash "$P/replay-sdk-scalar.sh" "$work/report" --check-records ;;', steps.split("  R6-i)")[1].split("\n  R9d-Initializer)")[0])
+        self.assertEqual(steps.split("  R8)\n")[1].splitlines()[0].strip(),
+                         'traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"')
 
     def test_unsigned_record_producer_and_failed_fresh_emission_stop(self):
         for mode, failure in (("--produce-records", "scalar_review.py"),

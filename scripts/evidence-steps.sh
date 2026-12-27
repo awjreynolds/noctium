@@ -275,7 +275,7 @@ case "$step" in
     proof check-sdk-source-pins
     traced sdk-boundaries bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
-    bash "$P/replay-sdk-scalar.sh" "$work/report" ;;
+    bash "$P/replay-sdk-scalar.sh" "$work/report" --check-records ;;
   R9d-Initializer)
     pinned=initializer
     publish sdk-initializer-finality proof replay-sdk-initializer-finality

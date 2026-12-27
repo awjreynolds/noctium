@@ -119,6 +119,8 @@ def main():
     try:
         run = args.run.resolve()
         records = measured(run)
+        if not args.first_pass:
+            COVERAGE["scalar_review"].main([])
         if args.stage or args.first_pass:
             records.update(registrations(run))
             check_records(records)

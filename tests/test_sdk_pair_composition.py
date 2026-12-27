@@ -13,6 +13,28 @@ from unittest.mock import Mock, patch
 from tests.test_sdk_pair_finality import CHECK, FIXTURE, ROOT, digest, sample, synthetic_config
 
 
+class RetainedRecovery(unittest.TestCase):
+    def test_retained_recovery_binds_the_call_the_separate_reader_and_the_recovery(self):
+        docs = ROOT / "docs/development"
+        reports = {name: CHECK["load"](docs / f"sdk-pair-callee-{name}.json")
+                   for name in ("recovery", "interruption")}
+        runs = []
+        for name, report in reports.items():
+            first = report["deployments"][0]
+            source = {
+                "sourceSha256": first["sourceSha256"], "manifestSha256": first["compilerManifestSha256"],
+                "files": {item["operation"] + suffix: item[key] for item in report["deployments"]
+                          for suffix, key in ((".impact.json", "planSha256"), (".zkir", "circuitSha256"))}}
+            runs.append(CHECK["validate_recovered"](report, source, interrupted=name == "interruption"))
+            self.assertEqual(report["call"]["event"], "Call", name)
+            self.assertEqual(report["result"]["total"], "14", name)
+            self.assertEqual(report["inclusionAudit"]["case"], CHECK["COLD_AUDIT"], name)
+            self.assertEqual(report["recovery"]["privateCommits"], 1, name)
+            self.assertEqual(report["recovery"]["terminalExchanges"], 0, name)
+        for key in ("transactionId", "intentId", "contractAddress", "extrinsicHash"):
+            self.assertTrue({row[key] for row in runs[0]}.isdisjoint(row[key] for row in runs[1]), key)
+
+
 class ComposedReceipt(unittest.TestCase):
     def setUp(self):
         self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
@@ -37,26 +59,6 @@ class ComposedReceipt(unittest.TestCase):
         summary = CHECK["INTERRUPTED" if interrupted else "RECOVERY"]
         audit = CHECK["inclusion_audit"](CHECK["SDK"]["encoded"](self.report))
         return {**self.report, "inclusionAudit": audit, "recovery": dict(summary)}
-
-    def test_retained_recovery_binds_the_call_the_separate_reader_and_the_recovery(self):
-        docs = ROOT / "docs/development"
-        reports = {name: CHECK["load"](docs / f"sdk-pair-callee-{name}.json")
-                   for name in ("recovery", "interruption")}
-        runs = []
-        for name, report in reports.items():
-            first = report["deployments"][0]
-            source = {
-                "sourceSha256": first["sourceSha256"], "manifestSha256": first["compilerManifestSha256"],
-                "files": {item["operation"] + suffix: item[key] for item in report["deployments"]
-                          for suffix, key in ((".impact.json", "planSha256"), (".zkir", "circuitSha256"))}}
-            runs.append(CHECK["validate_recovered"](report, source, interrupted=name == "interruption"))
-            self.assertEqual(report["call"]["event"], "Call", name)
-            self.assertEqual(report["result"]["total"], "14", name)
-            self.assertEqual(report["inclusionAudit"]["case"], CHECK["COLD_AUDIT"], name)
-            self.assertEqual(report["recovery"]["privateCommits"], 1, name)
-            self.assertEqual(report["recovery"]["terminalExchanges"], 0, name)
-        for key in ("transactionId", "intentId", "contractAddress", "extrinsicHash"):
-            self.assertTrue({row[key] for row in runs[0]}.isdisjoint(row[key] for row in runs[1]), key)
 
     def test_record_refuses_a_changed_call_reader_or_recovery(self):
         validate, record = CHECK["validate_recovered"], self.recovered()
