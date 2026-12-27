@@ -1,5 +1,5 @@
 {
-  "commit": "5f8b0746f8753ff4693cef03aba14ca3421c1469",
+  "commit": "492e82da92486b15f90282cab7e672bf15c9096a",
   "operation": "PrivateClaim.claim",
   "proofDeclarations": [
     "Noctium.PrivateClaimElaboration.exact_declaration",
