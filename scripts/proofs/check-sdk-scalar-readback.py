@@ -32,7 +32,7 @@ SUPPORT = {
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],
     HOST["RETAINED"]: HOST["REPORT"],
     "scripts/proofs/SDKScalarFrames.lean": "c801fe491427aabe5922060b7c10aa6e2ea7704a2033f71bb8818d609ae5e931",
-    "scripts/proofs/sdk-scalar-readback.mjs": "853cf0c698a4534809f1798988108481d3297aad522eaade6e9f2d0385f07e39",
+    "scripts/proofs/sdk-scalar-readback.mjs": "9a973687ad941a110f40cca425be297a1c5a62de6cabfd165ab0e1f64f567c37",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/tests/sdk_scalar_readback.rs": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a",
 }

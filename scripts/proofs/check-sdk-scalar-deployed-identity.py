@@ -38,11 +38,11 @@ PINS = {
     KEY_TEST: "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
     LOCK: "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
-        "bb38954c2eff211ab4fdcf0ffdafa2ab81acbb8f764b1afd6740dfe19c19ff0a",
+        "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
     "scripts/proofs/replay-native-k7-audit.py":
-        "eacab6d1d5b217d95f8facf010e34b4fef92227632b6c44ce88f64f60b50985d",
+        "e612a4df2317e553f8c77904f5359f1bd5c7b05696e1ce455b70b8679eccf5fa",
     "scripts/proofs/check-sdk-scalar-finality.py":
-        "859a2412a3bf85e841926dbd46c81ab5d9bf53405914b13622bb2c9b5314178a",
+        "e2acdba4a47a75e92fa18d2a4bbbf3c3522ce5407d1536347bd824bfeeb2eaac",
     STATES["deploy"]: FINALITY["STATES"]["Deploy"],
     STATES["call"]: FINALITY["STATES"]["Call"],
 }

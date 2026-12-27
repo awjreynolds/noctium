@@ -8,14 +8,14 @@ ROOT = HERE.parents[1]
 VERIFY = runpy.run_path(str(HERE / "check-observer-export.py"))
 MODEL = VERIFY["MODEL"]
 SOURCE = "proofs/SDKConstructorSource.lean"
-SOURCE_SHA256 = "ac9c4051332b009229f08719a6408a953e1f5a20de8b8b17a47c72cc14b98b0c"
+SOURCE_SHA256 = "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718"
 RETAINED = "docs/development/sdk-constructor-source.json"
 REPORT = "54da0b91b40e07f67e8c4683e35b85deb5b8feb7c90b5122c73cace0178a15bd"
 MODULE = "proofs.SDKConstructorSource"
 PROOFS = "fd137ee959399e9c0549848d9b67b100eb5a32722857b3759be22fb8f60bdb1f"
 SUPPORT = {
-    "tests/ConstructorPreflight.lean": "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c",
-    "scripts/proofs/SDKConstructorSource.lean": "fbdad29271095f1316cd2a7730cbe7d2a863e54671290e4b2e0f03b278b98636",
+    "tests/ConstructorPreflight.lean": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
+    "scripts/proofs/SDKConstructorSource.lean": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81",
 }
 
 

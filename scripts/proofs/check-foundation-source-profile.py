@@ -58,13 +58,13 @@ PROOF_EXPORT_PINS = {
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
-        "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
-        "proofs/PrivateClaim.lean": "16e10c483b5ba07ca8218b457b8084087527fce612200b3a899276f3fc884f32",
+        "examples/PrivateClaim.lean": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
+        "proofs/PrivateClaim.lean": "84a9d4bf8db89481a6eaae9610badd8df0d111c5821634972c593bc87596e337",
         "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8",
     },
     "BoundedScalars.apply": {
-        "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-        "proofs/BoundedScalarsVerification.lean": "1e8890b89efc2b4ffe88a6c2484de1484fad6db437bb81c3fe7ca5702a63c42f",
+        "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+        "proofs/BoundedScalarsVerification.lean": "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054",
     },
 }
 # PrivateClaim's native pair matches private-claim-model-review-1771.md.
@@ -636,14 +636,14 @@ ELABORATION = {
         "report": ROOT / "docs/development/private-claim-elaboration.json",
         "reportPin": ELABORATION_PINS["private-claim-elaboration"],
         "source": "proofs/PrivateClaimElaboration.lean",
-        "sourcePin": "bc398799fbcf9390b72275226bcd510122ee58de985fb968fc03bfb415b57f34",
+        "sourcePin": "b0da71745cb4ef081382a8ba04723dfe78c53b3ce50bc4cce99aca8693c75cc5",
         "scope": "Canonical inputs and stored root and campaign below the field modulus",
     },
     "BoundedScalars.apply": {
         "report": ROOT / "docs/development/bounded-scalars-elaboration.json",
         "reportPin": ELABORATION_PINS["bounded-scalars-elaboration"],
         "source": "proofs/BoundedScalarsElaboration.lean",
-        "sourcePin": "f23d021f73a0775f6601a71f6eb1d5d1aa2c6017ef32a079ddc59ae35ccfefec",
+        "sourcePin": "28f048318149298d92737877c7cb973ef36cc6b141b295ab6dfa9afe4ac35b8b",
         "scope": "Typed declaration and bounded evaluator after parsing",
     },
 }

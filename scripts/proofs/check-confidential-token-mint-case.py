@@ -59,7 +59,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/settled_release.rs":
         "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
     "scripts/proofs/native/receipts.rs":
-        "74d652c20a65319ba1fd8ac5481f7ef85df950d10aa763ba24b0eaea32bf2137",
+        "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
@@ -71,7 +71,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/linked.rs":
         "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
     "scripts/proofs/native/harness.patch":
-        "f21001acf6c0a5eb535e80f4e31eff92f207529a1f0ccb13fb692915c86191b9",
+        "f1b10c676b5a1d5d41c010217f4191cc057a1001ba4c7fb26e585ed19a261edf",
     "runtime/src/assembly.rs":
         "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
     "runtime/src/assembly/mint_parent_replay.rs":
@@ -115,13 +115,13 @@ CURRENT_FILE_SHA256 = {
     "runtime/examples/mint_processor_oracle.rs":
         "8585b61859486acfb2454832fe68100a24651fb3b163c0df124060bce3d17316",
     "examples/openzeppelin/ConfidentialToken.lean":
-        "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
+        "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153",
     "scripts/proofs/check-confidential-token-mint.py":
         "d677653acaf2c505be5152780df196006261bd3af7a24a96d83523b1e3f84d46",
     "scripts/proofs/replay-confidential-token-mint.sh":
         "1d5458e34bf7fcb49e7818a1c707f6a9bf38083c9dc134a4c03dd914553916b8",
     "scripts/proofs/run-native-assurance.py":
-        "2caf307866ab640d77a79b781d3edf952ab57ada78040d1dc39b73a7ff4f9456",
+        "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c",
     "runtime/tests/confidential_token.rs":
         "c5a770780b94f538e4dc253d8319dede5560a90e2042251fa43d8978abd452ec",
     "proofs/ConfidentialTokenMintOperation.lean":
@@ -141,7 +141,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/BoundedScalarsProcessorReuse.lean":
         "8681e8d4ccd7417fd7455a7917f2bf5f49237f90a7944ec46dbf290cc1d13695",
     "examples/BoundedScalars.lean":
-        "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+        "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
     "Noctium/Backend/RangeDedup.lean":
         "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
     "Noctium/Verification/RangeDedup.lean":
@@ -153,7 +153,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":
-        "39e01a6229ecedb0d7afc5fdc89a925df12a5fe79e92ffa68b5337605818a7c1",
+        "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
     "proofs/ConfidentialTokenMintRustPoint.lean":
         "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
     "proofs/ConfidentialTokenMintRustWrites.lean":
@@ -199,7 +199,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintCompilerImpact.lean":
         "4e2a21331e07b7d46f09688525bcfba87528208187d80ea727953ec31ab09092",
     "proofs/ConfidentialTokenMintComparison.lean":
-        "9c594ecfb430ae546b3b9900fc8b2e31f0301d1e3be65088adcb5104eac13341",
+        "cd555a5b4ea0f547c0a98117597192ccfa04da5bc06db9127cd636c491612550",
     "scripts/proofs/replay-confidential-token-funded-public.py":
         "f34412da278cb02174e1b5c43e078f82579f29c19e16aae2104caaa83a895a7b",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
@@ -220,7 +220,7 @@ ARTIFACT_SHA256 = {
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "9240e3f9908fcce4ecbc5d375de9bc058af8244658d31e5440c75579a994e804",
-    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5",
 }
 MINT_CHECKER_PINS = {
     "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[

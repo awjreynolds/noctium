@@ -13,13 +13,13 @@ PROFILES["constructor-agreement"] = {
     "SOURCE": "proofs/SDKConstructorElaborationAgreement.lean",
     "SOURCE_SHA256": "140e219e2ac18b759ce91c6cee347367b169df336a5571a7e00a597445474667",
     "FRAME": "tests/ConstructorPreflight.lean",
-    "FRAME_SHA256": "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c",
+    "FRAME_SHA256": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
     "DRIVER": "scripts/proofs/SDKConstructorSource.lean",
     "SUPPORT": {
-        "scripts/proofs/SDKConstructorSource.lean": "fbdad29271095f1316cd2a7730cbe7d2a863e54671290e4b2e0f03b278b98636",
-        "proofs/SDKConstructorSource.lean": "ac9c4051332b009229f08719a6408a953e1f5a20de8b8b17a47c72cc14b98b0c",
+        "scripts/proofs/SDKConstructorSource.lean": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81",
+        "proofs/SDKConstructorSource.lean": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718",
         "proofs/SDKInitializerElaboration.lean": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370",
-        "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4"
+        "proofs/SDKConstructorInspectVerification.lean": "a1ee5268b623873f717ff468eb58d8ca28ecd3ea476bf06f43329d2d77afc653"
     },
     "RETAINED": "docs/development/sdk-constructor-agreement.json",
     "REPORT": "330f698e05351c4402c33a85e684bba7b0678fc5c40af86db6e965bd5456892f",

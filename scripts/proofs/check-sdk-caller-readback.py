@@ -41,7 +41,7 @@ SUPPORT = {
     "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
     "scripts/proofs/build-sdk-caller-client.sh": "43157c2f5eec7154491df6eccdac4b2b812d1d6db13aea09404e256ee353369a",
-    "scripts/proofs/sdk-caller-readback.mjs": "cc05f7a65fda93a7df08d643a44f9a7f7b6f28dad94531c5a9e80495814ab86c",
+    "scripts/proofs/sdk-caller-readback.mjs": "26630d4c858eefb67955b3bd6e239646f24c31ad723047726c0b198e7b817ddd",
     "scripts/proofs/SDKCallerFrames.lean": "5439d312c968b8ac15ca8e9d9f103fdc620535aa0b4109b4575559695db9ea90",
     "proofs/SDKScalarABI.lean": "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
 }

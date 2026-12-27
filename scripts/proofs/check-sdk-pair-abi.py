@@ -23,7 +23,7 @@ SUPPORT = {
     "sdk/typescript/test/pair-abi.sh":
         "2d153b065bb22ac9d78cead8466457676314dacad2324a93e160a4334ebb8fb3",
     "sdk/typescript/test/generated/pair-abi.mjs":
-        "177dd769d980916227349a710c735149833108ba789a6e93084fa7a64232cd99",
+        "f4fe4b12f91eee6f0657e0a50f534288a66a2d212085ba729f40dd8ed924b263",
 }
 RETAINED = "docs/development/sdk-pair-abi.json"
 REPORT = "a22812e411315f5fd081283bf7d9468237880fdf136676257d571d4a792edec1"

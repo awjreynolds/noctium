@@ -19,7 +19,7 @@ SIZE = runpy.run_path(str(Path(__file__).with_name("check-sdk-rewrite-cost.py"))
 require, sha256 = SIZE["require"], SIZE["sha256"]
 ROOT = SIZE["ROOT"]
 OP = "BoundedScalars.apply"
-SOURCE = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e"
+SOURCE = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
 MANIFESTS = {
     "baseline": "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
     "optimized": "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e",

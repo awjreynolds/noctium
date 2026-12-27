@@ -27,8 +27,8 @@ OPERATION_ROLE_PROPOSITION_SHA256 = {
     "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
 }
 SOURCE_PINS = {
-    "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "proofs/BoundedScalarsVerification.lean": "1e8890b89efc2b4ffe88a6c2484de1484fad6db437bb81c3fe7ca5702a63c42f",
+    "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+    "proofs/BoundedScalarsVerification.lean": "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054",
     "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]

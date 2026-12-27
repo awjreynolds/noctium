@@ -9,7 +9,7 @@ MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKInspectABI.lean"
 SOURCE_SHA256 = "5535c4f39bc30debf12f251b897c6bc7241dd774c53a3cb8b4f5e47ba7c212a4"
 FRAME = "tests/ConstructorPreflight.lean"
-FRAME_SHA256 = "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
 RETAINED = "docs/development/sdk-inspect-abi.json"
 REPORT = "59fbe6ade863266c24905b37f10d12d859f67a37df29673d1b0221e6eda8696a"
 PROOFS = "83288022350b57c2f38705baff92b4ff8773855d969878279eb32d2c12a37f1d"
@@ -22,7 +22,7 @@ ARTIFACTS = {
 SUPPORT = {
     "proofs/SDKConstructorInspectOperation.lean": "0d4019facfd6b72d99053a64ac0b8b50b3cc01c5adf9fb3a037eaaada38efbea",
     "proofs/SDKConstructorInspectBridge.lean": "0bfd5d84a9ab399741ff7d666a946309195243a3de0f5f27ee8be46916fe438d",
-    "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4",
+    "proofs/SDKConstructorInspectVerification.lean": "a1ee5268b623873f717ff468eb58d8ca28ecd3ea476bf06f43329d2d77afc653",
     "proofs/SDKInitializerRelation.lean": "633cc7c19f3f778eb1fd3e5f78f69bdc01055cab07dcf6d0593a09bc53287664",
     "Noctium/Verification/ImpactDecimal.lean": "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKInspectABI.lean": "9320469f0c9322f3bf6cc95f17252b0575f3648fd863ef111a003ae76b9d0789",

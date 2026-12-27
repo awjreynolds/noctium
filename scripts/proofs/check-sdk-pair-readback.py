@@ -25,7 +25,7 @@ SUPPORT = {
     "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
     "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
-    "scripts/proofs/sdk-pair-readback.mjs": "7c8389aa7c9078cafd78cdc7dfc2d1d6ccaa50c0228b5219fd26efcece17fe71",
+    "scripts/proofs/sdk-pair-readback.mjs": "0e32425d9a33c9714f100813285538588c5e09b86ac30d9790c6f796ee1b3776",
     **ABI["SUPPORT"], **PROVIDER["SUPPORT"],
     ABI["SOURCE"]: ABI["SOURCE_SHA256"],
     ABI["FRAME"]: ABI["FRAME_SHA256"],

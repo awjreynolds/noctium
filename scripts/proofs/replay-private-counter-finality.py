@@ -28,7 +28,7 @@ PINS = {
     "parametersSha256": AUDIT["SRS"],
     "circuitSha256": "1a986239b61917a138bcc2b73cc1afb1d39017a0dbf2cc2f342e181a49998d44",
     "impactSha256": "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729",
-    "witnessControlSha256": "a0e36c7936a2c3adbad454967e66081928890340ade4fb7ee5196fcc9777a626",
+    "witnessControlSha256": "3f68b4637e4246c0db2ce2d9f86e7d7d9d2070c43ef27a6d99b7cda01a9c4671",
 }
 
 

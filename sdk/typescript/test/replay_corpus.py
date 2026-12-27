@@ -39,7 +39,7 @@ def digest(data):
 
 REPLAY_BOOTSTRAP = {
     "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
-    "browserController": "8277d3b9b7c12d934f8ecd193d581acc62d8ab23f42a73322e936e8cd707669e",
+    "browserController": "511395efb63d30050e74cbec9bad2396b04f5c74d5c1d18ef5331a4fb2037a4a",
 }
 
 REPLAY_WORKERS = {
