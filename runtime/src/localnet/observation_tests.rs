@@ -526,3 +526,151 @@ fn an_expired_attempt_becomes_durably_rejected() {
     });
     assert_eq!(store.private_value("test", "claims/used").unwrap(), None);
 }
+
+#[test]
+fn observed_inclusion_and_snapshot_follow_one_client_and_one_committed_receipt() {
+    use crate::{
+        artifacts::ContractBundleSet,
+        bundles::Fixture,
+        client::{ObservedReceipt, tests::prepared_deployment_fixture},
+        proof::{WitnessContractTarget, key_check_tests::k9},
+    };
+    let fixture = Fixture::new();
+    fixture.assemble_with_conditions(&[("claim", 2)]);
+    let target = WitnessContractTarget::from_state_config(
+        ContractBundleSet::new(vec![fixture.verified("claim")]).unwrap(),
+        br#"{"state":{}}"#,
+        TTL,
+        &mut rand::rngs::OsRng,
+    )
+    .unwrap();
+    let operation = target.operation("claim", &k9().1, TTL).unwrap();
+    let Some(ledger::structure::ContractAction::Deploy(deployment)) = target
+        .deployment_intent_for_test()
+        .actions
+        .iter_deref()
+        .next()
+    else {
+        unreachable!()
+    };
+    let (mut attempt, mut runtime) = prepared_deployment_fixture((**deployment).clone());
+    let tx = attempt.transaction();
+    let chain = Arc::new(Mutex::new(Chain {
+        genesis: tx.policy().genesis.clone(),
+        blocks: vec![
+            Some(Block::at(TTL - 6)),
+            Some(Block::at(TTL).with_deployment(&tx, Outcome::Applied)),
+            Some(Block::at(TTL + 6)),
+            Some(Block::at(TTL + 12)),
+        ],
+        state: tx.expected_state().to_owned(),
+        ..Chain::default()
+    }));
+    let endpoint = serve(chain);
+    let adapter = Snapshotted(connect(&tx, &endpoint, 100), tx.policy().clone());
+    let other = connect(&tx, &endpoint, 100);
+    let directory = JournalDirectory(
+        std::env::temp_dir().join(format!("noctium-observed-{}", rand::random::<u64>())),
+    );
+    let store = journal::DirectoryJournal::new(&directory.0, Duration::from_secs(1)).unwrap();
+    let inclusion = block_on(async {
+        attempt
+            .submit_once(&mut runtime, &adapter, &store)
+            .await
+            .unwrap();
+        let Some(ObservedReceipt::Full(inclusion)) = adapter
+            .0
+            .observe_attempt_once(&mut attempt, &mut runtime, &store)
+            .await
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        assert_eq!(
+            attempt.committed_contract_state(&target, &inclusion).err(),
+            Some(client::Error::State)
+        );
+        attempt
+            .commit_private(&mut runtime, &store, 1)
+            .await
+            .unwrap();
+        inclusion
+    });
+    let current = attempt
+        .committed_contract_state(&target, &inclusion)
+        .unwrap();
+    for change in [
+        |receipt: &mut FinalizedReceipt| receipt.height += 1,
+        |receipt: &mut FinalizedReceipt| receipt.finalized_height += 1,
+        |receipt: &mut FinalizedReceipt| receipt.block_hash = "b".repeat(64),
+        |receipt: &mut FinalizedReceipt| receipt.finalized_hash = "c".repeat(64),
+        |receipt: &mut FinalizedReceipt| receipt.extrinsic_index += 1,
+    ] {
+        let mut changed = inclusion.clone();
+        change(Arc::make_mut(&mut changed.receipt));
+        tx.check_receipt(&changed).unwrap();
+        assert_eq!(
+            attempt.committed_contract_state(&target, &changed).err(),
+            Some(client::Error::Receipt)
+        );
+    }
+    let mut recovered = block_on(SubmissionAttempt::recover(
+        &store,
+        &attempt.record().identity().attempt_id,
+    ))
+    .unwrap();
+    assert_eq!(
+        recovered
+            .committed_contract_state(&target, &inclusion)
+            .err(),
+        Some(client::Error::Receipt)
+    );
+    let Some(ObservedReceipt::Full(foreign)) =
+        block_on(other.observe_attempt_once(&mut recovered, &mut runtime, &store)).unwrap()
+    else {
+        unreachable!()
+    };
+    assert!(*inclusion == *foreign);
+    recovered
+        .committed_contract_state(&target, &foreign)
+        .unwrap();
+    assert_eq!(
+        attempt.committed_contract_state(&target, &foreign).err(),
+        Some(client::Error::Receipt)
+    );
+    let mut snapshot = crate::native_client::tests::test_snapshot(tx.policy().clone());
+    snapshot.state.contract = snapshot
+        .state
+        .contract
+        .insert(deployment.address(), deployment.initial_state.clone());
+    let mut observed = ObservedSnapshot {
+        observer: adapter.0.observer.clone(),
+        snapshot,
+    };
+    for (height, hash, expected) in [
+        (inclusion.height - 1, "d".repeat(64), false),
+        (inclusion.height, inclusion.block_hash.clone(), true),
+        (inclusion.height, "d".repeat(64), false),
+        (
+            inclusion.finalized_height,
+            inclusion.finalized_hash.clone(),
+            true,
+        ),
+        (inclusion.finalized_height, "d".repeat(64), false),
+        (inclusion.finalized_height + 1, "d".repeat(64), true),
+    ] {
+        observed.snapshot.height = height;
+        observed.snapshot.finalized_hash = hash;
+        assert_eq!(
+            operation.finalized_data(&current, &observed).is_ok(),
+            expected,
+            "height {height}, hash {}",
+            observed.finalized_hash
+        );
+    }
+    observed.observer = other.observer;
+    assert_eq!(
+        operation.finalized_data(&current, &observed).err(),
+        Some(crate::proof::Error::BindingMismatch)
+    );
+}

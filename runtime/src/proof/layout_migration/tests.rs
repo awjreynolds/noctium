@@ -106,6 +106,8 @@ fn title() -> Json {
 
 fn copied(current: &CurrentStateContext) -> CurrentStateContext {
     CurrentStateContext {
+        #[cfg(feature = "localnet")]
+        inclusion: current.inclusion.clone(),
         chain_identity: current.chain_identity.clone(),
         contract_set_identity: current.contract_set_identity.clone(),
         deployment_identity: current.deployment_identity.clone(),

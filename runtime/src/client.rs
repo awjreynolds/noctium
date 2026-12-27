@@ -226,7 +226,7 @@ pub enum ContractEvent {
     /// A maintenance action. Ledger semantics report TxApplied without a contract event.
     Maintain,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FinalizedReceipt {
     pub chain: ChainIdentity,
@@ -252,8 +252,8 @@ pub struct PartialReceipt {
     pub segments: BTreeMap<u16, bool>,
     pub entrypoint: Vec<u8>,
 }
-pub enum ObservedReceipt {
-    Full(FinalizedReceipt),
+pub enum ObservedReceipt<T = FinalizedReceipt> {
+    Full(T),
     Partial(PartialReceipt),
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1010,6 +1010,14 @@ impl BoundTransaction {
     pub fn bytes(&self) -> &[u8] {
         &self.data.transaction
     }
+    pub fn dust_paid(&self) -> Result<u128> {
+        let sealed: SealedTransaction =
+            tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
+        let Transaction::Standard(signed) = sealed else {
+            return Err(Error::InvalidTransaction);
+        };
+        dust_spent(&signed)
+    }
     pub fn transaction_id(&self) -> &str {
         &self.data.transaction_id
     }
@@ -1571,6 +1579,8 @@ pub struct SubmissionAttempt {
     journal_address: String,
     last_persisted: Option<PersistedVersion>,
     observed: bool,
+    #[cfg(feature = "localnet")]
+    pub(crate) saved_inclusion: Option<crate::localnet::ObservedInclusion>,
     /// The intent landed without an acceptable receipt, so the same bytes can never land again.
     landed: bool,
 }
@@ -1685,6 +1695,8 @@ impl SubmissionAttempt {
             journal_address,
             last_persisted: None,
             observed: false,
+            #[cfg(feature = "localnet")]
+            saved_inclusion: None,
             landed: false,
         };
         attempt.model()?;
@@ -1850,6 +1862,8 @@ impl SubmissionAttempt {
                 record_sha256: hash(bytes),
             }),
             observed: false,
+            #[cfg(feature = "localnet")]
+            saved_inclusion: None,
             landed: false,
         };
         attempt.model()?;
@@ -2099,12 +2113,26 @@ impl SubmissionAttempt {
         Ok(())
     }
     #[cfg(feature = "localnet")]
+    pub(crate) fn check_observed_inclusion(
+        &self,
+        receipt: &crate::localnet::ObservedInclusion,
+    ) -> Result<()> {
+        self.transaction().check_receipt(receipt)?;
+        require(
+            self.saved_inclusion
+                .as_ref()
+                .is_some_and(|saved| saved.matches(receipt)),
+            Error::Receipt,
+        )
+    }
+
+    #[cfg(feature = "localnet")]
     pub fn committed_contract_state(
         &self,
         target: &crate::proof::WitnessContractTarget,
-        receipt: &FinalizedReceipt,
+        receipt: &crate::localnet::ObservedInclusion,
     ) -> Result<crate::proof::CurrentStateContext> {
-        self.transaction().check_receipt(receipt)?;
+        self.check_observed_inclusion(receipt)?;
         let cas = self.record().cas_receipt().ok_or(Error::State)?;
         require(
             self.phase()? == Phase::Committed
@@ -2113,7 +2141,7 @@ impl SubmissionAttempt {
             Error::State,
         )?;
         let binding = target.recovery_binding(self).map_err(|_| Error::Receipt)?;
-        binding
+        let mut context = binding
             .admit_committed_state_on_chain(
                 &receipt.contract_state,
                 self.transaction().expected_state(),
@@ -2121,7 +2149,9 @@ impl SubmissionAttempt {
                 self.transaction().event() == ContractEvent::Deploy,
                 &receipt.chain,
             )
-            .map_err(|_| Error::Receipt)
+            .map_err(|_| Error::Receipt)?;
+        context.inclusion = Some(receipt.clone());
+        Ok(context)
     }
 
     pub async fn submit_once(
@@ -2230,6 +2260,10 @@ impl SubmissionAttempt {
             Observation::Finalized(receipt) => {
                 self.transaction().check_receipt(&receipt)?;
                 self.observed = true;
+                #[cfg(feature = "localnet")]
+                {
+                    self.saved_inclusion = None;
+                }
                 if !matches!(phase, Phase::Committed | Phase::Conflicted) {
                     self.record.phase = DurablePhase::Accepted;
                     self.notify(runtime, "accepted")?;
@@ -2446,11 +2480,13 @@ pub(crate) mod tests {
     // A real native deployment encoding supports lifecycle tests. Acceptance here is a
     // controlled host report, supplemented by the opt-in real-node integration test.
     fn bound() -> BoundTransaction {
-        let mut rng = StdRng::from_seed([7; 32]);
-        let deploy = ContractDeploy {
+        bound_deployment(ContractDeploy {
             initial_state: ContractState::<Db>::default(),
             nonce: HashOutput([3; 32]),
-        };
+        })
+    }
+    fn bound_deployment(deploy: ContractDeploy<Db>) -> BoundTransaction {
+        let mut rng = StdRng::from_seed([7; 32]);
         let address = hex::encode(deploy.address().0.0);
         let contract: ProvedNativeIntent = Intent {
             actions: vec![ContractAction::Deploy(Sp::new(deploy))].into(),
@@ -2552,6 +2588,15 @@ pub(crate) mod tests {
     pub(crate) fn prepared_native_state_driver_fixture() -> (SubmissionAttempt, host::Runtime) {
         let mut transaction = bound();
         transaction.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
+        prepared_driver_fixture_for(transaction)
+    }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn prepared_deployment_fixture(
+        deployment: ContractDeploy<Db>,
+    ) -> (SubmissionAttempt, host::Runtime) {
+        let bytes = encode(&deployment.initial_state).unwrap();
+        let mut transaction = bound_deployment(deployment);
+        transaction.data.expected_state = bytes;
         prepared_driver_fixture_for(transaction)
     }
     fn prepared_driver_fixture_for(bound: BoundTransaction) -> (SubmissionAttempt, host::Runtime) {
@@ -4294,6 +4339,19 @@ pub(crate) mod tests {
             binding_commitment: StdRng::from_seed([9; 32]).r#gen(),
             ttl: intent.ttl,
         }
+    }
+    #[test]
+    fn dust_paid_reads_the_sealed_funding_intent() {
+        let mut transaction = bound();
+        assert_eq!(transaction.dust_paid(), Ok(0));
+        let snapshot = block_on(FakeChain::new().snapshot()).unwrap();
+        let funded =
+            block_on(FixedFee(Some(129)).fund(&unbound(transaction.bytes()), &snapshot, &policy()))
+                .unwrap();
+        transaction.data.transaction = encode(&funded.seal(StdRng::from_seed([7; 32]))).unwrap();
+        assert_eq!(transaction.dust_paid(), Ok(129));
+        transaction.data.transaction.clear();
+        assert_eq!(transaction.dust_paid(), Err(Error::InvalidTransaction));
     }
     #[test]
     fn the_in_memory_ledger_time_limit_is_checked_before_signing() {

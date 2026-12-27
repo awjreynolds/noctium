@@ -54,7 +54,7 @@ fn trusted_parameters(k: u8) -> (Vec<u8>, TrustedParameters) {
     (bytes, trusted)
 }
 
-pub(super) fn k9() -> (Vec<u8>, TrustedParameters) {
+pub(crate) fn k9() -> (Vec<u8>, TrustedParameters) {
     trusted_parameters(9)
 }
 

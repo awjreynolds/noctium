@@ -73,7 +73,7 @@ mod guarded_partials;
 #[cfg(test)]
 mod guarded_reads;
 #[cfg(test)]
-mod key_check_tests;
+pub(crate) mod key_check_tests;
 
 const MAX_RESPONSE: usize = 1_048_576;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
@@ -283,6 +283,8 @@ pub struct ContractOperationTarget {
 /// Opaque current state admitted by the native client after its receipt and private commit.
 /// The token is moved into one source invocation and cannot be cloned or reconstructed publicly.
 pub struct CurrentStateContext {
+    #[cfg(feature = "localnet")]
+    pub(crate) inclusion: Option<crate::localnet::ObservedInclusion>,
     chain_identity: Option<ChainIdentity>,
     contract_set_identity: String,
     deployment_identity: String,
@@ -1123,8 +1125,15 @@ impl ContractOperationTarget {
     pub fn finalized_data<'a>(
         &self,
         current: &'a CurrentStateContext,
-        snapshot: &Snapshot,
+        snapshot: &crate::localnet::ObservedSnapshot,
     ) -> Result<&'a onchain_runtime::state::ChargedState<Db>> {
+        if !current
+            .inclusion
+            .as_ref()
+            .is_some_and(|receipt| receipt.included_in(snapshot))
+        {
+            return Err(Error::BindingMismatch);
+        }
         ensure_current_state_matches_verified_snapshot(self, current, snapshot)?;
         Ok(&current.state.data)
     }
@@ -1423,6 +1432,8 @@ impl ContractStateBinding {
             checkpoint_identity.as_bytes(),
         ]);
         Ok(CurrentStateContext {
+            #[cfg(feature = "localnet")]
+            inclusion: None,
             chain_identity: None,
             contract_set_identity: self.contract_set_identity.clone(),
             deployment_identity: self.deployment_identity.clone(),
@@ -3844,6 +3855,8 @@ mod tests {
         );
 
         let unbound = CurrentStateContext {
+            #[cfg(feature = "localnet")]
+            inclusion: None,
             chain_identity: None,
             contract_set_identity: "different contract set".into(),
             deployment_identity: rotated.deployment_identity.clone(),

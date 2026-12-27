@@ -573,6 +573,7 @@ struct FinalizedContractLog {
 /// Development-node trust is explicit: finalized RPC history is replayed locally and
 /// the resulting native ledger root must match the finalized runtime API root.
 pub struct Node {
+    observer: std::sync::Arc<()>,
     rpc: Rpc,
     policy: NetworkPolicy,
     metadata: Metadata,
@@ -581,6 +582,47 @@ pub struct Node {
     dust_secret: RefCell<Option<DustSecretKey>>,
     max_replay_blocks: u64,
 }
+pub struct ObservedSnapshot {
+    observer: std::sync::Arc<()>,
+    snapshot: Snapshot,
+}
+
+impl std::ops::Deref for ObservedSnapshot {
+    type Target = Snapshot;
+
+    fn deref(&self) -> &Snapshot {
+        &self.snapshot
+    }
+}
+
+#[derive(Clone)]
+pub struct ObservedInclusion {
+    observer: std::sync::Arc<()>,
+    receipt: std::sync::Arc<FinalizedReceipt>,
+}
+
+impl std::ops::Deref for ObservedInclusion {
+    type Target = FinalizedReceipt;
+
+    fn deref(&self) -> &FinalizedReceipt {
+        &self.receipt
+    }
+}
+
+impl ObservedInclusion {
+    pub(crate) fn matches(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.observer, &other.observer) && self.receipt == other.receipt
+    }
+
+    pub(crate) fn included_in(&self, snapshot: &ObservedSnapshot) -> bool {
+        std::sync::Arc::ptr_eq(&self.observer, &snapshot.observer)
+            && snapshot.height >= self.height
+            && (snapshot.height != self.height || snapshot.finalized_hash == self.block_hash)
+            && (snapshot.height != self.finalized_height
+                || snapshot.finalized_hash == self.finalized_hash)
+    }
+}
+
 pub struct FinalizedContractState {
     pub chain: ChainIdentity,
     pub block_hash: String,
@@ -629,6 +671,7 @@ impl Node {
             json!(["0x3a636f6465", format!("0x{at}")]),
         )?)?;
         Ok(Self {
+            observer: std::sync::Arc::new(()),
             rpc,
             policy,
             metadata,
@@ -1021,6 +1064,37 @@ impl Node {
         cache.block = block;
         Ok(())
     }
+    pub fn observed_snapshot(&self) -> Result<ObservedSnapshot> {
+        Ok(ObservedSnapshot {
+            observer: self.observer.clone(),
+            snapshot: self.sync()?,
+        })
+    }
+
+    pub async fn observe_attempt_once(
+        &self,
+        attempt: &mut crate::client::SubmissionAttempt,
+        runtime: &mut crate::host::Runtime,
+        store: &impl crate::client::JournalStore,
+    ) -> std::result::Result<
+        Option<crate::client::ObservedReceipt<ObservedInclusion>>,
+        crate::client::Error,
+    > {
+        use crate::client::ObservedReceipt;
+        Ok(match attempt.observe_once(runtime, self, store).await? {
+            Some(ObservedReceipt::Full(receipt)) => {
+                let inclusion = ObservedInclusion {
+                    observer: self.observer.clone(),
+                    receipt: std::sync::Arc::new(receipt),
+                };
+                attempt.saved_inclusion = Some(inclusion.clone());
+                Some(ObservedReceipt::Full(inclusion))
+            }
+            Some(ObservedReceipt::Partial(receipt)) => Some(ObservedReceipt::Partial(receipt)),
+            None => None,
+        })
+    }
+
     pub fn sync(&self) -> Result<Snapshot> {
         let final_hash = hash_text(&self.rpc.call("chain_getFinalizedHead", json!([]))?)?;
         self.replay_to(&final_hash, &mut self.cache.borrow_mut(), None)
