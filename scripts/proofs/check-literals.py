@@ -82,6 +82,7 @@ CHECKERS = {
     "OpaqueByteWitnessReplay": ("{opaque}",),
     "PrivateClaimImpactLowering": ("{claim}",),
     "PrivateClaimNativeHistory": ("{claim}",),
+    "SDKArtifactReaders": ("{constructor}", "{scalar}"),
     "SDKCallerObservers": ("{scalar}",),
     "SDKCommitRecovery": ("{scalar}",),
     "SDKConstructorInspectOperation": ("{constructor}",),
