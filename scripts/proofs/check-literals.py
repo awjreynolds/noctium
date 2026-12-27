@@ -307,8 +307,9 @@ def assumption_faults(lean: list[str], graph: dict[str, dict[str, str]], cited: 
     checkers = []
     for name, module in modules.items():
         driver = f"scripts/proofs/{name}.lean"
-        dependencies = assumptions.checker_modules(ROOT, driver, imported(graph, {driver}))
-        checkers.append((dependencies, readers[module]))
+        direct, reached_readers = readers[module]
+        dependencies = {path[:-5].replace("/", ".") for path in imported(graph, {driver})}
+        checkers.append((dependencies | direct, reached_readers))
     theorems = assumptions.cited_theorems(lean, ROOT, cited, words, scratch)
     faults = assumptions.unsupported(theorems, checkers)
     changed = {}

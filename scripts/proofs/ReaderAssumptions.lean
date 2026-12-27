@@ -85,6 +85,11 @@ private def printDriver (driver : Name) : MetaM Unit := do
   let mut readers : NameSet := {}
   for name in (← reached [root] {}).toList do
     if (← isLocal name) && (← isReader name) then readers := readers.insert name
+  let env ← getEnv
+  for name in env.header.moduleNames, data in env.header.moduleData do
+    if name == driver then
+      let modules := data.imports.toList.map (·.module.toString)
+      IO.println ("\t".intercalate ("imports" :: driver.toString :: modules))
   printRow root readers
 
 unsafe def main (arguments : List String) : IO Unit := do

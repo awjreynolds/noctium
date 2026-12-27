@@ -24,13 +24,15 @@ class ReaderAssumptions(unittest.TestCase):
         (self.root / "README.md").write_text("")
 
     def test_direct_library_import_still_requires_a_reached_reader(self):
-        driver = "proofs/Replay.lean"
-        (self.root / driver).write_text("import Noctium.Witness.Semantics\nimport proofs.Claim\n")
-        modules = assumptions.checker_modules(self.root, driver, {driver, "proofs/Claim.lean"})
-        self.assertEqual(modules, {"proofs.Replay", "proofs.Claim", "Noctium.Witness.Semantics"})
-        theorem = ("Witness.sound", "Noctium.Witness.Semantics", {"Noctium.Witness.record"})
-        self.assertTrue(assumptions.unsupported([theorem], [(modules, set())]))
-        self.assertFalse(assumptions.unsupported([theorem], [(modules, theorem[2])]))
+        module = "scripts.proofs.Replay"
+        library = "Noctium.Witness.Semantics"
+        theorem = ("Witness.sound", library, {"Noctium.Witness.record"})
+        for reads in (set(), theorem[2]):
+            rows = [("imports", module, {library, "proofs.Claim"}), ("main", module, reads)]
+            with mock.patch.object(assumptions, "analyse", return_value=rows):
+                checks = assumptions.driver_readers([], self.root, [module], 1)
+            self.assertEqual(checks[module], ({library, "proofs.Claim"}, reads))
+            self.assertEqual(bool(assumptions.unsupported([theorem], [checks[module]])), not reads)
 
     def test_a_checker_must_import_the_theorem_and_run_its_reader(self):
         for checkers, expected in (

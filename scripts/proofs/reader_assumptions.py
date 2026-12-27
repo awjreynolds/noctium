@@ -57,12 +57,15 @@ def analyse(lean: list[str], root: Path, *arguments: str) -> list[tuple[str, str
 
 
 def driver_readers(lean: list[str], root: Path, modules: list[str],
-                   workers: int) -> dict[str, set[str]]:
+                   workers: int) -> dict[str, tuple[set[str], set[str]]]:
     """Map each checker module to the readers that it runs, in processes of six modules."""
     groups = [modules[start:start + 6] for start in range(0, len(modules), 6)]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         rows = pool.map(lambda group: analyse(lean, root, "drivers", *group), groups)
-        return {module: readers for group in rows for _, module, readers in group}
+        records = [(name, module, values) for group in rows for name, module, values in group]
+    imports = {module: values for name, module, values in records if name == "imports"}
+    readers = {module: values for name, module, values in records if name != "imports"}
+    return {module: (imports[module], readers[module]) for module in modules}
 
 
 def cited_theorems(lean: list[str], root: Path, sources: set[str], words: set[str],
@@ -87,12 +90,6 @@ def cited_theorems(lean: list[str], root: Path, sources: set[str], words: set[st
             continue
         found.update((name, (name, module, readers)) for name, module, readers in rows)
     return list(found.values())
-
-
-def checker_modules(root: Path, driver: str, imported: set[str]) -> set[str]:
-    """The build graph omits prebuilt Noctium modules. Count explicit library imports too."""
-    direct = re.findall(r"^import (Noctium\.[\w.]+)\s*$", (root / driver).read_text(), re.MULTILINE)
-    return {source[:-5].replace("/", ".") for source in imported} | set(direct)
 
 
 def is_shared(reader: str) -> bool:
