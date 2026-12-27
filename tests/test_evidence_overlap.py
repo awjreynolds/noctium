@@ -345,8 +345,8 @@ class Order(unittest.TestCase):
             (root / "runtime/src/tests").mkdir(parents=True)
             (root / "runtime/src/tests/unit.rs").write_text('recorded_run("unit.json")')
             graph |= {"R7": node(outputs=["unit.json"]), "R5": node(outputs=["receipt.json"]), "R6": node(overlap=["cargo"])}
-            driver = ("  R1)\n    bash a.sh ;;\n  R4)\n    cargo test --lib ;;\n"
-                      "  R6)\n    cargo test --test live ;;\n")
+            driver = ("  R1)\n    bash a.sh ;;\n  R4)\n    cargo check --tests --lib ;;\n"
+                      "  R6)\n    cargo check --test live ;;\n")
             names = ["a.sh", "b.py", "helper.py", "lib.rs", "runtime/tests/live.rs",
                      "runtime/src/tests/unit.rs"]
             reads = overlap.Reads(root, graph, driver, names)

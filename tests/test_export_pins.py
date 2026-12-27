@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import io
+import json
 from pathlib import Path
 import runpy
 import tempfile
@@ -150,8 +151,9 @@ class ExportPins(unittest.TestCase):
         data = f'{{"modelSha256": "{PIN}"}}'
         self.write(name, data)
         self.record["records"].append(name)
-        self.write("tests/check-private-claim-current.py",
-                   f'DEPLOYMENT_PIN = "{hashlib.sha256(data.encode()).hexdigest()}"\n')
+        pins = json.loads((ROOT / "scripts/record-pins/private-claim.json").read_bytes())
+        pins["deployment"] = hashlib.sha256(data.encode()).hexdigest()
+        self.write("scripts/record-pins/private-claim.json", json.dumps(pins))
         self.refuse()
         self.write(name, data.replace(PIN, NEW))
         self.refuse(f"{name}: the deployment differs from its reviewed digest")
