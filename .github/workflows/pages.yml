@@ -12,6 +12,7 @@ on:
       - 'examples/BoundedScalars.lean'
       - 'LICENSE'
       - 'docs/compatibility/compact-feature-matrix.json'
+      - 'docs/compatibility/native-220.json'
       - 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json'
       - 'tests/guide-cases/*.md'
       - 'tests/test_guide_examples.py'

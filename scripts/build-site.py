@@ -130,6 +130,10 @@ def register():
     rows = {row["id"]: row for row in matrix["features"]}
     if len(rows) != len(matrix["features"]):
         raise ValueError("duplicate capability")
+    native = json.loads((ROOT / "docs/compatibility/native-220.json").read_text())["rows"]
+    statuses = [row["status"] for row in native]
+    if len(native) != 220 or statuses.count("needs evidence") != 219 or statuses.count("paused") != 1:
+        raise ValueError("review native evidence counts on home and guarantees")
     return rows
 
 
@@ -149,7 +153,7 @@ def claims(name, rows):
 
 def status_table(rows, selected):
     table = """<h2 id="status-by-feature">Status by feature</h2>
-<p>The register compares individual examples with Compact. A subset covers only some cases.
+<p>These historical comparisons with Compact cover individual examples. They do not count as current native evidence. A subset covers only some cases.
 A matching result covers the examples compared. Neither establishes general equivalence or network support.</p>
 <table><thead><tr><th>Feature</th><th>Comparison</th><th>Row</th></tr></thead><tbody>"""
     for key in sorted(selected):
@@ -237,6 +241,8 @@ def layout(name, body, ids, versions):
 
 def check_wording(name, html):
     visible = unescape(re.sub("<[^>]+>", "", html))
+    if re.search(r"\b177\b", visible):
+        raise ValueError(f"stale evidence count on {name}")
     if match := BANNED.search(visible):
         raise ValueError(f"banned wording on {name}: {match[0]}")
     if match := STALE.search(html):

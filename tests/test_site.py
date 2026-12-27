@@ -22,6 +22,9 @@ class Site(unittest.TestCase):
         self.assertIn("import Noctium.Verification.Payout", text["proof/index.html"])
         self.assertIn("expected refusal:", text["localnet/index.html"])
         self.assertIn("noctium_circuit boundedRelation", text["index.html"])
+        for name in ("index.html", "guarantees/index.html"):
+            self.assertIn("0 of 220", text[name])
+            self.assertIn("refresh", text[name])
         self.assertNotIn("Capability rows", text["index.html"])
         for key in SITE["claims"]("index", SITE["register"]()):
             self.assertNotIn(key, text["index.html"])
@@ -118,6 +121,9 @@ class Site(unittest.TestCase):
             self.check_page_fault(f"[Source]({href})", "dead source link .*missing")
         for path in ("blob/main/examples/Absent.lean", "issues/1"):
             self.check_page_fault(f"[Source]({SITE['SOURCE']}/{path})", "dead source link .*" + path)
+
+    def test_old_evidence_count(self):
+        self.check_page_fault("177 rows have current evidence.", "stale evidence count")
 
     def test_banned_word(self):
         self.check_page_fault("This compiler is **audited**.", "banned wording .*audited")

@@ -2,6 +2,10 @@
 
 Noctium is a research preview. Each result covers one operation of one contract. Nobody outside the project has reviewed the compiler, and nothing here approves a contract for real funds.
 
+## Current evidence
+
+0 of 220 rows in the [native register](../../docs/compatibility/native-220.md) have current evidence. The next step is to refresh the evidence for 219 open rows. One row is paused.
+
 ## Source and compiled behaviour
 
 A Lean theorem covers every call that its rule describes. In the guide, [one rule](../../docs/guide/proof.md) covers every successful claim in the source. You decide what the rule says, so a wrong rule gives a correct proof of the wrong thing.
