@@ -82,6 +82,8 @@ esac
 case "$step" in
   R1)
     lake build noctium
+    mkdir "$work/emissions"
+    python3 -B "$P/pin_review.py" emissions "$work/emissions"
     replay committed --update
     measure ', 0 differed, 0 to correct' replay committed ;;
   R1a)

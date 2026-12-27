@@ -65,6 +65,39 @@ def check_sources(step, rows, root=ROOT):
         raise SystemExit(78)
 
 
+def check_emission(directory, case, root=ROOT):
+    failed = False
+    for name, pin in case["pins"].items():
+        path = directory / name
+        raw = path.read_bytes()
+        actual = digest(raw)
+        old = pin["sha256"]
+        changed = [h for h in pin["holders"] if old not in (root / h).read_text()]
+        if actual == old and not changed:
+            continue
+        try:
+            review(str(path), old, actual if actual != old else "review pin changed in " + ", ".join(changed),
+                   after=raw, sources=(case["source"], *changed))
+        except SystemExit as stop:
+            if stop.code != 78:
+                raise
+            failed = True
+    return failed
+
+
+def emissions(work):
+    cases = json.loads(Path(__file__).with_name("reviewed-emissions.json").read_bytes())
+    failed = False
+    for name, case in cases.items():
+        directory = work / name
+        subprocess.run([".lake/build/bin/noctium", "compile", case["source"], "--target",
+                        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", *case["args"],
+                        "--output", directory], cwd=ROOT, check=True)
+        failed |= check_emission(directory, case)
+    if failed:
+        raise SystemExit(78)
+
+
 def guarded(directory):
     holder = "runtime/tests/typed_witness_localnet/guarded.rs"
     text = (ROOT / holder).read_text()
@@ -77,6 +110,9 @@ def guarded(directory):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "emissions":
+        emissions(Path(sys.argv[2]))
+        sys.exit()
     if sys.argv[1] == "guarded":
         guarded(Path(sys.argv[2]))
         sys.exit()
