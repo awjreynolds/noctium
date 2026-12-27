@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "23411af5914e19f4203c931efb2ce21fb54da8e9",
+  "revision": "2c3d16ffe073d25959ebc683b4f83b151bf1b418",
   "compilerDigest": "fd2b6471d9c3fe3b23085a9426f5bd0b287152aaf3213bba3df73e991eca6ff0",
   "genesis": "0x1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
   "node": {
@@ -12,7 +12,7 @@
   },
   "runtime": {
     "ledger": "10.1.0.0-rc.2",
-    "binarySha256": "6073afae45b62617597fab17fdfa0f4729651dcf7e16947bd7fb6af94df12601"
+    "binarySha256": "b8048666e4b7d8af5baba690eaa7f09a5fd8f1ab20c48d9119fd23fb9820367c"
   },
   "source": {
     "path": "tests/CoinClaims.lean",
@@ -97,10 +97,10 @@
     {
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "4f0230beff70a3de96a80e9c707d589b746a7945009271088afd27bbc7c6a4f5",
+        "blockHash": "fe8b41e7a9f37969961b2df7c15b78a31798dfa18dcc57ee03a9842449cea881",
         "blockHeight": 36,
-        "finalizedHash": "4f0230beff70a3de96a80e9c707d589b746a7945009271088afd27bbc7c6a4f5",
-        "transactionId": "4c01ff1364de33c8fe33f938d13c395235fc5dcdf6b1890a601451031190e630"
+        "finalizedHash": "fe8b41e7a9f37969961b2df7c15b78a31798dfa18dcc57ee03a9842449cea881",
+        "transactionId": "215af6fc7b0e9143a4416822bfcb0217b6bcc29c8ef4986c82c227e06ce738c7"
       },
       "operation": "save",
       "result": "applied",
@@ -110,10 +110,10 @@
       "condition": false,
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "dedf1096bac13b690f90c74c33d6d0d0d337a404e959fa722ea03364de1bcda2",
+        "blockHash": "77ffd347a6d54b4a57e54bcbae7ccbe0f75a4cbbcf699f07d43d8820d487bb76",
         "blockHeight": 39,
-        "finalizedHash": "dedf1096bac13b690f90c74c33d6d0d0d337a404e959fa722ea03364de1bcda2",
-        "transactionId": "22e10b8d8235e79a3b03552c8ef9f26ed85bb97c41fbc19121d2683ac604d43f"
+        "finalizedHash": "77ffd347a6d54b4a57e54bcbae7ccbe0f75a4cbbcf699f07d43d8820d487bb76",
+        "transactionId": "b00ceca3cd9cdfca39d5a5b27316afa2d578588b91c73fc2eba5ce1fb192caaa"
       },
       "operation": "paySaved",
       "result": "applied",
@@ -123,10 +123,10 @@
       "condition": true,
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "83d2cb46f06788263eae862528af1b5713ac10913a2107e29300494c5a823f40",
+        "blockHash": "ce0382bfd1107ea41d654f78d245ab026a5ace38c09cbfede7a8eedebeeb307a",
         "blockHeight": 43,
-        "finalizedHash": "83d2cb46f06788263eae862528af1b5713ac10913a2107e29300494c5a823f40",
-        "transactionId": "74a3ad459046faea9425eb59ffe23528fe783c31ff1bc49c8f922c330c43654d"
+        "finalizedHash": "ce0382bfd1107ea41d654f78d245ab026a5ace38c09cbfede7a8eedebeeb307a",
+        "transactionId": "ea065cba3153f0998438c821d16d2a70254f9f71e26101e491720f0755ac9842"
       },
       "operation": "paySaved",
       "result": "applied",
@@ -136,10 +136,10 @@
       "condition": true,
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "d40e840566f726f1f551d3ebc6159e0a88bbab1648c36447f365f21dac6a610e",
+        "blockHash": "ac5546ddd2fd442f5e9d914b90660822df82b611c6e31bdba7ffab28e554f415",
         "blockHeight": 47,
-        "finalizedHash": "d40e840566f726f1f551d3ebc6159e0a88bbab1648c36447f365f21dac6a610e",
-        "transactionId": "11d47c0f43adfcaf9059dc313fa20bf6cce3a64de2c25540896a2daecb4ac261"
+        "finalizedHash": "ac5546ddd2fd442f5e9d914b90660822df82b611c6e31bdba7ffab28e554f415",
+        "transactionId": "6d29e4fed982c6ccd1ff95a150b8a2668d7c90802f3975563c15ae784f32ed19"
       },
       "operation": "payReceived",
       "result": "applied",
@@ -149,10 +149,10 @@
       "condition": false,
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "56e03778774f1f845fff0645402b64f35f72df413f1f5283c7d57ab30d36cc18",
+        "blockHash": "0ae4a6cc59c5698f0cfdc1df982ffde89347bc5dd1169f90f37bff5eb16c924d",
         "blockHeight": 51,
-        "finalizedHash": "56e03778774f1f845fff0645402b64f35f72df413f1f5283c7d57ab30d36cc18",
-        "transactionId": "2630d28ff57ad83d5eeda0001e882d0fae64dd8f56ea0f4ba34a7e6b8f87c068"
+        "finalizedHash": "0ae4a6cc59c5698f0cfdc1df982ffde89347bc5dd1169f90f37bff5eb16c924d",
+        "transactionId": "23857473c87d2e4a96bf21ddbc95e5ef9f224afb2e54fd4f86c213a4174e2f78"
       },
       "operation": "payReceived",
       "result": "applied",
@@ -162,10 +162,10 @@
       "condition": true,
       "contract": "CoinConditions",
       "finality": {
-        "blockHash": "2fe994bfabb4aff8d9d27789d6821901e516b22e04478bcd798f86846df7cadd",
+        "blockHash": "db6e39ae7bf669179d31667e5b11d2710d265549992dfd4400dff1ab387c6e67",
         "blockHeight": 54,
-        "finalizedHash": "2fe994bfabb4aff8d9d27789d6821901e516b22e04478bcd798f86846df7cadd",
-        "transactionId": "a9b018f036a6cb903a42b30f21985e28e51d34802bec7c86b56da102e7a810c9"
+        "finalizedHash": "db6e39ae7bf669179d31667e5b11d2710d265549992dfd4400dff1ab387c6e67",
+        "transactionId": "c35e881ef18e2d2eca5c3ddbf2fd6762978a90308dec1791df4b6af8409624b7"
       },
       "operation": "paySaved",
       "result": "applied",
@@ -174,10 +174,10 @@
     {
       "contract": "CoinPlaces",
       "finality": {
-        "blockHash": "d10ff3259d660d6d87d1d2c7135c0e28e86c3788e806e7ac907b0331e9fe64eb",
+        "blockHash": "e062c77e4dfccbac848b93dfa67f39f42d0d72853bd387a09c2e33ac45da46c9",
         "blockHeight": 58,
-        "finalizedHash": "d10ff3259d660d6d87d1d2c7135c0e28e86c3788e806e7ac907b0331e9fe64eb",
-        "transactionId": "7e1bfbb29d3e05d411674039c49850521969ca81fc9386dadc2e4aa4d0db03df"
+        "finalizedHash": "e062c77e4dfccbac848b93dfa67f39f42d0d72853bd387a09c2e33ac45da46c9",
+        "transactionId": "953abea004440f4533fd774600b16535e7bc79acde91302588d3b67919c060d7"
       },
       "operation": "keep",
       "result": "applied",
@@ -186,10 +186,10 @@
     {
       "contract": "CoinPlaces",
       "finality": {
-        "blockHash": "d00e2e7d98f2e0230363f1c2f8c5683da76b4123bdf27067c5ec9fdc44907e0b",
+        "blockHash": "b7d564cb5609002109c22103d0855cf45696df771a500c42a55563522999daa9",
         "blockHeight": 61,
-        "finalizedHash": "d00e2e7d98f2e0230363f1c2f8c5683da76b4123bdf27067c5ec9fdc44907e0b",
-        "transactionId": "c4cbb08ae272cf8b0434fd977adc35f516f47dab8ddffa4aa19a8555248734a2"
+        "finalizedHash": "b7d564cb5609002109c22103d0855cf45696df771a500c42a55563522999daa9",
+        "transactionId": "8d4f4a306cc61e6e548d2aede35edacfcc1073a9d2038fd916800a4a3887ce4e"
       },
       "operation": "resetPot",
       "result": "applied",
@@ -198,16 +198,16 @@
     {
       "contract": "CoinPlaces",
       "finality": {
-        "blockHash": "d3c46d32ed4adfdae2f83f72e3c6fc3aedf60092bdf2b22d230bcc9a29ed3e0a",
+        "blockHash": "2e45ab92e91fa2ac59c12d54471a10f478016230049c97a4656163d91f8b7198",
         "blockHeight": 65,
-        "finalizedHash": "d3c46d32ed4adfdae2f83f72e3c6fc3aedf60092bdf2b22d230bcc9a29ed3e0a",
-        "transactionId": "90cc40439940b8f5f357216f108b2c0cea68f2ae2034d04ce7f2e7f6199d99bf"
+        "finalizedHash": "2e45ab92e91fa2ac59c12d54471a10f478016230049c97a4656163d91f8b7198",
+        "transactionId": "6199d44dd898ccbe27bd15255b155e56ee15590b25ae861b16255a6912f6ffdd"
       },
       "list": {
         "after": [],
         "before": [
           {
-            "color": "96f7b378ca0e3ebd2aa31a4328dd17efcd7cec7797ec06030480b3fed94d0bb0",
+            "color": "7cc2d2ca3ecb3859e8da47905ef738400eebf19b4306d736e61322515285e83c",
             "nonce": "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f",
             "value": "5"
           }
@@ -221,10 +221,10 @@
     {
       "contract": "CoinPlaces",
       "finality": {
-        "blockHash": "3b6bf69837ea3789363839ecc9cb9cb69a8954d1ad3487d5d45c98d86d67b0a9",
+        "blockHash": "03e01ee76a68ee2c9d2337f8d65f18d35f465f12913f42cfd8778d99ff155e33",
         "blockHeight": 68,
-        "finalizedHash": "3b6bf69837ea3789363839ecc9cb9cb69a8954d1ad3487d5d45c98d86d67b0a9",
-        "transactionId": "3e3dc1ca56bc10f93826dee2965bf276dea9c077b0fee8fdab1fe408453bb171"
+        "finalizedHash": "03e01ee76a68ee2c9d2337f8d65f18d35f465f12913f42cfd8778d99ff155e33",
+        "transactionId": "1aa597b908dd513e97fc575b325e95cea14dc75a73a659a0e2dcebaa253a3408"
       },
       "operation": "spendPlaced",
       "result": "applied",
@@ -233,10 +233,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "72e7270e70217ae31c808022f92e303cc5762c98de3ce762388267a329108ad3",
+        "blockHash": "b5a21ca2d062c5f307bbd862cce5091200162970fe1b7ec67269cc004277d736",
         "blockHeight": 71,
-        "finalizedHash": "72e7270e70217ae31c808022f92e303cc5762c98de3ce762388267a329108ad3",
-        "transactionId": "18e0a768d912b20573fbe8b9d11c45ac0efdc8ba2950095733c6578b37ad06dd"
+        "finalizedHash": "b5a21ca2d062c5f307bbd862cce5091200162970fe1b7ec67269cc004277d736",
+        "transactionId": "38b2ce93036aa8c2a756e2b9fe8147a1fd8b8ab84704e5e1c10f93f97f1ac346"
       },
       "operation": "credit",
       "result": "applied",
@@ -245,10 +245,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "ca8191776f8c5af44a27bc6ab5a0c89b78019a8279c8f11237cf809e79a71004",
+        "blockHash": "1c1955dc333910728a3e59bb71c9f7f094e3e0d1fbaed6284da460dceab0d928",
         "blockHeight": 85,
-        "finalizedHash": "ca8191776f8c5af44a27bc6ab5a0c89b78019a8279c8f11237cf809e79a71004",
-        "transactionId": "7031d2ab731ce01d8d08a9f67edfad806159bbfb8f1698a5fe6668cad03f3c0d"
+        "finalizedHash": "1c1955dc333910728a3e59bb71c9f7f094e3e0d1fbaed6284da460dceab0d928",
+        "transactionId": "33c847365cf461d14e597b9c320966c668af36343e509f892d9ef20b15cb47b4"
       },
       "operation": "store",
       "result": "applied",
@@ -257,10 +257,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "b833cea1b59f2d1f86a0c8e6a51ea2cbf559df9500b45cf7d78240b1c8c90623",
-        "blockHeight": 97,
-        "finalizedHash": "b833cea1b59f2d1f86a0c8e6a51ea2cbf559df9500b45cf7d78240b1c8c90623",
-        "transactionId": "5885bf02a35259e954934bf02c9691082de6dd16d122ad8bf3141d60c63cb94e"
+        "blockHash": "98d703fe2f2ccba1aba0f110824631f37cc2f709890fb5d61ac1abf43e598d5d",
+        "blockHeight": 98,
+        "finalizedHash": "98d703fe2f2ccba1aba0f110824631f37cc2f709890fb5d61ac1abf43e598d5d",
+        "transactionId": "cc78321f2ea9c739e461188b087c0eeee382e1271062a1019d98632ebd741f59"
       },
       "operation": "mergeBoth",
       "result": "applied",
@@ -269,10 +269,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "4f626d28eeaaa384c0ee140848dd1a0d3e96cca6c93f8dbe559bed59eb46d0eb",
-        "blockHeight": 101,
-        "finalizedHash": "4f626d28eeaaa384c0ee140848dd1a0d3e96cca6c93f8dbe559bed59eb46d0eb",
-        "transactionId": "8c99c3f327329ec63551c4dd9f62236dfaa5cf8ef62848ac8a9efecaea680d08"
+        "blockHash": "286e84ba44f3018f2057cd34a25571834f37caf52d5219d597787e63103b9683",
+        "blockHeight": 102,
+        "finalizedHash": "286e84ba44f3018f2057cd34a25571834f37caf52d5219d597787e63103b9683",
+        "transactionId": "19549e9043d0ae7f56c1ed9a088c27fa5b039e937f8badcb1720fa6facb99e65"
       },
       "operation": "mergeReceived",
       "result": "applied",
@@ -281,10 +281,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "131e1a3205aae7ad30c2de604da71ada1516a9f203bbfcb4021595bc2834c204",
-        "blockHeight": 104,
-        "finalizedHash": "131e1a3205aae7ad30c2de604da71ada1516a9f203bbfcb4021595bc2834c204",
-        "transactionId": "c7395ed53821114bff126d86af3d4039bab0e9af6c1c67bb1b6eb4f0d877da12"
+        "blockHash": "3e3d4afcce1988067b3450f2e88c6af49a3e906f218937be5c913eac47115d1e",
+        "blockHeight": 105,
+        "finalizedHash": "3e3d4afcce1988067b3450f2e88c6af49a3e906f218937be5c913eac47115d1e",
+        "transactionId": "5908214772c3a8e06d45d73fddc170b1c65782d0bc5924a0e009dd1d70f1cfeb"
       },
       "operation": "storeTwice",
       "result": "applied",
@@ -293,10 +293,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "ec41887eaa6489e24de9b61a315a343fecf997f6af4b7722bb5170645abc1aa8",
-        "blockHeight": 112,
-        "finalizedHash": "ec41887eaa6489e24de9b61a315a343fecf997f6af4b7722bb5170645abc1aa8",
-        "transactionId": "ff3a9ff1ad612e219751a53479ac64c4120a8b1206667422369e936c24ba4755"
+        "blockHash": "0ea3c9a929ac83fc4ff004dee7c62e5707e4c66142cf87f81a5bb5cb00fd84e7",
+        "blockHeight": 113,
+        "finalizedHash": "0ea3c9a929ac83fc4ff004dee7c62e5707e4c66142cf87f81a5bb5cb00fd84e7",
+        "transactionId": "a391c08e29aa83dbc44c92dfe601783bdd279e64288acc59df724be12e321a87"
       },
       "operation": "payAndReceive",
       "result": "applied",
@@ -305,10 +305,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "0250287ff2a0f02a4d7cca80a88c147d6be025a388163f8062926f240b398d1a",
-        "blockHeight": 115,
-        "finalizedHash": "0250287ff2a0f02a4d7cca80a88c147d6be025a388163f8062926f240b398d1a",
-        "transactionId": "be2cea84197c27263858e6494166b352ea8af3bfc2b7bbc6a4d9c3c2438d9b93"
+        "blockHash": "50263994982036dc153543a8a3049b72dc8c71c15c26f05e270e2a2c8889473e",
+        "blockHeight": 116,
+        "finalizedHash": "50263994982036dc153543a8a3049b72dc8c71c15c26f05e270e2a2c8889473e",
+        "transactionId": "9452d21f3f6bc629ff4c00db8e6265cb6dd79275f59bcd0a63e38eeca22b9a75"
       },
       "operation": "mintOut",
       "result": "applied",
@@ -317,10 +317,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "533ae9258c606de3b5ea67c563c6655bf1bd2e89f0bd6e392b1c8c26d2347f87",
-        "blockHeight": 118,
-        "finalizedHash": "533ae9258c606de3b5ea67c563c6655bf1bd2e89f0bd6e392b1c8c26d2347f87",
-        "transactionId": "ed6b74864a9f97e9b8e7eea7d715cfd968b07a268b16dcac8f7d20cf0f0a173b"
+        "blockHash": "ebee7889e582f38ebd67df115f43306e9904ada06f5c5afdb714413ff82f0ed8",
+        "blockHeight": 119,
+        "finalizedHash": "ebee7889e582f38ebd67df115f43306e9904ada06f5c5afdb714413ff82f0ed8",
+        "transactionId": "b6233c5cee4426cbcd4a77f8c0776183a502db19106674f004fce8bb7a570f97"
       },
       "operation": "credit",
       "result": "applied",
@@ -329,10 +329,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "6e725fe81b31214c19d111ef47f1ade337cc45ebc820352e624d3407aaf059f9",
-        "blockHeight": 121,
-        "finalizedHash": "6e725fe81b31214c19d111ef47f1ade337cc45ebc820352e624d3407aaf059f9",
-        "transactionId": "0546186d400d9c2d282eaee968dfdb08a05b69f945ebe3dbb3f9b63b404c3761"
+        "blockHash": "8eed6772f011d8dcb5a2170eceb80aa76e43bce9c73fe92d86f78ab04e89cbd8",
+        "blockHeight": 123,
+        "finalizedHash": "8eed6772f011d8dcb5a2170eceb80aa76e43bce9c73fe92d86f78ab04e89cbd8",
+        "transactionId": "55b1c1fe05c459f77d33a942d5f69b91cc5e4c29f1e0bbb98c3e47ea8b24b2f1"
       },
       "operation": "twoParts",
       "result": "applied",
@@ -341,10 +341,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "c09f3edce169d1fcf1b99ecc45646968e48b41dccb6de6cdadb063ab632975f9",
-        "blockHeight": 125,
-        "finalizedHash": "c09f3edce169d1fcf1b99ecc45646968e48b41dccb6de6cdadb063ab632975f9",
-        "transactionId": "fc906597c7cab42c22974ae90621b133832c635114082ebcb9b0d43b32600332"
+        "blockHash": "7410dcd4845c310f6cfaa37242234135dcd2fe26d4caa30352b1768c1df0b638",
+        "blockHeight": 127,
+        "finalizedHash": "7410dcd4845c310f6cfaa37242234135dcd2fe26d4caa30352b1768c1df0b638",
+        "transactionId": "92238f2a38b3a73e3210b3e5ce1b5fc2ef2bff9abd99e73e67d1321767f6bba7"
       },
       "operation": "through",
       "result": "applied",
@@ -353,10 +353,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "983b0020a86e232da154a5a00321f79cfadcc9a0e694da980d5147c09c7928cf",
-        "blockHeight": 128,
-        "finalizedHash": "983b0020a86e232da154a5a00321f79cfadcc9a0e694da980d5147c09c7928cf",
-        "transactionId": "15e07640e131c67942f89e1f7b216d4eda7b3edd2eed7467bb005bbb80983964"
+        "blockHash": "0a5121e9313e6397214e2164a37de9664c3451268e3a04cb5defff45a26f43dd",
+        "blockHeight": 130,
+        "finalizedHash": "0a5121e9313e6397214e2164a37de9664c3451268e3a04cb5defff45a26f43dd",
+        "transactionId": "37f871bba53af4e4f9a807917d6b27a006186be8664b0fa690044d688829f390"
       },
       "operation": "readBack",
       "result": "applied",
@@ -365,10 +365,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "3eee995957d11a0700b2350c085f6950e0d7faf8e4d288f6d9011f8edbf1059f",
-        "blockHeight": 131,
-        "finalizedHash": "3eee995957d11a0700b2350c085f6950e0d7faf8e4d288f6d9011f8edbf1059f",
-        "transactionId": "2cb838f477513c89d84b0b034b2eaf639681082f9e550ac89704bcc1c4da041f"
+        "blockHash": "c3e6e565db6c360ce50fcf651bb548a38b02430584b5fb6afd15c597b9446e53",
+        "blockHeight": 133,
+        "finalizedHash": "c3e6e565db6c360ce50fcf651bb548a38b02430584b5fb6afd15c597b9446e53",
+        "transactionId": "a132800a61015b84dc26caeb6d2dc6d033f798c4d2bc42738a53b8cfd9f56a0a"
       },
       "operation": "twoParts",
       "result": "applied",
@@ -377,22 +377,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "a15d7b0e11c56d73c96ac837f08b3d1e8a5a226315f21915dd7586e0254f4441",
-        "blockHeight": 134,
-        "finalizedHash": "a15d7b0e11c56d73c96ac837f08b3d1e8a5a226315f21915dd7586e0254f4441",
-        "transactionId": "12c36106aaa7916c752f73567424c9f83d8702110f52f5e9b34a30cc90adff93"
-      },
-      "operation": "twoParts",
-      "result": "applied",
-      "state": "as expected"
-    },
-    {
-      "contract": "CoinClaims",
-      "finality": {
-        "blockHash": "867ffd9225b7363093333d44952e0030c7f4584e9ccc67f2b0dd653f792a28db",
+        "blockHash": "92e916a33d12b67c1a0a3e9b2b3a4bb0ce078a1540f1d6ccf73889d6f1d1ce1b",
         "blockHeight": 137,
-        "finalizedHash": "867ffd9225b7363093333d44952e0030c7f4584e9ccc67f2b0dd653f792a28db",
-        "transactionId": "4fb10890938dc975a46a7ec3b753a01a267eb26cf4ffb796a7164bd0c68b7bc5"
+        "finalizedHash": "92e916a33d12b67c1a0a3e9b2b3a4bb0ce078a1540f1d6ccf73889d6f1d1ce1b",
+        "transactionId": "66ac063d1758604e85d6fedd863cce3eb11fd2f67da8630cfcfb2c36fff8f822"
       },
       "operation": "twoParts",
       "result": "applied",
@@ -401,10 +389,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "2f9a5cd3036f7c5ad017813f78e34d994cf2739fc4c610e4347977cc49dd7a58",
+        "blockHash": "404844df2b2ad14cbfc089d46950c735381ae6d3389077db2f13b0b65c750de8",
         "blockHeight": 141,
-        "finalizedHash": "2f9a5cd3036f7c5ad017813f78e34d994cf2739fc4c610e4347977cc49dd7a58",
-        "transactionId": "42c022a87c218c5a725ebdf291bd5bded8a6efd3f2157ca0e004bf2a603eb3de"
+        "finalizedHash": "404844df2b2ad14cbfc089d46950c735381ae6d3389077db2f13b0b65c750de8",
+        "transactionId": "70ad38af8b08d7d062faa4c598a00d2f3eb8b1886a676d4295141f2740d8b6b2"
       },
       "operation": "twoParts",
       "result": "applied",
@@ -413,10 +401,22 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "0x96006b7919225a0d2d1c3c5f5a6e8334f41604f94c66cf6bc5a1ce39c3183116",
-        "blockHeight": 144,
-        "finalizedHash": "0x96006b7919225a0d2d1c3c5f5a6e8334f41604f94c66cf6bc5a1ce39c3183116",
-        "transactionId": "222ed0e3500422123ef4e39eab8ea787ed324114c1ed6ce79e4f6bace29d80f0"
+        "blockHash": "fc3275bfbc28eec40b33860e22f856773829773e023b3dd5228e211b8dbc053f",
+        "blockHeight": 146,
+        "finalizedHash": "fc3275bfbc28eec40b33860e22f856773829773e023b3dd5228e211b8dbc053f",
+        "transactionId": "1d9937322507695829921eda64be5b373aa6a7a489db668868a34aeb6b3083a6"
+      },
+      "operation": "twoParts",
+      "result": "applied",
+      "state": "as expected"
+    },
+    {
+      "contract": "CoinClaims",
+      "finality": {
+        "blockHash": "0x5a6eecf5a514379630802112f398cf26ba3e89e6fe48d03b7f30d542f76341d5",
+        "blockHeight": 149,
+        "finalizedHash": "0x5a6eecf5a514379630802112f398cf26ba3e89e6fe48d03b7f30d542f76341d5",
+        "transactionId": "e85fb5f99b6ccfa45b8150f35e674f306bd8937b10e5f13c93d05ff250aefc4d"
       },
       "operation": "twoParts",
       "result": "applied before the checkpoint only",
@@ -426,10 +426,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "0x7ea78d4419b7972da1bebe4b7fb02adf4b84cc62dabe9ba21d6e5344be3df6a5",
-        "blockHeight": 147,
-        "finalizedHash": "0x7ea78d4419b7972da1bebe4b7fb02adf4b84cc62dabe9ba21d6e5344be3df6a5",
-        "transactionId": "bdc9fe473aadbab1ffe9b30f2081436570a60bdbfa62c25ac6528c82d63be5cc"
+        "blockHash": "0x7e567314b75e2852ff35655e64afbbb15cde9edfdda0346d8496c8618ce6bdcb",
+        "blockHeight": 152,
+        "finalizedHash": "0x7e567314b75e2852ff35655e64afbbb15cde9edfdda0346d8496c8618ce6bdcb",
+        "transactionId": "0ad2263aa186f53368fd87b74d226fd8f075f0aea7d5c2a7d8a75c3a18ab27d2"
       },
       "operation": "readBack",
       "result": "applied before the checkpoint only",
@@ -439,10 +439,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "0x965f28dff0b3839602d90983e5e8cd9c9c7deea2f7e8399c61822353d5329919",
-        "blockHeight": 150,
-        "finalizedHash": "0x965f28dff0b3839602d90983e5e8cd9c9c7deea2f7e8399c61822353d5329919",
-        "transactionId": "5c103ec0479c93949d8e863f952d7074a7d34fb93b681d40823a9a3681c13cef"
+        "blockHash": "0x7423002dba82ef42f71be74c4d7be01e0ff4bf79c949ff8014fc0ccf439b1066",
+        "blockHeight": 155,
+        "finalizedHash": "0x7423002dba82ef42f71be74c4d7be01e0ff4bf79c949ff8014fc0ccf439b1066",
+        "transactionId": "12337dab9f041985b83e77998e961e24fe376ccc6178a9cf8f9ff85e9346a990"
       },
       "operation": "credit",
       "result": "applied",
@@ -451,10 +451,10 @@
     {
       "contract": "CoinClaims",
       "finality": {
-        "blockHash": "0x62ac80855bd4b8f1bb0e9443aeda332f3ae0ce97d8b6987b22472cb5a333f4b8",
-        "blockHeight": 153,
-        "finalizedHash": "0x62ac80855bd4b8f1bb0e9443aeda332f3ae0ce97d8b6987b22472cb5a333f4b8",
-        "transactionId": "777b3f237dc4da7181ba768d2e95d1b4b2fea787457c2bf166bcb1ca792a7fc5"
+        "blockHash": "0xe3f867cf4e784cec39f42872c77e2e56f5d459f1f2506da2a06f45acb5b5b0ca",
+        "blockHeight": 158,
+        "finalizedHash": "0xe3f867cf4e784cec39f42872c77e2e56f5d459f1f2506da2a06f45acb5b5b0ca",
+        "transactionId": "73fd97824938a57a4d917676a0b6e82bd4a5edfdd377afa422da540b5b6c779f"
       },
       "operation": "credit",
       "result": "applied",
@@ -463,10 +463,10 @@
     {
       "contract": "CoinRelay",
       "finality": {
-        "blockHash": "5c4bfd7aefbd1697f43df4d00b1661acdbf67443b96655d40a6ee03d718326eb",
-        "blockHeight": 157,
-        "finalizedHash": "5c4bfd7aefbd1697f43df4d00b1661acdbf67443b96655d40a6ee03d718326eb",
-        "transactionId": "4539a8774a3bb8c20518d4ab7eebfe1260602213a9f7ca328fbc210ecc12b427"
+        "blockHash": "06d364a18dbc8bcbbf76388b8d6f64629351515896a1f91698a0e987ac0ab6b3",
+        "blockHeight": 162,
+        "finalizedHash": "06d364a18dbc8bcbbf76388b8d6f64629351515896a1f91698a0e987ac0ab6b3",
+        "transactionId": "f4c8f3ec71731309269b3c67c8cc4880a5a6a364edc69d69790b127f07085800"
       },
       "operation": "passOn",
       "result": "applied",
@@ -475,10 +475,10 @@
     {
       "contract": "CoinInbox",
       "finality": {
-        "blockHash": "5c4bfd7aefbd1697f43df4d00b1661acdbf67443b96655d40a6ee03d718326eb",
-        "blockHeight": 157,
-        "finalizedHash": "5c4bfd7aefbd1697f43df4d00b1661acdbf67443b96655d40a6ee03d718326eb",
-        "transactionId": "4539a8774a3bb8c20518d4ab7eebfe1260602213a9f7ca328fbc210ecc12b427"
+        "blockHash": "06d364a18dbc8bcbbf76388b8d6f64629351515896a1f91698a0e987ac0ab6b3",
+        "blockHeight": 162,
+        "finalizedHash": "06d364a18dbc8bcbbf76388b8d6f64629351515896a1f91698a0e987ac0ab6b3",
+        "transactionId": "f4c8f3ec71731309269b3c67c8cc4880a5a6a364edc69d69790b127f07085800"
       },
       "operation": "take",
       "result": "applied",
@@ -487,52 +487,52 @@
   ],
   "contracts": [
     {
-      "address": "a3ec83e5939871e7caef67cef412ba34d897ab33db9f90aa3fc175424c84ab00",
+      "address": "8fb0f1e255eb3c4ac868494c79aea8b2c1c3e66200b2a1ec9972eccaaaef79d0",
       "deployment": {
-        "blockHash": "46ee2c991e5af0eade5d8408e4b662611a7d163897f77b5ec5b64b666873c469",
+        "blockHash": "2b2d7aa70c0a7108dd44b2b1d99e66f53682d91e09bd7b1a581ea03146e5058a",
         "blockHeight": 33,
-        "finalizedHash": "46ee2c991e5af0eade5d8408e4b662611a7d163897f77b5ec5b64b666873c469",
-        "transactionId": "02b91722eecb85b03f0343c798b55f504e778ecd8aad9c0ab572660fad71370e"
+        "finalizedHash": "2b2d7aa70c0a7108dd44b2b1d99e66f53682d91e09bd7b1a581ea03146e5058a",
+        "transactionId": "4c3e2a4447ba74b2597058045defc509dfa61249ec4ff56d5e6a9c3131498cca"
       },
       "name": "CoinConditions"
     },
     {
-      "address": "e96e86a3889383d888fe2859a119f1719b9e8fc717246f3811546d536adb0f41",
+      "address": "935af0d17be4a3052e8ae0059707969b4dfc5d235bd32db0dae036d6460e2074",
       "deployment": {
-        "blockHash": "2305cb8b6512453925a3598c9bf678b78c4430d48926d5bfd89b66b07e6e260e",
+        "blockHash": "d6e73bada95f3780c6609a20aea7c3220282563655f73a3b547a6f3f94504ffa",
         "blockHeight": 28,
-        "finalizedHash": "2305cb8b6512453925a3598c9bf678b78c4430d48926d5bfd89b66b07e6e260e",
-        "transactionId": "bacbdc03aea88c0ccfacb7f0b9b6a7da6d9c7f0f70b0f48f3023e1498762db41"
+        "finalizedHash": "d6e73bada95f3780c6609a20aea7c3220282563655f73a3b547a6f3f94504ffa",
+        "transactionId": "4dedcf1baba562625c9c1e8174a029254d9d1df2845c1571da523198ef00305a"
       },
       "name": "CoinPlaces"
     },
     {
-      "address": "6010a09440a228a24241030e725fa2899684a95b014aafa0041092a3a4002833",
+      "address": "d553b7ae2b0cb3620d2dd1fa3823b1bb6847180362ae5d5b74b2873da3a89628",
       "deployment": {
-        "blockHash": "a449ebbb4f6b7ca80a13d86e1b1bf70d25933aeec08541666f4824cfcdddd010",
+        "blockHash": "a28c05ab43aed94f8df1f454692955d7128948c988d36d1c0e412a9f82723909",
         "blockHeight": 15,
-        "finalizedHash": "a449ebbb4f6b7ca80a13d86e1b1bf70d25933aeec08541666f4824cfcdddd010",
-        "transactionId": "312e9b3c7aed051547bc33dda51aad476155b885c2951a98dfc17dcb00465bea"
+        "finalizedHash": "a28c05ab43aed94f8df1f454692955d7128948c988d36d1c0e412a9f82723909",
+        "transactionId": "d0f3eec159ae98121a3377764eee76dac5f6bfd5442246e975f037db9cc64a26"
       },
       "name": "CoinClaims"
     },
     {
-      "address": "12cf93697b0f34609e5c5af60fa0ea98369c2273862a15e544cf92f8c02bfec1",
+      "address": "356b0ef8876067bb5ca2c45bede96ef6ff9fc31b6d06f0e9a6f4b1ac324dfa19",
       "deployment": {
-        "blockHash": "2a2511c8a0d6368c944d04f1330efcc0a1a6d6d8406b813dc4a9a676266c0105",
+        "blockHash": "fc86e9f0d038887a1ed8d227e0a5d305733b26ea5013b1a28c20e8850e07baca",
         "blockHeight": 19,
-        "finalizedHash": "2a2511c8a0d6368c944d04f1330efcc0a1a6d6d8406b813dc4a9a676266c0105",
-        "transactionId": "d88a1af2c217af02212d808ded831e5dcea7ba903972be6c212341a05dc9d65e"
+        "finalizedHash": "fc86e9f0d038887a1ed8d227e0a5d305733b26ea5013b1a28c20e8850e07baca",
+        "transactionId": "8ff32c6512dd04597cb81d2a09107f5d2b5d10820912bc0171c8d88b0f9d0b7a"
       },
       "name": "CoinRelay"
     },
     {
-      "address": "058cc3a1b3a491e583e4b0fe8d69a416c6ab9867ab79f74c4f586ccd2fd58595",
+      "address": "ffc2ed64cb3d3c6510de012027737ccf66a3abfd1617458e583b9e880d1bad22",
       "deployment": {
-        "blockHash": "d7962b42b9788a6e99915c832dbda9670049742a815e9237cd3c5833d7868b03",
+        "blockHash": "fb03eb2f6f0dbf9a274c4380bda72a51592f71f1702862dd15ea119c851ee31e",
         "blockHeight": 22,
-        "finalizedHash": "d7962b42b9788a6e99915c832dbda9670049742a815e9237cd3c5833d7868b03",
-        "transactionId": "8f52d1ebd93de9bfb2ac3d8e9ca0e71230c1cea202b67585561186a0d80758ea"
+        "finalizedHash": "fb03eb2f6f0dbf9a274c4380bda72a51592f71f1702862dd15ea119c851ee31e",
+        "transactionId": "ab6b7f35395f09ba0da819a88d91731e3d2661e643fbb33dc345423e75add168"
       },
       "name": "CoinInbox"
     }
@@ -547,8 +547,8 @@
       "contract": "CoinConditions",
       "contractStateAndCoins": "unchanged",
       "operation": "paySaved",
-      "refusedTransaction": "5dd50a1a9445ccb3aa70d28701c4a310881155ac4607a087ba87b9b87e3aafde",
-      "nodeReason": "guaranteed execution would fail: double-spend attempt with nullifier Nullifier(40562850bdc16e067cd4e1549d5859531b64dc9db3e755b80399573516e6d0b8)"
+      "refusedTransaction": "b6939dc8a3cbf0b50a19b05aa17aae2c1692bce55da2298c1ef94a5572354082",
+      "nodeReason": "guaranteed execution would fail: double-spend attempt with nullifier Nullifier(55c00c459586cdf75e6d0a9c60854b6d9b102b943a17a82ae7da234d8a6eb393)"
     },
     {
       "answer": {
@@ -559,8 +559,8 @@
       "contract": "CoinConditions",
       "contractStateAndCoins": "unchanged",
       "operation": "payReceived",
-      "refusedTransaction": "5a7428f3832bda0483ddff0c635b59cee362800203ec000d53effb0611336313",
-      "nodeReason": "guaranteed execution would fail: faerie-gold attempt with commitment Commitment(2d7637d0f1743f44fdd3143b994f1d38d89f036b7f35c7c736784670056ecb1d)"
+      "refusedTransaction": "0fa94773ca013e834ccc801216d2661631ee3d6b978630ed8b65939c6c4c3039",
+      "nodeReason": "guaranteed execution would fail: faerie-gold attempt with commitment Commitment(5dd4fb73390cd434c14990f90a94078b5f4004956ce00b62c01ad0c41d225327)"
     },
     {
       "answer": {
@@ -571,17 +571,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "credit",
-      "refusedTransaction": "6a1a73c3d312705e99702dc6c5a8d75b317a2c4e37dd1e5cf9779b6b03c303b4",
+      "refusedTransaction": "a26ee8cf2ed14439f63d7fdf63c7c2cf432395c9f79de0cdb9edf66d8a29a9e0",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0x2a5be65475a422a912a96f96dc2af7c1713c947fa6815b7e5d977a7cf220515c",
+        "blockHash": "0xe50c9d529fddd4d510972f44aba90419f69a384819c88461deb0adc290ed833b",
         "blockHeight": 74,
-        "finalizedHash": "0x2a5be65475a422a912a96f96dc2af7c1713c947fa6815b7e5d977a7cf220515c",
-        "transactionId": "e9e065f40c6d101e057629718658f2437faa91ca67f0f9c507b37251c61dd098"
+        "finalizedHash": "0xe50c9d529fddd4d510972f44aba90419f69a384819c88461deb0adc290ed833b",
+        "transactionId": "81cf8032a2263438700d3e488fd822924312189ad2d76c3f6620196cd35d4eb9"
       },
       "operation": "credit",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -595,17 +595,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "store",
-      "refusedTransaction": "903a2d51c81bfe24d7bc75960b00f3181eef3fcc320cff059ff896df3991791a",
+      "refusedTransaction": "1a3a42beb49471ed5a84e993cc7560c21f0bd1b12cc77afc936f19e5173c6f86",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0x578bd49c999dbf7607cc1462e123f10b94e6b5b022aa0646fb4edaecbd15d649",
+        "blockHash": "0x4c5797ca64caa1977778c34cef0a608e2c03d546d38708c8a707af02b487b23f",
         "blockHeight": 77,
-        "finalizedHash": "0x578bd49c999dbf7607cc1462e123f10b94e6b5b022aa0646fb4edaecbd15d649",
-        "transactionId": "e2fbbebf10d26c331ba1ed92607dea3129eb343f6409ca44d80f3a86f65bac11"
+        "finalizedHash": "0x4c5797ca64caa1977778c34cef0a608e2c03d546d38708c8a707af02b487b23f",
+        "transactionId": "1bbd8cc0c1e396e2695674092dc227c7f5c2f1fd11b14eb00dce3eacd70208f8"
       },
       "operation": "store",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -619,17 +619,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "mintTwice",
-      "refusedTransaction": "f76a9b0ab21aa89f7dca02f447f3277795300a720699b06e7662feb933b9fa7e",
+      "refusedTransaction": "4e972d3683c0bf2cae898c5d87259b40d3b28d759cb749e927ed70cbef884dc2",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0xee1380a24b7417b8e06d35375df7a0fc814738e61722b95ca783988f444367fc",
+        "blockHash": "0x1c603a25e35194892548ffdcba87737bc66fcc980c9d22a2cd8897091ab066c4",
         "blockHeight": 81,
-        "finalizedHash": "0xee1380a24b7417b8e06d35375df7a0fc814738e61722b95ca783988f444367fc",
-        "transactionId": "5190957e608800103f5914eca132063dfe0ebbfe405a60722f1a0c34830d3cf2"
+        "finalizedHash": "0x1c603a25e35194892548ffdcba87737bc66fcc980c9d22a2cd8897091ab066c4",
+        "transactionId": "2775610ae99fe291c4a6bae3fe189db6322a15dde6f11990e6000e7625eebc47"
       },
       "operation": "mintTwice",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -643,8 +643,8 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "twoParts",
-      "refusedTransaction": "2eca9b4f3506c7d16e586c78b3861e31048f93dbe9e3855870e74bf84bf1dcb6",
-      "nodeReason": "guaranteed execution would fail: faerie-gold attempt with commitment Commitment(511ab27e9d81ade0a728dcb8a3b78d56d006b9dd8028b3dcc9f2647d1cd03dee)"
+      "refusedTransaction": "5c9fd5daa7a6604881f3e7ad080d8590d8f747bfa4d111d03e754d2c501e4bec",
+      "nodeReason": "guaranteed execution would fail: faerie-gold attempt with commitment Commitment(ab567d11d3bb21e33fe7fab823d92c0840d81fbe16f9e02ebacadf6b070350de)"
     },
     {
       "answer": {
@@ -655,17 +655,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "payAndReceive",
-      "refusedTransaction": "296adde6fe6f305d73800a455890ddb380058aca0f43274b47e0e486c2307fcc",
+      "refusedTransaction": "b4693594ff2e3036bf1b86c825b1be851c261fdaad9371711c78e1467bff4112",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0x822219568e62ee5b849a31ea092640fa4fa544fabb71b4b636cf69b864399a73",
+        "blockHash": "0xca3c1fe00908b8b242e00e74f845c878910dd07f7f4ea902fef6686a6877f0f5",
         "blockHeight": 89,
-        "finalizedHash": "0x822219568e62ee5b849a31ea092640fa4fa544fabb71b4b636cf69b864399a73",
-        "transactionId": "1cc3b732ca4506d4fae634e57019b692bac8cab5cba635ae6720620f00b745b6"
+        "finalizedHash": "0xca3c1fe00908b8b242e00e74f845c878910dd07f7f4ea902fef6686a6877f0f5",
+        "transactionId": "82c4be9ee22c7273f2de4e86888b43fa2a308321aec22e727e66d319e784f605"
       },
       "operation": "payAndReceive",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -679,17 +679,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "splitAndReceive",
-      "refusedTransaction": "04b7aa92aa30e04a27d355089c9cf08279d41e40fef80ac67a1258e6604a7182",
+      "refusedTransaction": "9fd05b294630a3a91b4e41310c963b36a3568856ab5d11176e2116cfc99039fb",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0xf112a33e3e538b66d7d7083fdafdc67ea31b98ec3f093008d534df6495cb1ba3",
+        "blockHash": "0x16f57d6e15035f977f49097977da7e86302d505837b6db8ba83728340928460d",
         "blockHeight": 93,
-        "finalizedHash": "0xf112a33e3e538b66d7d7083fdafdc67ea31b98ec3f093008d534df6495cb1ba3",
-        "transactionId": "4a7e4a8480e208d921adcb4a0faea131d19bdd8c39ddc5baec1fb05602623f7f"
+        "finalizedHash": "0x16f57d6e15035f977f49097977da7e86302d505837b6db8ba83728340928460d",
+        "transactionId": "fa836885a115de00490f7e4d641954932b827b92395f467cc6a1e6ca05a453cb"
       },
       "operation": "splitAndReceive",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -703,7 +703,7 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "payAndReceive",
-      "refusedTransaction": "00d1f8214d1e39c3f6b3d7c05c685e774c8df00fa421968aaab33e517ce595dd",
+      "refusedTransaction": "47cebd321009cdb0348b62d5bd6b30ae669d70dca12a9f5a8c0a0d79b5604264",
       "nodeReason": "Transaction Error: Malformed(EffectsCheck(CommitmentsNeqClaimedShieldedReceives))"
     },
     {
@@ -715,7 +715,7 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "payAndReceive",
-      "refusedTransaction": "9440e26f0f73db60633adeb3630b32cd407900f05a23261e2fb92f6bff5f811b",
+      "refusedTransaction": "e51754d7cbbac7470796dde2ed2902ab52e02e812bbc3969da5f05a9f92c79b2",
       "nodeReason": "Transaction Error: Malformed(EffectsCheck(AllCommitmentsSubsetCheckFailure))"
     },
     {
@@ -727,17 +727,17 @@
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "operation": "payBoth",
-      "refusedTransaction": "bc6f1e96fde15620f5dd8ba46864abee81858aa075f8ec92d815222fffa971d3",
+      "refusedTransaction": "3ebfe37a9f7c4c054efcba0c4e24e8158008276189240a3f7291b21d2cccaebb",
       "nodeReason": "guaranteed execution would fail: invalid operation for type: index out of bounds in idx: 1 >= 1"
     },
     {
       "contract": "CoinClaims",
       "contractStateAndCoins": "unchanged",
       "finality": {
-        "blockHash": "0x9174d5131273f67d98c8d822583c2a0a32ca7434646ff8982b32cf307bdc6546",
-        "blockHeight": 108,
-        "finalizedHash": "0x9174d5131273f67d98c8d822583c2a0a32ca7434646ff8982b32cf307bdc6546",
-        "transactionId": "ba6f6f23de1e405f359b6415d10d39601a2e9dc99fd5d7294a9bb0afd72e7f6e"
+        "blockHash": "0xc3463f8871c79604675c2f7f74dd094c6dbe1b492612c46dc6b4cbfdc01c6a71",
+        "blockHeight": 109,
+        "finalizedHash": "0xc3463f8871c79604675c2f7f74dd094c6dbe1b492612c46dc6b4cbfdc01c6a71",
+        "transactionId": "62b531d23077a8dd84ac59b78833d6a9c6cfd493a629672bf4cb307a384ac6c6"
       },
       "operation": "payBoth",
       "nodeReason": "0: ok, 1: invalid operation for type: index out of bounds in idx: 1 >= 1, 2: ok"
@@ -797,8 +797,8 @@
   },
   "transactions": [
     {
-      "transactionId": "4c01ff1364de33c8fe33f938d13c395235fc5dcdf6b1890a601451031190e630",
-      "blockHash": "4f0230beff70a3de96a80e9c707d589b746a7945009271088afd27bbc7c6a4f5",
+      "transactionId": "215af6fc7b0e9143a4416822bfcb0217b6bcc29c8ef4986c82c227e06ce738c7",
+      "blockHash": "fe8b41e7a9f37969961b2df7c15b78a31798dfa18dcc57ee03a9842449cea881",
       "height": 36,
       "outcome": "TxApplied",
       "operations": [
@@ -806,8 +806,8 @@
       ]
     },
     {
-      "transactionId": "22e10b8d8235e79a3b03552c8ef9f26ed85bb97c41fbc19121d2683ac604d43f",
-      "blockHash": "dedf1096bac13b690f90c74c33d6d0d0d337a404e959fa722ea03364de1bcda2",
+      "transactionId": "b00ceca3cd9cdfca39d5a5b27316afa2d578588b91c73fc2eba5ce1fb192caaa",
+      "blockHash": "77ffd347a6d54b4a57e54bcbae7ccbe0f75a4cbbcf699f07d43d8820d487bb76",
       "height": 39,
       "outcome": "TxApplied",
       "operations": [
@@ -815,8 +815,8 @@
       ]
     },
     {
-      "transactionId": "74a3ad459046faea9425eb59ffe23528fe783c31ff1bc49c8f922c330c43654d",
-      "blockHash": "83d2cb46f06788263eae862528af1b5713ac10913a2107e29300494c5a823f40",
+      "transactionId": "ea065cba3153f0998438c821d16d2a70254f9f71e26101e491720f0755ac9842",
+      "blockHash": "ce0382bfd1107ea41d654f78d245ab026a5ace38c09cbfede7a8eedebeeb307a",
       "height": 43,
       "outcome": "TxApplied",
       "operations": [
@@ -824,8 +824,8 @@
       ]
     },
     {
-      "transactionId": "11d47c0f43adfcaf9059dc313fa20bf6cce3a64de2c25540896a2daecb4ac261",
-      "blockHash": "d40e840566f726f1f551d3ebc6159e0a88bbab1648c36447f365f21dac6a610e",
+      "transactionId": "6d29e4fed982c6ccd1ff95a150b8a2668d7c90802f3975563c15ae784f32ed19",
+      "blockHash": "ac5546ddd2fd442f5e9d914b90660822df82b611c6e31bdba7ffab28e554f415",
       "height": 47,
       "outcome": "TxApplied",
       "operations": [
@@ -833,8 +833,8 @@
       ]
     },
     {
-      "transactionId": "2630d28ff57ad83d5eeda0001e882d0fae64dd8f56ea0f4ba34a7e6b8f87c068",
-      "blockHash": "56e03778774f1f845fff0645402b64f35f72df413f1f5283c7d57ab30d36cc18",
+      "transactionId": "23857473c87d2e4a96bf21ddbc95e5ef9f224afb2e54fd4f86c213a4174e2f78",
+      "blockHash": "0ae4a6cc59c5698f0cfdc1df982ffde89347bc5dd1169f90f37bff5eb16c924d",
       "height": 51,
       "outcome": "TxApplied",
       "operations": [
@@ -842,8 +842,8 @@
       ]
     },
     {
-      "transactionId": "a9b018f036a6cb903a42b30f21985e28e51d34802bec7c86b56da102e7a810c9",
-      "blockHash": "2fe994bfabb4aff8d9d27789d6821901e516b22e04478bcd798f86846df7cadd",
+      "transactionId": "c35e881ef18e2d2eca5c3ddbf2fd6762978a90308dec1791df4b6af8409624b7",
+      "blockHash": "db6e39ae7bf669179d31667e5b11d2710d265549992dfd4400dff1ab387c6e67",
       "height": 54,
       "outcome": "TxApplied",
       "operations": [
@@ -851,8 +851,8 @@
       ]
     },
     {
-      "transactionId": "7e1bfbb29d3e05d411674039c49850521969ca81fc9386dadc2e4aa4d0db03df",
-      "blockHash": "d10ff3259d660d6d87d1d2c7135c0e28e86c3788e806e7ac907b0331e9fe64eb",
+      "transactionId": "953abea004440f4533fd774600b16535e7bc79acde91302588d3b67919c060d7",
+      "blockHash": "e062c77e4dfccbac848b93dfa67f39f42d0d72853bd387a09c2e33ac45da46c9",
       "height": 58,
       "outcome": "TxApplied",
       "operations": [
@@ -860,8 +860,8 @@
       ]
     },
     {
-      "transactionId": "c4cbb08ae272cf8b0434fd977adc35f516f47dab8ddffa4aa19a8555248734a2",
-      "blockHash": "d00e2e7d98f2e0230363f1c2f8c5683da76b4123bdf27067c5ec9fdc44907e0b",
+      "transactionId": "8d4f4a306cc61e6e548d2aede35edacfcc1073a9d2038fd916800a4a3887ce4e",
+      "blockHash": "b7d564cb5609002109c22103d0855cf45696df771a500c42a55563522999daa9",
       "height": 61,
       "outcome": "TxApplied",
       "operations": [
@@ -869,8 +869,8 @@
       ]
     },
     {
-      "transactionId": "90cc40439940b8f5f357216f108b2c0cea68f2ae2034d04ce7f2e7f6199d99bf",
-      "blockHash": "d3c46d32ed4adfdae2f83f72e3c6fc3aedf60092bdf2b22d230bcc9a29ed3e0a",
+      "transactionId": "6199d44dd898ccbe27bd15255b155e56ee15590b25ae861b16255a6912f6ffdd",
+      "blockHash": "2e45ab92e91fa2ac59c12d54471a10f478016230049c97a4656163d91f8b7198",
       "height": 65,
       "outcome": "TxApplied",
       "operations": [
@@ -878,8 +878,8 @@
       ]
     },
     {
-      "transactionId": "3e3dc1ca56bc10f93826dee2965bf276dea9c077b0fee8fdab1fe408453bb171",
-      "blockHash": "3b6bf69837ea3789363839ecc9cb9cb69a8954d1ad3487d5d45c98d86d67b0a9",
+      "transactionId": "1aa597b908dd513e97fc575b325e95cea14dc75a73a659a0e2dcebaa253a3408",
+      "blockHash": "03e01ee76a68ee2c9d2337f8d65f18d35f465f12913f42cfd8778d99ff155e33",
       "height": 68,
       "outcome": "TxApplied",
       "operations": [
@@ -887,8 +887,8 @@
       ]
     },
     {
-      "transactionId": "18e0a768d912b20573fbe8b9d11c45ac0efdc8ba2950095733c6578b37ad06dd",
-      "blockHash": "72e7270e70217ae31c808022f92e303cc5762c98de3ce762388267a329108ad3",
+      "transactionId": "38b2ce93036aa8c2a756e2b9fe8147a1fd8b8ab84704e5e1c10f93f97f1ac346",
+      "blockHash": "b5a21ca2d062c5f307bbd862cce5091200162970fe1b7ec67269cc004277d736",
       "height": 71,
       "outcome": "TxApplied",
       "operations": [
@@ -896,8 +896,8 @@
       ]
     },
     {
-      "transactionId": "7031d2ab731ce01d8d08a9f67edfad806159bbfb8f1698a5fe6668cad03f3c0d",
-      "blockHash": "ca8191776f8c5af44a27bc6ab5a0c89b78019a8279c8f11237cf809e79a71004",
+      "transactionId": "33c847365cf461d14e597b9c320966c668af36343e509f892d9ef20b15cb47b4",
+      "blockHash": "1c1955dc333910728a3e59bb71c9f7f094e3e0d1fbaed6284da460dceab0d928",
       "height": 85,
       "outcome": "TxApplied",
       "operations": [
@@ -905,107 +905,98 @@
       ]
     },
     {
-      "transactionId": "5885bf02a35259e954934bf02c9691082de6dd16d122ad8bf3141d60c63cb94e",
-      "blockHash": "b833cea1b59f2d1f86a0c8e6a51ea2cbf559df9500b45cf7d78240b1c8c90623",
-      "height": 97,
+      "transactionId": "cc78321f2ea9c739e461188b087c0eeee382e1271062a1019d98632ebd741f59",
+      "blockHash": "98d703fe2f2ccba1aba0f110824631f37cc2f709890fb5d61ac1abf43e598d5d",
+      "height": 98,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.mergeBoth"
       ]
     },
     {
-      "transactionId": "8c99c3f327329ec63551c4dd9f62236dfaa5cf8ef62848ac8a9efecaea680d08",
-      "blockHash": "4f626d28eeaaa384c0ee140848dd1a0d3e96cca6c93f8dbe559bed59eb46d0eb",
-      "height": 101,
+      "transactionId": "19549e9043d0ae7f56c1ed9a088c27fa5b039e937f8badcb1720fa6facb99e65",
+      "blockHash": "286e84ba44f3018f2057cd34a25571834f37caf52d5219d597787e63103b9683",
+      "height": 102,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.mergeReceived"
       ]
     },
     {
-      "transactionId": "c7395ed53821114bff126d86af3d4039bab0e9af6c1c67bb1b6eb4f0d877da12",
-      "blockHash": "131e1a3205aae7ad30c2de604da71ada1516a9f203bbfcb4021595bc2834c204",
-      "height": 104,
+      "transactionId": "5908214772c3a8e06d45d73fddc170b1c65782d0bc5924a0e009dd1d70f1cfeb",
+      "blockHash": "3e3d4afcce1988067b3450f2e88c6af49a3e906f218937be5c913eac47115d1e",
+      "height": 105,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.storeTwice"
       ]
     },
     {
-      "transactionId": "ff3a9ff1ad612e219751a53479ac64c4120a8b1206667422369e936c24ba4755",
-      "blockHash": "ec41887eaa6489e24de9b61a315a343fecf997f6af4b7722bb5170645abc1aa8",
-      "height": 112,
+      "transactionId": "a391c08e29aa83dbc44c92dfe601783bdd279e64288acc59df724be12e321a87",
+      "blockHash": "0ea3c9a929ac83fc4ff004dee7c62e5707e4c66142cf87f81a5bb5cb00fd84e7",
+      "height": 113,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.payAndReceive"
       ]
     },
     {
-      "transactionId": "be2cea84197c27263858e6494166b352ea8af3bfc2b7bbc6a4d9c3c2438d9b93",
-      "blockHash": "0250287ff2a0f02a4d7cca80a88c147d6be025a388163f8062926f240b398d1a",
-      "height": 115,
+      "transactionId": "9452d21f3f6bc629ff4c00db8e6265cb6dd79275f59bcd0a63e38eeca22b9a75",
+      "blockHash": "50263994982036dc153543a8a3049b72dc8c71c15c26f05e270e2a2c8889473e",
+      "height": 116,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.mintOut"
       ]
     },
     {
-      "transactionId": "ed6b74864a9f97e9b8e7eea7d715cfd968b07a268b16dcac8f7d20cf0f0a173b",
-      "blockHash": "533ae9258c606de3b5ea67c563c6655bf1bd2e89f0bd6e392b1c8c26d2347f87",
-      "height": 118,
+      "transactionId": "b6233c5cee4426cbcd4a77f8c0776183a502db19106674f004fce8bb7a570f97",
+      "blockHash": "ebee7889e582f38ebd67df115f43306e9904ada06f5c5afdb714413ff82f0ed8",
+      "height": 119,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.credit"
       ]
     },
     {
-      "transactionId": "0546186d400d9c2d282eaee968dfdb08a05b69f945ebe3dbb3f9b63b404c3761",
-      "blockHash": "6e725fe81b31214c19d111ef47f1ade337cc45ebc820352e624d3407aaf059f9",
-      "height": 121,
+      "transactionId": "55b1c1fe05c459f77d33a942d5f69b91cc5e4c29f1e0bbb98c3e47ea8b24b2f1",
+      "blockHash": "8eed6772f011d8dcb5a2170eceb80aa76e43bce9c73fe92d86f78ab04e89cbd8",
+      "height": 123,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.twoParts"
       ]
     },
     {
-      "transactionId": "fc906597c7cab42c22974ae90621b133832c635114082ebcb9b0d43b32600332",
-      "blockHash": "c09f3edce169d1fcf1b99ecc45646968e48b41dccb6de6cdadb063ab632975f9",
-      "height": 125,
+      "transactionId": "92238f2a38b3a73e3210b3e5ce1b5fc2ef2bff9abd99e73e67d1321767f6bba7",
+      "blockHash": "7410dcd4845c310f6cfaa37242234135dcd2fe26d4caa30352b1768c1df0b638",
+      "height": 127,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.through"
       ]
     },
     {
-      "transactionId": "15e07640e131c67942f89e1f7b216d4eda7b3edd2eed7467bb005bbb80983964",
-      "blockHash": "983b0020a86e232da154a5a00321f79cfadcc9a0e694da980d5147c09c7928cf",
-      "height": 128,
+      "transactionId": "37f871bba53af4e4f9a807917d6b27a006186be8664b0fa690044d688829f390",
+      "blockHash": "0a5121e9313e6397214e2164a37de9664c3451268e3a04cb5defff45a26f43dd",
+      "height": 130,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.readBack"
       ]
     },
     {
-      "transactionId": "2cb838f477513c89d84b0b034b2eaf639681082f9e550ac89704bcc1c4da041f",
-      "blockHash": "3eee995957d11a0700b2350c085f6950e0d7faf8e4d288f6d9011f8edbf1059f",
-      "height": 131,
+      "transactionId": "a132800a61015b84dc26caeb6d2dc6d033f798c4d2bc42738a53b8cfd9f56a0a",
+      "blockHash": "c3e6e565db6c360ce50fcf651bb548a38b02430584b5fb6afd15c597b9446e53",
+      "height": 133,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.twoParts"
       ]
     },
     {
-      "transactionId": "12c36106aaa7916c752f73567424c9f83d8702110f52f5e9b34a30cc90adff93",
-      "blockHash": "a15d7b0e11c56d73c96ac837f08b3d1e8a5a226315f21915dd7586e0254f4441",
-      "height": 134,
-      "outcome": "TxApplied",
-      "operations": [
-        "CoinClaims.twoParts"
-      ]
-    },
-    {
-      "transactionId": "4fb10890938dc975a46a7ec3b753a01a267eb26cf4ffb796a7164bd0c68b7bc5",
-      "blockHash": "867ffd9225b7363093333d44952e0030c7f4584e9ccc67f2b0dd653f792a28db",
+      "transactionId": "66ac063d1758604e85d6fedd863cce3eb11fd2f67da8630cfcfb2c36fff8f822",
+      "blockHash": "92e916a33d12b67c1a0a3e9b2b3a4bb0ce078a1540f1d6ccf73889d6f1d1ce1b",
       "height": 137,
       "outcome": "TxApplied",
       "operations": [
@@ -1013,8 +1004,8 @@
       ]
     },
     {
-      "transactionId": "42c022a87c218c5a725ebdf291bd5bded8a6efd3f2157ca0e004bf2a603eb3de",
-      "blockHash": "2f9a5cd3036f7c5ad017813f78e34d994cf2739fc4c610e4347977cc49dd7a58",
+      "transactionId": "70ad38af8b08d7d062faa4c598a00d2f3eb8b1886a676d4295141f2740d8b6b2",
+      "blockHash": "404844df2b2ad14cbfc089d46950c735381ae6d3389077db2f13b0b65c750de8",
       "height": 141,
       "outcome": "TxApplied",
       "operations": [
@@ -1022,27 +1013,36 @@
       ]
     },
     {
-      "transactionId": "5c103ec0479c93949d8e863f952d7074a7d34fb93b681d40823a9a3681c13cef",
-      "blockHash": "965f28dff0b3839602d90983e5e8cd9c9c7deea2f7e8399c61822353d5329919",
-      "height": 150,
+      "transactionId": "1d9937322507695829921eda64be5b373aa6a7a489db668868a34aeb6b3083a6",
+      "blockHash": "fc3275bfbc28eec40b33860e22f856773829773e023b3dd5228e211b8dbc053f",
+      "height": 146,
+      "outcome": "TxApplied",
+      "operations": [
+        "CoinClaims.twoParts"
+      ]
+    },
+    {
+      "transactionId": "12337dab9f041985b83e77998e961e24fe376ccc6178a9cf8f9ff85e9346a990",
+      "blockHash": "7423002dba82ef42f71be74c4d7be01e0ff4bf79c949ff8014fc0ccf439b1066",
+      "height": 155,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.credit"
       ]
     },
     {
-      "transactionId": "777b3f237dc4da7181ba768d2e95d1b4b2fea787457c2bf166bcb1ca792a7fc5",
-      "blockHash": "62ac80855bd4b8f1bb0e9443aeda332f3ae0ce97d8b6987b22472cb5a333f4b8",
-      "height": 153,
+      "transactionId": "73fd97824938a57a4d917676a0b6e82bd4a5edfdd377afa422da540b5b6c779f",
+      "blockHash": "e3f867cf4e784cec39f42872c77e2e56f5d459f1f2506da2a06f45acb5b5b0ca",
+      "height": 158,
       "outcome": "TxApplied",
       "operations": [
         "CoinClaims.credit"
       ]
     },
     {
-      "transactionId": "4539a8774a3bb8c20518d4ab7eebfe1260602213a9f7ca328fbc210ecc12b427",
-      "blockHash": "5c4bfd7aefbd1697f43df4d00b1661acdbf67443b96655d40a6ee03d718326eb",
-      "height": 157,
+      "transactionId": "f4c8f3ec71731309269b3c67c8cc4880a5a6a364edc69d69790b127f07085800",
+      "blockHash": "06d364a18dbc8bcbbf76388b8d6f64629351515896a1f91698a0e987ac0ab6b3",
+      "height": 162,
       "outcome": "TxApplied",
       "operations": [
         "CoinRelay.passOn",
@@ -1052,7 +1052,7 @@
   ],
   "execution": {
     "inputs": {
-      "runtimeInputs": "256b700c538df13a3a13d849c8d0295ca8614b232a241cdedbdcea3c1dbf21f2",
+      "runtimeInputs": "b6bb65da5c2629ec69924dcea6c8a2748144c3e687391db49d2b0516dd0b6ce5",
       "sourceClosure": "a35f48bcd16fe44fa719b775e679d32fbed676d77c6b7bfab1f63413ba998a1f",
       "test": "d5f968a56350ef780a28d0fa3c4c2ab93a504970d4e2aa33be7c929b8ef0a99a",
       "recipe": "b5d08acdf6b42f5e882323fc54897379d75f237d57a98efe7931746a46d77c88",
@@ -1067,7 +1067,7 @@
       "initialState": "b4c35e6c0b4c08df079462c394a5cce2c31b305a338e57ece5be23eb4d96d27d",
       "receiptPath": "62ce253e46f3c88db13f51c7228798fc02153854f34288a746f5c7930ddec701",
       "compiler": "fd2b6471d9c3fe3b23085a9426f5bd0b287152aaf3213bba3df73e991eca6ff0",
-      "runtimeBinary": "6073afae45b62617597fab17fdfa0f4729651dcf7e16947bd7fb6af94df12601",
+      "runtimeBinary": "b8048666e4b7d8af5baba690eaa7f09a5fd8f1ab20c48d9119fd23fb9820367c",
       "bundles": {
         "CoinClaims.credit": {
           "source": "c6b6fa9a84a5e05fb2e5295e50a013fddac95a72b541dac93a9e5d2b5725e70d",
@@ -1407,7 +1407,7 @@
         }
       }
     },
-    "receiptDigest": "0042b5c74d9a425f287126234960b38b1ea92d5bf29f30fd1005f4b1bf5d806d"
+    "receiptDigest": "4cff7ada4567ae7913040c54d9b5d08b13ac1a5c08fb2df83ba8e5f3771cfd1c"
   },
   "test": "localnet::tests::coin_claims::a_node_settles_the_coins_of_each_part_once"
 }
