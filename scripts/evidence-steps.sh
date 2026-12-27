@@ -87,6 +87,8 @@ esac
 case "$step" in
   R1)
     lake build noctium
+    mkdir -p .lake/build/lib/lean/examples/openzeppelin
+    lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.olean examples/openzeppelin/ConfidentialToken.lean
     mkdir "$work/emissions"
     python3 -B "$P/pin_review.py" emissions "$work/emissions"
     replay committed --update
@@ -125,6 +127,7 @@ case "$step" in
     proof write-scalar-states "$work/prepared/fixture"
     measure '^0 of ' proof write-scalar-states --check "$work/prepared/fixture" ;;
   R6-a0)
+    lake build Noctium.Verification.BoundedScalarsRelation Noctium.Verification.BoundedScalarsImpact Noctium.Verification.ArtifactCertificate
     proof check-bounded-scalars-policy --export-model "$work/model"
     python3 -B "$P/pin_review.py" model BOUNDED_POLICY_SHA256 "$work/model"
     require_input BOUNDED_POLICY_SHA256
@@ -186,10 +189,10 @@ case "$step" in
   R7-b)
     RECORD_FIXED_BYTE_INDEX_DIAGNOSTIC=1 python3 -B scripts/run-compact-comparisons.py fixed-byte-index-diagnostic.mjs ;;
   R7-c)
-    python3 -B scripts/compact_tools.py > "$work/tools"
+    python3 -B scripts/compact_tools.py > "$work/compact-tools.txt"
     "$compiler" compile tests/modules/ForeignCurveGenericIdentity.lean --target "$target" --emit ledger --output "$work/native"
     for mode in --write --verify; do
-      node tests/compact/curve25519-typed-admission.mjs "$(head -1 "$work/tools")" "$(tail -1 "$work/tools")" "$work/native" runtime/tests/fixtures/curve25519-typed-admission/receipt.json "$mode"
+      node tests/compact/curve25519-typed-admission.mjs "$(head -1 "$work/compact-tools.txt")" "$(tail -1 "$work/compact-tools.txt")" "$work/native" runtime/tests/fixtures/curve25519-typed-admission/receipt.json "$mode"
     done
     python3 -B scripts/run-compact-comparisons.py --jobs 2 jubjub-scalar-typed-admission.mjs ed25519-maximum-message.mjs mutual-helper-recursion.mjs unshielded-send-zero.mjs ;;
   R7-c2)

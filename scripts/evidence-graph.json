@@ -359,7 +359,8 @@
     "seconds": "270+240",
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "cargo"
     ]
   },
   "R2": {
@@ -498,7 +499,9 @@
     "outputs": [
       "tests/bounded-scalars-audit-evidence.json"
     ],
-    "overlap": []
+    "overlap": [
+      "tree"
+    ]
   },
   "R6-a3": {
     "after": [
@@ -867,6 +870,7 @@
     ],
     "port": 39944,
     "overlap": [
+      "tree",
       "cargo"
     ]
   },
@@ -881,6 +885,7 @@
     ],
     "port": 39944,
     "overlap": [
+      "tree",
       "cargo"
     ]
   },
@@ -912,6 +917,7 @@
     "outputs": [],
     "port": 39944,
     "overlap": [
+      "tree",
       "cargo"
     ]
   },
@@ -1064,6 +1070,7 @@
     ],
     "port": 39944,
     "overlap": [
+      "tree",
       "cargo"
     ]
   },

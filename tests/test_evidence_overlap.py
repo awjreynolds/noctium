@@ -314,6 +314,30 @@ class Order(unittest.TestCase):
             RUN["schedule"](graph, tuple(graph), "source", Path(tmp), False)
         self.assertEqual(started, ["R2", "R3", "R1"])
 
+    def test_bounded_manifest_uses_a_checkout_relative_source(self):
+        replay = runpy.run_path(str(ROOT / "scripts/proofs/replay-bounded-scalars-finality.py"))
+        prepare = replay["prepare"]
+        calls = []
+
+        def record(*args, **kwargs):
+            calls.append(args)
+            if "compile" in args:
+                raise InterruptedError("captured compiler arguments")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(prepare.__globals__, run=record):
+            with self.assertRaisesRegex(InterruptedError, "captured compiler arguments"):
+                prepare({}, Path(tmp) / "run")
+        self.assertEqual(calls[-1][calls[-1].index("compile") + 1], "examples/BoundedScalars.lean")
+
+    def test_driver_reserves_the_tool_directory_and_builds_imports(self):
+        driver = RUN["DRIVER"].read_text()
+        self.assertNotIn('"$work/tools"', driver)
+        emission = driver.split("  R1)\n")[1].split(";;")[0]
+        self.assertIn("examples/openzeppelin/ConfidentialToken.olean", emission.split("pin_review.py")[0])
+        policy = driver.split("  R6-a0)\n")[1].split("proof check-bounded-scalars-policy")[0]
+        for module in ("BoundedScalarsRelation", "BoundedScalarsImpact"):
+            self.assertIn("Noctium.Verification." + module, policy)
+
     def test_the_real_graph(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         plan = RUN["overlap_of"](graph)
@@ -322,8 +346,10 @@ class Order(unittest.TestCase):
                 ("R9c", "R9d-Confidential", "port 29944"), ("R9b", "R9d-Layout", "clean tree"),
                 ("R9d-Bounded", "R9d-Pairs", "port 39944"), ("R6-h", "R6-k", "cargo"),
                 ("R6-processor", "R6-b", "runs alone"), ("R13c", "R6-b", "runs alone"),
-                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "names an output of R7-a"),
-                ("R9a", "R7-a", "clean tree")):
+                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "clean tree"),
+                ("R1a", "R6-h", "cargo"), ("R9d-Outcomes", "R9a", "clean tree"),
+                ("R7-a", "R9d-Bounded", "clean tree"), ("R7-a", "R9d-Initializer", "clean tree"),
+                ("R7-a", "R6-a4", "clean tree"), ("R9a", "R7-a", "clean tree")):
             self.assertIn(reason, plan.apart(one, two))
         self.assertIn("R9d-deployment", plan.owners("R6-h"))
         self.assertNotIn("R9b", plan.owners("R6-h"))

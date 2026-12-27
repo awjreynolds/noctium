@@ -102,7 +102,7 @@ def prepare(env, work):
     artifacts.mkdir()
     run("lake","build","Noctium.Cli","Noctium.Compiler","Noctium.Frontend",
         "Noctium.Semantics","noctium",env=env)
-    run("lake","env","lean","--run","NoctiumMain.lean","compile",str(SOURCE),
+    run("lake","env","lean","--run","NoctiumMain.lean","compile",str(SOURCE.relative_to(ROOT)),
         "--target",str(PROFILE),"--emit","ledger",
         "--output",str(artifacts),env=env)
     paths = {"sourceSha256":SOURCE,"profileSha256":PROFILE,
