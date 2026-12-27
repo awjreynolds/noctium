@@ -309,6 +309,11 @@ the caller return. Both executions reach the same twelve encoded slots with
 the same read prefix and ten new reads. The selected rows supply the local
 coordinate equalities in this direction.
 
+[BurnPlanHistories](../../scripts/proofs/BurnPlanHistories.lean) runs the emitted
+`burn` and `burnFrom` plans on four calls each. Lean computes SHA-256 and the
+Jubjub group law for these calls. Each accepted run supplies the premises of
+`native_to_source`. The calls come from Lean, not from the Rust runtime.
+
 `iff_source` relates successful checked execution to source success on the
 canonical ten arguments, with both tapes and the final machine fixed. The
 source side requires a matching entering record. This equivalence assumes

@@ -69,6 +69,7 @@ CHECKERS = {
     "BoundedScalarsABI": ("{bounded}", "/dev/null"),
     "BoundedScalarsHistoryReplay": ("{bounded}", "/dev/null"),
     "BoundedScalarsReconstruction": ("{bounded}",),
+    "BurnPlanHistories": ("{token}",),
     "CacheArtifactReaders": (),
     "ConfidentialTokenMintFreshSupply": (f"{{token}}/{MINT}.impact.json",),
     "ConfidentialTokenMintNativeObservers": (),
@@ -141,6 +142,8 @@ PLAN_CONTROLS = {
     "SDKPairArgumentsVerification": ("scalar/TypedWitness.PairCallArguments.claim",),
     "SDKPairCallerVerification": ("scalar/TypedWitness.PairCaller.forward",),
     "SDKPairWitnessVerification": ("scalar/TypedWitness.PairWitness.claim",),
+    "BurnPlanHistories": tuple(f"token/OpenZeppelinPort.ConfidentialToken.{entry}"
+                               for entry in ("burn", "burnFrom")),
     "CounterArtifactReaders": ("counter/NoctiumExamples.PrivateStateCounter.advance",),
     "GuardedArtifactReaders": ("guarded-cell/GuardedScalarCellAdmission.update",),
     "HelperArtifactReaders": tuple(f"helpers/HelperLowering.Vault.{entry}"
