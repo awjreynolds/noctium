@@ -72,6 +72,8 @@ publish() {
 }
 staged=()
 record_pins() { python3 -B scripts/record_pins.py "$@"; }
+export NOCTIUM_PIN_REVIEW="$work/review-pins"
+python3 -B "$P/pin_review.py" "$step"
 case "$step" in
   R8|R9d-ScalarWitness|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13a|R13c|R14)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256

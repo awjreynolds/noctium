@@ -52,3 +52,28 @@ class ProofPins(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sample changed"):
                 producer["produce"](None, None, None, None, None, self.root)
         self.assertFalse((self.root / "corpus.json").exists())
+
+    def test_review_pin_edit_without_review_stops_with_diff(self):
+        import os
+        import runpy
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        review = runpy.run_path(str(ROOT / "scripts/proofs/pin_review.py"))
+        path = self.root / "source"
+        pin = self.root / "checker"
+        path.write_text("before")
+        old = review["digest"](path.read_bytes())
+        pin.write_text(old)
+        rows = [("R6-i", "source", old, "checker")]
+        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review")), redirect_stderr(StringIO()) as log:
+            review["check_sources"]("R6-i", rows, self.root)
+            path.write_text("after")
+            new = review["digest"](path.read_bytes())
+            pin.write_text(new)
+            with self.assertRaises(SystemExit) as stop:
+                review["check_sources"]("R6-i", rows, self.root)
+            self.assertEqual(stop.exception.code, 78)
+            for text in ("REVIEW", "-" + old, "+" + new):
+                self.assertIn(text, log.getvalue())
+            self.assertEqual(pin.read_text(), new)

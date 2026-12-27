@@ -235,12 +235,15 @@ def execute(name, node, helpers, key, still_open, board):
         for line in lines:
             if b"run reused, made on compiler " in line:
                 print(line.decode(errors="replace"), flush=True)
-        if result.returncode == 78:
+        reviews = sorted((work / "review-pins").glob("*.diff"))
+        for review in reviews:
+            print(review.read_text(), flush=True)
+        if result.returncode == 78 or reviews:
             pending.unlink(missing_ok=True)
-        if result.returncode or not lines or lines[-1] != f"completed {name}".encode():
+        if reviews or result.returncode or not lines or lines[-1] != f"completed {name}".encode():
             with board.lock:
                 quarantine(work, allowed, board.head)
-            return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
+            return ("REVIEW" if reviews or result.returncode == 78 else "FAILED", str(log), seconds)
         with board.lock:
             found = accept(name, node, key, work, seconds, still_open, board)
     except (ValueError, OSError, subprocess.SubprocessError):
