@@ -2331,7 +2331,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "ddad321c20b90ee3443eeeffc1f1929d787d72ce5839c9056b10a17b0a29d553"
+      "digest": "2e088454b9e9d07809a418250d5a962c062f5a872e83f06bc808c174f9ab4c3e"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
