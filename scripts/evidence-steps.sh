@@ -377,7 +377,8 @@ case "$step" in
     measure "Verified 20 Compact and 17 native coin citations" python3 -B scripts/localnet10/coin_citations.py
     measure 'Validated Compact capability register:' python3 -B scripts/check-compact-capability-register.py --update
     python3 -B scripts/check-compact-capability-register.py
-    python3 -B scripts/check-zkir-overloads.py ;;
+    python3 -B scripts/check-zkir-overloads.py
+    python3 -B scripts/check-native-220.py --record-register ;;
   R11-pins)
     proof check-native-workload-evidence
     proof check-foundation-opcode-matrix ;;

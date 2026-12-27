@@ -1,6 +1,7 @@
 {
   "version": 1,
   "source": "00aaaa196402f7e2ac4be2c964837005f6f2d758",
+  "registerSha256": "70f63f6dba8c65f87157734d951cfc65f2fd4f73451c5ccd28bbf2996817b926",
   "rows": [
     {
       "id": "C-ADT-CELL-READ",

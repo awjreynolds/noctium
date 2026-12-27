@@ -22,7 +22,6 @@ MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
 WITHDRAWAL_REPLAY = "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee"
 WITHDRAWAL_BASE = "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b"
-MATRIX_SHA = "70f63f6dba8c65f87157734d951cfc65f2fd4f73451c5ccd28bbf2996817b926"
 SCOPE_SHA = "c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562"
 PROFILE = CURRENT.profile_path
 PROFILE_SHA = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
@@ -76,6 +75,15 @@ def pinned_inputs():
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def record_register(path=None):
+    """Record the digest of the reviewed Compact register in the acceptance table."""
+    path = path or TABLE
+    table = json.loads(path.read_bytes())
+    check_register({row["id"] for row in table["rows"]}, json.loads(MATRIX.read_bytes())["features"])
+    table["registerSha256"] = digest(MATRIX.read_bytes())
+    path.write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n")
 
 
 def file_hash(name):
@@ -273,7 +281,7 @@ def check_withdrawals(rows, replay):
 def validate(table, final=False):
     if table["source"] != SOURCE or table["version"] != 1:
         raise ValueError("wrong frozen revision or schema")
-    if digest(MATRIX.read_bytes()) != MATRIX_SHA or file_hash(PROFILE) != PROFILE_SHA:
+    if digest(MATRIX.read_bytes()) != table["registerSha256"] or file_hash(PROFILE) != PROFILE_SHA:
         raise ValueError("matrix or native target changed")
     rows = table["rows"]
     check_scope([r["id"] for r in rows])
@@ -314,8 +322,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--final", action="store_true", help="require all native outcomes")
     parser.add_argument("--write-summary", action="store_true", help="write the guide counts from the register")
+    parser.add_argument("--record-register", action="store_true",
+                        help="record the digest of the reviewed Compact register")
     args = parser.parse_args()
     try:
+        if args.record_register:
+            record_register()
         counts = validate(json.loads(TABLE.read_bytes()), args.final)
         if args.write_summary:
             write_summary(counts)

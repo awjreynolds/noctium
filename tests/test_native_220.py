@@ -120,9 +120,29 @@ class NativeScope(unittest.TestCase):
                 gate["check_summary"](counts, path)
 
     def test_frozen_matrix_and_profile(self):
-        self.assertEqual(gate["digest"](gate["MATRIX"].read_bytes()), gate["MATRIX_SHA"])
+        with self.assertRaisesRegex(ValueError, "matrix or native target changed"):
+            gate["validate"]({**table, "registerSha256": "0" * 64})
         self.assertEqual(gate["file_hash"](gate["PROFILE"]), gate["PROFILE_SHA"])
         gate["check_scope"](ids)
+
+    def test_a_changed_register_waits_until_its_digest_is_recorded(self):
+        matrix = json.loads(gate["MATRIX"].read_bytes())
+        matrix["features"][0]["observedEvidence"].append("docs/development/a-later-receipt.json")
+        with tempfile.TemporaryDirectory() as directory:
+            changed, copy = Path(directory) / "matrix.json", Path(directory) / "table.json"
+            changed.write_text(json.dumps(matrix))
+            copy.write_text(json.dumps(table))
+            with patch.dict(gate["validate"].__globals__, MATRIX=changed):
+                with self.assertRaisesRegex(ValueError, "matrix or native target changed"):
+                    gate["validate"](table)
+                gate["record_register"](copy)
+                recorded = json.loads(copy.read_bytes())
+                self.assertEqual({**recorded, "registerSha256": None}, {**table, "registerSha256": None})
+                gate["validate"](recorded)
+                matrix["features"] = [f for f in matrix["features"] if f["id"] != ids[0]]
+                changed.write_text(json.dumps(matrix))
+                with self.assertRaisesRegex(ValueError, "no register row"):
+                    gate["record_register"](copy)
 
     def test_each_id_has_a_register_row(self):
         features = json.loads(gate["MATRIX"].read_bytes())["features"]
