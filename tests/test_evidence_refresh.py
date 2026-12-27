@@ -199,6 +199,16 @@ class EvidenceRefresh(unittest.TestCase):
                 self.assertTrue(line.endswith("\\"))
         self.assertIn('--call "$work/sdk-pair-witness-call.json"', RUN["DRIVER"].read_text())
 
+    def test_a_new_claim_run_waits_for_review_and_a_reviewed_run_is_not_repeated(self):
+        step = RUN["DRIVER"].read_text().split("  R9d-deployment)\n")[1].split("  R9d-Private-claim)\n")[0]
+        reviewed, fresh = step.split("    else\n")
+        self.assertNotIn("private-claim-run.py", reviewed)
+        self.assertIn('proof check-claim-run-current "$CLAIM_RUN"', reviewed)
+        for checker in ("current", "restored"):
+            self.assertIn(f'check-private-claim-{checker}.py --raw "$work/run"', reviewed)
+        self.assertRegex(fresh, r"PRIVATE CLAIM RUN COMPLETE[\s\S]*\n      exit 78\n    fi ;;")
+        self.assertEqual(json.loads(RUN["GRAPH"].read_bytes())["R9d-deployment"]["review_inputs"], ["CLAIM_RUN"])
+
     def test_builder_decisions_keep_the_real_dependents_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))

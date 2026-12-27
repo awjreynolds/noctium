@@ -1199,6 +1199,9 @@
     ],
     "port": 39944,
     "review": true,
+    "review_inputs": [
+      "CLAIM_RUN"
+    ],
     "requires": [
       "CLAIM_AUTHORITY_DIR",
       "CLAIM_CANDIDATE",

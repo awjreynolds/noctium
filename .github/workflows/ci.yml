@@ -99,6 +99,7 @@ jobs:
           python3 -B tests/test_coin_readiness.py
           python3 -B tests/test_execution_identity.py
           python3 -B tests/test_evidence_refresh.py
+          python3 -B tests/test_claim_run_current.py
           python3 -B tests/test_replay_live_receipts.py
           python3 -B tests/test_receipt_selection.py
           python3 -B tests/test_browser_indexer_state.py
