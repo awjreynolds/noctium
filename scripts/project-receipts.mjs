@@ -56,7 +56,7 @@ export function finalizedRows(text) {
   const rows = []
   for (const line of text.split(/\r?\n/)) {
     if (!line || /^contractAddress=[0-9a-f]{64}$/.test(line) || /^ledger step \d+ \{.*\}$/.test(line) ||
-        /^call \d+ refused locally before submission(?:: "(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")?$/.test(line) ||
+        /^call \d+ refused locally before submission(?:, expected refusal: "(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")?$/.test(line) ||
         /^call \d+ \S+ provingMs=\d+ rows=\d+ k=\d+ fee=\d+ peakRssBytes=\d+$/.test(line) ||
         line === "Recovered lost reply by observation without resubmission") continue
     const row = /^(Deploy|Call) finalized height=(\d+) transactionId=([0-9a-f]{64})$/.exec(line)
@@ -104,7 +104,7 @@ export function summary(rows, calls, sizes) {
   }
   let index = 0
   for (const [i, row] of states.entries()) {
-    if ("refused" in row) lines.push("call " + i + " refused locally before submission: " + JSON.stringify(calls[i - 1].message))
+    if ("refused" in row) lines.push("call " + i + " refused locally before submission, expected refusal: " + JSON.stringify(calls[i - 1].message))
     else {
       const receipt = final[index++]
       const { event, height, transactionId, attemptId, contractAddress } = receipt

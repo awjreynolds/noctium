@@ -54,7 +54,7 @@ const rows = [...transaction(deploy, "D"), { step: 0, ledger: {} }, limits(1, "m
   ...transaction({ ...call, transactionId: "c", height: 9 }, "T"), { step: 3, ledger: {} }]
 const render = values => summary(values, calls, sizes)
 const output = render(rows)
-assert.ok(output.includes("call 2 refused locally before submission: " + JSON.stringify(calls[1].message)))
+assert.ok(output.includes("call 2 refused locally before submission, expected refusal: " + JSON.stringify(calls[1].message)))
 assert.ok(output.includes("call 1 mint provingMs=1234 rows=123 k=9 fee=100000000000000000001 peakRssBytes=456"))
 assert.ok(output.includes("call 3 send provingMs=1234 rows=789 k=10 fee=100000000000000000001 peakRssBytes=456"))
 assert.doesNotMatch(output, /998866|noctium\/Wallet/)

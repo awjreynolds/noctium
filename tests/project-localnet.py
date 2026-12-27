@@ -48,7 +48,7 @@ def run_case(work, name, contract, tests, operations, refusals):
         assert re.search(pattern, transcript, re.MULTILINE), transcript
         assert (project / "keys" / f"{name}.{operation}.verifier").stat().st_size > 0
     for step, message in refusals:
-        line = f"call {step} refused locally before submission: {json.dumps(message)}"
+        line = f"call {step} refused locally before submission, expected refusal: {json.dumps(message)}"
         assert line in transcript, transcript
     assert "Wallet_nonce" not in output and "noctium/Wallet/nonce" not in output, output
     print(transcript, end="", flush=True)
@@ -104,7 +104,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert claim_text.count("Deploy finalized ") == 1 and claim_text.count("Call finalized ") == 2, claim_text
     assert claim_text.count("Recovered lost reply by observation without resubmission") == 1, claim_text
     for index in [2, 3, 4, 6]:
-        assert f"call {index} refused locally before submission: \"" in claim_text, claim_text
+        assert f"call {index} refused locally before submission, expected refusal: \"" in claim_text, claim_text
     claim_first = {"balances": [["7", "12"]], "reserve": "88"}
     claim_last = {"balances": [["7", "12"], ["8", "88"]], "reserve": "0"}
     assert rows(claim_text) == [
