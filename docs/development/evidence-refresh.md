@@ -4,7 +4,9 @@ Start after merging the compiler and runtime work and freezing the source. Use a
 
 Run `python3 -B scripts/refresh-evidence.py --plan` for the order, checkpoint decisions, missing inputs and known historical times. This reads files without running producers or creating a checkpoint. A dash means no measurement. Some measurements cover several steps. The plan marks downstream work as conditional until the producer finishes.
 
-Run `python3 -B scripts/refresh-evidence.py` to start or resume. The final table reports PASS, SKIP, REVIEW, FAILED or BLOCKED. Review and failure return a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
+Run `python3 -B scripts/refresh-evidence.py` to start or resume. The final table reports PASS, SKIP, REVIEW, FAILED, BLOCKED or NOT_RUN. Every result except PASS and SKIP returns a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
+
+A `not_run` reason in the graph records a decision not to run a step. The step then gives order only. Later steps run, and each of their results, progress lines and checkpoints names the check that stays open. The command never records such a step as passed, and refuses a checkpoint in its name. The KEEP review lists its records and dependents under `open`, and an approval has to repeat that list unchanged.
 
 ## Local requirements
 

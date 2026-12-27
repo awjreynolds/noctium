@@ -41,6 +41,10 @@ def slots(free):
     return 3 if free >= 70 * GIB else int(free >= 60 * GIB)
 
 
+def dependency_order(graph):
+    return tuple(TopologicalSorter({k: v["after"] for k, v in graph.items()}).static_order())
+
+
 def validate(graph, commands):
     if not graph or graph.keys() != commands:
         raise ValueError(f"unmatched steps: {graph.keys() ^ commands}")
@@ -48,6 +52,8 @@ def validate(graph, commands):
     for name, node in graph.items():
         if not re.fullmatch(r"R[0-9A-Za-z-]+", name) or set(node["after"]) - graph.keys():
             raise ValueError(f"{name}: invalid dependency")
+        if "not_run" in node and not str(node["not_run"]).strip():
+            raise ValueError(f"{name}: a step that is not run needs a reason")
         if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
                                   or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
                                   or "R11" not in graph["R12"]["after"]):
@@ -58,7 +64,16 @@ def validate(graph, commands):
                     output in owned or paused(output) or not (ROOT / path).is_file()):
                 raise ValueError(f"{name}: unsafe, absent, paused or duplicate output {output}")
             owned.add(output)
-    return tuple(TopologicalSorter({k: v["after"] for k, v in graph.items()}).static_order())
+    return dependency_order(graph)
+
+
+def open_checks(graph, order):
+    found = {}
+    for name in order:
+        parents = graph[name]["after"]
+        found[name] = sorted({p for p in parents if graph[p].get("not_run")}.union(
+            *(found[p] for p in parents)))
+    return found
 
 
 def paths_digest(paths):
@@ -168,7 +183,9 @@ def quarantine(work, outputs, revision):
             git("restore", "--worktree", "--source", revision, "--", *sorted(partial))
 
 
-def run_step(name, node, helpers, key):
+def run_step(name, node, helpers, key, still_open=()):
+    if node.get("not_run"):
+        raise ValueError(f"{name} is not run by decision and cannot pass")
     began = time.monotonic()
     work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
     log = work / "step.log"
@@ -218,20 +235,23 @@ def run_step(name, node, helpers, key):
     link.symlink_to(work.name)
     link.replace(alias)
     save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
-         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, tools=tools, seconds=seconds))
+         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, tools=tools, seconds=seconds,
+         open=list(still_open)))
     pending.unlink(missing_ok=True)
     return "PASS", str(log), seconds
 
 
-def record_progress(name, result, plan):
+def record_progress(name, result, plan, still_open=()):
     if not plan and (path := os.getenv("NOCTIUM_REFRESH_PROGRESS")):
         stamp = subprocess.check_output(["date", "-u", "+%FT%TZ"], text=True).strip()
         with Path(path).open("a") as stream:
-            print(stamp, name, result[0], result[2] if result[2] != "-" else 0, file=stream)
+            print(stamp, name, result[0], result[2] if result[2] != "-" else 0,
+                  *(f"open:{step}" for step in still_open), file=stream)
 
 
 def schedule(graph, order, source, helpers, plan):
     results, upstream = {}, {}
+    still_open = open_checks(graph, order)
     pending = list(order)
     while pending:
         todo = {}
@@ -239,9 +259,13 @@ def schedule(graph, order, source, helpers, plan):
             node = graph[name]
             if any(p not in results for p in node["after"]):
                 continue
-            failed = [p for p in node["after"] if results[p][0] not in ("PASS", "SKIP", "PLAN")]
+            failed = [p for p in node["after"] if results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
             if node.get("not_run"):
-                results[name] = ("NOT_RUN", node["not_run"], "-")
+                if (STATE / (name + ".json")).exists():
+                    results[name] = ("FAILED", "a step that is not run has a completed check", "-")
+                else:
+                    results[name] = ("NOT_RUN", node["not_run"], "-")
+                    upstream[name] = digest(["not run", node["not_run"]])
             elif failed:
                 results[name] = ("BLOCKED", ", ".join(failed), "-")
             else:
@@ -269,7 +293,7 @@ def schedule(graph, order, source, helpers, plan):
                 else:
                     todo[name] = key
                     continue
-            record_progress(name, results[name], plan)
+            record_progress(name, results[name], plan, still_open[name])
             pending.remove(name)
         if not todo:
             continue
@@ -279,11 +303,11 @@ def schedule(graph, order, source, helpers, plan):
         if not chosen or changed():
             for name in todo:
                 results[name] = ("BLOCKED", "uncommitted changes" if chosen else "below 60 GiB", "-")
-                record_progress(name, results[name], plan)
+                record_progress(name, results[name], plan, still_open[name])
                 pending.remove(name)
             continue
         with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
-            jobs = {pool.submit(run_step, n, graph[n], helpers, todo[n]): n for n in chosen}
+            jobs = {pool.submit(run_step, n, graph[n], helpers, todo[n], still_open[n]): n for n in chosen}
             for job in as_completed(jobs):
                 name = jobs[job]
                 try:
@@ -292,11 +316,13 @@ def schedule(graph, order, source, helpers, plan):
                     results[name] = ("FAILED", str(error), "-")
                 if results[name][0] == "PASS" and graph[name]["outputs"]:
                     upstream[name] = paths_digest(graph[name]["outputs"])
-                record_progress(name, results[name], plan)
+                record_progress(name, results[name], plan, still_open[name])
                 pending.remove(name)
     print("step\tstatus\tseconds\treason or log")
     for name in order:
         status, detail, seconds = results[name]
+        if still_open[name]:
+            detail += "; stays open: " + ", ".join(still_open[name])
         print(name, status, seconds, detail, sep="\t")
     return int(not plan and any(r[0] in ("FAILED", "BLOCKED", "REVIEW", "NOT_RUN") for r in results.values()))
 

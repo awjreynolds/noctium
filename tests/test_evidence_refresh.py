@@ -107,19 +107,80 @@ class EvidenceRefresh(unittest.TestCase):
             graph["0"] = node(**flag)
             self.assertEqual(RUN["pick"](graph, graph, 3), ["0"])
 
-    def test_missing_builders_block_credit_and_fresh_runs_do_not_reuse(self):
+    def test_a_step_that_is_not_run_orders_its_dependents_and_keeps_them_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         self.assertEqual({k for k, v in graph.items() if "not_run" in v}, {"R10", "R13"})
         for name in ("R10", "R13"):
             reason = graph[name]["not_run"]
             self.assertEqual(reason, "no second builder; short GitHub runs only")
-            trial = {name: node(not_run=reason), "claim": node(name)}
-            with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                    SCOPE, STATE=Path(tmp), changed=set, fingerprint=lambda *args: "key", run_step=lambda *args: ("PASS", "log", 1)), \
-                    redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(RUN["schedule"](trial, trial, "a", Path(tmp), False), 1)
+            trial = {name: node(not_run=reason), "R1": node(name), "R2": node("R1"), "R3": node()}
+            with tempfile.TemporaryDirectory() as tmp:
+                calls, progress = [], Path(tmp) / "progress"
+
+                def run(step, *args):
+                    calls.append(step)
+                    return "PASS", "log", 1
+
+                with patch.dict(SCOPE, STATE=Path(tmp), changed=set, run_step=run), \
+                        patch.dict("os.environ", NOCTIUM_REFRESH_PROGRESS=str(progress)), \
+                        redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(RUN["schedule"](trial, trial, "a", Path(tmp), False), 1)
+                self.assertEqual(set(calls), {"R1", "R2", "R3"})
                 self.assertIn(name + "\tNOT_RUN", out.getvalue())
-                self.assertIn("claim\tBLOCKED", out.getvalue())
+                for step in ("R1", "R2"):
+                    self.assertRegex(out.getvalue(), rf"{step}\tPASS\t1\tlog; stays open: {name}\n")
+                    self.assertRegex(progress.read_text(), rf" {step} PASS 1 open:{name}\n")
+                self.assertRegex(out.getvalue(), r"R3\tPASS\t1\tlog\n")
+                self.assertFalse((Path(tmp) / f"{name}.json").exists())
+
+    def test_a_step_that_is_not_run_cannot_be_recorded_as_passed(self):
+        step = node(not_run="no builder")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(SCOPE, STATE=Path(tmp), changed=set):
+            with self.assertRaisesRegex(ValueError, "cannot pass"):
+                RUN["run_step"]("R10", step, Path(tmp), "key")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            (Path(tmp) / "R10.json").write_text("{}")
+            graph = {"R10": step, "R1": node("R10")}
+            with patch.dict(SCOPE, run_step=lambda *args: self.fail("ran after a false pass")), \
+                    redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(RUN["schedule"](graph, graph, "a", Path(tmp), False), 1)
+            self.assertIn("R10\tFAILED", out.getvalue())
+            self.assertIn("R1\tBLOCKED", out.getvalue())
+        with self.assertRaisesRegex(ValueError, "needs a reason"):
+            RUN["validate"]({"R10": node(not_run=" ")}, {"R10"})
+
+    def test_a_checkpoint_names_the_checks_that_stay_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("echo completed R1\n")
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                self.assertEqual(RUN["run_step"]("R1", node(light=True), folder, "a", ["R10"])[0], "PASS")
+            self.assertEqual(json.loads((folder / "R1.json").read_bytes())["open"], ["R10"])
+
+    def test_a_review_cannot_accept_a_record_of_a_step_that_is_not_run(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owners = gate["assignments"](json.loads(gate["KEEP"].read_bytes()), graph)
+        still_open = gate["open_evidence"](owners, graph)
+        self.assertEqual(set(still_open["records"]),
+                         {*graph["R10"]["outputs"], *graph["R13"]["outputs"]})
+        self.assertEqual(still_open["steps"]["R12"], ["R10"])
+        self.assertEqual(still_open["steps"]["R16-review"], ["R10", "R13"])
+        with patch.dict(gate["inventory"].__globals__, assignments=lambda *args: owners):
+            listed = gate["inventory"](ROOT, {}, graph, "one")
+        self.assertEqual(listed["open"], still_open)
+        expected = {"revision": "one", "records": {}, "open": still_open}
+        review = dict(expected, reviewer="reader", decision="approved")
+        gate["verify"](expected, review)
+        without = {k: v for k, v in review.items() if k != "open"}
+        for change in (without, dict(review, open={}),
+                       dict(review, open=dict(still_open, records={})),
+                       dict(review, open=dict(still_open, steps={}))):
+            with self.assertRaisesRegex(ValueError, "open check"):
+                gate["verify"](expected, change)
+
+    def test_fresh_runs_do_not_reuse(self):
         driver = RUN["DRIVER"].read_text()
         coins = (ROOT / "scripts/localnet10/coins.mjs").read_text()
         self.assertIn("mode === 'fresh' ? { reason: 'fresh run required' } : readiness('inspect'", coins)
@@ -137,11 +198,10 @@ class EvidenceRefresh(unittest.TestCase):
 
     def test_builder_decisions_keep_the_real_dependents_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
-        blocked = set()
-        for name in RUN["validate"](graph, set(graph)):
-            if graph[name].get("not_run") or blocked.intersection(graph[name]["after"]):
-                blocked.add(name)
-        self.assertEqual(blocked, {"R10", "R13", "R12-list", "R15", "R12", "R16-review", "R16-quick"})
+        waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
+        self.assertEqual({k: v for k, v in waiting.items() if v}, {
+            "R12-list": ["R10"], "R15": ["R10"], "R12": ["R10"], "R13": ["R10"],
+            "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
 
     def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):

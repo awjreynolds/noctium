@@ -1,12 +1,14 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 KEEP = ROOT / "scripts/evidence-keep.json"
 GRAPH = ROOT / "scripts/evidence-graph.json"
+REFRESH = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 
 
 def assignments(groups, graph):
@@ -36,14 +38,22 @@ def inventory(root, groups, graph, revision):
             if not path.resolve().is_relative_to(root) or not path.is_file():
                 raise ValueError(f"missing or external KEEP record {name}")
             records[name] = [kind, owner, hashlib.sha256(path.read_bytes()).hexdigest()]
-    return {"revision": revision, "records": records}
+    return {"revision": revision, "records": records, "open": open_evidence(owners, graph)}
+
+
+def open_evidence(owners, graph):
+    not_run = {name: step["not_run"] for name, step in graph.items() if "not_run" in step}
+    waiting = REFRESH["open_checks"](graph, REFRESH["dependency_order"](graph))
+    return {"notRun": not_run,
+            "records": {path: owner for path, owner in owners.items() if owner in not_run},
+            "steps": {name: steps for name, steps in waiting.items() if steps}}
 
 
 def verify(expected, review):
     if (not isinstance(review, dict) or not isinstance(review.get("reviewer"), str)
             or not review["reviewer"].strip() or review != {
                 **expected, "reviewer": review["reviewer"], "decision": "approved"}):
-        raise ValueError("review must approve this revision and every KEEP path, owner and digest")
+        raise ValueError("review must approve this revision and every KEEP path, owner, digest and open check")
 
 
 def main(work, answer):
@@ -55,7 +65,11 @@ def main(work, answer):
         print(f"Independent review required for {candidate}")
         return 78
     verify(expected, json.loads(Path(answer).read_bytes()))
-    print(f"Reviewed {len(expected['records'])} KEEP records at {revision}")
+    still_open = expected["open"]
+    accepted = expected["records"].keys() - still_open["records"].keys()
+    print(f"Reviewed {len(accepted)} KEEP records at {revision}")
+    for path, owner in sorted(still_open["records"].items()):
+        print(f"open: {path} needs {owner}, {still_open['notRun'][owner]}")
     return 0
 
 
