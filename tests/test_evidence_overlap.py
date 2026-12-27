@@ -413,6 +413,28 @@ class Tools(unittest.TestCase):
             holder.stdout.close()
             self.assertFalse((slots / "QUIET").exists())
 
+    def test_quiet_interrupt_removes_only_its_own_flag(self):
+        for owner in ("ours", "existing", "replacement"):
+            with self.subTest(owner=owner), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_QUIET="1"):
+                flag = Path(tmp) / "QUIET"
+                other = b"/another/worktree\n"
+                if owner == "existing":
+                    flag.write_bytes(other)
+
+                def interrupt(_):
+                    if owner == "replacement":
+                        flag.rename(flag.with_suffix(".old"))
+                        flag.write_bytes(other)
+                    raise KeyboardInterrupt
+
+                with patch.object(overlap.Quiet, "busy", return_value=True), patch.object(overlap.time, "sleep", interrupt):
+                    with self.assertRaises(KeyboardInterrupt), overlap.Quiet(flag.parent):
+                        self.fail("measurement started during interruption")
+                if owner == "ours":
+                    self.assertFalse(flag.exists())
+                else:
+                    self.assertEqual(flag.read_bytes(), other)
+
     def test_quiet_preserves_an_existing_owner(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_QUIET="1"):
             flag = Path(tmp) / "QUIET"

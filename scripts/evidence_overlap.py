@@ -245,7 +245,7 @@ def fits(name, node, running, capacity, overlap):
 
 class Quiet:
     def __init__(self, slots):
-        self.slots, self.flag, self.owned = slots, slots / "QUIET", False
+        self.slots, self.flag, self.owner = slots, slots / "QUIET", None
 
     def busy(self):
         for path in self.slots.glob("slot-*"):
@@ -263,17 +263,29 @@ class Quiet:
             except FileExistsError:
                 pass
             else:
+                self.owner = handle
+            try:
+                if self.owner:
+                    try:
+                        self.owner.write(str(Path.cwd().resolve()) + "\n")
+                        self.owner.flush()
+                    except OSError as error:
+                        raise RuntimeError(f"cannot write QUIET owner at {self.flag}: {error}") from error
+                while self.busy():
+                    time.sleep(1)
+            except BaseException:
+                self.release()
+                raise
+
+    def release(self):
+        if self.owner:
+            with self.owner as handle:
+                self.owner = None
                 try:
-                    with handle:
-                        handle.write(str(Path.cwd().resolve()) + "\n")
-                except Exception as error:
-                    self.flag.unlink(missing_ok=True)
-                    raise RuntimeError(f"cannot write QUIET owner at {self.flag}: {error}") from error
-                self.owned = True
-            while self.busy():
-                time.sleep(1)
+                    if os.path.samefile(handle.fileno(), self.flag):
+                        self.flag.unlink()
+                except FileNotFoundError:
+                    pass
 
     def __exit__(self, *_):
-        if self.owned:
-            self.flag.unlink(missing_ok=True)
-            self.owned = False
+        self.release()
