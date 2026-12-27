@@ -5,8 +5,8 @@
   ],
   "scope": "C snapshot pages of a nested List of opaque bytes, compared with Compact",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
-  "recordedOn": "2026-12-26",
+  "revision": "7aac039345964e4314ac587f3f9dd59e94a8add3",
+  "recordedOn": "2026-12-27",
   "check": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group",
   "outcome": "passed",
   "compact": {
@@ -17,8 +17,8 @@
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
-    "build/native-220/local/target/debug/build/noctium-runtime/7c2a46e237cb3a41/out/deep_opaque_bytes_list-7c2a46e237cb3a41": "ed5ff2a60e769e4d623ef00beae06440f171adde3ad81abb77f426897eeb54f0"
+    ".lake/build/bin/noctium": "4aeb7afececf9ed6f0f79d8536cd8654889651b4ccbf78871da26415100f632d",
+    "build/native-220/local/target/debug/build/noctium-runtime/0adab8d5979070e0/out/deep_opaque_bytes_list-0adab8d5979070e0": "b1e8d2edb4a4ce066b1336fee5ea8a1d2b18e1d18188e668e3b40b86d8f9b256"
   },
   "sourceSha256": {
     "tests/DeepOpaqueBytesList.lean": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
@@ -29,19 +29,19 @@
   "artifacts": {
     "clear": {
       "circuitSha256": "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970",
-      "impactPlanSha256": "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d"
+      "impactPlanSha256": "dde318d2f15041aad11f046e0b3bcad130e3490155b6c9a521898dd3f0436987"
     },
     "push": {
       "circuitSha256": "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0",
-      "impactPlanSha256": "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18"
+      "impactPlanSha256": "95634c59b2ba950dac3a1fe39656cb13dc2736e1197ad4a0e1eb2047a48a10e5"
     },
     "inspect": {
       "circuitSha256": "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9",
-      "impactPlanSha256": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
+      "impactPlanSha256": "59116cf5f2a59edb24fa1ff02c7ee78f9f9bc06837a7af231da630ad9a9d6b27"
     },
     "pop": {
       "circuitSha256": "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f",
-      "impactPlanSha256": "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c"
+      "impactPlanSha256": "013eeae062e55523969acfb728af7c51beb0b9bc64a32e73f1648b3a5591fe9f"
     }
   }
 }

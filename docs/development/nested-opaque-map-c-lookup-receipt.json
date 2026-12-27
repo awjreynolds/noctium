@@ -5,8 +5,8 @@
   ],
   "scope": "C snapshot lookups of opaque strings below two parent keys, before and after an overwrite, compared with Compact",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
-  "recordedOn": "2026-12-26",
+  "revision": "7aac039345964e4314ac587f3f9dd59e94a8add3",
+  "recordedOn": "2026-12-27",
   "check": "nested_opaque_maps_match_compact_and_bind_exact_compress_payloads",
   "outcome": "passed",
   "compact": {
@@ -17,23 +17,23 @@
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
-    "build/native-220/local/target/debug/build/noctium-runtime/a209d07d10778ab9/out/nested_opaque_map-a209d07d10778ab9": "4c8a006d65de0a2c4c6365996dc35705957a46e007dc40bf3a6850dfcf9d1edb"
+    ".lake/build/bin/noctium": "4aeb7afececf9ed6f0f79d8536cd8654889651b4ccbf78871da26415100f632d",
+    "build/native-220/local/target/debug/build/noctium-runtime/dd0c2ef0e4ebf38e/out/nested_opaque_map-dd0c2ef0e4ebf38e": "dd70d569f8170d164e85cbac192d55ac31345d8440935484858aff3569f6e4d2"
   },
   "sourceSha256": {
     "tests/NestedOpaqueMap.lean": "1030ccc5132322fb8ea50c63a2e4477f711158da198c9aeaa01e929cdd6ed6d1",
     "tests/compact/NestedOpaqueMap.compact": "138a1ba8595871722e72ba019003fedf2cb672eb0d14020b4f4c2e4df570184a",
     "tests/compact/nested-opaque-map.mjs": "d089458996776fc21d30bf3533783eb1f6fac2e50fc9d72e69d370a500d12c84",
-    "runtime/tests/nested_opaque_map.rs": "f3a72ac47b1597025f4e01f75407ff8e4fa7dd072a061a3c1886f56c349af5cd"
+    "runtime/tests/nested_opaque_map.rs": "d55a3445ad873996fce2fca4b045913bde43fd1476b52a151b6ac79ad96e1500"
   },
   "artifacts": {
     "storeDeepString": {
       "circuitSha256": "5c1122f63cea0410887eebdadc64f0c7c3b0149a0492743af2440a8ea26517dd",
-      "impactPlanSha256": "b7dd0fdc0fd7965c65fd6d1bd8b8fa7abbefe9c652e612ca206404ad71f77bef"
+      "impactPlanSha256": "e6fdc384096dffbd7e8cf18a7fe0f23f7513158cde0a6e6a7bb27ca02147788e"
     },
     "readDeepString": {
       "circuitSha256": "5a170d42b1f01f62e2895e6f3b3e781f24858653873ce444a2ef13f830fe3f4a",
-      "impactPlanSha256": "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
+      "impactPlanSha256": "cf6c63f64cb88aa5758a844a0655a8b03542eb4d4d1105d742147dd25204d48e"
     }
   }
 }

@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "scope": "C snapshot lookups below a record key with fixed bytes, compared with Compact. The plan is a retained fixture",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
-  "recordedOn": "2026-12-26",
+  "revision": "7aac039345964e4314ac587f3f9dd59e94a8add3",
+  "recordedOn": "2026-12-27",
   "check": "compact_snapshot_lookups",
   "outcome": "passed",
   "compact": {
@@ -14,17 +14,17 @@
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
-    "build/native-220/local/target/debug/build/noctium-runtime/a91f3bcf80f7f9be/out/nested_fixed_byte_record_map_lookup_abi-a91f3bcf80f7f9be": "90ce7576e0b74f7745639c43ac47c891e5fc8b5b58d15de57d583abf328cb06b"
+    ".lake/build/bin/noctium": "4aeb7afececf9ed6f0f79d8536cd8654889651b4ccbf78871da26415100f632d",
+    "build/native-220/local/target/debug/build/noctium-runtime/29aa5a1d1fcbb128/out/nested_fixed_byte_record_map_lookup_abi-29aa5a1d1fcbb128": "d8e1b82ce6afffe2d850e2519323d3af9a8cfcecda53b78c655f87ac8e671576"
   },
   "sourceSha256": {
-    "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs": "cd754d3d69d5f22a332fe0a77765cf1393d626f943794958e675de5e9546da6b",
-    "tests/compact-snapshot-lookups.sh": "887dd952c0f8c159dace9e3ed539297d81b9c141cf38ff2f4dea2593c2f51dc7",
+    "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs": "ba77a91a74aef633313db8f6aea2574d9c7a1f7a530c5d8f8487ef224d9f2a30",
+    "tests/compact-snapshot-lookups.sh": "453af3d494e21ef73abcdf03c58f85ea212f8962090bd73d222b6a1fd89f1b4d",
     "tests/compact/swift-nested-fixed-byte-record-map.mjs": "39e76bb0877d75a18d4aedbd2a8132fe105f523401369c4d0e1677c916c6b472",
     "runtime/tests/fixtures/nested-fixed-byte-record-map/compact.json": "b52083a027152205fb28e762f23d952076bdc98155272fd783b468ab4b00b049",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json": "ab05b8027ccd9bd39baeb8dfb15f9a00e7c6ad347edf96a27e91be26284d11c2",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json": "ef9437583888911eb784077a62e30e3597f6a30c337637fd4e5d31995bdd855b",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state": "072abb3ce8e3ee2c3af882d716523672dc171f090cba13a286f55770e916be3e",
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state": "87c5276f67fda1dfa041d9e60527664012a61c1f1664aa67fc8ccb037e986723"
+    "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/compact.json": "ab05b8027ccd9bd39baeb8dfb15f9a00e7c6ad347edf96a27e91be26284d11c2",
+    "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/plan.impact.json": "4c4fc1e9753de778c263680290312d1784da1e3e4395e1763f8b671c4679bd63",
+    "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/empty.state": "072abb3ce8e3ee2c3af882d716523672dc171f090cba13a286f55770e916be3e",
+    "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/populated.state": "87c5276f67fda1dfa041d9e60527664012a61c1f1664aa67fc8ccb037e986723"
   }
 }
