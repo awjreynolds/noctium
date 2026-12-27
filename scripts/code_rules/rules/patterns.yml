@@ -356,3 +356,12 @@ rule:
     stopBy: end
     kind: function_item
     has: {field: name, regex: '^(parse_input_environment|supply_inputs)$'}
+---
+id: call-without-origin-rust
+language: rust
+severity: error
+rule:
+  kind: call_expression
+  all:
+    - has: {field: function, regex: '(^|\.)(prepare_staged_transaction|settle|finalize)$'}
+    - has: {field: arguments, has: {pattern: $PROVED.native()}}

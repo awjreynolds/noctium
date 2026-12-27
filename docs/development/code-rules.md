@@ -37,6 +37,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `comment` | a comment, a string that stands alone, a second module text | it excuses a gap |
 | `partial-call-reset` | manually clearing only some of the six call effects | uncleared call effects can survive the reset |
 | `positioned-name` | using source positions in generated names | use a fresh binder instead |
+| `call-without-origin` | `proved.native()` passed to a test helper that takes the whole proof | the client refuses a call without the state it was proved from |
 | `plan-input-codec` | decoding initial or deferred inputs outside `plan_input_value` | plan inputs can bypass the declared codec |
 | `stale-impact-plan` | an Impact plan without schema 2 and `circuit.sharedBindings` | stale plans can use an obsolete representation |
 | `finality-height` | a finalized head hash paired with another height | the record can identify the wrong finalized state |

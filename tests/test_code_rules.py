@@ -46,6 +46,12 @@ REFUSED = {
         "fn supply_inputs() { input_value(&input.ty, raw) }",
         {"plan-input-codec": 1},
     ),
+    "runtime/src/localnet/bare_call.rs": (
+        "async fn a() {\n    prepare_staged_transaction(&funded, own.native()).await?;\n"
+        "    host.settle(migration, name, proved.native()).await?;\n"
+        "    funded.finalize(proved()?.native()).await?;\n}\n",
+        {"call-without-origin": 3},
+    ),
     "runtime/tests/stale_plan.rs": (
         'fn plan() { json!({"schemaVersion":1,"entrypoint":"a","circuit":{"sharedBindings":[]},"operations":[]}) }',
         {"stale-impact-plan": 1},
@@ -335,6 +341,11 @@ REFUSED = {
 ACCEPTED = {
     "helper.rs": ("fn helper() {}"),
     "loader.rs": ('#[path = "helper.rs"]\nmod helper;\ninclude!("generated.rs");'),
+    "runtime/src/localnet/whole_call.rs": (
+        "async fn a() {\n    prepare_staged_transaction(&funded, &own).await?;\n"
+        "    BoundTransaction::prepare_proved_call(own.native(), own.origin()).await?;\n"
+        "    host.settle(migration, name, &retirement).await?;\n}\n"
+    ),
     "runtime/src/typed_input.rs": "fn supply_inputs() { plan_input_value(plan, &input.ty, raw) }",
     "runtime/tests/plan.rs":
         'fn plan() { json!({"schemaVersion":2,"entrypoint":"a","circuit":{"sharedBindings":[]},"operations":[]}) }',

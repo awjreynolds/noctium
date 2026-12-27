@@ -53,6 +53,7 @@ RULES = {
     "either-outcome": "This test passes when the call fails and when it works. Say which must be.",
     "ledger-name": "This test has no real ledger or node. Say in the name that the chain is fake.",
     "plan-input-codec": "Decode initial and deferred inputs with plan_input_value.",
+    "call-without-origin": "Pass the whole proof. A call without its origin is always refused.",
     "stale-impact-plan": "Use Impact schema 2 and supply circuit.sharedBindings.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
     "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
