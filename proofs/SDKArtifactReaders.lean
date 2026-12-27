@@ -4,7 +4,8 @@ import proofs.SDKConstructorInspectReconstruction
 import proofs.SDKPairArgumentsConformance
 import proofs.SDKPairWitnessConformance
 import proofs.SDKPairNativeJoin
-import proofs.SDKPairProvider
+import proofs.SDKPairPending
+import proofs.SDKScalarGeneral
 import proofs.SDKScalarABI
 
 namespace Noctium.SDKArtifactReaders
@@ -42,6 +43,8 @@ def inspect (raw call : Json) : Except String Unit := do
 def scalarClaim (raw call : Json) : Except String Unit := do
   unless SDKScalarImpact.matchesPlan raw && SDKScalarRelation.checked call do
     throw "wrong scalar artifacts"
+  unless SDKScalarGeneral.validates SDKScalarRecording.ctx TypedWitness.scalarProgram
+      "TypedWitness.ScalarWitness.claim" do throw "scalar compiler validation failed"
   schedule raw 2 SDKScalarImpact.context (SDKScalarImpact.environment (scalar 7) (scalar 19))
     (SDKScalarImpact.operations (scalar 7) (scalar 19))
 
@@ -60,6 +63,9 @@ def pair (argsPlan argsCall witnessPlan witnessCall callerPlan callerCall : Json
   let pub := json% {"expected":"7"}
   let priv := Json.mkObj [("request", SDKPairABI.encodePair r.request)]
   let reply := SDKPairABI.encodePair r.answer
+  let some answer := SDKPairPending.decodeReply reply | throw "refused canonical provider reply"
+  unless answer.amount == r.answer.amount && answer.okay == r.answer.okay do
+    throw "wrong pending provider reply"
   let route := SDKPairABI.pairRoute
   unless decide (SDKPairABI.projectFrame pub priv route priv reply =
       some (SDKPairABI.canonicalFrame r)) do throw "wrong pair frame"
