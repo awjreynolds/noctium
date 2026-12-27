@@ -36,8 +36,6 @@
   "_private.proofs.ConfidentialTokenBurnFromExact.0.OpenZeppelinPort.ConfidentialTokenBurnFrom.Exact.to_accepted: no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.ImpactBytes.check accepts fresh compiler output"
  ],
  "needs evidence: no driver applies this reader to compiler output, or it reads something else": [
-  "Noctium.EligibilityEscrowPair.atomic_pair: no checker shows that Noctium.EscrowVaultOperation.evaluate accepts fresh compiler output",
-  "Noctium.EligibilityEscrowPair.native_successors: no checker shows that Noctium.EscrowVaultOperation.evaluate accepts fresh compiler output",
   "Noctium.GuardedWitnessJournal.issuance_possible_iff: no checker shows that Noctium.Witness.HostCasCorrelation.canonicalHash accepts fresh compiler output",
   "Noctium.GuardedWitnessJournal.issuance_possible_iff: no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
   "Noctium.SDKApprovalIdentity.asked_once: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
