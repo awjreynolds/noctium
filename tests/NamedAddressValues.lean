@@ -1,7 +1,7 @@
 import Noctium.Compiler
 
 /-! A named value keeps the address type of its bytes at every width. The bytes can come back as a
-spend_named through any number of names. A value with no single address type is refused. -/
+recipient through any number of names. A value with no single address type is refused. -/
 
 open scoped Noctium
 open Noctium
