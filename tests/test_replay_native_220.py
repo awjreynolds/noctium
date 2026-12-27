@@ -1367,6 +1367,18 @@ class Commands(unittest.TestCase):
                         self.assertTrue(not inputs or any(f"{n}=" in variables for n in inputs),
                                         f"sets none of {sorted(inputs)}")
 
+    def test_replay_includes_new_lean_evidence_and_retained_programs_once(self):
+        inventory = replay["Inventory"]()
+        key = "C-LANG-TUPLE"
+        row = inventory.rows[key]["row"]
+        valid = "tests/OrdinaryTupleInputs.lean"
+        invalid = "tests/OrdinaryTupleInputsInvalid.lean"
+        retained = "tests/Disclosure.lean"
+        row["result"]["files"] = {valid: "old", retained: "old"}
+        row["evidence"] = [valid, invalid, "runtime/tests/native_counter.rs"]
+        self.assertEqual(inventory.lean_sources(key), sorted([valid, invalid, retained]))
+        self.assertEqual(inventory.rejections[invalid]["errors"], ["tuple index 2 is out of bounds"])
+
     def test_open_rows_select_current_checks_without_editing_archived_outcomes(self):
         inventory = replay["Inventory"]()
         replacements = {

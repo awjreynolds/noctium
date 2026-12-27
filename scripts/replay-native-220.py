@@ -919,7 +919,8 @@ class Inventory:
 
     def lean_sources(self, key):
         """Lean checks bound by a row, including programs that must be rejected."""
-        return sorted(name for name in self.rows[key]["row"]["result"]["files"]
+        row = self.rows[key]["row"]
+        return sorted(name for name in set(row["result"]["files"]).union(row["evidence"])
                       if re.fullmatch(r"(?:tests|examples)/.+\.lean", name))
 
     def contract_sources(self, key):
