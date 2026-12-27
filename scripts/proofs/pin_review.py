@@ -123,6 +123,12 @@ def guarded(directory):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "model":
+        name, path = sys.argv[2:]
+        raw = Path(path).read_bytes()
+        review(name, os.environ.get(name) or "no reader digest supplied", digest(raw),
+               after=raw, sources=("proofs", "Noctium"))
+        sys.exit()
     if sys.argv[1] == "emissions":
         emissions(Path(sys.argv[2]))
         sys.exit()

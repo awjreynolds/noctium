@@ -122,6 +122,7 @@ case "$step" in
     measure '^0 of ' proof write-scalar-states --check "$work/prepared/fixture" ;;
   R6-a0)
     proof check-bounded-scalars-policy --export-model "$work/model"
+    python3 -B "$P/pin_review.py" model BOUNDED_POLICY_SHA256 "$work/model"
     require_input BOUNDED_POLICY_SHA256
     capture audit proof check-bounded-scalars-policy --trusted-model-sha256 "$BOUNDED_POLICY_SHA256" ;;
   R6-a4)
@@ -139,6 +140,7 @@ case "$step" in
     capture bounded-scalars-elaboration.json proof check-foundation-elaboration BoundedScalars.apply
     capture private-claim-elaboration.json proof check-foundation-elaboration PrivateClaim.claim
     proof check-bounded-scalars-operation --export-model-only --output-dir "$work/model"
+    python3 -B "$P/pin_review.py" model BOUNDED_OPERATION_SHA256 "$work/model/baseline-model.ndjson"
     require_input BOUNDED_OPERATION_SHA256
     capture audit proof check-bounded-scalars-operation --trusted-model-export "$work/model/baseline-model.ndjson" \
       --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit"
@@ -164,6 +166,7 @@ case "$step" in
     bash "$P/replay-observer-policy.sh" ;;
   R6-g)
     bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
+    python3 -B "$P/pin_review.py" model MINT_MODEL_SHA256 "$work/model"
     require_input MINT_MODEL_SHA256
     bash "$P/replay-mint-proof-profile.sh" --trusted-model-sha256 "$MINT_MODEL_SHA256" "$work/report" ;;
   R6-h)

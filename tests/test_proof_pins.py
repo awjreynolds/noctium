@@ -161,3 +161,18 @@ class ProofPins(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "wrong writer"):
                 record_pins.save("elaboration", {"a": "a" * 64}, self.root)
         self.assertFalse((self.root / "scripts/record-pins/elaboration.json").exists())
+
+    def test_external_model_is_not_its_own_approval(self):
+        import os
+        import subprocess
+        model = self.root / "model"
+        model.write_bytes(b"new model")
+        env = dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review"), BOUNDED_OPERATION_SHA256="0" * 64)
+        cmd = [sys.executable, "-B", str(ROOT / "scripts/proofs/pin_review.py"), "model",
+               "BOUNDED_OPERATION_SHA256", str(model)]
+        result = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 78)
+        self.assertIn("old " + "0" * 64, result.stderr)
+        actual = hashlib.sha256(model.read_bytes()).hexdigest()
+        self.assertIn("new " + actual, result.stderr)
+        self.assertEqual(subprocess.run(cmd, env=env | {"BOUNDED_OPERATION_SHA256": actual}).returncode, 0)
