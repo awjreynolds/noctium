@@ -229,6 +229,7 @@ def layout(name, body, ids, versions):
     results = "".join(f'<a href="{root}{key}/" data-page="{key}">{escape(label)}<small>{group}</small></a>'
                       for key, (label, group, _, _) in PAGES.items() if key != "index")
     rows = " · ".join(f'<a href="{root}guarantees/#{key}">{key}</a>' for key in ids)
+    rows = "" if name == "index" else f'<p class="rows">Capability rows · {rows}</p>'
     return Template((SITE / "layout.html").read_text()).substitute(
         ICONS, **versions, root=root, title=escape(title), description=escape(description), nav=nav,
         results=results, rows=rows, source=SOURCE, body=body if name == "index" else article(name, body))
