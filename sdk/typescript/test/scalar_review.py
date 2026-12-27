@@ -235,6 +235,11 @@ def main(arguments):
         sys.exit("The source part is signed. Run without --first-pass, or withdraw the signature first.")
     if not first_pass and state != "signed":
         sys.exit("The source part is not signed. Run with --first-pass to make the report that is reviewed.")
+    if not first_pass:
+        try:
+            reviewed_sources()
+        except ValueError as error:
+            sys.exit(f"The signed source part does not fit this checkout: {error}")
 
 
 if __name__ == "__main__":

@@ -296,6 +296,13 @@ class ReplayPass(Review):
         with self.assertRaisesRegex(SystemExit, "usage"):
             reviews.main(["--first"])
 
+    def test_the_ordinary_pass_stops_when_a_signed_source_changed(self):
+        self.write("proofs/Policy.lean", "another policy\n")
+        with self.assertRaisesRegex(SystemExit, "proofs/Policy.lean changed after the ScalarWitness review"):
+            reviews.main([])
+        self.unsign("source")
+        reviews.main(["--first-pass"])
+
 
 class ProofReplay(unittest.TestCase):
     def replay(self, status, *options):
