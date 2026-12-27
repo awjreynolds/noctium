@@ -1,48 +1,48 @@
 {
-  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
-  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "revision": "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee",
+  "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
-    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
-    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
-    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
-    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
-    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
-    "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
-    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
-    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
-    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
-    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
-    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
-    "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
-    "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
+    "Noctium/Authoring.lean": "961b5bfd199cffb59a9791ceae2a0d0a6e5b7a16c73ab5b70bc1eacd48fa288e",
+    "Noctium/Backend/Impact.lean": "bd5bfd117cedc66825afc885a34116c785ee1981def5ffdb187205b85284297e",
+    "Noctium/Backend/NativeMeaning.lean": "c4b3f0f72750c351be1f89793fe4f4bdb9ff7ff4a0a69ebd5814feb476a1dcdf",
+    "Noctium/Backend/NativeProducer.lean": "001c7d0167675d7f4da38f53ed608e7da5b2827c1e22476c0bbec488402eba6b",
+    "Noctium/Backend/Zkir.lean": "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
+    "Noctium/Compiler.lean": "2b2d8f25f4dccf7cb05c613acbb579ec036a05ee2243d49275204b0446756956",
+    "Noctium/Crypto/Signatures.lean": "9c2387ea7667093cd955f94278296651039a3baf8ed351f3f89f3899f1f7abb1",
+    "Noctium/Disclosure.lean": "223e0d42b84cc6bdd70c2070cd1faa820784d4d32f0aa36798fb5f0a81885bc6",
+    "Noctium/Frontend/Core.lean": "1226c34cdfaa803579c33faaff066a7338b201c842c3ca897b41cb79073c2b08",
+    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
+    "Noctium/Helpers.lean": "cb5d5fe423944f11cf54abc07dcea164d08d1f6d76fd84d5264d844a84db7511",
+    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
+    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Helpers/Wire.lean": "72a812f582f955cd32949a28a555c5b1e67a1456e5436acc35de1f5e735cea75",
+    "Noctium/IR.lean": "df785738d4795ec49bf81c5c3f290c3985255c3bd1eb794c1519f067ccf23881",
+    "Noctium/Modules.lean": "fb609e4452693b2e37c5d68749e945e9588d113400c4e792db755a326c85ed9a",
+    "Noctium/Semantics.lean": "8fd872276ad7ba652ae27de5b30a2f1f86b762a5171e24387d7e19751414ee1b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
-    "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
+    "Noctium/Wire.lean": "87161d74b464afa40b8a8929912860e09e579e7c7a7d01c63132fcef2d442c43",
+    "Noctium/Witness.lean": "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
-    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
-    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
-    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
-    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
-    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
-    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
-    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
-    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
-    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
-    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
-    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
-    "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
-    "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
+    "runtime/include/noctium_native.h": "5378ce6a1fca470af460a58164872612ac3a6a6c3fc5f388465ca8e04ce84e84",
+    "runtime/src/aggregates.rs": "7505706793566f065a42519cb177caf20e3c22c0f7a02d60dac6a9e192d6a34d",
+    "runtime/src/artifacts.rs": "23cf43f49bbec36796ac1b72599f2e6d3362174196bb0a0c11d05916b96923d8",
+    "runtime/src/assembly.rs": "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
+    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
+    "runtime/src/constructor.rs": "dec47e73fd43c99a44d605c59d88a843f2719ac10c7847ac3374e82b8cbe66ec",
+    "runtime/src/control.rs": "3d305d93d18de3d8b01f1663669715d75045c6c810f942c16f3ed8d168fddf67",
+    "runtime/src/host.rs": "d7e0f6060d8282b4af66529659fa5b6c79c00739358653b0ee76960eac22780b",
+    "runtime/src/lib.rs": "cae72f0b078078e31268d348c1e266c7807050522cc6307587f24a58b09bb6e2",
+    "runtime/src/merkle.rs": "81863f3cca05ff81b0b768f7990d50041e7a5e5a17ff3ae801039c509b49f529",
+    "runtime/src/proof.rs": "2cc47834367b86e86698b859d7a483c179a10b577b34bd25fc94d48438ffc8d9",
+    "runtime/src/proof/ir_maintenance.rs": "a63b054da4b670e70afe30c047e7ab6329d636fd2b70d35300883ef4c4324c52",
+    "runtime/src/scalars.rs": "3890b3ca81cb39a193c392df478cc7cc5220095f9e315d3975052772d46d090a",
+    "runtime/src/shielded.rs": "13dcd2a34a54a351255a5610786f824302dd5fd85efe86278d3a41ce4522e449",
+    "runtime/src/witness_execution/range_ledger_tests.rs": "9920c209a08846f196d77ec078011103b78bf73545930accab0af1aaee582d2e"
   },
   "observations": {
     "C-ADT-CELL-READ": {
-      "subjectSha256": "e4f578ef69a577711b42fff6b24107ba6a379e71873a49758ce42ea4b15f89df",
+      "subjectSha256": "e5649dd811efd16a23f504a64ce334976fe16fcd5b03d3a42e45edd345379627",
       "positive": "The checked OpaqueString and OpaqueBytes getters return empty defaults, then UTF-8 é, NUL, λ and bytes 00 01 ff. SealedRecordCell reads (241, 513, true) in declaration order before and after its adjacent marker changes from 0 to 37. The C getter agrees. The writable nested Bytes40 record returns payload bytes 1 through 35 and five trailing zeros, marker 81985529216486895 and maximum UInt64. Read-only state compares equal.",
       "negative": "A stale digest or Null record slot rejects with no result token. Incorrect Compress alignment and changed opaque read projections reject.",
       "passed": true,
@@ -63,7 +63,7 @@
       ]
     },
     "C-ADT-CELL-RESETTODEFAULT": {
-      "subjectSha256": "2dddbf6b4226c2f91ec545c3edf706624a1a2cd0942b63dd42a2e0478ca49b3c",
+      "subjectSha256": "af6f9b3ae694405a21842846b9e8259a23f96560fb5508959ef5a6307fb9cc8f",
       "positive": "Guarded reset maps amount 42, nonce 17, true and seed bytes to zero, zero, false and four zero bytes. Disabled reset preserves all four values. Flat record (5,42) clears to (0,0) beside marker 37. Opaque defaults are empty.",
       "negative": "A sealed record slot or incompatible leaf count rejects before any replacement. A modified opaque result fails the relation. All disabled cases preserve the seeded state.",
       "passed": true,
@@ -84,7 +84,7 @@
       ]
     },
     "C-ADT-CELL-WRITE": {
-      "subjectSha256": "487b4d83e2b50b5a75d908ae929849e49f885bcc78c87532807742bd75cd84ef",
+      "subjectSha256": "fc0175421c3f52061582cf5c99ffbca4b89a7d681618c165beabb98c5b60aad4",
       "positive": "Fresh opaque writes and reads preserve the nonempty UTF-8 and binary payloads. The nonempty 40-byte nested payload keeps its five trailing zeros and maximum UInt64. An adjacent marker write of 37 leaves the sealed record unchanged. The guarded helper writes 3 + 7 = 10 and skips the write and fallible cast for disabled input 8.",
       "negative": "Altered Compress inputs and packed Bytes40 input fail checking. Bytes3 for Bytes4, Bytes39 for Bytes40, UInt16 value 65536 and enabled narrowing to UInt3 of 8 all reject. An altered inactive guard fails the checker.",
       "passed": true,
@@ -112,7 +112,7 @@
       "subjectSha256": "3e5d5c4e41529f1bc4b6bc01b61fcdbf4c791ff97bb2ef711a6a1355071722b3",
       "positive": "A Cell stores a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. One call receives 5 units, stores the coin in a Cell, reads it and pays 0, 2 or 5 units to another contract. It claims the coin, the payment and the change. A Cell written before the checkpoint is read after it, and only the part before the checkpoint claims the receive. The recorded Compact 0.38.0 calls through a Cell give the same state bytes and claims.",
       "negative": "The circuit refuses the same `readBack` call on the state that it left. The recorded Compact 0.38.0 refusal of `readBack` is a refusal here too.",
-      "passed": true,
+      "passed": false,
       "suite": "cells",
       "checks": [
         "every_collection_takes_every_amount",
@@ -125,7 +125,7 @@
       ]
     },
     "C-ADT-COUNTER-DECREMENT": {
-      "subjectSha256": "379033616704b6edf9fbad2d97ab1e0659c73941a969ef7c38fe6b5af4a7bebc",
+      "subjectSha256": "7a7c8bb6edfe24e6d036166f710665b34847d2060be20ee59467a088e5b35970",
       "positive": "The dynamic 2 decrement takes (13,3) to (11,1). Subtracting 1 from (10,1) yields (9,0), preserving sibling 9. Both immediate operands are checked.",
       "negative": "A late nested underflow after a valid root subtraction preserves the prior tagged state. A changed selected Subi fails the relation.",
       "passed": true,
@@ -139,7 +139,7 @@
       ]
     },
     "C-ADT-COUNTER-INCREMENT": {
-      "subjectSha256": "103947bcd610b3d3769239a521cc97faf5ecc0ed045d75b37c22c1f88f56f2a3",
+      "subjectSha256": "f560d270083db763231cb6521565d59cf131bbbdb1daa45733359f7de7f763be",
       "positive": "Starting at root 10, amount 0 creates nested zero and 3 yields (13,3). Amount 65535 succeeds. A selected maximum minus one plus one reaches 18446744073709551615 beside sibling 9, root 11.",
       "negative": "65536 rejects. Changing the first Addi to 4 for input 3 fails native checking. Overflow at the selected leaf preserves the complete tagged state after an earlier valid root increment.",
       "passed": true,
@@ -154,7 +154,7 @@
       ]
     },
     "C-ADT-COUNTER-LESSTHAN": {
-      "subjectSha256": "01ba2b994e1fb581d8441fbefac13fc2b910f6e8c56411f94a81d4b6d32c7706",
+      "subjectSha256": "6f616eba4aa05f89da1e70c4e81dc5e2dabe968356d16e1b169357557db4964a",
       "positive": "After adding 300, seed 18446744073709551314 is strictly below the maximum threshold. Seed 18446744073709551315 reaches equality and returns false. Root and nested 300 compare true against 301, false against 300 and 299. Inactive missing path returns false.",
       "negative": "Active missing path, four-byte storage and threshold 18446744073709551616 reject, including the disabled nested overflow input.",
       "passed": true,
@@ -170,7 +170,7 @@
       "subjectSha256": "19fa81b82d4f183665e6b54fa6064583c143d601a2c553d3f12ead999b859fe8",
       "positive": "Fresh readTotal returns 0. After bump, readCounters returns 3 and 1 with unchanged storage. After creating an absent leaf by reset it returns 0 and 0. The C reader preserves maximum UInt64 exactly in decimal.",
       "negative": "Missing active parent and leaf, stale digest, wrong type, misalignment and invalid snapshot paths reject. Read-only calls preserve their prior state.",
-      "passed": true,
+      "passed": false,
       "suite": "cells",
       "checks": [
         "native_counter_codec_updates_reads_guards_and_checked_arithmetic",
@@ -185,7 +185,7 @@
       ]
     },
     "C-ADT-COUNTER-RESETTODEFAULT": {
-      "subjectSha256": "458f69532fa04355460dbbdb5879159f198c8e7d49e9076668830e87e6d9c3cf",
+      "subjectSha256": "91afb6ea3a2494740fb31983a017aad706cc5c74b92e59643780cf003caaca5e",
       "positive": "Root and selected counters reset to zero. Beside existing sibling 1, reset creates a missing leaf as 0. In a separate checked call, reset then increment changes the maximum leaf to 1 with root 10 and sibling 9 unchanged.",
       "negative": "A missing parent rejects. Skipping reset makes the increment overflow. Both failures preserve the original tagged state. Changing the bound output from 1 to 2 fails checking.",
       "passed": true,
@@ -201,7 +201,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-CHECKROOT": {
-      "subjectSha256": "4df113271680dc7d58f71f43f962f96d0d75cbde7c924d4f9a23216e5e9649e4",
+      "subjectSha256": "52fdc1670498908f5f5eb8e9a7e4ea6df1c0a8fc4af19d32c1a747b2dea6608b",
       "positive": "Native membership covers genesis, current and earlier roots, including a same-call append. Clear leaves the current root. Writing 7 again after 7, 9 and clear readmits its root once and keeps the root of 9.",
       "negative": "Unrelated and evicted roots return false. Flipped results, forged root inputs and substituted history membership fail. Reads preserve tagged state.",
       "passed": true,
@@ -214,7 +214,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-FINDPATHFORLEAF": {
-      "subjectSha256": "c11e9ded0424f95e83b93cefc936b9e982524ffc0a0fe408946613bfa2941440",
+      "subjectSha256": "bd10dbffe32c162cf484955f7aadbef37a1631c947330f9195bda6a6dfbfe71a",
       "positive": "All 23 pinned leaf/root vectors match indexed reads in the historic archive. Nested search for 7 skips collapsed index 0 and returns index 2 with directions left then right, the expected ordered siblings and the original root. Shared depth-32 search selects index 0 before collapse and index 2 after collapse.",
       "negative": "A search for 8 returns null steps and candidate. The depth-32 missing digest returns None. Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle.",
       "passed": true,
@@ -226,7 +226,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-FIRSTFREE": {
-      "subjectSha256": "a15f808875e91f53c97536b8edbb6bc8a354233030a09e3dce7787da42c273c8",
+      "subjectSha256": "6f1a91e2500430e47bf653cd79d7752ec8fe7e208406883211893ee0afe8336e",
       "positive": "The selected tree starts at zero. Inserting at 2 gives 3, inserting then replacing at 1 leaves 3 and appending yields 4 with slot 0 empty. A depth-32 last-index write yields 4294967296.",
       "negative": "A lower replacement never rewinds the cursor. Nested pages reject both digest substitutions and a Bool in place of the Native bucket, return token zero and preserve the original snapshot.",
       "passed": true,
@@ -242,7 +242,7 @@
       "subjectSha256": "af0427c52480df535971eebd908eac8b0bac7a14ea23505238868151b5d6cff5",
       "positive": "One-member C pages recover all three unique roots before clear and only the current root afterwards at cursor 2. The three-member sibling pages are unchanged.",
       "negative": "Absent bucket and pre-clear digest against the cleared bytes both yield INVALID_ARGUMENT with token zero. The same current bytes and digest succeed.",
-      "passed": true,
+      "passed": false,
       "suite": "trees",
       "checks": [
         "guarded_nested_history_clear_and_read_match_compact",
@@ -250,7 +250,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-INSERT": {
-      "subjectSha256": "e04b8bc7624b404bf65cba3dbe4acf3fec47aaea238cc8acb29bfe1ad3cd8dea",
+      "subjectSha256": "b2149e4b41fd54a39f8757b6e6d86c0eda26929bfda98b531385eaa3fa83ce99",
       "positive": "The Bytes4 append gives the pinned first digest and cursor 1. Genesis and every later root remain members through capacity.",
       "negative": "A further typed append rejects without changing serialized state or retained roots.",
       "passed": true,
@@ -266,7 +266,7 @@
       "subjectSha256": "b19d2e682cee5a2d9e23da559f6cfff091794afc71494755ad2c13067d6c3b4f",
       "positive": "Three 32-byte digest appends following Bytes4 give four pinned successive roots and cursor 4. Genesis and each distinct root remain members.",
       "negative": "A fifth prehashed append rejects. Full tagged state, history and cursor remain unchanged.",
-      "passed": true,
+      "passed": false,
       "suite": "trees",
       "checks": [
         "typed_bytes4_and_prehashed_history_match_compact_through_capacity",
@@ -277,7 +277,7 @@
       "subjectSha256": "82f4c39749dd5250c05f37577620e0aa08676a35ebffefe511fb1e4dd3dee46e",
       "positive": "Writing 4294967295 and replacing its digest yields the two pinned roots, retains both with genesis, and keeps cursor 4294967296.",
       "negative": "Index 4294967296 rejects with the same full tagged-state digest. Index 4 also rejects at depth two with an unchanged sibling.",
-      "passed": true,
+      "passed": false,
       "suite": "trees",
       "checks": [
         "sparse_last_index_replacement_retains_history_and_rejects_capacity_index",
@@ -286,7 +286,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-INSERTINDEX": {
-      "subjectSha256": "ab4b7b0fbca3e0be39f02020214151107473469bfa49d9dfeff235e302bbe31e",
+      "subjectSha256": "6b6e520f7267ba70a1f6e07c258940c91508cb414c6361c9fc4f675ee6602dbc",
       "positive": "In the selected nested tree, a Bool true overwrites prehashed slot 3. Both roots and genesis remain known at cursor 4.",
       "negative": "A separate typed Bool write at 4 reports the capacity error. Tagged bytes and both trees including sibling history are unchanged.",
       "passed": true,
@@ -299,7 +299,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-INSERTINDEXDEFAULT": {
-      "subjectSha256": "1c2b5555eaca88215e4290a9d917d7d3c69e2c91b8105e3b3f16919be267d137",
+      "subjectSha256": "ddf9d421f53d757c0504bb6da1421b3c91f80fddb1de56d988640632109f21de",
       "positive": "Writing the default Bool at occupied slot 3 adds the pinned default root, preserves prior membership and leaves cursor 4.",
       "negative": "The default operation rejects slot 4 with unchanged tagged history and sibling. Appending after default replacement still fails at capacity.",
       "passed": true,
@@ -312,7 +312,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-ISFULL": {
-      "subjectSha256": "56675378df28a50ba2641984a7a58b454ba6e00e0a1f50c940de16f9ee5cba4b",
+      "subjectSha256": "27055d92958ff9836514b5fc4b913aad915ce72e755799b6e715235011a128dc",
       "positive": "The checked flag is false for cursors 1 through 3 and true at 4. Sparse final writes at depths 2 and 32 return full.",
       "negative": "Flipping the flag fails the relation. Replacing the final depth-32 digest keeps the flag true and cursor at 4294967296.",
       "passed": true,
@@ -324,7 +324,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-PATHFORLEAF": {
-      "subjectSha256": "0d014ca9727c4a46c29fb796739b9ffe548a00fb56e6765d44b69cd2abb3e833",
+      "subjectSha256": "fa6e188c364c02e729667a53d0c467c6b79d417e1f1bb13878c8408856702799",
       "positive": "The historic archive matches all 23 vectors at index 0. At nested index 2 the checked digest for 7 reproduces the root. The indexed candidate for 8 preserves both ordered siblings and the snapshot root, and changes the candidate root.",
       "negative": "Checked inclusion rejects the substitute. Indexed reads reject collapsed index 0 and capacity index 4. Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle.",
       "passed": true,
@@ -335,7 +335,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-RESETHISTORY": {
-      "subjectSha256": "6ab6ff7f6c242e0942e2c537673514dd614fbf2cd186a5a7e326ae7cecfbe3eb",
+      "subjectSha256": "e685fba378f51a3ac9d7609e3511f51a1f91575db7e759c942496618bbc0af11",
       "positive": "Active selected clear keeps the current root and cursor 2, removes the two older memberships and preserves the sibling pages. Current-root membership persists.",
       "negative": "Disabled clear on populated and absent paths preserves tagged bytes. Active missing bucket rejects. A stale digest fails after clear.",
       "passed": true,
@@ -348,7 +348,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-RESETTODEFAULT": {
-      "subjectSha256": "20b9babf3d1f44e62ffb47dc655f12efd76ced5d95ca59c1be0051464edfba54",
+      "subjectSha256": "f849720fc9e8ee776d6d4a9a8996052dbd7161f0f75220f9fb0d4580c9c2aac2",
       "positive": "Full reset restores initial tagged bytes, root and cursor zero, with only genesis in history. The selected sibling still has both roots and cursor 1.",
       "negative": "The previous default-leaf root no longer matches. Reset differs from clear, which retains the last root and cursor.",
       "passed": true,
@@ -359,7 +359,7 @@
       ]
     },
     "C-ADT-HISTORICMERKLETREE-ROOT": {
-      "subjectSha256": "4d78f62074e127bb89809ecf9d5adaae1c41075bd0c39c3e534daa5d3f8a846c",
+      "subjectSha256": "8a1f39b8d87597aae01cabc16d4663c06ce003f8cecda94fc8a794b76c440c45",
       "positive": "The sparse nested archives page returns Field 28177993292845671258227895926917860147375346170730846347234185481881467288296 and firstFree 4. Two history pages enumerate zero, the prior root and the current root. A second snapshot still returns its original root after collapse. The serialized input bytes stay unchanged.",
       "negative": "Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle. A 65-entry history request also fails with LIMIT and a zero handle.",
       "passed": true,
@@ -370,7 +370,7 @@
       ]
     },
     "C-ADT-KERNEL-BALANCE": {
-      "subjectSha256": "2bdbe95906d30a4c91444ab946571ff466b125894eeb23a4afc0f8e827c3ddc1",
+      "subjectSha256": "c6931fe1f4d623b4bc5f2f009610e12c1aa982b5cd98ab834093e0f0d4f3a16e",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -391,7 +391,7 @@
       ]
     },
     "C-ADT-KERNEL-BALANCEGREATERTHAN": {
-      "subjectSha256": "5c00fa9a8f439b8ade018f249e28f050ab65fe1e351b4e2ff2feacbd3b256ca4",
+      "subjectSha256": "fc8642a504ff7f824754e03b1c106e4bddd73fd10b0457e43b012d1ae07af384",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -412,7 +412,7 @@
       ]
     },
     "C-ADT-KERNEL-BALANCELESSTHAN": {
-      "subjectSha256": "16fdab5c2577780c02c90f6dcd7a018db779b50d032cfd48f1644ef8e30963b7",
+      "subjectSha256": "81feb10711fb9cdd0389dc5e91cf8283d9236a0a5dfd41b5c4f3403eeaf20256",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -433,7 +433,7 @@
       ]
     },
     "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN": {
-      "subjectSha256": "b6c04ed17321b07a36a549589c0613f2680d0cbb4b4fb5f1c81d68a6331c798a",
+      "subjectSha256": "96351e51f40853c57b991b334913447de481f034f5e36dae437091eafd2485ec",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. For each of the three calls in docs/development/native-block-time-localnet-receipt.json, the check requires that the strict results at the recorded clock equal the source results and that the call replays at the clock of its finalized block.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. With one clock for caller and callee, a callee result at another clock and a caller that claims another result reject.",
       "passed": true,
@@ -449,7 +449,7 @@
       ]
     },
     "C-ADT-KERNEL-BLOCKTIMELESSTHAN": {
-      "subjectSha256": "88f29a98453687f348b05f6f65385dad64cf0fc40b42d5ca735a20fa156e258f",
+      "subjectSha256": "a10ed2c896a7163425e8c9e7768e839ac95fe58cf3eb43ce541d00e2c9d7e0a9",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. For each of the three calls in docs/development/native-block-time-localnet-receipt.json, the check requires that the strict results at the recorded clock equal the source results and that the call replays at the clock of its finalized block.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. With one clock for caller and callee, a callee result at another clock and a caller that claims another result reject.",
       "passed": true,
@@ -465,7 +465,7 @@
       ]
     },
     "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
-      "subjectSha256": "c4d9257898d55a5187aad3b7c2d768a375bd23a3b3111cf0d61470a039f0a3bd",
+      "subjectSha256": "081a88b81b7e118173b0808709a2aa7d5d259d346db284a4a7ee81d5325933ff",
       "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
@@ -483,7 +483,7 @@
       ]
     },
     "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": {
-      "subjectSha256": "9e84c11b31201e92ce164835ecf3ea5d2cd643a8ce27c6b2c086cf6767298b19",
+      "subjectSha256": "c211ffa0a0d060516f5eb3c2627c06c70f5b11300cb92888b22080bf56a48e05",
       "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
@@ -501,7 +501,7 @@
       ]
     },
     "C-ADT-KERNEL-INCUNSHIELDEDOUTPUTS": {
-      "subjectSha256": "05d05a782a59a304d0491c25e77b038b960f92ef557b6f8cf4ea3cab724945dd",
+      "subjectSha256": "c470e5a4360b60624950c4dcd38cb47dbe6725eb52b4be832d7a16d42aa569f4",
       "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
       "passed": true,
@@ -519,7 +519,7 @@
       ]
     },
     "C-ADT-KERNEL-MINTUNSHIELDED": {
-      "subjectSha256": "7789c074ffe79366d20df7e95bf48e3a3a0607d80a72d9710bc288649d66f113",
+      "subjectSha256": "41966e78a76a89c7af0b1f3ec7bac09923ae679c38005a8818389598f1acaf59",
       "positive": "One issuer has separate 17 plus 2 mint totals of 19 for both tags with unchanged state. Another funded issuer derives the retained color and net 17 and 23. A final one reaches exactly UInt64 maximum.",
       "negative": "Replacing the unshielded mint with shielded fails the original relation. A later overflow after a valid mint leaves the initial context intact.",
       "passed": true,
@@ -540,7 +540,7 @@
       "subjectSha256": "bfe338ff19db4131815ced85e12c856fc0be9bbcd82dde63efc6217427ebfbcc",
       "positive": "UInt8 head returns one typed Maybe: absent with 0 on the empty List and present with 37 after the push. Bytes0 head is absent, present with [], absent after the pop and still absent after a second pop of the empty List. Tag and value match the Compact oracle at each stage. The C getter returns the same presence and typed value from the authenticated snapshot when the List is empty, populated and popped.",
       "negative": "The C getter rejects a snapshot with Null in the place of the List and a wrong state digest, each with token zero.",
-      "passed": true,
+      "passed": false,
       "suite": "list",
       "checks": [
         "list_head_returns_one_typed_maybe",
@@ -549,7 +549,7 @@
       ]
     },
     "C-ADT-LIST-ISEMPTY": {
-      "subjectSha256": "ba58546395a7f7d6ab780bf8b381a28e9fc4a855df65bad075aa4bc9cb2a52ae",
+      "subjectSha256": "f197a803dcabb3c1c050097d47f861e9064ccd7e5ade3f4dc0c77a5624a2eb1f",
       "positive": "Initial sentinel true, nonempty false, disabled unresolved outer key false. A present Bytes0 makes the List nonempty. Selected record reset produces true.",
       "negative": "Active missing owner, Null and a three-slot node missing its count Cell reject on the isolated empty entry. The latter fails with invalid List length cell.",
       "passed": true,
@@ -564,7 +564,7 @@
       "subjectSha256": "4214177d110b9689fba36f0c8ec61f650cb54a80a4e1409960fad94cfdb914e7",
       "positive": "C ABI returns no entries on an initialized sentinel. Four fresh pushes page as [22,11] and [11,5] with nextOffset 2 then null, retaining both 11s across the boundary. After pop, offset 2 returns [5].",
       "negative": "An actual stale empty-state digest on populated bytes and pre-pop digest on popped bytes, a missing outer key and a missing count reject with INVALID_ARGUMENT and zero token. Every failing request starts with token u64::MAX. Separate scalar case rejects an inconsistent count.",
-      "passed": true,
+      "passed": false,
       "suite": "list",
       "checks": [
         "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest",
@@ -574,7 +574,7 @@
       ]
     },
     "C-ADT-LIST-LENGTH": {
-      "subjectSha256": "008819370094bff070ef79052bffdd5979e9c0265c0214fc0d0bce52e6ff2fa2",
+      "subjectSha256": "bac056fb572d9d9cd1919f4ad66f43e4a5400d340908032c9f4d9053eb4cab1a",
       "positive": "UInt64 returns zero on initialized or disabled missing path. Push and pop include Bytes0 counts 1,2,1, reset 0. Exact [22,11,5] pop gives count 2 and sibling 1. Authenticated record sizes change 2 to 0 with sibling 1 and authenticated pages reflect every remaining tail element.",
       "negative": "Missing parents and count cells reject. Changing count 2 to 3 fails checking. Snapshot size rejects inconsistent counts, missing keys and an invalid Bool.",
       "passed": true,
@@ -592,7 +592,7 @@
       "subjectSha256": "7384ca43f1677128cc4c0946782a6bb4b97032be2e087adf8a7ba526190469f1",
       "positive": "Pop takes [22,11,5] to [11,5] with new head 11 and length 2, and sibling [99] is unchanged. A root pop and a nested pop each change only their own List. A pop of an empty List, at the root or below a Map key, leaves the state equal, and a later push works. A disabled pop leaves the state as it was, also below an absent owner.",
       "negative": "An active pop below an absent owner rejects. Paired root then missing-owner pop rejects, preserves the original state and allows a valid retry. A Null in the place of the List rejects. The pop fragment of the pinned Ledger library itself does write Null for an empty List, keeps the siblings and rejects an absent owner without changing its context.",
-      "passed": true,
+      "passed": false,
       "suite": "list",
       "checks": [
         "native_map_of_list_chains_push_front_length_head_and_pop",
@@ -603,7 +603,7 @@
       ]
     },
     "C-ADT-LIST-PUSHFRONT": {
-      "subjectSha256": "8019d981db0444b14c8dd527c31290b7262f03d19b002736c266a9f045b79e40",
+      "subjectSha256": "93bb9fc2bc9c4851aec84c4d1d9bacb6534d500e3327042eed0c857b5b721ef1",
       "positive": "Push 255 succeeds, and a push after a pop of the empty List gives the same state. Pushes give exact UInt8, Native, Bytes128 and Bytes0 heads with their tails, siblings and Bytes128 alignment, and the length grows by one each time. A disabled push leaves the state as it was, also below an absent owner.",
       "negative": "UInt8 256, a Null in the place of the List and an active absent outer key each reject in preparation. After a reset of that Null the push works. A malformed Bytes128 alignment rejects on inspection. The refusal of 256 as a UInt8, an absent outer key and a push onto a Null is tested, its reason is not.",
       "passed": true,
@@ -620,7 +620,7 @@
       "subjectSha256": "85c17b04114ea740fe4969281350cc7e21fcfd977d6396bb09d71eeff37b6974",
       "positive": "A List takes a received coin at its head with the exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The head moves into a Map. One call receives 5 units, puts the coin in a List, takes it out and pays 0, 2 or 5 units to another contract. It claims the coin, the payment and the change. The recorded Compact 0.38.0 calls through a List give the same state bytes and claims.",
       "negative": "A call that moves the head of an empty List stores no coin.",
-      "passed": true,
+      "passed": false,
       "suite": "read-coins",
       "checks": [
         "every_collection_takes_every_amount",
@@ -634,7 +634,7 @@
       ]
     },
     "C-ADT-LIST-RESETTODEFAULT": {
-      "subjectSha256": "f982cba311216465ab1df3e50bcd326998aafb187c790203b4f695e8fbba3209",
+      "subjectSha256": "d1e474d7ef3dba719fd569c0eac52e1e0af16df76ac66b2ce1854a8203673060",
       "positive": "Disabled reset on a populated selection and on an absent path preserves state. Real reset on a populated node or Null restores the initialized sentinel. Push succeeds again. Record head becomes typed absent, length zero and sibling unchanged.",
       "negative": "Active reset itself rejects a missing nonterminal owner, independently of queries.",
       "passed": true,
@@ -646,7 +646,7 @@
       ]
     },
     "C-ADT-MAP-INSERT": {
-      "subjectSha256": "cc944211d5f5bc54bf576b20696e7efb403d3cb4ccbbce8810aa3c981d9ac26f",
+      "subjectSha256": "d746e458ec14e8ab0f7928fa915c984f03483c0dba5efd20ea65e9c0a5734f26",
       "positive": "Same-entry read yields 8 then 2 on overwrite. Subsequent lookup selects the new child. Record-valued overwrite preserves 22 and 99.",
       "negative": "Inactive insertion with an unresolved ancestor preserves tagged bytes. Active missing parent and UInt8 key 256 reject.",
       "passed": true,
@@ -661,7 +661,7 @@
       "subjectSha256": "c16f3a4695c32fa7181145ffe53e4d606e5f6ac9ce678d59acdedbc4a3b287ce",
       "positive": "A Map with a Bytes32 key stores a coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. One call receives 5 units, stores the coin in a Map, removes it and pays 0, 2 or 5 units to another contract. One call stores a received coin under eight kinds of key: Native, Bool, UInt, a short and a long Bytes, a flat record, a Curve25519 scalar and a Secp256k1 point. A second call removes the eight entries and spends the coin. The recorded Compact 0.38.0 calls with a Map give the same state bytes and claims.",
       "negative": "The circuit refuses an insert under a used key, for a Bytes32 key and for each of the eight kinds. The same deposit passes under a free key.",
-      "passed": true,
+      "passed": false,
       "suite": "read-coins",
       "checks": [
         "every_collection_takes_every_amount",
@@ -678,7 +678,7 @@
       ]
     },
     "C-ADT-MAP-INSERTDEFAULT": {
-      "subjectSha256": "a5495ee42c38df78ad970e0b3f5f102ad816ee2a1bfb2b8d54ee6c473799701f",
+      "subjectSha256": "8c577728adecc00337fc35cde61182290f73006a94f649d5e71fb408faf6a7fc",
       "positive": "Default makes a missing key present at zero, replaces a nonzero value without changing the neighboring key count, and initializes nested typed collections. Largest Field key stays distinct from zero.",
       "negative": "Disabled missing parent preserves state. Active missing parent and modulus reject.",
       "passed": true,
@@ -690,7 +690,7 @@
       ]
     },
     "C-ADT-MAP-ISEMPTY": {
-      "subjectSha256": "658b16d1aed2cc7fa561153e34b587ae998dc6086e37486db88666e8699576e0",
+      "subjectSha256": "c72d63eab3364002ae93f046749e5a1c7f237532528888b601ab7cf74437bc28",
       "positive": "Initial and cleared Maps return true, populated Maps return false. Selected reads preserve tagged state.",
       "negative": "Disabled reads on empty or missing owners report false. Active missing owner rejects.",
       "passed": true,
@@ -706,7 +706,7 @@
       "subjectSha256": "87360e480fd856e9cfbe7f1411241001860a165b43c422d7ce046bf619a5077c",
       "positive": "Current C ABI pages over the checked nested Map contain keys 2 then 10 and values 0 then 8, reflecting overwrite. Empty and terminal pages have no entries or next offset.",
       "negative": "Wrong parent type, stale plan or state hash, negative or excessive offset, zero or excessive limit return no token.",
-      "passed": true,
+      "passed": false,
       "suite": "map-set",
       "checks": [
         "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
@@ -714,7 +714,7 @@
       ]
     },
     "C-ADT-MAP-LOOKUP": {
-      "subjectSha256": "9471043cef900be6054955d20ed9bc4c7da7bbda7b8cf90070d86bc0340709a3",
+      "subjectSha256": "cec455ec8990f2d1ac0da40c110e770f272ecb09bad69c46ab624c3f9806ba69",
       "positive": "Item 9 changes destination 8 to 2. Calling follow with stale bucket 8 inserts into bucket 2. Independent typed-record lookup distinguishes (true,513), (false,513) and (true,514).",
       "negative": "Strict missing key and missing owner reject. Authenticated snapshot lookup reports absence separately from zero and rejects malformed keys, paths and stale state.",
       "passed": true,
@@ -728,7 +728,7 @@
       ]
     },
     "C-ADT-MAP-MEMBER": {
-      "subjectSha256": "b8a7e9f8f638de7e0d8f7c5cd35ede3e2df85f4ea8d1305d8dfc92f441d2092c",
+      "subjectSha256": "88844d8e5fa5082ca2d37b85379b5de3b97def54883deb2e59038210bb67cb5d",
       "positive": "False before insertion, true at stored zero. Host found distinguishes missing (null) from present (0).",
       "negative": "Disabled membership is false for populated and unresolved parents. Missing active parent and invalid key reject.",
       "passed": true,
@@ -741,7 +741,7 @@
       ]
     },
     "C-ADT-MAP-REMOVE": {
-      "subjectSha256": "289aae4ce4dc39d42390a357b92f8b1a0451f7c5d4395db146cb2a38580d9204",
+      "subjectSha256": "ab43b0649f540337319b12150dc0d9683a28b20fd56757c22155dbe9416230bc",
       "positive": "Fresh and retained relations check each transition against the same plan. Removed record disappears, preserving full sibling records (20,21) and (30,31).",
       "negative": "Repeat and disabled calls preserve exact bytes, active missing owner rejects.",
       "passed": true,
@@ -752,7 +752,7 @@
       ]
     },
     "C-ADT-MAP-RESETTODEFAULT": {
-      "subjectSha256": "0ef1c676ea7a0865fb8766e852f2f6f3e3095d78632edf2dcb8106e76c62ea61",
+      "subjectSha256": "87d320b4693d8a05cc532faede80620930eb93d017566545520e084cbbfc1ed1",
       "positive": "Selected reset leaves its owner initialized. The funded input replay initializes owner 30, empties owner 10 and preserves owner 20 key 3 at 31. Root record-key maps return to their constructor state.",
       "negative": "Disabled missing-owner reset creates no parent. Disabled populated reset preserves exact bytes.",
       "passed": true,
@@ -765,7 +765,7 @@
       ]
     },
     "C-ADT-MAP-SIZE": {
-      "subjectSha256": "3130ebb7ef1c775ba537772e50cb3d0901046253ae238c91988b07efa7020669",
+      "subjectSha256": "04c03ccc7e0e9426b76b07d6704bb39c406c4b53c10bc0cdbb44dcf6f79d8e7e",
       "positive": "Root and nested sequences count distinct keys: 0, 1, 1, 2, 0. Read-only checked calls preserve exact bytes.",
       "negative": "Disabled selected count is zero. Missing active owner rejects and a substituted count 2 fails the original relation.",
       "passed": true,
@@ -779,7 +779,7 @@
       ]
     },
     "C-ADT-MERKLETREE-CHECKROOT": {
-      "subjectSha256": "90106345ca9e65510377e42b10ecee5efa5724da32ee9fcc36ab65e6a2387a57",
+      "subjectSha256": "9a0008acb052417aac5f46cb5cd6360d317ac86cfc0a94f8c9a472579493864a",
       "positive": "Genesis and the current post-append digest match. Ordered append and read sees the new digest. Reading preserves the original state.",
       "negative": "Unrelated, stale and inactive comparisons yield false. Flipped public results fail the relation.",
       "passed": true,
@@ -790,7 +790,7 @@
       ]
     },
     "C-ADT-MERKLETREE-FINDPATHFORLEAF": {
-      "subjectSha256": "a5d1d2c3af502f98f0f8ba7d4b8cf5b41b9b36588b059c5b0f2400529b45f13d",
+      "subjectSha256": "1b4fd7a2971ff836ed7d77248758edcc8aa9b21008dd6c74f348179235360a47",
       "positive": "All 23 pinned leaf/root vectors match indexed reads in the ordinary tree. Nested search for 7 skips collapsed index 0 and returns index 2 with directions left then right, the expected ordered siblings and the original root. Shared depth-32 search selects index 0 before collapse and index 2 after collapse.",
       "negative": "A search for 8 returns null steps and candidate. The depth-32 missing digest returns None. Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle.",
       "passed": true,
@@ -802,7 +802,7 @@
       ]
     },
     "C-ADT-MERKLETREE-FIRSTFREE": {
-      "subjectSha256": "55af5c480f7f115df8a8a9a6c964871b754a9209b3e0a171ff8458809971e529",
+      "subjectSha256": "ce0d1cdb91dd96e80b46d61a0a516ea57c2508a774206a32213a256ddc2599c9",
       "positive": "The selected tree starts at zero. Inserting at 2 gives 3, inserting then replacing at 1 leaves 3 and appending yields 4 with slot 0 empty. A depth-32 last-index write yields 4294967296.",
       "negative": "A lower replacement never rewinds the cursor. Nested pages reject both digest substitutions and a Bool in place of the Native bucket, return token zero and preserve the original snapshot.",
       "passed": true,
@@ -816,7 +816,7 @@
       ]
     },
     "C-ADT-MERKLETREE-INSERT": {
-      "subjectSha256": "04de02459e3dac67b711e15bc52f5271c7b24311809f8b735a9afb735875fbb3",
+      "subjectSha256": "2a3f5f394bf71c94b09207111ad13549b8049e9769e777fa08f3b289dee11256",
       "positive": "The checked Bool leaf gives the pinned typed root and a one-step cursor advance. Record, nested record, Jubjub and foreign-curve appends match their retained vectors. Selected nested appends advance through capacity.",
       "negative": "An active append at capacity or to a missing parent rejects. Sibling trees retain their roots and cursors.",
       "passed": true,
@@ -831,7 +831,7 @@
       ]
     },
     "C-ADT-MERKLETREE-INSERTHASH": {
-      "subjectSha256": "25d24abaad23e36e29de32df795483407403a9fac958f40dbe1c60041e2a913b",
+      "subjectSha256": "d8a848e1190235ad5e9381fd355d60485af5f057183740afec2e23d715104723",
       "positive": "Four prehash appends give the four pinned direct roots and cursors 1, 2, 3 and 4.",
       "negative": "A fifth append fails with MerkleTree is full and preserves the entire serialized tree.",
       "passed": true,
@@ -844,7 +844,7 @@
       "subjectSha256": "d39e31c62c2010f203bb09e4ecb627163a9bca1404be0d0c3e3cfd835bb08afd",
       "positive": "At depth 32, position 4294967295 gives the pinned root and cursor 4294967296. The depth-two sequence keeps cursor 3 after replacing the prehash at 1 below the write at 2.",
       "negative": "Index 4294967296 rejects without changing state digest. Invalid depth-two positions 4 and UInt64 maximum also reject.",
-      "passed": true,
+      "passed": false,
       "suite": "trees",
       "checks": [
         "sparse_last_index_matches_compact_and_rejects_capacity_index",
@@ -854,7 +854,7 @@
       ]
     },
     "C-ADT-MERKLETREE-INSERTINDEX": {
-      "subjectSha256": "f8598eba765c2c99a43e31b921900a4cbd21cb081396bbcdc48ae2f9bc9e2b51",
+      "subjectSha256": "6e633a37673f04add30881cd716ec6ebd0b5c7056b736a038145fdd5f2adefb3",
       "positive": "Typed Field writes at 0 after sparse 2 leave cursor 3. Replacements at 2 and 0 after position 3 give the pinned roots and cursor 4.",
       "negative": "An active typed write at 4 rejects with the entire tagged state unchanged. Disabled typed Bool at index 4 and disabled prehash at UInt64 maximum leave their predecessors unchanged.",
       "passed": true,
@@ -869,7 +869,7 @@
       ]
     },
     "C-ADT-MERKLETREE-INSERTINDEXDEFAULT": {
-      "subjectSha256": "477c2648d812b94e4d7bc4f7383d61f37abf1074003c8860297a19cefc691386",
+      "subjectSha256": "3468203d743bd64fa3d6c4e2471334cb1c2869cf06b2aac4d7fae2d7ab7f62fd",
       "positive": "Default replacement at occupied position 3 gives the pinned default root, preserves the adjacent tree and keeps cursor 4.",
       "negative": "Default insertion at 4 fails with the capacity diagnostic. Appending remains rejected after successful default replacement. Both failures preserve tagged bytes.",
       "passed": true,
@@ -883,7 +883,7 @@
       ]
     },
     "C-ADT-MERKLETREE-ISFULL": {
-      "subjectSha256": "6a7e0f00127c0f6cf3c93a4a7b8a063806ded870568d25ea8872f17a45c2c7dd",
+      "subjectSha256": "bd6bc3cd7ea5601216d0f9bc8d7f7245d6dad2b58c1a82838777474d587e219e",
       "positive": "False at cursor zero and through 3, true at 4 and at the terminal depth-32 cursor 4294967296.",
       "negative": "Changing the public flag fails the relation. Lower typed replacements under a full cursor keep the flag true.",
       "passed": true,
@@ -895,7 +895,7 @@
       ]
     },
     "C-ADT-MERKLETREE-PATHFORLEAF": {
-      "subjectSha256": "f757d46e5952cf069757f181e36e4f059e8b59bcae7f88019af2081f42f81ac6",
+      "subjectSha256": "9e4402e32e3bd9078b95ba0ad8514764fb0e7cf70c7855ecadb6b25e5ea26380",
       "positive": "The ordinary tree matches all 23 vectors at index 0. At nested index 2 the checked digest for 7 reproduces the root. The indexed candidate for 8 preserves both ordered siblings and the snapshot root, and changes the candidate root.",
       "negative": "Checked inclusion rejects the substitute. Indexed reads reject collapsed index 0 and capacity index 4. Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle.",
       "passed": true,
@@ -906,7 +906,7 @@
       ]
     },
     "C-ADT-MERKLETREE-RESETTODEFAULT": {
-      "subjectSha256": "83ac00e8572ec296d5605f0794c20926f6cdb241313adeb849005d332abe3a09",
+      "subjectSha256": "8f0bd2de393bb7e7340889ccf119ae4bb49a405ada3626fdce0aaa905ead2f79",
       "positive": "Reset restores the empty tagged deployment bytes and false fullness. The selected reset restores root and cursor zero while preserving the populated adjacent tree.",
       "negative": "A changed post-reset flag fails the circuit. The former occupied root returns false.",
       "passed": true,
@@ -917,7 +917,7 @@
       ]
     },
     "C-ADT-MERKLETREE-ROOT": {
-      "subjectSha256": "9ed613128fbbc716c05d91b7ec348190da520c796843d656b38a211aa404bf44",
+      "subjectSha256": "d26711f17aeb0388363e1edbeb6a7bfff95e2d1ba8d59a69254295950f2afc3b",
       "positive": "The sparse nested ordinary page returns Field 24384193648268865082143763383430680137169643988677567459801776720386725274219 and firstFree 3. A second snapshot still returns its original root after collapse. The serialized input bytes stay unchanged.",
       "negative": "Substituting the plan or state digest or replacing the Native bucket with Bool returns INVALID_ARGUMENT with a zero result handle.",
       "passed": true,
@@ -928,7 +928,7 @@
       ]
     },
     "C-ADT-SET-INSERT": {
-      "subjectSha256": "cfd7ce5aabae564247ceee0091811f8d8996050b82d2d43797b28d3f1eca2a08",
+      "subjectSha256": "8e60fc626ee73243435490262a1c6ab39b2dabf7ae9bb53987312c05bd058413",
       "positive": "Bytes32 and UInt8 cases check presence and duplicate insertion. Repeated insertion preserves exact bytes.",
       "negative": "Disabled unresolved and empty-bucket insert preserves tagged bytes. Active missing path and key 256 reject. Lean rejects a hidden activity predicate.",
       "passed": true,
@@ -944,7 +944,7 @@
       "subjectSha256": "30e1cb26675b80fbd0f466dfd746e6d17bbafa53d06a0d9cccc938d74022c62f",
       "positive": "A Set takes a received coin with its exact aligned bytes for the amounts 0, 1, 2^64, 2^104 and 2^128 - 1. The recorded Compact 0.38.0 call that stores one coin in a Cell, a Set and a List gives the same state bytes and claims.",
       "negative": "An insert below a missing parent Map is refused, and so is the statement of a call for another path. The recorded Compact 0.38.0 refusals of a deposit, a payment and a merge are refusals here too.",
-      "passed": true,
+      "passed": false,
       "suite": "read-coins",
       "checks": [
         "every_collection_takes_every_amount",
@@ -958,7 +958,7 @@
       ]
     },
     "C-ADT-SET-ISEMPTY": {
-      "subjectSha256": "55290c8958bf171ace38c8654cee31af1d1cd9d92135ca44f887672d0c3ecf32",
+      "subjectSha256": "d198de62ff897aa2299dea488c2df93fcb5014b10ef4a22e357ee7d22c50b8c7",
       "positive": "True for initialized empty and reset Sets, false after insertion. The funded read-only comparison replays the three Bool results with exact state preservation.",
       "negative": "Disabled missing or empty parent gives false. Missing active path rejects.",
       "passed": true,
@@ -971,7 +971,7 @@
       ]
     },
     "C-ADT-SET-ITERATOR": {
-      "subjectSha256": "168e7c599a36cff474a395f7be6081ded47e45a8ae8e636cf3890f184ad31e3a",
+      "subjectSha256": "984baa518732b7b45b8ca08cf4e68add5125ddfe15b7b535fc61c05782364f19",
       "positive": "Nested pages return distinct members 2 and 10 after inserting 10,2,10. Empty and terminal offsets end immediately. Typed record order is independently checked.",
       "negative": "Malformed record or non-Null marker, bad bounds, malformed path and stale plan or state digest reject without a token.",
       "passed": true,
@@ -983,7 +983,7 @@
       ]
     },
     "C-ADT-SET-MEMBER": {
-      "subjectSha256": "83152adb394e20a4e50b7753c9661ccd79a883f309bb4cfe5c3c119f2ddb3097",
+      "subjectSha256": "cacdd640423038688812da5cae3c30bca261f3c521433fdab934c514a6ee77d6",
       "positive": "Presence holds after insertion and clears after removal. Adjacent members 9 and 10 remain distinct. C ABI verifies membership independently.",
       "negative": "Malformed UInt8 member, stale snapshot, invalid non-Null marker and missing active path reject.",
       "passed": true,
@@ -1000,7 +1000,7 @@
       ]
     },
     "C-ADT-SET-REMOVE": {
-      "subjectSha256": "631db8dcf4642d0723becd1968b58c241414a3ce51c9f80ee924b5f8ddc3b98f",
+      "subjectSha256": "67013b916210cc333db070c28283a1e56fc1a71d3a8e1c18a60d71fa58a547a7",
       "positive": "Removing one member retains its sibling and unrelated owner. Repeated removal preserves tagged bytes.",
       "negative": "Inactive removal against missing and populated parents preserves exact state.",
       "passed": true,
@@ -1013,7 +1013,7 @@
       ]
     },
     "C-ADT-SET-RESETTODEFAULT": {
-      "subjectSha256": "72d28341d5d30f1ed1764dc1d0e777147ee7e3af862aea176c36d469cd88cfe9",
+      "subjectSha256": "a38ba8ed3dce5046a8ce06aa9cffe0f74883ae0ad6dd49ef4395a5dc506bf1a7",
       "positive": "Reset leaves initialized empty selected Set, preserving the other bucket and unrelated owner. Root and selected Bytes32 reset results match retained calls.",
       "negative": "Disabled reset on populated Set preserves exact bytes. Active missing required ancestor rejects.",
       "passed": true,
@@ -1026,7 +1026,7 @@
       ]
     },
     "C-ADT-SET-SIZE": {
-      "subjectSha256": "7b84783f00734c2e3b2208ad0ed2420dc4d614891d130ccb461e309e12433304",
+      "subjectSha256": "a8e44bbd80007bf8d011c4684f0960c92128779e386a32aa45afd4b2cc5630fc",
       "positive": "Selected size follows 0, 1, 1, 0 through insertion, duplicate and removal. Other buckets are isolated.",
       "negative": "Inactive read is zero. Substituted selected count fails the unchanged relation. Missing path and malformed operations reject.",
       "passed": true,
@@ -1039,7 +1039,7 @@
       ]
     },
     "C-STDLIB-BLOCKTIMEGT": {
-      "subjectSha256": "4cb9a24ba3a78a922ed7ba94650ec75942309334ce220876207bd88387be22c3",
+      "subjectSha256": "60c752f9209a4aa8d24db6db3cdf75b910a4aee981361677796c73ed7496a713",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
@@ -1058,7 +1058,7 @@
       "subjectSha256": "34b0a1863888a83986a0385471e37a6b76ee879395159f66c7db185c1da41e44",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
-      "passed": true,
+      "passed": false,
       "suite": "kernel",
       "checks": [
         "strict_and_inclusive_block_time_reads_bind_the_native_result",
@@ -1071,7 +1071,7 @@
       ]
     },
     "C-STDLIB-BLOCKTIMELT": {
-      "subjectSha256": "07f5265072de5dd35ced178552fff23be0e1ce9ad8e66590e1b15c082991f8e3",
+      "subjectSha256": "33e893f1afe9549e3edf29121b56535ea88e0e18b0a6c9eec38330c53357a38f",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
       "passed": true,
@@ -1090,7 +1090,7 @@
       "subjectSha256": "cdfebd6164f6bb4886a86175dc8ad37d6c9bc73328c29c8bc183f9e00294630d",
       "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged.",
       "negative": "Missing explicit active clock, changed transcript output and replays from 9 or 11 to the threshold fail. The shared-clock caller/callee checks the bound callee result.",
-      "passed": true,
+      "passed": false,
       "suite": "kernel",
       "checks": [
         "strict_and_inclusive_block_time_reads_bind_the_native_result",
@@ -1106,7 +1106,7 @@
       "subjectSha256": "563175ec21c1c7c17c10e755751bee04b494014ff3d6f42275db617f639bbb0b",
       "positive": "Self mints at zero, 7 and UInt64 maximum derive the expected token and credit only self. Inactive returns zero without effects. The two recorded addresses, domain and color produce a checked seven-unit mint and matching recipient credit with balances 0 and 7.",
       "negative": "Amount 2^64, substituted color and swapped tag reject. A different target yields a valid standalone issuer call whose actual spend key fails to cover the checked recipient credit.",
-      "passed": true,
+      "passed": false,
       "suite": "kernel",
       "checks": [
         "recipient_mint_returns_color_and_credits_only_contract_self",
@@ -1118,7 +1118,7 @@
       ]
     },
     "C-STDLIB-RECEIVEUNSHIELDED": {
-      "subjectSha256": "32393e6673ad48527f9726babc038dfed5e45efd506111454b9a8c607bbf7a4a",
+      "subjectSha256": "b9eb809d13b46adc6a8d8cd7e3ba4b37b920f3ace38b227b04ddefa75e5ea749",
       "positive": "Two plus three yields five for the same color and separate entries for distinct colors. Inactive second leaves two. First UInt128 maximum succeeds. Both reads stay 17. UInt64 maximum minus one plus one and maximum plus zero agree with the retained oracle.",
       "negative": "Admission rejects 2^128. Active UInt64 maximum plus one fails without effects. Corrected retry succeeds. Substituting a bound amount fails.",
       "passed": true,
@@ -1138,7 +1138,7 @@
       "subjectSha256": "7b3d60d0c02c4d41f8d34afe024e0307b0e9511dfb20ee936b5dd2abf27e7c28",
       "positive": "Three checked sends carry context forward for self 7, foreign 5 and same-byte user 3. Outputs total 15, only self credits 7 and three distinct claim keys persist. Active zero retains entries, inactive skips them. The collision replay separately credits 5 and 2, keeps the issuer at zero and distinguishes self 17 from user 3.",
       "negative": "Amount 2^128 and altered recipient tags reject. An identical user payload does not credit the contract.",
-      "passed": true,
+      "passed": false,
       "suite": "kernel",
       "checks": [
         "unshielded_send_credits_only_the_current_contract",
@@ -1154,7 +1154,7 @@
       ]
     },
     "C-STDLIB-SHIELDEDBURNADDRESS": {
-      "subjectSha256": "fce875a2f84403c28331f27f44ff491fd3833816ab7cf784696db9cc29d68292",
+      "subjectSha256": "30d1e352bf8772bc64a8d1b06c22dbff872438b1f2ee31f8d76003e49128ee47",
       "positive": "The no-input return selects the ZswapCoinPublicKey arm. Both typed addresses contain 32 zero bytes. The verified K9 proof binds [1,0,0,0,0] with the observed opening. State stays identical and both ledger transcripts are absent.",
       "negative": "With identical opening and four zero address fields, changing only the tag to contract invalidates the proof. Incrementing the communication commitment also fails verification.",
       "passed": true,
@@ -1164,7 +1164,7 @@
       ]
     },
     "C-STDLIB-UNSHIELDEDBALANCE": {
-      "subjectSha256": "c9cd9a5c08ba53971d23534b1117592d86e092da8974c94e935060031a33ea5f",
+      "subjectSha256": "2eef63bf7eb5ea1384743d8e7e7ee88aa7f9ffd776f918e0eb750a728abe0b20",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -1185,7 +1185,7 @@
       ]
     },
     "C-STDLIB-UNSHIELDEDBALANCEGT": {
-      "subjectSha256": "0358ba58789edabacdd018208fcf65a119ec8c2358e8c3f1f7c9e74b9cc7813c",
+      "subjectSha256": "0a7e1e466a7836fb6dc073782a03da548fc8c545d9642329c4a6e918cbe9dcd3",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -1206,7 +1206,7 @@
       ]
     },
     "C-STDLIB-UNSHIELDEDBALANCEGTE": {
-      "subjectSha256": "8119221cadc35e2cd348d31014582d7a070c803b4d09dbbfb2c01029aa41fcc5",
+      "subjectSha256": "65fcea15f6824c936540813eebe10e23d4dee18dc83a54207e5754a8c0c0f8f7",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -1227,7 +1227,7 @@
       ]
     },
     "C-STDLIB-UNSHIELDEDBALANCELT": {
-      "subjectSha256": "109f852344ffb5d7c0b57cc0de9257c670c7eed2dfb826f60e82d98aca3e9413",
+      "subjectSha256": "f00b20cddb6005ab64f68e511fcdbaf3db11e58028582ad8ce1e2aaa2d432725",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -1248,7 +1248,7 @@
       ]
     },
     "C-STDLIB-UNSHIELDEDBALANCELTE": {
-      "subjectSha256": "94d7b46213626eb9246460461598725c49edacbd6eed14a481067840111580db",
+      "subjectSha256": "4b6113ea6d9c38d0755f7a6fcbfff4e0b235d9a95727229aa0d7ee9fb5646455",
       "positive": "Equal color bytes distinguish 17 unshielded and 23 shielded. Missing token returns zero. Both same-call reads stay 17 after receiving 7. An exact read supports UInt128 maximum. At 17/20/23 versus 20 the helper tuples (below, at least, above, at most) are TFFT, FTFT and FTTF. Equal UInt64 maxima give FTFT. Read-only state unchanged. The prepared below-20 program survives 17 to 18 and above-20 survives 23 to 24. Fresh 18 below 18 is false.",
       "negative": "Stale exact 17 and below-18 reject at 18, above-20 rejects at 20. Active wide balance or limit rejects. Disabled comparison skips wide operands. Substituting the namespace or exact output rejects. K9 proof verifies for the five original results and fails with a changed communication commitment.",
       "passed": true,
@@ -1282,13 +1282,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "CounterAmounts.apply.impact.json": "fc6951ce82bd23b420082f123e63a7190603590587f0474079c6fcbf6fc14175",
-            "CounterAmounts.apply.zkir": "96b4d02591ed9f27877cde3d2dbd7eda4e4e2a9e632d542ec9196679b48f9f3f",
-            "CounterAmounts.guarded.impact.json": "6b7926b817c180d00899e637e86c4492bd0f00c4dbea63b1d521bc1904a61be0",
-            "CounterAmounts.guarded.zkir": "aa313135e49207b88d76937d15a606e3741486574f64b9a9e4c7d3f0ee0aa65f",
-            "CounterAmounts.reduce.impact.json": "06471756bd5ef37a3c6ec0233dadd87485bb8467a66c516e81a051ea5c371ca4",
-            "CounterAmounts.reduce.zkir": "6a10fe4c3d43f6ff7bc368295f0513467e6aa0e1e3765c2d893195387c9afa15",
-            "noctium.json": "e937829993216025258c8050ce881ed8f36247d276d614782676c0d115ba58e4"
+            "CounterAmounts.apply.impact.json": "0feeaf7d5abc5ded031d319fe46155e817397061fb8073c28da0914e2b3bcc11",
+            "CounterAmounts.apply.zkir": "ca173dfc12e091adb6caedf9a46efa95d9bfe909655082611e25edb2f229609a",
+            "CounterAmounts.guarded.impact.json": "85f5c46eebfb1eb729cc62cc43129ea8c695613164bcae7418944d245beecc9e",
+            "CounterAmounts.guarded.zkir": "ad59f0ffb63922f0c414a7af84b89a02f0b93cbe7644dcbd4d72efbed587424b",
+            "CounterAmounts.reduce.impact.json": "2bc5d85d6b06e27154ee6c6ea1222cf4d0565f776fa39cb8918705b1b9a9cac7",
+            "CounterAmounts.reduce.zkir": "baa8f815a34217700832978294c4d738b72170049affa04a1ab6e26400076c8e",
+            "noctium.json": "13d6048aa9ab5f8b2c453a10ce2e2ecd445235ba989022bd67fbef5d2abc9400"
           }
         },
         "CounterCompare": {
@@ -1299,13 +1299,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "CounterCompare.inspect.impact.json": "13e717408e96daf89e2e302915a344757191f38786ee032675f66ac657edd790",
-            "CounterCompare.inspect.zkir": "83119136e1cf117c0513eac10e17b360a5476ab565c8bc2cfb25220c411bcd77",
-            "CounterCompare.inspectNested.impact.json": "5521f622334f5a92988686dece42dd66f91fedb08dd4d55b52c5e139796ae2de",
-            "CounterCompare.inspectNested.zkir": "5e48a83f1544f2450106f0c7bcb2ee2245fa55939d0299a201555816b9bd4809",
-            "CounterCompare.seedNested.impact.json": "8b9973d0ba3bc52844579e700034855f652c35d0c4eca7611e3908379cce57ab",
-            "CounterCompare.seedNested.zkir": "613255e6bd7f03bbd3446072d86b65439121db26447638005cad8155ea77bddd",
-            "noctium.json": "898cb45eac9132796a65d02400b497d50338c0166c01fe065d4ce70f822f445a"
+            "CounterCompare.inspect.impact.json": "c8d468acee62d2624651282e87463c6bf06f7323f1b36e8db7331c971152dff9",
+            "CounterCompare.inspect.zkir": "57fbaaa665082642e1041c6e54f750c438bd7f53df00532bb69e4e296190b0f3",
+            "CounterCompare.inspectNested.impact.json": "4241e5ef1250bdde773b96f38af60794a351e8409e42239bd8081ead8a0c91c6",
+            "CounterCompare.inspectNested.zkir": "74607647e8b95badba039aeac3cc11fbba0aa863d993c532c55b438a2f0c5213",
+            "CounterCompare.seedNested.impact.json": "03558f35b5f1937f250c08c04cf6ddc3be8800b355265ca27d8b6dfe1af10618",
+            "CounterCompare.seedNested.zkir": "9b70fffe991fa8f45e49e281319053e85e335901f4acfaf68f44cfc7223d4eb1",
+            "noctium.json": "244517d89e0af574f18c9dc8299f2df3531f763e745909929d268b8020dbd137"
           }
         },
         "CounterResetIncrement": {
@@ -1316,41 +1316,41 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "CounterResetIncrement.resetThenIncrease.impact.json": "3327e611718046c3dd2cf70f0cf921a84bfba4feeaade3f4cbe2eb2cf5f8669f",
-            "CounterResetIncrement.resetThenIncrease.zkir": "c8a66dba746abfd85abfb596d8e427f56e361c4e76ce9adae71021ac94ca87d4",
-            "noctium.json": "19300d5db287fddb118ee4d1c4182f45de7d4818f50df33497093fb001fafc00"
+            "CounterResetIncrement.resetThenIncrease.impact.json": "fba33fe7665b59a2ca61cfea4399ecb29b2db20481dbd0df582e9f1576b26a6b",
+            "CounterResetIncrement.resetThenIncrease.zkir": "8125088c003daddc4b5cb19a13d5b2e1f3124dbb6c8ec96dae3e8868ce517ae5",
+            "noctium.json": "f117100976d7e9eb8ed86b1f371e0897215df6c6bfccc16e8b327ea4b2452cdf"
           }
         },
         "FixedBytesRecordCell": {
           "source": "tests/FixedBytesRecordCell.lean",
-          "sourceSha256": "ecf90937b8bbdb25b7b39bc3e0489c926c3c93c66bd3e0498d21dba1204e2a44",
+          "sourceSha256": "0dfeac1c12c1537361deaf76233b2752e7eb33326ff3d00278f753c8bf7568db",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "FixedBytesRecordCell.clearMemo.impact.json": "a65f4167f4deb71b6fb48d2855b37dd0722016eb6507d5576e35bac899327d92",
-            "FixedBytesRecordCell.clearMemo.zkir": "b4ca0da1d5cdc268488a04003082b00a3c097c18f2750a6f57d2c1b3808331aa",
-            "FixedBytesRecordCell.inspectMemo.impact.json": "f8c6b361c5496034d7df1790d3fe51105a72b2e3612bc55ea81d4286e6d69372",
-            "FixedBytesRecordCell.inspectMemo.zkir": "5f93833fff5412dff472da6714e8c42519cb331b349d264962c20f117f0900d2",
-            "FixedBytesRecordCell.storeMemo.impact.json": "56bfe4923f964c2a03e23b720e7b1ac838decd31df023b00f59c7cdc8dc6b700",
-            "FixedBytesRecordCell.storeMemo.zkir": "6d516398e2f9f8617cbea027710a1f36cc55c1f80a1af5ca5c590fd53ae5af10",
-            "noctium.json": "e3c761e9498686be044107d4eb4d086eebae9593315d131ba69ca2f7c076f8af"
+            "FixedBytesRecordCell.clearMemo.impact.json": "9d71d8f7fa91d55f2b3d90b2aaed6ab02357b6fd96e308ed8fd69cc6e007336d",
+            "FixedBytesRecordCell.clearMemo.zkir": "7ddcc67054c1468770805228ce0da607fcfdb169d59166591eedcffe5f4f8202",
+            "FixedBytesRecordCell.inspectMemo.impact.json": "3a6caedd47de9d8539cb4516e5374a2ddb0c3750e419e674ae45765891912cc8",
+            "FixedBytesRecordCell.inspectMemo.zkir": "3a2805bc6c1a745d61bfc63cc50ea1d3243ed6a6cfcda407fc493057c1f7a54c",
+            "FixedBytesRecordCell.storeMemo.impact.json": "fbe37afd23d63fced1b2ae556ec7c92718554e803f4a0bdee5251989b9904935",
+            "FixedBytesRecordCell.storeMemo.zkir": "d245d0eb2881cbf842887e754685c251b1726efaaa5aa0d1c300ca62f15f57d8",
+            "noctium.json": "55b6ef7f9a82ecd8cef9a87e82fffe3bf7b05cddea8e42e6d6435ca4286ef4a4"
           }
         },
         "FlatRecordCellReset": {
           "source": "tests/FlatRecordCellReset.lean",
-          "sourceSha256": "246f7c37777514a4d39eac4a1dcb6fc17fd4c0310c7e5e273788e9a8e6c75c04",
+          "sourceSha256": "a4109f1c4d57bddb4490a89b658573a521fc5f0a907e3cf5c5eb37806c7727e2",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "FlatRecordCellReset.clear.impact.json": "09215b80731e91b3eafc4d0a792ef40324b9d488fb25b7e8b2039b1fc7c94136",
-            "FlatRecordCellReset.clear.zkir": "f2d1b0f600160393201dd94bfd0a0f6dd17898dffa65575f1584fee5e93192b6",
-            "FlatRecordCellReset.guardedClear.impact.json": "82e6f7dcc9dec6fa98b9264c06a8037d7190e43f15a64c94ebc5a22b7cca27d8",
-            "FlatRecordCellReset.guardedClear.zkir": "ad167c1206240f3f5787943d60b5d28b873f6e33b5438f0bc4f733fa422650da",
-            "noctium.json": "e04b01921fd3f96c62c2834255aa8a761c1730a4f4cb42fb9cfa993f611280d7"
+            "FlatRecordCellReset.clear.impact.json": "c0727f5934bc265178af91322c08a0f9d3b37d66c59e18faf12e2a8b8cc45a70",
+            "FlatRecordCellReset.clear.zkir": "672e836e9cf4f85db90e658c0fc0ac470d56f01b03055d0e949fc8f7d41c0b2c",
+            "FlatRecordCellReset.guardedClear.impact.json": "dbe37a67f3cd2054e8441a7bf24603b68c25f1d9179c834efa237e84cc2f6308",
+            "FlatRecordCellReset.guardedClear.zkir": "1b747704cf16f0ed65a7d723d2634cf8317e3e410b35dbcf8d247032c145e176",
+            "noctium.json": "9361859939f7caa1545e85900715545924ffb40353e199e42b1a7016891c3636"
           }
         },
         "NativeCellReset": {
@@ -1361,13 +1361,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeCellReset.clear.impact.json": "7dc1d254436fb647661daa02957ffc0b12f341ae03583257752816c703ab48f9",
-            "NativeCellReset.clear.zkir": "20a902c4ad82e3f8feec8885e942d3750397b96dd85b4ecb6ea47a7c8c45ec80",
-            "NativeCellReset.seed.impact.json": "304fb10ed883793baaee9b1806c6fc9244627ba777afe387435809fca5f5a1e2",
-            "NativeCellReset.seed.zkir": "6b71cfd272080934b8303c29860b9785e410f933fadd5e288ec402aa043d9a63",
-            "NativeCellResetSealed.clear.impact.json": "4ec28da5fc73764db52c7d0edf631e3a76c765e4901346df0655f4cab3b8cfe8",
-            "NativeCellResetSealed.clear.zkir": "872430459fd892a10e6be02c13393bb5cfd8e897280b9f9137b28de35cfe2fc5",
-            "noctium.json": "3fd68f7ea646086dcb5c1c446a51fbcedf3d33a57b5fbe54b400bb940f74a670"
+            "NativeCellReset.clear.impact.json": "7f08638eedf48c85dcff9fb555336d6162bf21b74b06543098ec3f70a952e53c",
+            "NativeCellReset.clear.zkir": "02fa8e1c73933cd15f6477ac9f08a4811810a886044c77e284b34af7ecbb1130",
+            "NativeCellReset.seed.impact.json": "b5a76922d681e190504f40dfc94a9c2fb518a4fa1fa5f7082696ffb252d0e542",
+            "NativeCellReset.seed.zkir": "810ee94bd703a62355cc1f9667cfa3b30467e1e6b0359655518337e1ff44909c",
+            "NativeCellResetSealed.clear.impact.json": "f49915b79d6e436848ed26a1b36a31b8d7b778f714f026c971fd2a0beda6a399",
+            "NativeCellResetSealed.clear.zkir": "2f4e3d5f35615b7e677bf7d73db512eaeb138a845008d5b944ff3c087d33c3cc",
+            "noctium.json": "af90b495d476a35f4d085fb7d46199d345883751f780a12cb8732e9a92e185ee"
           }
         },
         "NativeCounter": {
@@ -1378,19 +1378,19 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeCounter.bump.impact.json": "1659e97b3c3beb814597e24bb0aa05955f97e8c335d2d69c16fcccf21246e1b7",
-            "NativeCounter.bump.zkir": "1da015c7113c998bd50c1f6efb1a03fc1c93035d744779ae1316632a1fd36bde",
-            "NativeCounter.guarded.impact.json": "42e6271b7f7b2e0989f5f74797d48a176535e4fe7f7a00d1d63c08e071c7b5be",
-            "NativeCounter.guarded.zkir": "da22705f5e95992d785286f4142c27646421f65b1e1fbd419707f05af282d968",
-            "NativeCounter.readCounters.impact.json": "22dc1281a2526793100ebbe69e8264c878403b3dd5849cac727db1b241debe30",
-            "NativeCounter.readCounters.zkir": "727ffd6c5bc9f98726e268cece996ae2127302d93fb789a471fdbcf16a1669fc",
-            "NativeCounter.readTotal.impact.json": "f7402c08ca2145e5fa9d050b7f38e616344c9382fe9966540a18f90c3ecfd52f",
-            "NativeCounter.readTotal.zkir": "6c20f22fa38c6198032f9000a1faf95cb91645169feae44af5f914969cc1911e",
-            "NativeCounter.reduce.impact.json": "de396f45ed17b8b126eea280247c5701ee37070492807e7a21af7b738d5b4074",
-            "NativeCounter.reduce.zkir": "da1b5e746f231716b3ee139f5393ea111c86740c2894ef18f2204013e65151bc",
-            "NativeCounter.resetCounters.impact.json": "9cadd98e5282aa3674716414483031c8db09a7e0ead1944b4ad87dc6c093c887",
-            "NativeCounter.resetCounters.zkir": "bdfe3737cde6999bc0426eb4d19fac30a2c8da1db4e56d021338048ea539da50",
-            "noctium.json": "93c72b64c940efb99c320b63772446ec15646e0a923d795b92c1a4800ecabb18"
+            "NativeCounter.bump.impact.json": "1020c753be6e8811ecf60d4ffc0008c7570242da4a5b3550729ad44b47ecb90f",
+            "NativeCounter.bump.zkir": "09f1706d93ab15dee2e4002b029266862b3751301bdf683f430a7b39722a82d6",
+            "NativeCounter.guarded.impact.json": "d0e04606168d429012ae6164cc6c81d7f4ba6eadb1b9b5dbf3cf48a5dde9e83c",
+            "NativeCounter.guarded.zkir": "5463ac5070e20e6892f41c4a9c9c10779da16ed89dc74cad17654a494b7e6912",
+            "NativeCounter.readCounters.impact.json": "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e",
+            "NativeCounter.readCounters.zkir": "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0",
+            "NativeCounter.readTotal.impact.json": "fd9fd7674b35e3fa8165a678f3f08ca94af1d6e5f5fe54e5fb5b15914a37cb53",
+            "NativeCounter.readTotal.zkir": "f1bdf3ad56a3236717e99e82f11434f2182b37b2391cec7f54b830472d6bc812",
+            "NativeCounter.reduce.impact.json": "a1419b49f232d8b2fc4b9317789a3264f1b394a2d43d4546a41961122fb7f843",
+            "NativeCounter.reduce.zkir": "bccf5effaa47ffb90fdb1f00561c75b4ac99fd4238af8ce2c3ca12e796fd4b0d",
+            "NativeCounter.resetCounters.impact.json": "c1b444cc554db6ce5f9b71f620ce6acce33c39d779fc9fdab206651257f791a8",
+            "NativeCounter.resetCounters.zkir": "be42ad58b558ee325d3a9bf19a141a7e71d004c704cbc5aec4201cb8db21c75b",
+            "noctium.json": "1983eca48535703a288ef7cadc8a1be534c2c9c7b8b0be2c2cba18344c99928a"
           }
         },
         "NestedFixedBytesRecordCell": {
@@ -1401,13 +1401,13 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NestedFixedBytesRecordCell.clearRecord.impact.json": "6c9d87650f1ab7326b845f86a1055e1f1977eaa53e1ca7cc427fb96ab869e982",
-            "NestedFixedBytesRecordCell.clearRecord.zkir": "9a648566991927b177e59032bcd482c86984ec0389ad7da3fc9a9fc977d6bc65",
-            "NestedFixedBytesRecordCell.inspect.impact.json": "e7e916b940742ef5cf19a75285a846224fe0fe74b22993abd83e7188e842442a",
-            "NestedFixedBytesRecordCell.inspect.zkir": "9b956e431e02564c1ac1f446b2fcfe79ae25b78ffcef78503133048152fbc075",
-            "NestedFixedBytesRecordCell.writeRecord.impact.json": "f960bc04f5f39df922b66bb55475c08d7668da97c9b1969e87531d4c5d03673d",
-            "NestedFixedBytesRecordCell.writeRecord.zkir": "9b02c52e5c8e3ca6f98a80e64e8f1c2b868ef8bea031d84d5aee19e2e5a2ad3a",
-            "noctium.json": "50bb8376e1eaf122f6f05e30f90202a659f33239f81ef86c90da0b0a5a81311b"
+            "NestedFixedBytesRecordCell.clearRecord.impact.json": "634cd76b161efb9d04d694a0f4b4b526829b92a76466fed7b3eb1ea66dd4507b",
+            "NestedFixedBytesRecordCell.clearRecord.zkir": "5db1492dd1bfa2313aeb11c73eec2ac5e1a38025699a0a235c74da0a05670c3a",
+            "NestedFixedBytesRecordCell.inspect.impact.json": "ea216666b09899e1cf62ee6f45fa1ed372753d6a04ad0fc8e5516e86c4031b8b",
+            "NestedFixedBytesRecordCell.inspect.zkir": "b69cbf03b8d4450a6dbd2583ea3b6515260df3a4db364bfbd753973ceb05053a",
+            "NestedFixedBytesRecordCell.writeRecord.impact.json": "0a1213f0713bf00e9a8c6f338a3fd8179d6506bbddbe1425760fc393a78c8234",
+            "NestedFixedBytesRecordCell.writeRecord.zkir": "9c81995ecbf00f684a834009f677b63f4facbbffe922c617f48e00459decf1e1",
+            "noctium.json": "634fd82535ab91ce7d55a41eebd8628aa3baa9d1d6732567f47f4c80151b1765"
           }
         },
         "OpaqueCellReset": {
@@ -1418,28 +1418,28 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OpaqueCellReset.clear.impact.json": "253f3da92adbfa017498b6496c555e5a34b4eddef9b2c873a635f3cf849c0f93",
-            "OpaqueCellReset.clear.zkir": "26e4ab1f4358d1592a767974b07a680c80eb943fa45e3affa87982210e67a080",
-            "OpaqueCellReset.seed.impact.json": "0dca8aea2d61e2deac77dedb56a896fbaa939c32ede00a448213bd0946e56639",
-            "OpaqueCellReset.seed.zkir": "644cb7e79c1b5f375e124923f9f5a2c1693789ac28f2076062adefa523d5a528",
-            "noctium.json": "3dba4ea1c198bc62ba5f600dd1d75ba97a9b464128f25ccaf2027124ee18a4d9"
+            "OpaqueCellReset.clear.impact.json": "9504782907aa0497c1c3f1ab64f982c18acfa5129dc07f1eb7c5aa2cc57acf87",
+            "OpaqueCellReset.clear.zkir": "d68cbe8c080dbe5344c58334f1e0dd0c47f4a450aec7d37d99667f2baf0f5612",
+            "OpaqueCellReset.seed.impact.json": "d7e03c0567494100c22aa23a25260658e199df1e16505e5c02608fcf1c5cfc0c",
+            "OpaqueCellReset.seed.zkir": "fecece4f8ddbafe61a74c58ad56f5f72f8daa553aae9648a1310244160e4046c",
+            "noctium.json": "563f89b92325c66737664beacb5f064698efaeb4f55e3df7025a3fd27ab60f35"
           }
         },
         "OpaqueCells": {
           "source": "tests/OpaqueCells.lean",
-          "sourceSha256": "d7e988b4364be01412103f612b836e1f94f479ee90768ccc4bfea5212431de6e",
+          "sourceSha256": "a02bd591a46084056b9368eb3be701ec77a1050096aa55a89fb069b06a1390e6",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OpaqueCells.readBytes.impact.json": "89b3058b4ead97099eb2a6bc20729083f9e2105ee7d2ad7484035293557072e9",
-            "OpaqueCells.readBytes.zkir": "492e3940e4cd175bb0dd7a1541b17e9704bbf592c128625a1e5882b7f76b875d",
-            "OpaqueCells.readText.impact.json": "757ee597aea4ca8d609451a30c23962bedab2f41782c38971f152c984ec6dedc",
-            "OpaqueCells.readText.zkir": "ee7377efa39c229d07398d84341fe0d69633280fd898777027ab8bd4caee94e7",
-            "OpaqueCells.store.impact.json": "7451cfe078569ad2f0fd33a67b24f4bb60ef9626e3d5e2a4b81fb688b6f76d06",
-            "OpaqueCells.store.zkir": "644cb7e79c1b5f375e124923f9f5a2c1693789ac28f2076062adefa523d5a528",
-            "noctium.json": "4209421b86ec5fef921e4918090988bccf9192bb6382a3f960f61e8c570cf5c3"
+            "OpaqueCells.readBytes.impact.json": "88b2996425ed0c7fe9f57cb288b0832cedc608d11dad6174c687747ad4916c71",
+            "OpaqueCells.readBytes.zkir": "609b6bff35a8d4abefd26481efb01570ed555c36d7f4e7fa69cb009d0db8e14b",
+            "OpaqueCells.readText.impact.json": "0cfb3a3dacb61ac702c3d781062cb23c46660d4bd06862126f32965922afaf4c",
+            "OpaqueCells.readText.zkir": "b4470cbe159738c7e86bb99e3d80dc54f572cb01dfe420ff052d19a16c07a780",
+            "OpaqueCells.store.impact.json": "22ce57242e0e014cee872e909a2a1ac686b7ae9daacf4aedb7a577a5bacf3f9d",
+            "OpaqueCells.store.zkir": "fecece4f8ddbafe61a74c58ad56f5f72f8daa553aae9648a1310244160e4046c",
+            "noctium.json": "64ebea9628e53eeec2790b730c6913eecc1e87b4cee28f002621aa170f3e10c8"
           }
         },
         "RecordConstructor": {
@@ -1459,32 +1459,32 @@
         },
         "SealedNestedBytes40Cell": {
           "source": "tests/SealedNestedBytes40Cell.lean",
-          "sourceSha256": "bf9841432f8d6a4d6ccec962521dba189b834c8b7cdeb46da8c50c66559b4f3d",
+          "sourceSha256": "820c434a29893a8c4a463ff129689896d8b29bc7165545e38f50365debcba524",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "SealedNestedBytes40Cell.inspect.impact.json": "20ad391e015dafe0edb31d23906ee54f300ea0e592e31010dba947223f17a948",
-            "SealedNestedBytes40Cell.inspect.zkir": "9b956e431e02564c1ac1f446b2fcfe79ae25b78ffcef78503133048152fbc075",
-            "SealedNestedBytes40Cell.touch.impact.json": "a06b0e5301ed6d3118c960b0f0cb0362ee8b27ab3b21f50afd3322167f3431d2",
-            "SealedNestedBytes40Cell.touch.zkir": "e696ddbdedd70b54a72929f6d5ff5ad1926a73392befe0fc3e6ee4a6e286289d",
-            "noctium.json": "6ecefd3395d345d971c4a25733c7398062bcd812f3b082afe8a024b6b7709550"
+            "SealedNestedBytes40Cell.inspect.impact.json": "ff31c4838576fe448011ad282b7686e47ec6c64110d15edf0348a941e99af0ce",
+            "SealedNestedBytes40Cell.inspect.zkir": "b69cbf03b8d4450a6dbd2583ea3b6515260df3a4db364bfbd753973ceb05053a",
+            "SealedNestedBytes40Cell.touch.impact.json": "cf184c5e1372641729304efe1bfa2b54cd10dcb51e1c77063886bc668891a74c",
+            "SealedNestedBytes40Cell.touch.zkir": "451256fdf6b1aa8df4756fb528f5c66bd78b73fce09c7b61836f28d3b6ebf318",
+            "noctium.json": "37c544b3e7852ec829ed93a3143bca887ce73b046a05f299c1158883b46f1ef6"
           }
         },
         "SealedRecordCell": {
           "source": "tests/SealedRecordCell.lean",
-          "sourceSha256": "5681c80fa80e6f1f9c2152c897e82d2b1c4ced3e0c24c9d74039ba107ce5c54f",
+          "sourceSha256": "dc3bcfc278b2804abf675ca77c00bf7ceb8811d36ac0c4920b1055bae7b90efd",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "SealedRecordCell.inspect.impact.json": "7b38a2c120ba6601d7516793b1487cc35690f545465c8119fade14e4350c0d2a",
-            "SealedRecordCell.inspect.zkir": "40c908914278e5d67a733267a81673d98875a9c63eaf4ca38747052d25b256ed",
-            "SealedRecordCell.touch.impact.json": "88c7c977eed0f1c48e11f8d392ea7a4746f7ae066688d57abf67d2781715180f",
-            "SealedRecordCell.touch.zkir": "e696ddbdedd70b54a72929f6d5ff5ad1926a73392befe0fc3e6ee4a6e286289d",
-            "noctium.json": "b90e4a2cc8fe27d835bf134bda5b72f130bf800aefe2947f6e0d429b7dc6b177"
+            "SealedRecordCell.inspect.impact.json": "02fc103db31a5f426505e8f80b5f2281ba8dc9741d22c43eb1f50bea377dbed5",
+            "SealedRecordCell.inspect.zkir": "c8f1e20ffab7f1383699b7fe6de0580192ac11270332ca9cce1eefd6a8f2b101",
+            "SealedRecordCell.touch.impact.json": "f16b02026b79179a8ae687602d5e83aa259bdf0c7a0eb938fa71cad1bf8cca91",
+            "SealedRecordCell.touch.zkir": "451256fdf6b1aa8df4756fb528f5c66bd78b73fce09c7b61836f28d3b6ebf318",
+            "noctium.json": "ca3908926e9ecaae13785c7a31b3b430a4789400103cf7c109aca683407b4f2d"
           }
         },
         "StructuredCells": {
@@ -1495,26 +1495,26 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "StructuredCells.update.impact.json": "3e3afdc0ee82cc8de064659ebc209dc2278bfa24d060dae8070eb486af1f8dfc",
-            "StructuredCells.update.zkir": "b430f046d0f0e60a7f774c1dc5664e2bdc85f292a375554067f71c4365fa459d",
-            "noctium.json": "18dd4161db166c7e9f7caa9e51a6ebcde98dd8ec01ce913e4f70cb29ab4febcb"
+            "StructuredCells.update.impact.json": "fae2254fa04954d2119a87f525c13dbc101660d73af0ac094e9d202d490eb4ed",
+            "StructuredCells.update.zkir": "393d0f77ed717b3de7504081b66e2ad61e7ae2a2148fb4724a2fb55043117309",
+            "noctium.json": "88611f0ff414b2426d5a9af19a8b190ab3f20ee911cb064d9572a1e5becaa202"
           }
         },
         "TypedRecordCell": {
           "source": "tests/TypedRecordCell.lean",
-          "sourceSha256": "ceefe786f4bdc5c977724f4bba50be39bb55025224854c5bd162a4d5be34d6a4",
+          "sourceSha256": "a703f71a6b80ce0feb162156bfd05dc0d8f10e785a45358f82a56e4124a652e1",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "TypedRecordCell.clearMemo.impact.json": "8467286e31587b4bfbccf4ca4b8a62211d765c619b89ef4bedbcf34b44d6c981",
-            "TypedRecordCell.clearMemo.zkir": "c38112fd84325401f915746123b72389c22f60ddc49a9c79b68137dfaa10388e",
-            "TypedRecordCell.inspectMemo.impact.json": "82e54d1cdf4ab3ad570ecc0a42b5925d76dee1b04465c429967b6775a26b73e0",
-            "TypedRecordCell.inspectMemo.zkir": "61a141c1390d5606dfaf2f3e0784922653dcbe5c19b999ae100447013ec9b1e1",
-            "TypedRecordCell.storeMemo.impact.json": "a33d969d008523d26595e8e2b096a69e5283ac47594838ed5c369dc612472d03",
-            "TypedRecordCell.storeMemo.zkir": "43184f9eaed8d878eeb1d19a24ae8be5ca25ea60ec351d3d1cd6c09e598b4bd1",
-            "noctium.json": "021247222c43b59e22637ce712f98aeb41af1dc0cc69b1b8690d564c15e5d3a4"
+            "TypedRecordCell.clearMemo.impact.json": "e433e5f4532789dd401758c64d7968fe5e6a0eacba65dfa9e043c30ecd52b36c",
+            "TypedRecordCell.clearMemo.zkir": "f5688f9560d0bd78313fe8b16ffa653e3cbd5cd2ddad4e45c13c3af1d1419f63",
+            "TypedRecordCell.inspectMemo.impact.json": "5183f6e24a2e405ac3f8ac65182a9b13b7aa01c71aad3b829fc8a632339a77ad",
+            "TypedRecordCell.inspectMemo.zkir": "3e4fd502bb78c74849a9c71c64a787fce448571ced307d4d4b630f6eedddaf53",
+            "TypedRecordCell.storeMemo.impact.json": "2bbb8c53ab8e6ee347aaaf070b6374996da72350486b95c5c2f90234815ba39c",
+            "TypedRecordCell.storeMemo.zkir": "e51b3261698a7200171336f74c1b1bf9d8ee5d44d4058f5e8a7b100f44e98d02",
+            "noctium.json": "0c5301f2d520f2424feb63e306bf25c60bae13c75cf60930a72befe456a1b628"
           }
         },
         "Coins": {
@@ -1523,7 +1523,94 @@
             "ledger"
           ],
           "recheckedEmission": true,
-          "artifacts": {}
+          "artifacts": {
+            "BinaryKey.intoBinary.impact.json": "42404549fd1213995e9d260fc96994471ffe390fe7482fe0755e57523283a279",
+            "BinaryKey.intoBinary.zkir": "a8e9aadaed1d51c5cd4e67d890ed45ce9f11a793c35c2f6812788ce9573455a6",
+            "Coins.bagTwice.impact.json": "d8c3a0eb5e06678e62c035d54687bf393059146e9b2d63ff72ce9c7ca1c55fde",
+            "Coins.bagTwice.zkir": "6ec3ff7e30d5efeb9030337963ff742b994cf7f673bd3a42e94a9b4341c994a9",
+            "Coins.burn.impact.json": "23578fa39445d32d39b3f21c621acbb30f122f564f5b8443163eb42b91d9eb95",
+            "Coins.burn.zkir": "6b2f084476548d80dae11611a66df187a1492c16acbfbadd36cbb7a97dbd22c7",
+            "Coins.collect.impact.json": "0c4835a8008761a878c223da3f28237168cd7ed3e7556eb97a95fbc6b7d60e7d",
+            "Coins.collect.zkir": "74002f7a6ac73d0c025e5e6d330fca871984f26c75674d03cf7996e9609d9895",
+            "Coins.deposit.impact.json": "0b35a4a8c685b99cc0b0c31f578bb35635c68e933d43464006f0499e2837157e",
+            "Coins.deposit.zkir": "36ea66457d5f8125b132cf3c1643782805ccce386cfa7223f449bd4f8b215bbb",
+            "Coins.drain.impact.json": "59b144a6bf91113fd40eafd81debe5fce5abe6e517bb96e07abbc9a53f8db6af",
+            "Coins.drain.zkir": "5c2823a359c740a3b317d93ae066a26dd95b70f46b9cd335e37397d70500e05e",
+            "Coins.forward.impact.json": "b124c82992eff321c5f2ad3a4ff4d40ac492bd5ca65be097f5dd38ae79dbbf50",
+            "Coins.forward.zkir": "4b8e8bfb620bea4b910dd3758070ee8d4301caff70bccc3d5fce9b1c6f2f1525",
+            "Coins.inTwoParts.impact.json": "0c2691f5af4927dd6102e36bbada0236013d08fcc1d10937c7f6894b9402d30c",
+            "Coins.inTwoParts.zkir": "df047edf5212e0a07e4fce2187a5773edaf3a37902535bc7b8db1b6b295f7251",
+            "Coins.merge.impact.json": "ebc2d0b6dbcf477b17b9d7fedc37cfed84fb8d8e25b0d1ee6a887c87e15f0b6f",
+            "Coins.merge.zkir": "1863f29cd46a7d2788943f29cd695438071e54a8e9552c19c2ff3dca12c3a49d",
+            "Coins.mergeReceived.impact.json": "e224b23af927df7bc2426cd9838e3e054fc22936b705b120b8b85cc5ffb0bba1",
+            "Coins.mergeReceived.zkir": "6c89037319e80ec570987fca895043ca6790b605ad3f1462d50e9452d1eb79fb",
+            "Coins.mint.impact.json": "6e7ee529369d7d34a87c66ae4eb054fee9c263a5e4c1e5ae884d7676aa226ad5",
+            "Coins.mint.zkir": "1f2317d6b84fe966bc9ec2c7e1b076df6b2d36de0aaa11ef41f666d7e2e34cfb",
+            "Coins.mintTo.impact.json": "ed55107865f38c8405ac2869e745cb50de9ccde206e05fc6e9595e2f04a29177",
+            "Coins.mintTo.zkir": "7a6aced55b291477423bb22cd670242ad9195788b5d6cc0839852ad1bdb4ae5d",
+            "Coins.mintToAnyone.impact.json": "15b0b842c6fd84f0a64638f48ec773978f36867ba7d20ac79f4561ff61684e5b",
+            "Coins.mintToAnyone.zkir": "0148a281672780570fbc844e34fd703dcd7f8702ec0720042eb858b1a1798d03",
+            "Coins.passOn.impact.json": "c12a3981b573228b645ad74c03c4e750cd10082cc13b6173d012a1d2cca6255e",
+            "Coins.passOn.zkir": "7a6dafeaa2ef0ba9ce014e4a094f9dab2bcb9e1dbde1ec4ad631b540bc39527b",
+            "Coins.pay.impact.json": "7e1def8d1e2af71b558fbb68650a384552b8085a9f01ce9ace703c636d2936a6",
+            "Coins.pay.zkir": "4a7516f07a305e922eef236cc850e61e3e0f1155e3d4a95d8ded302f835ea74b",
+            "Coins.payAndForget.impact.json": "149367e85a9bcd1ff418cfe88d5a8644df7465d4ffa0667a69abae3f361141fe",
+            "Coins.payAndForget.zkir": "102e9b2288b505583979ece2aedc5e031880503c771fdd419aafe301f3bd2f40",
+            "Coins.payAnyone.impact.json": "d7a48a504ba222013a5efb16aa7907c8a5f2e35bbb1a7abb7d0f5e0475570eae",
+            "Coins.payAnyone.zkir": "90046faaa7c9117586bcf8680e5d68810dad66606191be8c0943205480382d1e",
+            "Coins.payReceived.impact.json": "c31e319f8d0a5858e5ec1b41210b5198ef2638432aee103c273ab804f8545b85",
+            "Coins.payReceived.zkir": "f0b56e50a0de897d360c2cf0c816619fa81f161c88f64436c110f6b8e228a02a",
+            "Coins.readBack.impact.json": "026ea886d6fe4366f261b2cbff4b02536b05b0ebac8dd36949f7d49ed811ff4a",
+            "Coins.readBack.zkir": "cf59506c1f54cddf9549fd15b4721d9d528cbc71aab7b496aed9f5dc1609befa",
+            "Coins.split.impact.json": "7652ed0218148e10b3d30954893bd42c65854d13f1e18516a60c9c72e5ba339b",
+            "Coins.split.zkir": "47a03e7e4625a1224f0ade5c77361bb1573055314c86208d741a9d9c5336808c",
+            "Coins.store.impact.json": "3ee524fedc101ecbae312650abc80b0f332ace7f42eb98097d8295d5f080cd66",
+            "Coins.store.zkir": "364c86c7e3216cd75ff9117c1bb009c60da19fde93bea26b33928c560af3ae89",
+            "Coins.throughCell.impact.json": "aeb54ecab4a022f661cf06b40751aac26d5c509e983ac2bef01ed46e1f4dfcfb",
+            "Coins.throughCell.zkir": "0f7dbf236817939ce8f1d5c6d993165c91d014a9d1e4ace576b2e2fda6b57ade",
+            "Coins.throughList.impact.json": "1470841a8bd7d703149e101ef718ab793d75c59dbb68eb5f4c7182479c5bf6f5",
+            "Coins.throughList.zkir": "d5d5efc60eec4cd20f752358a7a5f6b8fb9984a7b2b7f602d72fa60a6073bd8b",
+            "Coins.throughMap.impact.json": "23803e3e6faf5fe905444ab0678a2e2f2867a1e3a6a7ff3c50d7d3834d44e510",
+            "Coins.throughMap.zkir": "49b154b8b52716f68a694772ef48227493a05df1509ba7875dbda8e936780fbe",
+            "DeepestCoins.intoList.impact.json": "5367a106f9104d86e1cd59a22e6056ded09a1057bc9fadb769c7c1c2c81db4e7",
+            "DeepestCoins.intoList.zkir": "24a43d0805b1eaf06a2f651330a91efc8dc0ff62ff9c362b68990b54dab23769",
+            "DeepestCoins.intoMap.impact.json": "4d52db11dfb93c185ad18ae8a438abcaf2bba4aba3b3ae9fc836d6bbae61fc67",
+            "DeepestCoins.intoMap.zkir": "6ba6b55d581bdd50743bd723a3aee12a550196e632934b84050825d6147728e8",
+            "DeepestCoins.intoSet.impact.json": "c8a41c649ae86b4aac6689635de825bcfb4df206d818adaa01a1960e19f2386b",
+            "DeepestCoins.intoSet.zkir": "a7d4069b6585a0d0e2654d64afd7a3aa4073d54d9d40bf034c13ed4900d94ece",
+            "KeyKinds.fromKinds.impact.json": "a7035d86a431a1111015cb2714b4839f807f22c25aa122349165b3372b63190b",
+            "KeyKinds.fromKinds.zkir": "928823a1fb43b66ca44e580b9efc5a80d2e35d64d3af7518b689280bd33c46f2",
+            "KeyKinds.intoKinds.impact.json": "4bbfe5266b15573e8e40ee37aac86d1ad61a4860ec62e241c5f1cafac0444466",
+            "KeyKinds.intoKinds.zkir": "bfd5e47409c07c0791d0c73e8a3968509ba5d2080a88e6629c461d4b70d9bf1d",
+            "Keyed.intoFour.impact.json": "8aac367eb87235530c01033f62f3cd742bf33e85c44c6fe84ffebe39eb26bea8",
+            "Keyed.intoFour.zkir": "953f2a402698aa3fe287f3e4aa9b2cf0831afc5f8b647404882bb05e3a1c8962",
+            "Keyed.intoOwner.impact.json": "4b8daa4edd7901346f842b38ed8762c445592c1e2d39579204d8677b09518428",
+            "Keyed.intoOwner.zkir": "d4ee1bf00d19ab1706fdd2e8d1ebcc49c003ba560511acdbd4239803c1d94ee0",
+            "Keyed.intoPath.impact.json": "35ffe7cb472604c51735265ee01e91a1ee1fa976e3940a12de6df863aca56167",
+            "Keyed.intoPath.zkir": "23fbb2e681bc1d58922f41d8ecda929568912eebb01da628eb482c39647614cb",
+            "Keyed.intoRecord.impact.json": "ec50cf8d567503bba38feb1b3247a7fe7c950c965e7714e061d0a47d060f4425",
+            "Keyed.intoRecord.zkir": "47742026ddd9a3a9895a4a00adbcad440e2bc2282b1791b992b550747d4d7023",
+            "Keyed.intoThree.impact.json": "e096f4ba280a75703ffa84f5a758387d57520bd4a8549ff83234de7cc0b44bcf",
+            "Keyed.intoThree.zkir": "e5011abd0cf4bc1656d962db7264616568b6b0d6f0a865f117b62bb9be834356",
+            "Nested.fromQueue.impact.json": "0dc3dfe4793dec52f83c8f5fa1e91d42c924d7c4e6f32af71f69ce4d2bf96f78",
+            "Nested.fromQueue.zkir": "c49a90d7861f17bb21cacaebd6f6966ddc5419033a8a0f9420e37aea24c08230",
+            "Nested.fromRow.impact.json": "1e2c109e93c9e8ee1cbefb77008a8941222c137f093ff69f46b1f927c9424d14",
+            "Nested.fromRow.zkir": "2edb8057be0627ab50f836f590da95a89752224c8ac37804b3176a8760fac975",
+            "Nested.intoNested.impact.json": "3cb7fd33e8c3add2602b1bf81000cdbb72ddb073186dd047bfed153d4258fda1",
+            "Nested.intoNested.zkir": "51ec922ebb939b4a8d2d4a6577c7e9f0696c7b216b20516d829baaa7f84258c4",
+            "Nested.openNested.impact.json": "c08578b7cc105ae5d7619bbe5871143b17973690d703e348e6f925b7de0cbe83",
+            "Nested.openNested.zkir": "2c7b070b37574e2dd646b7e9e9d298abc146ddcc4e793a879633f82320dd0ab3",
+            "Owned.intoOwned.impact.json": "2ec81b55a7d0b389ad8bd7e699f12f85368cc24c2bc8885776eabedea0d5021e",
+            "Owned.intoOwned.zkir": "864a441cbe0cc0a3cb717fa4d5b144963afaa70cc93615a2d4213ed1c95264f8",
+            "Owned.openOwned.impact.json": "4f90bd7cfd5e0e293aa69fd00dd01d9d18d465a3ce3cec712124191089df8bf9",
+            "Owned.openOwned.zkir": "3866484048f67b29bc70c5132bed56bd4015809a5a25028170c5c7bfe987a272",
+            "Vaults.fill.impact.json": "28efcf3fa4125b1ce12c86e4621df52054e37c1175dc5cdacbe553f273b56e83",
+            "Vaults.fill.zkir": "df423b418226d39ef22cd187dac0eee372c316f4028bc8a0ba8443d336058902",
+            "Vaults.openVault.impact.json": "0d878aa89c361d9549e96c617f49a0bd15108f7bde8557c28937bb9aeb3d67d4",
+            "Vaults.openVault.zkir": "45ed751aa75def72c02df98e24bbc0b2a477816af7cddd675ddc792426810070",
+            "noctium.json": "8f47c5517825bcb91511e6449f6f912158406dac8496642d8b907b202794a67f"
+          },
+          "sourceSha256": "b3e131a53da04629cd1f66f0368f1c76a96735219b4e45df18c820c6a141b330"
         }
       }
     },
@@ -1539,9 +1626,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "BalanceReceiveSameCall.inspect.impact.json": "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31",
-            "BalanceReceiveSameCall.inspect.zkir": "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0",
-            "noctium.json": "06b63332d6330cc65e653ddb44e13e9ffac1409e7bc2d3bcbf1045fae7c269be"
+            "BalanceReceiveSameCall.inspect.impact.json": "c3902e04eab34bb8f435b2343fd9e601e1d6361a25173945d6637d7d40cb4313",
+            "BalanceReceiveSameCall.inspect.zkir": "79cf7a2ec3b35eae424d6aa72b617bcd2c3b01ed508117b937edfe67e1de5b43",
+            "noctium.json": "5aa2f603cc2649eee64cca57c946b44beccf0a17ba36f3467f3d761454c21422"
           }
         },
         "ComposedReceiveUnshielded": {
@@ -1552,9 +1639,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ComposedReceiveUnshielded.receive.impact.json": "1ea3c4dc66b83faa7cbfa4b79bdd2741f02721db525359c1225da740516fa907",
-            "ComposedReceiveUnshielded.receive.zkir": "4b82a10d607595b7ff371f8f2423f8ae4b59307ba2303d5e7855bf7f23dceaf1",
-            "noctium.json": "88abef4d3a9bae33e383e34d938776c223e819794d7cd09677b4d7f977ab7775"
+            "ComposedReceiveUnshielded.receive.impact.json": "743ea4a2ab968df834d610530c3cc13fec774ed8d8d20ac223cb966e559034b8",
+            "ComposedReceiveUnshielded.receive.zkir": "39e9482c55aa3f03398dbf845c153dca10531ff5bcf9bab16ec8b51d4f0e68e2",
+            "noctium.json": "b6237755368b5cd7c852e583b61f507a506d13d746429f4d56b58a7a5945090a"
           }
         },
         "NativeBlockTime": {
@@ -1565,9 +1652,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeBlockTime.checkTime.impact.json": "1ed223a85970ecd2f80d0ead88f14e5d008596aae9abd705a72fd8d619e56da0",
-            "NativeBlockTime.checkTime.zkir": "37caead1bb15f831a62e17e78cfb7c5c607529234e594b5a10a2392142ab112a",
-            "noctium.json": "bd26cf077a58d0f25e493f220fc903aa29ce5b3cb72ef51e8ef1655e1559e88e"
+            "NativeBlockTime.checkTime.impact.json": "d92b6441914e7f3f232b173856524ab7ebfc42018bf52b4b8e927d4659318b5d",
+            "NativeBlockTime.checkTime.zkir": "a7d0fd3de6d2cc57ae67f935e4eec058873d41bb529e2b98956c0f1ee1ea5642",
+            "noctium.json": "9e0cfcf3d4a06f8272d72e4e9a5335f79750fb8ce039707f6bff7c5db7488ac4"
           }
         },
         "NativeStandaloneMints": {
@@ -1578,11 +1665,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeStandaloneMints.record.impact.json": "882b53bfad130add409b12b3afc1f87d4e2eef48ab757885e11088d9c29f02ef",
-            "NativeStandaloneMints.record.zkir": "5da7517f6753bf38874c557b250d556a834aef612238bc05bc162cc9d08b3f19",
-            "NativeStandaloneMints.recordSeparated.impact.json": "ff5771a299e569b6b7f1687396d965240f71f840944ab68bc8dd753ecf9f3348",
-            "NativeStandaloneMints.recordSeparated.zkir": "746d004a2230663cfb596ab8c8b56399d469374259dd5cdca03249dcdda66465",
-            "noctium.json": "a83af47c8e8d58bdbcc9f7dfa851f26080396ffd5c0b2d8875688db3f67f383c"
+            "NativeStandaloneMints.record.impact.json": "a88050e2ec4b29d75c8104325fe69f6b4933f739fac55b9f7a2efc1c599ba576",
+            "NativeStandaloneMints.record.zkir": "7d7a1cce434e6facad99a7c4427c79f3e5aa28832256ab0d4412fa0bc620e04c",
+            "NativeStandaloneMints.recordSeparated.impact.json": "35be258eaa0d68f137528ffab3b5437030d3cb370627463564b5518c43e7f32d",
+            "NativeStandaloneMints.recordSeparated.zkir": "3cdcefdfe85d729135ae754ce56b77a4e9bc01a419a5562be8ad9f0ec200ab9f",
+            "noctium.json": "b7c7bbbaf2ca9b85d7811d300c7b61cdde400b542ba0a8aa0c88e8449004aff5"
           }
         },
         "NativeTaggedAccumulation": {
@@ -1591,15 +1678,15 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeTaggedAccumulation.inputsOnly.impact.json": "9ba3de042997031f72fc03d6b5cf2ecc60bd1b3c5eee5bb740596be86d9a181b",
-            "NativeTaggedAccumulation.inputsOnly.zkir": "e91dbd1446915e9a17ca5dc839be690603877238d0850ca25fa8542f568cee98",
-            "NativeTaggedAccumulation.outputsOnly.impact.json": "aaca3c77389c06f87c11b87bf79dbd5db4343d56d139918758377e52dbf64673",
-            "NativeTaggedAccumulation.outputsOnly.zkir": "5cd12d37bcc01c8901090b0e58f697e46307a999d918d6c54e49aa748aae06a1",
-            "NativeTaggedAccumulation.settle.impact.json": "220796c1a153b1a3f4017861ee27b4c3a03612736a940137e153608f5ee410be",
-            "NativeTaggedAccumulation.settle.zkir": "807144808f69e2c9522b6483aee97a2c6aa40a3bab4249960fa47eb540d954e6",
-            "noctium.json": "e7cdb50f9a0bcf295aeb6ea944ad9f78fd524fee0e111bde88d9b957dcc4dcfa",
-            "taggedAccumulationInputs.zkir": "d9cd2ed88d694c4dc77daf1701aaf5a89cca5f0ece2a2993b0f6b7e9fb56b08f",
-            "taggedAccumulationSettleInputs.zkir": "72d77dd64f5273bfb418391b20d85b830e95c2e232f0c04079fb5ddf8ef8d87b"
+            "NativeTaggedAccumulation.inputsOnly.impact.json": "e01debdcde430d92a82c189735b33a76a4c4409470f2f99d14b11442c19ce1c3",
+            "NativeTaggedAccumulation.inputsOnly.zkir": "80fe3c062d8b481ae76a6f99a0339db7042f1e021a835ac5748b8dd6c718c062",
+            "NativeTaggedAccumulation.outputsOnly.impact.json": "a28e2d205b4cf3e41989bdddeef22ff54290a94b4b56aa8e61959b7bdce83db5",
+            "NativeTaggedAccumulation.outputsOnly.zkir": "06395c12de9fee8194fa6b62a6ce34bc6475ad10d52808eba74a1c552bb55166",
+            "NativeTaggedAccumulation.settle.impact.json": "3ae44dc830ff39bf2cc6dadb5e20953810ec81abd837be4849b6ecc7f6728796",
+            "NativeTaggedAccumulation.settle.zkir": "0ec26ebdab48b452fafe130012d953c3b34c0d6eb3187ab1aad1a85b8dca70eb",
+            "noctium.json": "4a44dd1960c645cd877b7725cffd9d1ec3758d91c4237dfba7b689121e1518b0",
+            "taggedAccumulationInputs.zkir": "9965075c8d05d4404b2de278453a7afe02eacadb688964955830fc9309028a8f",
+            "taggedAccumulationSettleInputs.zkir": "f279807e7f417b19a6102a268f1f394970b36f2d0bc1718638b028ed02fc5c10"
           }
         },
         "NativeTaggedSettlement": {
@@ -1610,11 +1697,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeTaggedSettlement.record.impact.json": "99d0c804cf40f029fa8b3aca9fbe3db62fce1bd622a1c2c59425f85469cdf779",
-            "NativeTaggedSettlement.record.zkir": "e054b014b6e75f1a66460addb5d5622f0b80e38707ca0edcffa39f77e26a765c",
-            "NativeTaggedSettlement.settle.impact.json": "8ef32df1e44f71c5478b8dc00c0e70787e21d7ad764f2764d775693aaf433248",
-            "NativeTaggedSettlement.settle.zkir": "6c6a7cd7dcd986c07954cbf82f403022870b03a5f06fcd9466031ac8110c68d6",
-            "noctium.json": "5583b0d55d01b2ea8df662b8ecdb2faaa1264fbd880fe3e1aabb845f3f081768"
+            "NativeTaggedSettlement.record.impact.json": "5b45a55a2b7cfd18451b33ba91118d31ae7b29766ef33a523ceb9ad3c7134e79",
+            "NativeTaggedSettlement.record.zkir": "7e3bb8ed3dd8d842add87c00943102f0a43c342e373822e51a8e69f696de2c91",
+            "NativeTaggedSettlement.settle.impact.json": "7d9c812e2ef429771a7ce32f58a61ce676ffe7e510aab8f4a3c20c0614c97f61",
+            "NativeTaggedSettlement.settle.zkir": "811fa965ee8b4bb73262778e48bebf77e181b2fb0834121a826607c77de73b75",
+            "noctium.json": "e3020d237d96b0925586d65d9361dad6cc0c3ad41aa80544b72c284d87c49b02"
           }
         },
         "NativeTokenBalance": {
@@ -1625,9 +1712,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeTokenBalance.inspect.impact.json": "e711ebf45e56d1df0613f874dde93e201bef735fe2ae7eb539eae7b5db06e54e",
-            "NativeTokenBalance.inspect.zkir": "cae49cfd2d59181c9070a5ba60d6a138f767726ff21791b053bed9b134f81527",
-            "noctium.json": "e9c2e64e4b09af26fe9afde3a4ea68d9822ea175f01caa1423aedb83b8efdb53"
+            "NativeTokenBalance.inspect.impact.json": "d99043f7f6953781779a96861fdf2c0ed9448d924e96ed7359a32c7b36510b45",
+            "NativeTokenBalance.inspect.zkir": "68a7b3d289c16e7da97adddc1e502e0a47f10879b66535b0fbcf13760e5ee6a7",
+            "noctium.json": "4fd0feaf25b292fd1967617ed51cee87d8e325dd8f3e468649ac1fed1177d06b"
           }
         },
         "NativeTokenBalanceTransition": {
@@ -1636,16 +1723,16 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeTokenBalanceTransition.acceptMint.impact.json": "a3ed6372609cfab7dd8392bdb12ec2e146c9ac342be66a7222ffc6e37215d27a",
-            "NativeTokenBalanceTransition.acceptMint.zkir": "377c9a35a9f6d32e84a6f98d6dc2bfde8c563d542a3d1f6767d7e106605df785",
-            "NativeTokenBalanceTransition.inspect.impact.json": "47c1c80779437ce062b62f693d0b60e3867d5889f119f4429b40f0536b956b6c",
-            "NativeTokenBalanceTransition.inspect.zkir": "cae49cfd2d59181c9070a5ba60d6a138f767726ff21791b053bed9b134f81527",
-            "NativeTokenBalanceTransition.mint.impact.json": "9159978a26b5c1773c9b3172d41c5877d1ecdf13947a440776e4490a84dcfb79",
-            "NativeTokenBalanceTransition.mint.zkir": "af1d666c25796b4d058712d15cdfb1209a6395e192dffba72f474f7f8abe34a8",
-            "balanceTransitionInspectInputs.zkir": "f0bc9d19ec44a6145524315b74643d0e94281dc5f39f718699a227644e44d0be",
-            "balanceTransitionMintInputs.zkir": "51939d89339b00d1215cd26ac803e3d95ea854e72c8e80a330a00369ad686625",
-            "balanceTransitionReceiveInputs.zkir": "4a746e272ac4131c103a2cef84e36498c787c37e5c5283cc82b2ec28bbccffb5",
-            "noctium.json": "f8fed9d78c4d15615e5875c8fb90bb66615b58fc4fe75f6e9830cdffaf07a602"
+            "NativeTokenBalanceTransition.acceptMint.impact.json": "1dd23d9bd566e9b8eae9e2b6fac38506189ed1412396f14021e149c4414d976c",
+            "NativeTokenBalanceTransition.acceptMint.zkir": "12a4c09d8ee6f16fe0bac75cdcca9a9fc1637fea9b59de374abd84cb348598f8",
+            "NativeTokenBalanceTransition.inspect.impact.json": "dcb2f2ab7d879bdcbe2afb30b5411f228ca7ed4b40564a7b0a4868544f3675f7",
+            "NativeTokenBalanceTransition.inspect.zkir": "68a7b3d289c16e7da97adddc1e502e0a47f10879b66535b0fbcf13760e5ee6a7",
+            "NativeTokenBalanceTransition.mint.impact.json": "e92fea0c17a3365730f3b51533b6a05ce666cdeb6b2a9e4913624a079b8e6d27",
+            "NativeTokenBalanceTransition.mint.zkir": "455a692ef54c8f8168a30a8cefcc95fb0af7ac568a035d2ebd8b4483f84ff024",
+            "balanceTransitionInspectInputs.zkir": "f615fd4da9820ac970f9417ada7bc4486c702e7f614b1d1624d6905571cf906e",
+            "balanceTransitionMintInputs.zkir": "d5c9bb9e37a6ad35826a573b735fc3f8f694238b03c12670f20db88f30772f58",
+            "balanceTransitionReceiveInputs.zkir": "2c14779d5fc91aee57022e47e071093eba703d0a8a12d0263223a18951094da3",
+            "noctium.json": "7ba0bf0a811bfe8342a5e412fb817cc723ec1561bc34a495169f208cbe234f65"
           }
         },
         "NativeUnshieldedMintAmounts": {
@@ -1656,25 +1743,31 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeUnshieldedMintAmounts.mint.impact.json": "4a144053416d10f08f11c5e08ba2ec1e3634ae3c837d65a926b0e8a1315abbe0",
-            "NativeUnshieldedMintAmounts.mint.zkir": "119277d8f3a7e4a8f7d6dabaa793aff993774004be8da1a3dcec65fb80d6093b",
-            "noctium.json": "03bfb186dd5489ec3fe28d25fc2815867f98b16345347c0ec715b2dab6161f36"
+            "NativeUnshieldedMintAmounts.mint.impact.json": "de9ace3d9a4d465d80a3b1d50467087c622c5ca65907e5556ef4accd9eccde5c",
+            "NativeUnshieldedMintAmounts.mint.zkir": "0a56978b1760efa890bf4ecdafeb2aa74fea3c7374a125bcf93756fc73c486d1",
+            "noctium.json": "644274f77bf48372211202d87537489ecec33e6e266fbb841fbbbb5248d8cdc3"
           }
         },
         "NativeUnshieldedMintRecipient": {
           "source": "tests/NativeUnshieldedMintRecipient.lean",
-          "sourceSha256": "228f93626a9a18362ec722cb4499ed2c43a62df2b7245fdb24be3abe16f7db22",
+          "sourceSha256": "587a68e643dcae13ac493b1e1eabb32df45b30ab95afdbbaf46a2a25642227b4",
           "emit": [
             "ledger",
             "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeUnshieldedMintRecipient.acceptMint.impact.json": "1f8ec3da57d7992c989666583ad2d3abc2e2267bc30f83ef16d8d4bac4a8a1b7",
-            "NativeUnshieldedMintRecipient.acceptMint.zkir": "60f717ffb359eaef78bcec89d70c49d8106ffe2b62028ec37115e72b4a6b0e25",
-            "NativeUnshieldedMintRecipient.mint.impact.json": "39c20e42d7674ec17725170b33ed582eb59748851c790ecf4dd160d487deb7da",
-            "NativeUnshieldedMintRecipient.mint.zkir": "119277d8f3a7e4a8f7d6dabaa793aff993774004be8da1a3dcec65fb80d6093b",
-            "noctium.json": "bcd2abee17affa624f3d48ffe371ab1bb31301ad30241aa5ae243a6295ac2fd6"
+            "MintDomainHidesCondition.mint.impact.json": "6256b4733807b544649e58fee0c355489b78d5c06050d762a8a3ca678ea449be",
+            "MintDomainHidesCondition.mint.zkir": "bdf2c4f74f2587d012920a9acda74991c5db0b2cc58e145103274cc18bdb212f",
+            "MintDomainOutputHidesCondition.mint.impact.json": "60112c802c2f7175ca17abf8a9dc0ac151961d07ac1495965a36b15c51a96528",
+            "MintDomainOutputHidesCondition.mint.witness.control.json": "64648a57bf882219c2b09d11707d046fc055ada866a474c52a27b5847ba5fbe9",
+            "MintDomainOutputHidesCondition.mint.witness.json": "57befdf251ef5f012847a3bf130a41b2ff55ff8b710f3df08d638ae1a652ee43",
+            "MintDomainOutputHidesCondition.mint.zkir": "74e523f0a7001b16c64a207f743d93d3de9d4c9846a133ccbb9adb7d24f0815c",
+            "NativeUnshieldedMintRecipient.acceptMint.impact.json": "840165259f2bd2a0151905e794b690101f54ba6436a3ce0a3352ee180e2bd219",
+            "NativeUnshieldedMintRecipient.acceptMint.zkir": "9c1efbf8e476e62be80088ab41af6e02d21cbffb04c613894a917ede2e64f2e0",
+            "NativeUnshieldedMintRecipient.mint.impact.json": "8cbc751b9caff5cceb3c9e91774dd0a28f4ab533eb4d8436d6b861370797818a",
+            "NativeUnshieldedMintRecipient.mint.zkir": "0a56978b1760efa890bf4ecdafeb2aa74fea3c7374a125bcf93756fc73c486d1",
+            "noctium.json": "735d1a22c86f7779d86b9dfcb11d626eda99e618292eee887169db7990574562"
           }
         },
         "NativeUnshieldedSend": {
@@ -1685,9 +1778,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeUnshieldedSend.send.impact.json": "0e07da933fea864af747bef19db803ac0a7b4397ed22c19176a8d75d0cf8b15b",
-            "NativeUnshieldedSend.send.zkir": "093ce27a5aa199a6bd861b28012d248392dfdfd0107b53b6616f6976161f7fb2",
-            "noctium.json": "ff57d2906dbc8beacbf24e4bd0025d44489f7c533a35279cfd47bfd4d5fa9912"
+            "NativeUnshieldedSend.send.impact.json": "49f749e8a757dedc421ecfaa56b6a76496c1584e49cfebc745861de02717e868",
+            "NativeUnshieldedSend.send.zkir": "d9e822d6437f306aed9329393070b72d825aae5cdb5deb74b6edd790662c634a",
+            "noctium.json": "37f80deef3d265989e98d37186234d9b4e158ee19ee8dce63539e0583cf6bcd8"
           }
         },
         "NativeUnshieldedSendZero": {
@@ -1698,9 +1791,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeUnshieldedSendZero.send.impact.json": "9773b335a4faa43bfc786d9f196a44af0201605f50c8b8a7a0216ca2f2812151",
-            "NativeUnshieldedSendZero.send.zkir": "8cba91727e98b88c8737d3fa6b900d58edeb19f71efcb72098590f9c67f05f8c",
-            "noctium.json": "8b8ded854a0e7bc03ea8fd436b19f45df69c1c2bd4e9fe929a94259a0a74b9b1"
+            "NativeUnshieldedSendZero.send.impact.json": "bdc22eaea9ef9a2986477603607aaeab92291838516dc96967a48c57f036614e",
+            "NativeUnshieldedSendZero.send.zkir": "b6de9fd6c6ab26ba84d0c504e5192be2b03e5e8f1ad917d46aa006d3534eeb9d",
+            "noctium.json": "85809a31d8878690bd779d21eba9bc111f160c2231dd18aaebd84d7d87569d46"
           }
         },
         "ReceiveUnshielded": {
@@ -1711,11 +1804,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ReceiveUnshielded.primitive.impact.json": "225c91085eaba59ee9eb0eefaf725095e10eabd498ea04da9c76e1fecbef54a0",
-            "ReceiveUnshielded.primitive.zkir": "60f717ffb359eaef78bcec89d70c49d8106ffe2b62028ec37115e72b4a6b0e25",
-            "ReceiveUnshielded.receive.impact.json": "4b30210bd81bb17d4f5d6deb33b5b745e3748fa2f2f3f14a059dbb22ea109be6",
-            "ReceiveUnshielded.receive.zkir": "60f717ffb359eaef78bcec89d70c49d8106ffe2b62028ec37115e72b4a6b0e25",
-            "noctium.json": "96a3bd94d083566d154d2c82a979dd1e7c9df86ed7f16c6fc6237fdd6563f839"
+            "ReceiveUnshielded.primitive.impact.json": "27f2e1f4193e98b9ca5405b98c085338e2f0a9635c3a757a959d5c1ea879b5e3",
+            "ReceiveUnshielded.primitive.zkir": "9c1efbf8e476e62be80088ab41af6e02d21cbffb04c613894a917ede2e64f2e0",
+            "ReceiveUnshielded.receive.impact.json": "4ba181d10c9837b2d720640943e3904bda8ea5158bef5ad4c51790de67e968a3",
+            "ReceiveUnshielded.receive.zkir": "9c1efbf8e476e62be80088ab41af6e02d21cbffb04c613894a917ede2e64f2e0",
+            "noctium.json": "f0958f9a29b316a75573d0961b35dfb9d47505ecf2dedcb4074008b51c0fe963"
           }
         },
         "RetainedClock": {
@@ -1734,11 +1827,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "StrictTimeCallee.observe.impact.json": "a9d487da04f7009b6a0e8389372733a0c99495af6f01217d2808cb2f6df602a9",
-            "StrictTimeCallee.observe.zkir": "1a13bc239723e6138063e6563ff174b4e8cc3b61dea17f873c9eb57878b02cf8",
-            "StrictTimeCaller.claim.impact.json": "9df5334a7d0764c049ada6785c2760994f67ef693e869125873f19f0e0d2b1a9",
-            "StrictTimeCaller.claim.zkir": "d0f234f4af246f4a85de516be1b76c067db81e2f4aa3a06c4a0c3168378d8951",
-            "noctium.json": "9dc990e9d2eb3dd1d3b2d1a5c5d7ff21d9a24d26f3402d6a5254261dcd6de28a"
+            "StrictTimeCallee.observe.impact.json": "75f3330860da0c5840da01d326a709349c12a0e711733add4b20a3452f552f72",
+            "StrictTimeCallee.observe.zkir": "51d2b3b8b72ae5cb5ea4ecca6ff9463c8a73e8cb434c4c393cc1dd456bc09e27",
+            "StrictTimeCaller.claim.impact.json": "356f778e3c7b254c8ccf7a8c49567135871fd1a862c0feb37f03c29302dde29c",
+            "StrictTimeCaller.claim.zkir": "6ef7c4a23248785fe4a2157c8594a1a7da27db46ebda8e381f508618af38f047",
+            "noctium.json": "cab1de8c56ed5f775c50b06fb3221272cc0c2b692fec3cff4de1fa7996e1d0d6"
           }
         },
         "TaggedRecipientCollision": {
@@ -1749,11 +1842,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "TaggedRecipientCollision.accept.impact.json": "030d7e741bf5d417074c3314e7474b603a25a8365ecedc618d488fe864fb7ae8",
-            "TaggedRecipientCollision.accept.zkir": "377c9a35a9f6d32e84a6f98d6dc2bfde8c563d542a3d1f6767d7e106605df785",
-            "TaggedRecipientCollision.distribute.impact.json": "9a789c2491ca54831245d6b10386b6116843105a31a81454e7e5996b825754af",
-            "TaggedRecipientCollision.distribute.zkir": "cd4778600310c20d6aa8df0cb61495031ae7c3b176e49073b085a35b8788b396",
-            "noctium.json": "17900c5fc1b79c2e79fe03a011ba3f202a7215fc1bddb1ca6ed0ab5d6eebfb20"
+            "TaggedRecipientCollision.accept.impact.json": "f79f9855949a92b1c8fe246079e0e181528cd07dfdecfa03cb7668f85c3d1428",
+            "TaggedRecipientCollision.accept.zkir": "12a4c09d8ee6f16fe0bac75cdcca9a9fc1637fea9b59de374abd84cb348598f8",
+            "TaggedRecipientCollision.distribute.impact.json": "c581055212f5d767c312e65d1044f18a5aeb903379ad35c4e1bf5cebaac1146e",
+            "TaggedRecipientCollision.distribute.zkir": "9e7e78041c88d0282aa332947eb4bea20862e5a7b09f401ac1d0d33cb2a90cbf",
+            "noctium.json": "590aa5000e0bbc6be419184bffe3606d765886f4e8a392284c22f0f1fbf47dea"
           }
         },
         "UnshieldedBalanceHelpers": {
@@ -1764,9 +1857,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "UnshieldedBalanceHelpers.inspect.impact.json": "d612655c1a7bd103e63fd77193935a690b12cd61802640213e5a630a65b38379",
-            "UnshieldedBalanceHelpers.inspect.zkir": "e87255cc5e3917eead87106b2e674785d8affea9a5bfd31ff34f5b6f8476ec78",
-            "noctium.json": "04aa141cf067e6d7e00a55992398708df180d59051244dc04de5f2113e81a260"
+            "UnshieldedBalanceHelpers.inspect.impact.json": "7d47e69766e38cb92729a2da04927ddd200575b7b84ab3c7e98287d3e967234e",
+            "UnshieldedBalanceHelpers.inspect.zkir": "f40e66d1eaead0c077c11d9d757b4189b08218370f195c1fe3dacfa35fd8ad30",
+            "noctium.json": "caf49c765d35547b0994a5cdc4ed3f19760925522607379f42a6c24923407026"
           }
         }
       }
@@ -2159,7 +2252,94 @@
             "ledger"
           ],
           "recheckedEmission": true,
-          "artifacts": {}
+          "artifacts": {
+            "BinaryKey.intoBinary.impact.json": "42404549fd1213995e9d260fc96994471ffe390fe7482fe0755e57523283a279",
+            "BinaryKey.intoBinary.zkir": "a8e9aadaed1d51c5cd4e67d890ed45ce9f11a793c35c2f6812788ce9573455a6",
+            "Coins.bagTwice.impact.json": "d8c3a0eb5e06678e62c035d54687bf393059146e9b2d63ff72ce9c7ca1c55fde",
+            "Coins.bagTwice.zkir": "6ec3ff7e30d5efeb9030337963ff742b994cf7f673bd3a42e94a9b4341c994a9",
+            "Coins.burn.impact.json": "23578fa39445d32d39b3f21c621acbb30f122f564f5b8443163eb42b91d9eb95",
+            "Coins.burn.zkir": "6b2f084476548d80dae11611a66df187a1492c16acbfbadd36cbb7a97dbd22c7",
+            "Coins.collect.impact.json": "0c4835a8008761a878c223da3f28237168cd7ed3e7556eb97a95fbc6b7d60e7d",
+            "Coins.collect.zkir": "74002f7a6ac73d0c025e5e6d330fca871984f26c75674d03cf7996e9609d9895",
+            "Coins.deposit.impact.json": "0b35a4a8c685b99cc0b0c31f578bb35635c68e933d43464006f0499e2837157e",
+            "Coins.deposit.zkir": "36ea66457d5f8125b132cf3c1643782805ccce386cfa7223f449bd4f8b215bbb",
+            "Coins.drain.impact.json": "59b144a6bf91113fd40eafd81debe5fce5abe6e517bb96e07abbc9a53f8db6af",
+            "Coins.drain.zkir": "5c2823a359c740a3b317d93ae066a26dd95b70f46b9cd335e37397d70500e05e",
+            "Coins.forward.impact.json": "b124c82992eff321c5f2ad3a4ff4d40ac492bd5ca65be097f5dd38ae79dbbf50",
+            "Coins.forward.zkir": "4b8e8bfb620bea4b910dd3758070ee8d4301caff70bccc3d5fce9b1c6f2f1525",
+            "Coins.inTwoParts.impact.json": "0c2691f5af4927dd6102e36bbada0236013d08fcc1d10937c7f6894b9402d30c",
+            "Coins.inTwoParts.zkir": "df047edf5212e0a07e4fce2187a5773edaf3a37902535bc7b8db1b6b295f7251",
+            "Coins.merge.impact.json": "ebc2d0b6dbcf477b17b9d7fedc37cfed84fb8d8e25b0d1ee6a887c87e15f0b6f",
+            "Coins.merge.zkir": "1863f29cd46a7d2788943f29cd695438071e54a8e9552c19c2ff3dca12c3a49d",
+            "Coins.mergeReceived.impact.json": "e224b23af927df7bc2426cd9838e3e054fc22936b705b120b8b85cc5ffb0bba1",
+            "Coins.mergeReceived.zkir": "6c89037319e80ec570987fca895043ca6790b605ad3f1462d50e9452d1eb79fb",
+            "Coins.mint.impact.json": "6e7ee529369d7d34a87c66ae4eb054fee9c263a5e4c1e5ae884d7676aa226ad5",
+            "Coins.mint.zkir": "1f2317d6b84fe966bc9ec2c7e1b076df6b2d36de0aaa11ef41f666d7e2e34cfb",
+            "Coins.mintTo.impact.json": "ed55107865f38c8405ac2869e745cb50de9ccde206e05fc6e9595e2f04a29177",
+            "Coins.mintTo.zkir": "7a6aced55b291477423bb22cd670242ad9195788b5d6cc0839852ad1bdb4ae5d",
+            "Coins.mintToAnyone.impact.json": "15b0b842c6fd84f0a64638f48ec773978f36867ba7d20ac79f4561ff61684e5b",
+            "Coins.mintToAnyone.zkir": "0148a281672780570fbc844e34fd703dcd7f8702ec0720042eb858b1a1798d03",
+            "Coins.passOn.impact.json": "c12a3981b573228b645ad74c03c4e750cd10082cc13b6173d012a1d2cca6255e",
+            "Coins.passOn.zkir": "7a6dafeaa2ef0ba9ce014e4a094f9dab2bcb9e1dbde1ec4ad631b540bc39527b",
+            "Coins.pay.impact.json": "7e1def8d1e2af71b558fbb68650a384552b8085a9f01ce9ace703c636d2936a6",
+            "Coins.pay.zkir": "4a7516f07a305e922eef236cc850e61e3e0f1155e3d4a95d8ded302f835ea74b",
+            "Coins.payAndForget.impact.json": "149367e85a9bcd1ff418cfe88d5a8644df7465d4ffa0667a69abae3f361141fe",
+            "Coins.payAndForget.zkir": "102e9b2288b505583979ece2aedc5e031880503c771fdd419aafe301f3bd2f40",
+            "Coins.payAnyone.impact.json": "d7a48a504ba222013a5efb16aa7907c8a5f2e35bbb1a7abb7d0f5e0475570eae",
+            "Coins.payAnyone.zkir": "90046faaa7c9117586bcf8680e5d68810dad66606191be8c0943205480382d1e",
+            "Coins.payReceived.impact.json": "c31e319f8d0a5858e5ec1b41210b5198ef2638432aee103c273ab804f8545b85",
+            "Coins.payReceived.zkir": "f0b56e50a0de897d360c2cf0c816619fa81f161c88f64436c110f6b8e228a02a",
+            "Coins.readBack.impact.json": "026ea886d6fe4366f261b2cbff4b02536b05b0ebac8dd36949f7d49ed811ff4a",
+            "Coins.readBack.zkir": "cf59506c1f54cddf9549fd15b4721d9d528cbc71aab7b496aed9f5dc1609befa",
+            "Coins.split.impact.json": "7652ed0218148e10b3d30954893bd42c65854d13f1e18516a60c9c72e5ba339b",
+            "Coins.split.zkir": "47a03e7e4625a1224f0ade5c77361bb1573055314c86208d741a9d9c5336808c",
+            "Coins.store.impact.json": "3ee524fedc101ecbae312650abc80b0f332ace7f42eb98097d8295d5f080cd66",
+            "Coins.store.zkir": "364c86c7e3216cd75ff9117c1bb009c60da19fde93bea26b33928c560af3ae89",
+            "Coins.throughCell.impact.json": "aeb54ecab4a022f661cf06b40751aac26d5c509e983ac2bef01ed46e1f4dfcfb",
+            "Coins.throughCell.zkir": "0f7dbf236817939ce8f1d5c6d993165c91d014a9d1e4ace576b2e2fda6b57ade",
+            "Coins.throughList.impact.json": "1470841a8bd7d703149e101ef718ab793d75c59dbb68eb5f4c7182479c5bf6f5",
+            "Coins.throughList.zkir": "d5d5efc60eec4cd20f752358a7a5f6b8fb9984a7b2b7f602d72fa60a6073bd8b",
+            "Coins.throughMap.impact.json": "23803e3e6faf5fe905444ab0678a2e2f2867a1e3a6a7ff3c50d7d3834d44e510",
+            "Coins.throughMap.zkir": "49b154b8b52716f68a694772ef48227493a05df1509ba7875dbda8e936780fbe",
+            "DeepestCoins.intoList.impact.json": "5367a106f9104d86e1cd59a22e6056ded09a1057bc9fadb769c7c1c2c81db4e7",
+            "DeepestCoins.intoList.zkir": "24a43d0805b1eaf06a2f651330a91efc8dc0ff62ff9c362b68990b54dab23769",
+            "DeepestCoins.intoMap.impact.json": "4d52db11dfb93c185ad18ae8a438abcaf2bba4aba3b3ae9fc836d6bbae61fc67",
+            "DeepestCoins.intoMap.zkir": "6ba6b55d581bdd50743bd723a3aee12a550196e632934b84050825d6147728e8",
+            "DeepestCoins.intoSet.impact.json": "c8a41c649ae86b4aac6689635de825bcfb4df206d818adaa01a1960e19f2386b",
+            "DeepestCoins.intoSet.zkir": "a7d4069b6585a0d0e2654d64afd7a3aa4073d54d9d40bf034c13ed4900d94ece",
+            "KeyKinds.fromKinds.impact.json": "a7035d86a431a1111015cb2714b4839f807f22c25aa122349165b3372b63190b",
+            "KeyKinds.fromKinds.zkir": "928823a1fb43b66ca44e580b9efc5a80d2e35d64d3af7518b689280bd33c46f2",
+            "KeyKinds.intoKinds.impact.json": "4bbfe5266b15573e8e40ee37aac86d1ad61a4860ec62e241c5f1cafac0444466",
+            "KeyKinds.intoKinds.zkir": "bfd5e47409c07c0791d0c73e8a3968509ba5d2080a88e6629c461d4b70d9bf1d",
+            "Keyed.intoFour.impact.json": "8aac367eb87235530c01033f62f3cd742bf33e85c44c6fe84ffebe39eb26bea8",
+            "Keyed.intoFour.zkir": "953f2a402698aa3fe287f3e4aa9b2cf0831afc5f8b647404882bb05e3a1c8962",
+            "Keyed.intoOwner.impact.json": "4b8daa4edd7901346f842b38ed8762c445592c1e2d39579204d8677b09518428",
+            "Keyed.intoOwner.zkir": "d4ee1bf00d19ab1706fdd2e8d1ebcc49c003ba560511acdbd4239803c1d94ee0",
+            "Keyed.intoPath.impact.json": "35ffe7cb472604c51735265ee01e91a1ee1fa976e3940a12de6df863aca56167",
+            "Keyed.intoPath.zkir": "23fbb2e681bc1d58922f41d8ecda929568912eebb01da628eb482c39647614cb",
+            "Keyed.intoRecord.impact.json": "ec50cf8d567503bba38feb1b3247a7fe7c950c965e7714e061d0a47d060f4425",
+            "Keyed.intoRecord.zkir": "47742026ddd9a3a9895a4a00adbcad440e2bc2282b1791b992b550747d4d7023",
+            "Keyed.intoThree.impact.json": "e096f4ba280a75703ffa84f5a758387d57520bd4a8549ff83234de7cc0b44bcf",
+            "Keyed.intoThree.zkir": "e5011abd0cf4bc1656d962db7264616568b6b0d6f0a865f117b62bb9be834356",
+            "Nested.fromQueue.impact.json": "0dc3dfe4793dec52f83c8f5fa1e91d42c924d7c4e6f32af71f69ce4d2bf96f78",
+            "Nested.fromQueue.zkir": "c49a90d7861f17bb21cacaebd6f6966ddc5419033a8a0f9420e37aea24c08230",
+            "Nested.fromRow.impact.json": "1e2c109e93c9e8ee1cbefb77008a8941222c137f093ff69f46b1f927c9424d14",
+            "Nested.fromRow.zkir": "2edb8057be0627ab50f836f590da95a89752224c8ac37804b3176a8760fac975",
+            "Nested.intoNested.impact.json": "3cb7fd33e8c3add2602b1bf81000cdbb72ddb073186dd047bfed153d4258fda1",
+            "Nested.intoNested.zkir": "51ec922ebb939b4a8d2d4a6577c7e9f0696c7b216b20516d829baaa7f84258c4",
+            "Nested.openNested.impact.json": "c08578b7cc105ae5d7619bbe5871143b17973690d703e348e6f925b7de0cbe83",
+            "Nested.openNested.zkir": "2c7b070b37574e2dd646b7e9e9d298abc146ddcc4e793a879633f82320dd0ab3",
+            "Owned.intoOwned.impact.json": "2ec81b55a7d0b389ad8bd7e699f12f85368cc24c2bc8885776eabedea0d5021e",
+            "Owned.intoOwned.zkir": "864a441cbe0cc0a3cb717fa4d5b144963afaa70cc93615a2d4213ed1c95264f8",
+            "Owned.openOwned.impact.json": "4f90bd7cfd5e0e293aa69fd00dd01d9d18d465a3ce3cec712124191089df8bf9",
+            "Owned.openOwned.zkir": "3866484048f67b29bc70c5132bed56bd4015809a5a25028170c5c7bfe987a272",
+            "Vaults.fill.impact.json": "28efcf3fa4125b1ce12c86e4621df52054e37c1175dc5cdacbe553f273b56e83",
+            "Vaults.fill.zkir": "df423b418226d39ef22cd187dac0eee372c316f4028bc8a0ba8443d336058902",
+            "Vaults.openVault.impact.json": "0d878aa89c361d9549e96c617f49a0bd15108f7bde8557c28937bb9aeb3d67d4",
+            "Vaults.openVault.zkir": "45ed751aa75def72c02df98e24bbc0b2a477816af7cddd675ddc792426810070",
+            "noctium.json": "8f47c5517825bcb91511e6449f6f912158406dac8496642d8b907b202794a67f"
+          },
+          "sourceSha256": "b3e131a53da04629cd1f66f0368f1c76a96735219b4e45df18c820c6a141b330"
         }
       }
     },

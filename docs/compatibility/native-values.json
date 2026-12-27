@@ -1,48 +1,48 @@
 {
-  "revision": "ec9c2934c9cac0f205ab18ed147dcc4b7d9ca589",
-  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "revision": "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee",
+  "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
   "sharedInputs": {
-    "Noctium/Authoring.lean": "d79fce3edb0ed0c3f6e14a5a553070861012ec2b803987fbe576ba3dc050a620",
-    "Noctium/Backend/Impact.lean": "58004e130f09e9c8905cb01856136eed81ee10c5f55a89931039b43eeb2590c9",
-    "Noctium/Backend/NativeMeaning.lean": "06b7d261173b9cdd8a7629ffb3dc6fb39266d1da37945d354d83519a88e59845",
-    "Noctium/Backend/NativeProducer.lean": "7977c81ac2e3349c385a73c4cf529001b2a1e7ce5ca916e6c40d2db6bca2d9ca",
-    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
-    "Noctium/Compiler.lean": "eb7ae3de49a9c2ea1b687d3188ff04765b85cc87e6662da69832974ba48dd97d",
-    "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
-    "Noctium/Disclosure.lean": "17eab1c61d30e855747f31eaf229446d57cee5d1dc71798c3ef6621b276ef859",
-    "Noctium/Frontend/Core.lean": "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
-    "Noctium/GuardedExpression.lean": "8300db0cb01c2ee18dbe0ed2f5c8e9d12055f8aa2f022b0cdf4db3a562183141",
-    "Noctium/Helpers.lean": "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
-    "Noctium/Helpers/Iteration.lean": "7232ebc380387f1b2ea176529171770e12c3436653254174602e6d0fadbe6a50",
-    "Noctium/Helpers/Specialization.lean": "c7b8517876a21c4a7ea6b44f09a22cf0d7e26ebdc19dc52044c0770c0544f567",
-    "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
-    "Noctium/IR.lean": "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
-    "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
+    "Noctium/Authoring.lean": "961b5bfd199cffb59a9791ceae2a0d0a6e5b7a16c73ab5b70bc1eacd48fa288e",
+    "Noctium/Backend/Impact.lean": "bd5bfd117cedc66825afc885a34116c785ee1981def5ffdb187205b85284297e",
+    "Noctium/Backend/NativeMeaning.lean": "c4b3f0f72750c351be1f89793fe4f4bdb9ff7ff4a0a69ebd5814feb476a1dcdf",
+    "Noctium/Backend/NativeProducer.lean": "001c7d0167675d7f4da38f53ed608e7da5b2827c1e22476c0bbec488402eba6b",
+    "Noctium/Backend/Zkir.lean": "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
+    "Noctium/Compiler.lean": "2b2d8f25f4dccf7cb05c613acbb579ec036a05ee2243d49275204b0446756956",
+    "Noctium/Crypto/Signatures.lean": "9c2387ea7667093cd955f94278296651039a3baf8ed351f3f89f3899f1f7abb1",
+    "Noctium/Disclosure.lean": "223e0d42b84cc6bdd70c2070cd1faa820784d4d32f0aa36798fb5f0a81885bc6",
+    "Noctium/Frontend/Core.lean": "1226c34cdfaa803579c33faaff066a7338b201c842c3ca897b41cb79073c2b08",
+    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
+    "Noctium/Helpers.lean": "cb5d5fe423944f11cf54abc07dcea164d08d1f6d76fd84d5264d844a84db7511",
+    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
+    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Helpers/Wire.lean": "72a812f582f955cd32949a28a555c5b1e67a1456e5436acc35de1f5e735cea75",
+    "Noctium/IR.lean": "df785738d4795ec49bf81c5c3f290c3985255c3bd1eb794c1519f067ccf23881",
+    "Noctium/Modules.lean": "fb609e4452693b2e37c5d68749e945e9588d113400c4e792db755a326c85ed9a",
+    "Noctium/Semantics.lean": "8fd872276ad7ba652ae27de5b30a2f1f86b762a5171e24387d7e19751414ee1b",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
-    "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
-    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
+    "Noctium/Wire.lean": "87161d74b464afa40b8a8929912860e09e579e7c7a7d01c63132fcef2d442c43",
+    "Noctium/Witness.lean": "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
     "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
-    "runtime/include/noctium_native.h": "4a249748ec651fda934482c86f098cc4aadae43880a3347191950313d14c7474",
-    "runtime/src/aggregates.rs": "c48fecbaa19c65a009a26cd967cbb0f90ec40a3bbafdd80e7f8f92a7cee03d0c",
-    "runtime/src/artifacts.rs": "a17b16e12b837451baa1b4ce90f968f0947707e3d543b624862e09370fc4ae8b",
-    "runtime/src/assembly.rs": "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
-    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
-    "runtime/src/constructor.rs": "507a18a1de42044def68ba90a5e7c4a853eaf57481786affad565d81054a6903",
-    "runtime/src/control.rs": "3c2772f0f18e3000046a9601e764fdc7a959da7fa2f20e2822d7cc5af2caa49c",
-    "runtime/src/host.rs": "b3e9c576b77a2890327b9e73eda42eec45b5623e5de156b1cd6cc230dfdc1b6c",
-    "runtime/src/lib.rs": "aa753f89c0eb138495eb05e88ec9c08f51a60e667edfccc3173d76059efcb98d",
-    "runtime/src/merkle.rs": "b5d09ce8c6720a3a12c2f3d11a3b3f8b88a56bff27894e96eb79a9568feceadf",
-    "runtime/src/proof.rs": "4fe9d05e5c1b829933360d73c429ab875675a2361c0bf3320afb8d162af97051",
-    "runtime/src/proof/ir_maintenance.rs": "8a8c867e9bf7dbe944462d8e111a730f2a7c2d3b1247645e2f81a86b5c0f45f5",
-    "runtime/src/scalars.rs": "6451cd6fb9c859c54c03b765d3e97ce30d6894f53f92fd2df131d73d307cb27b",
-    "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
-    "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
+    "runtime/include/noctium_native.h": "5378ce6a1fca470af460a58164872612ac3a6a6c3fc5f388465ca8e04ce84e84",
+    "runtime/src/aggregates.rs": "7505706793566f065a42519cb177caf20e3c22c0f7a02d60dac6a9e192d6a34d",
+    "runtime/src/artifacts.rs": "23cf43f49bbec36796ac1b72599f2e6d3362174196bb0a0c11d05916b96923d8",
+    "runtime/src/assembly.rs": "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
+    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
+    "runtime/src/constructor.rs": "dec47e73fd43c99a44d605c59d88a843f2719ac10c7847ac3374e82b8cbe66ec",
+    "runtime/src/control.rs": "3d305d93d18de3d8b01f1663669715d75045c6c810f942c16f3ed8d168fddf67",
+    "runtime/src/host.rs": "d7e0f6060d8282b4af66529659fa5b6c79c00739358653b0ee76960eac22780b",
+    "runtime/src/lib.rs": "cae72f0b078078e31268d348c1e266c7807050522cc6307587f24a58b09bb6e2",
+    "runtime/src/merkle.rs": "81863f3cca05ff81b0b768f7990d50041e7a5e5a17ff3ae801039c509b49f529",
+    "runtime/src/proof.rs": "2cc47834367b86e86698b859d7a483c179a10b577b34bd25fc94d48438ffc8d9",
+    "runtime/src/proof/ir_maintenance.rs": "a63b054da4b670e70afe30c047e7ab6329d636fd2b70d35300883ef4c4324c52",
+    "runtime/src/scalars.rs": "3890b3ca81cb39a193c392df478cc7cc5220095f9e315d3975052772d46d090a",
+    "runtime/src/shielded.rs": "13dcd2a34a54a351255a5610786f824302dd5fd85efe86278d3a41ce4522e449",
+    "runtime/src/witness_execution/range_ledger_tests.rs": "9920c209a08846f196d77ec078011103b78bf73545930accab0af1aaee582d2e"
   },
   "observations": {
     "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
-      "subjectSha256": "3f19aa543da77f6bcaa35cd467f88db44431a7384c954e8dd037292568676d95",
+      "subjectSha256": "2a4f289ad690fb36edb2c47ea20735ccd03a78a9fb36d9fe292aca286e88e829",
       "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y.",
       "negative": "Native construction rejects (0,0) and (0,p−1) as invalid Jubjub points. Compact JS passes both through.",
       "passed": true,
@@ -60,7 +60,7 @@
       ]
     },
     "C-STDLIB-CONTRACTADDRESS": {
-      "subjectSha256": "a3a782beec1490bd6d27f8324fa363369e75b311647ea2b23f1c6a28b45b18ca",
+      "subjectSha256": "52f314ee398cc00556f09227cdb48afe90ad87ddefbce51b0a13239398eac7cc",
       "positive": "Contract identifiers retain 32 bytes of 01 with both tags. Inactive user bytes of 02 survive echo. Constructing a contract clears the user arm.",
       "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
       "passed": true,
@@ -84,7 +84,7 @@
       ]
     },
     "C-STDLIB-CURVE25519BASE": {
-      "subjectSha256": "1317b685ddbbf1a23d92c92f753cac12ed6bd2c55ecc46641f02c2ee10cfdcae",
+      "subjectSha256": "958f3b8a330daefee4e9422d816ee914a31a79e320d9dbd4930109176898bf65",
       "positive": "The fresh identity matches the receipt and admits 5. Base arithmetic returns 7/5 modulo p. The codec checks canonical limbs.",
       "negative": "The first noncanonical value p and tampered communication fail. Zero inverse rejects. The refusal of a zero inverse is tested, its reason is not.",
       "passed": true,
@@ -100,7 +100,7 @@
       ]
     },
     "C-STDLIB-CURVE25519POINT": {
-      "subjectSha256": "0a2c3b1f7f11e6ff29df2fc1a4e19f5b5f2f16da22865678d12cedc0b3269ca4",
+      "subjectSha256": "61f9dc1bf0aab31f0d1138c9913b212cf83045c0106799b5f07950d1245651cb",
       "positive": "The pinned typed identity admits G. Fresh curve arithmetic reconstructs 6G, preserves typed point storage and checks compressed decoding.",
       "negative": "Order-two input, malformed and noncanonical encodings, altered commitment and active invalid decoding fail.",
       "passed": true,
@@ -118,7 +118,7 @@
       ]
     },
     "C-STDLIB-CURVE25519POINTX": {
-      "subjectSha256": "76008f2da5e1946eb0d3431397df0b038bc5c627ebf4b0b239fa2154dd7f61bc",
+      "subjectSha256": "ef7263b77dbbee78e3dc93bb3655db3e0b5afdbdc9c3ff5c7a035560a130c779",
       "positive": "The typed x return matches the generator coordinate and identity value 0. The K10 proof verifies.",
       "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K10 verification.",
       "passed": true,
@@ -134,7 +134,7 @@
       ]
     },
     "C-STDLIB-CURVE25519POINTY": {
-      "subjectSha256": "3da6590ca66297e8ca5e53ee56ae0856ab05433145da1e5e2eb93bca66ee4365",
+      "subjectSha256": "3aad199fe554c39eddb838361ac18b79ae13db7d3281b1e121c763f07e01f55c",
       "positive": "The typed y return matches the generator coordinate and identity value 1. The K10 proof verifies.",
       "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K10 verification.",
       "passed": true,
@@ -150,7 +150,7 @@
       ]
     },
     "C-STDLIB-CURVE25519SCALAR": {
-      "subjectSha256": "299bc9def79f76caa308d5642c87b6a861ade5d849a0cf32482245fc5cce257c",
+      "subjectSha256": "a78c35d45db821c74ed4d7730190c836fb6ab933e1a0db7251b78c6abf5d1178",
       "positive": "Identity admits 6. (q−1)+1 gives zero and (q−1)² gives one. Each byte position in a 64-byte input contributes 256^i mod q.",
       "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject. The refusal of 31 bytes is tested, its reason is not.",
       "passed": true,
@@ -168,7 +168,7 @@
       ]
     },
     "C-STDLIB-DEGRADETOTRANSIENT": {
-      "subjectSha256": "35feed672cdc5fa0bea477e07d4fa4a8b98b09fe9dff00dd771e44fb611ca872",
+      "subjectSha256": "608d6a865f67106016003c405b28d692e8bc6efa031728c28029815353055f8e",
       "positive": "Both 0 and 255 in byte 31 yield the integer 2^248 minus 1 when the retained bytes are 255. Changing byte 0 alone from 255 to 254 lowers the checked integer by one.",
       "negative": "The runtime rejects 31-byte and 33-byte digests. Both valid retained-byte cases pass the emitted relation.",
       "passed": true,
@@ -178,7 +178,7 @@
       ]
     },
     "C-STDLIB-DESERIALIZE": {
-      "subjectSha256": "987e53d40ffa9a57c8a201444c49cfb1f35f3e61f2d6f8fa444a8e45111cb704",
+      "subjectSha256": "db2b34a26a818995e147b4925083089a441b8d9be7c26bdc511e421bb521164f",
       "positive": "The absent frame [0,0,0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 and P256 base versus scalar reduction at q and q+1 match Compact 0.38.0.",
       "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame reject. Substitution of 18 for 17 fails the original relation.",
       "passed": true,
@@ -193,7 +193,7 @@
       ]
     },
     "C-STDLIB-ECADD": {
-      "subjectSha256": "60dbba5a8ba3a1cc5a5bbb4e1cc58502da8a1a91b666399d89860c04e7caa98e",
+      "subjectSha256": "909f7f9dc83065f3fcc5d0c4826361a7eeb44e06b1afa01566d233969c81ab55",
       "positive": "All four curves return the expected typed sums for P+0, 0+G, doubling, G+2G and G+(−G).",
       "negative": "Wrong-curve second operands fail. Replacing resultAdded with G instead of 2G fails the original relation and original commitment.",
       "passed": true,
@@ -208,7 +208,7 @@
       ]
     },
     "C-STDLIB-ECMUL": {
-      "subjectSha256": "234a2368c7ae4c818b472ba0d3a9a9ad90168566ddf1fc4241e2b83ad8e029a0",
+      "subjectSha256": "a45e52d459ba6a950951423c18f5bf11200291c2255b0d089f4b63d69e222d67",
       "positive": "All four curves map P in {0,G,2G} at scalars 0,1,2,q−1 to 0,P,2P,−P. The non-generator case distinguishes multiplication from generator multiplication.",
       "negative": "Each curve rejects q, a wrong-curve scalar and a resultMultiplied substitution in the original relation and commitment.",
       "passed": true,
@@ -221,7 +221,7 @@
       ]
     },
     "C-STDLIB-ECMULGENERATOR": {
-      "subjectSha256": "56e9b83bc61a56cba0470e6ac1a31418ab95ecc753b953cbb93651840c874208",
+      "subjectSha256": "ebbd5ee9278307999bfa6178893c3037b90561d0d69bc0a88cb395b4f3acb387",
       "positive": "Scalars 0,1,2,q−1 map to identity,G,2G,−G independent of the supplied point on all four curves.",
       "negative": "Each curve rejects q, a wrong-curve scalar and a resultGenerated substitution in the original relation and commitment.",
       "passed": true,
@@ -234,7 +234,7 @@
       ]
     },
     "C-STDLIB-ECNEG": {
-      "subjectSha256": "22952da6f337dc5c6dd4f962296bd314eae49d1e76442311f428bac6fc088e49",
+      "subjectSha256": "65a800b1ac7ed393af53dce6b1651a13e7a9bcf05a345df512501b4a6c898316",
       "positive": "For Jubjub, negation of G and 2G maps (x,y) to (−x mod p,y), negation fixes identity and G+(−G) cancels.",
       "negative": "Invalid points fail admission. Replacing −G with G under the original relation and commitment fails.",
       "passed": true,
@@ -254,7 +254,7 @@
       ]
     },
     "C-STDLIB-ED25519SIGNATURE": {
-      "subjectSha256": "7f037e26c5fe7ed4fa513ca63f7f258540350bf0e2405927c76d2411367d7247",
+      "subjectSha256": "eb4d6c387625353c29db0f5baa44e6e63041f605ce7a420a31c9a0f7fd40ab01",
       "positive": "Ed25519Signature echoes the named Curve25519 point and scalar unchanged. Explicit foreignToBytes on the ordered members yields the exact 32-byte compressed point followed by 32-byte little-endian S.",
       "negative": "A different declaration, wrong-curve point, missing scalar, scalar equal to q and modified return commitment each fail. The refusal of another declaration, a point of another curve, a missing scalar and the scalar q is tested, its reason is not.",
       "passed": true,
@@ -267,7 +267,7 @@
       ]
     },
     "C-STDLIB-ED25519VERIFY": {
-      "subjectSha256": "e3bd8509bb3109e22f482127b40e5ca0d5727eef066d4924d6ce565128c3569b",
+      "subjectSha256": "969477a71b196a6a3b63f9ee18236fd418c35247659e801ff1d9b08b587b45cc",
       "positive": "RFC 8032 vectors for empty and one-byte messages pass. Both authoring paths check retained 960 and 961 byte messages and an independent 1024 byte synthetic case using one unmodified SHA-512 preimage. Ordered widths are [1024], [32,32,961], [32,32,1024].",
       "negative": "Changed bytes yield false. Identity public key, malformed R, noncanonical S, truncated input and altered Bool fail. Both frontends reject 1025 bytes.",
       "passed": true,
@@ -291,7 +291,7 @@
       ]
     },
     "C-STDLIB-HASHTOCURVE": {
-      "subjectSha256": "5ad3087569087b08ce4a09546ac907d8e7409801ed6d4bcefd3c7d8972b35364",
+      "subjectSha256": "17b42134df2b7a54c23301cdd066c594a77ef5f6d33be590d920850de01c69aa",
       "positive": "Counters 257 and 258 give both pinned coordinates. Direct and hosted operands preserve Bytes32 splitting and field order. The zero-byte field keeps its place but contributes no leaf. Nested curves and 1024 Native inputs match the native primitive.",
       "negative": "The runtime rejects a 31-byte substitution, one byte for Bytes0, a provider count of 65536, altered private inputs and 1025 fields. Lean admits 1024 and rejects 1025.",
       "passed": true,
@@ -307,7 +307,7 @@
       ]
     },
     "C-STDLIB-INV": {
-      "subjectSha256": "ceb80b63737a3073da03ef40df16a9dfa23a52a72aa0181117250b1689700af6",
+      "subjectSha256": "17aa46570c0729e85718937ef5ec9e1a6e353b8b49df0e0fd5572b9e347f90f8",
       "positive": "For all six roles, inverse equals x^(m−2) modulo m and m−1 is self-inverse. The K12 proof verifies.",
       "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification. The refusal of the modulus, a value of another role and a point is tested, its reason is not.",
       "passed": true,
@@ -320,7 +320,7 @@
       ]
     },
     "C-STDLIB-JUBJUBPOINT": {
-      "subjectSha256": "a3a33a8122ca1d490498ec7f574fbdc07217897d6d0deb347b4221d4a9a1c011",
+      "subjectSha256": "a57df7a0fc51420ef163156bce00c12d2d78c0b74c115291fa3f9c9bb849f0d5",
       "positive": "Typed G, 2G, inverse and identity round-trip. Equality distinguishes G from −G and from 2G. Equality to default holds for identity and the returned default is exactly (0,1).",
       "negative": "An off-curve point and the order-two pair fail admission. Coordinate substitution fails the original commitment.",
       "passed": true,
@@ -340,7 +340,7 @@
       ]
     },
     "C-STDLIB-JUBJUBPOINTX": {
-      "subjectSha256": "82fdf51ddefb724471bd040ea9a039b662a8b154710b2b029dd669e756fe0918",
+      "subjectSha256": "2a9fb571f12de4095c7efad8e4f56b43ca04b07135d88f911231287564242893",
       "positive": "resultX matches G, 2G, its inverse and identity (0).",
       "negative": "Off-curve input and substituting resultY for resultX fail.",
       "passed": true,
@@ -358,7 +358,7 @@
       ]
     },
     "C-STDLIB-JUBJUBPOINTY": {
-      "subjectSha256": "c0e8100492bd17817196fd9f7e81aa075f19e06f0366bf3784e4f443f03c73fa",
+      "subjectSha256": "798cb7059efc39726e598340249e0a69bc0e372afe06a2e9294f22e15a96887a",
       "positive": "resultY matches G, 2G, its inverse and identity (1).",
       "negative": "Off-curve input and substituting resultX for resultY fail.",
       "passed": true,
@@ -376,7 +376,7 @@
       ]
     },
     "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
-      "subjectSha256": "a5e1850a32284c867a62698592edbcdd06d63c980dcaf411e4651a1c9f3aed5a",
+      "subjectSha256": "63a50e5327e34373a058c89eaa15e22f0660491ea908d0df3784d9f2e76dd91d",
       "positive": "The nonce-five and identity-announcement records echo their JubjubPoint announcement and JubjubScalar response unchanged.",
       "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail. The refusal of another declaration, a foreign point and a missing response is tested, its reason is not.",
       "passed": true,
@@ -392,7 +392,7 @@
       "subjectSha256": "275fcb002912f0984d9c338cb25cdda423d5824ebeee8114e2c347bcea763f81",
       "positive": "Nonce five and identity announcements verify. Both authored paths match an independent transient_hash over R.x, R.y, key.x, key.y followed by 1020, 1021 or 1024 fields. The source guards confirm one hash per challenge.",
       "negative": "Changing the final field returns false. Identity key, malformed point, wrong response type and substituted result fail. A callback missing its response leaves the same request pending, then a valid reply succeeds. Both frontends reject 1025 fields.",
-      "passed": true,
+      "passed": false,
       "suite": "signatures",
       "checks": [
         "schnorr_single_challenge_across_the_old_preimage_limit",
@@ -412,7 +412,7 @@
       ]
     },
     "C-STDLIB-KECCAK256": {
-      "subjectSha256": "14c5a3cd7b2a1e962067bb41df47424e80bf799c50732185fd8eb3edbe1bc6e5",
+      "subjectSha256": "c6146c14956eee0b8639b7642423d01e80e59d34d251de29e0766d13b00b27c0",
       "positive": "Field, 96-byte Secp256k1 encodings and both mixed-record counters match the reference digests. The 135- and 136-byte cases match Keccak256 before and after changing the final byte. Record and fixed-byte ZKIR use keccak256.",
       "negative": "Invalid points, the field modulus, short inputs, incorrect record identity, another accepted point digest under the original binding and SHA3 substitution reject. Lean admits length 1024 and rejects 1025.",
       "passed": true,
@@ -430,7 +430,7 @@
       ]
     },
     "C-STDLIB-MERKLETREEDIGEST": {
-      "subjectSha256": "92f3efcced8c441173a28f1cd99b2bcb3fdaec3d402845650b53504c4fac48c1",
+      "subjectSha256": "4ec46a63d5adcbfe57da599084163c0d6bf412ea897b64b1b8ccfc65f7fc7f8c",
       "positive": "Depth two returns the pinned digest 23615363679718302500648733510038242834016166715802047945282536128750549339216 with nominal MerkleTreeDigest.",
       "negative": "A wrong digest type, the modulus and 017 reject. The fixed-byte path test rejects a substituted root commitment.",
       "passed": true,
@@ -443,7 +443,7 @@
       ]
     },
     "C-STDLIB-MERKLETREEPATH": {
-      "subjectSha256": "e7b09eedecfd6055c9e5e218d7f253d46e31c1a39ca0a20df58f82c12b96863f",
+      "subjectSha256": "686b0bc2451ff4476a25e759949bd30ace245dea8540a71bd33c4dd4259cb6a3",
       "positive": "The ordered private input starts 01 80 00 ff, then sibling 17 and direction, then 29 and the opposite direction. Reversing directions gives the other pinned root. The shielded role fixture validates an independent private depth-20 path.",
       "negative": "Short leaves, a missing path entry, a nonempty depth-zero path and a substituted path ID reject. The depth-20 case rejects invalid authorization. The refusal of a short leaf, a missing entry and an entry at depth zero is tested, its reason is not.",
       "passed": true,
@@ -457,7 +457,7 @@
       ]
     },
     "C-STDLIB-MERKLETREEPATHENTRY": {
-      "subjectSha256": "c312605af1512e9b964ce21b75fe1adbd548e7c3f27003e0f236e7c22263eee6",
+      "subjectSha256": "421e6247f4444124c0973aa075774791406218fad728e2ff9c5b1c343bb158c0",
       "positive": "The private transcript orders siblings 17 then 29 with true then false. Reversing the ordered pair directions changes the pinned fold.",
       "negative": "The typed provider rejects direction 2, substituted entry and digest types, and a truncated path.",
       "passed": true,
@@ -470,7 +470,7 @@
       ]
     },
     "C-STDLIB-MERKLETREEPATHROOT": {
-      "subjectSha256": "09dab68d38ad68936570d58ae4a1b068338830b902a74cb6982fd8a8c3cfb15d",
+      "subjectSha256": "4fce56f9527cd3deaa47ee9357647ea1524c1167f8538ce435e2d637426edd5d",
       "positive": "Depth-zero leaves 018000ff and 018000fe produce distinct pinned roots after the single domain-separated leaf hash. Fixed-byte depth two and the mixed-record case also match.",
       "negative": "Short leaf and path frames, a wrong record leaf ID, nonempty depth-zero paths and switched bound outputs reject. The Lean source rejects missing disclosure.",
       "passed": true,
@@ -485,7 +485,7 @@
       "subjectSha256": "3c47652f9c0ccb6213ccb62af870ac9105eb6a9026ece89073485d597146717b",
       "positive": "The checked Native leaf and paths at depths zero, two and three yield the expected digests.",
       "negative": "Provider checks reject wrong identities, malformed fields, direction 2 and length mismatches.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "nested_merkle_path_preserves_entry_order_and_checks_provider_shape",
@@ -495,7 +495,7 @@
       ]
     },
     "C-STDLIB-NEG": {
-      "subjectSha256": "71c1f58d7f031857b0a59e78ad6b81756b4dacf4afedcbed21f5601d407a013e",
+      "subjectSha256": "ee17b2ba8c8261211e1d333bd7e620c1ccbd8b55559a48e86700955754ddcb2d",
       "positive": "For each Base and Scalar role across the three foreign curves, x maps to m−x, zero maps to zero and m−1 maps to one. The K12 proof verifies.",
       "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification. The refusal of the modulus and a value of another role is tested, its reason is not.",
       "passed": true,
@@ -508,7 +508,7 @@
       ]
     },
     "C-STDLIB-PERSISTENTHASH": {
-      "subjectSha256": "7d0ea980cdd0a4fddee368ba8bb46f9797c8b95356f71c0eb714dc8635d2478a",
+      "subjectSha256": "9c0bcc415e92da58c1ab160620a7c62bf03f39445eeb5b03cd312902e361cf1b",
       "positive": "Counts 5 and 6 give pinned persistent digests regardless of opening. Empty bytes, wide chunks crossing 31 bytes, ordered vectors, curves and a named provider record all pass.",
       "negative": "Count 7, malformed Bytes width, wrong vector arity, altered outputs and implicit release of the private digest fail. The helper rejects opaque Compress in a tuple. The mixed-layout operation rejects a scalar root independently of its operand shape.",
       "passed": true,
@@ -526,7 +526,7 @@
       ]
     },
     "C-STDLIB-PUBLICADDRESS": {
-      "subjectSha256": "7a29b4ed8400bbd7a89bacfc7db952d8891adf74996f6207017e2628168669bf",
+      "subjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
       "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left. The C control retry smoke also passes.",
       "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
       "passed": true,
@@ -550,7 +550,7 @@
       ]
     },
     "C-STDLIB-SECP256K1BASE": {
-      "subjectSha256": "9f97ebac81c873329a6662d288400e7a0caffd3ef29a17d5b92245c8b8c9574e",
+      "subjectSha256": "f2a2fab0f9ff719f269b48097fb463dbf1f3741af3a9107c26c195c5357d2ccb",
       "positive": "Zero and p−1 round-trip. G and 2G match the exact kX and kY little-endian Base bytes.",
       "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
@@ -567,7 +567,7 @@
       ]
     },
     "C-STDLIB-SECP256K1ECDSASIGNATURE": {
-      "subjectSha256": "c2992fe9344225839a62c1acfab0d86fed948d185372c52b6269b8b877cccce6",
+      "subjectSha256": "0dc683c4ad68667e0ddd063214ccd26f23d0b6a3a5e7665f4e64c6e6f03322c1",
       "positive": "Secp256k1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
       "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation. The refusal of another declaration, a foreign scalar, a missing s and s equal to the group order is tested, its reason is not.",
       "passed": true,
@@ -580,7 +580,7 @@
       ]
     },
     "C-STDLIB-SECP256K1ECDSAVERIFY": {
-      "subjectSha256": "8414abc05ae693105880fb56f9a3f790ed1fa9ee4521f66f5486a85e31d53f6f",
+      "subjectSha256": "eea4e45ca3cbd63d9d65d36ed9414088169960be8b65e7a38d7a8a4e6b3332cc",
       "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
       "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
       "passed": true,
@@ -597,7 +597,7 @@
       ]
     },
     "C-STDLIB-SECP256K1ETHEREUMADDRESS": {
-      "subjectSha256": "f53e152a752eea0195e0e1819574265773fb27a8a4855444452eb6617c2b6d53",
+      "subjectSha256": "a63314b80af807e942758cef320fc4705da73c092d390512d0f177a083b55609",
       "positive": "The fresh standalone entry returns 7e5f4552091a69125d5dfcb7b8c2659029395bdf for G. Both ordinary and witness routes match Keccak-256(x||y)[12:] for 122G using two 32-byte big-endian coordinates.",
       "negative": "Dropping the leading zero of Y or applying SHA3 padding gives a different address. Identity, noncanonical X, malformed SEC1 provider replies and changed transcript fields reject.",
       "passed": true,
@@ -611,7 +611,7 @@
       ]
     },
     "C-STDLIB-SECP256K1POINT": {
-      "subjectSha256": "adbf5d85fa38ffa8390134699bcefb2eca7b4452c07d81a4ee59a4b8583cfc45",
+      "subjectSha256": "08522dd384871cc5cbc7f5e8b6ef8bd05763369cd9ef22f06b144edfbd358726",
       "positive": "G and 2G preserve compressed big-endian X and prefix 2 plus Y parity. Direct identity transport preserves all 33 zero bytes.",
       "negative": "Bad SEC1 prefix, canonical off-curve X and the other curve’s identity label reject. Identity affine projection fails.",
       "passed": true,
@@ -628,7 +628,7 @@
       ]
     },
     "C-STDLIB-SECP256K1POINTX": {
-      "subjectSha256": "d3a692165a55b58de0732fc0a3825fa624945cfd7a46eccf6d66e0309f969e39",
+      "subjectSha256": "65017ad3d268ea8fe6f9543930e4ee7b07b050cdefeaaf01c9f8e5b80aa25126",
       "positive": "kX matches G and 2G and reverses the compressed X bytes.",
       "negative": "Identity, cross-curve input and substituting kY for kX fail.",
       "passed": true,
@@ -643,7 +643,7 @@
       ]
     },
     "C-STDLIB-SECP256K1POINTY": {
-      "subjectSha256": "982c315859e9fbd6c62c3dd319f7870eebc38bf27b2df3509b45fb3952bd5e2b",
+      "subjectSha256": "2bf85f0acc6aa39e54d0986ad2dc46333b6364bf0c4f3c8518b81e0bb6b2aab0",
       "positive": "kY matches G and 2G and its low bit matches the compressed prefix.",
       "negative": "Identity, cross-curve input and substituting kX for kY fail.",
       "passed": true,
@@ -658,7 +658,7 @@
       ]
     },
     "C-STDLIB-SECP256K1SCALAR": {
-      "subjectSha256": "474c4b05cd96538df5c58dd67049716211970e77a00aa0a7b308a0c5700ac23d",
+      "subjectSha256": "78e3faa515a960557d0da0d118c3e7cc8d185ce33ae967e06d5f965d270e1416",
       "positive": "Zero and n−1 round-trip. The kScalarResult return matches 5 and n−1.",
       "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
@@ -675,7 +675,7 @@
       ]
     },
     "C-STDLIB-SECP256R1BASE": {
-      "subjectSha256": "720fdfc9594fe92ae43b4e8a634f4c2754b0f67de36383b256e84601aad5adbd",
+      "subjectSha256": "bd9dfb726c1fe4b9b2ae708e890981e46c64817b2f7c66c619d3100240226faa",
       "positive": "Zero and p−1 round-trip. G and −2G match the exact rX and rY little-endian Base bytes.",
       "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection. The refusal of p, 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
@@ -692,7 +692,7 @@
       ]
     },
     "C-STDLIB-SECP256R1ECDSASIGNATURE": {
-      "subjectSha256": "823617b97ca320ce9b3e61ea8333af5924f556a47a5fe49fde2535e83b6e7a63",
+      "subjectSha256": "33dd557b6a16fb9ea20e304b8e54f777f2c5291c943b5aae4301731934adfa76",
       "positive": "Secp256r1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
       "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation. The refusal of another declaration, a foreign scalar, a missing s and s equal to the group order is tested, its reason is not.",
       "passed": true,
@@ -705,7 +705,7 @@
       ]
     },
     "C-STDLIB-SECP256R1ECDSAVERIFY": {
-      "subjectSha256": "a491ba10cf7b41f40198b25fe6e2ec997d6f08c084fc186f67ec1f62b6a2fb88",
+      "subjectSha256": "79235c139975fd99b8a224842499f18efc48424f252e840fccbd3bd780a3b569",
       "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
       "negative": "A changed digest, zero r or zero s returns false. The zero-s callback completes. The identity key fails. Changing the first private field under a true result fails native checking.",
       "passed": true,
@@ -722,7 +722,7 @@
       ]
     },
     "C-STDLIB-SECP256R1POINT": {
-      "subjectSha256": "3da5df62633aa941088ebb6478e9fc11b9a6bf2ed277d807061dff8cb99d418d",
+      "subjectSha256": "8828cda29ab703c6d52df37b3733c1fc9d1749749d3d5ae304084347afef4fc0",
       "positive": "G and −2G preserve compressed big-endian X and prefix 2 plus Y parity. Direct identity transport preserves all 33 zero bytes.",
       "negative": "Bad SEC1 prefix, canonical off-curve X and the other curve’s identity label reject. Identity affine projection fails.",
       "passed": true,
@@ -739,7 +739,7 @@
       ]
     },
     "C-STDLIB-SECP256R1POINTX": {
-      "subjectSha256": "bae0c5a8026cfdf4e99d3ac6e8a19f2a63a73d556628f6ed2de494790c3c8dd4",
+      "subjectSha256": "4ca2f2da6e507b11046b9faeaf82c67719b6057f688ec4a568d3ce136a436641",
       "positive": "rX matches G and −2G and reverses the compressed X bytes.",
       "negative": "Identity, cross-curve input and substituting rY for rX fail.",
       "passed": true,
@@ -754,7 +754,7 @@
       ]
     },
     "C-STDLIB-SECP256R1POINTY": {
-      "subjectSha256": "b4e440c166627dfa37154887bc395fb6d39a4025707f304971196934d1371e24",
+      "subjectSha256": "cbb9ffc9ad91e8db512df3f9ba02cfa7a2526335207c9f0c311c3a945194869a",
       "positive": "rY matches G and −2G and its low bit matches the compressed prefix.",
       "negative": "Identity, cross-curve input and substituting rX for rY fail.",
       "passed": true,
@@ -769,7 +769,7 @@
       ]
     },
     "C-STDLIB-SECP256R1SCALAR": {
-      "subjectSha256": "18f499c70d020c112cf42ee0585c2c9e41117b8223af8a58ce8939d00bbe7fdd",
+      "subjectSha256": "beaae2efdb9cd346ee4a30890f5afe5cdbed4ea8e90e5719339d5c71d052217b",
       "positive": "Zero and n−1 round-trip. The rScalarResult return matches 7 and n−1.",
       "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection. The refusal of 31 bytes and the other two labels is tested, its reason is not.",
       "passed": true,
@@ -786,7 +786,7 @@
       ]
     },
     "C-STDLIB-SERIALIZE": {
-      "subjectSha256": "a8c3a2e81bb3d5a71f930f6b0b39804c29f178a72ee1726680e00003bebf1b71",
+      "subjectSha256": "26151206501531b8cd842e20b23d80447a11949c6495951e1b035e3085978c44",
       "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
       "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
       "passed": true,
@@ -801,7 +801,7 @@
       ]
     },
     "C-STDLIB-SHA512": {
-      "subjectSha256": "0547b90fadf85c5e3a4560f33404d9d117f17f6246fcc6c39ecdb588a0dd7582",
+      "subjectSha256": "e418101b06238af2300188da58fd25bb7f4bae346c69d80c5458cd957ee57ed8",
       "positive": "The direct and hosted records preserve Bytes32, Bool, UInt16 and Native order. The 111- and 112-byte payloads and final-byte changes match both retained digests and SHA-512. Record and fixed-byte ZKIR use sha512.",
       "negative": "Short inputs and the wrong nominal record reject. Rebinding the earlier digest after changing the final byte fails the relation. Lean rejects private SHA-512 release without disclosure and length 1025.",
       "passed": true,
@@ -818,7 +818,7 @@
       "subjectSha256": "261bbdd3fd03d0597026302f6f528e161ef32c4c9475fb2582a610b9bd65903e",
       "positive": "All four explicit ordered domain and issuer cases match the pinned 32-byte colors. Native color remains zero. A fresh K13 proof verifies for domain 00 repeated 32 times and address ff repeated 32 times.",
       "negative": "The same proof fails with domain 01 or address fe, changing one argument at a time. Both arguments reject 31 bytes, 33 bytes, byte 256 and a UserAddress record. Typed encoding rejects a UserAddress as the issuing contract.",
-      "passed": true,
+      "passed": false,
       "suite": "address",
       "checks": [
         "explicit_token_color_arguments_and_results_match_compact",
@@ -834,7 +834,7 @@
       ]
     },
     "C-STDLIB-TRANSIENTHASH": {
-      "subjectSha256": "fca45c32e4dabeb1e966bdba56c77483aaf5428b844a4b09d409d53a564aba0d",
+      "subjectSha256": "c5c4deff46baf239b7bca581ee8cfd997d46101538a64e22be28bfbc557d07a0",
       "positive": "The same active Either value with inactive payloads 0, 17 and 255 gives three distinct retained digests and requires no provider. Both emission modes pass.",
       "negative": "Inactive 256, an altered public digest, and release of a private hash without disclosure reject.",
       "passed": true,
@@ -847,7 +847,7 @@
       ]
     },
     "C-STDLIB-UPGRADEFROMTRANSIENT": {
-      "subjectSha256": "aac4c79d65bd6b9190b20d818412786c58c451cb863f1b14e28e09681c42cb3f",
+      "subjectSha256": "3532a9e3e10b77c0a2bba085373ccc35da489edd6ae76a5acfb3a4c734d85821",
       "positive": "Zero and the field modulus minus one encode as low 31 little-endian bytes and a zero final byte.",
       "negative": "The modulus and decimal 01 reject. Replacing the encoded return with 32 zero bytes under the same private field changes the disclosed result and fails the original circuit.",
       "passed": true,
@@ -857,7 +857,7 @@
       ]
     },
     "C-STDLIB-USERADDRESS": {
-      "subjectSha256": "36decdda61efa6a4be25da0b7c85df6f43d8e14545d9c9340ef1368a24493e21",
+      "subjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
       "positive": "User identifiers retain 32 bytes of 02 with both tags. When both arms carry 32 bytes of 01, the right identity stays UserAddress and the left stays ContractAddress. Constructing a user clears the contract arm.",
       "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
       "passed": true,
@@ -881,7 +881,7 @@
       ]
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
-      "subjectSha256": "31434f231a56449bd8234a4fd5d180bb3272e2d6758c395cc03695ef6cb37749",
+      "subjectSha256": "22e4ae22043a40cb5d21283ff80f5f01e55da35a8d515ba49dd9fd7cfea1eb2e",
       "positive": "Two distinct nominal 32-byte keys echo unmodified in Compact 0.38.0 and Noctium. Wallet witness values also fill separate private transcripts and the expected post-state.",
       "negative": "Crossed private and public transcripts fail native checking. The wallet rejects null, a short key and a wrong ID before accepting correction. Echo admission rejects a contract identity and a short key.",
       "passed": true,
@@ -909,11 +909,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "NativeTokenColors.derive.impact.json": "43db905ccc9e38febff192790f066efca71c32fe3ef21261cbba32237d8f51b7",
-            "NativeTokenColors.derive.zkir": "a0f1be371592052c7f4054d404e72707aec0c497316430efa5744ffe19ada476",
-            "NativeTokenColors.deriveFor.impact.json": "a031b135903b7a182ca166606fb124ab07102b33542c3dcdf42df72e593eb047",
-            "NativeTokenColors.deriveFor.zkir": "5f6c09dda1a7c10ac708261f6bf54c6847aed57ed59ffaa9fd8b8baad8ca97dc",
-            "noctium.json": "916932e1799d659d9446c88d12fa44f49f98f89e452771dfe4ad64eed294e50d"
+            "NativeTokenColors.derive.impact.json": "c8fa37da1136cb8fb446ed5aa82b597bd1e97625ebe6d5eed58c70b46145b627",
+            "NativeTokenColors.derive.zkir": "e91ee9c54418ac7d35b0e437ce5feeb1e5508e9f5714248ebcfc57b739fe302a",
+            "NativeTokenColors.deriveFor.impact.json": "ca044824067f82171beb373d8076dbefa117ca3a6b0e0f6692c6720b2e493660",
+            "NativeTokenColors.deriveFor.zkir": "4cde469275af911ef691f77566f711abfbdc568640f8c5bb86e971740f9e6902",
+            "noctium.json": "d0c9422fc76fca27c83c16b403b615030824ae7ced8aa74cdf691f29f113cf98"
           }
         },
         "OwnPublicKeyWitness": {
@@ -925,11 +925,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.impact.json": "5168546cded83e30ddeaab8ce8279922f4afb7ec79d337741f0f655672b8896d",
-            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.control.json": "1995619f7baadf8df05dd21a4b7c121f37afe19cef82c7dc76ba576e5d83f300",
-            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.json": "bac5d51b254dc82ce66e665965bfefa8f4143a5d1bb45acbb4b6d7ed4f81a244",
-            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.zkir": "98ea84dd615ce8c023ded06c76e8bf7ca6d6a81312023ca69db88995253e505f",
-            "noctium.json": "9ea62285e9702978e251037883d4ea2131c8bfecadce8d4b70117c37375b1a6f"
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.impact.json": "3d58ddd7c2feafa9b9c6c306d90f77c17041713ba9af9d87b848608c4acad118",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.control.json": "c2d36bc6d3ceea4c50cb716b8d8d8e9286d0bf529f4f5b30b8a7356d036d9ba2",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.json": "4e4c07da20e3221d20b9bc4f0ec0012cb0f8a18bef942772212d672059340ee2",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.zkir": "71d2701ed95d4b854e88a74b6e4213bf0ea520300a9653b3e97165bbf963a70b",
+            "noctium.json": "220f3a84f6892121a6fc2f76fe4833c06dfddd0bf2beb60f16c3a9b266de88a2"
           }
         },
         "PublicAddressControlSource": {
@@ -938,65 +938,65 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "noctium.json": "db29d6bc3b150a7deb51ed0d95e121c6c45a034e69111eb61779fe0b6ecd8d8b",
+            "noctium.json": "39c6a57e5d0a4a6cb788e452bfaa185647e65b769b9712a4f11a54fe9c5e07f5",
             "publicAddressProviderHost.control.json": "de389a56c8bb6288db3fb495f94b217ae374ca98bfd68ec7ecaca2f28e82466d"
           }
         },
         "PublicAddressProvider": {
           "source": "tests/PublicAddressProvider.lean",
-          "sourceSha256": "c38fa4242b1fcde015f1e2fa1410eb5159f9c2e5d5aba83e7b01b183796cd972",
+          "sourceSha256": "0a11c07d5d9e56d61f36de2299ce064e0baab0834336d239bc344266833e4a2f",
           "emit": [
             "ledger",
             "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "aec25d59d0e0df1321654024e1b90eabbfff2cbfb6753a962f907b2dca6734c7",
-            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "3bf8cadd9eac191b72de36694c6ece21b0006604c713771597f170e6561d2b60",
-            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "f2516a484834da3a526afaabe8a0e3ae2d97517a0ad22ee2615d1e7f3e324163",
-            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "8b26d620dd2edc8296f8e7e80dce843d3a411ca3f0d32d09b3c1a99e34499e1b",
-            "noctium.json": "a2aacc8492c27e42522decf0e93b2c04f2f6491868987a5738ca5c2d5cc243f1"
+            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "f66cbf1b80583af7d961a53a87cd7331791cfb2921ca6304d630cada86ac2fde",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "9c150005ed87f64f6c7eb2e3ff7967ce5d16725d3066a654424cda43430c723c",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "89aaa70f2f5f44194ba44c8f5e0c51e3c91834b44a25b7ea341a54fd404729a3",
+            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "842b258cffb302a18b153b36b77e2dfcca302cca4cb6f2a508892cce2b98e4aa",
+            "noctium.json": "c6ef698694f90418a4abd673a20296cc50c43dc8396dea3d42bb3cfa95284c6d"
           }
         },
         "PublicAddressProviderDefault": {
           "source": "tests/PublicAddressProvider.lean",
-          "sourceSha256": "c38fa4242b1fcde015f1e2fa1410eb5159f9c2e5d5aba83e7b01b183796cd972",
+          "sourceSha256": "0a11c07d5d9e56d61f36de2299ce064e0baab0834336d239bc344266833e4a2f",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "7e65a7081a9a84a1c4243ea5aafd046d580872e24ca4d6746d7c55481eab1762",
-            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "3bf8cadd9eac191b72de36694c6ece21b0006604c713771597f170e6561d2b60",
-            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "f2516a484834da3a526afaabe8a0e3ae2d97517a0ad22ee2615d1e7f3e324163",
-            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "8b26d620dd2edc8296f8e7e80dce843d3a411ca3f0d32d09b3c1a99e34499e1b",
+            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "913cdbfcb2dec9696d4c464141a97f0b33ee7ec3dfe23a17c4a9e42c1c11462d",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "9c150005ed87f64f6c7eb2e3ff7967ce5d16725d3066a654424cda43430c723c",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "89aaa70f2f5f44194ba44c8f5e0c51e3c91834b44a25b7ea341a54fd404729a3",
+            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "842b258cffb302a18b153b36b77e2dfcca302cca4cb6f2a508892cce2b98e4aa",
             "PublicAddressProvider.fromProvider.observations.json": "90f6a3792c2900b8afa17752b3eb1038d44844a366b6c7e4492ef36bf5d66d71",
-            "PublicAddressProvider.fromProvider.witness.control.json": "9477c90ba2be24333fbbc908278a20e67921d59ec630c34023d8967474ddb51e",
-            "PublicAddressProvider.fromProvider.witness.json": "2386c5ff7870d6744ba64991785fcf41ce164beebad3fa71bba17d890edcdbfd",
-            "PublicAddressProvider.fromProvider.zkir": "ae0e33710f695cc97c14d18133a356bf5a0594a70ef3e4eac296b4db9b0121ab",
-            "noctium.json": "8581946b6348b3feb46af63f09d43cee37cd01fbc2800ec8b9e4000c1dc4825c"
+            "PublicAddressProvider.fromProvider.witness.control.json": "8278933f6b25b6534950771d3f17b058d490677da00cd58b9fbbe7ff81f3003b",
+            "PublicAddressProvider.fromProvider.witness.json": "5958b4a9a62248e982f61c77947a2f992dd62c872a63e50ecd74faf7294075b4",
+            "PublicAddressProvider.fromProvider.zkir": "b1173efa1710f7eca97852b8014e5f46061ba2232521607feb8c2811b84f5ca8",
+            "noctium.json": "990003c6b4dbf9a90405ec5f52515a46b1d1f2dafa5f72cacbe2715beb8511b3"
           }
         },
         "PublicAddressValue": {
           "source": "tests/PublicAddressValue.lean",
-          "sourceSha256": "feac641c9d8c00dadbde13db96b9e0004269cad608bfb7672bec67fc0fd0f03c",
+          "sourceSha256": "6488862f686cf52a4b0590050fdb39a068fe86ce0a53a8e9f1074a4ddff232e2",
           "emit": [
             "ledger",
             "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "PublicAddressValue.Transport.asContract.impact.json": "322a28b6232ca3474e6fa2ebaf0e0a003072e1e9575439e8a1f11075f67973ca",
-            "PublicAddressValue.Transport.asContract.witness.control.json": "b9583739bb5cb366becc460bc2a01afbf244475837bab38614909726d3a635a2",
-            "PublicAddressValue.Transport.asContract.witness.json": "36e0143552537defe02801be8fc2d6423e81fbbc22728dd06a0e1a1815ee2819",
-            "PublicAddressValue.Transport.asContract.zkir": "39eaddca4e8a6721517447dc257d72dcaa305e8418d79442c8ff200a98d50961",
-            "PublicAddressValue.Transport.asUser.impact.json": "731f75bbda6afd91f0301da3d56079c5c58296998a94fadd7d1416f3d3a930ac",
-            "PublicAddressValue.Transport.asUser.witness.control.json": "366a778bf5d58553f428280eac415c81dcc6fcbda07ad6e6c064e8c3b7bac97c",
-            "PublicAddressValue.Transport.asUser.witness.json": "8fe5750e25aca56e888e671d3916d99394a205228b78355cee88e1d21d245595",
-            "PublicAddressValue.Transport.asUser.zkir": "2c376c35c5c4f9de93aa862b41784aff35eeb55251abd64541bc70aa28c04bb8",
-            "PublicAddressValue.Transport.echo.impact.json": "c3eaeec5f37b8c3390965fcb2b2d7461ca97c8d48e22183179cb97c274c54783",
-            "PublicAddressValue.Transport.echo.witness.control.json": "9eafffd803696270b2982808952e7411e9acf6578dab845638a445d8f75754c5",
-            "PublicAddressValue.Transport.echo.witness.json": "4d1db7775e37e3243484108ada83bef9b72c1c58e2afa402baa0cda6eef39638",
-            "PublicAddressValue.Transport.echo.zkir": "87c843cdf3d999977cbbec2ea0a69b4eb25c5377a0507f5a83b9ac1fafc97c1a",
-            "noctium.json": "e89dc62a85490fdf771fa85b6c78757d89817d472aca2dcff3343c21966f1e0b"
+            "PublicAddressValue.Transport.asContract.impact.json": "6518b9abb40ae561460ec9b0a45066877f4fefd257cffcce7a46283f28b5a206",
+            "PublicAddressValue.Transport.asContract.witness.control.json": "25b9d156fea49696890c54322e36f869af4a5b14db9a9e12ffee98ef43df7c6f",
+            "PublicAddressValue.Transport.asContract.witness.json": "14f53272db69441a6ab9cb6df884ff87bc9f6fc0a33c6b82f44e991da9c8c9ba",
+            "PublicAddressValue.Transport.asContract.zkir": "02b4cc430d5e2000e887842c0f1c7946d15314d4cb47e66354b2e6d88e830056",
+            "PublicAddressValue.Transport.asUser.impact.json": "c08dcdc93095b4a020586490f1ee0e6b6c8d72eee358d3812d0a30db92c6da8d",
+            "PublicAddressValue.Transport.asUser.witness.control.json": "cf017703de88c481e87a0e121b4428d66b879ae5580b6f68ad7f973dd04579a1",
+            "PublicAddressValue.Transport.asUser.witness.json": "1c5eeee091dd2254b80e3f5087ead02a2e35e3eb16b7740a0cc7201b0d3aa98f",
+            "PublicAddressValue.Transport.asUser.zkir": "3541810c991120499a51e0614a098fc4919dd4aa1afa898615480249c8cad9ef",
+            "PublicAddressValue.Transport.echo.impact.json": "633f4fab44145c66298ccb84471e8063c97c86b046eb35ddc739f757a209de0d",
+            "PublicAddressValue.Transport.echo.witness.control.json": "b96d891e5969fdd4ace7dd52311eb34b24ca3bb27a25f9b18303ed375842b7ed",
+            "PublicAddressValue.Transport.echo.witness.json": "dce3261deaf8b5d20e39c4093b089b67a5bbc3979ffcd8247c62c097bb82e443",
+            "PublicAddressValue.Transport.echo.zkir": "e08724dace34bcc28ba8303e71b7388145fbd3a0856f504350ed4bfb52ac3b08",
+            "noctium.json": "24c8060a5784d1af3dbc2e60e7ea1d8ab9d22700d681277b7c357510d5aebc75"
           }
         },
         "TypedTokenAddress": {
@@ -1013,11 +1013,11 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json": "bc5d2ed32e26b799398820b25c74e743e2ebb6babcd18a68fa3c8feeb982c80b",
-            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json": "2fec3db0b8a22e661201d60514890e326f8031d7ee88ddc6bc658f6f97df9021",
-            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.json": "718a3a0779e5545dc658dcda56ff6f56cd1812b015502cb72873d5feda9a799c",
-            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.zkir": "0ffdaee94ee9d5cdaa236a5d67bb6c5892d9a247f4abcab02f33e5e16d2b4d34",
-            "noctium.json": "51165c709d5934a9f5118ffd15f388cc84c064ac910782f245b5050f36fb496c"
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json": "50ee4d52d0b3989fd0c608fee83143334ca393d1f42bdd7aa8ed7420440ddf57",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json": "f616bcda0617344ee8383b748e083a0da4834ce5ec6b32f32b974ce64f77b264",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.json": "e1870bf864d0e6a90e611e86cc4fb1b7678b1d7f35de1febde7dc0b8b14e957f",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.zkir": "ab9818b4cd8fb23218ac0b897d0f34d72dda752e8ce9c27cad9005a2866334bb",
+            "noctium.json": "bdf2d0d0dac2163a86c3273c8273df7f6fe92fa9bb72c02a957edc03c01e3b3e"
           }
         }
       }
@@ -1028,14 +1028,14 @@
       "fixtures": {
         "Curve25519": {
           "source": "tests/Curve25519.lean",
-          "sourceSha256": "647235248867eb8e1cc689c83b5d4b34c30bd0d3f013174653a94cb3d9387616",
+          "sourceSha256": "789b5333dda8c37220b7596a293375149fe04f90364c86923f34b282097b1546",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "Curve25519.inspect.impact.json": "c865e7e368da31c97c75d46d17d18923cf02445f968c85cacfa4aeba4c85f873",
-            "Curve25519.inspect.zkir": "9ffeea9ec6e6a493749cdd0c4df9e6f71e76056e598de9e06a0a5e370b6798f3",
-            "curve25519Operations.zkir": "a4c589a5b3729314cac6f8bd7914357fc2614445efb725a0788c43a88378a785",
-            "noctium.json": "2978a18c437e851134b7d6c1610ca2a80c6c520defdeb0cbfd97e708791a57e7"
+            "Curve25519.inspect.impact.json": "a13c79fcaba91ba9d432a7972e749cd06668ad0c2ad1c5e1956ebcfb8f2a9f18",
+            "Curve25519.inspect.zkir": "e80ab5d8348659f1f346fbf41f6e37cb1b50cd23a9af57fb3dc0e99d6745e396",
+            "curve25519Operations.zkir": "6c7d7dfc91627f30807eaf9f8da42316a9345ba1790bb15e7e197db4ace84bdc",
+            "noctium.json": "a4280b09b7e030594abf1061ddde86788e733d373d0cd7f6b4b5856b2b42a2f0"
           }
         },
         "Curve25519ProjectionParity": {
@@ -1044,23 +1044,23 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "Curve25519ProjectionParity.project.impact.json": "5e0652a3c4ce71d27b01bc24bfcda95e84cf3b54ed29c8eea9eed52a138bdf4c",
-            "Curve25519ProjectionParity.project.zkir": "79c03708dd0d5347640304d9e2dfc46b69505b3f1e3e13733109f49433893ec4",
-            "curve25519ProjectionInputs.zkir": "b6b6e03d99b723a6f3fc65768e2c6a138e09b6e0a753ac508a4d79a6baaddeea",
-            "noctium.json": "e51b337defc15dda79b76a07caf1c906cd0f21ef5acfa5f421933d9f0f52251d"
+            "Curve25519ProjectionParity.project.impact.json": "01fc30625548ac77c3be89af467497c3727e59a11ca008a0a7ba78f5d9d58ab7",
+            "Curve25519ProjectionParity.project.zkir": "47a32ee961db00e159305c50d0953745b4bb2cb36f8d3227b98980478c6223dc",
+            "curve25519ProjectionInputs.zkir": "54f869948b6c1913bd67c6771dd296c61c5f6d44a9bde02b2f8698111b591ac5",
+            "noctium.json": "3bf3ad90328f27e835522914858d5cf253c369a21a03f66510c004dcae43e00c"
           }
         },
         "Curve25519Reduce64": {
           "source": "tests/Curve25519Reduce64.lean",
-          "sourceSha256": "6f4524635f72d9720f0c83812f635caa8780da12b03f6ce7a252c17e6787e5b9",
+          "sourceSha256": "1aa8ba90f7276314fffbb1449d516767be7f17151032c115d1b03630cdca6287",
           "emit": [
             "ledger"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "Curve25519Reduce64.reduce.impact.json": "c25279232c2edc3687834f4412f7637a3993c7562828dcec6e51f25d278c09b0",
-            "Curve25519Reduce64.reduce.zkir": "4cc26d522b2989663e7a43393aae3dba86a4e2a8a24a925a4789e442fd7b920e",
-            "noctium.json": "0fbd763258a74c460062440593d8753c4eeaa39758d4a1e7766b37aac79c97d1"
+            "Curve25519Reduce64.reduce.impact.json": "01ff20b9197d388c4fb8bf9ddeeed0d95de14a62cfbf097bd0b27a02fcf902de",
+            "Curve25519Reduce64.reduce.zkir": "456b21e9d32cf86bfeaa128d5003371f41bf92c3e94035973e6d015851470ce5",
+            "noctium.json": "d64c482821c7e2885fe68d01b81374f6361f2236994b2d3fa27d1df3f0caecaa"
           }
         },
         "Curve25519ScalarArithmetic": {
@@ -1071,9 +1071,9 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "Curve25519ScalarArithmetic.arithmetic.impact.json": "96c822ab3a3c9ff53ab5202edb003d5e5884fef6819be494b6d0c062183627be",
-            "Curve25519ScalarArithmetic.arithmetic.zkir": "74db0d8b08543c17b951c950a8bfee052ad0781a8f46ea8cfce2a9f60cbf54af",
-            "noctium.json": "882dbc71d3e90776de00e8c5dd09354b8f2bb37c469ec149932d67f57dcd4abc"
+            "Curve25519ScalarArithmetic.arithmetic.impact.json": "197afd1369f84535a8b90879b8ece46228d8e6e7c704cd96e36d2e92b3f0bab3",
+            "Curve25519ScalarArithmetic.arithmetic.zkir": "06465133bec8543f31120e86416aa71015d81afa0fa2b6e8313b4fd665b37200",
+            "noctium.json": "662ca6dcd5b2aa636bcb3f37efeeae4ec97568cb6a2bcb955b3b891c3557c261"
           }
         },
         "CurveGroupParity": {
@@ -1082,19 +1082,19 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "CurveGroupParity.curve25519Group.impact.json": "aa21f37b7f9a0f974475453e988edd76e7ee1c2804aed420324a212a115378cb",
-            "CurveGroupParity.curve25519Group.zkir": "5465e83dd9c8b1a1e0ea19b95a4090722f360ae724c92f3e9a82c9f0d6b7639f",
-            "CurveGroupParity.jubjubGroup.impact.json": "2ece1f84bccff4288c138354cf5bfd441ab01bac8e8a64e23dcd7ee658207942",
-            "CurveGroupParity.jubjubGroup.zkir": "95ef18f97bc6ff5d0e0579c9271148c5a5bd5a1f799ee85f1c105fc1907f2fd1",
-            "CurveGroupParity.secp256k1Group.impact.json": "d48026c15fb36848bfe14938aa2700203a7c794b1e9843554d4c6ebe5f893415",
-            "CurveGroupParity.secp256k1Group.zkir": "e18b164208ed22e0520b8d2071b068ca98ae6f9c6a6594545d892fcfd355b39c",
-            "CurveGroupParity.secp256r1Group.impact.json": "65e8e491f6a9375796fd50916f14e7aa2b274b80d76ef57d5b06a543ac35087a",
-            "CurveGroupParity.secp256r1Group.zkir": "aeac9d029e6cd660833b3549169fa3cb6a2796b08e589bb136d2405bd46b5c93",
-            "curve25519GroupParity.zkir": "462018001c4ecf3a23d94c39f732b3fccc9bf8fa160f3717bb941851acb6d2c9",
-            "jubjubGroupParity.zkir": "3bf8d0eb1a32c52653d6abdbe6023b168b332f2728c6e9431703fd68fbe4f107",
-            "noctium.json": "40a8a9ef661059d650c4832d1b6e5697ad888be991fc6877bb64b8faffdef439",
-            "secp256k1GroupParity.zkir": "1f2bb0ab88cd81983d3b2df18c72795d3f7b93719cca23f27de2ba01cfcb4d40",
-            "secp256r1GroupParity.zkir": "61435e7044ca66c80b861392154ea0db3dbd983445322737c96a329213bf0c66"
+            "CurveGroupParity.curve25519Group.impact.json": "6a7a39216fcc917661175cb6263ccfdabbd9e24bbe8cee054902a3ce59701d93",
+            "CurveGroupParity.curve25519Group.zkir": "18ed8802a0912b66bf97ed82e4bab7b7f5ba792edb97408157441d09e7af5e5d",
+            "CurveGroupParity.jubjubGroup.impact.json": "a063a8714f67318f3521afd2b02f4d77ff1aeac5281852b9c550706d9386efbc",
+            "CurveGroupParity.jubjubGroup.zkir": "38516d78ab49b7a106ee5825ce1e45fa9d1e979e89e80f7f05740a5532a1343f",
+            "CurveGroupParity.secp256k1Group.impact.json": "5a0352ac845c9e2628003bd4108c98fce5ec2a9dcd133d8128474100b06b99f2",
+            "CurveGroupParity.secp256k1Group.zkir": "2dd633a9daac179133f4318a21f7b9b27be834f73bcd0d5d383761d44ba0d191",
+            "CurveGroupParity.secp256r1Group.impact.json": "a112eb1df85d8fd809ec5e1f99b1ad94b1bd813f714b40ca40a4b04b0994f6ef",
+            "CurveGroupParity.secp256r1Group.zkir": "9aaf58521f2aca8d267d1476b1da45cbd4f0c21c9165e889fe9fcd64fb4b7cb7",
+            "curve25519GroupParity.zkir": "9f8d06892166491c7e8eef2dfa1ea9372ffbc94324589ba26232023328cdf045",
+            "jubjubGroupParity.zkir": "929c63038d9e6b724a72fd83673ebcca98a0a45894c1f82e70d4cea9e8bab8ce",
+            "noctium.json": "e27b47980fbc789b2c475dfae2430c5a7ebc812413016739ce1e382e9248f15c",
+            "secp256k1GroupParity.zkir": "ad2340954c46e37059ad316aafb9a57a087d066739ff3dbfd78d411708608121",
+            "secp256r1GroupParity.zkir": "281f8edaa8e997a17c50f850591f3b20b02aa9ccd8db7f1252526f8e68870220"
           }
         },
         "EthereumAddressZeroPrefix": {
@@ -1103,10 +1103,10 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "EthereumAddressZeroPrefix.derive.impact.json": "f397111d5cf304ababd0a064999403f28781f683d7d4d3f8742371c5e03125c7",
-            "EthereumAddressZeroPrefix.derive.zkir": "e3c7e3da890780a666c10af745870eaf63cf62666462d3167d8796ba3fceed00",
-            "addressFromPoint.zkir": "ee546a42cc76d590a3c6d4ee883976207f21fa2b9654a3c700ca195f6723e0d8",
-            "noctium.json": "64e8535079df3a2dc97847c65cc9d3502fb2d540856038eeb9319d966ffdd7be"
+            "EthereumAddressZeroPrefix.derive.impact.json": "6c7999f008143d496f374ba68a490a895bd5658df59c1ca0f26905e6ef4235c7",
+            "EthereumAddressZeroPrefix.derive.zkir": "3dfb29bd1ad1059ee63bb2d0ba7f343b9758ce944ac8a7728f51a5225c23344c",
+            "addressFromPoint.zkir": "34acb0ab173f12cb5b55954df8367caa9bd9c3b7db25260a2e3ff5ddc891696d",
+            "noctium.json": "fe04b4c0092ddcf719b1991affb0a1450d39fc480e600fc77d348182e25a29d6"
           }
         },
         "ForeignCurveGenericIdentity": {
@@ -1117,25 +1117,25 @@
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb",
-            "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06",
-            "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c",
-            "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6",
-            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a",
-            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74",
-            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.impact.json": "58a939c3dfe2b8d81b0f01ef3d15a959ffb349a0da7e905b3cc837ff761ede8f",
-            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.zkir": "a403ae2b68086ea0b9adcb1c78134c596a8c7f38c84ddf48fcbf535681e6acba",
-            "ForeignCurveGenericIdentity.secp256k1PointIdentity.impact.json": "1b8fe0a44b5b37108b40818a2522d571f463087a3bf385d18412256716bae285",
-            "ForeignCurveGenericIdentity.secp256k1PointIdentity.zkir": "4c8ecb3f585c1717d00d91916ab7f440ec21aa971ee43244f2d6022f6f51b082",
-            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.impact.json": "28944ca876536d51c631cc15c02df8adc7b4f7091983baec2ef8589eddb658f9",
-            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.zkir": "8055d6941f15a4fce4d345d1aa7d4bf72cf27ccaf2bd2fb8a69b88e5f78e3bfc",
-            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.impact.json": "0512420f563a7b66ee806aaa1601be32f521c722e13a7dbb57e8787635d21326",
-            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.zkir": "6d1cd35ff72e005190c99b7d0f1807bf492b6fbe8ba5bdfb1563e85bc84703bc",
-            "ForeignCurveGenericIdentity.secp256r1PointIdentity.impact.json": "4367ab68f4b9b75f64317d35269841b167dd2094f49a5b8768cb2863f6af2c28",
-            "ForeignCurveGenericIdentity.secp256r1PointIdentity.zkir": "fcb54ff832d5db8462a16b7fee9672720364bbf7ce64907b6090f3a7390db927",
-            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.impact.json": "db439668709bd37bbb04f8386ab60c5bf3a4abe9af774160a1ea186199dfe7d1",
-            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.zkir": "66dbf9e8e5788c0e49227a23f1d1230a74d0b1241727c987e32045b9d20e58ce",
-            "noctium.json": "81efedcd1b296920b76c451bca3f7d226f5b33a2d7f2172bc7c1272cdb815c7e"
+            "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "bda9c54e9b34812c62526f14eb4c910d275190246166fdc1f2eb823a9e391564",
+            "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "bbae8225d955e0cef555692f40afc3b7f448ab536ed3c522d08f346e98a848bd",
+            "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "bfc2ca1248e5f38af0d07721f1554864b898c5f14555ce26802510ba86e31c78",
+            "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "6aea37aee71c8108754a3d81c1595bb62f5042aca870b4eb926e5c8c0deb307f",
+            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "bb078fe13ee84f5ed6ef4d02120a4a9178bb06d68a29dabfa7751aeca564c1bb",
+            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "d2770923be853f2a8449c6c9655aa8318d1c3c00615e78893b32ca8931e881b3",
+            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.impact.json": "9163520f6ebe6525fba4e2519533bb10d25221937fbf0dbd754698cc053a490a",
+            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.zkir": "dfd7715ac3d497f6949796716a0b7574b84fd9f5e7d540869a0734d0917576f8",
+            "ForeignCurveGenericIdentity.secp256k1PointIdentity.impact.json": "9236bb8be258486c6312cf1ef9e7800e0fe171c3b46e7da0c0018b14f23320b3",
+            "ForeignCurveGenericIdentity.secp256k1PointIdentity.zkir": "5fca44f45ef34ffdf25b50a9abe48815986a5c45b706d6c067327a83308c2dc2",
+            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.impact.json": "83345285f14a5c803893216908547a96e1ef44084801e493fd083873f9666c78",
+            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.zkir": "dc279a7103f05a336c6b48ddfd149b5e76ae4b494e763d2401edb05e07656994",
+            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.impact.json": "2a3270af7ffc0af476c72d51956b36f848968bfc00d7d57a5f5f00d7fc91e774",
+            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.zkir": "a018b33e69ab68cf5e2518921a09023871b8bbd8fac184ec88cc84247178deab",
+            "ForeignCurveGenericIdentity.secp256r1PointIdentity.impact.json": "187343b62d3f848d723a75bf05284a74d9d5e3a13900f32fd9f0237dd42d51c9",
+            "ForeignCurveGenericIdentity.secp256r1PointIdentity.zkir": "13873e10fdaf7b23ec0816e0a0c88be0ea0f2b3bb7fa2f18927e3f3ce15ec2db",
+            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.impact.json": "952dedceddde9e7eac04c4c4c2fe9f60ebae30b56aec9963d1f930a621340936",
+            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.zkir": "137a32dd680090b11c6a737921b9c3012ca4326694b04237e2d9b285105d2326",
+            "noctium.json": "46dbb53ae741291d40acdf981e532e4983896883989a23de5a43e99d7eb221d4"
           }
         },
         "ForeignFieldNegInv": {
@@ -1144,18 +1144,18 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "ForeignFieldNegInv.checkFields.impact.json": "8dc1b588ad039ed504296782c81f7dda7f5d3740d378430f333dbcc567125f26",
-            "ForeignFieldNegInv.checkFields.zkir": "b9db6a86d4f8e13ae048b9f78f0a0a13d4a29b6f939fb797691d3f916acb8645",
-            "ForeignFieldNegInv.checkReadableFields.impact.json": "d05f70f30ad7bbcc1ab198c8103dae54faab1bdb2bd49574d60099df42608016",
-            "ForeignFieldNegInv.checkReadableFields.witness.control.json": "3ad84684896a7dfa4cd0b7429e07d9d8da487c99b7d6b37f7babc1d644e7bea6",
-            "ForeignFieldNegInv.checkReadableFields.witness.json": "0ba7e91bcefe0fadd16cc453bf3eca958c664e9aa602892c88ecfa3fb1c3a719",
-            "ForeignFieldNegInv.checkReadableFields.zkir": "59fc118d22a879d5c3d62a242e4ed8c74a971c0077b64b381ad08f82e4f5f9f1",
-            "foreignFieldNegInv.zkir": "a71e5fd30025e4b9b02a7fdc11234465e89b7184eef04e2cd64032e5aa7672f1",
-            "noctium.json": "9171d8c55cda941d17683854948f61c9bd96f9664bb63698cf491f0c8356d86d",
+            "ForeignFieldNegInv.checkFields.impact.json": "a7b0fd0829cfff3c10c1db0a615770d46fe6d7ae14fcb2e6b39549fcebf87108",
+            "ForeignFieldNegInv.checkFields.zkir": "b1ae5acf46ae9fe76312e2f7b886f9dd7907c3d96d43a7c0d91402ec96021eb0",
+            "ForeignFieldNegInv.checkReadableFields.impact.json": "7059d50f8b193a45c30591c60cce476926840c315c3b16ec8cf143fd41331e1c",
+            "ForeignFieldNegInv.checkReadableFields.witness.control.json": "bef3ee2a6af73ff3131f3126ac60eb8cab81178e1195d0bf48862a35ff76046f",
+            "ForeignFieldNegInv.checkReadableFields.witness.json": "ab093c675c389fdd0a7c07f726bdf6de71121bdd6585e49283efa2b7fc774b2a",
+            "ForeignFieldNegInv.checkReadableFields.zkir": "b9e502d6ff613cd933d86a44bf0f777c58bdc2108375d0928787cd07cbe0208b",
+            "foreignFieldNegInv.zkir": "7a06fee04c41cc81fd8b36eff86a230e57eab26769adf26ec6b72de59440c537",
+            "noctium.json": "8c24bef0cae32949377eb7ff696dd6a3e0c9ad64eba269c0c4dfcc02d6e33d63",
             "readableForeignFieldNegInv.observations.json": "56d71fc6d217196b4b6283f8d7653b685828c73500dd3815000ccd2e5d0d48f9",
-            "readableForeignFieldNegInv.witness.control.json": "53b8cbb7cb304464950b4d6c1194fd38c69a00cb28de9c4678bed295d192165f",
-            "readableForeignFieldNegInv.witness.json": "d04cf03420bd576c6c8b586cb4662803bd43bba79e29289ca4751d259ac56599",
-            "readableForeignFieldNegInv.zkir": "6a21b3a73a663042ad98ea195cf6661d66c54c78aa97f8dbb0ae4f4d17aa1c28"
+            "readableForeignFieldNegInv.witness.control.json": "dff5098fb5e7327835507dd61aca6bc0a1de0b06b002803b79aec8d1667b794d",
+            "readableForeignFieldNegInv.witness.json": "a1c1cf9052aa1e1912c938c857058f25aa5ead04e2a7718b2e1e09a074e51f08",
+            "readableForeignFieldNegInv.zkir": "409cbbecfa96c24b66d6acefe707faa2b96e6fbc78793bcb41e4331b359bf64f"
           }
         },
         "ForeignTransport": {
@@ -1164,28 +1164,28 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "ForeignTransport.inspect.impact.json": "818a21fa3a4cd614533f60b2cb9d9fb9cc5bdfb6a47666ab6033c52f4f4bb5cb",
-            "ForeignTransport.inspect.zkir": "0229a16e660cfd2ae0cbab4965475311dbd48deaf7419c3b3e4a2e08f63b375c",
-            "foreignTransportInputs.zkir": "acbf9f0efcb5d7983bc4534b379f8fb312b1f00132e7b4dab412eb2e4f783925",
-            "noctium.json": "258b8e4086a7efe82dc529223a99c52bbbfa92d85c7ea0b0f8f12987f80f96a0"
+            "ForeignTransport.inspect.impact.json": "f3b50803e0839754a43fb3ee1aea766e794884707ac3559e4be88185c7417850",
+            "ForeignTransport.inspect.zkir": "18e8a9001c5338607a0464c322460cb8f7b74ca2ceb5a482ffd4015a6b317ac2",
+            "foreignTransportInputs.zkir": "fadda2f65e78e9647ee394f8e8ff43d2c19c13e6d21c0438a8156a84820b13de",
+            "noctium.json": "bf3a071abbf310ced30b20cb4af68dd4bec1c4c391de3cb1b8081a53a0c44413"
           }
         },
         "JubjubGroupParity": {
           "source": "tests/JubjubGroupParity.lean",
-          "sourceSha256": "1569acf563fb6b94dac48e4e0a0117a934fecc3c84f6f9c49aff233e177937fb",
+          "sourceSha256": "ff7d9454b79c4672e5524cf45615c2b7399a772670ea8ef4ccd553650dc85af7",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "JubjubGroupParity.construct.impact.json": "946ad05a37462db90f1d6f7d7454b23e2275c28c20d979e9a771983c63d35d34",
-            "JubjubGroupParity.construct.zkir": "cc672020d14bcffbbc526c9925a151c036baa9f751200c7b658beb400e9bb270",
-            "JubjubGroupParity.groupParity.impact.json": "003db15bf81574b59ba18edb301647f8bee3fea93273694415d933ea2bfcadc9",
-            "JubjubGroupParity.groupParity.zkir": "bba0612296341c7db61772c9ea6c066661e0bf4b38d17b39985f97ad56c5384c",
-            "JubjubGroupParity.project.impact.json": "9fe7a0864263680cf3f0b923fe8a31b5da9b5ce89775d68b2c74019c0a43a528",
-            "JubjubGroupParity.project.zkir": "153c6e451fc5eb9e8e87221b0ec9074c0af9c91d5b69b9c6a8238d81454a7a21",
-            "jubjubGroupParityInputs.zkir": "e5276abeb2111133083fecad42041f329a6a23e54c3b8e379069086ac243bf97",
-            "jubjubPointConstructInputs.zkir": "05044391137da0ad268f301cc17adb9f09a1a23b27cd2113456df8e16d549811",
-            "jubjubPointProjectionInputs.zkir": "5a187b6cc1363889065d52e1cf82d6f03bced9e188b9eb8557e70e607854121e",
-            "noctium.json": "f904ff201cc1ef68eb31b0140967b61b78e4b1e4a93d0834c770eddd6bafd604"
+            "JubjubGroupParity.construct.impact.json": "805bdbf56c7168a8d3dfc8209128d086a5374dffc49f0ba791c9c8debe9eded2",
+            "JubjubGroupParity.construct.zkir": "a211530653a075990a8bf001aa6b3446f4f06aa9c687acb12e659db20750e735",
+            "JubjubGroupParity.groupParity.impact.json": "95f1103b4e54016f9447286c62278d9a7390af9eaee9ac7d928a56e8f17183e5",
+            "JubjubGroupParity.groupParity.zkir": "84dc76b7d1d5ecebf4884f54ea3a3bac941de29bbe0058fb5a0a0b57c45593be",
+            "JubjubGroupParity.project.impact.json": "623cb155dd9a6fb6c0db9aeceef707f6c1fc31f22a1d82a68157e736f7340ea5",
+            "JubjubGroupParity.project.zkir": "8809e2ac84a72cf3dcc5de142a2ccbdce581dbd58b9600ca99b795332550764e",
+            "jubjubGroupParityInputs.zkir": "8d552e7d162d5fd027b5aacbc790e55641c13b68688b5ae7c18fa5a06773b4d0",
+            "jubjubPointConstructInputs.zkir": "129f7dd025aebfff8d88e6b2a756e930bb27762461ad9c1d276d8c134efdc43b",
+            "jubjubPointProjectionInputs.zkir": "0e9045b147e747f31a0d0611bd63dd78d937e68d4c709756e8277642aad9f667",
+            "noctium.json": "a3fb9db2c93390f5c78faa061ee161d5f4958d8f861a09ba83dc7ca35c0ce306"
           }
         },
         "JubjubPointEquality": {
@@ -1194,26 +1194,26 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "JubjubPointEquality.compare.impact.json": "14228cc535c70985b5e3f89e334e8b7ef64dfc21332492209151e768aec2dc13",
-            "JubjubPointEquality.compare.zkir": "4aaa4a5591539c137bd2f62b4f8ece15087fc1cbbe5a14dd5c11b116b62588af",
-            "noctium.json": "e576d02b1c6d46523abf6d44b75279d8412bb865da50816a516affbd4f055892",
-            "sameJubjubPoint.zkir": "9711441f75c9a8c5cb50fe9e4845cc4d976bfdd87b6f49f407db5f70f339bf76"
+            "JubjubPointEquality.compare.impact.json": "3e9f6682890388e37a345bd1ee7893bbcba0756df1ca94594b9ef1d8f8f3822f",
+            "JubjubPointEquality.compare.zkir": "01cf1392f6ed42d35c8f6123bb6a6eb3ceaf3e98efb0416f276f6d9298902bfe",
+            "noctium.json": "2158d24dd56b0b4ee6429ee0928f7d3d011522706feff45b23c810b491ce296b",
+            "sameJubjubPoint.zkir": "0ff7690c25c984ec48e82d95b81f3aef11b38730fe31061f1baa824c1ae3425c"
           }
         },
         "ReadableEthereumAddress": {
           "source": "tests/ReadableEthereumAddress.lean",
-          "sourceSha256": "fd45d3d86da0e693884ff3beb60b87239bd479e537b0c7e6b03b111dd2d53b52",
+          "sourceSha256": "a6c14106753192e756623c685cfed6ed28486aca4a69c8bcb7713e1b71546d45",
           "emit": [
             "ledger",
             "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ReadableEthereumAddress.derive.impact.json": "25d4d06e3560f0704a4a77ae7e1b70987e5f04251c110910913430840be0669f",
-            "ReadableEthereumAddress.derive.witness.control.json": "75ea5cc217fa04e1761a9d613c76603ec01c2a0c208e5d1ddfb1db53a2c48932",
-            "ReadableEthereumAddress.derive.witness.json": "9ae10dc4924d8c56225eaa6c55a365d7f14b563ceb2916f2b13a513f316e8184",
-            "ReadableEthereumAddress.derive.zkir": "0b2237574e6ec212883ff36e93035f64e55bc5a5879aeaec5e30627a015a36b6",
-            "noctium.json": "2b1cf875890e7a51ecce2dadb1428d3ca1a02106be34e9ea5cd7d6953a990c81"
+            "ReadableEthereumAddress.derive.impact.json": "671a1035df5c4c7a81ec44ba3254d15e1dc1b2bf07ece7f595e4620ddc840bae",
+            "ReadableEthereumAddress.derive.witness.control.json": "19f00499c7717a0a7749eebd76a9575ec6ed9b98fed691f5df5c7c7bcab95de1",
+            "ReadableEthereumAddress.derive.witness.json": "ac33000c86d5eff5632a94cba7e3e3ada697cc5f5d75cbeea9305d4957c22d9c",
+            "ReadableEthereumAddress.derive.zkir": "799e2ef840e4b6d7ba26000b61bdd39a2b111fd15d6d7e1781482adb9c927c6b",
+            "noctium.json": "1836ce8739074a5b57042f3ec93ea1bb2247c032e619263144f7887666d083bf"
           }
         },
         "SecpProjections": {
@@ -1222,10 +1222,10 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "SecpProjections.inspect.impact.json": "66c7a652587951e8ef175659074cfbe8a81e1e8e3e4541ae2de2f3c30ab0eb30",
-            "SecpProjections.inspect.zkir": "69ca97ac286d3e464e40f49265ef66f22e7aabfcd9085c34eaf8ca73ebb23c68",
-            "noctium.json": "6efc83261128b057c6b18ea05cb595ec4197c1afeaf9c53db34291b504c73d17",
-            "secpProjectionInputs.zkir": "16997a00a77d32a923dca019a3feedb87a66232b05a7dcc3d23b7496883fcb94"
+            "SecpProjections.inspect.impact.json": "57814494b997e149e11e28ea09919815d435bad2986d086ac2e2c1be4f479998",
+            "SecpProjections.inspect.zkir": "325371a3a2345a415c4887f44ae4427e4d0e913486788bcdd4d4214310f9f1c8",
+            "noctium.json": "b745b50e42c0f7edb53532cab28a682663c3b0250055ec5c9029da9799832fb1",
+            "secpProjectionInputs.zkir": "78278f1cbb36910a7bc7f999700962022547958a22cf1797165e3a1e665aca8f"
           }
         }
       }
@@ -1906,172 +1906,172 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "Ed25519OneByte.verify.impact.json": "04483f88acffc54a3bdff88ede11343b60643e67c28f707ebafb484146ba6a4f",
-            "Ed25519OneByte.verify.witness.control.json": "16181d5ca144bae0b81249182a230a5d75fc96e7f3817fba4b14d693e29055da",
-            "Ed25519OneByte.verify.witness.json": "474b451ac889175cacb9ed2d47b2da8fe3fa881ce18dbb55a7a740f120ede63f",
-            "Ed25519OneByte.verify.zkir": "30016a3fd1dff5ffa992ce17bd8470fc3656701cef2c2c1d91bdd9712904945d",
+            "Ed25519OneByte.verify.impact.json": "3caac734475ec96abccb57a356a4a1ca9bdedf7ad712aa267c21c0e120c10bdd",
+            "Ed25519OneByte.verify.witness.control.json": "4f75570b5438185e2211ace00fcfe9b6299353f5b6a5b746bc088a4207c8d376",
+            "Ed25519OneByte.verify.witness.json": "bcfe4d6f9a931d3b5635aa2cb61d1e5491358fdd17b6b213e8db576578eaadf2",
+            "Ed25519OneByte.verify.zkir": "f16a3b49192262bb42034f0890933e6cedb3263047e4b82cd9c65cd5f845186e",
             "checkOneByte.observations.json": "907037c0434ce943743a412633856cf5ae286507eb6ee6412b42f6e19641ac92",
-            "checkOneByte.witness.control.json": "1f166bd59c5bf2d2dd5c6938e191fd641038fc64ef80be62c508987ebeab18e3",
-            "checkOneByte.witness.json": "790a0770f388814976b3711c81e9c67e55c97734d0e7dbca1fa1d2c5bd9faa03",
-            "checkOneByte.zkir": "9be3b23e1045b9b45f3e444c7a86ce70aa0e7c1e4f76dd1feb9615846d84c225",
-            "noctium.json": "51cc934295e36401e2b75af148ac6f8f5c350fffe1af5a74cf744b75a1abec32"
+            "checkOneByte.witness.control.json": "84351583078d71e16d62a1af80fe9ed4d8fc6ddda5e134f7552338ebcec229bc",
+            "checkOneByte.witness.json": "d9ee0446e0c202d33a1742a7605c3cf7005fec52b696a9109c1c1896a02d8fc6",
+            "checkOneByte.zkir": "265f15f1d4e1673785d317f8d8d176db43dba0859fcba168c3f592c774b3cf91",
+            "noctium.json": "b96525bf24c42d563c190ed628d905480a0da4fa29d4718eb9b3933fd1fb3db1"
           }
         },
         "ReadableECDSA": {
           "source": "tests/ReadableECDSA.lean",
-          "sourceSha256": "773e0b56a3bd773466fa034e955d0ec35ee7ef82f6ca7551227cdf98040eaab1",
+          "sourceSha256": "de3a944c18b04a97e9a2f98b76fddb63fd7ceed0b5cba7821f3cbb95467154c8",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "ReadableECDSA.k1.impact.json": "1a3722047cbf72de46f2f40ddceeb9252b46578c4fd3003510b08d9a5c986c25",
-            "ReadableECDSA.k1.witness.control.json": "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173",
-            "ReadableECDSA.k1.witness.json": "c8951d595c44fbdc6c550c04a768c9f3fc69753e66ca5eb696080c7cc5d68b6e",
-            "ReadableECDSA.k1.zkir": "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d",
-            "ReadableECDSA.r1.impact.json": "65934d95ced08cce98cf1fd6c4658ff8f0a6b0d8d0e4d4b37ae2d3038a5a0ea1",
-            "ReadableECDSA.r1.witness.control.json": "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56",
-            "ReadableECDSA.r1.witness.json": "8df162e0f682cbef8bde6341259fa9156ec20198fb26d8565cb843adf360c38f",
-            "ReadableECDSA.r1.zkir": "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059",
-            "noctium.json": "e347d6a9ae2b90cb65b1fd6faf1e588b07fbcdd32bdc3dcf598e23b4cb8ab606",
-            "readableK1.observations.json": "ab933976d0717f17419c11706cd08991ef75847add923b3c830696e7a9e7d33d",
-            "readableK1.witness.control.json": "4413233c9fc9a32c5b25b10fd430d688af27437693bef5f7569923144f062e16",
-            "readableK1.witness.json": "22cca746da24954dfb530bf08583890377466fe110458f0b04a7d617e7757c7b",
-            "readableK1.zkir": "05db3877cdde685bc86a21a337746e51d743f671d3de05ddee097fbf526abaf3",
-            "readableR1.observations.json": "f09264b16740ebeb69bee6230894b809b2f1861604b3aa3ce73e0204ce620f87",
-            "readableR1.witness.control.json": "37e23c426acaa926d53139d51172154930655b8b70b63c6aef54ddcd02905d5e",
-            "readableR1.witness.json": "702cf48b74b91bdddb231ebe7f3c6344d4ca5ba5133767a0253002323555a785",
-            "readableR1.zkir": "c0aa44ca2a47c764101353cb75daaf66a4eb96a36db6c48676866a5b78d143db"
+            "ReadableECDSA.k1.impact.json": "b9b1d1c7e3a81e3c9be298554892ac273a1405188135b18248c15d1b0324b9de",
+            "ReadableECDSA.k1.witness.control.json": "edaeada197299d8bbd4edee56a70c507b96a10780bcf2a2b0e0bc221c3cb0d80",
+            "ReadableECDSA.k1.witness.json": "a526785809d1de0e6f5e7860bff1964145e5420fdf66b42b0d26fd1b33afe756",
+            "ReadableECDSA.k1.zkir": "9af821f75b7319d31522a653e65e86eeed77b506b2e127378f850d4d662fe87c",
+            "ReadableECDSA.r1.impact.json": "7f52f39857246c00883adec4d221e9a47341b216ba6ccc13167293877dcd461e",
+            "ReadableECDSA.r1.witness.control.json": "3e41ea13c70fde15668d03d221026ff5d227c3d7ab142975d9d1a6eb8272e9e1",
+            "ReadableECDSA.r1.witness.json": "9f40d8ebc597c33a5c953171d2c0819825150b5c24387e0ac8599b3c2de28035",
+            "ReadableECDSA.r1.zkir": "2705a96aaca61411fa169489b2591c62273722dc9b055d371475e81f71dc7fac",
+            "noctium.json": "0331a878623e0c83f00ed338c1337dc1e01ab91b2cbe24d490bad620843705cd",
+            "readableK1.observations.json": "407b376504996c69bc2dfa696a5517bf2c070d1dc753547ac0646f14a84ab28f",
+            "readableK1.witness.control.json": "5b25c4cff47e17f58550e32cf344bbd5a74a704cc9551a0dab417ec3a89856cb",
+            "readableK1.witness.json": "d741903a147b05e5b66f040dbf5b54a8ac7383896902d33433ce3bb66f1f7c03",
+            "readableK1.zkir": "b10182c3a953fd0ae5a277865bd3c4dad7a467b8a73db3f034635e2f76262c6f",
+            "readableR1.observations.json": "45126aba216ac4614a8552a0b5b3c1bc20a68dada5f2e97f970624673a7ad76c",
+            "readableR1.witness.control.json": "676dbe759f0513a5328115ca1b619207c7da3f83506e13c82ca72bf481545f34",
+            "readableR1.witness.json": "580a2ef1c90ba5c90c692c6a4903450b8eac5f43c51cc153604fa2318a5b21c8",
+            "readableR1.zkir": "58f14944538adabb979ab8b250abd708de77bae8c6402b27ce9326484e114cad"
           }
         },
         "ReadableECDSAPair": {
           "source": "tests/ReadableECDSA.lean",
-          "sourceSha256": "773e0b56a3bd773466fa034e955d0ec35ee7ef82f6ca7551227cdf98040eaab1",
+          "sourceSha256": "de3a944c18b04a97e9a2f98b76fddb63fd7ceed0b5cba7821f3cbb95467154c8",
           "emit": [
             "ledger",
             "witness"
           ],
           "recheckedEmission": true,
           "artifacts": {
-            "ReadableECDSA.k1.impact.json": "69e04e7a4b3b801d8259da5171b7e7b9d6c9e41d200d1da922f634cd99ec626e",
-            "ReadableECDSA.k1.witness.control.json": "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173",
-            "ReadableECDSA.k1.witness.json": "c8951d595c44fbdc6c550c04a768c9f3fc69753e66ca5eb696080c7cc5d68b6e",
-            "ReadableECDSA.k1.zkir": "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d",
-            "ReadableECDSA.r1.impact.json": "31cebcc0a027a073d4e3fae1b08595bfc7d48788b6c702975e9e5b62fb2bb966",
-            "ReadableECDSA.r1.witness.control.json": "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56",
-            "ReadableECDSA.r1.witness.json": "8df162e0f682cbef8bde6341259fa9156ec20198fb26d8565cb843adf360c38f",
-            "ReadableECDSA.r1.zkir": "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059",
-            "noctium.json": "7f9eaebc8b1a966c3cf3182cdc2f5114633717c318566360c15342d13d05268e"
+            "ReadableECDSA.k1.impact.json": "fed461c858cc7a8f6ee16b424753d19c5a988b62b6ba0360cb717f297f487cd4",
+            "ReadableECDSA.k1.witness.control.json": "edaeada197299d8bbd4edee56a70c507b96a10780bcf2a2b0e0bc221c3cb0d80",
+            "ReadableECDSA.k1.witness.json": "a526785809d1de0e6f5e7860bff1964145e5420fdf66b42b0d26fd1b33afe756",
+            "ReadableECDSA.k1.zkir": "9af821f75b7319d31522a653e65e86eeed77b506b2e127378f850d4d662fe87c",
+            "ReadableECDSA.r1.impact.json": "f35ba22b14deb0461fc57a83d732ee730fd23c62e3a31186dccdde71ac956ab5",
+            "ReadableECDSA.r1.witness.control.json": "3e41ea13c70fde15668d03d221026ff5d227c3d7ab142975d9d1a6eb8272e9e1",
+            "ReadableECDSA.r1.witness.json": "9f40d8ebc597c33a5c953171d2c0819825150b5c24387e0ac8599b3c2de28035",
+            "ReadableECDSA.r1.zkir": "2705a96aaca61411fa169489b2591c62273722dc9b055d371475e81f71dc7fac",
+            "noctium.json": "12601963d5c472ae139f6682c55e803cf385c35846e005e6e44ad77a5efa1ef0"
           }
         },
         "ReadableSignatures": {
           "source": "tests/ReadableSignatures.lean",
-          "sourceSha256": "9846de114f47a44c910221887e29d1511e99df489aa7b0a8e084d945e4432528",
+          "sourceSha256": "f909a343f95d8fcf071e9ae2370113f5f5eebce25d1ed24efa7a6b6f7c593a9b",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "ReadableSignatures.ed25519.impact.json": "845a0ccfe57ee68aabc8e275af6264c096a769cb2dea742d2d7eef7c5332bd43",
-            "ReadableSignatures.ed25519.witness.control.json": "679bb0ecd7583ab7633c531cde26b1e876b3053aed15b0164e520f8867736e2c",
-            "ReadableSignatures.ed25519.witness.json": "f0ab289259cf03bbaa7c45bdbb7ebe1e326e2a680f96ab277ece4c25394edca8",
-            "ReadableSignatures.ed25519.zkir": "38c5f24576fe586be88c83d055c7f6f3bd3494a989f45be27097787d211e4108",
-            "ReadableSignatures.schnorr.impact.json": "493f2f5e57bda0e55657404ced83675f951a7825af23a24a69f13a35f5389964",
-            "ReadableSignatures.schnorr.witness.control.json": "986bfe90f45d3e9f4d01804404e7ef64dd08dd24804d9ccf44c6ff8bb6a949ce",
-            "ReadableSignatures.schnorr.witness.json": "361123dad07bde1e831c2c073d60ccaa20dfd1049fe79bb7c0585bf6ad9f19b4",
-            "ReadableSignatures.schnorr.zkir": "fe788ceeeef55e3ea831da015d5854087faf49255884f9f9fec0cda738801608",
-            "noctium.json": "d7fbd79f1fb7ea9774ed8b165a188fab43f8ea0b7041b1ee3d4b95dccf8117ce",
+            "ReadableSignatures.ed25519.impact.json": "ceabfa471086d480d561d633e4a118cfd4acf2897c28d1fe55537a35a7b183f6",
+            "ReadableSignatures.ed25519.witness.control.json": "fc4d3f0f668c346d9af9ea73958c2b16d8c399b804f2d941eee6a39cceeac0c3",
+            "ReadableSignatures.ed25519.witness.json": "2635f0c60008f5cc4c3f99b8c1a9392221c0d0f7000cfb42c0d89d0a0273ce66",
+            "ReadableSignatures.ed25519.zkir": "fd99a2d5a3b7a34f525e6e832ac96a4e76bd5b58a34742a7de20ea2cac0f3218",
+            "ReadableSignatures.schnorr.impact.json": "9ed467aa291adf7b97d471ad2a7b97009a31cc27c3f67cc268a36b15da70e4bf",
+            "ReadableSignatures.schnorr.witness.control.json": "c1388de8907700c12965f02678c7336b7d24e6cea66d2dca0d0fbb9f8bb4b857",
+            "ReadableSignatures.schnorr.witness.json": "4ebf1344a13fee05e87707e3c663a62b7f0a2d1b7adece490e28110ba658eee0",
+            "ReadableSignatures.schnorr.zkir": "0af6288dd5a1f33df1a265d7ec4672a428bee82bc5f819c843767b8ff55d6557",
+            "noctium.json": "35d665db6b860d3da67a357f9adaf60d3602249c23f0501463abe2338e4abf78",
             "readableEd25519.observations.json": "c15a6ca6508b1497016a1fbdbc7d759c21e4ee03154c4f01a53d29aa2c2b8e5a",
-            "readableEd25519.witness.control.json": "1f2b1026d9615f434dfdff67d61a2af8c20d71c563c0028e86150fc8395b61a2",
-            "readableEd25519.witness.json": "cc064e550c3c570674a47dd4168a713b20324a7aa34ebc3cc75f4c0d1ac77c4a",
-            "readableEd25519.zkir": "0e989d01fb658ab9f16e1bf2a3bee4de7f6f00969a57ed6ac02390effbe802fc",
+            "readableEd25519.witness.control.json": "ff801eec4e87054a7d354c9b32f2b547609c6c943a69b32d4c77a05b058b3579",
+            "readableEd25519.witness.json": "3b63f5441ff4b17519219602f8474f1d45bb748bb5917a851a6a02fe08b6f676",
+            "readableEd25519.zkir": "bdea79cabf11097dc3ad2b928bcd3b352bc4a0a0ae45d3310670e2d3df151d57",
             "readableSchnorr.observations.json": "c04762fe94041734bdf31a612874000411adee77e2eb77b4f4f28ed285f04a83",
-            "readableSchnorr.witness.control.json": "1bae7fe10faa09c3e56dc68c0284a90d2f9cd5fc00a3dd60f7123c51d35b38b3",
-            "readableSchnorr.witness.json": "ddc4cae2c874f702e36b7af1d6bd848a5bb34c01edc81ace6a58827c0ca83a00",
-            "readableSchnorr.zkir": "ddd4f38129b9c0e96c7fcd44ab1810abdaccd3b41ad3c325f5cdd5e76a56798c"
+            "readableSchnorr.witness.control.json": "0635954d273a963a6bcc5fccd9cb1273c11199350cf2b704abd7e9909d55ca35",
+            "readableSchnorr.witness.json": "9bad295db8eb3e58693f03dbcd1341b1f13d1475abf18c6ed8d89c6f96d0cd2a",
+            "readableSchnorr.zkir": "8e0ca2e491a03535011e0ed039c7a3d099e2e1b679ec5f0c99657ce9c003e329"
           }
         },
         "SignatureBounds": {
           "source": "tests/SignatureBounds.lean",
-          "sourceSha256": "d436944530592bd53156a66fdcf239ae6dbdf1b236d0d9b70b13a1c5e2829baa",
+          "sourceSha256": "2e59fc20d10bc80e2f206dd9a470985152c99058ea09fa73cf0586c7a6149832",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "SignatureBounds.ed1024.impact.json": "8a98f9ca325a7869cbf5fecc6ac3f9a61ef3cf3f8f2affa1e7775512867e46f4",
-            "SignatureBounds.ed1024.zkir": "37c88248df8b1ddacd3b90fd3d29a1021fea93dc9d131156ee1d57d33aa878c0",
-            "SignatureBounds.ed960.impact.json": "c6ed2e3e5d5b3fca7650d5060633597458f232e081e032c44b275c9987f6384c",
-            "SignatureBounds.ed960.zkir": "92785985e1ea6e2ce0ea31c48984276420d8ff9de68b1facd90971cef9cfcea6",
-            "SignatureBounds.ed961.impact.json": "95903f4b4fe4ad83ed7bfbfca69442d9aabb7ef3db77214b20bea508489aad04",
-            "SignatureBounds.ed961.zkir": "e6f3982647ae80d18ad0de9e9add401d296c9c7d7690f28dc9301afb017ae137",
-            "SignatureBounds.schnorr1020.impact.json": "d11ecd939bda921094d16333ada26501ca8c98f723b1bf36d1ed4f32a19c36a2",
-            "SignatureBounds.schnorr1020.zkir": "e29ae0d8b3d12ce820a7719a756a3911572e4f469f0d8ff11aff4232200cb770",
-            "SignatureBounds.schnorr1021.impact.json": "7bcc911996479b560da016ef7f4f89b45e545041e45a6c074201a7b934f29aee",
-            "SignatureBounds.schnorr1021.zkir": "4fe22b9a2cec3a414ba074ce6b3b0d00816f1a90c39d21f727d0b0efbfe61ba9",
-            "SignatureBounds.schnorr1024.impact.json": "84a516f134fe0979803c3a866db43e8695def6cfe4bbef61b017a1d37d39d169",
-            "SignatureBounds.schnorr1024.zkir": "718ffeef659829c7b9a2aa81349bb91b8b826351327225cbb16322b147b6694f",
-            "SignatureBounds.witnessEd1024.impact.json": "a45e4b0fe6271741ac6aea38ae88b4fad8d2af8dd9a4f8b25b6718766595bed6",
-            "SignatureBounds.witnessEd1024.witness.control.json": "c74a15d59cb847183edb0830dc98fd1cba8f1b2b16d971fdac91c4c32e568071",
-            "SignatureBounds.witnessEd1024.witness.json": "fa990a02c05fe67ad8c4273e75d74bd989c1ed0513df73392cd235c658783d7b",
-            "SignatureBounds.witnessEd1024.zkir": "37c88248df8b1ddacd3b90fd3d29a1021fea93dc9d131156ee1d57d33aa878c0",
-            "SignatureBounds.witnessEd960.impact.json": "3fec8b8a7635de878a9354cb2a4635889c4ab0a22cf6e237c238e2110e7b17ce",
-            "SignatureBounds.witnessEd960.witness.control.json": "c64a13d028483a8efe9e88d13c576850a963f1e74dc1a115270fb6581e835efe",
-            "SignatureBounds.witnessEd960.witness.json": "16262be2ce1ab893f558acb26a49f1a1bd04ae8972bd739512c0bf02e6f85c23",
-            "SignatureBounds.witnessEd960.zkir": "92785985e1ea6e2ce0ea31c48984276420d8ff9de68b1facd90971cef9cfcea6",
-            "SignatureBounds.witnessEd961.impact.json": "23a0ae024cb3bd2cf57ab8f4eb3170610cf6f56f0a8e866483080620106aaf9c",
-            "SignatureBounds.witnessEd961.witness.control.json": "58230939cf434d41a89898e5847669778152062430537402815173982d9890d4",
-            "SignatureBounds.witnessEd961.witness.json": "d4e08db39247740bbf67674f83faa63dc990864ae59fc5fc31a32e11a5b72c84",
-            "SignatureBounds.witnessEd961.zkir": "e6f3982647ae80d18ad0de9e9add401d296c9c7d7690f28dc9301afb017ae137",
-            "SignatureBounds.witnessSchnorr1020.impact.json": "ff37a9b4c095e210d4a96df97d744da331911d56cf659b6aaced7be9e8b3220f",
-            "SignatureBounds.witnessSchnorr1020.witness.control.json": "3d722bcec1e3ba3b404f978106872d2877d064767726d7e4803745f7efdb037b",
-            "SignatureBounds.witnessSchnorr1020.witness.json": "5f46088e014a2b8955aa379c9788cad63273c50a1779ecc845ccd313481fba81",
-            "SignatureBounds.witnessSchnorr1020.zkir": "e29ae0d8b3d12ce820a7719a756a3911572e4f469f0d8ff11aff4232200cb770",
-            "SignatureBounds.witnessSchnorr1021.impact.json": "00d7be0ca1c289d062efa8dd062ce93a60386111527d6c0187a5356fe3a70952",
-            "SignatureBounds.witnessSchnorr1021.witness.control.json": "c2cefa75cd4af4663531c3aea09dc5659ba1f7001e15857181cbdb5fb4aca2d9",
-            "SignatureBounds.witnessSchnorr1021.witness.json": "bca8a340d0241242f9443dd88325a8c6ae082942f4571e42232790e0ed3541ee",
-            "SignatureBounds.witnessSchnorr1021.zkir": "4fe22b9a2cec3a414ba074ce6b3b0d00816f1a90c39d21f727d0b0efbfe61ba9",
-            "SignatureBounds.witnessSchnorr1024.impact.json": "f0881a84a528820d268995c1b4ca1cc8a41b2d053723b40c7d0adee1a66b5fe9",
-            "SignatureBounds.witnessSchnorr1024.witness.control.json": "80077f58706ce3433c363c080257241823a75a1f59c8294e923708ecf6e7d4ed",
-            "SignatureBounds.witnessSchnorr1024.witness.json": "a8596fbbc9e71ea31bbffac8aeea9abc6ee8cd6587e9a1c3021cde63415bdc15",
-            "SignatureBounds.witnessSchnorr1024.zkir": "718ffeef659829c7b9a2aa81349bb91b8b826351327225cbb16322b147b6694f",
-            "noctium.json": "a87e5f664b878dc1c22c261e814191b2317f37820d26125be079e270723f7b38",
-            "ordinary1020.zkir": "816138b1ce71d5d1f6a750f719488ff9c08585c9ac286a7690a1fed5e0778812",
-            "ordinary1021.zkir": "e20ad2fbaff672362e2b910755dab5d824152fb45de02ee642703281edbba7b1",
-            "ordinary1024.zkir": "f921205766f98050172c200983c75d607aafe9a80b9fdb22fdfb5da21a2a5af7",
-            "ordinary960.zkir": "e1093ef197d9b86f1c77930e5c10c39a11c201a7b2a91f0e409e9fc6be77805e",
-            "ordinary961.zkir": "4c600a8e4363cf11dea7e2d58a83cd129f17a0d1220efdc663d9a186ecc20897",
-            "ordinaryMaxBytes.zkir": "a2fe30eaa3173127d675ebf3113d8649c8acd0828b562d5803a25595b377aead",
-            "readable1020.observations.json": "d0d6f959129c6a15c00f5b1958ff0bf4cebf7299a246abdf2367f0459b7b3354",
-            "readable1020.witness.control.json": "f77d266976293bc438fb1788889c7a1cab29c5fcba3479952586747cb6164081",
-            "readable1020.witness.json": "1e1ccb2a486ea30fc41165720a9dade8ba9ba9775f9572a6911ff1f2d59b25be",
-            "readable1020.zkir": "816138b1ce71d5d1f6a750f719488ff9c08585c9ac286a7690a1fed5e0778812",
-            "readable1021.observations.json": "d56c3a5001806716ebce321a804017c923a74853fd99a1e8d303e6d89cc5306c",
-            "readable1021.witness.control.json": "51f450e63786e6ad6dcfb8872815a58b85260b2d713217cb2cdc13c499eca942",
-            "readable1021.witness.json": "ccd0dee2b85dcdb8940d275453a3668513208c1454721ed85c480a8f24bd7a0d",
-            "readable1021.zkir": "e20ad2fbaff672362e2b910755dab5d824152fb45de02ee642703281edbba7b1",
-            "readable1024.observations.json": "7810367b1cd1043e39faceb5ddd4c08e23fcd2e9c3da736a33fc88dbfefa626c",
-            "readable1024.witness.control.json": "d17ebf24bf63bef792bc834fd006c683ced40453a18dae8cd04c6baae3e98d6c",
-            "readable1024.witness.json": "3eae297f0c33318423bb1ef91cf373672ed3330abe94cdfad4aa54fc73097227",
-            "readable1024.zkir": "f921205766f98050172c200983c75d607aafe9a80b9fdb22fdfb5da21a2a5af7",
+            "SignatureBounds.ed1024.impact.json": "35df8a1264463cddbdf7d10ca44e0672a2fd71cb85ce83d11e3caea0e27808a2",
+            "SignatureBounds.ed1024.zkir": "e7135dcabca0e822f49d35e6c805dd8418fd63b7f14bd9da9f9a1fbfa4c89dca",
+            "SignatureBounds.ed960.impact.json": "dc118ce209b5a3ea1bbb1df51c11d2830759cbd17a647f1f64bf5a131c3f5fa4",
+            "SignatureBounds.ed960.zkir": "17ffca22509d8340695a5b14b358a0acb6a05ba5d39821a950909248366ae6fb",
+            "SignatureBounds.ed961.impact.json": "7d89f18f80ede69410489ce82d2837c2f0b44a5a396240a9e0427a6a3ab1c43b",
+            "SignatureBounds.ed961.zkir": "208d151a67ebd2d8434714362ed4c07ab72a7baa7c28702bd9044e483bae639e",
+            "SignatureBounds.schnorr1020.impact.json": "808a0a4d475644978f2a59d27cc1dfba718dc58a425786f7189eb5e2e3e75e60",
+            "SignatureBounds.schnorr1020.zkir": "78af7de8584d5149fe0ae92250766f691d2ea714f482df8704a56962fafe3a8f",
+            "SignatureBounds.schnorr1021.impact.json": "f83e5a928860989455357a2b5d8f04f6800e152445a8d2d5570417425d941680",
+            "SignatureBounds.schnorr1021.zkir": "2e7d2c0ac9ff016a9d0a219640c33ab6219e110a0951a2635b04bb0333cc4187",
+            "SignatureBounds.schnorr1024.impact.json": "e0565713c0c01f17f044322de6cac775adca334a8de174bec06b6d0064e42fe9",
+            "SignatureBounds.schnorr1024.zkir": "f17553034c2fa9483fa2aa9fce63e3f57b3cf8fc95dff576548c17d665e311c9",
+            "SignatureBounds.witnessEd1024.impact.json": "77d2fbbfcb5dacdedb3b0e1644e40cb396fd717e72677ec32c4a7c932f7696c6",
+            "SignatureBounds.witnessEd1024.witness.control.json": "fd22030a8dc799fd84e5db359eb842748a800c0346a823b3c1af537e7fc95568",
+            "SignatureBounds.witnessEd1024.witness.json": "9a0e3ba8b2adb5b01496f3da37d5314c3ffb289fb831466f24763203a8213050",
+            "SignatureBounds.witnessEd1024.zkir": "e7135dcabca0e822f49d35e6c805dd8418fd63b7f14bd9da9f9a1fbfa4c89dca",
+            "SignatureBounds.witnessEd960.impact.json": "ca390903437aa56a2034987b4ec4784dabcaaa425e1e4b3f0b58ef08c45066a0",
+            "SignatureBounds.witnessEd960.witness.control.json": "babf6449d363a3dc9f362076891325f7824c326473c33701e7cdbd066f4c4c49",
+            "SignatureBounds.witnessEd960.witness.json": "8917961ce69f8d6a771f3229769925b7e0bf91332a205b947e03c3c7dce5c435",
+            "SignatureBounds.witnessEd960.zkir": "17ffca22509d8340695a5b14b358a0acb6a05ba5d39821a950909248366ae6fb",
+            "SignatureBounds.witnessEd961.impact.json": "77736817c0c428874d42bd01390efd3d09da685f2f300b5e9e504fe69c8d5783",
+            "SignatureBounds.witnessEd961.witness.control.json": "6f80041ed18a085d8850e62f813d9164e29fbe947f8cb2bc40715ca44eabb070",
+            "SignatureBounds.witnessEd961.witness.json": "57fe653d69eda07a171a87abd1feb908a1f1f2687735885e60cc3441e4ec988b",
+            "SignatureBounds.witnessEd961.zkir": "208d151a67ebd2d8434714362ed4c07ab72a7baa7c28702bd9044e483bae639e",
+            "SignatureBounds.witnessSchnorr1020.impact.json": "c0b3b44e0d9a020a02ca1d4b8edd29cdbe66da0a5d6a891fc0b44a355eff347c",
+            "SignatureBounds.witnessSchnorr1020.witness.control.json": "ce619b24198f1fe6e00bb5dbd99ea7af046b6606eeef45ea3b83d3c5bb95d7b6",
+            "SignatureBounds.witnessSchnorr1020.witness.json": "53780cfd011b96e3b6340f5402b289cb7776fb27a5729f7d3fed0895ccac8cc5",
+            "SignatureBounds.witnessSchnorr1020.zkir": "78af7de8584d5149fe0ae92250766f691d2ea714f482df8704a56962fafe3a8f",
+            "SignatureBounds.witnessSchnorr1021.impact.json": "aba6c2bcfaf67735d56408d2ae801fd8aa3c470c9e18b4e0f9d597c77aa42c3c",
+            "SignatureBounds.witnessSchnorr1021.witness.control.json": "3fb73e9224aa2f1219e563a175d80e681b60c5d2c7ba714060fb6355f1d0f35f",
+            "SignatureBounds.witnessSchnorr1021.witness.json": "b40c9c740e2f30a7197add5279c08bce30d15463227c494a13ffb0746a70abf9",
+            "SignatureBounds.witnessSchnorr1021.zkir": "2e7d2c0ac9ff016a9d0a219640c33ab6219e110a0951a2635b04bb0333cc4187",
+            "SignatureBounds.witnessSchnorr1024.impact.json": "0c5955754fd6c07c1d44089ef6834fcc762ee321ff40d06d0c37b24352004d1b",
+            "SignatureBounds.witnessSchnorr1024.witness.control.json": "b49e7b30e67a2d33cf4790bed6be08beafad8fc5dafe2aeade7608feafd8da1c",
+            "SignatureBounds.witnessSchnorr1024.witness.json": "0d34801e4ecc238d807828f025549740f1c543e019b239a4813cc4a2bad9cb6e",
+            "SignatureBounds.witnessSchnorr1024.zkir": "f17553034c2fa9483fa2aa9fce63e3f57b3cf8fc95dff576548c17d665e311c9",
+            "noctium.json": "75e7b91a5b02b02155cf70d83b63cbc82e6810967335cc6c884b3803fbb0fa6f",
+            "ordinary1020.zkir": "35e23c69f92902b021a21f2d8ca2d9023b4d0f9585a2c375e04ef0f12e32e72f",
+            "ordinary1021.zkir": "bf09eb3404b09492b48b321bfe223a43fab457e744d0d1c6e92ff50c5ef95edb",
+            "ordinary1024.zkir": "7c276295e48584a93089b74b2dac3f18c22d62f009fb3fdd5ef44a0d56eb5f16",
+            "ordinary960.zkir": "685aa46a6a224cb3a4401d7d001e3793f2d140abcf2ca91d906efb79ffaf42bf",
+            "ordinary961.zkir": "ce55b4e9e839046cd97aee1f6a6f3c0d47dc3f59c09c949fb13db74ff505b06f",
+            "ordinaryMaxBytes.zkir": "8dee8665899cf7705a253bd418000e30a49d2b006a0e77e565da15d48d895cb2",
+            "readable1020.observations.json": "372ec8da5256e26dec88903275e44933d0b5210f0b3ef31f5b8ecca3660a88d4",
+            "readable1020.witness.control.json": "08152e1afc5943bdedbd000f4aace55e5075e8b2c47b127c9f98467308876f88",
+            "readable1020.witness.json": "018e30a9354b23ea3fbe53d50621ee5a552f378676d4141523011e749b07a642",
+            "readable1020.zkir": "35e23c69f92902b021a21f2d8ca2d9023b4d0f9585a2c375e04ef0f12e32e72f",
+            "readable1021.observations.json": "92648ffefdf8ab9fe900edad1897eb02c80e38391d60ace44254236a60f704e5",
+            "readable1021.witness.control.json": "8b9a927b76f10144dcc85f208411f38c0d477c551dff8198befbf6f53b7270eb",
+            "readable1021.witness.json": "fc23fe42bdd565bf36f1dfc349abac9a4785858bd86972c6744cb866725dc8e3",
+            "readable1021.zkir": "bf09eb3404b09492b48b321bfe223a43fab457e744d0d1c6e92ff50c5ef95edb",
+            "readable1024.observations.json": "1e09a6ee77f3b23921a92c5b61e6b47c7875c44b671d1e5987c7eef45453ddf3",
+            "readable1024.witness.control.json": "1a82ff68cceeb4d41eb0a2b0cc1f8c39930d0b3908b9e56af8e342602e57db49",
+            "readable1024.witness.json": "428b99de41aedca8df66dd09360157db2e3e539ffd4b5f937f913cd4f06a9000",
+            "readable1024.zkir": "7c276295e48584a93089b74b2dac3f18c22d62f009fb3fdd5ef44a0d56eb5f16",
             "readable960.observations.json": "38b1327963f59e0c0b60d0eadd4242089e56df401f46afd16a0eabfee442d63e",
-            "readable960.witness.control.json": "793431d2a634f2633b301df532f4f4909801511fe3e20d49d458aaafa1f7bdfd",
-            "readable960.witness.json": "f1e30e2e1c9810778e05db6c35f89f13e91b37411d5b7fe5c84245577348660b",
-            "readable960.zkir": "e1093ef197d9b86f1c77930e5c10c39a11c201a7b2a91f0e409e9fc6be77805e",
+            "readable960.witness.control.json": "1d5f5e2a9b62321016bd66392f5f79a61b0f93da0cf356106081680e28762fff",
+            "readable960.witness.json": "e841c81381167a772876df43ef6a4bd1f6224f2400c283939c4e00c006695435",
+            "readable960.zkir": "685aa46a6a224cb3a4401d7d001e3793f2d140abcf2ca91d906efb79ffaf42bf",
             "readable961.observations.json": "6e5b545fc49480bbb41e447490a676d4d9a4a40497f6c44900a91a4283577314",
-            "readable961.witness.control.json": "985a3380a47bf35a227b70a8a80b97cce2326147cbe107878c2a188e2f89fbb6",
-            "readable961.witness.json": "09adf1a315b27a853896a1045c7d7c338c86c44750b37aadfb663c374207566f",
-            "readable961.zkir": "4c600a8e4363cf11dea7e2d58a83cd129f17a0d1220efdc663d9a186ecc20897",
+            "readable961.witness.control.json": "785a6104f3d8809f4aeb5a4adf43f98159427d04a217910506791ea08db9541e",
+            "readable961.witness.json": "26de973040a05c7a1da42f997cc84913e360f24aeec550b2c1817db3f25add43",
+            "readable961.zkir": "ce55b4e9e839046cd97aee1f6a6f3c0d47dc3f59c09c949fb13db74ff505b06f",
             "readableMaxBytes.observations.json": "fa515dcefc2464fb4d054a9aeeda45d24daa7410805357b84fbc484394d2fc4c",
-            "readableMaxBytes.witness.control.json": "b9fccba40daf89135fddd0242ed4923512931b7e66b25666e3281221df9d8e9c",
-            "readableMaxBytes.witness.json": "449cccdd2c01bb9ee581492104e30162418775647243658765484a09d33586b5",
-            "readableMaxBytes.zkir": "a2fe30eaa3173127d675ebf3113d8649c8acd0828b562d5803a25595b377aead"
+            "readableMaxBytes.witness.control.json": "4914fce3cd061e36acedf3d923e93655cfa374a2b2ea2b2adbed08672c17a6e6",
+            "readableMaxBytes.witness.json": "1e58cc255e1578b42d4ec1a879a9d272adcd33ea2072d0d038c965b154527543",
+            "readableMaxBytes.zkir": "8dee8665899cf7705a253bd418000e30a49d2b006a0e77e565da15d48d895cb2"
           }
         },
         "SignatureChecks": {
           "source": "tests/SignatureChecks.lean",
-          "sourceSha256": "96b49dd1fa5a209d8a903bbbb3b881a4e2cb5d06ca12c42c853924224095d920",
+          "sourceSha256": "4c85616cd32853581e1d1659e07aac5459f4ac570aaa3f66ea42fc67ec827307",
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "SignatureChecks.verify.impact.json": "9f4602b0964c2ba0c68a97c2f0a1a09c9ad60c429ad91128c4a3e1c38d54822b",
-            "SignatureChecks.verify.zkir": "0fe81e6c9cb33df4f379ce860b465d4cab00210b237ae10060ee4811b791f03f",
-            "noctium.json": "f0dadc76ef8041561995aff2fc41c33c139c16f69f875f83a80049cd5f6be760",
-            "signatureChecksValues.zkir": "65c5a686afaa402c913a57daf8c689bf1d234f948afaf32e0cd4a34107f85647"
+            "SignatureChecks.verify.impact.json": "6fa72d277a5c89777826cd366903c2b2f538d1b8b84720e9e761c931146a92e8",
+            "SignatureChecks.verify.zkir": "31ad0b0435ab84b1f98f1c9568a2c05253c65ad99775233c12d8973882297ff4",
+            "noctium.json": "c439158b12cca64d1f4e494b56e087ff71354cce98948ba21c82a20847f7cc92",
+            "signatureChecksValues.zkir": "703329e66cc938aa81cf5f7eaaf1ea2849a74b197de32b7d5dd743e80ef6eb6c"
           }
         },
         "SignaturePayloads": {
@@ -2080,23 +2080,23 @@
           "emit": [],
           "recheckedEmission": true,
           "artifacts": {
-            "SignaturePayloads.echo.impact.json": "51ab9cbfcb02d4a456e31abfa180d77bfd60f94aab299111aee355cff4d9dadc",
-            "SignaturePayloads.echo.witness.control.json": "638f88e2bd15e6521627b7d342f7f87e8635ed9a0c74c4853031e3b982afcd1a",
-            "SignaturePayloads.echo.witness.json": "b8ceb7e7101cdf5cb9cc582d8c265e7e7ce3639e92fa0979961664361bec0ae5",
-            "SignaturePayloads.echo.zkir": "0cbdb070eba0fa327eb5edc6cbc06088377c0d1b3a44f437368167ceb93b2d1c",
-            "SignaturePayloads.frames.impact.json": "a250544060922988b4c6a9a41a1e365d2e58d5206885190d6fa76e1e53f866f4",
-            "SignaturePayloads.frames.witness.control.json": "8ebaba60c72bc52bf13446526162847c2d7767c655c8763103c0acb9e24ca662",
-            "SignaturePayloads.frames.witness.json": "a83e98a907c0781249fd0ad47c33a24ab3c1a2cfbacaa0fdac14ae032bb2fefe",
-            "SignaturePayloads.frames.zkir": "f0eb153fd3bc568728af5fb2c2e035ebd82cc9b33e210e5979e570b782b48df5",
-            "noctium.json": "df07e394c8fb3fa7c4aed578da75dc473630cf84fa98f3425ee355881dff540a",
+            "SignaturePayloads.echo.impact.json": "a229b8e73be9a80517abce8f5823d9a2ab64c706bd9b3004e74bffbc3c917b54",
+            "SignaturePayloads.echo.witness.control.json": "560e3af5a2c514be9e097a42af59ef2b06104bcaff46cd49d8f2b9d5e773d1be",
+            "SignaturePayloads.echo.witness.json": "2b54cd8a2a3ffef2239d1fbad67c090de67f6c0f2b1d2b041f8626a0b3d283d9",
+            "SignaturePayloads.echo.zkir": "accf732fede763c068909bdca3a4f62d4829496e1b9aaaaeeda67b6ed84bfd71",
+            "SignaturePayloads.frames.impact.json": "7aa47724a558e7b5d452ea3a31b13abc23072d2195acbf7f9f768eeadbb1db77",
+            "SignaturePayloads.frames.witness.control.json": "89c7fdf9ff2e8cda6ad86810ff33711579f1f6de1e0471c15814b4cb29f301a2",
+            "SignaturePayloads.frames.witness.json": "8fb0749e188157ffefcaad3cf25b4849d5f62dad27d1fbefbcb717510636ff0e",
+            "SignaturePayloads.frames.zkir": "949ba243c2ccaf143d216cbff213757ed724563f0d5f89b0a1342fc8a7096366",
+            "noctium.json": "3eca912295d72aa17cfd39d435e2abf9013af4c1536464ea94ab32609822e5c6",
             "signatureFrames.observations.json": "31cce4c6012c37f860b7a117d1c1ed074d188aebdd9f24c8f77d4875f1de4341",
-            "signatureFrames.witness.control.json": "02f74e08ba277ffa78da5358af749693ecc999d66f14ef1908c9467a4ae5d962",
-            "signatureFrames.witness.json": "641bd00cee51c41afc13147ce4b6c38e0f3355421400b5e3cb901590ffb8a5cf",
-            "signatureFrames.zkir": "e6fb0efcbbb6278c20f225201e9c5f1f4ea12ed16e350bc5549b5f3ca444a810",
+            "signatureFrames.witness.control.json": "a25cd6471113c0f3e3802b75d49d41e9f8452b27828e984a350dfa714c4d4905",
+            "signatureFrames.witness.json": "5a28b7eeaf2decc473fcbd8a1a5b28e0be62b07582981405824c84389f1c1581",
+            "signatureFrames.zkir": "2cf731ff7fc7dc741bac5242d78c9d2bafbf6b8e21224f33589c9fc21755216d",
             "signaturePayloads.observations.json": "9a122244495e9447bf5d78c226f238db0de686e9a78ba6556009224692dab3fb",
-            "signaturePayloads.witness.control.json": "74cc9d949bc77982602c71c5e5b3738e1e63eb1c3b3eb54684213274f8533ffe",
-            "signaturePayloads.witness.json": "77c43bbbe6019c26eabe23fb7526119aa00f04ae8a63a4e0329a58a931d2268a",
-            "signaturePayloads.zkir": "19e64fffd629a57a25fb373167ec032a5f710fe5f627f9c904f434e84ee5b1f0"
+            "signaturePayloads.witness.control.json": "74f9583940b962d4cb5dabbcd9f26e2428ec5511c5d0aad2cbe0a8540a808035",
+            "signaturePayloads.witness.json": "c8fb684a379d1ce3fa993887bdf9a5b7fac2520b9bcca1893f1d58282a13bc99",
+            "signaturePayloads.zkir": "8f7bd7eaf2073af0fba69562d994939ff1918701e9a8c3f6c543adb5c045034c"
           }
         }
       }
