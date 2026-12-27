@@ -35,8 +35,9 @@ class Sandbox(shared.Worlds):
 class ProofPasses(shared.Worlds):
     def checkout(self, extra=""):
         world = self.world({"R6-e": node(), "R6-j": node("R6-e", overlap=["tree"])}, {
-            "R6-e": 'python3 -B scripts/proof_replay.py "$work" "$step" observer bash scripts/observe.sh',
-            "R6-j": 'python3 -B decide.py "$work/passes.json"',
+            "R6-e": 'NOCTIUM_RECORD_STEP=$step NOCTIUM_PIN_REVIEW="$work/review-pins" '
+                    'python3 -B scripts/proof_replay.py "$work" "$step" observer bash scripts/observe.sh',
+            "R6-j": 'NOCTIUM_RECORD_STEP=$step python3 -B decide.py "$work/passes.json"',
         })
         root = world.root
         (root / "scripts").mkdir()
@@ -75,6 +76,10 @@ fault = Path("build/fault")
 name = fault.read_text() if fault.exists() else ""
 if name == "session":
     os.environ["NOCTIUM_REFRESH_SESSION"] = "two"
+if name == "writer":
+    os.environ["NOCTIUM_RECORD_STEP"] = "R8"
+if name == "review":
+    os.environ["NOCTIUM_PIN_REVIEW"] = "another-folder"
 if name == "settings":
     os.environ["NOCTIUM_PROOF_JOBS"] = "changed"
 target = Path(name) if name in ("pin", "proof.lean") else None
@@ -132,8 +137,9 @@ finally:
             fault = world.root / "build/fault"
             fault.write_text("session")
             self.assertNotIn("skipped", self.decision(world))
-            fault.write_text("settings")
-            self.assertNotIn("skipped", self.decision(world))
+            for name in ("settings", "writer", "review"):
+                fault.write_text(name)
+                self.assertNotIn("skipped", self.decision(world))
             fault.unlink()
             self.assertIn("skipped", self.decision(world))
             world.git("commit", "--allow-empty", "-qm", "new head")

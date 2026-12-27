@@ -45,10 +45,15 @@ def command_for(name, replay, work):
     return [str(output) if arg == "{new}" else arg for arg in args] + EXTRA.get(name, [])
 
 
-def environment(work):
+def environment(work, step):
     env = dict(os.environ)
     env.pop("_", None)
     env.pop("SHLVL", None)
+    if env.get("NOCTIUM_RECORD_STEP") == step:
+        env.pop("NOCTIUM_RECORD_STEP")
+    review = work / "review-pins"
+    if env.get("NOCTIUM_PIN_REVIEW") == str(review) and not review.exists():
+        env.pop("NOCTIUM_PIN_REVIEW")
     env["PATH"] = env["PATH"].removeprefix(str(work / "tools") + os.pathsep)
     for key in ("NOCTIUM_REPLAY_FIXTURE", "NOCTIUM_TYPED_WITNESS_BUNDLE", "NOCTIUM_SDK_BOUNDARY_REPORT"):
         if key in env:
@@ -183,7 +188,7 @@ def approved(root, path):
             saved = json.loads(raw)
             head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
             if (proof["head"] != head or saved["name"] != name or saved["step"] != step
-                    or saved["replay"] != digest(replay) or saved["environment"] != environment(path.parent)
+                    or saved["replay"] != digest(replay) or saved["environment"] != environment(path.parent, "R6-j")
                     or proof["log"] != sha(work / "step.log") or saved["sources"] != sources(tracked(root))
                     or saved["tools"] != inventory(map(Path, saved["programs"]))
                     or saved["inputs"] != inventory(map(Path, saved["reads"]))):
@@ -239,7 +244,7 @@ def record(root, work, step, name, args):
             if sha(model) not in (root / replay["outputPinnedIn"]).read_text():
                 raise ValueError("unmatched output")
             inputs.update((model, root / replay["outputPinnedIn"]))
-        receipt = dict(step=step, name=name, replay=digest(replay), environment=environment(work),
+        receipt = dict(step=step, name=name, replay=digest(replay), environment=environment(work, step),
                        sources=before, trace=digest(sorted(lines)), inputs=inventory(inputs, cutoff),
                        tools=inventory(tools, cutoff), reads=sorted(map(str, inputs)), programs=sorted(map(str, tools)))
         (work / (name + ".proof.json")).write_text(json.dumps(receipt))
