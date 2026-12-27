@@ -178,11 +178,11 @@ case "$step" in
   R9b)
     live=(python3 -B scripts/replay-live-receipts.py --cache "$MIDNIGHT_PP")
     "${live[@]}" --prepare "$@"
-    "${live[@]}" --prepared --reuse "$@" | tee "$work/live"
-    for path in "$@"; do grep -Fx "recorded $path" "$work/live" || grep -F "$path: run reused, made on compiler " "$work/live"; done ;;
+    "${live[@]}" --prepared "$@" | tee "$work/live"
+    for path in "$@"; do grep -Fx "recorded $path" "$work/live"; done ;;
   R9c)
     export NOCTIUM_COIN_INPUTS="$work/inputs.json"
-    measure '^Wrote .*coin-claims-localnet-receipt-v2.json$|run reused, made on compiler [0-9a-f]{64}; the present compiler emits the same bytes$' node scripts/localnet10/coins.mjs ;;
+    measure '^Wrote .*coin-claims-localnet-receipt-v2.json$' node scripts/localnet10/coins.mjs fresh ;;
   R9c-local)
     export NOCTIUM_RAW_CLAIMS_OUTPUT="$work/raw-claims-localnet-receipt.json"
     measure '^Wrote .*raw-claims-localnet-receipt.json$' node scripts/localnet10/raw-claims.mjs

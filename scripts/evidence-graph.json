@@ -1212,7 +1212,8 @@
     "requires": [
       "SDK_LINUX_BUILD",
       "SDK_MACOS_BUILD"
-    ]
+    ],
+    "not_run": "no second builder; short GitHub runs only"
   },
   "R11": {
     "after": [
@@ -1351,7 +1352,8 @@
     "review": true,
     "requires": [
       "RELEASE_SECOND_BUILD"
-    ]
+    ],
+    "not_run": "no second builder; short GitHub runs only"
   },
   "R12-list": {
     "after": [

@@ -102,14 +102,14 @@ const [mode, directory, executable] = process.argv.slice(2);
 if (mode === 'submit' && directory && executable) {
   await submit(directory, executable);
 } else {
-  if (mode) throw new Error('Usage: node scripts/localnet10/coins.mjs [submit DIRECTORY RUNTIME_TEST_BINARY]');
+  if (mode && mode !== 'fresh') throw new Error('Usage: node scripts/localnet10/coins.mjs [submit DIRECTORY RUNTIME_TEST_BINARY]');
   mkdirSync(`${checkout}/build/experiments/l10`, { recursive: true });
   const work = mkdtempSync(`${checkout}/build/experiments/l10/coins-`);
   try {
     commit();
     const executable = prepare(work, source);
     const compilerDigest = assemble(work);
-    const prior = readiness('inspect', `${checkout}/${record}`, work, executable, compilerDigest);
+    const prior = mode === 'fresh' ? { reason: 'fresh run required' } : readiness('inspect', `${checkout}/${record}`, work, executable, compilerDigest);
     if (prior.status === 'reused') {
       console.log(prior.message);
     } else {

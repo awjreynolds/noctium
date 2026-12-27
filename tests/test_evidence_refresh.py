@@ -107,6 +107,26 @@ class EvidenceRefresh(unittest.TestCase):
             graph["0"] = node(**flag)
             self.assertEqual(RUN["pick"](graph, graph, 3), ["0"])
 
+    def test_missing_builders_block_credit_and_fresh_runs_do_not_reuse(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        self.assertEqual({k for k, v in graph.items() if "not_run" in v}, {"R10", "R13"})
+        for name in ("R10", "R13"):
+            reason = graph[name]["not_run"]
+            self.assertEqual(reason, "no second builder; short GitHub runs only")
+            trial = {name: node(not_run=reason), "claim": node(name)}
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                    SCOPE, STATE=Path(tmp), changed=set, fingerprint=lambda *args: "key", run_step=lambda *args: ("PASS", "log", 1)), \
+                    redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(RUN["schedule"](trial, trial, "a", Path(tmp), False), 1)
+                self.assertIn(name + "\tNOT_RUN", out.getvalue())
+                self.assertIn("claim\tBLOCKED", out.getvalue())
+        driver = RUN["DRIVER"].read_text()
+        coins = (ROOT / "scripts/localnet10/coins.mjs").read_text()
+        self.assertIn("mode === 'fresh' ? { reason: 'fresh run required' } : readiness('inspect'", coins)
+        self.assertNotIn("--reuse", driver)
+        self.assertNotIn("run reused", driver)
+        self.assertIn("node scripts/localnet10/coins.mjs fresh", driver)
+
     def test_plan_has_no_side_effects(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "unused"

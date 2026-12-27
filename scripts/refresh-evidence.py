@@ -173,6 +173,7 @@ def run_step(name, node, helpers, key):
     log = work / "step.log"
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *node["outputs"]]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("NOCTIUM_REFRESH_PROGRESS", None)
     if "port" in node:
         command = [sys.executable, str(helpers / "ledger.py"), *command]
         env["LEDGER_PORT"] = str(node["port"])
@@ -221,6 +222,13 @@ def run_step(name, node, helpers, key):
     return "PASS", str(log), seconds
 
 
+def record_progress(name, result, plan):
+    if not plan and (path := os.getenv("NOCTIUM_REFRESH_PROGRESS")):
+        stamp = subprocess.check_output(["date", "-u", "+%FT%TZ"], text=True).strip()
+        with Path(path).open("a") as stream:
+            print(stamp, name, result[0], result[2] if result[2] != "-" else 0, file=stream)
+
+
 def schedule(graph, order, source, helpers, plan):
     results, upstream = {}, {}
     pending = list(order)
@@ -231,7 +239,9 @@ def schedule(graph, order, source, helpers, plan):
             if any(p not in results for p in node["after"]):
                 continue
             failed = [p for p in node["after"] if results[p][0] not in ("PASS", "SKIP", "PLAN")]
-            if failed:
+            if node.get("not_run"):
+                results[name] = ("NOT_RUN", node["not_run"], "-")
+            elif failed:
                 results[name] = ("BLOCKED", ", ".join(failed), "-")
             else:
                 key = fingerprint(node, source, upstream)
@@ -258,13 +268,17 @@ def schedule(graph, order, source, helpers, plan):
                 else:
                     todo[name] = key
                     continue
+            record_progress(name, results[name], plan)
             pending.remove(name)
         if not todo:
             continue
-        chosen = pick(todo, graph, slots(shutil.disk_usage(ROOT).free))
+        priority = ("R9b", "R4", "R7-a", "R7-b", "R7-c", "R7-c2", "R12")
+        ready = sorted(todo, key=lambda key: priority.index(key) if key in priority else len(priority))
+        chosen = pick(ready, graph, slots(shutil.disk_usage(ROOT).free))
         if not chosen or changed():
             for name in todo:
                 results[name] = ("BLOCKED", "uncommitted changes" if chosen else "below 60 GiB", "-")
+                record_progress(name, results[name], plan)
                 pending.remove(name)
             continue
         with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
@@ -277,12 +291,13 @@ def schedule(graph, order, source, helpers, plan):
                     results[name] = ("FAILED", str(error), "-")
                 if results[name][0] == "PASS" and graph[name]["outputs"]:
                     upstream[name] = paths_digest(graph[name]["outputs"])
+                record_progress(name, results[name], plan)
                 pending.remove(name)
     print("step\tstatus\tseconds\treason or log")
     for name in order:
         status, detail, seconds = results[name]
         print(name, status, seconds, detail, sep="\t")
-    return int(any(r[0] in ("FAILED", "BLOCKED", "REVIEW") for r in results.values()))
+    return int(not plan and any(r[0] in ("FAILED", "BLOCKED", "REVIEW", "NOT_RUN") for r in results.values()))
 
 
 @contextmanager
