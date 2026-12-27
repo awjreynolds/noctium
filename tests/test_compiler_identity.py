@@ -1,4 +1,5 @@
 """Check the compiler identity in real Git repositories with a small Lean package."""
+import ast
 import json
 import os
 from pathlib import Path
@@ -22,15 +23,15 @@ class CompilerIdentityTests(unittest.TestCase):
         toolchain = (ROOT / "lean-toolchain").read_text()
         for path, text in {
             "Noctium/Version.lean": 'def version := "one"\n',
+            "Noctium/Compiler.lean": "import Noctium.Version\n",
+            "Noctium/Unused.lean": "theorem unused : True := by trivial\n",
             "Noctium/Name.lean": 'def name := "noctium"\n',
             "Noctium.lean": "import Noctium.Version\nimport Noctium.Name\n",
             "NoctiumMain.lean": "import Noctium\ndef main : IO Unit := IO.println version\n",
-            "lakefile.lean": "import Lake\nopen Lake DSL\npackage identity\nlean_lib Noctium\n"
-                             "lean_exe noctium where\n  root := `NoctiumMain\n",
-            "lake-manifest.json": '{"version": "1.1.0", "packagesDir": ".lake/packages", '
-                                  '"packages": [], "name": "identity", "lakeDir": ".lake"}\n',
-            "lean-toolchain": toolchain, HEADER: "first header\n", CONTRACT: "first contract\n",
-            ".gitignore": ".lake\n", "README.md": "first\n",
+            "lakefile.lean": (ROOT / "lakefile.lean").read_text(),
+            "lake-manifest.json": (ROOT / "lake-manifest.json").read_text(),
+            "lean-toolchain": toolchain, HEADER: "first header\n", CONTRACT: "import Noctium.Compiler\n",
+            ".gitignore": ".lake\n*.olean*\n*.ir\n", "README.md": "first\n",
         }.items():
             self.write(path, text)
         self.git("init", "-q")
@@ -60,6 +61,63 @@ class CompilerIdentityTests(unittest.TestCase):
 
     def digest(self, commit="HEAD"):
         return IDENTITY["compiler_digest"](self.root, commit)
+
+    def emission(self, commit="HEAD"):
+        return IDENTITY["compiler_digest"](self.root, commit, CONTRACT)
+
+    def test_emission_tracks_only_reachable_modules_and_flags(self):
+        self.write("tests/Tactic.lean", 'import Lean\nmacro "finish" : tactic => `(tactic| trivial)\n')
+        self.write("tests/Bridge.lean", "import tests.Tactic\n")
+        self.write(CONTRACT, "import /- gap -/ tests.Bridge\nexample : True := by finish\n")
+        base = self.commit()
+        for name in ("Tactic", "Bridge", "Contract"):
+            subprocess.run(["lake", "env", "lean", "-o", f"tests/{name}.olean", f"tests/{name}.lean"],
+                           env=dict(os.environ, LEAN_PATH=str(self.root)), cwd=self.root, check=True)
+        initial = self.emission()
+        wide = self.digest()
+        self.assertNotEqual(initial, wide)
+        self.assertEqual(self.identify().digest, initial)
+        self.assertEqual(IDENTITY["committed_compiler"](self.root, CONTRACT, proof=True).digest, wide)
+        with self.assertRaisesRegex(ValueError, "but commit"):
+            self.bundled(only=wide)
+        for path in ("Noctium/Version.lean", "tests/Bridge.lean", "tests/Tactic.lean",
+                     "Noctium/Unused.lean", CONTRACT):
+            with self.subTest(path=path):
+                original = (self.root / path).read_text()
+                value = {
+                    CONTRACT: "import Noctium.Unused\n" + original,
+                    "tests/Tactic.lean": original.replace("trivial", "exact True.intro"),
+                    "Noctium/Version.lean": original.replace("one", "two"),
+                    "Noctium/Unused.lean": original.replace("trivial", "exact True.intro"),
+                }.get(path, original + "def onlyHere := 42\n")
+                self.write(path, value)
+                self.commit()
+                if path == "Noctium/Unused.lean":
+                    self.assertEqual(self.emission(), initial)
+                    self.assertNotEqual(self.digest(), wide)
+                else:
+                    self.assertNotEqual(self.emission(), initial)
+                self.write(path, original)
+                self.commit()
+                self.assertEqual(self.emission(), initial)
+        config = (self.root / "lakefile.lean").read_text()
+        self.write("lakefile.lean", config.replace("package noctium where", 'package noctium where\n  moreLeancArgs := #["-O0"]'))
+        self.commit()
+        self.assertNotEqual(self.emission(), initial)
+        self.write("lakefile.lean", config)
+        self.commit()
+        with patch.dict(os.environ, CFLAGS="-O0"):
+            self.assertNotEqual(self.emission(), initial)
+        self.assertEqual(self.emission(base), initial)
+        self.write("tests/Tactic.lean", "")
+        with self.assertRaisesRegex(SystemExit, "tests/Tactic.lean"):
+            self.identify()
+
+    def test_missing_import_is_refused(self):
+        self.write(CONTRACT, "import tests.Missing\n")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            self.emission()
 
     def test_a_squashed_commit_keeps_the_digest(self):
         before = self.identify()
@@ -101,7 +159,7 @@ class CompilerIdentityTests(unittest.TestCase):
         self.write("Noctium/Version.lean", 'def version := "two"\n')
         self.commit()
         self.assertNotEqual(self.digest(), first.digest)
-        self.assertEqual(self.digest(first.commit), first.digest)
+        self.assertEqual(self.emission(first.commit), first.digest)
 
     def test_a_commit_without_a_compiler_source_is_refused(self):
         self.git("rm", "-q", "lake-manifest.json")
@@ -128,7 +186,8 @@ class CompilerIdentityTests(unittest.TestCase):
         self.write("README.md", "second\n")
         self.assertEqual(self.identify(), before)
         self.commit()
-        self.assertEqual(self.identify(), before)
+        self.assertEqual(self.identify().digest, before.digest)
+        self.assertEqual(self.identify().commit, self.git("rev-parse", "HEAD"))
 
     def test_a_compiler_older_than_its_sources_is_refused(self):
         self.write("Noctium/Version.lean", 'def version := "two"\n')
@@ -151,7 +210,8 @@ class CompilerIdentityTests(unittest.TestCase):
         folders = {}
         for name, digest in digests.items():
             self.write(f".lake/{name}/manifest.json", json.dumps(
-                {"compiler": {"sourceDigest": digest} if digest else {}}))
+                {"compiler": {"sourceDigest": digest} if digest else {},
+                 "entries": [{"role": "source", "name": CONTRACT}]}))
             folders[name] = self.root / ".lake" / name
         return folders
 
@@ -159,7 +219,7 @@ class CompilerIdentityTests(unittest.TestCase):
         return IDENTITY["bundled_compiler"](self.root, self.bundles(**digests))
 
     def test_the_bundles_name_the_compiler_of_the_checkout(self):
-        digest = self.digest()
+        digest = self.emission()
         self.assertEqual(self.bundled(first=digest, second=digest), digest)
         for digests, message in (
             ({"first": digest, "second": None}, "^second names no compiler digest$"),
@@ -174,7 +234,7 @@ class CompilerIdentityTests(unittest.TestCase):
                 self.bundled(**digests)
 
     def test_bundles_of_an_older_compiler_are_refused(self):
-        digest = self.digest()
+        digest = self.emission()
         self.write("README.md", "second\n")
         self.commit()
         self.assertEqual(self.bundled(only=digest), digest)
@@ -229,6 +289,36 @@ def stored_recipe_fault(root, recipe):
     return any(part.get("role") == "profile" and (root / part["input"]).is_file() for part in parts)
 
 
+def without_build_inventory(source):
+    lines = source.splitlines(keepends=True)
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == "build_options" for t in node.targets):
+            continue
+        for key, value in zip(node.value.keys, node.value.values):
+            if isinstance(key, ast.Constant) and key.value == "bundle" and isinstance(value, ast.List):
+                command = ast.literal_eval(value)
+                if command[-3:] == ["--bin", "noctium-bundle", "assemble"]:
+                    lines[value.end_lineno - 1] = lines[value.end_lineno - 1][:value.end_col_offset].replace(
+                        '"assemble"', '""') + lines[value.end_lineno - 1][value.end_col_offset:]
+    return "".join(lines)
+
+
+class LakeInventoryTests(unittest.TestCase):
+    def test_executable_and_shared_library_match_lake(self):
+        rows = subprocess.check_output(["lake", "-J", "query", "+NoctiumMain:transImports",
+                                        "Noctium:modules"], cwd=ROOT, text=True).splitlines()
+        executable, library = map(json.loads, rows)
+        expected = {name.replace(".", "/") + ".lean" for name in executable + library}
+        expected.add("NoctiumMain.lean")
+        files = IDENTITY["source_tree"](ROOT, "HEAD")
+        modules, flags = IDENTITY["output_modules"](ROOT, files, [])
+        self.assertEqual(modules, expected)
+        self.assertTrue(any(flags))
+        self.assertIn("Noctium/Claim.lean", modules)
+
+
 class RecipeWriterTests(unittest.TestCase):
     def test_every_recipe_takes_its_compiler_from_the_checkout(self):
         listing = subprocess.run(["git", "ls-files", "-z", "--", "scripts", "sdk"], cwd=ROOT,
@@ -240,6 +330,11 @@ class RecipeWriterTests(unittest.TestCase):
                               "scripts/proofs/build-private-counter-bundle.sh",
                               "scripts/localnet10/bundle.mjs",
                               "sdk/typescript/test/prepare-qualification.py"}, writers)
+        inventory = "scripts/localnet10/coin_readiness.py"
+        sources[inventory] = without_build_inventory(sources[inventory])
+        project = "scripts/project-localnet.ts"
+        self.assertIn('(await import("./project-checkout.ts")).checkout(target)', sources[project])
+        sources[project] += "\n" + sources["scripts/project-checkout.ts"]
         faults = {name: recipe_faults(text) for name, text in sources.items()}
         self.assertEqual({name: found for name, found in faults.items() if found}, {})
 
@@ -259,6 +354,13 @@ class RecipeWriterTests(unittest.TestCase):
         for field, value in (("compilerDigest", "a" * 64), ("compilerRevision", "a" * 40)):
             with self.subTest(field=field):
                 self.assertTrue(stored_recipe_fault(ROOT, {**recipe, field: value}))
+
+    def test_an_assembly_beside_a_recorded_command_is_checked(self):
+        command = '["--bin", "noctium-bundle", "assemble"]'
+        inventory = 'build_options = {"bundle": ' + command + '}\nvalue = record["compilerDigest"]\n'
+        self.assertEqual(recipe_faults(without_build_inventory(inventory)), [])
+        self.assertEqual(recipe_faults(without_build_inventory(inventory + "run(" + command + ")")),
+                         ["unreadable recipe"])
 
     def test_a_fixed_or_own_compiler_identity_is_found(self):
         call = "compiler = committed_compiler(root)\n"
