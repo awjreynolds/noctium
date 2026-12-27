@@ -19,7 +19,7 @@
   ["R6-e", "scripts/proofs/native/harness.patch", "3b5e4380a90bf4c015f2da3e4f645855f3c6f86ab0fca639c7d0405296179e13", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "scripts/proofs/native/history.rs", "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "scripts/proofs/native/receipts.rs", "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5", "scripts/proofs/check-confidential-token-mint-case.py"],
-  ["R6-e", "scripts/proofs/run-native-assurance.py", "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c", "scripts/proofs/check-confidential-token-mint-case.py"],
+  ["R6-e", "scripts/proofs/run-native-assurance.py", "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-h", "tests/OpaqueByteWitnessCell.lean", "795a3798c7e948f86008fa85aae1f827a84c6fa0f0c933492380e6bf136481a2", "scripts/proofs/check-opaque-byte-witness.py"],
   ["R6-i0", "Noctium/Backend/Zkir.lean", "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062", "scripts/proofs/check-sdk-pair-registration.py"],
   ["R6-i0", "Noctium/Backend/Zkir.lean", "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062", "scripts/proofs/check-sdk-scalar-registration.py"],

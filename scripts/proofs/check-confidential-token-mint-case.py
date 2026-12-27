@@ -121,7 +121,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/replay-confidential-token-mint.sh":
         "1d5458e34bf7fcb49e7818a1c707f6a9bf38083c9dc134a4c03dd914553916b8",
     "scripts/proofs/run-native-assurance.py":
-        "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c",
+        "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "runtime/tests/confidential_token.rs":
         "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
     "proofs/ConfidentialTokenMintOperation.lean":
