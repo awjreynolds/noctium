@@ -30,4 +30,8 @@ end
 run_cmd do
   let parse := Lean.Parser.runParserCategory (← Lean.getEnv) `nlexpr
   unless (parse "selected(flag)").isOk do throwError "direct helper call did not parse"
-  if (parse "invoke(selected, [flag])").isOk then throwError "obsolete helper call parsed"
+  match parse "invoke(selected, [flag])" with
+  | .ok _ => throwError "obsolete helper call parsed"
+  | .error message =>
+    unless message == "<input>:1:17: expected identifier" do
+      throwError "unexpected helper syntax error: {message}"
