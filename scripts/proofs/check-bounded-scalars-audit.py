@@ -249,6 +249,7 @@ def main() -> int:
             "sourceAuthorizationCorrespondenceProved": accepted["sourceAuthorizationCorrespondenceProved"],
             "remainingGates": accepted["remainingGates"],
             "compiledContractVerified": False,
+            "constructorCoveredByTheorem": False,
         }
         print(json.dumps(report, sort_keys=True))
     return 0

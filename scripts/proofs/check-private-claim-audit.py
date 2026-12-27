@@ -569,6 +569,7 @@ end PrivateClaimAuditNegative
                 "sha256": profile_sha256,
             })
             accepted["operationArtifacts"] = association
+            accepted["constructorCoveredByTheorem"] = False
             if profile_output is not None:
                 shared = build_proof_profile(accepted, report, profile_sha256, association)
                 profile_output.mkdir(parents=True, exist_ok=True)

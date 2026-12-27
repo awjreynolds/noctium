@@ -10,6 +10,9 @@ bits. The circuit checks the public root and nullifier. The ledger checks the
 root and campaign, requires an unused nullifier and records the claim.
 The spent map is public.
 
+The constructor sets the accepted root and the campaign once. No theorem covers
+the constructor. The proofs start from a state with some root and campaign.
+
 For a checked example, open [the contract](../../examples/PrivateClaim.lean)
 beside [its proof](../../proofs/PrivateClaim.lean). Find
 `absent spent[nullifier]` and the corresponding `effects_reject_recorded`

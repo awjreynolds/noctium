@@ -87,6 +87,7 @@ class FoundationSourceProfileTests(unittest.TestCase):
             "roleRecords": role_records,
             "axioms": ["propext", "Classical.choice", "Quot.sound"],
             "compiledContractVerified": False,
+            "constructorCoveredByTheorem": False,
             "specificationReviewVerified": False,
             "sourceAuthorizationCorrespondenceProved": False,
             "remainingGates": reference["remainingGates"],
@@ -517,6 +518,7 @@ class FoundationSourceProfileTests(unittest.TestCase):
             original = json.loads(path.read_bytes())
             gates = original["remainingGates"]
             cases = [
+                ("constructorCoveredByTheorem", "constructor_coverage_claim", [True, 0, "false"]),
                 ("remainingGates", "source_remaining_gates_mismatch",
                  [[], gates[:-1], gates[::-1], gates + [gates[0]]]),
             ]

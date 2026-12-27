@@ -359,6 +359,8 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
         raise fail(name, "target_profile_path_mismatch")
     if report.get("remainingGates") != REMAINING_GATES:
         raise fail(name, "source_remaining_gates_mismatch")
+    if report.get("constructorCoveredByTheorem") is not False:
+        raise fail(name, "constructor_coverage_claim")
 
     if name == "PrivateClaim.claim":
         if type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 1:

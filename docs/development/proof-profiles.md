@@ -175,8 +175,9 @@ options for a source-only review.
 declarations, policy identities, target, and checked source and artifact gates.
 Both audit drivers read the fresh ledger manifest before matching the
 compiler inventory with the Lean registrations. Each admits one selected
-entrypoint. An unexpected constructor, alias, auxiliary plan or artifact
-fails the check. Each registration must name the selected proof and policy.
+entrypoint. The constructor must have its exact reviewed value. No theorem
+covers it, and each audit reports `constructorCoveredByTheorem: false`. Another
+constructor, alias, auxiliary plan or artifact fails the check. Each registration must name the selected proof and policy.
 Privacy covers the successful source executions specified in each report.
 Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
