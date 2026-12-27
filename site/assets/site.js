@@ -38,6 +38,10 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     openSearch()
   }
+  if (event.key === 'Escape' && dialog.open) {
+    event.preventDefault()
+    dialog.close()
+  }
   if (event.key === 'Enter' && document.activeElement === search) {
     dialog.querySelector('a:not([hidden])')?.click()
   }

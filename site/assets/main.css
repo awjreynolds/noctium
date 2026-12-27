@@ -120,7 +120,7 @@ article pre{background:var(--panel);border-radius:10px;border:1px solid #32313e;
 article pre code{padding:22px 48px 22px 20px}
 code{font-family:var(--mono)}
 :not(pre)>code{padding:2px 4px;background:#201d2d;color:#d6c9f6;border-radius:5px;font-size:.9em;overflow-wrap:anywhere}
-article table{border-collapse:collapse;display:block;overflow-x:auto;text-align:left;font-size:15px;color:#c6c4d7}
+article table{margin:18px 0 24px;border-collapse:collapse;display:block;overflow-x:auto;text-align:left;font-size:15px;color:#c6c4d7}
 th,td{border-bottom:1px solid var(--line);padding:14px 14px 14px 0;vertical-align:top;min-width:115px}
 th{font-weight:600;color:white}
 .next{border:1px solid #3b354d;border-radius:9px;padding:17px 21px;margin-top:42px;color:var(--violet)}

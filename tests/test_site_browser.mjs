@@ -131,14 +131,14 @@ async function checkFocus(name) {
   const count = await evaluate(`[...document.querySelectorAll('a, button, input, summary')]
     .filter(el => el.checkVisibility()).length`)
   let last = ''
-  for (let step = 1; step < count; step++) {
+  for (let step = 0; step < 2 * count; step++) {
     await key('Tab', 9)
     const [tag, outline, inside] = await evaluate(`(() => {
       const el = document.activeElement, box = el.getBoundingClientRect()
       return [el.outerHTML.slice(0, 90), getComputedStyle(el).outlineStyle,
         box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth]
     })()`)
-    if (tag.startsWith('<body')) break
+    if (tag.startsWith('<body') || step && tag.startsWith('<a class="skip"')) break
     assert.notEqual(outline, 'none', name + ' focus not shown on ' + tag)
     assert.ok(inside, name + ' focus outside the screen on ' + tag)
     last = tag
@@ -280,7 +280,7 @@ try {
   await checkHome()
   await checkSearch()
   await checkWithoutScript()
-  const outside = requests.filter(url => !url.startsWith(hosted.href) && !url.startsWith(site.href) && url !== 'about:blank')
+  const outside = requests.filter(url => !url.startsWith(hosted.origin + '/') && !url.startsWith(site.href) && url !== 'about:blank')
   assert.deepEqual(outside, [], 'request to another place')
   console.log('PASS', requests.length, 'requests, none to another host')
 } finally {
