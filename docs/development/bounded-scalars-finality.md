@@ -35,5 +35,6 @@ development node. The 509 control establishes pre-submission rejection, not a
 finalized rejection receipt. The run does not establish independent build
 reproduction or public-network consensus.
 
-The committed [receipt](bounded-scalars-funded-receipt.json) is from Ledger 9 and ZKIR 3.2.1.
-The repository holds no record of a run on Ledger 10 yet.
+The committed [receipt](bounded-scalars-funded-receipt.json) records a Ledger 10 run with
+ZKIR 4.0.0-rc.2, inclusion at height 8 and a final total of 510. A fresh
+run against the current compiler still needs evidence.

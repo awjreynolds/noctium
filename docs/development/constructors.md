@@ -278,7 +278,7 @@ also rejects a changed packed write input.
 [Lean fixture](../../tests/NestedFixedBytesRecordCell.lean) · [Compact replay](../../tests/compact/nested-fixed-bytes-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
 
 The same writable nested Cell finalized a deployment, write, read-only inspect,
-and reset on the isolated Ledger 9 development node. The typed 40-byte payload
+and reset on the isolated Ledger 10 development node on 2026-12-26. The typed 40-byte payload
 kept its five trailing zeros and the sibling marker and counter matched the
 checked native state after each call. Inspect preserved the exact written state
 bytes. Reset restored the deployment state bytes. The test rejected a 39-byte
