@@ -19,7 +19,7 @@ OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
 PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f"
+OPERATION_PIN = "57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f"
 # Captured from the checked operation declarations and accepted wrapper export.
 OPERATION_PROOF_EXPORT_PIN = "50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef"
 OPERATION_ROLE_PROPOSITION_SHA256 = {
