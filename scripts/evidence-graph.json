@@ -938,7 +938,7 @@
       "docs/development/escrow-linked-policy-candidate.json"
     ],
     "review": true,
-    "requires": [
+    "review_inputs": [
       "ESCROW_POLICY_SHA256"
     ],
     "overlap": [],

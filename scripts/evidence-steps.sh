@@ -240,8 +240,7 @@ case "$step" in
     record_pins write layout-migration
     proof replay-layout-migration --check ;;
   R6-c2)
-    require_input ESCROW_POLICY_SHA256
-    capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "$ESCROW_POLICY_SHA256" --artifacts "$work/../R6-c1.current/escrow/artifacts"
+    capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "${ESCROW_POLICY_SHA256:-}" --artifacts "$work/../R6-c1.current/escrow/artifacts"
     proof diff-escrow-linked-policy "$1" ;;
   R6-c)
     bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;

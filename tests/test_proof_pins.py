@@ -111,13 +111,19 @@ class ProofPins(unittest.TestCase):
                                               for name in ("plan", "noctium.json")}}
         for name in case["pins"]:
             (self.root / name).write_bytes(b"old")
-        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review")), redirect_stderr(StringIO()) as log:
+        base = self.root / "approved" / self.root.name
+        base.mkdir(parents=True)
+        for name in case["pins"]:
+            (base / name).write_bytes(b"old")
+        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review"),
+                        NOCTIUM_REVIEW_BASE=str(base.parent)), redirect_stderr(StringIO()) as log:
             self.assertFalse(review["check_emission"](self.root, case, self.root))
             for name in case["pins"]:
                 (self.root / name).write_text(name)
             self.assertTrue(review["check_emission"](self.root, case, self.root))
             for name in case["pins"]:
                 self.assertIn("new " + review["digest"](name.encode()), log.getvalue())
+                self.assertIn("-old\n+" + name, log.getvalue())
             self.assertEqual((self.root / "checker").read_text(), old)
 
     def test_registration_producer_joins_the_same_run_and_both_artifact_maps(self):

@@ -104,7 +104,8 @@ def review_candidate(path, approved, artifacts):
     data["evidence"]["reportSha256"] = sha(REPORT_PATH.read_bytes())
     candidate = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
     review("escrow policy", sha(baseline), sha(candidate), before=baseline, after=candidate)
-    review("escrow approval", approved, sha(baseline), after=baseline, sources=(str(path),))
+    review("escrow approval", approved or "no reader digest supplied", sha(baseline),
+           after=baseline, sources=(str(path),))
     review("escrow manifest", MANIFEST_PIN, sha((artifacts / "noctium.json").read_bytes()),
            after=(artifacts / "noctium.json").read_bytes(), sources=("examples/EligibilityEscrowComposition.lean", "Noctium"))
 

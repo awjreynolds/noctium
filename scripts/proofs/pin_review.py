@@ -21,17 +21,25 @@ def review(name, old, new, *, before=None, after=None, sources=()):
         return
     folder = Path(work)
     folder.mkdir(exist_ok=True)
-    key = digest(name.encode())[:16]
+    key = digest((name + old).encode())[:16]
     lines = [f"REVIEW {name}\nold {old}\nnew {new}\n"]
     if after is not None:
         candidate = folder / (key + ".candidate")
         candidate.write_bytes(after)
         lines.append(f"candidate {candidate}\n")
     if before is not None and after is not None:
-        lines.extend(difflib.unified_diff(before.decode(errors="replace").splitlines(True),
-                                          after.decode(errors="replace").splitlines(True), "approved", "candidate"))
+        lines.extend(line + "\n" for line in difflib.unified_diff(
+            before.decode(errors="replace").splitlines(), after.decode(errors="replace").splitlines(),
+            "approved", "candidate", lineterm=""))
     else:
         lines.extend(difflib.unified_diff([old + "\n"], [new + "\n"], "approved", "candidate"))
+    if "Noctium" in sources:
+        compiler = folder / "compiler.patch"
+        if not compiler.exists():
+            diff = subprocess.run(["git", "diff", BASE, "--", "Noctium"], cwd=ROOT, capture_output=True)
+            compiler.write_bytes(diff.stdout or diff.stderr)
+        lines.append(f"compiler diff {compiler}\n")
+        sources = tuple(path for path in sources if path != "Noctium")
     if sources:
         diff = subprocess.run(["git", "diff", BASE, "--", *sources], cwd=ROOT, capture_output=True, text=True)
         lines.append(diff.stdout or diff.stderr)
@@ -76,8 +84,13 @@ def check_emission(directory, case, root=ROOT):
         if actual == old and not changed:
             continue
         try:
+            before = None
+            if base := os.environ.get("NOCTIUM_REVIEW_BASE"):
+                approved = Path(base) / directory.name / name
+                if approved.is_file() and digest(approved.read_bytes()) == old:
+                    before = approved.read_bytes()
             review(str(path), old, actual if actual != old else "review pin changed in " + ", ".join(changed),
-                   after=raw, sources=(case["source"], *changed))
+                   before=before, after=raw, sources=(case["source"], "Noctium", *changed))
         except SystemExit as stop:
             if stop.code != 78:
                 raise
