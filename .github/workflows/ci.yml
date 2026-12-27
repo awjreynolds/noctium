@@ -165,6 +165,7 @@ jobs:
             tests/test_list_source_pin_consumers.py \
             tests/test_live_record_runs.py \
             tests/test_local_lake_pruning.py \
+            tests/test_localnet10_images.py \
             tests/test_localnet10_runtime.py \
             tests/test_partial_observer.py \
             tests/test_midnight_targets.py \
