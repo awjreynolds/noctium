@@ -5,7 +5,7 @@
   ],
   "scope": "C snapshot lookups of opaque strings below two parent keys, before and after an overwrite, compared with Compact",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "7aac039345964e4314ac587f3f9dd59e94a8add3",
+  "revision": "44d7b02f3607f8958720d9058a67571e8fff75d2",
   "recordedOn": "2026-12-27",
   "check": "nested_opaque_maps_match_compact_and_bind_exact_compress_payloads",
   "outcome": "passed",
