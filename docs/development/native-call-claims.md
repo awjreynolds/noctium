@@ -199,8 +199,13 @@ independently of the supplied files. A skipped site accepts empty callee
 parameters and an absent callee descriptor. Pass only source inputs.
 
 Read the session summary with `noctium_native_advance` or `summary()`.
-The summary contains the pinned height and block, action count and declared
-caller outputs. Preparation does not submit. The Rust host consumes
+The summary contains the pinned height and block and the action count. The
+declared caller outputs are private. Read them with
+`noctium_native_private_request` and the private result functions, or with
+`outputs()` in the Node SDK. The bytes are a JSON object, or `null` for a call
+that returns nothing. The private token ends when the session is released or
+taken. The SDK buffer is a copy that the caller clears. Do not log it.
+The Swift and Kotlin classes return only the summary. Preparation does not submit. The Rust host consumes
 `take_prepared_call` once for funding and submission. Release unused sessions
 with `noctium_native_free`, SDK close or Swift deinitialization. This path
 supports one witness-free site with a unit or scalar result. For a pair

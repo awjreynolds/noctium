@@ -1,7 +1,10 @@
 use super::*;
 
 #[cfg(feature = "localnet")]
-use crate::assembly::continuation::{Material, prepare_and_prove};
+use crate::{
+    assembly::continuation::{Material, prepare_and_prove},
+    proof::{PrivateCallResult, SecretInputs},
+};
 
 #[cfg(feature = "localnet")]
 #[derive(Deserialize)]
@@ -45,10 +48,52 @@ pub struct PendingCall {
     pub height: u64,
     pub block: String,
     pub(super) summary: Vec<u8>,
+    pub(super) outputs: Zeroizing<Vec<u8>>,
+}
+
+#[cfg(feature = "localnet")]
+impl PendingCall {
+    fn new(
+        proved: crate::proof::ProvedIntent,
+        policy: crate::client::NetworkPolicy,
+        height: u64,
+        block: String,
+        outputs: PrivateCallResult,
+    ) -> Result<Self, i32> {
+        let summary = encoded(json!({"abiVersion":1,"height":height,"block":block,
+            "calls":proved.native().actions.len()}))?;
+        let outputs = outputs.encode().map_err(|_| INTERNAL)?;
+        if outputs.len() > MAX_BYTES {
+            return Err(LIMIT);
+        }
+        Ok(Self {
+            proved,
+            policy,
+            height,
+            block,
+            summary,
+            outputs,
+        })
+    }
+
+    fn register(self) -> Result<u64, i32> {
+        registry(|r| {
+            if r.live_contexts() >= MAX_SESSIONS {
+                return Err(LIMIT);
+            }
+            let id = r.token()?;
+            r.typed_calls.insert(id, self);
+            Ok(id)
+        })
+    }
 }
 
 pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
-    registry(|r| r.typed_calls.remove(&token).ok_or(INVALID_HANDLE))
+    registry(|r| {
+        let call = r.typed_calls.remove(&token).ok_or(INVALID_HANDLE)?;
+        r.revoke_private(token);
+        Ok(call)
+    })
 }
 
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -91,7 +136,8 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
             }
             let arguments = unsafe { input(arguments, arguments_len, MAX_BYTES)? };
             crate::aggregates::validate_call_arguments(arguments).map_err(|_| INVALID_ARGUMENT)?;
-            let args = serde_json::from_slice(arguments).map_err(|_| INVALID_ARGUMENT)?;
+            let args =
+                SecretInputs(serde_json::from_slice(arguments).map_err(|_| INVALID_ARGUMENT)?);
             let caller = ContractAddress(HashOutput(
                 hex::decode(&request.caller.address)
                     .map_err(|_| INVALID_ARGUMENT)?
@@ -120,7 +166,7 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
                 &snapshot,
                 caller,
                 &parent,
-                &args,
+                &args.0,
                 request.ttl,
                 |target, method| {
                     let operation = request
@@ -143,30 +189,95 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
                 },
             ))
             .map_err(|_| INVALID_STATE)?;
-            let summary = encoded(
-                json!({"abiVersion":1,"outputs":outputs,"height":snapshot.height,
-                "block":snapshot.finalized_hash,"calls":proved.native().actions.len()}),
+            let call = PendingCall::new(
+                proved,
+                request.policy,
+                snapshot.height,
+                snapshot.finalized_hash,
+                PrivateCallResult(SecretInputs(outputs)),
             )?;
-            registry(|r| {
-                if r.live_contexts() >= MAX_SESSIONS {
-                    return Err(LIMIT);
-                }
-                let id = r.token()?;
-                r.typed_calls.insert(
-                    id,
-                    PendingCall {
-                        proved,
-                        policy: request.policy,
-                        height: snapshot.height,
-                        block: snapshot.finalized_hash,
-                        summary,
-                    },
-                );
-                unsafe { out_session.write(id) };
-                Ok(())
-            })
+            unsafe { out_session.write(call.register()?) };
+            Ok(())
         }
     })
+}
+
+#[cfg(all(test, feature = "localnet"))]
+#[test]
+fn a_returned_value_reaches_only_the_private_handle() {
+    let canary = "canary-5d1f";
+    let fixture = crate::native_client::tests::proved_session();
+    let policy = crate::client::NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: "0".repeat(64),
+        spec_version: 1,
+        transaction_version: 1,
+        profile: crate::profile::NAME.into(),
+        max_dust: 1,
+    };
+    let pending = || {
+        PendingCall::new(
+            crate::proof::ProvedIntent::test_unbound(fixture.call.clone()),
+            policy.clone(),
+            7,
+            "b".repeat(64),
+            PrivateCallResult(SecretInputs(BTreeMap::from([(
+                "result".into(),
+                json!(canary),
+            )]))),
+        )
+        .unwrap()
+        .register()
+        .unwrap()
+    };
+    let read = |token: u64, private: bool| {
+        let (mut bytes, mut written) = (vec![0; 4096], 0);
+        let status = unsafe {
+            copy(
+                token,
+                bytes.as_mut_ptr(),
+                bytes.len(),
+                &mut written,
+                private,
+            )
+        };
+        bytes.truncate(written);
+        (status, String::from_utf8(bytes).unwrap())
+    };
+    let outputs = |session: u64| {
+        let mut token = 0;
+        assert_eq!(
+            unsafe { noctium_native_private_request(session, &mut token) },
+            OK
+        );
+        token
+    };
+
+    let session = pending();
+    let mut public = 0;
+    assert_eq!(unsafe { noctium_native_advance(session, &mut public) }, OK);
+    let (status, summary) = read(public, false);
+    assert_eq!(status, OK);
+    assert!(!summary.contains(canary));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&summary).unwrap(),
+        json!({"abiVersion":1,"height":7,"block":"b".repeat(64),"calls":1})
+    );
+    assert_eq!(noctium_native_result_free(public), OK);
+
+    let private = outputs(session);
+    assert_eq!(read(private, false).0, INVALID_HANDLE);
+    assert_eq!(
+        read(private, true),
+        (OK, format!(r#"{{"result":"{canary}"}}"#))
+    );
+    assert_eq!(noctium_native_free(session), OK);
+    assert_eq!(read(private, true).0, INVALID_HANDLE);
+
+    let session = pending();
+    let private = outputs(session);
+    assert!(take_prepared_call(session).is_ok());
+    assert_eq!(read(private, true).0, INVALID_HANDLE);
 }
 
 #[cfg(all(test, feature = "localnet"))]

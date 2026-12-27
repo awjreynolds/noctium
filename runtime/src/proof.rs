@@ -221,7 +221,7 @@ impl Drop for DeploymentArguments {
     }
 }
 
-struct SecretInputs(BTreeMap<String, Json>);
+pub(crate) struct SecretInputs(pub(crate) BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
@@ -2056,7 +2056,7 @@ impl Material {
 }
 
 /// Local application data. Never attach clear return values to the public intent.
-pub(crate) struct PrivateCallResult(SecretInputs);
+pub(crate) struct PrivateCallResult(pub(crate) SecretInputs);
 
 impl PrivateCallResult {
     pub(crate) fn encode(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {

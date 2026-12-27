@@ -427,6 +427,7 @@ HANDLE_FREE(control_free, noctium_control_free)
 HANDLE_FREE(proof_free, noctium_native_free)
 HANDLE_RESULT(proof_advance, noctium_native_advance, false)
 HANDLE_TOKEN(proof_request, noctium_native_private_request)
+HANDLE_RESULT(prepared_outputs, noctium_native_private_request, true)
 
 static napi_value context_begin(napi_env env, napi_callback_info info) {
   napi_value values[4]; Bytes descriptor, state, srs, coins;
@@ -538,7 +539,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("checkChainParameters", check_chain_parameters),
     EXPORT("proofAdvance", proof_advance), EXPORT("proofRequest", proof_request),
     EXPORT("localProve", local_prove), EXPORT("proofResume", proof_resume),
-    EXPORT("prepareCall", prepare_call),
+    EXPORT("prepareCall", prepare_call), EXPORT("preparedOutputs", prepared_outputs),
     EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
     EXPORT("targetFree", target_free), EXPORT("targetCheckKeys", target_check_keys),

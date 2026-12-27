@@ -68,6 +68,7 @@ export function openNoctium({ addonPath, runtimePath }) {
         native.proofFree);
     }
     summary() { return native.proofAdvance(this.active()); }
+    outputs() { return native.preparedOutputs(this.active()); }
   }
 
   class State extends Owned {

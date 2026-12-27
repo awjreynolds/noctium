@@ -27,7 +27,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
 
     assert.throws(() => openNoctium({ addonPath, runtimePath: 'relative' }),
       typeError('Absolute addonPath and runtimePath are required'));
-    const { Target, Witness, Localnet } = openNoctium({ addonPath, runtimePath });
+    const { Target, Witness, Localnet, PreparedCall } = openNoctium({ addonPath, runtimePath });
     const native = createRequire(import.meta.url)(addonPath);
     assert.ok(openNoctium({ addonPath, runtimePath }).Target);
     assert.throws(() => openNoctium({ addonPath, runtimePath: addonPath }), /different Noctium runtime/);
@@ -44,6 +44,12 @@ test('Node binding keeps native handles and pending replies bound', () => {
       foreignShared), /nonshared ArrayBuffer/);
     assert.throws(() => Target.begin('bad', Buffer.from('{}'), Buffer.alloc(32)),
       typeError('descriptor must be a Buffer'));
+
+    const call = new PreparedCall(Buffer.from('{}'), Buffer.from('{}'), Buffer.from('srs'));
+    assert.deepEqual(JSON.parse(call.summary()), { abiVersion: 1, height: 7, block: 'b', calls: 1 });
+    assert.equal(call.outputs().toString(), '{"amount":"14"}');
+    call.close();
+    assert.throws(() => call.outputs(), /closed or consumed/);
 
     const target = Target.begin(Buffer.from('{}'), Buffer.from('{}'), Buffer.alloc(32));
     assert.deepEqual(JSON.parse(target.metadata.toString()), { target: 'ready' });

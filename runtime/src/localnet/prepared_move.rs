@@ -169,12 +169,23 @@ fn prepared_move_finalizes_and_checks_recovery_without_private_writes() -> anyho
             );
             assert_eq!(noctium_native_result_free(result), OK);
             let summary: serde_json::Value = serde_json::from_slice(&bytes[..size])?;
+            let mut private = 0;
+            assert_eq!(unsafe { noctium_native_private_request(token, &mut private) }, OK);
+            assert_eq!(
+                unsafe {
+                    noctium_native_private_copy(private, bytes.as_mut_ptr(), bytes.len(), &mut size)
+                },
+                OK
+            );
+            assert_eq!(noctium_native_private_free(private), OK);
+            let outputs: serde_json::Value = serde_json::from_slice(&bytes[..size])?;
+            assert_eq!(outputs, json!({"result":if enabled {"13"} else {"0"}}));
             let pending = take_prepared_call(token).unwrap();
             assert_eq!(take_prepared_call(token).err(), Some(INVALID_HANDLE));
             assert_eq!(
                 summary,
                 json!({"abiVersion":1,"block":pending.block,"height":pending.height,
-                "outputs":{"result":if enabled {"13"} else {"0"}},"calls":if enabled {2} else {1}})
+                "calls":if enabled {2} else {1}})
             );
             eprintln!("typed call enabled={enabled} {summary}");
             Ok(pending.proved)

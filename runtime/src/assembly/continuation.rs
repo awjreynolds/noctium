@@ -6,7 +6,9 @@ use crate::{
     Expr, PreparationStep, Value,
     client::Snapshot,
     evaluate, field_decimal,
-    proof::{CompositionMaterial, PreparedComposition, ProvedIntent, TrustedParameters},
+    proof::{
+        CompositionMaterial, PreparedComposition, ProvedIntent, SecretInputs, TrustedParameters,
+    },
 };
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -102,13 +104,13 @@ impl Material {
 pub(super) struct PreparedCall {
     intent: NativeIntent,
     child: Option<Material>,
-    outputs: BTreeMap<String, Json>,
+    outputs: SecretInputs,
 }
 
 #[cfg(test)]
 impl PreparedCall {
     pub fn outputs(&self) -> &BTreeMap<String, Json> {
-        &self.outputs
+        &self.outputs.0
     }
 
     pub fn active(&self) -> bool {
@@ -124,7 +126,7 @@ pub async fn prepare_and_prove(
     ttl: u64,
     resolve: impl FnOnce(ContractAddress, &str) -> Result<Material>,
 ) -> Result<(ProvedIntent, BTreeMap<String, Json>)> {
-    let prepared = prepare_call(snapshot, caller, parent, inputs, ttl, resolve)?;
+    let mut prepared = prepare_call(snapshot, caller, parent, inputs, ttl, resolve)?;
     let mut selections = vec![parent.selection()];
     if let Some(child) = &prepared.child {
         selections.push(child.selection());
@@ -133,7 +135,7 @@ pub async fn prepare_and_prove(
     let proved = proof
         .prove_locally(OsRng, futures::future::pending())
         .await?;
-    Ok((proved, prepared.outputs))
+    Ok((proved, std::mem::take(&mut prepared.outputs.0)))
 }
 
 pub(super) fn prepare_call(
@@ -195,7 +197,7 @@ pub(super) fn prepare_call(
             "caller stopped before claim"
         );
     }
-    let mut additions = BTreeMap::new();
+    let mut additions = SecretInputs(BTreeMap::new());
     let mut child = None;
     let callee = if evaluate(&site.guard, &cursor.env)?.boolean()? {
         let Value::Bytes(bytes) = evaluate(&site.target, &cursor.env)? else {
@@ -241,23 +243,25 @@ pub(super) fn prepare_call(
         )?;
         let callee = handle.resume()?;
         let checked = callee.checked();
-        additions.insert(
+        additions.0.insert(
             site.opening,
             json!(field_decimal(checked.communication_commitment_rand)),
         );
         for (wire, (_, value)) in site.wires.into_iter().zip(checked.execution.returns()) {
-            additions.insert(wire, value.public_json());
+            additions.0.insert(wire, value.public_json());
         }
         child = Some(material);
         Some(callee)
     } else {
-        additions.insert(site.opening, json!("0"));
+        additions.0.insert(site.opening, json!("0"));
         for (wire, field) in site.wires.into_iter().zip(site.layout.returns) {
-            additions.insert(wire, crate::constructor::scalar_zero(&field.ty)?);
+            additions
+                .0
+                .insert(wire, crate::constructor::scalar_zero(&field.ty)?);
         }
         None
     };
-    cursor.supply_inputs(&additions)?;
+    cursor.supply_inputs(&additions.0)?;
     let execution = finish_preparation(cursor)?;
     let circuit = crate::load_circuit(bundle.file(Role::Circuit)?)?;
     let mut calls = vec![CheckedNativeCall {
@@ -274,6 +278,6 @@ pub(super) fn prepare_call(
     Ok(PreparedCall {
         intent,
         child,
-        outputs: execution.returns_json(),
+        outputs: SecretInputs(execution.returns_json()),
     })
 }

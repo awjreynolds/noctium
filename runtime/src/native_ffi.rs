@@ -1684,13 +1684,16 @@ pub unsafe extern "C" fn noctium_native_private_request(
             if r.private.len() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
-            let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
-            pending(s)?;
+            let source = if let Some(call) = r.typed_calls.get(&session) {
+                &call.outputs
+            } else {
+                let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+                pending(s)?;
+                &s.payload
+            };
             let mut bytes = Zeroizing::new(Vec::new());
-            bytes
-                .try_reserve_exact(s.payload.len())
-                .map_err(|_| LIMIT)?;
-            bytes.extend_from_slice(&s.payload);
+            bytes.try_reserve_exact(source.len()).map_err(|_| LIMIT)?;
+            bytes.extend_from_slice(source);
             let token = r.token()?;
             r.private.insert(
                 token,
@@ -1843,6 +1846,7 @@ pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     guard(|| {
         release(|r| {
             if r.typed_calls.remove(&session).is_some() {
+                r.revoke_private(session);
                 return Ok(());
             }
             r.sessions.remove(&session).ok_or(INVALID_HANDLE)?;

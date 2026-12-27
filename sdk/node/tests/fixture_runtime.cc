@@ -53,6 +53,7 @@ static const char *ordinary(uint64_t token) {
     case 47: return maintenance_accepted;
     case 48: return maintenance_reload;
     case 51: return "final-state";
+    case 57: return R"({"abiVersion":1,"height":7,"block":"b","calls":1})";
     case 55: return maintenance_proposal;
     case 53: return map_result == token ?
       R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
@@ -100,6 +101,26 @@ int32_t noctium_native_private_copy(uint64_t token, uint8_t *target, size_t capa
 int32_t noctium_native_private_free(uint64_t token) {
   if (token == 56 && proved_live) { proved_live = false; return 0; }
   return token == 50 || token == 52 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+}
+int32_t noctium_native_prepare_call(const uint8_t *, size_t descriptor, const uint8_t *, size_t inputs,
+  const uint8_t *, size_t caller, const uint8_t *, size_t, uint64_t *session) {
+  if (!descriptor || !inputs || !caller) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *session = 58;
+  return 0;
+}
+int32_t noctium_native_advance(uint64_t session, uint64_t *result) {
+  if (session != 58) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  *result = 57;
+  return 0;
+}
+int32_t noctium_native_private_request(uint64_t session, uint64_t *result) {
+  if (session != 58) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  proved_live = true;
+  *result = 56;
+  return 0;
+}
+int32_t noctium_native_free(uint64_t session) {
+  return session == 58 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_native_contract_target_begin(const uint8_t *d, size_t dl, const uint8_t *s,
   size_t sl, const uint8_t *c, size_t cl, uint64_t *target, uint64_t *result) {

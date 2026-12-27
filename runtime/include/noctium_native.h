@@ -65,6 +65,11 @@ extern "C" {
    Hard stop/deadline enforcement requires a host worker policy. In-flight work
    still occupies its resource slot after cancel/free, until its call returns.
 
+   prepare_call opens a session whose advance returns the height, block and call count.
+   Its private_request returns the values that the call returns, as a JSON object or
+   null. They may be secret. The arguments are private too. Free the session, or take
+   it from Rust, to revoke the private tokens. A prepared call cannot be resumed.
+
    Limits: 8 combined proof sessions, witness target contexts, client sessions and
    composition owner contexts,
    2 live prepare/prove/verification calls, 64 ordinary result
@@ -762,7 +767,10 @@ int32_t noctium_client_recover_checked(
        private store held another revision. Never repeat the call. privateCommitted
        is false. Keep the journal record, because it holds the staged private values.
        Read the contract state and reconcile the private state yourself.
-     Rejected: The attempt can never land. Prove a new call if it is still needed.
+     Rejected: The attempt can never land. After submit, the chain adapter reported that
+       no node can have taken the first broadcast. After observe, its time to live
+       passed and a complete scan of the finalized chain did not find it. Prove a new
+       call if it is still needed.
      Cancelled: The attempt was cancelled before it was sent. It is over.
      Failed: The client could not read its own attempt. Treat it as Uncertain and
        reload it.
