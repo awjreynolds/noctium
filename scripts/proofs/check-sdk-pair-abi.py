@@ -19,7 +19,7 @@ SUPPORT = {
     "scripts/proofs/SDKPairABI.lean":
         "9f2d4771ee6f8313166315140bc17e5ed6c3b6c19630d072376035f02ea0181d",
     "sdk/typescript/src/binding.ts":
-        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
     "sdk/typescript/test/pair-abi.sh":
         "2d153b065bb22ac9d78cead8466457676314dacad2324a93e160a4334ebb8fb3",
     "sdk/typescript/test/generated/pair-abi.mjs":

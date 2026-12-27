@@ -73,7 +73,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "f1b10c676b5a1d5d41c010217f4191cc057a1001ba4c7fb26e585ed19a261edf",
     "runtime/src/assembly.rs":
-        "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
+        "982283be660941026cf8cd587245ae8f945e23770a4c514bf5361c35559afa70",
     "runtime/src/assembly/mint_parent_replay.rs":
         "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
     "runtime/src/composition_wire.rs":
@@ -123,7 +123,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/run-native-assurance.py":
         "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c",
     "runtime/tests/confidential_token.rs":
-        "c5a770780b94f538e4dc253d8319dede5560a90e2042251fa43d8978abd452ec",
+        "48771becb32c2490b167ff31f3c6b8e58c7f270396e02bd459582edffd80e597",
     "proofs/ConfidentialTokenMintOperation.lean":
         "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
     "proofs/ConfidentialTokenMintSoundness.lean":

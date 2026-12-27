@@ -13,7 +13,7 @@ LIVE_GRAPH_OUTPUTS = {
 LIVE_GRAPH_SOURCES = {
     "application": "5132b2210352bcaae1e782baf1c53b32707ac20c21ba4c91b54db90e5333ed0c",
     "binding": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
-    "fixture": "8f00cf00010b93aa1e78515925aa4cc97e8ff823350b9236f2726017a5a12867",
+    "fixture": "45f3d7842d3ba4e9a6297a7d7d2b4f624ebdca48ca6f02fb71b623c1c7ae2d9b",
     "recovery": "d25ffb5e46ae632a0bcf01a8f7a0159589c698e2a0f825d9a403f14195d3f070",
 }
 LIVE_GRAPH_SDK = {

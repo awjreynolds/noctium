@@ -32,11 +32,11 @@ LOCK = "runtime/Cargo.lock"
 STATES = FINALITY["STATE_FILES"]
 PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
-    SOURCE: "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    SOURCE: "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
     BUNDLE: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
     REBUILD: "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d",
     KEY_TEST: "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
-    LOCK: "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    LOCK: "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
         "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
     "scripts/proofs/replay-native-k7-audit.py":

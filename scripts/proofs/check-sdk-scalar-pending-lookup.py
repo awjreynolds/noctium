@@ -13,12 +13,12 @@ SCOPE = "scalar-pending-lookup"
 SOURCE = "proofs/SDKScalarPendingLookup.lean"
 SOURCE_SHA256 = "a201567b4d3d2687ad0680c40496fdd5cf0cd8b0d9bce83bbb48f9d9d7ef79e4"
 FRAME = "tests/WitnessSource.lean"
-FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 DRIVER = "scripts/proofs/SDKScalarPendingLookup.lean"
 SUPPORT = {
     DRIVER: "75978673808ff99415315ae354458a38cded6c8850226a3da5fd2b7946a2d977",
     "Noctium/Witness/Semantics.lean":
-        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
+        "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47",
     "proofs/SDKScalarRecording.lean":
         "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf",
     "proofs/SDKScalarReplay.lean":

@@ -21,9 +21,9 @@ INPUTS = {
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "sdk/typescript/src/binding.ts":
-        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
     "sdk/typescript/src/index.ts":
-        "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
+        "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "sdk/typescript/test/scalar-host-inputs.mjs":
         "502bd66d2683870a5a2c430e77965e17c2ee7a733ccb117de42b26c787e6f0a7",
 }

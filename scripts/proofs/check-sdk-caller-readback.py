@@ -16,7 +16,7 @@ SDK = DEDICATED["SDK"]
 VERIFY = LINK["VERIFIER"]
 MODEL = VERIFY["MODEL"]
 FRAME = "tests/WitnessSource.lean"
-FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 SOURCE = "proofs/SDKPairCallerConformance.lean"
 RETAINED = "docs/development/sdk-caller-conformance.json"
 RUNTIME = "docs/development/sdk-caller-readback.json"
@@ -37,9 +37,9 @@ SUPPORT = {
     LINK["RETAINED"]: LINK["REPORT"],
     "runtime/tests/sdk_caller_readback.rs": "2e3e9305a421b3f40c9dbb19dfecfa68189ff5a097c2aa29d779b4c68396fa5d",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
-    "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
-    "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+    "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "sdk/typescript/src/index.ts": "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
+    "sdk/typescript/src/binding.ts": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
     "scripts/proofs/build-sdk-caller-client.sh": "43157c2f5eec7154491df6eccdac4b2b812d1d6db13aea09404e256ee353369a",
     "scripts/proofs/sdk-caller-readback.mjs": "26630d4c858eefb67955b3bd6e239646f24c31ad723047726c0b198e7b817ddd",
     "scripts/proofs/SDKCallerFrames.lean": "5439d312c968b8ac15ca8e9d9f103fdc620535aa0b4109b4575559695db9ea90",

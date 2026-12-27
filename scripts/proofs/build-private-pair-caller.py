@@ -18,8 +18,8 @@ OPERATION = "TypedWitness.PairPrivateCaller.forward"
 DIRECTORY = "pair-private-caller"
 K = PAIR["K"]
 SOURCES = {
-    "tests/PairPrivateCaller.lean": "6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04",
-    "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    "tests/PairPrivateCaller.lean": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f",
+    "tests/WitnessSource.lean": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
 }
 ARTIFACTS = (
     ("metadata", "noctium.json",

@@ -43,9 +43,9 @@ REPLAY_BOOTSTRAP = {
 }
 
 REPLAY_WORKERS = {
-    "nodeWorker": "1993ffc9babd79b22ca6d49aab594d1caecb5f3c7242afd32316f38493e9489a",
+    "nodeWorker": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966",
     "nodeRunner": "9f4c9cb9c765d8a8581eaa9459383c0989db7846221e5b07eb9a8868e6633039",
-    "browserWorker": "767497a5d3bcc4ba6bd64f01c6a3b6a2eb662c77ddc8e3e690f217c6188ba827",
+    "browserWorker": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71",
 }
 
 
@@ -132,8 +132,8 @@ def followup_fields(summary):
 # Only these reviewed workers complete the dropped path after the terminal retry and the
 # unchanged-journal checks. Another worker needs its own review here, not only a new replay pin.
 TERMINAL_WORKERS = {
-    "nodeWorker": "1993ffc9babd79b22ca6d49aab594d1caecb5f3c7242afd32316f38493e9489a",
-    "browserWorker": "767497a5d3bcc4ba6bd64f01c6a3b6a2eb662c77ddc8e3e690f217c6188ba827",
+    "nodeWorker": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966",
+    "browserWorker": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 

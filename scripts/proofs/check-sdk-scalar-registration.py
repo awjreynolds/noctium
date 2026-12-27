@@ -41,7 +41,7 @@ INPUTS = {
     "Noctium/Verification/GenericStateExportAudit.lean":
         "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
     "Noctium/Backend/Zkir.lean":
-        "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
+        "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062",
     "proofs/SDKScalarControl.lean":
         "e3ba5b70213121125ad74273e825c9be2eeb7580e0df05f1b7c050d0e294e5bb",
     "proofs/SDKScalarControlElaboration.lean":

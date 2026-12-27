@@ -22,7 +22,7 @@ OPERATIONS = {
 PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
 K, key_degree = PARAMETERS["SMALLEST"], PARAMETERS["key_degree"]
 SRS = {K: PARAMETERS["SRS"][K]}
-ABI = "5378ce6a1fca470af460a58164872612ac3a6a6c3fc5f388465ca8e04ce84e84"
+ABI = "fcdb4f776599f34d122f1ad9a4bb4aa43e95a3362100600c38d4a538bbad4662"
 committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
 VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verified_tool"]
 

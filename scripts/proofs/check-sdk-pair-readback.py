@@ -20,10 +20,10 @@ COUNT = 131072
 OPERATIONS = {"witness": "TypedWitness.PairWitness.claim", "arguments": ARGUMENTS["OP"]}
 SUPPORT = {
     "runtime/tests/sdk_pair_readback.rs": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34",
-    "runtime/tests/sdk_pair_cell.rs": "5796fef5719da799c5731e2434abcefad26c3ab2f6191826e192b093c9e949b0",
+    "runtime/tests/sdk_pair_cell.rs": "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
-    "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
+    "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "sdk/typescript/src/index.ts": "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
     "scripts/proofs/sdk-pair-readback.mjs": "0e32425d9a33c9714f100813285538588c5e09b86ac30d9790c6f796ee1b3776",
     **ABI["SUPPORT"], **PROVIDER["SUPPORT"],
@@ -41,7 +41,7 @@ def profile(tag, source_pin, report_pin, proofs_pin, readback_pin):
     return dict(OPERATION=OPERATIONS[tag], MODULE="proofs." + module, MODEL=VERIFY["MODEL"],
                 SOURCE=f"proofs/{module}.lean", SOURCE_SHA256=source_pin,
                 FRAME="tests/WitnessSource.lean",
-                FRAME_SHA256="2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+                FRAME_SHA256="b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
                 RETAINED=f"docs/development/sdk-pair-{tag}-conformance.json",
                 REPORT=report_pin, PROOFS=proofs_pin, SUPPORT=SUPPORT,
                 RUNTIME=f"docs/development/sdk-pair-{tag}-readback.json", READBACK=readback_pin,
