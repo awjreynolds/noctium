@@ -1,6 +1,6 @@
 # Noctium and Compact capabilities
 
-This page compares Noctium with Compact 0.38.0, language 0.30, in its Ledger 10 mode (`--feature-ledger-10`). Noctium targets Ledger 10 with ZKIR 4.0.0-rc.2. Results from a proof, a local network or a host have not been repeated on that target and are open. Scope varies by operation, type and execution path. [Pinned releases and evidence](compact-feature-matrix.json) · [Parity workstreams and acceptance](compact-parity.md)
+This page compares Noctium with Compact 0.38.0, language 0.30, in its Ledger 10 mode (`--feature-ledger-10`). Noctium targets Ledger 10 with ZKIR 4.0.0-rc.2. Recorded runs cover individual examples. Current evidence requires a check against the build under review. Scope varies by operation, type and execution path. [Pinned releases and evidence](compact-feature-matrix.json) · [Parity workstreams and acceptance](compact-parity.md)
 
 The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.1.0.0-rc.0. Noctium's runtime uses 10.1.0.0-rc.2. A live run on Ledger 10 therefore shows that this node accepted the transaction. It does not test the rules of rc.2 on a node.
 
@@ -10,7 +10,7 @@ The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.
 | --- | --- | --- |
 | Types and control | Scoped Lean syntax for fields, bounded integers, Booleans, bytes, records, tuples, vectors and enums. Typed helpers, modules, bounded generics and finite loops. | Field, Uint, Boolean, Bytes, structs, tuples, vectors and enums. Circuits, modules, generics and bounded iteration. |
 | Private witnesses | Typed host providers and wallet-owned cells. Compiler checks private flows to public sinks. Staged writes travel through the host journal. | Witness signatures, host-supplied implementations, application-managed private state and explicit disclosure. |
-| Ledger | Native Impact lowering for checked state effects, typed calls and events. Finalized composed calls and the token port are open on Ledger 10. | Ledger declarations, state operations, contract references and events through the supported compiler and runtime interfaces. |
+| Ledger | Native Impact lowering for checked state effects, typed calls and events. The [composition receipt](../development/native-composition-receipt.json) covers one Ledger 10 fixture. The full token scenario needs evidence. | Ledger declarations, state operations, contract references and events through the supported compiler and runtime interfaces. |
 | Cryptography | Typed Jubjub and foreign-field operations, byte and field hashing, and ECDSA, Schnorr and Ed25519 helpers with scoped evidence. | Hashing, typed curve operations and signature helpers through the standard library. Circuits for Ledger 10 can verify other proofs. |
 | Contract specifications | Lean theorems and tactics. The one-time claim has scoped correctness and privacy evidence. General compiler preservation is open. | The pinned compiler's source and generated interfaces provide the comparison baseline for executable contracts. |
 
@@ -18,19 +18,9 @@ The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.
 
 ### Missing in Noctium
 
-The [feature register](compact-feature-matrix.json) has a row for each of these with the status `missing` or `later`. They are in the order in which a contract author is likely to need them:
+The [feature register](compact-feature-matrix.json) tracks gaps by operation. The [frontend](../../Noctium/Frontend/Core.lean) accepts order comparisons, contract functions, assertion messages, local names, entrypoint loops and Counter bounds. [NumberedSet insertion](../../tests/NumberedMembers.lean) and [constructor Merkle inserts](../../tests/ConstructorMerkle.lean) have source fixtures. Syntax alone gives no proof of equivalence with Compact.
 
-1. Order comparison `<`, `<=`, `>` and `>=` as a Boolean value.
-2. Circuits that a contract defines and calls, in the contract source.
-3. Enum values in ledger state, then Vector, tuple, Maybe and Either values.
-4. A message on every failed check.
-5. Local names and loops beside ledger operations.
-6. A call of another contract in one expression.
-7. `Counter.raiseTo` and `Counter.lowerTo`, and the ledger type `NumberedSet`.
-8. Loops and Merkle tree inserts in a constructor, and default state without a constructor.
-9. `serialize` and `deserialize` for an application, a formatter, and a tool that updates old source.
-10. The source line of a step that fails in the host. Compact writes a source map beside its JavaScript.
-11. Circuits that verify other proofs. They are planned for later.
+[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The inventory still needs a producer run to cite the proof. `numberedInsert` and `ult` are unproved. Each needs an owner.
 
 ### Different on purpose
 
@@ -58,7 +48,7 @@ Replacing the circuits of a deployed Compact contract with Noctium's is not supp
 
 ## Witness execution targets
 
-✓ marks a host that has an execution path in this repository. No host has made a call on a Ledger 10 node, so that is open for each of them. The Compact column covers generated interfaces. An n/a entry refers to a compiler output target.
+✓ marks a host that has an execution path in this repository. The [recovery receipt](../development/k7-host-recovery-receipt.json) records Rust and Chrome calls on one disposable Ledger 10 network. The Compact column covers generated interfaces. An n/a entry refers to a compiler output target.
 
 Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 

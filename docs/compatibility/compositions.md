@@ -1,6 +1,8 @@
 # Composition inventory
 
-The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Every operation with an unproved combination has a reason and an owning issue in `openProofs`.
+The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. The retained rows predate additions to the [IR](../../Noctium/IR.lean). Ownership in `openProofs` covers the recorded combinations only.
+
+[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The inventory still needs a producer run to cite the proof. `numberedInsert` and `ult` are unproved. Each needs an owner.
 
 It supports [#97](https://github.com/awjreynolds/noctium/issues/97), [#96](https://github.com/awjreynolds/noctium/issues/96) and [#35](https://github.com/awjreynolds/noctium/issues/35). The set admitted for launch is undecided, so the file records `launchAdmitted` as `undecided` and selects nothing.
 
@@ -61,7 +63,7 @@ The check covers these effects, alone or in sequence, without a condition or und
 - Map and nested map reads, membership, writes, removal, size and emptiness.
 - `absent` on a Map, which the compiler admits only without a condition.
 - Set and nested set insertion, membership, removal, size and emptiness.
-- Counter reads, resets, increments, decrements and `counterLessThan`. An amount is below 2^32, as the ledger instruction requires.
+- Counter reads, resets, increments, decrements, `counterLessThan` and [raise and lower bounds](../../proofs/EffectCallEffects.lean#L228). An amount is below 2^32, as the ledger instruction requires.
 - Map and set operations whose last key is a record: scalar reads, membership, writes and removal.
 - Writes of a record to a cell, a map or a nested map.
 - Reads that bind every field of a record, from a cell, a map, a nested map or a map with record keys. A stored shielded coin is read in the layout of its cell. The call must not already use the names that the fields get.
@@ -106,7 +108,7 @@ python3 -B scripts/check-compositions.py --emit --effect-calls build/experiments
 
 ## Derived and chosen dimensions
 
-The producer reads constructors of expressions, effects, state kinds, ledger values, helper terms, statements, operations and rewrite modes from the Lean environment. A new constructor is probed automatically. A new argument type stops elaboration until it has probe values.
+The producer reads constructors of expressions, effects, state kinds, ledger values, helper terms, statements, operations and rewrite modes from the Lean environment. A fresh producer run probes new constructors. The checked-in inventory lacks rows for `counterBound`, `numberedInsert` and `ult`. A new argument type stops elaboration until it has probe values.
 
 These dimensions are chosen by hand:
 
