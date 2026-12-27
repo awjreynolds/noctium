@@ -223,6 +223,7 @@ def record(root, work, step, name, args):
     try:
         if code:
             return code
+        trace.touch(exist_ok=True)
         cutoff = trace.stat().st_ctime_ns
         with trace.open() as stream:
             lines = set(stream)

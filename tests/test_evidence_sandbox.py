@@ -1,7 +1,9 @@
+import hashlib
 import importlib
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 import sys
 import unittest
@@ -137,6 +139,29 @@ finally:
             self.assertIn("skipped", self.decision(world))
             world.git("commit", "--allow-empty", "-qm", "new head")
             self.assertNotIn("skipped", self.decision(world))
+
+    def test_mint_export_also_needs_the_guide_pin(self):
+        world = self.checkout()
+        script = world.root / "scripts/export.sh"
+        script.write_text('printf fresh > "$1"\n')
+        guide = world.root / "docs/guide.md"
+        guide.write_text("different")
+        inventory = world.root / "docs/compatibility/proof-export-pins.json"
+        inventory.write_text(json.dumps({"replays": {"mint-profile-model": {
+            "command": "bash scripts/export.sh {new}", "outputPinnedIn": "docs/guide.md"}}}))
+        world.git("add", ".")
+        world.git("commit", "-qm", "mint")
+        for match in (False, True):
+            if match:
+                guide.write_text(hashlib.sha256(b"fresh").hexdigest())
+            work = world.state / str(match)
+            work.mkdir()
+            result = subprocess.run(
+                [sys.executable, "-B", "scripts/proof_replay.py", work, "R6-g", "mint-profile-model",
+                 "bash", "scripts/export.sh", work / "model"], cwd=world.root, capture_output=True,
+                env=os.environ | {"NOCTIUM_REFRESH_SESSION": "one"}, check=True)
+            self.assertEqual((work / "model").read_bytes(), b"fresh")
+            self.assertEqual((work / "mint-profile-model.proof.json").exists(), match, result.stderr)
 
     def test_missing_trace_and_changed_log(self):
         world = self.checkout()
