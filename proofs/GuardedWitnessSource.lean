@@ -52,7 +52,7 @@ theorem claim_run (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
   unfold Entrypoint.run
   rw [disclosed, success]
   simp only [Except.pure, Except.bind, Bind.bind, Pure.pure, List.cons_append, List.nil_append]
-  simp only [state] at effect ⊢
+  simp only [state, LedgerState.resetCallEffects] at effect ⊢
   rw [effect]
   simp! [claim, GuardedWitness, Entrypoint.evalReturns, Expr.eval, Value.as, Value.pack,
     canonical_eq, modulus, canonical, Nat.not_le.mpr canonical, Except.pure, Except.bind,

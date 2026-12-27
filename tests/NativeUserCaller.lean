@@ -10,8 +10,8 @@ noctium_contract NativeUserCaller where
 
   entry observe uses observeUserCallerInputs where
     readCaller as (present, isContract, contractId, userId)
-    require eq(present, true)
-    require eq(isContract, false)
+    assert eq(present, true), "present must be true"
+    assert eq(isContract, false), "isContract must be false"
     write observedUser := userId
   end
 end

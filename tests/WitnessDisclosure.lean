@@ -20,7 +20,9 @@ def direct : Program := {
 }
 
 #guard disclosureFailure (Control.compileTypedWithLimits {} direct "root")
-#guard !(Witness.compile direct "root").isOk
+#guard match (Witness.compile direct "root") with
+  | .error e => e.message == "undisclosed private provider result 'flag' at <typed source>:1:1 reaches public output 'result'; source path: typed provider witness; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
 
 def disclosed : Program := {direct with declarations := [
   {id := ⟨0, 0⟩, name := "root", result := .scalar .bool,
@@ -37,7 +39,9 @@ def throughHelper : Program := {
 }
 
 #guard disclosureFailure (Control.compileTypedWithLimits {} throughHelper "root")
-#guard !(Witness.compile throughHelper "root").isOk
+#guard match (Witness.compile throughHelper "root") with
+  | .error e => e.message == "undisclosed private provider result 'flag' at <typed source>:1:1 reaches public output 'result'; source path: typed provider witness; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
 
 def guardProgram (condition : Term) : Program := {direct with declarations := [
   {id := ⟨0, 0⟩, name := "root", result := .scalar .bool,
@@ -62,7 +66,8 @@ def constantsDisclosed : Program := {direct with declarations := [
 
 open scoped Noctium
 
-#guard_msgs (drop error) in
+/-- undisclosed private parameter 'value' -/
+#guard_msgs (substring := true) in
 noctium_witness_circuit corrected where
   private value : UInt 8
   output revealed : UInt 8 := value

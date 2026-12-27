@@ -70,7 +70,7 @@ const submits = (driver: SubmittingDriver | MaintenanceRecoveryDriver): driver i
   (driver.event === "Maintain" && "authorized" in driver && driver.authorized === true)
 
 /** The action a driver prepares. Rust's pending request must name the same one.
- * Recovery never asks for approval, so its drivers can omit the last three fields. */
+ * Recovery never asks for approval. */
 export interface ApprovalSubject {
   readonly profile: string
   readonly attemptId: string
@@ -78,6 +78,7 @@ export interface ApprovalSubject {
   readonly event: Event
   readonly entrypoint?: string | null
   readonly networkId?: string
+  readonly intentSha256: string
   readonly maxDust?: string
 }
 
@@ -130,6 +131,7 @@ export interface SubmittedMaintenance {
 const stepErrors: {readonly [command: string]: Readonly<Record<string, ErrorCode>>} = {
   prepare: {
     noctium_client_StaleState: "stale_state",
+    noctium_client_OutsideTimeToDismiss: "outside_time_to_dismiss",
     noctium_client_ChainParametersChanged: "chain_parameters_changed"
   },
   restore: {noctium_client_NoRecord: "no_record"},
@@ -181,11 +183,11 @@ const dustLimit = (value: unknown): value is string => typeof value === "string"
 type ApprovalAction = Omit<ApprovalRequest, "requestId" | "operation" | "capability">
 
 /** Copy the driver's expected action with one read per field. Refuse an incomplete one. */
-function approvalAction(expected: ApprovalSubject): ApprovalAction | undefined {
+function approvalAction(expected: ApprovalSubject, intentSha256: string): ApprovalAction | undefined {
   const {profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust} = expected
   if (!text(profile) || !digest(attemptId) || !digest(contractAddress) || !text(networkId) || !dustLimit(maxDust))
     return undefined
-  const action = {profile, attemptId, contractAddress, networkId, maxDust}
+  const action = {intentSha256, profile, attemptId, contractAddress, networkId, maxDust}
   if (event === "Call" && text(entrypoint)) return Object.freeze({...action, event, entrypoint})
   if ((event === "Deploy" || event === "Maintain") && entrypoint === null)
     return Object.freeze({...action, event, entrypoint})
@@ -197,9 +199,13 @@ const actionFields = ["profile", "attemptId", "contractAddress", "event", "entry
  * the checked values, never the request object. Each field is read once.
  * The transaction ID does not exist until signing and sealing finish. */
 export function approvals(expected: ApprovalSubject, approve: HostProviders["approve"]) {
-  const action = approvalAction(expected)
+  const intentSha256 = expected.intentSha256
+  const action = approvalAction(expected, intentSha256)
   const seen = new Set<string>()
   return async (request: ApprovalRequest, signal?: Cancellation) => {
+    const supplied = request.intentSha256
+    if (intentSha256 == null || supplied == null) throw new SdkError("missing_intent_sha256")
+    if (!digest(intentSha256) || supplied !== intentSha256) throw new SdkError("intent_sha256_mismatch")
     const {requestId, capability, operation} = request
     if (!action || !actionFields.every(field => request[field] === action[field]) ||
         typeof requestId !== "string" || !/^[1-9][0-9]{0,19}$/.test(requestId) ||
@@ -351,8 +357,9 @@ export async function submitPreparedMaintenance(driver: PreparedMaintenanceDrive
   }
 
   if (await checkedPhase("restore") !== "Prepared") throw uncertain()
-  // A pool refusal does not show that the ledger never included the transaction.
-  if (await checkedPhase("submit") !== "Submitted") throw uncertain()
+  const phase = await checkedPhase("submit")
+  if (phase === "Rejected") throw new SdkError("rejected", attemptId)
+  if (phase !== "Submitted") throw uncertain()
   return Object.freeze({attemptId, transactionId, contractAddress})
 }
 
@@ -415,8 +422,6 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
       throw new SdkError("provider_failed")
     }
   }
-  // Broadcasting proves nothing about exclusion. Only a finalized observation, or the
-  // durable record it left, reports a rejection.
   function submittedStep(reply: Status) {
     const status = completeStep("submit", reply)
     if (status.phase !== "Submitted" || status.durableAcknowledged !== true) throw uncertain()
@@ -438,7 +443,6 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
     const status = correlated(reply)
     if (status.status !== "step_done") invalid()
     transactionId = status.transactionId
-    if (command === "submit" && status.phase === "Rejected") throw uncertain()
     if (["Conflicted", "Rejected", "PartiallyAccepted"].includes(status.phase)) {
       if (status.durableAcknowledged !== true) invalid()
       // Rust records PartiallyAccepted only with a receipt whose state is the predicted state at the checkpoint.
@@ -516,7 +520,8 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
     try {
       if (error instanceof SdkError) code = error.code
     } catch { /* Only fixed public codes cross the provider boundary. */ }
-    if (code === "signing_refused" || code === "cancelled" || code === "invalid_reply")
+    if (code === "missing_intent_sha256" || code === "intent_sha256_mismatch" ||
+        code === "signing_refused" || code === "cancelled" || code === "invalid_reply")
       throw new SdkError(code)
     throw new SdkError("provider_failed")
   }

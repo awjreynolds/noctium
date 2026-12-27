@@ -89,7 +89,7 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
         let mut rng = StdRng::from_entropy();
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(vec![bundle])?,
-            br#"{"state":{"recorded":true}}"#,
+            br#"{"state":{"initial":true}}"#,
             ttl,
             &mut rng,
         )?;
@@ -189,7 +189,7 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             "wrong statement rejection: {failure:?}"
         );
 
-        let (bound, call) = funded.finalize(proved.native()).await?;
+        let (bound, call) = funded.finalize(&proved).await?;
         ensure!(
             call.event == ContractEvent::Call
                 && call.contract_state == bound.expected_state()

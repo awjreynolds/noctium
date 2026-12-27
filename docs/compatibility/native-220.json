@@ -17,7 +17,7 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify the emitted opaque and record reads and corresponding finalized state bytes.",
       "result": {
         "subjectSha256": "e5649dd811efd16a23f504a64ce334976fe16fcd5b03d3a42e45edd345379627",
@@ -83,7 +83,7 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck both guards and default encoding against the finalized scalar and record resets.",
       "result": {
         "subjectSha256": "af6f9b3ae694405a21842846b9e8259a23f96560fb5508959ef5a6307fb9cc8f",
@@ -146,11 +146,12 @@
         "runtime/tests/opaque_cells.rs",
         "docs/development/opaque-cells-localnet-receipt.json",
         "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json",
-        "docs/development/mixed-record-cell-reset-localnet-receipt.json"
+        "docs/development/mixed-record-cell-reset-localnet-receipt.json",
+        "tests/Disclosure.lean"
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare the checked writes and byte alignment with retained finalized storage and inspect reads.",
       "result": {
         "subjectSha256": "fc0175421c3f52061582cf5c99ffbca4b89a7d681618c165beabb98c5b60aad4",
@@ -218,12 +219,13 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "Coin storage",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Store a coin from a funded wallet in a Cell, compare the stored nonce, color and amount with the finalized output, and spend the coin from the Cell.",
+      "requiredWork": "The coin record lacks a funded wallet deposit into a Cell and a spendPot call. Compare the stored nonce, color and amount with the finalized output and spend the coin from the Cell.",
       "result": {
         "subjectSha256": "3e5d5c4e41529f1bc4b6bc01b61fcdbf4c791ff97bb2ef711a6a1355071722b3",
         "positive": "The current contract commitment for nonce 02×32, color 01×32 and value 5 allocates index 42. The stored aligned value equals qualify(42), with no receive claim. Historical wallet index 47 and explicit contract index 45 match their respective finalized outputs and recipients. Current explicit-recipient booking at index 41 writes the first, second and repeated first qualified coin to the Cell. Each execution passes the circuit check.",
@@ -262,7 +264,7 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Replay the late underflow and compare successful decrements with finalized values.",
       "result": {
         "subjectSha256": "7a7c8bb6edfe24e6d036166f710665b34847d2060be20ee59467a088e5b35970",
@@ -317,7 +319,7 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify both amount and storage limits, ordered Addi binding and finalized root and nested totals.",
       "result": {
         "subjectSha256": "f560d270083db763231cb6521565d59cf131bbbdb1daa45733359f7de7f763be",
@@ -372,7 +374,7 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check the exact endpoint, read-after-write order and unchanged finalized state on read-only paths.",
       "result": {
         "subjectSha256": "6f616eba4aa05f89da1e70c4e81dc5e2dabe968356d16e1b169357557db4964a",
@@ -428,13 +430,12 @@
         "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.zkir",
         "runtime/tests/counter_snapshot_ffi.rs",
         "runtime/tests/counter_maximum_snapshot_ffi.rs",
-        "docs/development/swift-counter-snapshot-receipt.json",
         "docs/development/native-counter-read-reset-localnet-receipt.json"
       ],
       "owner": "Cells and counters",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Verify the retained fixture hashes against current emission and match both read-only ledger states.",
+      "requiredWork": "Verify the initial read of zero and match both read-only ledger states. Compare the retained counter fixtures with current emission using scripts/replay-native-220.py committed.",
       "result": {
         "subjectSha256": "19fa81b82d4f183665e6b54fa6064583c143d601a2c553d3f12ead999b859fe8",
         "positive": "Fresh readTotal returns 0. After bump, readCounters returns 3 and 1 with unchanged storage. After creating an absent leaf by reset it returns 0 and 0. The C reader preserves maximum UInt64 exactly in decimal.",
@@ -447,7 +448,6 @@
           "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
           "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
           "docs/development/native-counter-read-reset-localnet-receipt.json": "6a201c60beade8feae1d6acd445bb1684139d7328d94330a6af23a4c4bb42b00",
-          "docs/development/swift-counter-snapshot-receipt.json": "ed39dfca3b7338738d63c977f0ca5b7eb15bd116509e733d509f195394469a18",
           "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
           "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
           "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
@@ -473,6 +473,17 @@
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "UInt64 from root or nested Bytes8 counter. Host getter preserves the full unsigned width. All five retained Impact plans match current emission. ReadCounters, resetCounters and reduce ZKIR match. The changed bump and guarded circuits were executed from current output, and readTotal has no embedded fixture."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "docs/development/swift-counter-snapshot-receipt.json"
+        ],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+        "statement": "Swift Counter snapshot reads",
+        "files": {
+          "docs/development/swift-counter-snapshot-receipt.json": "ed39dfca3b7338738d63c977f0ca5b7eb15bd116509e733d509f195394469a18"
+        }
       }
     },
     {
@@ -495,8 +506,8 @@
       ],
       "owner": "Cells and counters",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Verify fixture identity, reset followed by increment, and missing-leaf versus missing-parent behavior.",
+      "status": "needs evidence",
+      "requiredWork": "Check reset followed by increment and distinguish a missing leaf from a missing parent. Compare the retained counter fixtures with current emission using scripts/replay-native-220.py committed.",
       "result": {
         "subjectSha256": "91afb6ea3a2494740fb31983a017aad706cc5c74b92e59643780cf003caaca5e",
         "positive": "Root and selected counters reset to zero. Beside existing sibling 1, reset creates a missing leaf as 0. In a separate checked call, reset then increment changes the maximum leaf to 1 with root 10 and sibling 9 unchanged.",
@@ -576,7 +587,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck membership before and after clear, including retained evidence for readmission and the funded clear.",
       "result": {
         "subjectSha256": "52fdc1670498908f5f5eb8e9a7e4ea6df1c0a8fc4af19d32c1a747b2dea6608b",
@@ -653,7 +664,7 @@
       "dependencies": [
         "C-ADT-HISTORICMERKLETREE-PATHFORLEAF"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify matching and missing searches with the pinned vectors, including repeated or collapsed branches.",
       "result": {
         "subjectSha256": "bd10dbffe32c162cf484955f7aadbef37a1631c947330f9195bda6a6dfbfe71a",
@@ -754,7 +765,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check sparse and terminal cursors without narrowing to UInt32. Distinguish append position from an earlier hole.",
       "result": {
         "subjectSha256": "6f1a91e2500430e47bf653cd79d7752ec8fe7e208406883211893ee0afe8336e",
@@ -885,7 +896,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check the typed digest, cursor and full set of retained roots at each step.",
       "result": {
         "subjectSha256": "b2149e4b41fd54a39f8757b6e6d86c0eda26929bfda98b531385eaa3fa83ce99",
@@ -955,7 +966,7 @@
       "owner": "Merkle state transitions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Check the sequence against the prehash observations and finalized historic append. The finalized Ledger 10 call is to be recorded in docs/development/historic-merkle-clear-localnet-receipt.json. The live run must include three digest appends after the typed leaf, up to the full tree, and the refused fifth append.",
+      "requiredWork": "Check the sequence against the prehash observations and finalized historic append. The finalized Ledger 10 call is to be recorded in docs/development/historic-merkle-clear-localnet-receipt.json. The live run must include one digest append, the typed leaf, a history clear and two more digest appends to fill the tree, and the refused fifth append.",
       "result": {
         "subjectSha256": "b19d2e682cee5a2d9e23da559f6cfff091794afc71494755ad2c13067d6c3b4f",
         "positive": "Three 32-byte digest appends following Bytes4 give four pinned successive roots and cursor 4. Genesis and each distinct root remain members.",
@@ -1013,7 +1024,7 @@
       "owner": "Merkle state transitions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Compare both replacement roots and the exact upper-bound cursor to the retained capacity case. The named checks accept any error for an index past the end, and the refused call starts from a later state than the accepted one. Refuse it from the state of an accepted call and require the exact reason.",
+      "requiredWork": "Compare both replacement roots and the exact upper-bound cursor to the retained capacity case. From the same initial tree, accept index 4294967295 and refuse 4294967296 with “MerkleTree insertion index exceeds its capacity”. Require the same refusal on the full tree.",
       "result": {
         "subjectSha256": "82f4c39749dd5250c05f37577620e0aa08676a35ebffefe511fb1e4dd3dee46e",
         "positive": "Writing 4294967295 and replacing its digest yields the two pinned roots, retains both with genesis, and keeps cursor 4294967296.",
@@ -1073,7 +1084,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify ordered root membership and adjacent state on the selected typed overwrite.",
       "result": {
         "subjectSha256": "6b6e520f7267ba70a1f6e07c258940c91508cb414c6361c9fc4f675ee6602dbc",
@@ -1144,7 +1155,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare the exact default digest, selected history and untouched sibling.",
       "result": {
         "subjectSha256": "ddf9d421f53d757c0504bb6da1421b3c91f80fddb1de56d988640632109f21de",
@@ -1214,7 +1225,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Reconcile fullness with the highest cursor, including the depth-32 replacement.",
       "result": {
         "subjectSha256": "27055d92958ff9836514b5fc4b913aad915ce72e755799b6e715235011a128dc",
@@ -1278,7 +1289,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify candidate and snapshot roots separately at an existing index and challenge a mismatched leaf.",
       "result": {
         "subjectSha256": "fa6e188c364c02e729667a53d0c467c6b79d417e1f1bb13878c8408856702799",
@@ -1331,7 +1342,7 @@
       "dependencies": [
         "C-ADT-HISTORICMERKLETREE-CHECKROOT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare selected native history pages to pre/post-clear observations and the funded history-only clear.",
       "result": {
         "subjectSha256": "e685fba378f51a3ac9d7609e3511f51a1f91575db7e759c942496618bbc0af11",
@@ -1406,7 +1417,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify exact initial state independently of resetHistory, which preserves the current tree.",
       "result": {
         "subjectSha256": "f849720fc9e8ee776d6d4a9a8996052dbd7161f0f75220f9fb0d4580c9c2aac2",
@@ -1468,7 +1479,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify exact current digest and bound snapshot on the native host, including malformed requests.",
       "result": {
         "subjectSha256": "8a1f39b8d87597aae01cabc16d4663c06ce003f8cecda94fc8a794b76c440c45",
@@ -1521,7 +1532,7 @@
       ],
       "owner": "Kernel context",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare same-call and stale prepared reads with the recorded transition.",
       "result": {
         "subjectSha256": "c6931fe1f4d623b4bc5f2f009610e12c1aa982b5cd98ab834093e0f0d4f3a16e",
@@ -1588,7 +1599,7 @@
       "dependencies": [
         "C-ADT-KERNEL-BALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck the strict result across the transition and the native width rejection. Wide exact reads remain valid. The finalized Ledger 10 call is to be recorded in docs/development/native-token-balance-transition-localnet-receipt.json.",
       "result": {
         "subjectSha256": "fc8642a504ff7f824754e03b1c106e4bddd73fd10b0457e43b012d1ae07af384",
@@ -1653,7 +1664,7 @@
       "dependencies": [
         "C-ADT-KERNEL-BALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify prepared truth against changed state and the native width boundary. The finalized Ledger 10 call is to be recorded in docs/development/native-token-balance-transition-localnet-receipt.json.",
       "result": {
         "subjectSha256": "81feb10711fb9cdd0389dc5e91cf8283d9236a0a5dfd41b5c4f3403eeaf20256",
@@ -1716,7 +1727,7 @@
       ],
       "owner": "Kernel context",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Bind the checked clock and result to the active and inactive finalized cases.",
       "result": {
         "subjectSha256": "96351e51f40853c57b991b334913447de481f034f5e36dae437091eafd2485ec",
@@ -1775,7 +1786,7 @@
       ],
       "owner": "Kernel context",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check equality and cross-cutoff replay against the pinned context and finalized calls.",
       "result": {
         "subjectSha256": "a10ed2c896a7163425e8c9e7768e839ac95fe58cf3eb43ce541d00e2c9d7e0a9",
@@ -1839,8 +1850,8 @@
       ],
       "owner": "Kernel context",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Both requireContractCaller branches in Noctium/Semantics.lean bypass contractCallerAddress and inspect only the legacy field. Use one typed caller resolution and check it against native evaluation.",
+      "status": "needs evidence",
+      "requiredWork": "Check both requireContractCaller branches through contractCallerAddress against the native caller guard and its immediate parent in the call forest.",
       "result": {
         "subjectSha256": "abeb64ae393048b751bc86f94ae39b7ef4ae216105dd4ee88be5beb51c647eb1",
         "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Matching parent passes the active guard and disabled guard skips the check. The owner of one checked live coin is the user.",
@@ -1973,7 +1984,7 @@
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare marker order and the partial prefix against the separate Ledger 10 settlements.",
       "result": {
         "subjectSha256": "5b48c5715f9581a66a506147e6982c7f5651407d1cfbba5dbe1ec025578ae542",
@@ -2092,8 +2103,8 @@
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Check assembly and ordered claims against the retained named-interface settlement. Repeated effect payloads still need distinct calls.",
+      "status": "needs evidence",
+      "requiredWork": "Check ordered claims against the Compact record and one claim against the named-interface settlement. Repeated effect payloads need distinct calls.",
       "result": {
         "subjectSha256": "fe9ad56d5a63329a2443a9b61c59731746f61edee2f294f44f295d87cc6c9f4b",
         "positive": "Two distinct active target claims bind three ordered calls. Disabling the second yields two. Equal raw claim payloads preserve separate sequence numbers with both, one or neither enabled.",
@@ -2168,12 +2179,15 @@
         "tests/NativeTaggedSettlement.lean",
         "runtime/tests/native_tagged_settlement.rs",
         "runtime/tests/native_tagged_recipient_collision.rs",
-        "docs/development/native-tagged-settlement-localnet-receipt.json"
+        "docs/development/native-tagged-settlement-localnet-receipt.json",
+        "tests/TaggedRecipientCollision.lean",
+        "runtime/src/localnet/tagged_recipient_collision_test.rs",
+        "docs/development/tagged-recipient-collision-localnet-receipt.json"
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Compare the self-payment and separate recipient collision records.",
+      "status": "needs evidence",
+      "requiredWork": "Compare the self-payment and separate recipient collision records. Check distribute in funded_tagged_recipient_collision_preserves_spends against the four claims of 17, 3, 5 and 2.",
       "result": {
         "subjectSha256": "081a88b81b7e118173b0808709a2aa7d5d259d346db284a4a7ee81d5325933ff",
         "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
@@ -2236,7 +2250,7 @@
       "owner": "Kernel transactions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Match the raw digest to the finalized output, and challenge cross-call reuse at assembly or ledger validation. The evidence must match tests/RawShieldedClaims.lean.",
+      "requiredWork": "The raw-claims receipt for tests/RawShieldedClaims.lean is missing. Repeat the coin calls on the development ledger and cite that receipt. Match the raw digest to the finalized output, and challenge cross-call reuse at assembly or ledger validation. The evidence must match tests/RawShieldedClaims.lean.",
       "result": {
         "subjectSha256": "3d62a4c9fdd2693be0718c4849f8d4b3b955d5ac62bb4ec3b12279020ef38e91",
         "positive": "Current helper reproduces the finalized receive relation a27beb87. Exact receipt commitment at index 30, split change at 36 with dual spend and receive membership. Repeating one raw digest collapses within one call.",
@@ -2283,7 +2297,7 @@
       "owner": "Kernel transactions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Check both split commitments and cross-call uniqueness against a funded partial spend.",
+      "requiredWork": "The raw-claims receipt for tests/RawShieldedClaims.lean is missing. Repeat the coin calls on the development ledger and cite that receipt. Check both split commitments and cross-call uniqueness against a funded partial spend.",
       "result": {
         "subjectSha256": "68c9709bff3d6df347d5d175470c01bc1b164ffe689e6d9a903ade21a174009d",
         "positive": "The 5-unit split claims the exact user and change commitments for 2 and 3, at indices 35 and 36. Only change is received. Repeated spends collapse within one call.",
@@ -2328,7 +2342,7 @@
       "owner": "Kernel transactions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Match funded consumption and replay rejection to the supplied nullifiers, and verify cross-call uniqueness.",
+      "requiredWork": "The raw-claims receipt for tests/RawShieldedClaims.lean is missing. Repeat the coin calls on the development ledger and cite that receipt. Match funded consumption and replay rejection to the supplied nullifiers, and verify cross-call uniqueness.",
       "result": {
         "subjectSha256": "db5b48d67a7b95985ea6a58056280e136b56e1db8d4922f591503ec5ae945a10",
         "positive": "The split input and both distinct 5+7 merge nullifiers match the finalized records. The newly staged transient is consumed once. Repeated same-call input claims collapse.",
@@ -2370,7 +2384,7 @@
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify input totals independently of output totals and reconcile the funded settlement.",
       "result": {
         "subjectSha256": "c211ffa0a0d060516f5eb3c2627c06c70f5b11300cb92888b22080bf56a48e05",
@@ -2431,7 +2445,7 @@
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify output accumulation independently of inputs and reconcile the funded transfer.",
       "result": {
         "subjectSha256": "c470e5a4360b60624950c4dcd38cb47dbe6725eb52b4be832d7a16d42aa569f4",
@@ -2540,7 +2554,7 @@
       ],
       "owner": "Kernel transactions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck both namespace and rollback cases and compare the issuer and amount to settlement.",
       "result": {
         "subjectSha256": "41966e78a76a89c7af0b1f3ec7bac09923ae679c38005a8818389598f1acaf59",
@@ -2602,7 +2616,7 @@
       ],
       "owner": "Kernel context",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify the self/caller distinction and deployed-address receipt against the emitted plan.",
       "result": {
         "subjectSha256": "de5ed5eda62cf82c40cbabdba4cca43bf84a540c98099214bf1e8bb6baf54416",
@@ -2667,7 +2681,7 @@
         "C-STDLIB-MAYBE"
       ],
       "status": "needs evidence",
-      "requiredWork": "Validate typed absence and payload on fresh output and bind to an authenticated empty and populated snapshot. Retained Compact curve probes hit a compiler assertion, not a successful return.",
+      "requiredWork": "Validate typed absence and payload on fresh output and bind to an authenticated empty and populated snapshot.",
       "result": {
         "subjectSha256": "bfe338ff19db4131815ced85e12c856fc0be9bbcd82dde63efc6217427ebfbcc",
         "positive": "Fresh checked UInt8 absent/0 and present/37 plus typed Bytes0 absent, present [] and absent after pop. Both the tag and zero-width payload match the retained oracle. Authenticated snapshot head agrees at every stage.",
@@ -2720,7 +2734,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck zero-width presence and guarded nested emptiness against the funded read. The finalized Ledger 10 call is to be recorded in docs/development/list-isempty-localnet-receipt.json.",
       "result": {
         "subjectSha256": "f197a803dcabb3c1c050097d47f861e9064ccd7e5ade3f4dc0c77a5624a2eb1f",
@@ -2781,8 +2795,7 @@
       "evidence": [
         "runtime/tests/collection_reads.rs",
         "runtime/tests/deep_opaque_bytes_list.rs",
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
-        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
       ],
       "owner": "Collection snapshot reads",
       "dependencies": [
@@ -2801,7 +2814,6 @@
           "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
           "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
           "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": "366b37c56363effbe5597ecd581d9da34e799ca4b7be8cd348d6e0e12f50a56f",
-          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": "7a690ba514675affab00a3c410aeb9e6441a748193a5885ba5a7cbc0cb8747e8",
           "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
           "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
           "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
@@ -2827,6 +2839,17 @@
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Host-only iterator over typed snapshot nodes. Page boundaries must retain duplicates and exact order."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
+        ],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+        "statement": "Swift List page iteration",
+        "files": {
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": "7a690ba514675affab00a3c410aeb9e6441a748193a5885ba5a7cbc0cb8747e8"
+        }
       }
     },
     {
@@ -2843,7 +2866,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm native node counts and authenticated snapshot counts across push, pop and reset.",
       "result": {
         "subjectSha256": "bac056fb572d9d9cd1919f4ad66f43e4a5400d340908032c9f4d9053eb4cab1a",
@@ -2969,7 +2992,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck exact head, linked tail, byte alignment and post-Null recovery in native state.",
       "result": {
         "subjectSha256": "93bb9fc2bc9c4851aec84c4d1d9bacb6534d500e3327042eed0c857b5b721ef1",
@@ -3081,7 +3104,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify reset from Null and preservation of a second owner against native state.",
       "result": {
         "subjectSha256": "d1e474d7ef3dba719fd569c0eac52e1e0af16df76ac66b2ce1854a8203673060",
@@ -3142,7 +3165,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify overwrite, default initialization of nested values and finalized selected state. Current examples cover particular key and value shapes.",
       "result": {
         "subjectSha256": "d746e458ec14e8ab0f7928fa915c984f03483c0dba5efd20ea65e9c0a5734f26",
@@ -3196,7 +3219,7 @@
     {
       "id": "C-ADT-MAP-INSERTCOIN",
       "behavior": "Map.insertCoin. Insert a coin that the call received or made with an ordinary Map insert.",
-      "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under at most 13 parent Maps. OpaqueString, JubjubPoint, JubjubScalar and OpaqueBytes do not work as the key of any Map. The compiler refuses the first three. The runtime refuses OpaqueBytes when it builds the state for the deployment, so nothing is sent.",
+      "domain": "A coin has a nonce, color and amount. The offer builder finds the coin by commitment. The offline checks cover Native, Bool, UInt, Bytes, flat record, Curve25519 scalar, Secp256k1 point, OpaqueString, OpaqueBytes, JubjubPoint and JubjubScalar keys. The nested insertion test uses 13 parent Maps.",
       "success": "The coin is stored under its key and the other keys do not change.",
       "boundary": "An insert under a used key is refused, so that no stored coin is lost. Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. A key outside its declared type is refused before any change.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
@@ -3208,12 +3231,14 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "runtime/tests/map_keys.rs",
+        "tests/OpaqueMapKeys.lean"
       ],
       "owner": "Coin storage",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Insert a coin under a Native key and under a Bytes32 key. Accept OpaqueString and OpaqueBytes keys as Compact 0.38.0 does, and a coin under 14 parent Maps.",
+      "requiredWork": "A Native key on the ledger and insertion under 14 parent Maps still need evidence. Check typed coin keys, parent membership and duplicate refusal offline.",
       "result": {
         "subjectSha256": "c16f3a4695c32fa7181145ffe53e4d606e5f6ac9ce678d59acdedbc4a3b287ce",
         "positive": "Field 13, Bytes32, nested Field and declared record keys each store index 0 then overwrite with 41 independently of nonce. Sibling key 23 and the other parent retain 33. Binary and UTF-8 opaque keys store 42. Fourteen parents lower to 99 field groups.",
@@ -3255,7 +3280,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify nested and scalar defaults against the selected native layouts and retained funded replacement.",
       "result": {
         "subjectSha256": "8c577728adecc00337fc35cde61182290f73006a94f649d5e71fb408faf6a7fc",
@@ -3320,7 +3345,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check exact Boolean and no state change against funded record-key Map observations. The finalized Ledger 10 call is to be recorded in docs/development/record-map-collections-localnet-receipt.json.",
       "result": {
         "subjectSha256": "c72d63eab3364002ae93f046749e5a1c7f237532528888b601ab7cf74437bc28",
@@ -3382,11 +3407,7 @@
       "boundary": "Empty Map yields no entries. Reject malformed paths, invalid page bounds and stale digests.",
       "path": "runtime/src/collection_ffi.rs",
       "evidence": [
-        "runtime/tests/collection_reads.rs",
-        "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
-        "runtime/tests/swift_generic_record_map_fixture.rs",
-        "runtime/tests/swift_bytes33_map_fixture.rs",
-        "tests/swift-nested-field-bool-map-evidence.json"
+        "runtime/tests/collection_reads.rs"
       ],
       "owner": "Collection snapshot reads",
       "dependencies": [
@@ -3418,9 +3439,6 @@
           "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.impact.json": "3d90d47facdbf3023cf98f044a93b7b5ff7c2fa37730d98e0aa42a2b76a68aeb",
           "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir": "5b7409abd337c2ec193db706385b9218f6e80de9a400f69f2d587dc9b7ad93a1",
           "runtime/tests/map_set_transitions.rs": "a57f318287d1ad5cf9b0348250de26414e0c579ee066aee4e4e0e870c84b6ff6",
-          "runtime/tests/swift_bytes33_map_fixture.rs": "17e12d2d82d7703f236f660b0be097c6e2399b052276d54dce9ac77cd6cc85b6",
-          "runtime/tests/swift_generic_record_map_fixture.rs": "9f21241cff33469d443cdb6b6a11269acfc1b4cb120de0e836abc24648a60116",
-          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs": "d3d80ffcc6538bb9855cd59cfa5225aec9f999887c1ee480fad3b0af1f32797a",
           "tests/MapSetTransitions.lean": "4cec980901fca8311541ccd4583ceb3615a6d3f686d63e55759ab3543a34e7cd",
           "tests/NativeMapDefault.lean": "86d3ee236e4719dffb1488eff0b9dff4d18a89339aa2ef27dd0975ec9f1227f9",
           "tests/NativeMapRemove.lean": "a3c53cc99d3df8fe39b381e72a0da27d9940369bc25bb98b6acbf0d80b7668e2",
@@ -3429,12 +3447,28 @@
           "tests/RecordMapCollections.lean": "c6a591d68cc0efe6499b66a2df9a98a5a1c8ac4509e9af671a87bd41506e1e4a",
           "tests/TwoParentRecordMap.lean": "b712e16aad66a3cf452f978d174fc599d05681f27bf0345716451cdf8d4d58d5",
           "tests/TypedRecordMapKey.lean": "0e42c4a66352e1b70e6e4c19030aab3c253702202dfdbe3fcd0beed821726f6a",
-          "tests/swift-nested-field-bool-map-evidence.json": "0a6538e6a0b6662483179430bd6b9663ea61e259a7ca4dc4693c2550413edbeb",
           "docs/compatibility/native-collections.json": "6ad551d7d75a8d57427eba2a46771e7aaace186b76844b88fe00ac633b94bb05"
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Wrong parent type, stale plan or state hash, negative or excessive offset, zero or excessive limit return no token."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
+          "runtime/tests/swift_generic_record_map_fixture.rs",
+          "runtime/tests/swift_bytes33_map_fixture.rs",
+          "tests/swift-nested-field-bool-map-evidence.json"
+        ],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+        "statement": "Swift Map page iteration",
+        "files": {
+          "runtime/tests/swift_bytes33_map_fixture.rs": "17e12d2d82d7703f236f660b0be097c6e2399b052276d54dce9ac77cd6cc85b6",
+          "runtime/tests/swift_generic_record_map_fixture.rs": "9f21241cff33469d443cdb6b6a11269acfc1b4cb120de0e836abc24648a60116",
+          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs": "d3d80ffcc6538bb9855cd59cfa5225aec9f999887c1ee480fad3b0af1f32797a",
+          "tests/swift-nested-field-bool-map-evidence.json": "0a6538e6a0b6662483179430bd6b9663ea61e259a7ca4dc4693c2550413edbeb"
+        }
       }
     },
     {
@@ -3456,7 +3490,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check strict lookup separately from optional snapshot reads and verify a nested ledger operation through the selected path.",
       "result": {
         "subjectSha256": "cec455ec8990f2d1ac0da40c110e770f272ecb09bad69c46ab624c3f9806ba69",
@@ -3532,7 +3566,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Reconcile ordered membership and a default-valued present key with the native state. Verify host presence separately from decoding a value.",
       "result": {
         "subjectSha256": "88844d8e5fa5082ca2d37b85379b5de3b97def54883deb2e59038210bb67cb5d",
@@ -3603,7 +3637,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify retained native fixture identity, sibling preservation and funded removal.",
       "result": {
         "subjectSha256": "ab43b0649f540337319b12150dc0d9683a28b20fd56757c22155dbe9416230bc",
@@ -3674,7 +3708,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check the exact root constructor state and inspect the separate nested finalized receipt.",
       "result": {
         "subjectSha256": "87d320b4693d8a05cc532faede80620930eb93d017566545520e084cbbfc1ed1",
@@ -3746,7 +3780,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify counts after each operation against the funded typed-key trace. The finalized Ledger 10 call is to be recorded in docs/development/record-map-collections-localnet-receipt.json. The live run must include the overwrite of an existing key.",
       "result": {
         "subjectSha256": "04c03ccc7e0e9426b76b07d6704bb39c406c4b53c10bc0cdbb44dcf6f79d8e7e",
@@ -3817,7 +3851,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck current and stale comparisons against the standalone finalized root and ordered append.",
       "result": {
         "subjectSha256": "9a0008acb052417aac5f46cb5cd6360d317ac86cfc0a94f8c9a472579493864a",
@@ -3888,7 +3922,7 @@
       "dependencies": [
         "C-ADT-MERKLETREE-PATHFORLEAF"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify matching and missing searches with the pinned vectors, including repeated or collapsed branches.",
       "result": {
         "subjectSha256": "1b4fd7a2971ff836ed7d77248758edcc8aa9b21008dd6c74f348179235360a47",
@@ -3990,7 +4024,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check sparse and terminal cursors without narrowing to UInt32. Distinguish append position from an earlier hole.",
       "result": {
         "subjectSha256": "ce0d1cdb91dd96e80b46d61a0a516ea57c2508a774206a32213a256ddc2599c9",
@@ -4061,7 +4095,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify typed hashing and native capacity rejection with the selected nested append and typed Bool cases.",
       "result": {
         "subjectSha256": "2a3f5f394bf71c94b09207111ad13549b8049e9769e777fa08f3b289dee11256",
@@ -4136,7 +4170,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Match the checked root and cursor to the funded append and verify no rehash. The finalized Ledger 10 call is to be recorded in docs/development/ordinary-merkle-reset-localnet-receipt.json.",
       "result": {
         "subjectSha256": "d8a848e1190235ad5e9381fd355d60485af5f057183740afec2e23d715104723",
@@ -4208,7 +4242,7 @@
       "owner": "Merkle state transitions",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Verify the terminal cursor and compare sparse writes and replacements against the lower-depth reference state. The named checks accept any error for an index past the end, and the refused call starts from a later state than the accepted one. Refuse it from the state of an accepted call and require the exact reason.",
+      "requiredWork": "Verify the terminal cursor and compare sparse writes and replacements against the lower-depth reference state. From the same initial tree, accept index 4294967295 and refuse 4294967296 with “MerkleTree insertion index exceeds its capacity”. Require the same refusal on the full tree.",
       "result": {
         "subjectSha256": "d39e31c62c2010f203bb09e4ecb627163a9bca1404be0d0c3e3cfd835bb08afd",
         "positive": "At depth 32, position 4294967295 gives the pinned root and cursor 4294967296. The depth-two sequence keeps cursor 3 after replacing the prehash at 1 below the write at 2.",
@@ -4270,7 +4304,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify typed replacement, including at capacity, against the retained indexed Ledger result. The finalized Ledger 10 call is to be recorded in docs/development/merkle-writes-localnet-receipt.json. The live run must include a typed write over an occupied position with a full cursor.",
       "result": {
         "subjectSha256": "6e633a37673f04add30881cd716ec6ebd0b5c7056b736a038145fdd5f2adefb3",
@@ -4351,7 +4385,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check the default digest and cursor against the typed and selected-tree fixtures.",
       "result": {
         "subjectSha256": "3468203d743bd64fa3d6c4e2471334cb1c2869cf06b2aac4d7fae2d7ab7f62fd",
@@ -4422,7 +4456,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify the Bool against observed cursor and native bounds, including the 32-bit endpoint.",
       "result": {
         "subjectSha256": "bd6bc3cd7ea5601216d0f9bc8d7f7245d6dad2b58c1a82838777474d587e219e",
@@ -4487,7 +4521,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify inclusion separately from candidate computation. The ordinary ADT text requires an error on mismatch but the pinned candidate vectors return a different root. Test both Rust entrypoints.",
       "result": {
         "subjectSha256": "9e4402e32e3bd9078b95ba0ad8514764fb0e7cf70c7855ecadb6b25e5ea26380",
@@ -4540,7 +4574,7 @@
       ],
       "owner": "Merkle state transitions",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare exact restored bytes to deployment and inspect selected nested reset separately.",
       "result": {
         "subjectSha256": "8f0bd2de393bb7e7340889ccf119ae4bb49a405ada3626fdce0aaa905ead2f79",
@@ -4609,7 +4643,7 @@
       ],
       "owner": "Merkle snapshot reads",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify exact current digest and bound snapshot on the native host, including malformed requests.",
       "result": {
         "subjectSha256": "d26711f17aeb0388363e1edbeb6a7bfff95e2d1ba8d59a69254295950f2afc3b",
@@ -4660,7 +4694,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Match keyed state and duplicate idempotence to the funded Set trace.",
       "result": {
         "subjectSha256": "8e60fc626ee73243435490262a1c6ab39b2dabf7ae9bb53987312c05bd058413",
@@ -4726,12 +4760,13 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "Coin storage",
       "dependencies": [],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Put a coin in a Set under a parent key that is not Bytes32, and accept a Set under 14 parent Maps.",
+      "requiredWork": "Repeat the coin calls on the development ledger and cite the receipt. Check a Set under a non-Bytes32 parent key within the 13-parent limit.",
       "result": {
         "subjectSha256": "30e1cb26675b80fbd0f466dfd746e6d17bbafa53d06a0d9cccc938d74022c62f",
         "positive": "A Native-keyed Set retains qualified wallet index 0 and contract index 41. Repeating the latter keeps two exact members. Owner 2 keeps its original index 33. Fourteen parents lower successfully.",
@@ -4770,7 +4805,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check root and selected Bool results and compare the finalized read-only state.",
       "result": {
         "subjectSha256": "d198de62ff897aa2299dea488c2df93fcb5014b10ef4a22e357ee7d22c50b8c7",
@@ -4834,7 +4869,7 @@
       "dependencies": [
         "C-ADT-SET-INSERT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check concatenated native pages, typed ordering and rejection using the current ABI. Compact specifies no canonical Set order.",
       "result": {
         "subjectSha256": "984baa518732b7b45b8ca08cf4e68add5125ddfe15b7b535fc61c05782364f19",
@@ -4900,7 +4935,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Validate typed key separation and compare membership before and after funded removal.",
       "result": {
         "subjectSha256": "cacdd640423038688812da5cae3c30bca261f3c521433fdab934c514a6ee77d6",
@@ -4973,7 +5008,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck absence and sibling isolation against funded removal.",
       "result": {
         "subjectSha256": "67013b916210cc333db070c28283a1e56fc1a71d3a8e1c18a60d71fa58a547a7",
@@ -5044,7 +5079,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare empty and initialized state to funded reset. Check preservation of other owners.",
       "result": {
         "subjectSha256": "a38ba8ed3dce5046a8ce06aa9cffe0f74883ae0ad6dd49ef4395a5dc506bf1a7",
@@ -5115,7 +5150,7 @@
       ],
       "owner": "Ordered collections",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify distinct count independently of the Boolean membership result and compare the receipt.",
       "result": {
         "subjectSha256": "a8e44bbd80007bf8d011c4684f0960c92128779e386a32aa45afd4b2cc5630fc",
@@ -5178,18 +5213,16 @@
       "path": "runtime/src/host.rs -> runtime/src/witness_execution.rs -> runtime/src/native_ffi.rs",
       "evidence": [
         "runtime/tests/witness_execution_public.rs",
-        "runtime/tests/witness_public_cpp_smoke.cpp",
         "runtime/tests/composite_either_input.rs",
         "tests/fixtures/k7-rust-swift-corpus.json",
-        "docs/development/rust-swift-k7-statement-receipt.json",
         "docs/development/typed-witness-qualification.md"
       ],
       "owner": "Portable proof hosts",
       "dependencies": [
         "C-ARTIFACT-MANIFEST"
       ],
-      "status": "needs evidence",
-      "requiredWork": "The four-host comparison needs evidence (host paused). Match a fresh corpus digest to the Rust and Swift records. Authenticate the current bundle, library, SRS and controls against the chosen pair. Stage NOCTIUM_WITNESS_PUBLIC_* inputs following the Rust and C++ K7 instructions. The present Rust and Swift record is of the Ledger 9 target. Compare Rust with Swift on the Ledger 10 bundle, and record it with scripts/proofs/replay-swift-rust-k7.sh in docs/development/rust-swift-k7-statement-receipt.json. Compare Rust with C++ on the same bundle with scripts/proofs/replay-cpp-rust-k7.sh, the named check packaged_cpp_and_rust_verify_the_same_scalar_witness_statement.",
+      "status": "paused",
+      "requiredWork": "Swift, Kotlin/Android and C/C++ hosts are paused until after 1.0. Requalify the selected pair on one current target before claiming cross-host agreement.",
       "result": {
         "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
         "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
@@ -5226,6 +5259,15 @@
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Rust uses public parameters. The Swift side consumes a previously packaged report. Separate nested payload checks use selected ledger and witness roles."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/witness_public_cpp_smoke.cpp",
+          "docs/development/rust-swift-k7-statement-receipt.json"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "target": "midnight-ledger-9-zkir-3.2.1"
       }
     },
     {
@@ -5298,8 +5340,8 @@
       ],
       "owner": "Native artifact identity",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Fresh named constructor source matches retained digest. Rebuild selected bundles and repeat metadata and role substitutions. Synthetic key payloads establish manifest behavior only. The committed circuits of two_exported_interfaces_bind_source_profile_and_selected_payloads must be of ZKIR 4.",
+      "status": "needs evidence",
+      "requiredWork": "Fresh named constructor source matches retained digest. Rebuild selected bundles and repeat metadata and role substitutions. Synthetic key payloads establish manifest behavior only. The committed circuits of two_exported_interfaces_bind_source_profile_and_selected_payloads must be of ZKIR 4. Require plan_mismatch when the nested Either tag and Boolean payload exchange return expressions.",
       "result": {
         "subjectSha256": "c02386db1435b53938ec2eaad4920a1354d1da1d5ed9e7f590eb05876f7ff526",
         "positive": "The authenticated named constructor preserves ordered projections and reads 17, true and 23, as the Compact oracle does. Nested Either has the argument and result leaves of the Compact oracle and keeps distinct Bool roles. Unit and Maybe keep logical empty payloads: the export has three physical outputs, the result and two separate tags. An execution returns them as 10, 1 and 0, and the logical results show both payloads as Unit. Fixed bytes [1,128,255] return 1 and 255. The two exported interfaces match the Compact 0.38.0 contract information, and each binds its source, profile and selected payloads. Two operations of one contract form one bundle set with an identity that does not depend on their order.",
@@ -5438,7 +5480,7 @@
         "C-ADT-KERNEL-CALLER"
       ],
       "status": "needs evidence",
-      "requiredWork": "Add ancestor-address checks. A forest of call indices alone does not exclude reentry. Verify all shared operation keys and ledger state continuity. Retained sibling assembly accepts parent-committed stale 13 with host-supplied states, so a ledger rejection still needs evidence.",
+      "requiredWork": "Verify ancestor addresses, shared operation keys and ledger state continuity. Require refusal of stale sibling state at assembly, import and ledger VM replay.",
       "result": {
         "subjectSha256": "df3cc937dffa0e95afc863e84f515ba4df8080dbb1272912daead0e546762619",
         "positive": "Checked grouped calls with two enabled claims yield three calls, skipping the second yields two. Same-address siblings read 10 then 12 and return 12 then 15. In A to B to C, B observes A and C observes B. Block 74 recorded unchanged caller state and target total 7 on the exact selected typed record-key pair.",
@@ -5558,7 +5600,7 @@
       ],
       "owner": "Diagnostics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Run the source mutation and shifted-span checks of the record and byte-index cases. Verify no executable output and the native ABI error category.",
       "result": {
         "subjectSha256": "aa1548190f7094d2a5366c5c9299da8c6fcb01b9fda32169e7e061456b712531",
@@ -5611,7 +5653,7 @@
       ],
       "owner": "Native event delivery",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare the five logs and six delivery mutations separately from transaction rollback.",
       "result": {
         "subjectSha256": "1b199505eb5c089894be3258cce323bea0bbac05b1b6ecdef30269d085c4e26e",
@@ -5684,7 +5726,7 @@
       "dependencies": [
         "C-LANG-GENERICS"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Implement nominal aggregate alias identity beyond the transparent generic alias representation. Add positive and rejected nominal vector calls and check unchanged native encoding.",
       "result": {
         "subjectSha256": "f36d6de7da46c38b5872e839856a051f18d1ff978ee236890983fee242dd18b5",
@@ -5745,7 +5787,7 @@
       ],
       "owner": "Guarded execution",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck role-specific failure ordering, message propagation and public-input mutation with current artifacts.",
       "result": {
         "subjectSha256": "7f63fad619cba8aaabed89defa1d5bb4d6996b8cbaa9be725b3d2594676050b7",
@@ -5798,7 +5840,7 @@
       ],
       "owner": "Scalar semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh native truth-table, skipped narrowing and malformed-field results against the emitted relation.",
       "result": {
         "subjectSha256": "74f031daf579eac859a62c799eacc1fdc4c8976deea16e04fd94d02b56a38997",
@@ -5842,7 +5884,7 @@
     {
       "id": "C-LANG-BYTES",
       "behavior": "Preserve fixed length and byte order through literals, padding, concatenation, indexing, slices and typed public or private transport.",
-      "domain": "Reference length 0 through 16,777,216. Noctium currently allows 4096 packed public bytes, 1054 general bytes and 1024 for byte operations.",
+      "domain": "Symbolic byte lengths through 16,777,216. Packed input and return limits are 63,488 and 7,936 bytes. The checks include public and private values of 4,097 bytes.",
       "success": "Round-trip widths 0, 31, 32, 33, 1025, 1055 and 4096 with exact tail bytes. Pad UTF-8 literals with zeros.",
       "boundary": "Reject wrong lengths, invalid indices, too-small destinations and a changed packed return. Check the reference maximum and one beyond.",
       "path": "Noctium/IR.lean -> Noctium/Types/Composite.lean -> Noctium/Backend/Zkir.lean",
@@ -5850,12 +5892,14 @@
         "tests/WidePublicBytes.lean",
         "tests/NativeBytes.lean",
         "tests/Utf8ByteLiterals.lean",
-        "runtime/tests/native_bytes.rs"
+        "runtime/tests/native_bytes.rs",
+        "tests/Utf8ByteDestinationTooNarrow.lean",
+        "tests/Utf8ByteLiteralTooNarrow.lean"
       ],
       "owner": "Sequence layout",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Close the width gap in layout, lowering and native admission. Exercise the first rejected width on each route and check the supported maximum without unchecked allocation.",
+      "status": "needs evidence",
+      "requiredWork": "Check packed input and return boundaries, the 4097-byte operations and refusal of too-narrow UTF-8 literals and destinations.",
       "result": {
         "subjectSha256": "625306c49a19dbe3e9c3168e2cea9b2b2547629b9228eccccac54937faa5e795",
         "positive": "Native checks preserve empty values and the bytes at widths 31, 32 and 33. Public round trips at 1025, 1055, 4096 and 4097 check 31-byte limb order and the final partial limb. Private 1055 and 4097 also round-trip. UTF-8 é yields c3a9 and c3a90000.",
@@ -5970,7 +6014,7 @@
       "dependencies": [
         "C-LANG-BYTES"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check current numeric decode, round-trip and role-specific rejection cases alongside the retained source-bound zero and foreign reduction fixtures. Track wide byte lengths under C-LANG-BYTES.",
       "result": {
         "subjectSha256": "1ef4af0c0336d9affd3984faedf6fcaccb8b80d4605ae47198c17a232d937bee",
@@ -6047,7 +6091,7 @@
       ],
       "owner": "Guarded execution",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Verify callback and continuation order, discarded-result effects and rejection on the current native profile.",
       "result": {
         "subjectSha256": "69cf36882772e43ffb462cba275c8e01e5888c081e16041da63591d87f5f1444",
@@ -6092,9 +6136,9 @@
     {
       "id": "C-LANG-DEFAULT",
       "behavior": "Construct typed defaults recursively, preserving names and zero-width members.",
-      "domain": "Scalar, enum, nominal, tuple, vector, record, opaque, curve and initialized ledger data. Contract and Kernel have no default.",
+      "domain": "Scalar, enum, nominal, tuple, vector, record, opaque, curve and initialized ledger Cells.",
       "success": "Booleans are false, numerics and bytes zero, enum first, opaque data empty and points identities. Composite defaults retain every logical field.",
-      "boundary": "Reject a mismatched return alias, unsupported default type and altered bound default. Zero-width components add no physical field.",
+      "boundary": "Reject a mismatched return alias, an implicit nominal conversion and altered bound default. Zero-width components add no physical field.",
       "path": "Noctium/Authoring.lean -> Noctium/Frontend/Core.lean -> Noctium/Types/Composite.lean",
       "evidence": [
         "tests/CompositeDefaults.lean",
@@ -6105,8 +6149,8 @@
       ],
       "owner": "Aggregate semantics",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Validate the typed composite and curve defaults plus the invalid type and alias checks. Reuse ADT initialization evidence for collection defaults.",
+      "status": "needs evidence",
+      "requiredWork": "Check composite and curve defaults, nominal type refusals and initialized Cell values.",
       "result": {
         "subjectSha256": "66d5dbb667de12e7f73f206c7f0bd4f6f04f2c776f6553cffc6d4efed0f426e4",
         "positive": "The tuple contains zero and false. Pending is first. Opaque values are empty, fixed bytes and nominal UInt are zero, and native and foreign points are identities. The nested default preserves two empty members with no extra fields.",
@@ -6173,7 +6217,7 @@
       ],
       "owner": "Aggregate semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check ordinal rejection and qualified identity against current source and emitted native bytes.",
       "result": {
         "subjectSha256": "f51dcf390c069ea2adf640cf9dd21e31c3592fe47aefe9d6ea02b76c4f352d02",
@@ -6226,7 +6270,7 @@
       ],
       "owner": "Scalar semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Test both mixed operand orders and enforce the pinned comparison rule on the corresponding source path. Keep explicit widening and the arithmetic result unchanged.",
       "result": {
         "subjectSha256": "f42f2778550d7177982594adca3a822258354e440d6760ae44d7f44fbfa0d85b",
@@ -6284,8 +6328,8 @@
       ],
       "owner": "Calls and modules",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Verify overload and recursion diagnostics and bind the retained early-return plan to the current compiler.",
+      "status": "needs evidence",
+      "requiredWork": "Verify overload and recursion diagnostics. Compare the retained early-return plan with fresh emission using scripts/replay-native-220.py committed.",
       "result": {
         "subjectSha256": "566f642b1bcee039f8d879a2c1730db3ba0bf3836ed486d6a2cd4af069263801",
         "positive": "The unary helper resolves with one argument. The linked helper distinguishes 207 from 702.",
@@ -6341,13 +6385,14 @@
         "tests/GenericSpecialization.lean",
         "tests/ReadableRecordConstruction.lean",
         "tests/NestedGenericForwarding.lean",
-        "runtime/tests/readable_record_construction.rs"
+        "runtime/tests/readable_record_construction.rs",
+        "tests/Modules.lean"
       ],
       "owner": "Calls and modules",
       "dependencies": [
         "C-LANG-FUNCTION"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Validate type and Nat forwarding, concrete signatures and distinct sites from current specialized artifacts. Nominal aggregate alias identity is tracked separately.",
       "result": {
         "subjectSha256": "79ba657d617bf7a8e8dd3217a833e2a62162d73f5052cfa996d4024dabe2147a",
@@ -6394,7 +6439,7 @@
     {
       "id": "C-LANG-LOOP",
       "behavior": "Evaluate fixed containers once or expand static half-open ranges. Check even empty bodies and visit elements in order.",
-      "domain": "Reference static ranges through 16,777,216 iterations. Current general range cap 1024, weighted expansion and typed host cap 1201 requests. Some flat loops admit 1025 or 1200.",
+      "domain": "Static ranges through 16,777,216 iterations, subject to source, expansion and step budgets. The typed host allows 1201 requests.",
       "success": "Visit 1 and 2 for [1,3), none for [2,2). Bind distinct replies for 32 and 1025 ordered calls.",
       "boundary": "Reject reversed or runtime bounds, nested returns even in empty bodies, changed witness values or exhausted request budgets before a further call.",
       "path": "Noctium/Helpers.lean -> Noctium/Authoring.lean -> runtime/src/host.rs",
@@ -6408,8 +6453,8 @@
       "dependencies": [
         "C-LANG-VECTOR"
       ],
-      "status": "accepted",
-      "requiredWork": "General ranges above 1024 reject independently of remaining work budget. Close the reference gap with bounded generation and retain exhaustion and invalid-result failures.",
+      "status": "needs evidence",
+      "requiredWork": "Check the last iteration of the general 1025-iteration range, exhaustion of the request budget and refusal of invalid replies.",
       "result": {
         "subjectSha256": "0bfe973718f603e5f9a39567798f41fea46214cfb04124fec02e0385fd2bc38f",
         "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
@@ -6521,7 +6566,7 @@
         "C-LANG-VECTOR",
         "C-LANG-BYTES"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check empty and paired inputs alongside the statement-body run. Keep the named overload evidence separate from the callback-order check.",
       "result": {
         "subjectSha256": "f71509ae548af3476ab8af86e322dc541ecdb5a52509c01dcb07697ca71a57a9",
@@ -6617,7 +6662,7 @@
     {
       "id": "C-LANG-MODULE",
       "behavior": "Preserve module identity across files, imports, exports, aliases and specialization. Included definitions enter the importing scope without exposing private siblings.",
-      "domain": "Top-level and nested modules, selected exports, prefixed views and separate files. Lean imports supply file composition. Current caps are 256 modules and 256 instances.",
+      "domain": "Modules in separate Lean files with selected exports, renaming and re-exports. Current caps are 256 modules and 256 instances.",
       "success": "Resolve imported record, enum and nominal UInt as true, 1 and 7 respectively. Distinguish equal names from distinct files.",
       "boundary": "Reject missing files, cycles, ambiguous or inaccessible names before publishing artifacts. A changed imported body must change the corresponding result.",
       "path": "Noctium/Modules.lean -> Noctium/Frontend/Core.lean",
@@ -6635,7 +6680,7 @@
       "dependencies": [
         "C-LANG-GENERICS"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Demonstrate the same-scope include behavior with split Lean files and reject missing files, cycles and ambiguous names: the named check language-outcomes does it. Verify changed-body identity separately from imported-source provenance qualification.",
       "result": {
         "subjectSha256": "b9efa4fc68c34d54cd743558327ebdc8b65b1c221ccdd6722e722a938711000d",
@@ -6698,7 +6743,7 @@
       ],
       "owner": "Aggregate semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the raw state and compressed transcript checks, including distinct Unicode byte spellings. Confirm retained receipt inputs before citing settlement.",
       "result": {
         "subjectSha256": "90114fbba3c9e66ae0dd8866f4e4db6c8bfb1399caa330ec7145cbe9fc044362",
@@ -6743,7 +6788,7 @@
     {
       "id": "C-LANG-PRAGMA",
       "behavior": "Check exact versions, compound ranges and transitive imported requirements independently of the selected native target.",
-      "domain": "Compact language 0.28.0 and Noctium source API 0.1.0 use separate version domains. Include missing declarations and malformed specifications.",
+      "domain": "Compact language 0.30.0 and Noctium source API 0.1.0 use separate version domains. Include missing declarations and malformed specifications.",
       "success": "Compatible exact, range and absent source declarations emit byte-identical ZKIR. Transitive compatible requirements pass.",
       "boundary": "Reject malformed or incompatible requirements even in a transitive dependency and reject a mismatched target independently before producing output.",
       "path": "Noctium/Target.lean -> Noctium/Cli.lean",
@@ -6754,7 +6799,7 @@
       ],
       "owner": "Calls and modules",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh CLI checks and compare the selected output bytes. No contract execution is required for this compile-time rule.",
       "result": {
         "subjectSha256": "279f2fac7891ef7c9a83c38e715370a14f2e52ee665f22ba2c6762a95569d9cd",
@@ -6810,7 +6855,7 @@
       "dependencies": [
         "C-LANG-FUNCTION"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Use the official K9 file in NOCTIUM_PURE_HELPERS_SRS, SHA-256 b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd. Recheck transitive rejection and the selected proof.",
       "result": {
         "subjectSha256": "44542c18c85148076f0125828c5a0d514cf1d96b52d0169923a861af23148e0e",
@@ -6865,7 +6910,7 @@
       ],
       "owner": "Calls and modules",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm single evaluation, shadow restoration and invalid patterns through current elaboration and native control.",
       "result": {
         "subjectSha256": "3affefb791049b9f3a7dd3d83497c594f635f1d77a481e264b0462560ba24d6c",
@@ -6922,8 +6967,8 @@
       "dependencies": [
         "C-LANG-SUBTYPE"
       ],
-      "status": "accepted",
-      "requiredWork": "Authoring.lean:1349 accepts a pointwise upper bound before checking arm comparability. Enforce infer-types.ss:1247–1250 and rerun both callback paths.",
+      "status": "needs evidence",
+      "requiredWork": "Require refusal of crossed and incomparable tuple bounds and rerun both callback paths.",
       "result": {
         "subjectSha256": "73bbc902304701722153f7ecb1829aa1b6ea387b3e20636a5d0e338888bec929",
         "positive": "True calls only the left provider and selects 7. False calls only the right provider and selects 9. An inactive assertion or narrowing cast does not run. A statement continuation runs once.",
@@ -6961,7 +7006,7 @@
     {
       "id": "C-LANG-STRUCT",
       "behavior": "Construct and project nominal records. Evaluate a leading spread once, apply overrides and compare all typed leaves.",
-      "domain": "Named and specialized structures, nested records and positional or named initialization. Current layout cap 4096 expanded leaves.",
+      "domain": "Named structures, nested records and named initialization. Current layout cap 4096 expanded leaves.",
       "success": "A spread of (13,19,false) with overrides returns (13,17,true). Evaluate a spread first, then each field in the order it is written, as Compact 0.38.0 does. The result keeps the declared field order.",
       "boundary": "Reject missing, unknown or repeated fields, incompatible nominal values, implicit private release and changed returned leaves.",
       "path": "Noctium/Authoring.lean -> Noctium/Types/Composite.lean",
@@ -6973,7 +7018,7 @@
       ],
       "owner": "Aggregate semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm provider order and nested equality on fresh artifacts. Retain the explicit mapping from Compact positional fields to Noctium named initialization.",
       "result": {
         "subjectSha256": "a989a422007925c45998be5fa0b07a5d94eff61e96bbc5777d479554503cf98f",
@@ -7019,18 +7064,19 @@
       "id": "C-LANG-SUBTYPE",
       "behavior": "Compute scalar and pointwise tuple joins, preserving nominal identities. Match contract method sets under the pinned compiler’s name and signature rules.",
       "domain": "Uint inclusion by normalized maxima, equal-arity tuples and vectors, and compatible contract interfaces. Pinned infer-types.ss:290–296 requires matching contract names despite broader prose. Noctium also widens Uint to Native.",
-      "success": "UInt8 sums fit maximum 510 at returns, arguments and writes. Joining maxima 6 and 9 gives 9. A same-name compatible method superset satisfies the smaller interface.",
+      "success": "UInt8 sums fit maximum 510 at returns, arguments and writes. Joining maxima 6 and 9 gives 9. A contract with an extra entry implements the smaller interface. References keep their declared interface.",
       "boundary": "Reject maximum 509, unequal arity or a missing required method. Reject malformed inactive inputs even if a branch skips evaluation.",
       "path": "Noctium/Types/Composite.lean -> Noctium/Frontend/Core.lean -> Noctium/Helpers.lean",
       "evidence": [
         "tests/BoundedUintCell.lean",
         "tests/BoundedUintHelper.lean",
         "tests/NonbinaryUintConditional.lean",
-        "runtime/tests/bounded_uint_cell.rs"
+        "runtime/tests/bounded_uint_cell.rs",
+        "tests/ContractInterfaceWidth.lean"
       ],
       "owner": "Type relations",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The frontend currently requires identical selected interfaces. Check pinned nominal interface compatibility and implement missing tuple/vector assignment and argument widening without erasing aliases.",
       "result": {
         "subjectSha256": "335ecb163d4e479ee3a2f63acf1e12ca4a2cf2f88e8acc921351541934a1901b",
@@ -7092,7 +7138,7 @@
       ],
       "owner": "Sequence layout",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the committed tuple test and independently check nested spread order and Unit callback preservation through witness control.",
       "result": {
         "subjectSha256": "8eb91f42368299dc4adcb9db505497543935a941310f8ad7d1e14c84c215c3a0",
@@ -7155,7 +7201,7 @@
       ],
       "owner": "Scalar semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "runtime/tests/common/mod.rs rewrites legacy target metadata for semantic tests. Confirm fresh BoundedScalars and zero-product outputs separately before claiming the selected profile.",
       "result": {
         "subjectSha256": "01f9790e7bdbd79a56966b8f89da2df175f18b31ee9c7493d4c7a626be38bc02",
@@ -7203,7 +7249,7 @@
     {
       "id": "C-LANG-VECTOR",
       "behavior": "Construct homogeneous sequences, check element widening, concatenate spreads, select by constant index and preserve constant slices.",
-      "domain": "Reference length 0 through 16,777,216. Current vector cap 1024 and 4096 expanded leaves. Compact treats Vector<n,T> as n copies of T in a tuple.",
+      "domain": "Reference length 0 through 16,777,216. The expanded layout allows at most 4096 leaves. Compact treats Vector<n,T> as n copies of T in a tuple.",
       "success": "An empty terminal slice keeps its element type. [7,255] equals a compatible widened pair in both orders. [7,256] differs.",
       "boundary": "Reject mismatched lengths, incompatible Bool elements and out-of-bounds reads. Direct runtime indexing is a Noctium extension.",
       "path": "Noctium/Types/Composite.lean -> Noctium/Authoring.lean",
@@ -7215,8 +7261,8 @@
       ],
       "owner": "Sequence layout",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Remove the unsupported reference length interval and verify equivalent tuple types at assignment and call boundaries, beyond the existing equality and conditional paths.",
+      "status": "needs evidence",
+      "requiredWork": "Verify tuple and vector equivalence at assignment and call boundaries and check the 1025- and 4096-element round trips.",
       "result": {
         "subjectSha256": "3907e5a71fd8c2fdd3496959b6eaff910a701d576199a77fc2df74a749f99e55",
         "positive": "The terminal slice at [2,2) has type Vector<0,UInt8>. The vector [7,255] equals the widened tuple in both orders and differs from [7,256]. Conversion at calls and assignment preserves order. Physical vectors round-trip at 1025 and 4096 leaves.",
@@ -7321,14 +7367,15 @@
         "runtime/tests/witness_visibility.rs",
         "runtime/tests/witness_checker.rs",
         "tests/OrdinaryTupleInputs.lean",
-        "runtime/tests/ordinary_tuple_inputs.rs"
+        "runtime/tests/ordinary_tuple_inputs.rs",
+        "tests/OrdinaryTupleInputsInvalid.lean"
       ],
       "owner": "Private execution",
       "dependencies": [
         "C-STATE-CONSTRUCTOR"
       ],
       "status": "needs evidence",
-      "requiredWork": "The retained mixed case places amount on the native public transcript while Compact has no public argument transcript. Exercise the all-private export and constructor path with selective release. Eliminate dependence on a fresh Compact oracle.",
+      "requiredWork": "The retained mixed case places amount on the native public transcript while Compact has no public argument transcript. Check selective release in the all-private export. The enabled constructor releases its complete provider value once. Eliminate dependence on a fresh Compact oracle.",
       "result": {
         "subjectSha256": "ac063bd072a2db2f50253c311c815d2d50c32344820381abc7d05d03ee2c3a2b",
         "positive": "No public caller inputs, nine private inputs and one output. Provider receives UInt8 9 then Bytes4 [11,22,33,44]. Reply [55,66,77,88] releases only 77. Separate constructor provider runs once when enabled and zero times otherwise. Constructor readback equals 77 or 0. Public and private tuple projections preserve leaf order.",
@@ -7382,7 +7429,7 @@
       "dependencies": [
         "C-PRIVATE-WITNESS"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The local host checks alone do not show finality. Record private_record_stage_commits_once_after_finality on Ledger 10 and match circuit, plan, manifest, state and parameters to that record.",
       "result": {
         "subjectSha256": "f2db3b2d89cbfdbad4d6f946eb2e233bf19d588b2fa18ff83b5be58db1d45b81",
@@ -7502,8 +7549,8 @@
       ],
       "owner": "Private execution",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Check current typed request order and retry against the selected relation. Compare embedded witness fixtures with the emitted source before reuse.",
+      "status": "needs evidence",
+      "requiredWork": "Check current typed request order and retry against the selected relation. Compare embedded witness fixtures with current emission using scripts/replay-native-220.py committed.",
       "result": {
         "subjectSha256": "325c44b85b201b55189487454439858ae302e0c853bd747f661a52e355fcd4c0",
         "positive": "Five repeated callbacks bind separately to helper inputs 3,6,9,12,15. A record result binds inputs 7 and 8. Unit arguments preserve position, private byte requests retain parameter order and inactive initialization skips its provider. The 1025- and 1200-visit cases preserve callback order.",
@@ -7630,7 +7677,7 @@
         "C-ARTIFACT-LEDGER"
       ],
       "status": "needs evidence",
-      "requiredWork": "Obtain a matching Ledger 10 recovery receipt and an indexed call with current artifact digests.",
+      "requiredWork": "The indexed call record uses Ledger 9 and lacks circuit and plan digests. Obtain Ledger 10 recovery and indexer records with the current target and artifact digests.",
       "result": {
         "subjectSha256": "3b3dc655ff40e41ccc913ba53caa643050a9134ef663099d4f4a42e6d86c29bc",
         "positive": "The K7 Rust and browser records each return 14 with 1482-byte finalized state. The indexed browser call matches the same genesis, address, transaction, block 49022 and state hash. Recovery retries the original signed bytes without reproof and applies private state once. Separate record replay reconstructs the 1724-byte deployment and call snapshots at the selected address.",
@@ -7671,7 +7718,7 @@
       "id": "C-SDK-MAINTENANCE",
       "behavior": "Authenticate signed maintenance updates and preserve unrelated verifier, state and balance bytes across authority changes, verifier replacement and IR installation or removal.",
       "domain": "Unlocked two-operation deployment with a single Schnorr authority, replay counter, versioned verifier map, selected authenticated IR and final empty committee lock. Do not infer multi-party policy support.",
-      "success": "Rotate A to B to C with counters 1 to 2 to 3. Match both signed byte sequences, replace one V4 verifier atomically, insert then remove IR and confirm finalized state after each update.",
+      "success": "Rotate A to B to C with counters 1 to 2 to 3. Match both signed byte sequences, replace one V5 verifier atomically, insert then remove IR and confirm finalized state after each update.",
       "boundary": "Reject retired and wrong signers, stale counter, changed operation or IR, use of the old verifier, duplicate insertion, invalid removal and mutation after lock. Preserve sibling and contract state.",
       "path": "runtime/src/witness_execution.rs -> runtime/src/proof.rs -> runtime/src/proof/ir_maintenance.rs",
       "evidence": [
@@ -7687,7 +7734,7 @@
         "C-ARTIFACT-MANIFEST"
       ],
       "status": "needs evidence",
-      "requiredWork": "Fresh second-rotation fixture and Rust test digests match the retained record. Recheck operation and signer bindings against each finalized receipt, including verifier replacement and lock. The isolated IR test uses generated verifier material.",
+      "requiredWork": "Check verifier replacement and signer bindings against finalized receipts. The in-memory ledger checks the empty committee lock. A finalized lock receipt is missing.",
       "result": {
         "subjectSha256": "ab33399c41c907d1d5e64b48c663c5e0f21708106d79436b1c4b03df39c6c711",
         "positive": "Three regenerated verifiers match the retained key hashes. Reconstructing the signed V4 remove+insert at the retained address yields the historical signing digest. On one fresh in-memory two-operation ledger, the proved prior call for 14 passes at counter 0. The replacement proof for 15 passes after replacement (1) and after lock (6). A to B to C reaches 2 and 3, authenticated IR insertion and removal reach 4 and 5, and lock empties the committee. Exact ledger state bytes match the predicted successor at every step. Both retained rotation messages, signatures and public states reproduce. Both IR unit signing digests match.",
@@ -7751,7 +7798,7 @@
       ],
       "owner": "Constructor semantics",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck the constructor-only helpers and private witnesses of Compact reference lines 1793-1800 with sealed_defaults_and_constructor_only_helper_reach_native_storage and private_initialization_defers_commits_until_accepted_deployment. Record a deployment of tests/RecordConstructor.lean on Ledger 10 in docs/development/record-constructor-localnet-receipt.json, with funded_record_constructor_deploys_and_reads_initialized_state.",
       "result": {
         "subjectSha256": "fd12ef880e2f7043d74bc8c42da26afb00ccb39477678ec5361f8ffd51160d67",
@@ -7826,8 +7873,8 @@
       ],
       "owner": "Nested ledger paths",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Record the setupAndAppend call of tests/NestedMerkle.lean on Ledger 10. Compare the emitted circuit and plan with that record, and check the complete path and missing-parent cases against Compact reference lines 1666-1742. No named check covers nesting in a collection other than Map, which the grammar refuses.",
+      "status": "needs evidence",
+      "requiredWork": "Record the setupAndAppend call of tests/NestedMerkle.lean on Ledger 10. Compare the emitted circuit and plan with that record, and check the complete path and missing-parent cases against Compact reference lines 1666-1742. No named check covers nesting in a collection other than Map, which the grammar refuses. Compare the finalized setupAndAppend state with the predicted state.",
       "result": {
         "subjectSha256": "ad0532475247c85fc0b315a9f298fe9359cabaa64998ed7dcb914e050921363b",
         "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state.",
@@ -7894,7 +7941,7 @@
       "dependencies": [
         "C-STATE-CONSTRUCTOR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck the legal defaults and the constructor-only helper writes of reference lines 1561-1563 and 1752-1778 with sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization and sealed_defaults_and_constructor_only_helper_reach_native_storage. Record a deployed slot that is read back byte for byte on Ledger 10 in docs/development/sealed-nested-bytes40-localnet-receipt.json, with sealed_nested_bytes40_neighbor_finalizes. Recheck emitted plan and circuit.",
       "result": {
         "subjectSha256": "e9f4ea918e15098f850c71247dc1006e1e637211314e78845ebd400f63d65747",
@@ -7962,7 +8009,7 @@
       "dependencies": [
         "C-STDLIB-KERNEL"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck afterDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes.",
       "result": {
         "subjectSha256": "60c752f9209a4aa8d24db6db3cdf75b910a4aee981361677796c73ed7496a713",
@@ -8024,7 +8071,7 @@
         "C-STDLIB-KERNEL"
       ],
       "status": "needs evidence",
-      "requiredWork": "Recheck atOrAfterDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes. The call uses atOrAfterDeadline, but the test and the record do not compare its result: add that comparison.",
+      "requiredWork": "Recheck atOrAfterDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes. The live check still needs to compare atOrAfterDeadline with the source result and inclusion time and record the comparison.",
       "result": {
         "subjectSha256": "34b0a1863888a83986a0385471e37a6b76ee879395159f66c7db185c1da41e44",
         "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
@@ -8072,7 +8119,7 @@
       "dependencies": [
         "C-STDLIB-KERNEL"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck beforeDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes.",
       "result": {
         "subjectSha256": "33e893f1afe9549e3edf29121b56535ea88e0e18b0a6c9eec38330c53357a38f",
@@ -8134,7 +8181,7 @@
         "C-STDLIB-KERNEL"
       ],
       "status": "needs evidence",
-      "requiredWork": "Recheck atOrBeforeDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes. The call uses atOrBeforeDeadline, but the test and the record do not compare its result: add that comparison.",
+      "requiredWork": "Recheck atOrBeforeDeadline against fresh Impact and ZKIR. Record one finalized Ledger 10 call of NativeBlockTime.checkTime with cutoff 0 in docs/development/native-block-time-localnet-receipt.json, with native_block_time_strict_edges_finalize_without_state_changes. The live check still needs to compare atOrBeforeDeadline with the source result and inclusion time and record the comparison.",
       "result": {
         "subjectSha256": "cdfebd6164f6bb4886a86175dc8ad37d6c9bc73328c29c8bc183f9e00294630d",
         "positive": "At 9, 10 and 11 against 10, afterDeadline F/F/T, atOrAfterDeadline F/T/T, beforeDeadline T/F/F, atOrBeforeDeadline T/T/F. Disabled comparisons all false. Active and inactive states unchanged. Strict results agree across historical and current relations at all three recorded timestamps and replay at finalized time. Inclusive plan and relation match the height-58248 receipt.",
@@ -8170,7 +8217,7 @@
       "behavior": "constructJubjubPoint constructs a checked point from affine coordinates.",
       "domain": "Two canonical Native fields. Defined results require a valid Jubjub subgroup point.",
       "success": "Generator, 2G, inverse and identity round-trip x then y through the native relation.",
-      "boundary": "Reject (0,0) and the order-two point (0,p−1). Compact JS passes both pairs through, but the pinned API declares invalid-point behavior undefined.",
+      "boundary": "Reject (0,0) and the order-two point (0,p−1).",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Zkir.lean -> runtime/src/jubjub.rs",
       "evidence": [
         "tests/JubjubGroupParity.lean",
@@ -8182,7 +8229,7 @@
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm construction and subgroup rejection on current artifacts. Keep the JS difference explicit and preserve native admission checks.",
       "result": {
         "subjectSha256": "2a4f289ad690fb36edb2c47ea20735ccd03a78a9fb36d9fe292aca286e88e829",
@@ -8234,7 +8281,7 @@
       "dependencies": [
         "C-STDLIB-EITHER"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Pair fresh provider artifacts with the retained PublicAddressValue reference for both nominal arms. The reference file is external to Git.",
       "result": {
         "subjectSha256": "52f314ee398cc00556f09227cdb48afe90ad87ddefbce51b0a13239398eac7cc",
@@ -8268,6 +8315,11 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {
@@ -8275,19 +8327,21 @@
       "behavior": "A spent contract coin becomes an input or transient in an in-memory offer.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. The coin is in the tree of an earlier block, or an output of the same transaction.",
       "success": "Spending an earlier deposit creates one input. A same-transaction spend creates a transient with the expected commitment and nullifier. Checkpoint parts have separate offers.",
-      "boundary": "An unreceived coin and a coin of another contract have no input. A coin of the same block waits for the next block. A coin does not cross the checkpoint. An old root is refused. A refused preparation keeps the input for a later call.",
+      "boundary": "An unreceived coin and a coin of another contract have no input. A coin of the same block waits for the next block. A coin does not cross the checkpoint. An old root is refused. After refusal of an old root, rebuilding the offer against the later state permits the spend.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
       "evidence": [
         "runtime/tests/shielded_offer.rs",
         "tests/Coins.lean",
-        "runtime/tests/coins.rs"
+        "runtime/tests/coins.rs",
+        "docs/development/coin-claims-localnet-receipt-v2.json",
+        "tests/CoinClaims.lean"
       ],
       "owner": "shielded assets",
       "dependencies": [
         "C-STDLIB-QUALIFIEDSHIELDEDCOININFO"
       ],
       "status": "needs evidence",
-      "requiredWork": "Repeat the coin calls on the development ledger and cite that receipt. Spend a coin of an earlier block and a coin of the same transaction, and connect both to the emitted claims. An offer that is only built does not prove settlement.",
+      "requiredWork": "Match payAndReceive and through to fully applied calls for an earlier deposit and a same-transaction spend. Check the corresponding input and transient offline.",
       "result": {
         "subjectSha256": "284543644147a90086e1c818258a6ccb2e74ff6c9fc3c57b6f3180693cd0a1c1",
         "positive": "A five-unit indexed coin at position 1 and a seven-unit transient yield the checked native nullifiers for the same in-memory offer. The offer books the merged output at 2 and transient at 3. The transient witness carries zero index. Input descriptor staging has no ordinary payload.",
@@ -8329,7 +8383,7 @@
         "C-STDLIB-SHIELDEDCOININFO",
         "C-STDLIB-ZSWAPCOINPUBLICKEY"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Replay staging and verify the current recipient relation with trusted K14 parameters. Compact records descriptors before native ciphertext construction.",
       "result": {
         "subjectSha256": "e3f0bd278919b1d9bff288a8e5355db9fa811dd1d34eab9a09cfcb37bdd4daa9",
@@ -8387,7 +8441,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Retained source hashes match. Recreate the artifacts, verify their digests and replay typed admission plus altered communication binding. The receipt must name the Ledger 10 target.",
       "result": {
         "subjectSha256": "958f3b8a330daefee4e9422d816ee914a31a79e320d9dbd4930109176898bf65",
@@ -8451,7 +8505,7 @@
       "dependencies": [
         "C-STDLIB-CURVE25519BASE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Retained source hashes match. Recreate the artifacts, verify their digests and replay typed admission plus altered communication binding. The receipt must name the Ledger 10 target.",
       "result": {
         "subjectSha256": "61f9dc1bf0aab31f0d1138c9913b212cf83045c0106799b5f07950d1245651cb",
@@ -8520,7 +8574,7 @@
       "dependencies": [
         "C-STDLIB-CURVE25519POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the x return and tamper check. The K10 proof covers the generator.",
       "result": {
         "subjectSha256": "ef7263b77dbbee78e3dc93bb3655db3e0b5afdbdc9c3ff5c7a035560a130c779",
@@ -8578,7 +8632,7 @@
       "dependencies": [
         "C-STDLIB-CURVE25519POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the y return and tamper check. The K10 proof covers the generator.",
       "result": {
         "subjectSha256": "3aad199fe554c39eddb838361ac18b79ae13db7d3281b1e121c763f07e01f55c",
@@ -8639,7 +8693,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Retained source hashes match. Recreate the artifacts, verify their digests and replay typed admission plus altered communication binding. Check the retained arithmetic and reduction fixtures against current emission. The receipt must name the Ledger 10 target. The committed circuits of curve25519_reduce_64.rs and curve25519_scalar_arithmetic.rs must be of ZKIR 4.",
       "result": {
         "subjectSha256": "a78c35d45db821c74ed4d7730190c836fb6ab933e1a0db7251b78c6abf5d1178",
@@ -8717,7 +8771,7 @@
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm low-31-byte conversion and malformed lengths on the selected artifacts.",
       "result": {
         "subjectSha256": "608d6a865f67106016003c405b28d692e8bc6efa031728c28029815353055f8e",
@@ -8780,10 +8834,10 @@
     },
     {
       "id": "C-STDLIB-DESERIALIZE",
-      "behavior": "deserialize decodes the type-sized prefix of a fixed byte frame, ignoring trailing padding.",
+      "behavior": "deserialize decodes fixed frames. Scalar padding must be zero. The padded Maybe example preserves its inactive payload.",
       "domain": "Little-endian Bool, bounded UInt, field roles, fixed bytes, enum ordinals, tuples, records and vectors, including nested sums. Current frame budget 1024 bytes. Opaque, contract, ADT and unsupported point types reject.",
-      "success": "Decode [0,0,0,17,255] as absent with payload 17, refuse any version other than two zero bytes, and preserve ordered readings (true,258),(false,513). Reduce foreign fields by the declared modulus.",
-      "boundary": "Reject tag 2, wrong width, invalid ordinals and original Native encodings at or above the modulus. Rebinding the absent payload to 18 fails.",
+      "success": "Decode [0,0,0,17,255] as absent with payload 17, refuse any version other than two zero bytes, and preserve ordered readings (true,258),(false,513).",
+      "boundary": "Reject tag 2, wrong width, invalid ordinals, scalar encodings at or above their order, and nonzero scalar tails. Rebinding the absent payload to 18 fails.",
       "path": "Noctium/Wire.lean -> Noctium/Helpers/Wire.lean -> Noctium/Frontend/Core.lean",
       "evidence": [
         "tests/PaddedMaybeUInt8Codec.lean",
@@ -8797,11 +8851,12 @@
         "runtime/tests/enum_ordinal_boundary.rs",
         "tests/P256WireRoles.lean",
         "tests/compact/p256-wire-roles.mjs",
-        "runtime/tests/p256_wire_roles.rs"
+        "runtime/tests/p256_wire_roles.rs",
+        "tests/StrictDeserialize.lean"
       ],
       "owner": "wire codecs",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Validate current aggregate and scalar frame results, including enum and foreign-field results from runtime/tests/enum_ordinal_boundary.rs and runtime/tests/p256_wire_roles.rs. The pinned compiler accepts more than the event-only wording in exports.md. Resolve unsupported reference layouts explicitly.",
       "result": {
         "subjectSha256": "db2b34a26a818995e147b4925083089a441b8d9be7c26bdc511e421bb521164f",
@@ -8900,7 +8955,7 @@
         "C-STDLIB-SECP256K1POINT",
         "C-STDLIB-SECP256R1POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The group `emitted` of scripts/run-native-checks.py makes the 72 Compact results from source with the pinned compiler and runtime. Recheck all four typed result fields against independent group arithmetic on current artifacts, including invalid admission.",
       "result": {
         "subjectSha256": "909f7f9dc83065f3fcc5d0c4826361a7eeb44e06b1afa01566d233969c81ab55",
@@ -8993,7 +9048,7 @@
         "C-STDLIB-SECP256K1SCALAR",
         "C-STDLIB-SECP256R1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The group `emitted` of scripts/run-native-checks.py makes the 72 Compact results from source with the pinned compiler and runtime. Recheck all four typed result fields against independent group arithmetic on current artifacts, including invalid admission.",
       "result": {
         "subjectSha256": "a45e52d459ba6a950951423c18f5bf11200291c2255b0d089f4b63d69e222d67",
@@ -9082,7 +9137,7 @@
         "C-STDLIB-SECP256K1SCALAR",
         "C-STDLIB-SECP256R1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The group `emitted` of scripts/run-native-checks.py makes the 72 Compact results from source with the pinned compiler and runtime. Recheck all four typed result fields against independent group arithmetic on current artifacts, including invalid admission.",
       "result": {
         "subjectSha256": "ebbd5ee9278307999bfa6178893c3037b90561d0d69bc0a88cb395b4f3acb387",
@@ -9161,7 +9216,7 @@
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh generator, identity, double and cancellation checks using the retained vectors.",
       "result": {
         "subjectSha256": "65a800b1ac7ed393af53dce6b1651a13e7a9bcf05a345df512501b4a6c898316",
@@ -9218,7 +9273,7 @@
         "C-STDLIB-CURVE25519POINT",
         "C-STDLIB-CURVE25519SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The shared record test checks Ed25519 identity, point role, missing scalar, scalar q and the returned frame.",
       "result": {
         "subjectSha256": "eb4d6c387625353c29db0f5baa44e6e63041f605ce7a420a31c9a0f7fd40ab01",
@@ -9268,7 +9323,7 @@
     {
       "id": "C-STDLIB-ED25519VERIFY",
       "behavior": "ed25519Verify checks plain Ed25519 over the supplied bytes.",
-      "domain": "Fixed Bytes<n> including empty, one byte, 960 and the pinned valid 961-byte vector. Reference declares generic n. Current Noctium cap is 960.",
+      "domain": "Fixed Bytes<n> including empty, one byte, 960, 961 and 1024 bytes. The Noctium limit is 1024 bytes.",
       "success": "Compute SHA-512(compress(R) || compress(A) || M), reduce modulo q and compare [s]B with R+[k]A. Valid signatures yield true, one-bit message changes false.",
       "boundary": "Reject identity key, noncanonical s, malformed typed points and a substituted Bool. Preserve full message bytes without prehash substitution.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Frontend/Core.lean -> Noctium/Authoring.lean -> Noctium/IR.lean -> Noctium/Backend/Zkir.lean",
@@ -9285,7 +9340,7 @@
         "C-STDLIB-ED25519SIGNATURE",
         "C-STDLIB-SHA512"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Both frontends check 960, 961 and 1024 bytes and reject 1025 bytes.",
       "result": {
         "subjectSha256": "969477a71b196a6a3b63f9ee18236fd418c35247659e801ff1d9b08b587b45cc",
@@ -9357,7 +9412,7 @@
       ],
       "owner": "typed sums",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck input preservation and constructed defaults on both tags, including the negative inner-tag and payload controls.",
       "result": {
         "subjectSha256": "b77b81e8acc39b7eaf3b251702f2abbd1198493296793f1674fcdc5276d2cc1e",
@@ -9418,8 +9473,8 @@
         "C-STDLIB-UPGRADEFROMTRANSIENT",
         "C-STDLIB-TRANSIENTHASH"
       ],
-      "status": "accepted",
-      "requiredWork": "Replay index and byte boundaries, including discarded-byte invariance. The zero-index proof is retained.",
+      "status": "needs evidence",
+      "requiredWork": "Replay index and byte boundaries, including discarded-byte invariance.",
       "result": {
         "subjectSha256": "05e113cc0c783b0350a8a778421f6e8e78e609f9a3619ee1d1a24e7c10ff688a",
         "positive": "The fresh relation matches zero and UInt128 maximum index digests. Inverting the high nonce byte at maximum leaves the result unchanged.",
@@ -9463,13 +9518,14 @@
         "runtime/tests/hash_to_curve_fab.rs",
         "tests/ZeroByteFabHashToCurve.lean",
         "runtime/tests/zero_byte_fab_hash_to_curve.rs",
-        "runtime/tests/curve_fab_hashes.rs"
+        "runtime/tests/curve_fab_hashes.rs",
+        "tests/HashWireBoundaries.lean"
       ],
       "owner": "byte digests",
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck current aligned operands, including zero-width and nested curve controls. Check the field-count limit against the pinned target.",
       "result": {
         "subjectSha256": "17b42134df2b7a54c23301cdd066c594a77ef5f6d33be590d920850de01c69aa",
@@ -9580,7 +9636,7 @@
         "C-STDLIB-SECP256R1BASE",
         "C-STDLIB-SECP256R1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh six-role inversion, zero rejection and changed commitment using trusted K12 parameters.",
       "result": {
         "subjectSha256": "17aa46570c0729e85718937ef5ec9e1a6e353b8b49df0e0fd5572b9e347f90f8",
@@ -9630,7 +9686,7 @@
       ],
       "owner": "Jubjub",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck typed point input and return against the retained encodings.",
       "result": {
         "subjectSha256": "a57df7a0fc51420ef163156bce00c12d2d78c0b74c115291fa3f9c9bb849f0d5",
@@ -9682,7 +9738,7 @@
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck the x projection without claiming a proof.",
       "result": {
         "subjectSha256": "2a9fb571f12de4095c7efad8e4f56b43ca04b07135d88f911231287564242893",
@@ -9732,7 +9788,7 @@
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck the y projection without claiming a proof.",
       "result": {
         "subjectSha256": "798cb7059efc39726e598340249e0a69bc0e372afe06a2e9294f22e15a96887a",
@@ -9782,7 +9838,7 @@
       ],
       "owner": "Jubjub",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The Ledger 10 typed admission receipt matches both artifact digests.",
       "result": {
         "subjectSha256": "acd01a9d1764c1aa84afbfa3860142edfa997146906098817ffcc7cdf36de8b4",
@@ -9838,7 +9894,7 @@
     {
       "id": "C-STDLIB-JUBJUBSCHNORRSIGNATURE",
       "behavior": "JubjubSchnorrSignature transports the named Schnorr announcement and response.",
-      "domain": "JubjubPoint announcement followed by a Native field response. Identity announcement is valid.",
+      "domain": "JubjubPoint announcement followed by a JubjubScalar response. Identity announcement is valid.",
       "success": "Echo schnorrResult with nominal record identity and fields intact, including the nonce-five and identity-announcement cases.",
       "boundary": "Reject an incorrect record or point role and a changed return commitment.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Helpers/Wire.lean -> runtime/src/control.rs",
@@ -9853,7 +9909,7 @@
       "dependencies": [
         "C-STDLIB-JUBJUBPOINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh Schnorr-specific malformed-record and identity controls alongside the shared record test.",
       "result": {
         "subjectSha256": "63a50e5327e34373a058c89eaa15e22f0660491ea908d0df3784d9f2e76dd91d",
@@ -9896,7 +9952,7 @@
     {
       "id": "C-STDLIB-JUBJUBSCHNORRVERIFY",
       "behavior": "jubjubSchnorrVerify verifies a Schnorr signature over an ordered vector of Native fields.",
-      "domain": "Reference Vector<N,Field> including 1020 and 1021 fields. Noctium currently allows 1020 after the four-coordinate prefix.",
+      "domain": "Vector<N,Field> with 1020, 1021 and 1024 message fields. The 1024-field message limit excludes the four coordinates.",
       "success": "Hash R.x, R.y, pk.x, pk.y and the message fields once. Reduce the challenge modulo q and check the typed JubjubScalar response. Identity R is allowed. Changing the final field returns false.",
       "boundary": "Reject identity public key, wrong signature shape and altered bound result. Preserve the single hash invocation.",
       "path": "Noctium/Crypto/Signatures.lean -> Noctium/Frontend/Core.lean -> Noctium/Authoring.lean -> Noctium/IR.lean -> Noctium/Backend/Zkir.lean",
@@ -9963,12 +10019,13 @@
         "tests/HashPaddingBoundaries.lean",
         "runtime/tests/hash_padding_boundaries.rs",
         "docs/development/hash-padding-boundaries.md",
-        "runtime/tests/field_keccak.rs"
+        "runtime/tests/field_keccak.rs",
+        "tests/HashWireBoundaries.lean"
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Check current point and record lowering, then bind the retained rate-boundary digests to fresh artifacts. Audit domain limits against the target.",
+      "status": "needs evidence",
+      "requiredWork": "Check current point and record lowering, then bind the retained rate-boundary digests to fresh artifacts.",
       "result": {
         "subjectSha256": "c6146c14956eee0b8639b7642423d01e80e59d34d251de29e0766d13b00b27c0",
         "positive": "Field, 96-byte Secp256k1 encodings and both mixed-record counters match the reference digests. The 135- and 136-byte cases match Keccak256 before and after changing the final byte. Record and fixed-byte ZKIR use keccak256.",
@@ -10076,7 +10133,7 @@
       ],
       "owner": "kernel",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the combined context and composition checks. Supplied contexts alone do not establish caller derivation from transaction inputs.",
       "result": {
         "subjectSha256": "590dd6463630c82ab755f34d7c1c84ec4146293e8970c41bbe487e1346bd340e",
@@ -10188,7 +10245,7 @@
       "dependencies": [
         "C-STDLIB-EITHER"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check canonical inactive defaults independently from supplied Either input preservation.",
       "result": {
         "subjectSha256": "001728853b216daf77296ae482187231efca0c3fa7d3b7d71e49ef52e148a54c",
@@ -10242,7 +10299,7 @@
       ],
       "owner": "typed sums",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh both input tags and the point and zero-byte controls, including rejection of a modified tag.",
       "result": {
         "subjectSha256": "1b35901d390ba682ff4ee5e51578732ce2dc41b57ce189b0ee4c92597196601e",
@@ -10312,7 +10369,8 @@
         "tests/compact/Coins.compact",
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -10405,7 +10463,7 @@
       ],
       "owner": "Merkle paths",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Confirm the provider schema and typed return on the freshly emitted depth-two operation.",
       "result": {
         "subjectSha256": "4ec46a63d5adcbfe57da599084163c0d6bf412ea897b64b1b8ccfc65f7fc7f8c",
@@ -10474,7 +10532,7 @@
     {
       "id": "C-STDLIB-MERKLETREEPATH",
       "behavior": "MerkleTreePath represents a leaf and a fixed-length sequence of ordered typed path entries.",
-      "domain": "MerkleTreePath<n,T> with fixed n including zero. Noctium uses at most 1024 vector entries subject to aggregate leaf and node budgets.",
+      "domain": "MerkleTreePath<n,T> with fixed n including zero. The aggregate budgets allow 4096 expanded leaves and 16384 expanded nodes.",
       "success": "Preserve leaf 01 80 00 ff and both sibling-direction pairs in witness order. Changing direction changes the root, with exact pinned values.",
       "boundary": "Reject a short leaf, wrong number of entries, nonempty depth-zero path and wrong path schema.",
       "path": "Noctium/Types/MerklePath.lean -> Noctium/Helpers/MerklePath.lean -> runtime/src/aggregates.rs",
@@ -10490,7 +10548,7 @@
       "dependencies": [
         "C-STDLIB-MERKLETREEPATHENTRY"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check current typed depth-zero and depth-two fixtures, then reconcile retained depth-20 evidence.",
       "result": {
         "subjectSha256": "686b0bc2451ff4476a25e759949bd30ace245dea8540a71bd33c4dd4259cb6a3",
@@ -10574,7 +10632,7 @@
       "dependencies": [
         "C-STDLIB-MERKLETREEDIGEST"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Replay malformed entries and ordered sibling checks through the typed provider and native checker.",
       "result": {
         "subjectSha256": "421e6247f4444124c0973aa075774791406218fad728e2ff9c5b1c343bb158c0",
@@ -10657,7 +10715,7 @@
         "C-STDLIB-PERSISTENTHASH",
         "C-STDLIB-TRANSIENTHASH"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Revalidate zero-depth domain separation and the mixed record path with current artifacts.",
       "result": {
         "subjectSha256": "4fce56f9527cd3deaa47ee9357647ea1524c1167f8538ce435e2d637426edd5d",
@@ -10723,7 +10781,7 @@
     {
       "id": "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH",
       "behavior": "merkleTreePathRootNoLeafHash folds an already hashed leaf without applying the leaf domain hash.",
-      "domain": "Exactly Bytes32 leaf and n ordered entries including depths zero, two and three.",
+      "domain": "One Native leaf as stored by insertHash and n ordered entries, including depths zero, two and three.",
       "success": "At depth zero return the supplied Native leaf as MerkleTreeDigest. Otherwise fold the ordered pairs.",
       "boundary": "Reject malformed provider directions, path lengths and nominal IDs.",
       "path": "Noctium/Types/MerklePath.lean -> Noctium/Helpers/MerklePath.lean -> runtime/src/aggregates.rs",
@@ -10739,7 +10797,7 @@
         "C-STDLIB-TRANSIENTHASH"
       ],
       "status": "needs evidence",
-      "requiredWork": "Refresh the three retained depths and malformed provider checks. Verify altered direction against the emitted relation. No named check forges a valid direction: the present one gives the value 2, which a range check refuses. Change a true direction to false, keep the root and require a refusal.",
+      "requiredWork": "Refresh the three retained depths and malformed provider checks. Flip a valid direction, keep the root and require the emitted relation to refuse the change.",
       "result": {
         "subjectSha256": "3c47652f9c0ccb6213ccb62af870ac9105eb6a9026ece89073485d597146717b",
         "positive": "The 32-byte leaf reduces directly at depth zero. Ordered mixed directions at depths two and three return the exact nominal digests. Fresh K9 proof generation and verification pass.",
@@ -10918,7 +10976,7 @@
       ],
       "owner": "standard events",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The Ledger 10 logCatalog receipt matches the current plan and circuit and the Compact Misc payload digest.",
       "result": {
         "subjectSha256": "71194d172f34bf478c0cfe9db6f764d4faa44c2a81528fd4da40d06be39393d2",
@@ -10974,7 +11032,7 @@
       ],
       "owner": "unshielded assets",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Check the zero constant independently of the contract-derived return on fresh source artifacts.",
       "result": {
         "subjectSha256": "50d8a6ffa20bbd5bc0cb2eefc805be22df4753605acc27c3a2fd031617bf587d",
@@ -11026,7 +11084,7 @@
         "C-STDLIB-SECP256R1BASE",
         "C-STDLIB-SECP256R1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh six-role negation checks including zero, m−1 and altered commitment with trusted K12 parameters.",
       "result": {
         "subjectSha256": "ee17b2ba8c8261211e1d333bd7e620c1ccbd8b55559a48e86700955754ddcb2d",
@@ -11080,7 +11138,7 @@
       "dependencies": [
         "C-STDLIB-MAYBE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck scalar and point defaults plus the nested option controls on current artifacts.",
       "result": {
         "subjectSha256": "2e1a5a5588a4fb9c4f2cefe8db89206c9a251dd1dbdb10551ddfbb3fa8f30a32",
@@ -11150,7 +11208,7 @@
       "dependencies": [
         "C-STDLIB-ZSWAPCOINPUBLICKEY"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Replay both synthetic keys through the selected witness session. Provider identity and ownership are separate assumptions.",
       "result": {
         "subjectSha256": "f77b5df09fd1bd9eb3c4b763ba9b07497f48211fbbedbe8ad3235fc260cb0b48",
@@ -11251,7 +11309,7 @@
       ],
       "owner": "standard events",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh both guard outcomes and match the selected event bytes to the retained finalized operation with unchanged source.",
       "result": {
         "subjectSha256": "6142e6e0de0591cd26ac776a492357f9065ad0ecc1af47baee0e75b2387f599f",
@@ -11362,11 +11420,12 @@
         "runtime/tests/bounded_fab_hash_commit.rs",
         "runtime/tests/mixed_fab_persistent_hash.rs",
         "runtime/tests/curve_fab_hashes.rs",
-        "runtime/tests/hash_preimages.rs"
+        "runtime/tests/hash_preimages.rs",
+        "tests/HashWireBoundaries.lean"
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Rerun the retained bounded and mixed vectors against current artifacts. Investigate unsupported root types and opaque compression separately from malformed inputs.",
       "result": {
         "subjectSha256": "9c0bcc415e92da58c1ab160620a7c62bf03f39445eeb5b03cd312902e361cf1b",
@@ -11464,16 +11523,15 @@
       "evidence": [
         "tests/PublicAddressProvider.lean",
         "tests/PublicAddressValue.lean",
-        "runtime/tests/public_address_provider.rs",
-        "runtime/tests/public_address_control_smoke.c"
+        "runtime/tests/public_address_provider.rs"
       ],
       "owner": "typed addresses",
       "dependencies": [
         "C-STDLIB-USERADDRESS",
         "C-STDLIB-CONTRACTADDRESS"
       ],
-      "status": "accepted",
-      "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
+      "status": "needs evidence",
+      "requiredWork": "Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
         "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left. The C control retry smoke also passes.",
@@ -11507,6 +11565,13 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/public_address_control_smoke.c"
+        ],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {
@@ -11570,7 +11635,8 @@
         "tests/compact/coins.mjs",
         "tests/fixtures/coins/compact-0.38.0.json",
         "runtime/tests/shielded_offer.rs",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -11615,7 +11681,7 @@
       ],
       "owner": "unshielded assets",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck native accumulation and retained endpoint and rollback observations with matching plans. Use the ledger limit on accumulation only.",
       "result": {
         "subjectSha256": "b9eb809d13b46adc6a8d8cd7e3ba4b37b920f3ace38b227b04ddefa75e5ea749",
@@ -11668,7 +11734,7 @@
       ],
       "owner": "typed sums",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck both tags and changed byte using the emitted witness control and relation.",
       "result": {
         "subjectSha256": "41d7bcaf8d2aba63a04b2b33909e1c57046d02f75318b8d0056cf115565ea5ce",
@@ -11723,7 +11789,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Exercise both edges of the coordinate field.",
       "result": {
         "subjectSha256": "f2a2fab0f9ff719f269b48097fb463dbf1f3741af3a9107c26c195c5357d2ccb",
@@ -11781,7 +11847,7 @@
       "dependencies": [
         "C-STDLIB-SECP256K1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck current Secp256k1 named record layout, cross-curve rejection and member order against pinned samples.",
       "result": {
         "subjectSha256": "0dc683c4ad68667e0ddd063214ccd26f23d0b6a3a5e7665f4e64c6e6f03322c1",
@@ -11836,7 +11902,7 @@
         "C-STDLIB-SECP256K1ECDSASIGNATURE",
         "C-STDLIB-SECP256K1POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the readable Secp256k1 verifier and match its digest interpretation and failure modes to retained independent vectors and the current lowered circuit.",
       "result": {
         "subjectSha256": "eea4e45ca3cbd63d9d65d36ed9414088169960be8b65e7a38d7a8a4e6b3332cc",
@@ -11894,7 +11960,7 @@
       "dependencies": [
         "C-STDLIB-SECP256K1POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the known vector. Rebind the 122G leading-zero case to its reference and fresh Noctium output. The basic generator test alone misses this edge.",
       "result": {
         "subjectSha256": "a63314b80af807e942758cef320fc4705da73c092d390512d0f177a083b55609",
@@ -11952,7 +12018,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Confirm identity transport independently from affine rejection.",
       "result": {
         "subjectSha256": "08522dd384871cc5cbc7f5e8b6ef8bd05763369cd9ef22f06b144edfbd358726",
@@ -11996,7 +12062,7 @@
     {
       "id": "C-STDLIB-SECP256K1POINTX",
       "behavior": "Project affine X from Secp256k1Point into Secp256k1Base.",
-      "domain": "Finite Secp256k1 points, including G and 2G and both signs of a valid point.",
+      "domain": "Finite Secp256k1 points, including G and 2G.",
       "success": "Match kX with the pinned native relation. Reverse the 32 bytes following the SEC1 prefix to obtain little-endian X.",
       "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
@@ -12012,7 +12078,7 @@
         "C-STDLIB-SECP256K1POINT",
         "C-STDLIB-SECP256K1BASE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the X coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "65017ad3d268ea8fe6f9543930e4ee7b07b050cdefeaaf01c9f8e5b80aa25126",
@@ -12052,7 +12118,7 @@
     {
       "id": "C-STDLIB-SECP256K1POINTY",
       "behavior": "Project affine Y from Secp256k1Point into Secp256k1Base.",
-      "domain": "Finite Secp256k1 points, including G and 2G and both signs of a valid point.",
+      "domain": "Finite Secp256k1 points, including G and 2G.",
       "success": "Match kY with the pinned native relation. Check the low bit of Y against the compressed prefix and compare every byte with the reference.",
       "boundary": "Reject identity, cross-curve input and coordinate substitution.",
       "path": "Noctium/Foreign.lean -> Noctium/Backend/Zkir.lean -> runtime/src/foreign.rs",
@@ -12068,7 +12134,7 @@
         "C-STDLIB-SECP256K1POINT",
         "C-STDLIB-SECP256K1BASE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the Y coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "2bf85f0acc6aa39e54d0986ad2dc46333b6364bf0c4f3c8518b81e0bb6b2aab0",
@@ -12121,7 +12187,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256k1 generator and 2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Check the scalar boundary independently of base transport.",
       "result": {
         "subjectSha256": "78e3faa515a960557d0da0d118c3e7cc8d185ce33ae967e06d5f965d270e1416",
@@ -12178,7 +12244,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Exercise both edges of the coordinate field.",
       "result": {
         "subjectSha256": "bd9dfb726c1fe4b9b2ae708e890981e46c64817b2f7c66c619d3100240226faa",
@@ -12236,7 +12302,7 @@
       "dependencies": [
         "C-STDLIB-SECP256R1SCALAR"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck current Secp256r1 named record layout, cross-curve rejection and member order against pinned samples.",
       "result": {
         "subjectSha256": "33dd557b6a16fb9ea20e304b8e54f777f2c5291c943b5aae4301731934adfa76",
@@ -12291,7 +12357,7 @@
         "C-STDLIB-SECP256R1ECDSASIGNATURE",
         "C-STDLIB-SECP256R1POINT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh the readable Secp256r1 verifier and match its digest interpretation and failure modes to retained independent vectors and the current lowered circuit.",
       "result": {
         "subjectSha256": "79235c139975fd99b8a224842499f18efc48424f252e840fccbd3bd780a3b569",
@@ -12347,7 +12413,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Confirm identity transport independently from affine rejection.",
       "result": {
         "subjectSha256": "8828cda29ab703c6d52df37b3733c1fc9d1749749d3d5ae304084347afef4fc0",
@@ -12407,7 +12473,7 @@
         "C-STDLIB-SECP256R1POINT",
         "C-STDLIB-SECP256R1BASE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the X coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "4ca2f2da6e507b11046b9faeaf82c67719b6057f688ec4a568d3ce136a436641",
@@ -12463,7 +12529,7 @@
         "C-STDLIB-SECP256R1POINT",
         "C-STDLIB-SECP256R1BASE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Verify the Y coordinate independently of parity alone.",
       "result": {
         "subjectSha256": "cbb9ffc9ad91e8db512df3f9ba02cfa7a2526335207c9f0c311c3a945194869a",
@@ -12516,7 +12582,7 @@
       ],
       "owner": "foreign curves",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly checked the two retained Compact vector digests. Recompile and compare Secp256r1 generator and -2G results and rejection paths against both pinned inputs. Check retained proof bindings against current artifacts. Check the scalar boundary independently of base transport.",
       "result": {
         "subjectSha256": "beaae2efdb9cd346ee4a30890f5afe5cdbed4ea8e90e5719339d5c71d052217b",
@@ -12559,7 +12625,7 @@
     },
     {
       "id": "C-STDLIB-SENDIMMEDIATESHIELDED",
-      "behavior": "sendCoin spends a coin that the same call received or made. It claims the nullifier, emits and claims the sent output, and returns the sent coin and optional change.",
+      "behavior": "sendCoin spends a coin that the same call received. It claims the nullifier, emits and claims the sent output, and returns the sent coin and optional change.",
       "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. The coin comes from the same transaction. Wallet or contract recipient, UInt128 payment in [0, value]. Include self, another contract and a wallet with equal address bytes.",
       "success": "From 5 units send 0, 2 and 5. Preserve color. Derive the sent nonce with midnight:kernel:nonce_evolve and change with the /2 domain. A payment to the contract itself is received in the same call and must be stored or given up. Create, spend-claim and receive positive change only.",
       "boundary": "Reject 6 from 5 before any effect. Reject an altered recipient or nonce, and a reused input. An unused change does not compile.",
@@ -12572,7 +12638,8 @@
         "tests/fixtures/coins/compact-0.38.0.json",
         "runtime/tests/shielded_send_result.rs",
         "runtime/tests/shielded_offer.rs",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -12621,7 +12688,8 @@
         "tests/fixtures/coins/compact-0.38.0.json",
         "runtime/tests/shielded_send_result.rs",
         "runtime/tests/shielded_offer.rs",
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "tests/CoinRefusals.lean"
       ],
       "owner": "shielded assets",
       "dependencies": [
@@ -12667,14 +12735,17 @@
         "tests/NativeUnshieldedSendZero.lean",
         "runtime/tests/native_unshielded_send.rs",
         "runtime/tests/native_unshielded_send_zero.rs",
-        "runtime/tests/native_tagged_recipient_collision.rs"
+        "runtime/tests/native_tagged_recipient_collision.rs",
+        "tests/TaggedRecipientCollision.lean",
+        "runtime/src/localnet/tagged_recipient_collision_test.rs",
+        "docs/development/tagged-recipient-collision-localnet-receipt.json"
       ],
       "owner": "unshielded assets",
       "dependencies": [
         "C-STDLIB-PUBLICADDRESS"
       ],
       "status": "needs evidence",
-      "requiredWork": "Replay send and active-zero native checks. Reconcile equal-byte tag collision effects against the retained finalized receipt and bind its program and profile to current inputs. The finalized Ledger 10 call is to be recorded in docs/development/tagged-recipient-collision-localnet-receipt.json. Active zero is checked offline only.",
+      "requiredWork": "Replay send and active-zero native checks. Reconcile equal-byte tag collision effects against the retained finalized receipt and bind its program and profile to current inputs. The finalized Ledger 10 call is to be recorded in docs/development/tagged-recipient-collision-localnet-receipt.json. Active zero is checked offline only. Check distribute in funded_tagged_recipient_collision_preserves_spends against the four claims of 17, 3, 5 and 2.",
       "result": {
         "subjectSha256": "7b3d60d0c02c4d41f8d34afe024e0307b0e9511dfb20ee936b5dd2abf27e7c28",
         "positive": "Three checked sends carry context forward for self 7, foreign 5 and same-byte user 3. Outputs total 15, only self credits 7 and three distinct claim keys persist. Active zero retains entries, inactive skips them. The retained collision replay separately credits 5 and 2, keeps the issuer at zero and distinguishes self 17 from user 3.",
@@ -12725,8 +12796,8 @@
       ],
       "owner": "wire codecs",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Refresh scalar and aggregate examples and bind enum and sum widths. Require the same 34 bytes for JubjubScalar 7 in Compact and the native circuit. Check the native result independently and reject an altered output.",
+      "status": "needs evidence",
+      "requiredWork": "Replay scalar frames with zero padding and check refusal of nonzero tails and the curve order. Refresh aggregate examples and bind enum and sum widths. Require the same 34 bytes for JubjubScalar 7 in Compact and the native circuit. Check the native result independently and reject an altered output.",
       "result": {
         "subjectSha256": "26151206501531b8cd842e20b23d80447a11949c6495951e1b035e3085978c44",
         "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
@@ -12813,7 +12884,7 @@
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck records and fixed byte vectors, including both sides of the padding boundary. Verify that typed values lower through the same native instruction.",
       "result": {
         "subjectSha256": "e418101b06238af2300188da58fd25bb7f4bae346c69d80c5458cd957ee57ed8",
@@ -12920,7 +12991,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for ShieldedBurn. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "24e090cc97c0eb85e0d9b5432b03a101956cd06a9427316b56594f63b92fd26d",
@@ -12985,8 +13056,8 @@
         "C-STDLIB-ZSWAPCOINPUBLICKEY",
         "C-STDLIB-CONTRACTADDRESS"
       ],
-      "status": "accepted",
-      "requiredWork": "The local k8 parameter digest was checked. Regenerate and verify the typed output and changed commitment with current artifacts.",
+      "status": "needs evidence",
+      "requiredWork": "Check the official K9 parameter digest. Regenerate and verify the typed output and changed commitment with current artifacts.",
       "result": {
         "subjectSha256": "30d1e352bf8772bc64a8d1b06c22dbff872438b1f2ee31f8d76003e49128ee47",
         "positive": "The no-input return selects the ZswapCoinPublicKey arm. Both typed addresses contain 32 zero bytes. The verified K9 proof binds [1,0,0,0,0] with the observed opening. State stays identical and both ledger transcripts are absent.",
@@ -13031,7 +13102,7 @@
       ],
       "owner": "shielded assets",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare the record with the Compact record. Recheck the native relation and the exact value final field. This representation claim excludes ledger settlement.",
       "result": {
         "subjectSha256": "0b602ce3c30f62ed0738e6bd7c74b39b8b685629f549f23f45444c0bdfad030d",
@@ -13096,7 +13167,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for ShieldedMint. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "8784e5466e7977e0c28d4ca3f4bdac3224c8ea04df22a5e49c257c1faac0fbc2",
@@ -13166,7 +13237,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for ShieldedReceive. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "40cc82edf887d7810eb262037bf96b24edbb1f61a445878879dc5558063be412",
@@ -13236,8 +13307,8 @@
       "dependencies": [
         "C-STDLIB-SHIELDEDCOININFO"
       ],
-      "status": "accepted",
-      "requiredWork": "Fresh source digest matches the retained nine-case oracle. Replay the return ABI against current artifacts using the official k12 SRS in K12_SRS. The record alone supplies no proof of native spend effects.",
+      "status": "needs evidence",
+      "requiredWork": "Replay the return ABI against current artifacts using the official k12 SRS in K12_SRS. The record alone supplies no proof of native spend effects.",
       "result": {
         "subjectSha256": "bbddd4147f453f136720ea6286a9b1e9af51799f10ff44d6ba5e929190d21dbd",
         "positive": "Nine Compact results match the native return. Three self-payment result frames have verified K12 proofs. Raw absent change retains both maximum amounts. Sending 0 or 2 of 5 returns change and sending 5 returns none.",
@@ -13301,7 +13372,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for ShieldedSpend. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "08b66d99fa2b068b0c32b48a0812651a7ebe2d9c6772c6ed43bec6e7b9c8e877",
@@ -13363,7 +13434,7 @@
       ],
       "owner": "typed sums",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck nominal and Unit results. Confirm retained nested, opaque and point controls share current input and encoding semantics.",
       "result": {
         "subjectSha256": "6b048081650ee5336375f4a40823efbe960a7cf35c431c4407a81b632ad1af5e",
@@ -13436,7 +13507,7 @@
         "C-STDLIB-PERSISTENTCOMMIT"
       ],
       "status": "needs evidence",
-      "requiredWork": "Rerun explicit argument vectors. Check the retained proof manifest against current outputs and both altered arguments. token_color_proof_binds_the_exact_public_arguments, the only check of an altered argument, runs in no job because it needs K13 parameters and fresh keys. Run it on ZKIR 4. The check of the widths and of the address type accepts any error: require the exact reason.",
+      "requiredWork": "Rerun explicit argument vectors. Check the retained proof manifest against current outputs and both altered arguments. token_color_proof_binds_the_exact_public_arguments, the only check of an altered argument, runs in no job because it needs K13 parameters and fresh keys. Run it on ZKIR 4.",
       "result": {
         "subjectSha256": "261bbdd3fd03d0597026302f6f528e161ef32c4c9475fb2582a610b9bd65903e",
         "positive": "All four explicit ordered domain and issuer cases match the pinned 32-byte colors. Native color remains zero. A fresh K13 proof verifies for domain 00 repeated 32 times and address ff repeated 32 times.",
@@ -13529,7 +13600,7 @@
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Recheck supplied inactive values and typed digest bindings. Retained C control evidence covers admission, not proof of every host path.",
       "result": {
         "subjectSha256": "c5c4deff46baf239b7bca581ee8cfd997d46101538a64e22be28bfbc557d07a0",
@@ -13611,7 +13682,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for Unpaused. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "11236cfb06a0e224dc51d4fd4e8f248949fbf2a18e15a31212440bcb93d6fb51",
@@ -13672,7 +13743,7 @@
       ],
       "owner": "unshielded assets",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh namespace and exact amount checks. Reconcile the retained same-call evidence with the current entry snapshot and k9 proof binding.",
       "result": {
         "subjectSha256": "2eef63bf7eb5ea1384743d8e7e7ee88aa7f9ffd776f918e0eb750a728abe0b20",
@@ -13725,7 +13796,7 @@
       "dependencies": [
         "C-STDLIB-UNSHIELDEDBALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh aboveLimit at equality and both strict sides. Verify the native range failure and the disabled branch with current k9 proof and retained balance evidence.",
       "result": {
         "subjectSha256": "0a7e1e466a7836fb6dc073782a03da548fc8c545d9642329c4a6e918cbe9dcd3",
@@ -13778,7 +13849,7 @@
       "dependencies": [
         "C-STDLIB-UNSHIELDEDBALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh atLeastLimit at equality and both strict sides. Verify the native range failure and the disabled branch with current k9 proof and retained balance evidence.",
       "result": {
         "subjectSha256": "65fcea15f6824c936540813eebe10e23d4dee18dc83a54207e5754a8c0c0f8f7",
@@ -13831,7 +13902,7 @@
       "dependencies": [
         "C-STDLIB-UNSHIELDEDBALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh belowLimit at equality and both strict sides. Verify the native range failure and the disabled branch with current k9 proof and retained balance evidence.",
       "result": {
         "subjectSha256": "f00b20cddb6005ab64f68e511fcdbaf3db11e58028582ad8ce1e2aaa2d432725",
@@ -13884,7 +13955,7 @@
       "dependencies": [
         "C-STDLIB-UNSHIELDEDBALANCE"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Refresh atMostLimit at equality and both strict sides. Verify the native range failure and the disabled branch with current k9 proof and retained balance evidence.",
       "result": {
         "subjectSha256": "4b6113ea6d9c38d0755f7a6fcbfff4e0b235d9a95727229aa0d7ee9fb5646455",
@@ -13943,7 +14014,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for UnshieldedBurn. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "9fd2fb20ffb3ed3ee870457f57c57694ef01364feb167e0734693397e71c7cca",
@@ -14010,8 +14081,8 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
-      "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for UnshieldedMint. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
+      "status": "needs evidence",
+      "requiredWork": "Recompile and compare the plan and ZKIR bindings with the retained run for the unconditional logCatalog entry.",
       "result": {
         "subjectSha256": "02a7a9a3888ba61c7e784f22293754a6d72c54e84f952da6c2353b9b5dce5f0b",
         "positive": "The checks require that the fresh ledger event at catalog position 6, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 80 bytes and SHA-256 e347b43bac53302784c05ab04d42504d02b4f73db937e9d7c084472474c77d08. Zero and 2^127 + 66051 produce the exact 16-byte little-endian amount with domain before token type.",
@@ -14075,7 +14146,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for UnshieldedReceive. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "28d5f5335fb127aa13ea956dfc2a0944af0aec4542b4f8bac4103598bbf487b2",
@@ -14145,7 +14216,7 @@
       "dependencies": [
         "C-EVENT-EMIT"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Fresh offline checks matched retained Compact and finalized log payloads for UnshieldedSpend. Recompile and compare the plan and ZKIR bindings with the retained run, including active and inactive behavior.",
       "result": {
         "subjectSha256": "90892b3afbf19f48ac0e85f2b301c5167333241ba032d6901a065b68fe18484d",
@@ -14209,7 +14280,7 @@
       ],
       "owner": "byte digests",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Compare fresh relation and disclosed-result binding against retained hash conversion evidence.",
       "result": {
         "subjectSha256": "3532a9e3e10b77c0a2bba085373ccc35da489edd6ae76a5acfb3a4c734d85821",
@@ -14281,13 +14352,12 @@
       "evidence": [
         "tests/PublicAddressProvider.lean",
         "tests/PublicAddressValue.lean",
-        "runtime/tests/public_address_provider.rs",
-        "runtime/tests/public_address_control_smoke.c"
+        "runtime/tests/public_address_provider.rs"
       ],
       "owner": "typed addresses",
       "dependencies": [],
-      "status": "accepted",
-      "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
+      "status": "needs evidence",
+      "requiredWork": "Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
         "positive": "User identifiers retain 32 bytes of 02 with both tags. When both arms carry 32 bytes of 01, the right identity stays UserAddress and the left stays ContractAddress. Constructing a user clears the contract arm.",
@@ -14321,6 +14391,13 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/public_address_control_smoke.c"
+        ],
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {
@@ -14338,7 +14415,7 @@
       ],
       "owner": "typed addresses",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Echo two distinct keys through current Compact 0.38.0 output and current Noctium artifacts, and compare both results. Recompile the witness path and verify the nominal return plus malformed and crossed transcript cases.",
       "result": {
         "subjectSha256": "22e4ae22043a40cb5d21283ff80f5f01e55da35a8d515ba49dd9fd7cfea1eb2e",

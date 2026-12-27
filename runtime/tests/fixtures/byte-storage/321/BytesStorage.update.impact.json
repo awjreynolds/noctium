@@ -26,7 +26,7 @@
    "kind":
    {"tree":
     {"map": ["Bytes<32>", {"map": ["Native", {"scalar": "Bytes<1024>"}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Bytes<0>",
@@ -890,7 +890,8 @@
     "type": "Bytes<32>",
     "state": "wordCell"}]},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "byteStorageValues",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "owner"},

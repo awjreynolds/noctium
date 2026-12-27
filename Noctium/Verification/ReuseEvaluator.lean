@@ -362,6 +362,21 @@ theorem nativeRows_lawful : ReuseTwin.Lawful nativeRows where
       rw [bit_value read]
       cases set <;> simp
     | none, _, run | some [], _, run | some (_ :: _ :: _), _, run => (stopped run).elim
+  compare
+    | bits, some [x], some [y], outs, run => by
+      cases x <;> cases y <;> try exact (stopped run).elim
+      rename_i x y
+      replace run : ((if bits < 255 ∧ x < 2 ^ bits ∧ y < 2 ^ bits then
+        some [.native (decide (x < y)).toNat] else none) <|> none) = some outs := run
+      rw [or_nothing] at run
+      split at run
+      · exact Option.some.inj run ▸ native_bit _
+      · exact (stopped run).elim
+    | _, none, _, _, run | _, some [], _, _, run => (stopped run).elim
+    | _, some [x], none, _, run | _, some [x], some [], _, run
+    | _, some (x :: _ :: _), _, _, run => by cases x <;> exact (stopped run).elim
+    | _, some [x], some (y :: _ :: _), _, run => by
+      cases x <;> cases y <;> exact (stopped run).elim
   test
     | some [x], some [y], outs, run => by
       replace run : ((if comparable x y then some [.native (x == y).toNat] else none) <|> none) =

@@ -394,6 +394,14 @@ def release_problems(release: dict, read: Fetch, commit_of: Callable) -> Iterato
     commit = commit_of(release["repository"], release["tag"])
     if commit != release["commit"]:
         yield f"{release['repository']} has tag {release['tag']} at {commit}"
+    if release["name"] in ("node", "indexer"):
+        lock = read(f"https://raw.githubusercontent.com/{owner}/{release['commit']}/Cargo.lock")
+        sources = [p.get("source") for p in tomllib.loads(lock).get("package", [])
+                   if p["name"] == "midnight-ledger-v10"]
+        expected = ("git+https://github.com/midnightntwrk/midnight-ledger?"
+                    f"tag=crate-ledger-{release['ledger']}#{release['ledgerCommit']}")
+        if sources != [expected]:
+            yield "Cargo.lock differs from the listed ledger"
     if crates := release.get("crates"):
         lock = read(f"https://raw.githubusercontent.com/{owner}/{release['commit']}/Cargo.lock")
         packages = tomllib.loads(lock).get("package", [])

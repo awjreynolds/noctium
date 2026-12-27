@@ -11,8 +11,8 @@ use noctium_runtime::{
     artifacts::{self, Role, VerifiedBundle},
     check,
     client::{
-        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
-        PublicTransactionReference, Submission,
+        ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy, PublicTransactionReference,
+        Submission,
     },
     create_state, field_value,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
@@ -109,7 +109,7 @@ fn inputs(expected: u64) -> BTreeMap<String, Json> {
     ])
 }
 fn config() -> Vec<u8> {
-    serde_json::to_vec(&json!({"state":{"total":"0"},"inputs":inputs(510)})).unwrap()
+    serde_json::to_vec(&json!({"state":{},"inputs":inputs(510)})).unwrap()
 }
 
 #[test]
@@ -212,9 +212,9 @@ impl Finalized {
         json!({"transaction":self.transaction,"afterHeight":self.after_height,"receipt":self.receipt})
     }
 }
-async fn finalize(
+async fn finalize<'a>(
     node: &Node,
-    intent: &noctium_runtime::proof::ProvedNativeIntent,
+    intent: impl Into<noctium_runtime::client::TransactionSource<'a>>,
     dust: &noctium_runtime::funding::DustMaterial,
     params: &TrustedParameters,
 ) -> Result<Finalized> {
@@ -234,7 +234,10 @@ async fn finalize(
         |_: &UnsealedTransaction, p: &NetworkPolicy| p == &policy,
         StdRng::from_entropy(),
     );
-    let bound = BoundTransaction::prepare(intent, policy.clone(), node, &funding, &signer).await?;
+    let bound = intent
+        .into()
+        .bind(policy.clone(), node, &funding, &signer)
+        .await?;
     ensure!(
         node.submit(&bound)
             .await
@@ -353,7 +356,7 @@ fn bounded_scalars_funded_finality() -> Result<()> {
                 == first.receipt.contract_state,
             "state changed before call"
         );
-        let second = finalize(&node, call.native(), &dust, &dust_params).await?;
+        let second = finalize(&node, &call, &dust, &dust_params).await?;
         let after = decoded(&second.receipt.contract_state)?;
         ensure!(
             second.receipt.event == ContractEvent::Call

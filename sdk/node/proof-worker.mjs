@@ -113,7 +113,8 @@ function prove() {
   check(verified.status === "proved" && !verified.funded && !verified.submitted)
   const publicIntent = Uint8Array.from(Buffer.from(verified.publicIntentHex, "hex"))
   check(publicIntent.length > 0 && createHash("sha256").update(publicIntent).digest("hex") === verified.publicIntentSha256)
-  finish({kind: "verified", publicIntent})
+  finish({kind: "verified", publicIntent, intentSha256: verified.intentSha256,
+    deploymentIntentSha256: verified.deploymentIntentSha256})
 }
 
 function finish(message) {

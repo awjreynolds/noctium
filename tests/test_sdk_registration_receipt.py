@@ -1,5 +1,6 @@
 """Check the ScalarWitness registration replay receipt and its output boundary."""
 import hashlib
+import re
 import json
 from pathlib import Path
 import runpy
@@ -40,7 +41,9 @@ class RegistrationReceiptTest(unittest.TestCase):
         self.assertEqual(self.check_receipt(), json.loads(RETAINED))
         for overrides in ({"operation": "TypedWitness.PairWitness.claim"}, {"index": 1}, {"index": False},
                           {"artifacts": {**ARTIFACTS, "noctium.json": "0" * 64}}):
-            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, "selected evidence"):
+            field = {"index": "entrypointIndex", "artifacts": "artifactSha256.noctium.json",
+                     "operation": "operation"}[next(iter(overrides))]
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, re.escape("receipt." + field) + "$"):
                 self.check_receipt(**overrides)
 
     def test_pin_rejects_changed_bytes(self):
@@ -56,6 +59,7 @@ class RegistrationReceiptTest(unittest.TestCase):
             self.check_receipt()
 
     def test_each_changed_value_is_refused_under_its_own_digest(self):
+        self.assertEqual(self.check_receipt(), CURRENT)
         paths = set()
         for path, raw in RECEIPTS["faults"](CURRENT):
             paths.add(path[0])
@@ -66,7 +70,9 @@ class RegistrationReceiptTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "another compilerDigest"):
                         self.exercise_replay()
                 else:
-                    with self.assertRaisesRegex(ValueError, "selected evidence|no commit|old target"):
+                    reason = {"commit": "^no commit:", "targetProfile": "^old target:"}.get(
+                        path[0], re.escape("registration selected evidence: receipt." + ".".join(path)) + "$")
+                    with self.assertRaisesRegex(ValueError, reason):
                         self.check_receipt()
         self.assertEqual(paths, set(CURRENT))
 

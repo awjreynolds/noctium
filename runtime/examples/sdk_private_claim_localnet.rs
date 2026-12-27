@@ -26,7 +26,7 @@ use zeroize::Zeroizing;
 
 const ENDPOINT: &str = "http://127.0.0.1:39944";
 const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
-const MANIFEST: &str = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5";
+const MANIFEST: &str = include_str!("../../scripts/record-pins/private-claim-manifest.sha256");
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const DUST_SRS: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
@@ -212,6 +212,7 @@ struct Transaction {
     client: Handle,
     attempt: String,
     address: String,
+    intent_sha256: String,
     event: ContractEvent,
 }
 
@@ -288,6 +289,10 @@ impl Transaction {
             client,
             attempt,
             address: address.into(),
+            intent_sha256: status["intentSha256"]
+                .as_str()
+                .context("missing_intent_sha256")?
+                .into(),
             event,
         })
     }
@@ -333,6 +338,10 @@ impl Transaction {
             let signing = op == "approval.sign.v1";
             let funding = op == "funding.native.v1";
             if signing || funding {
+                let digest = pending["intentSha256"]
+                    .as_str()
+                    .context("missing_intent_sha256")?;
+                ensure!(digest == self.intent_sha256, "intent_sha256_mismatch");
                 check_wallet_subject(
                     &pending,
                     command,
@@ -361,7 +370,8 @@ impl Transaction {
             let metadata = serde_json::to_vec(&json!({
                 "abiVersion": pending["abiVersion"], "requestId": pending["requestId"],
                 "operation": pending["operation"], "capability": pending["capability"],
-                "schema": pending["schema"], "profile": pending["profile"]
+                "schema": pending["schema"], "profile": pending["profile"],
+                "intentSha256": pending["intentSha256"]
             }))?;
             let request = Handle::new(ffi::noctium_client_service_free, |out| unsafe {
                 ffi::noctium_client_request(self.client.0, out)
@@ -492,6 +502,7 @@ impl Transaction {
             client,
             attempt,
             address,
+            intent_sha256,
             event,
         } = self;
         client.close()?;
@@ -522,6 +533,7 @@ impl Transaction {
             client,
             attempt,
             address,
+            intent_sha256,
             event,
         };
         let pending =
@@ -836,6 +848,7 @@ mod tests {
             client: Handle(0, ffi::noctium_client_detach),
             attempt: ATTEMPT.into(),
             address: ADDRESS.into(),
+            intent_sha256: "9".repeat(64),
             event: ContractEvent::Call,
         }
     }

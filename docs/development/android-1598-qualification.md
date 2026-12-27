@@ -1,5 +1,7 @@
 # Android API 35 ARM64 qualification
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 This page gives the replay of the Android SDK on an emulator and what the replay
 checks. No record of a run on Ledger 10 and ZKIR 4 is in the repository yet.
 

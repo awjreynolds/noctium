@@ -25,7 +25,7 @@ def render (mode : Zkir.Rewrites) (plan : Impact.Plan) (relation : Json) : Optio
     ConfidentialToken.state ConfidentialToken.constructor pruned plan Bool.false).toOption
   let compiled ← (Witness.compile creditPending.__program
     "noctium.witness-circuit.OpenZeppelinPort.creditPending.v1" "OpenZeppelinPort.creditPending"
-    "" mode []).toOption
+    "" mode).toOption
   let bound ← (Witness.bindEntrypoint compiled relation "OpenZeppelinPort.ConfidentialToken"
     pruned.name "OpenZeppelinPort.ConfidentialToken.mint.zkir" profile.name
     ((plan.reads.drop (Impact.publicInputReadCount pruned.circuit.inputs)).flatMap (·.bindings))

@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
 use serde_json::{Value as Json, json};
@@ -142,11 +144,17 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
     }
 
     let wrong_width = vec![1u8; 32];
-    assert!(construct_state(&plan, &constructor_arguments(true, &wrong_width)).is_err());
+    refusal::refused(
+        construct_state(&plan, &constructor_arguments(true, &wrong_width)),
+        "byte input length mismatch",
+    );
     let wrong_value = constructor_arguments(true, &id);
     let mut wrong_value = wrong_value;
     wrong_value.insert("code".into(), json!("65536"));
-    assert!(construct_state(&plan, &wrong_value).is_err());
+    refusal::refused(
+        construct_state(&plan, &wrong_value),
+        "unsigned value outside declared type",
+    );
 
     let mut bad_key_shape: Json = serde_json::from_str(PLAN).unwrap();
     bad_key_shape["constructor"]["actions"][1]["fields"]
@@ -154,7 +162,10 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
         .unwrap()
         .pop();
     let bad_key_shape: Plan = serde_json::from_value(bad_key_shape).unwrap();
-    assert!(construct_state(&bad_key_shape, &constructor_arguments(true, &id)).is_err());
+    refusal::refused(
+        construct_state(&bad_key_shape, &constructor_arguments(true, &id)),
+        "constructor record-key Map key field count mismatch",
+    );
 
     let mut bad_value_shape: Json = serde_json::from_str(PLAN).unwrap();
     bad_value_shape["constructor"]["actions"][1]["value"]["fields"]
@@ -162,7 +173,10 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
         .unwrap()
         .pop();
     let bad_value_shape: Plan = serde_json::from_value(bad_value_shape).unwrap();
-    assert!(construct_state(&bad_value_shape, &constructor_arguments(true, &id)).is_err());
+    refusal::refused(
+        construct_state(&bad_value_shape, &constructor_arguments(true, &id)),
+        "constructor record-key Map value field count mismatch",
+    );
 
     let mut bad_value_order: Json = serde_json::from_str(PLAN).unwrap();
     let fields = bad_value_order["constructor"]["actions"][1]["value"]["fields"]
@@ -170,5 +184,8 @@ fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_
         .unwrap();
     fields.swap(0, 1);
     let bad_value_order: Plan = serde_json::from_value(bad_value_order).unwrap();
-    assert!(construct_state(&bad_value_order, &constructor_arguments(true, &id)).is_err());
+    refusal::refused(
+        construct_state(&bad_value_order, &constructor_arguments(true, &id)),
+        "record field type mismatch",
+    );
 }

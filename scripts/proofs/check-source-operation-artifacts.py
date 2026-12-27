@@ -15,6 +15,21 @@ import re
 from typing import Any
 
 
+def cell_from_parameter(cell: str, parameter: str) -> dict[str, Any]:
+    return {"state": cell, "type": "Native", "value": {
+        "kind": "scalarExpression", "expression": {"tag": "reference", "name": parameter}}}
+
+
+FOUNDATION_CONSTRUCTORS = {
+    "BoundedScalars.apply": {"parameters": [], "initializers": []},
+    "PrivateClaim.claim": {
+        "parameters": [{"name": "root", "type": "Native"}, {"name": "campaign", "type": "Native"}],
+        "initializers": [cell_from_parameter("acceptedRoot", "root"),
+                         cell_from_parameter("campaignId", "campaign")],
+    },
+}
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

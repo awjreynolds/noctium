@@ -23,7 +23,7 @@ end
 noctium_contract ShieldedMintStructuredReturn where
   entry mint uses shieldedMintStructuredInputs where
     readSelf as own
-    require eq(own, executing)
+    assert eq(own, executing), "own does not match executing"
     mintShielded(domain, value)
     claimShielded(spend, disclose(sha256(concatBytes(
       bytes(21, "midnight:zswap-cc[v1]"), concatBytes(nonce,

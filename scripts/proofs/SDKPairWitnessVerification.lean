@@ -50,11 +50,19 @@ private def checkSource : Except String Unit := do
     let .error "circuit constraint failed" := runClaim env |
       throw "wrong PairWitness rejection for a typed reply"
   let good := fields 7 0 0 7 1
-  for env in [fields 256 0 0 7 1, fields 7 256 0 7 1, fields 7 0 2 7 1,
-      fields 7 0 0 256 1, fields 7 0 0 7 2, good.drop 1, good.take 4,
-      ("$helper7", .native 7) :: good, ("unknown", .native 7) :: good,
-      ("expected", .native 7) :: good.drop 1] do
-    if (runClaim env).isOk then throw "accepted malformed PairWitness source inputs"
+  for (env, reason) in [
+      (fields 256 0 0 7 1, "noncanonical input 'expected'"),
+      (fields 7 256 0 7 1, "scalar conversion exceeds unsigned bound"),
+      (fields 7 0 2 7 1, "scalar conversion exceeds unsigned bound"),
+      (fields 7 0 0 256 1, "scalar conversion exceeds unsigned bound"),
+      (fields 7 0 0 7 2, "scalar conversion exceeds unsigned bound"),
+      (good.drop 1, "missing input 'expected'"), (good.take 4, "missing input '$helper8'"),
+      (("$helper7", .native 7) :: good, "duplicate input value"),
+      (("unknown", .native 7) :: good, "undeclared input value 'unknown'"),
+      (("expected", .native 7) :: good.drop 1, "input type mismatch for 'expected'")] do
+    match runClaim env with
+    | .ok _ => throw "accepted malformed PairWitness source inputs"
+    | .error message => unless message == reason do throw message
 
 /-- Compare the named operation and its flattened argument and reply slots
 across generated files. This check does not establish native semantics. -/
@@ -101,7 +109,11 @@ def main (args : List String) : IO Unit := do
   let sibling := plan.setObjVal! "contractName" (toJson "TypedWitness.PairCallArguments")
   let argsPlan := plan.setObjVal! "callInputs" (json% ["request.amount","request.okay"])
   let committed := plan.setObjVal! "returns" (json% [{"name":"amount"}])
-  for changed in [sibling, argsPlan, committed] do
-    if (checkLayout changed binding control call).isOk then
+  for (changed, reason) in [(sibling, "unexpected PairWitness operation identity"),
+      (argsPlan, "unexpected committed PairWitness arguments or returns"),
+      (committed, "unexpected committed PairWitness arguments or returns")] do
+    match checkLayout changed binding control call with
+    | .error message => unless message == reason do throw (IO.userError message)
+    | .ok _ =>
       throw (IO.userError "accepted crossed PairWitness operation or call ABI")
   IO.println "PairWitness.claim checked 5 source theorems, 4 successes, 12 source refusals and 3 layout refusals."

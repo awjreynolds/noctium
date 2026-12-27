@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenPlanState
 import Noctium.Verification.ArtifactBytes
 import Noctium.Verification.ImpactWireDecoder
 import Noctium.Verification.ImpactExpressionNode
@@ -12,7 +13,8 @@ The independent schedule fixes the names, slots, bindings and order. This is
 an identity check, with no claim about VM execution or circuit semantics. -/
 namespace OpenZeppelinPort.ConfidentialTokenMintImpactPlan
 
-open Lean Noctium Noctium.Verification
+open Lean Noctium.Verification
+open Noctium (Ty TargetProfile)
 open NativeRelationJson (arrayField exactFields stringField naturalField ensure)
 
 inductive Term where
@@ -111,19 +113,19 @@ private def expression : Nat → Json → Except String Term
     | _ =>
       match ← ImpactExpressionNode.decode raw with
       | .reference name => return .ref name
-      | .native text => return .field (← decimal text (Field.modulus - 1))
+      | .native text => return .field (← decimal text (Noctium.Field.modulus - 1))
       | .bool flag => return .bool flag
       | .uint maxText text =>
-        let maximum ← decimal maxText ScalarPolicy.maxUint
+        let maximum ← decimal maxText Noctium.ScalarPolicy.maxUint
         return .uint maximum (← decimal text maximum)
       | .cast name body => return .cast (← scalarType name) (← expression fuel body)
       | .binary .eq left right =>
         return .eq (← expression fuel left) (← expression fuel right)
       | .unsigned .add maxText left right =>
-        return .uadd (← decimal maxText ScalarPolicy.maxUint)
+        return .uadd (← decimal maxText Noctium.ScalarPolicy.maxUint)
           (← expression fuel left) (← expression fuel right)
       | .unsigned .sub maxText left right =>
-        return .usub (← decimal maxText ScalarPolicy.maxUint)
+        return .usub (← decimal maxText Noctium.ScalarPolicy.maxUint)
           (← expression fuel left) (← expression fuel right)
       | .bind [(name, value)] body =>
         return .bind name (← expression fuel value) (← expression fuel body)
@@ -140,10 +142,10 @@ private def schema (raw : Json) : Except String RecordKind := do
     | "OpenZeppelinPort.ConfidentialToken.Memo" => pure .memo
     | "OpenZeppelinPort.ConfidentialToken.EscrowEntry" => pure .escrow
     | _ => throw "unknown mint record"
-  let fields := kind.fields.map fun name => ({name, type := .scalar .native} : Types.Field)
-  let env : Types.CompositeEnv := {structures := [{id, fields}]}
-  let .ok checked := Types.compileType env (.structure id) | throw "invalid mint record type"
-  ensure (raw == (← Types.schemaJson checked)) "invalid mint layout, counts or fingerprint"
+  let fields := kind.fields.map fun name => ({name, type := .scalar .native} : Noctium.Types.Field)
+  let env : Noctium.Types.CompositeEnv := {structures := [{id, fields}]}
+  let .ok checked := Noctium.Types.compileType env (.structure id) | throw "invalid mint record type"
+  ensure (raw == (← Noctium.Types.schemaJson checked)) "invalid mint layout, counts or fingerprint"
   return kind
 
 private def recordArgs (raw : Json) : Except String (RecordKind × List Term) := do
@@ -237,8 +239,7 @@ def readDecl (raw : Json) : Except String Read := do
 
 def decodeGuard (raw : Json) : Except String Term := expression 8 raw
 
-/-- Decode the operation schedule and its binding tables. Constructor, state
-declarations and the circuit body are not operation operands. -/
+/-- Check the state declarations and decode the operation schedule and binding tables. -/
 def decode (raw : Json) : Except String Plan := do
   exactFields raw ["schemaVersion", "target", "targetProfile", "contractName", "entrypoint",
     "nativeCircuitFile", "callInputs", "reads", "guards", "operations", "stateLayout",
@@ -247,8 +248,7 @@ def decode (raw : Json) : Except String Plan := do
   ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name &&
     (← raw.getObjVal? "targetProfile") == toJson profile &&
-    NativeRelationJson.currentLayout raw &&
-    (← naturalField raw "schemaVersion") == 2 &&
+    ConfidentialTokenPlanState.validHeader raw &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "mint" &&
     (← stringField raw "nativeCircuitFile") == "OpenZeppelinPort.ConfidentialToken.mint.zkir")
@@ -371,15 +371,23 @@ theorem checked_schedule {bytes : ArtifactBytes.Bytes} {plan : Plan}
 private def replaceField (raw : Json) (key : String) (value : Json) : Except String Json := do
   return .obj ((← raw.getObj?).insert key value)
 
-private def rejectChanged (raw : Json) (name : String) : IO Unit := do
+private def comparePlan (plan : Plan) : Except String Unit := do
+  unless plan.callInputs = expected.callInputs do throw "mint call inputs differ"
+  unless plan.reads = expected.reads do throw "mint reads differ"
+  unless plan.guards = expected.guards do throw "mint guards differ"
+  unless plan.operations = expected.operations do throw "mint operations differ"
+
+private def rejectChanged (raw : Json) (name : String)
+    (reason : String := "mint operations differ") : IO Unit := do
   let bytes := raw.compress.toUTF8.data.toList
   let changed ← IO.ofExcept ((ArtifactBytes.parse bytes).bind decode)
-  if changed = expected || check bytes then
-    throw (IO.userError s!"accepted altered mint {name}")
+  let .error message := comparePlan changed | throw (IO.userError s!"unchanged mint {name}")
+  unless message == reason do throw (IO.userError s!"wrong mint refusal for {name}: {message}")
+  if check bytes then throw (IO.userError s!"accepted altered mint {name}")
 
-private def rejectMalformed (op : Json) (name : String) : IO Unit := do
-  if (decodeOperation op).isOk then
-    throw (IO.userError s!"accepted malformed mint {name}")
+private def rejectMalformed (op : Json) (name reason : String) : IO Unit := do
+  let .error message := decodeOperation op | throw (IO.userError s!"accepted malformed mint {name}")
+  unless message == reason do throw (IO.userError s!"wrong mint refusal for {name}: {message}")
 
 /-- Exercise the real file, every instruction's field boundary, malformed
 nested values and well-formed changes to the observed schedule. -/
@@ -391,28 +399,32 @@ def run (impactPath : System.FilePath) : IO Unit := do
     throw (IO.userError "mint Impact schedule mismatch")
   let ops ← IO.ofExcept (arrayField raw "operations")
   for op in ops do
-    rejectMalformed (← IO.ofExcept (replaceField op "unexpected" .null)) "operation field"
+    let tag ← IO.ofExcept (stringField op "op")
+    let reason := if ["dup", "member", "index", "insert"].contains tag then
+      "missing or unknown Impact operation fields"
+    else "missing, unknown or mismatched native JSON fields"
+    rejectMalformed (← IO.ofExcept (replaceField op "unexpected" .null)) "operation field" reason
   let reset ← IO.ofExcept (ops[33]!.getObjVal? "operation")
   let path ← IO.ofExcept (arrayField reset "keys")
   let expr ← IO.ofExcept (path[0]!.getObjVal? "expression")
   let invalidPath ← IO.ofExcept (replaceField path[0]! "expression"
     (← IO.ofExcept (replaceField expr "body" .null)))
   let badReset ← IO.ofExcept (replaceField reset "keys" (.arr #[invalidPath]))
-  rejectMalformed (← IO.ofExcept (replaceField ops[33]! "operation" badReset)) "guarded key"
-  rejectMalformed (← IO.ofExcept (replaceField ops[39]! "operation" ops[40]!)) "nested guard"
-  rejectMalformed (← IO.ofExcept (replaceField ops[23]! "slot" (toJson (2 ^ 32 : Nat)))) "slot"
+  rejectMalformed (← IO.ofExcept (replaceField ops[33]! "operation" badReset)) "guarded key" "object expected"
+  rejectMalformed (← IO.ofExcept (replaceField ops[39]! "operation" ops[40]!)) "nested guard" "unsupported scalar Impact operation"
+  rejectMalformed (← IO.ofExcept (replaceField ops[23]! "slot" (toJson (2 ^ 32 : Nat)))) "slot" "mint operand exceeds u32"
   let record ← IO.ofExcept (ops[49]!.getObjVal? "schema")
   let badSchema ← IO.ofExcept (replaceField record "typeFingerprint" (.str "other"))
-  rejectMalformed (← IO.ofExcept (replaceField ops[49]! "schema" badSchema)) "record fingerprint"
-  rejectMalformed (← IO.ofExcept (replaceField ops[49]! "expressions" (.arr #[]))) "arity"
+  rejectMalformed (← IO.ofExcept (replaceField ops[49]! "schema" badSchema)) "record fingerprint" "invalid mint layout, counts or fingerprint"
+  rejectMalformed (← IO.ofExcept (replaceField ops[49]! "expressions" (.arr #[]))) "arity" "mint record arity mismatch"
   let entries ← IO.ofExcept (arrayField raw "reads")
   let guards ← IO.ofExcept (arrayField raw "guards")
-  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
+  IO.ofExcept (NativeRelationJson.refuseStateChanges (fun changed => (decode changed).isOk) raw)
   rejectChanged (← IO.ofExcept (replaceField raw "callInputs" (toJson ["value", "recipient"])))
-    "call inputs"
+    "call inputs" "mint call inputs differ"
   rejectChanged (← IO.ofExcept (replaceField raw "reads" (.arr (entries.swapIfInBounds 0 1))))
-    "read order"
-  rejectChanged (← IO.ofExcept (replaceField raw "guards" (.arr guards.pop))) "epoch guard"
+    "read order" "mint reads differ"
+  rejectChanged (← IO.ofExcept (replaceField raw "guards" (.arr guards.pop))) "epoch guard" "mint guards differ"
   rejectChanged (← IO.ofExcept (replaceField raw "operations" (.arr ops.pop))) "final insert"
   rejectChanged (← IO.ofExcept (replaceField raw "operations" (.arr (ops.swapIfInBounds 44 45))))
     "increment order"

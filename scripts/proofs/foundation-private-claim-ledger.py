@@ -23,6 +23,19 @@ LIMITS = (
 )
 
 
+def check_audit(audit, axioms):
+    expected_audit = {
+        "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
+        "observer": "successfulClaimPublicTranscriptV1",
+        "axioms": axioms,
+        **dict.fromkeys(REQUIRED, True),
+        **dict.fromkeys(LIMITS, False),
+    }
+    for key, value in expected_audit.items():
+        if type(audit.get(key)) is not type(value) or audit[key] != value:
+            raise ValueError(f"PrivateClaim ledger review has an incomplete artifact audit: {key}")
+
+
 def attach(rows, *, path, pin, profile, profile_sha, operation, target,
            model_sha, proof_sha, source_files, artifacts, axioms, source_report_sha=None):
     if (path is None) != (pin is None):
@@ -52,28 +65,23 @@ def attach(rows, *, path, pin, profile, profile_sha, operation, target,
         "sourceObserver": profile["privacyObservation"], "targetProfileSha256": target["sha256"],
         "ledgerSha256": artifacts, "nativePolicy": "Noctium.PrivateClaimNativePrivacy.policy",
         "authoritySourceExportsMatched": True, "releaseApproved": False,
-        "compiledContractVerified": False,
+        "compiledContractVerified": False, "constructorCoveredByTheorem": False,
         "openFoundationRequirements": [item["name"] for item in profile["openRequirements"]],
         "openFoundationRoles": [row["role"] for row in rows
                                 if row["role"] not in ("source-policy", "privacy", "artifact-bytes")],
     }
     if source_report_sha is not None:
         expected["sourceReportSha256"] = source_report_sha
-    if operation["operation"] != OPERATION or any(
-        json.dumps(record.get(key), sort_keys=True) != json.dumps(value, sort_keys=True)
-        for key, value in expected.items()
-    ):
-        raise ValueError("PrivateClaim ledger review differs from the Foundation identity")
+    if operation["operation"] != OPERATION:
+        raise ValueError("wrong Foundation operation")
+    for key, value in expected.items():
+        if json.dumps(record.get(key), sort_keys=True) != json.dumps(value, sort_keys=True):
+            raise ValueError(f"PrivateClaim ledger review differs from the Foundation identity: {key}")
     audit = record["artifactAudit"]
     for key in ("auxiliaryStandaloneSha256", "sourceReportSha256", "compilerDigest"):
         if not isinstance(record.get(key), str) or not re.fullmatch("[0-9a-f]{64}", record[key]):
             raise ValueError(f"invalid PrivateClaim ledger review {key}")
-    if (audit.get("status") != "exact-retained-artifact-bytes-and-scoped-privacy-checked"
-            or audit.get("observer") != "successfulClaimPublicTranscriptV1"
-            or audit.get("axioms") != axioms
-            or any(audit.get(key) is not True for key in REQUIRED)
-            or any(audit.get(key) is not False for key in LIMITS)):
-        raise ValueError("PrivateClaim ledger review has an incomplete artifact audit")
+    check_audit(audit, axioms)
     identity = {
         "operation": OPERATION, "foundationProfileSha256": profile_sha,
         "targetProfileSha256": target["sha256"], "sourceModelSha256": model_sha,

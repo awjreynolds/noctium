@@ -1,0 +1,56 @@
+{
+  "examples/SharedPrice": {
+    "constrain_bits seen 32": "implied by constrain_bits current 32 and seen = current",
+    "constrain_bits next 32": "needed; the ledger refuses it: 4 bytes hold the written price",
+    "constrain_bits current 32": "implied by constrain_bits seen 32 and seen = current"
+  },
+  "examples/Token": {
+    "constrain_bits amount 32": "implied by the range check in less_than(available, amount)",
+    "constrain_to_boolean known": "implied by cond_select, which needs a boolean selector",
+    "constrain_bits available 32": "implied by the range check in less_than(available, amount)",
+    "assert test_eq(available, cond_select(known, available, 0x00))": "implied by assert known",
+    "constrain_bits add(cond_select(test_eq(%v11, 0x00), available, 0x00), neg(cond_select(%v12, amount, 0x00))) 32": "implied by amount <= available, both below 2^32"
+  },
+  "tests/DishonestProver": {
+    "constrain_bits total 16": "implied by the range check in less_than(total, previous)",
+    "constrain_bits _noctium_bytes_mark_0 24": "implied by code = mark and the three byte widths of code",
+    "constrain_bits limit 10": "implied by the range check in less_than(limit, 1000)",
+    "constrain_bits left 16": "implied by the range check in less_than(left, low)",
+    "constrain_bits small 10": "implied by the range check in less_than(small, 1000)",
+    "assert less_than(small, 0xe803)": "implied by small <= limit and limit < 1000",
+    "constrain_bits add(left, right) 17": "implied by constrain_bits left 16 and constrain_bits right 16",
+    "assert less_than(add(left, right), 0xffff01)": "implied by constrain_bits left 16 and constrain_bits right 16",
+    "assert less_than(total, 0xffff01)": "implied by constrain_bits total 16",
+    "constrain_to_boolean isOpen": "needed; the ledger refuses it: the read must equal the stored value",
+    "constrain_bits previous 16": "implied by the range check in less_than(total, previous)",
+    "constrain_to_boolean known": "implied by cond_select, which needs a boolean selector",
+    "constrain_bits sum 16": "needed; the ledger refuses it: 2 bytes hold the read value",
+    "constrain_bits _noctium_bytes_tag_0 8": "needed; the ledger refuses it: 32 bytes hold the read value; a skipped read has no effect",
+    "constrain_bits _noctium_bytes_tag_1 248": "needed; the ledger refuses it: 32 bytes hold the read value; a skipped read has no effect",
+    "constrain_bits add(sum, total) 17": "implied by constrain_bits add(sum, total) 16",
+    "assert less_than(add(sum, total), 0xffff01)": "implied by constrain_bits add(sum, total) 16",
+    "constrain_bits add(sum, total) 16": "needed; the ledger refuses it: 2 bytes hold the written sum",
+    "constrain_bits floor 7": "implied by floor <= odd and constrain_bits odd 7"
+  },
+  "tests/ReplayCollections": {
+    "constrain_bits amount 32": "implied by the range check in less_than(maximum, amount)",
+    "constrain_bits maximum 32": "implied by the range check in less_than(maximum, amount)",
+    "constrain_to_boolean known": "implied by cond_select, which needs a boolean selector",
+    "constrain_bits previous 32": "needed; the ledger refuses it: 4 bytes hold the read value",
+    "constrain_bits add(previous, amount) 33": "implied by constrain_bits add(previous, amount) 32",
+    "assert less_than(add(previous, amount), 0xffffffff01)": "implied by constrain_bits add(previous, amount) 32",
+    "constrain_bits add(previous, amount) 32": "needed; the ledger refuses it: 4 bytes hold the written sum"
+  },
+  "tests/ReplayPrivate": {
+    "constrain_bits expected 8": "implied by constrain_bits $helper5 8 and $helper5 = expected",
+    "constrain_bits $helper2 8": "implied by $helper2 + 1 = expected = current + 1 and constrain_bits current 8",
+    "constrain_bits $helper5 8": "implied by constrain_bits add($helper2, 0x01) 8 and $helper5 = $helper2 + 1",
+    "constrain_bits add($helper2, 0x01) 9": "implied by constrain_bits add($helper2, 0x01) 8",
+    "assert less_than(add($helper2, 0x01), 0x0101)": "implied by constrain_bits add($helper2, 0x01) 8",
+    "constrain_bits add($helper2, 0x01) 8": "implied by constrain_bits $helper5 8 and $helper5 = $helper2 + 1",
+    "constrain_bits current 8": "implied by $helper2 + 1 = expected = current + 1 and constrain_bits $helper2 8",
+    "constrain_bits add(current, 0x01) 9": "implied by constrain_bits current 8",
+    "assert less_than(add(current, 0x01), 0x0101)": "implied by constrain_bits current 8",
+    "assert less_than(expected, 0x0101)": "implied by constrain_bits expected 8"
+  }
+}

@@ -1,5 +1,9 @@
 # PrivateClaim K9 offline SDK proofs
 
+> Current qualification needs evidence from R16-review, R9d-receipts. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 [SDK host conformance](host-conformance.md) covers a different operation.
 
 `PrivateClaim.claim` proves offline on each SDK host. Each SDK proves against a fresh local deployment and self-verifies. No account is funded and no transaction is submitted.
@@ -46,4 +50,4 @@ the four-host report against the target and dependency locks. The source
 and tree IDs in the audited fixture identify the original deployment.
 They do not attest to the build of each SDK binary.
 
-The checkout comparison lists each file separately. The target profile, Rust manifest, Cargo lockfile and Node lockfile match the inputs of the four-host run.
+The checkout comparison lists each file separately. The target profile and Node lockfile match the four-host run's pins. The current Rust manifest and Cargo lockfile differ from its recorded pins, so this checkout comparison does not confirm those two inputs for the historical run. The report does not attest to the build of each SDK binary.

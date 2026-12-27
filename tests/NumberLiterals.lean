@@ -96,11 +96,11 @@ modulus minus 1. -/
     underflows (compiled.circuit.run ctx (inputs 0 0 Bool.true)) &&
     match compiled.circuit.run ctx (inputs 9 0 Bool.false) with
     | .ok values => values == [
-        ("result.spentUInt", .native 8),
-        ("result.chosen", .native 7), ("result.lazyChosen", .native 200),
-        ("result.fieldChosen", .native 7), ("result.shifted", .native (Field.modulus - 1)),
-        ("result.isNine", .native 1), ("result.isFieldNine", .native 0),
-        ("result.bound", .native 10), ("result.largest", .native (Field.modulus - 1))]
+        ("spentUInt", .uint (2 ^ 64 - 1) 8),
+        ("chosen", .uint 255 7), ("lazyChosen", .uint 255 200),
+        ("fieldChosen", .native 7), ("shifted", .native (Field.modulus - 1)),
+        ("isNine", .bool Bool.true), ("isFieldNine", .bool Bool.false),
+        ("bound", .native 10), ("largest", .native (Field.modulus - 1))]
     | .error _ => Bool.false
 
 /-! Without the bound, the first cast gave 487 for a = 52435…81185, and the second gave 4 for

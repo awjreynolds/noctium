@@ -208,6 +208,14 @@ private def rawClaimPlanOperation (name : String) : Except String (String × Str
 #guard match Entrypoint.run rawClaimContext (rawClaimEntry "claimNullifier") rawClaimInputs {} with
   | .ok state => state.2.shieldedClaims == [(ShieldedClaimKind.nullifier, claimBytes)]
   | .error _ => _root_.Bool.false
+#guard
+  let receive := rawClaimEntry "claimReceive"
+  match receive.run rawClaimContext rawClaimInputs {} with
+  | .ok (_, first) =>
+    match receive.run rawClaimContext rawClaimInputs first with
+    | .ok (_, second) => second.shieldedClaims == [(.receive, claimBytes)]
+    | .error _ => _root_.Bool.false
+  | .error _ => _root_.Bool.false
 #guard ["claimNullifierTwice", "claimReceiveTwice", "claimSpendTwice"].all fun name =>
   match Entrypoint.run rawClaimContext (rawClaimEntry name) rawClaimInputs {} with
   | .ok _ => _root_.Bool.false

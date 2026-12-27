@@ -136,7 +136,11 @@ class Reconciliation(unittest.TestCase):
                 self.refuse(value, f"invalid {field}")
 
     def test_the_receipt_satisfies_the_row_comparison(self):
-        value = self.reconcile(self.fixture())
+        fixture = self.fixture()
+        self.assertEqual(fixture["receiptPath"], "docs/development/indexer-sdk-state-receipt.json")
+        self.refuse({**fixture, "receiptPath": "wrong"}, "indexer-sdk-state-receipt.json")
+        value = self.reconcile(fixture)
+        self.assertEqual(value["fixturePath"], "tests/indexer-sdk-state-fixture.json")
         self.assertEqual(value["environment"], ENVIRONMENT)
         self.assertEqual(value.get("transactions"), self.transactions)
         self.assertEqual((value["stateBytes"], value["stateSha256"]), (1486, BROWSER["digest"]))

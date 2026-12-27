@@ -68,7 +68,7 @@ private theorem cacheBody (p : Provider) (x seed v : Fin 256)
     (inputs x seed) (claim.body.drop 1) (active caller []) = _
   rw [show claim.body.drop 1 = .bind "afterStage" (.scalar (.uint 255))
     (.witnessCall "read-after-stage" "cache" []) :: claim.body.drop 2 from rfl,
-    ev% evalBody.eq_6, ev% evalTerm.eq_15, ev% evalTerms.eq_3]
+    ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3]
   simp only [Bind.bind, Pure.pure, cacheBoundary p v answer bad]
 
 private theorem equalityFalse (x y : Fin 256) (ne : x ≠ y) (s : MachineState) :
@@ -119,7 +119,7 @@ private theorem lookupBody (admitted : syntacticPreflight {} TypedWitness.scalar
   change ev% evalBody (4096 - 5) TypedWitness.scalarProgram ctx grants p claim
     (env3 x seed v) (claim.body.drop 5) (active caller (tape v seed)) = _
   rw [show claim.body.drop 5 = .assert (.eq (.ref "first") (.ref "expected")) ::
-    claim.body.drop 6 from rfl, ev% evalBody.eq_8, ev% evalTerm.eq_8]
+    claim.body.drop 6 from rfl, ev% evalBody.eq_8, ev% evalTerm.eq_9]
   simp only [ev% evalTerms.eq_4, ev% evalTerms.eq_3, ev% evalTerm.eq_6,
     show (env3 x seed v).lookup "first" = some (value v) from rfl,
     show (env3 x seed v).lookup "expected" = some (value x) from rfl, Bind.bind, Pure.pure,
@@ -368,7 +368,7 @@ private theorem emptyReplay (x seed : Fin 256) :
     simp only [Witness.eraseStages]
   rw [code, ev% evalBody.eq_7, ev% evalTerm.eq_5]
   simp only [show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte,
-    discard, Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_15, ev% evalTerms.eq_3]
+    discard, Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3]
   rfl
 
 private theorem replayCases (a : NativeAdmission)

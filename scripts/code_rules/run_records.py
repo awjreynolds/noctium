@@ -11,7 +11,11 @@ import re
 import subprocess
 
 from code_rules.hits import Hit
+from code_rules.native_rows import RECIPES, RECORDS, TABLE, WITHDRAWALS, native_row_hits
+from code_rules.replay_withdrawals import TABLE as REPLAY_TABLE, mask_approved_replay_withdrawals, open_replays, reviewed_replays
 from code_rules.tools import output
+from code_rules.withdrawn_rows import host_split
+from code_rules.withdrawn_rows import load as load_withdrawals
 
 PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
 RECORD = re.compile(
@@ -138,9 +142,13 @@ def pairs(old: list, new: list) -> Iterator[tuple[object, object]]:
             yield item, item
         else:
             changed.append(item)
-    for number, item in enumerate(changed):
-        yield (left[number] if number < len(left) else MISSING), item
-    for item in left[len(changed):]:
+    def name(item):
+        return item.get("name") if isinstance(item, dict) else None
+
+    for item in changed:
+        match = next((i for i, previous in enumerate(left) if name(previous) == name(item)), None)
+        yield (left.pop(match) if match is not None else MISSING), item
+    for item in left:
         yield item, MISSING
 
 
@@ -158,10 +166,19 @@ def compare(old: object, new: object, key: str, path: str, siblings: dict) -> Ch
         before = old if isinstance(old, dict) else {}
         gone = [name for name in before if name not in new]
         children = []
+        marks = []
         for name in [*new, *gone]:
             below = f"{path}.{name}" if path else name
             values = before.get(name, MISSING), new.get(name, MISSING)
-            children.append(compare(*values, name, below, new))
+            child = compare(*values, name, below, new)
+            if name in gone and isinstance(before[name], dict):
+                found.lost += child.pending
+            else:
+                children.append(child)
+                if not isinstance(values[1], dict | list):
+                    marks.append(child)
+        if found.lost:
+            found.judge_lost(marks)
         for child in children:
             if child.lost:
                 child.judge_lost([other for other in children if other is not child])
@@ -304,8 +321,36 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
         elif previous == review["base"] and (root / path).is_file():
             if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
                 approved.add(path)
-    for old, new in changed_files(root, start):
+    changed = list(changed_files(root, start))
+    corrections = {}
+    if any(new in {TABLE, RECIPES, WITHDRAWALS, *RECORDS} for _, new in changed):
+        yield from native_row_hits(root, start, corrections)
+    for old, new in changed:
+        if old == REPLAY_TABLE and new == REPLAY_TABLE and (root / WITHDRAWALS).is_file():
+            before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
+            after = json.loads((root / new).read_text())
+            manifest = load_withdrawals(root)
+            table_rows = json.loads((root / TABLE).read_bytes())["rows"]
+            rows, findings = mask_approved_replay_withdrawals(
+                start, before["rows"], after["rows"], manifest,
+                reviewed_replays(table_rows, after.get("revision"), before.get("revision")),
+                open_replays(table_rows, after, before.get("revision")))
+            yield from findings
+            normalized = {**after, "rows": rows}
+            for place in relabelled(before, normalized):
+                yield Hit("relabelled-record", new, 1, place)
+            continue
         if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
-            for place in relabelled(before, json.loads((root / new).read_text())):
+            after = json.loads((root / new).read_text())
+            if old == new and new in corrections:
+                for key in corrections[new]:
+                    after["observations"][key] = before["observations"][key]
+            if old == new == TABLE:
+                prior = {row["id"]: row for row in before["rows"]}
+                for index, row in enumerate(after["rows"]):
+                    previous = prior.get(row["id"])
+                    if previous and host_split(start, previous, row):
+                        after["rows"][index] = previous
+            for place in relabelled(before, after):
                 yield Hit("relabelled-record", new, 1, place)

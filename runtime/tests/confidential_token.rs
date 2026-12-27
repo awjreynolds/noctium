@@ -1838,12 +1838,12 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         Ok(proved)
     }
 
-    async fn finalize(
+    async fn finalize<'a>(
         node: &Node,
         policy: &NetworkPolicy,
         dust: &noctium_runtime::funding::DustMaterial,
         dust_parameters: &TrustedParameters,
-        intent: &noctium_runtime::proof::ProvedNativeIntent,
+        intent: impl Into<noctium_runtime::client::TransactionSource<'a>>,
     ) -> anyhow::Result<(noctium_runtime::client::FinalizedReceipt, BoundTransaction)> {
         let funding = DevelopmentFunding::new(
             node,
@@ -1860,8 +1860,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy,
             StdRng::from_entropy(),
         );
-        let bound =
-            BoundTransaction::prepare(intent, policy.clone(), node, &funding, &signer).await?;
+        let bound = intent
+            .into()
+            .bind(policy.clone(), node, &funding, &signer)
+            .await?;
         anyhow::ensure!(
             node.submit(&bound)
                 .await
@@ -2396,7 +2398,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             &policy,
             &dust,
             &dust_parameters,
-            registration_proved.native(),
+            &registration_proved,
         )
         .await?
         .0;
@@ -2508,8 +2510,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
         caller_owner.finish()?;
         callee_owner.finish()?;
-        let (receipt, bound) =
-            finalize(&node, &policy, &dust, &dust_parameters, proved.native()).await?;
+        let (receipt, bound) = finalize(&node, &policy, &dust, &dust_parameters, &proved).await?;
         let expected_calls = [
             (
                 caller_address.0.0.as_slice(),

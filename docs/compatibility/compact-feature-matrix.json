@@ -37,6 +37,7 @@
     "PROVENANCE": "Pinned source/tool versions, hashes, build/dependency closure and reproducible artifact manifest."
   },
   "statusMeaning": {
+    "paused": "Cross-host qualification paused until after 1.0. Earlier records count only on their recorded targets.",
     "missing": "No corresponding supported frontend/native route found in inspected Noctium source.",
     "subset": "Some corresponding implementation exists, not full Compact feature equivalence.",
     "related-subset": "Related example/primitive exists, semantic equivalence to named Compact API unverified.",
@@ -65,11 +66,7 @@
       "source": "Only the source was checked or evaluated.",
       "checker": "The native checker accepted or refused the emitted circuit, without a proof.",
       "proof": "compared.proofTest names a test that calls the prover. That does not say that the test passed on Ledger 10.",
-      "ledger": "A record shows a finalized call on the current target. compared.ledgerCall says what the call shows: feature or program-only. A call on an earlier target does not count: the row then needs evidence."
-    },
-    "ledgerCall": {
-      "feature": "The record has a rows map, which names this row and its operations. It shows a finalized call for this feature.",
-      "program-only": "The record has no rows map. It shows that a program which the row cites had a finalized call on the current target. It does not show that the call used the feature."
+      "ledger": "The record names the row and shows an applied, finalized call for each of its operations on the current target."
     }
   },
   "sources": {
@@ -528,7 +525,6 @@
         "tests/compact/typed-octet-cast.mjs",
         "runtime/tests/typed_octet_cast.rs",
         "tests/TypedOctetCastControlSource.lean",
-        "runtime/tests/typed_octet_control_smoke.c",
         "tests/FixedByteCollectionKeys.lean",
         "tests/compact/fixed-byte-collection-keys.mjs",
         "runtime/tests/collection_reads.rs",
@@ -566,6 +562,7 @@
         "tests/compact/aligned-byte-concat.mjs",
         "runtime/tests/aligned_byte_concat.rs"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/typed_octet_control_smoke.c"]},
       "conformanceContexts": ["circuit-return"],
       "conformanceCases": [
         {
@@ -634,7 +631,7 @@
       "compactRun": {"result": "changed", "note": "Compact 0.38.0 evaluates the fields of a record in the order in which they are written, no longer in the declared order. One cited program builds such a record."},
       "implementationUpdate": {
         "checkedOn": "2026-11-16",
-        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust/C++ codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified.",
+        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
@@ -683,11 +680,10 @@
         "tests/compact/EndVectorSlice.compact",
         "tests/compact/EndVectorSliceInvalid.compact",
         "tests/compact/end-vector-slice.mjs",
-        "tests/EndVectorSliceControlSource.lean",
-        "runtime/tests/end_vector_slice_control_smoke.c"
+        "tests/EndVectorSliceControlSource.lean"
       ],
-      "conformanceContexts": ["source-only-c-control"],
-      "conformanceCases": [
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/end_vector_slice_control_smoke.c"]},
+      "pausedHostCases": [
         {
           "id": "VECTOR-TERMINAL-EMPTY-C-CONTROL",
           "context": "source-only-c-control",
@@ -695,21 +691,38 @@
           "input": "Typed Vector<2,UInt8> [1,255], discarded 256, one-item [1], and three-item [1,255,1]",
           "expected": "Complete with an exact empty vector and no provider request for [1,255]. Reject each malformed frame at C begin with INVALID_ARGUMENT and a zeroed session token.",
           "status": "executed-pinned-compact-and-noctium",
-          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
-          "requiredEvidence": ["SEM", "ABI"],
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.38.0",
+            "runtime": "0.23.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ABI"
+          ],
           "evidenceByKind": {
-            "SEM": ["tests/EndVectorSlice.lean", "tests/compact/EndVectorSlice.compact", "tests/compact/EndVectorSliceInvalid.compact", "tests/compact/end-vector-slice.mjs"],
-            "ABI": ["tests/EndVectorSliceControlSource.lean", "runtime/tests/end_vector_slice_control_smoke.c"]
+            "SEM": [
+              "tests/EndVectorSlice.lean",
+              "tests/compact/EndVectorSlice.compact",
+              "tests/compact/EndVectorSliceInvalid.compact",
+              "tests/compact/end-vector-slice.mjs"
+            ],
+            "ABI": [
+              "tests/EndVectorSliceControlSource.lean",
+              "runtime/tests/end_vector_slice_control_smoke.c"
+            ]
           },
           "result": "Pinned Compact returns an empty vector and rejects a discarded UInt8 value of 256 and an invalid source slice endpoint. The source-only Control plan returns the exact completed empty vector through the C ABI. C begin rejects 256, one item and three items with zero session tokens; the successful result and session handles are freed."
         }
       ],
+      "conformanceContexts": ["source-only-c-control"],
+      "conformanceCases": [],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/aggregate_serialization.rs::comparison_reuse_variants_generate_and_verify_the_same_payment_statement", "ledgerTargets": []},
       "compactRun": {"result": "changed", "note": "Compact 0.38.0 evaluates the fields of a record in the order in which they are written, no longer in the declared order. One cited program builds such a record."},
       "implementationUpdate": {
         "checkedOn": "2026-12-01",
-        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust/C++ codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
+        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
@@ -768,8 +781,38 @@
         "tests/compact/CrossedTupleUIntEquality.compact",
         "tests/compact/crossed-tuple-uint-equality.mjs",
         "runtime/tests/crossed_tuple_uint_equality.rs",
-        "tests/CrossedTupleUIntEqualityControlSource.lean",
-        "runtime/tests/crossed_tuple_uint_equality_control_smoke.c"
+        "tests/CrossedTupleUIntEqualityControlSource.lean"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/crossed_tuple_uint_equality_control_smoke.c"]},
+      "pausedHostCases": [
+        {
+          "id": "TUPLE-MIXED-UINT-EQUALITY-C-CONTROL",
+          "context": "same-shape-tuple-equality",
+          "scope": "Provider-free typed source plans through C Control ABI v1, paired with pinned Compact",
+          "input": "Compatible [Uint8,Uint8] and [Uint8,Uint16] tuples in both operand orders, with values [7,255] and [7,256]",
+          "expected": "Return true for equal pairs and false when the wide operand is [7,256]. Reject [7,256] on the narrow side in either order during admission.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.38.0",
+            "runtime": "0.23.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/CrossedTupleUIntEquality.lean",
+              "tests/compact/crossed-tuple-uint-equality.mjs"
+            ],
+            "ABI": [
+              "tests/CrossedTupleUIntEqualityControlSource.lean",
+              "runtime/tests/crossed_tuple_uint_equality_control_smoke.c"
+            ]
+          },
+          "result": "Both Compact directions and the first C Control advance agreed on the four Booleans. Compact rejected overflow in each narrow argument and C begin returned INVALID_ARGUMENT with a zero session token. All four successful result tokens and sessions were freed."
+        }
       ],
       "conformanceContexts": ["same-shape-tuple-equality"],
       "conformanceCases": [
@@ -787,21 +830,6 @@
             "ZK": ["runtime/tests/crossed_tuple_uint_equality.rs"]
           },
           "result": "The pinned Compact and Lean source checkers reject both crossed orders. Both compatible orders return equal for [7,255] and unequal for [7,256]; the selected-profile native relation rejects an altered Boolean."
-        },
-        {
-          "id": "TUPLE-MIXED-UINT-EQUALITY-C-CONTROL",
-          "context": "same-shape-tuple-equality",
-          "scope": "Provider-free typed source plans through C Control ABI v1, paired with pinned Compact",
-          "input": "Compatible [Uint8,Uint8] and [Uint8,Uint16] tuples in both operand orders, with values [7,255] and [7,256]",
-          "expected": "Return true for equal pairs and false when the wide operand is [7,256]. Reject [7,256] on the narrow side in either order during admission.",
-          "status": "executed-pinned-compact-and-noctium",
-          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
-          "requiredEvidence": ["SEM", "ABI"],
-          "evidenceByKind": {
-            "SEM": ["tests/CrossedTupleUIntEquality.lean", "tests/compact/crossed-tuple-uint-equality.mjs"],
-            "ABI": ["tests/CrossedTupleUIntEqualityControlSource.lean", "runtime/tests/crossed_tuple_uint_equality_control_smoke.c"]
-          },
-          "result": "Both Compact directions and the first C Control advance agreed on the four Booleans. Compact rejected overflow in each narrow argument and C begin returned INVALID_ARGUMENT with a zero session token. All four successful result tokens and sessions were freed."
         }
       ],
       "equivalence": "unverified",
@@ -907,7 +935,6 @@
         "tests/NamedEnumMembers.lean",
         "tests/compact/NamedEnumMembers.compact",
         "runtime/tests/named_enum_members.rs",
-        "runtime/tests/named_enum_aggregate_cpp_smoke.cpp",
         "tests/compact/named-enum-members.mjs",
         "docs/development/named-enum-c-aggregate.md",
         "tests/CheckedEnumCasts.lean",
@@ -915,6 +942,7 @@
         "tests/compact/checked-enum-casts.mjs",
         "runtime/tests/checked_enum_casts.rs"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/named_enum_aggregate_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/checked_enum_casts.rs::checked_enum_casts_generates_and_binds_native_proof", "ledgerTargets": []},
       "compactRun": {"result": "same"},
@@ -928,7 +956,6 @@
           "docs/development/composite-types.md",
           "docs/development/composite-values.md",
           "docs/development/named-enum-c-aggregate.md",
-          "runtime/tests/named_enum_aggregate_cpp_smoke.cpp",
           "tests/Helpers.lean",
           "tests/IterationWitness.lean",
           "runtime/src/witness_execution/iteration_ledger_tests.rs",
@@ -1033,7 +1060,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -1560,26 +1587,10 @@
         "tests/compact/EmptyLoopReturnInvalid.compact",
         "tests/compact/empty-loop-return.mjs",
         "runtime/tests/empty_loop_return.rs",
-        "tests/FiniteWitnessLoopDepthControlSource.lean",
-        "runtime/tests/finite_witness_loop_c_control_smoke.c"
+        "tests/FiniteWitnessLoopDepthControlSource.lean"
       ],
-      "conformanceContexts": ["readable-container-final-private-assertion", "source-only-c-control"],
-      "conformanceCases": [
-        {
-          "id": "LOOP-READABLE-CONTAINER-FINAL-PRIVATE-ASSERTION",
-          "context": "readable-container-final-private-assertion",
-          "scope": "Readable Bytes2 and Bytes0 loops with staged private state",
-          "input": "Call update with [4,5] and correct step replies, expected 8, then retry from the original state with expected 9",
-          "expected": "Expected 8 fails after the seven-call trace with no private completion or published state; retry repeats the trace and returns ledger/private total 9; Bytes0 invokes zero body callbacks",
-          "status": "executed-pinned-compact-and-noctium",
-          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
-          "requiredEvidence": ["SEM", "ZK"],
-          "evidenceByKind": {
-            "SEM": ["tests/compact/ReadableContainerLoop.compact", "tests/compact/readable-container-loop.mjs"],
-            "ZK": ["tests/ReadableContainerLoop.lean", "runtime/tests/witness_control.rs"]
-          },
-          "result": "Pinned Compact and the selected native session reject expected 8 after bytes, read:0, step:4:0, read:4, step:5:4, empty, read:9 without publication. The expected 9 retry matches the same trace, returns total 9, and passes native prepare/check."
-        },
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/finite_witness_loop_c_control_smoke.c"]},
+      "pausedHostCases": [
         {
           "id": "LOOP-32-C-CONTROL-REQUEST-BUDGET",
           "context": "source-only-c-control",
@@ -1608,6 +1619,24 @@
             ]
           },
           "result": "Pinned Compact returns zero after 32 ordered UInt8 callbacks. Emitted hosted Control and the C11 consumer do the same, then reject a budget-two run before index 2. The C consumer copies and frees all result and private tokens and frees both sessions."
+        }
+      ],
+      "conformanceContexts": ["readable-container-final-private-assertion", "source-only-c-control"],
+      "conformanceCases": [
+        {
+          "id": "LOOP-READABLE-CONTAINER-FINAL-PRIVATE-ASSERTION",
+          "context": "readable-container-final-private-assertion",
+          "scope": "Readable Bytes2 and Bytes0 loops with staged private state",
+          "input": "Call update with [4,5] and correct step replies, expected 8, then retry from the original state with expected 9",
+          "expected": "Expected 8 fails after the seven-call trace with no private completion or published state; retry repeats the trace and returns ledger/private total 9; Bytes0 invokes zero body callbacks",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/ReadableContainerLoop.compact", "tests/compact/readable-container-loop.mjs"],
+            "ZK": ["tests/ReadableContainerLoop.lean", "runtime/tests/witness_control.rs"]
+          },
+          "result": "Pinned Compact and the selected native session reject expected 8 after bytes, read:0, step:4:0, read:4, step:5:4, empty, read:9 without publication. The expected 9 retry matches the same trace, returns total 9, and passes native prepare/check."
         }
       ],
       "equivalence": "unverified",
@@ -2225,7 +2254,7 @@
       "layer": "language",
       "surface": "Assertions",
       "noctiumStatus": "subset",
-      "notes": "Readable assertUnit(condition[, message]) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.38.0 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Optional static messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. The pinned Compact and Noctium cases also agree for both arms of a Unit-valued conditional and for an assertion passed to a Unit helper. The portable session preserves the selected failure message. The native checker rejects a changed active input, and the helper contributes no private or call argument fields. A two-level tuple with an outer and inner Unit assertion projects the same scalar in Compact and portable witness control. Both identify the failing assertion and report the outer assertion first when both predicates are false. The fresh native checker accepts the matching transcript and rejects a changed bound public input. Other nested aggregate expression placements remain open. A Unit assertion in each selected nested-record arm contributes no record or return field. Compact and Noctium agree on both arm-specific failures, and the native checker rejects a changed selected condition or scalar result.",
+      "notes": "Readable assert(condition, message) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.38.0 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Fixed messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. The pinned Compact and Noctium cases also agree for both arms of a Unit-valued conditional and for an assertion passed to a Unit helper. The portable session preserves the selected failure message. The native checker rejects a changed active input, and the helper contributes no private or call argument fields. A two-level tuple with an outer and inner Unit assertion projects the same scalar in Compact and portable witness control. Both identify the failing assertion and report the outer assertion first when both predicates are false. The fresh native checker accepts the matching transcript and rejects a changed bound public input. Other nested aggregate expression placements remain open. A Unit assertion in each selected nested-record arm contributes no record or return field. Compact and Noctium agree on both arm-specific failures, and the native checker rejects a changed selected condition or scalar result.",
       "source": [
         "reference",
         "release0360"
@@ -2267,7 +2296,6 @@
       ],
       "observedEvidence": [
         "Noctium/Frontend.lean",
-        "docs/development/native-localnet.md",
         "tests/WitnessVisibility.lean",
         "tests/compact/witness-visibility.mjs",
         "runtime/tests/witness_visibility.rs"
@@ -2296,7 +2324,7 @@
       "layer": "private-runtime",
       "surface": "Witness declarations and callbacks",
       "noctiumStatus": "subset",
-      "notes": "Typed source calls use the native resumable Rust/C++ runtime. Readable witness declarations accept checked Payload parameters. A record and scalar argument reach the Rust session and pinned Compact callbacks in the same order. The generated Rust consumer admits the same Limits record and amount 5, rejects a short memo at admission and a crossed provider name without consuming the request, then completes with a generated reply and native checker result true. A private Secp256k1Point provider feeds Keccak in the emitted witness plan. A wrong-curve reply leaves the request pending, and the native checker binds the same digest as the Compact reference. An OpaqueString result follows the same provider path. The paired Compact and native fixture checks the disclosed public Cell value, wrong-type and noncanonical replies, and altered binding rejection. The source-only C Control smoke rejects OpaqueBytes and trailing-NUL OpaqueString replies with INVALID_RESPONSE and zero token, retains the exact request, then returns the typed OpaqueString with both interior NULs and UTF-8 bytes intact. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.38.0 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. A finite loop replays 32 UInt8 callback arguments in order with distinct Native results. The host rejects an invalid result at index 19 and the selected ZKIR checker rejects an altered private transcript. The WitnessVisibility pair checks UInt8 then Bytes4 callback order, rejects a short typed reply without consuming the request, and binds the released third provider byte in the native checker. Finalized calls need evidence on Ledger 10.",
+      "notes": "Readable witness declarations accept checked Payload parameters. A record and scalar argument reach the Rust session and pinned Compact callbacks in the same order. The generated Rust consumer admits the same Limits record and amount 5, rejects a short memo at admission and a crossed provider name without consuming the request, then completes with a generated reply and native checker result true. A private Secp256k1Point provider feeds Keccak in the emitted witness plan. A wrong-curve reply leaves the request pending, and the native checker binds the same digest as the Compact reference. An OpaqueString result follows the same provider path. The paired Compact and native fixture checks the disclosed public Cell value, wrong-type and noncanonical replies, and altered binding rejection. The source-only C Control smoke rejects OpaqueBytes and trailing-NUL OpaqueString replies with INVALID_RESPONSE and zero token, retains the exact request, then returns the typed OpaqueString with both interior NULs and UTF-8 bytes intact. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.38.0 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. A finite loop replays 32 UInt8 callback arguments in order with distinct Native results. The host rejects an invalid result at index 19 and the selected ZKIR checker rejects an altered private transcript. The WitnessVisibility pair checks UInt8 then Bytes4 callback order, rejects a short typed reply without consuming the request, and binds the released third provider byte in the native checker. Finalized calls need evidence on Ledger 10.",
       "source": [
         "reference"
       ],
@@ -2316,7 +2344,6 @@
         "tests/compact/opaque-witness-disclosure.mjs",
         "runtime/tests/opaque_witness_disclosure.rs",
         "tests/OpaqueWitnessDisclosureControlSource.lean",
-        "runtime/tests/opaque_string_provider_control_smoke.c",
         "docs/development/typed-witnesses.md",
         "docs/development/typed-witness-qualification.md",
         "tests/CompositeWitnessArguments.lean",
@@ -2332,6 +2359,7 @@
         "tests/compact/witness-visibility.mjs",
         "runtime/tests/witness_visibility.rs"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/opaque_string_provider_control_smoke.c"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/witness_control.rs::readable_ethereum_address_matches_compact_and_binds_a_native_proof", "ledgerTargets": []},
       "compactRun": {"result": "same"},
@@ -2403,7 +2431,7 @@
       "layer": "private-runtime",
       "surface": "Private-state initialization and evolution",
       "noctiumStatus": "subset",
-      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. A paired conditional fixture reads {2,true}, stages {3,false}, then optionally stages {7,true} to the same key. Compact and the native host observe the first and final reads in order. The native host rejects an earlier record for the final read and keeps the request retryable; completion exports one final write for the key. A C++ C-control smoke keeps the final staged record private, rejects ordinary result-copy access, and shows a fresh host-only invocation reading the original synthetic seed after cancellation. Cancelling before completion discards the pending write. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
+      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. A paired conditional fixture reads {2,true}, stages {3,false}, then optionally stages {7,true} to the same key. Compact and the native host observe the first and final reads in order. The native host rejects an earlier record for the final read and keeps the request retryable; completion exports one final write for the key. Cancelling before completion discards the pending write. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
       "source": [
         "reference"
       ],
@@ -2420,12 +2448,11 @@
         "tests/compact/PrivateRecordStage.compact",
         "tests/compact/private-record-stage.mjs",
         "runtime/tests/private_record_stage_localnet.rs",
-        "docs/development/private-record-stage-localnet-receipt.json",
-        "runtime/tests/private_record_control_cpp_smoke.cpp",
-        "LEDGER"
+        "docs/development/private-record-stage-localnet-receipt.json"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/private_record_control_cpp_smoke.cpp"]},
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/private_record_stage_localnet.rs::private_record_stage_commits_once_after_finality", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/private_record_stage_localnet.rs::private_record_stage_commits_once_after_finality", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "implementationUpdate": {
         "checkedOn": "2026-11-17",
@@ -2468,7 +2495,7 @@
       "compactRun": {"result": "same"},
       "implementationUpdate": {
         "checkedOn": "2026-11-19",
-        "scope": "Mandatory scalar source/native-entrypoint gates track private value and control origins at current public outputs, state writes and query paths. Explicit releases preserve control dependencies. Native authorized-release proofs bind public fields. A recipient-bound example proves its source policy. Failure, timing, provider and proof-byte privacy and full disclosure equivalence remain open.",
+        "scope": "Mandatory scalar source/native-entrypoint gates track private value and control origins at current public outputs, state writes and query paths. Explicit releases preserve control dependencies. Native authorized-release proofs bind public fields. Failure, timing, provider and proof-byte privacy and full disclosure equivalence remain open.",
         "evidence": [
           "Noctium/Disclosure.lean",
           "tests/Disclosure.lean",
@@ -2569,11 +2596,10 @@
         "docs/development/sealed-map-localnet-receipt.json",
         "docs/development/sealed-set-localnet-receipt.json",
         "docs/development/sealed-counter-list-localnet-receipt.json",
-        "docs/development/sealed-nested-bytes40-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::funded_record_constructor_deploys_and_reads_initialized_state", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::funded_record_constructor_deploys_and_reads_initialized_state", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same", "note": "Compact 0.38.0 also refuses operations in a constructor that need an existing contract. C-STATE-CONSTRUCTOR-REFUSALS names them."}
     },
     {
@@ -2626,11 +2652,10 @@
         "docs/development/sealed-map-localnet-receipt.json",
         "docs/development/sealed-set-localnet-receipt.json",
         "docs/development/sealed-counter-list-localnet-receipt.json",
-        "docs/development/sealed-nested-bytes40-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same", "note": "Compact 0.38.0 also refuses a write to a sealed field inside a tuple, a vector, map, fold or a for loop. No program compares this."}
     },
     {
@@ -2664,11 +2689,10 @@
         "tests/NestedMerkle.lean",
         "runtime/tests/merkle_nested.rs",
         "tests/compact/nested-merkle.mjs",
-        "docs/development/nested-merkle-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/nested-merkle-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -2706,8 +2730,7 @@
         "tests/compact/OrderedInterfaceCaller.compact",
         "tests/compact/ordered-interface-calls.mjs",
         "runtime/tests/ordered_interface_calls.rs",
-        "tests/ContractInterfaceComposition.lean",
-        "LEDGER"
+        "tests/ContractInterfaceComposition.lean"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -2727,7 +2750,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_composition.rs::interface_selected_aggregate_call_observes_both_states_and_rejects_mismatch", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_composition.rs::interface_selected_aggregate_call_observes_both_states_and_rejects_mismatch", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -2768,8 +2791,7 @@
         "runtime/tests/distinct_caller_self.rs",
         "tests/IndependentComposition.lean",
         "tests/ContractInterfaceComposition.lean",
-        "docs/development/named-interface-stateful-composition-receipt.json",
-        "LEDGER"
+        "docs/development/named-interface-stateful-composition-receipt.json"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -2789,7 +2811,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_composition.rs::composed_intent_attaches_both_proofs_against_installed_keys", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_composition.rs::composed_intent_attaches_both_proofs_against_installed_keys", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "implementationUpdate": {
         "checkedOn": "2026-11-21",
@@ -2800,7 +2822,6 @@
           "runtime/src/composition_wire.rs",
           "runtime/include/noctium_native.h",
           "runtime/tests/native_composition.rs",
-          "runtime/tests/native_composition/cpp_owner.cpp",
           "tests/WitnessSource.lean",
           "tests/IndependentComposition.lean",
           "docs/development/native-call-claims.md"
@@ -2847,8 +2868,7 @@
         "tests/standard-helper-event-indexer-evidence.json",
         "scripts/localnet/check-standard-helper-events-indexer.mjs",
         "docs/development/standard-events.md",
-        "tests/standard-event-catalog-localnet-evidence.json",
-        "LEDGER"
+        "tests/standard-event-catalog-localnet-evidence.json"
       ],
       "conformanceContexts": [
         "guarded-helper-spend-development-indexer"
@@ -2896,7 +2916,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -2904,7 +2924,7 @@
       "layer": "artifact",
       "surface": "ZKIR and proof/key artifacts",
       "noctiumStatus": "subset",
-      "notes": "Native key generation and local ledger execution exist for private claim, bounded scalars and one checkpoint operation. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. A fresh NativeCaller.lookup bundle at revision 54e68efd binds source, IR, plan and installed verifier to a finalized call at block 59748. A changed circuit payload fails authentication. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
+      "notes": "The checkpoint fixture records native key generation and local ledger execution. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. A fresh NativeCaller.lookup bundle at revision 54e68efd binds source, IR, plan and installed verifier to a finalized call at block 59748. A changed circuit payload fails authentication. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
       "source": [
         "reference",
         "release",
@@ -2916,7 +2936,6 @@
         "PROVENANCE"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "scripts/zkir/bootstrap-native.mjs",
         "docs/development/checkpoint-artifact-comparison.md",
         "tests/compact/checkpoint-artifact.mjs",
@@ -2925,11 +2944,10 @@
         "tests/compact/caller-artifact.mjs",
         "tests/fixtures/caller-artifact/finalized-receipt.json",
         "tests/NativeCaller.lean",
-        "tests/NativeCheckpoint.lean",
-        "LEDGER"
+        "tests/NativeCheckpoint.lean"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "compiler", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "compiler", "noctium": "source", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "not-run", "note": "The two programs need a Noctium bundle with keys. The circuits that Compact 0.38.0 writes for them equal the stored fixtures. Not passed: caller-artifact.mjs, checkpoint-artifact.mjs."},
       "implementationUpdate": {
         "checkedOn": "2026-12-01",
@@ -3050,8 +3068,8 @@
       "id": "C-ARTIFACT-HOST",
       "layer": "artifact-runtime",
       "surface": "Portable execution and value ABI",
-      "noctiumStatus": "subset",
-      "notes": "Swift, Kotlin and C/C++ hosts are paused until after 1.0. Rust and Node matched on the development ledger. The four-host comparison needs evidence (host paused).",
+      "noctiumStatus": "paused",
+      "notes": "Swift, Kotlin/Android and C/C++ hosts are paused until after 1.0. Rust and Node ABI evidence covers only the active paths.",
       "source": [
         "reference"
       ],
@@ -3068,25 +3086,18 @@
         "docs/development/typed-witnesses.md",
         "docs/development/typed-witness-qualification.md",
         "tests/fixtures/k7-rust-swift-corpus.json",
-        "docs/development/rust-swift-k7-statement-receipt.json",
-        "runtime/tests/witness_public_cpp_smoke.cpp",
-        "docs/development/swift-witness-sdk.md",
-        "docs/development/android-witness-sdk.md",
         "docs/development/web-witness-sdk.md",
-        "tests/NestedEitherCppControl.lean",
-        "runtime/tests/nested_either_control_cpp.cpp",
         "tests/SelectedRecordAssertion.lean",
         "tests/compact/SelectedRecordAssertion.compact",
-        "tests/compact/selected-record-assertion.mjs",
-        "sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json"
+        "tests/compact/selected-record-assertion.mjs"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["docs/development/rust-swift-k7-statement-receipt.json", "runtime/tests/witness_public_cpp_smoke.cpp", "docs/development/swift-witness-sdk.md", "docs/development/android-witness-sdk.md", "tests/NestedEitherCppControl.lean", "runtime/tests/nested_either_control_cpp.cpp", "sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json"], "receiptTarget": "midnight-ledger-9-zkir-3.2.1"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"},
       "implementationUpdate": {
         "checkedOn": "2026-11-21",
-        "scope": "Authenticated witness binding and control roles retain source schemas, fresh leaf identities and native target bindings. Rust and C/C++ transfer the owned source runtime through proof and client execution, and commit private state after finality. Broader host and profile qualification remains open.",
+        "scope": "Authenticated witness binding and control roles retain source schemas, fresh leaf identities and native target bindings. Rust transfers the owned source runtime through proof and client execution, and commit private state after finality. Broader host and profile qualification remains open.",
         "evidence": [
           "docs/development/typed-witnesses.md",
           "docs/development/typed-witness-qualification.md",
@@ -3100,7 +3111,7 @@
       "layer": "artifact-ledger",
       "surface": "State/transcript/communication binding",
       "noctiumStatus": "subset",
-      "notes": "The native guarded-checkpoint fixture finalized with exact state matches. The paired checkpoint comparison checks a completed suffix against Compact 0.38.0 source execution and replays a Ledger 9 TxPartialSuccess prefix from its original pre-state and installed verifier. The in-process confidential-token transfer replay matches Compact's tested caller return and logical state changes, including state preservation on overspend. The declared circuit inputs and ledger binding differ. Broader transcript variations remain unverified.",
+      "notes": "The native guarded-checkpoint fixture finalized with exact state matches. The paired checkpoint comparison checks a completed suffix against Compact 0.38.0 source execution and replays a Ledger 9 TxPartialSuccess prefix from its original pre-state and installed verifier. Broader transcript variations remain unverified.",
       "source": [
         "ledger"
       ],
@@ -3109,25 +3120,20 @@
         "LEDGER"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "docs/development/native-checkpoint-localnet-receipt.json",
         "docs/development/native-checkpoint-partial-localnet-receipt.json",
         "docs/development/checkpoint-transcript-comparison.md",
         "runtime/tests/checkpoint_receipt_replay.rs",
         "tests/compact/checkpoint-partial.mjs",
-        "docs/development/oz-total-supply-comparison.json",
-        "docs/development/oz-sweep-comparison.json",
-        "docs/development/oz-transfer-comparison.json",
         "docs/development/caller-artifact-comparison.md",
         "tests/compact/caller-artifact.mjs",
         "tests/fixtures/caller-artifact/finalized-receipt.json",
         "tests/NativeCheckpoint.lean",
         "tests/NativeCaller.lean",
-        "tests/NativeCheckpointPartial.lean",
-        "LEDGER"
+        "tests/NativeCheckpointPartial.lean"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "partly", "note": "Not passed: caller-artifact.mjs."},
       "implementationUpdate": {
         "checkedOn": "2026-12-01",
@@ -3322,11 +3328,10 @@
         "scripts/zkir/check-ir-maintenance.mjs",
         "tests/native-ir-maintenance-localnet-evidence.json",
         "tests/verifier-maintenance/prior/VerifierMaintenance.lean",
-        "tests/verifier-maintenance/replacement/VerifierMaintenance.lean",
-        "LEDGER"
+        "tests/verifier-maintenance/replacement/VerifierMaintenance.lean"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "none", "noctium": "ledger", "proofTest": "runtime/src/proof/ir_maintenance/tests/sequence.rs::post_call_replacement_preserves_storage_and_accepts_successor", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "none", "noctium": "proof", "proofTest": "runtime/src/proof/ir_maintenance/tests/sequence.rs::post_call_replacement_preserves_storage_and_accepts_successor", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "none"},
       "implementationUpdate": {
         "checkedOn": "2026-11-21",
@@ -3398,7 +3403,6 @@
         "HOST"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "docs/development/k7-host-recovery-receipt.json",
         "scripts/localnet/check-host-recovery.py",
         "tests/indexer-sdk-state-fixture.json",
@@ -3414,7 +3418,7 @@
       "layer": "noctium-extension",
       "surface": "Domain-tagged two-input Poseidon primitive",
       "noctiumStatus": "subset",
-      "notes": "Native primitive and claim proved. No inference of equivalence to generic transientHash, Merkle leaf hashing or Compact serialization.",
+      "notes": "The IR defines the native primitive. No inference of equivalence to generic transientHash, Merkle leaf hashing or Compact serialization.",
       "source": [
         "stdlib",
         "natives"
@@ -3424,8 +3428,7 @@
         "ZK"
       ],
       "observedEvidence": [
-        "Noctium/IR.lean",
-        "docs/development/native-localnet.md"
+        "Noctium/IR.lean"
       ],
       "equivalence": "unverified",
       "compared": {"compact": "none", "noctium": "source", "ledgerTargets": []},
@@ -3459,11 +3462,10 @@
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
         "runtime/tests/native_strict_block_time_call.rs",
-        "docs/development/native-token-balance-transition-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3487,11 +3489,10 @@
         "tests/NativeTokenBalanceTransition.lean",
         "runtime/tests/native_token_balance_transition.rs",
         "runtime/src/localnet/balance_transition_test.rs",
-        "docs/development/native-token-balance-transition-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3515,11 +3516,10 @@
         "tests/NativeTokenBalanceTransition.lean",
         "runtime/tests/native_token_balance_transition.rs",
         "runtime/src/localnet/balance_transition_test.rs",
-        "docs/development/native-token-balance-transition-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_token_balance.rs::unshielded_balance_helpers_generate_and_bind_native_proof", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3545,11 +3545,10 @@
         "runtime/src/localnet.rs",
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
-        "runtime/tests/native_strict_block_time_call.rs",
-        "LEDGER"
+        "runtime/tests/native_strict_block_time_call.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3575,11 +3574,10 @@
         "runtime/src/localnet.rs",
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
-        "runtime/tests/native_strict_block_time_call.rs",
-        "LEDGER"
+        "runtime/tests/native_strict_block_time_call.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3616,8 +3614,7 @@
         "tests/ImmediateCallerForest.lean",
         "tests/compact/ImmediateCallerForest.compact",
         "tests/compact/immediate-caller-forest.mjs",
-        "runtime/tests/native_immediate_caller_forest.rs",
-        "LEDGER"
+        "runtime/tests/native_immediate_caller_forest.rs"
       ],
       "conformanceContexts": ["two-level-caller-forest"],
       "conformanceCases": [
@@ -3638,7 +3635,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet/user_caller_test.rs::signed_unshielded_spend_authenticates_the_finalized_user_caller", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/user_caller_test.rs::signed_unshielded_spend_authenticates_the_finalized_user_caller", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "partly", "note": "Not passed: caller-artifact.mjs."}
     },
     {
@@ -3667,8 +3664,7 @@
         "tests/compact/guarded-two-checkpoints.mjs",
         "runtime/tests/native_guarded_two_checkpoints.rs",
         "runtime/src/localnet/guarded_two_checkpoints_funded_test.rs",
-        "tests/NativeCheckpointPartial.lean",
-        "LEDGER"
+        "tests/NativeCheckpointPartial.lean"
       ],
       "conformanceContexts": [
         "guarded-two-checkpoints"
@@ -3732,7 +3728,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_checkpoint_partial.rs::checkpoint_prefix_finalizes_as_partial_and_recovers_with_private_writes_staged", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_checkpoint_partial.rs::checkpoint_prefix_finalizes_as_partial_and_recovers_with_private_writes_staged", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3770,11 +3766,10 @@
         "runtime/tests/ordered_sibling_calls.rs",
         "tests/compact/DuplicateRawCallClaims.compact",
         "tests/compact/duplicate-raw-call-claims.mjs",
-        "runtime/tests/duplicate_raw_call_claims.rs",
-        "LEDGER"
+        "runtime/tests/duplicate_raw_call_claims.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_composition.rs::composed_intent_attaches_both_proofs_against_installed_keys", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_composition.rs::composed_intent_attaches_both_proofs_against_installed_keys", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3798,11 +3793,10 @@
         "docs/development/native-tagged-settlement-localnet-receipt.json",
         "tests/TaggedRecipientCollision.lean",
         "tests/compact/tagged-recipient-collision.mjs",
-        "runtime/tests/native_tagged_recipient_collision.rs",
-        "LEDGER"
+        "runtime/tests/native_tagged_recipient_collision.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3921,11 +3915,10 @@
         "tests/compact/TaggedAccumulation.compact",
         "tests/compact/tagged-accumulation.mjs",
         "runtime/tests/native_tagged_accumulation.rs",
-        "runtime/src/localnet/tagged_accumulation_test.rs",
-        "LEDGER"
+        "runtime/src/localnet/tagged_accumulation_test.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_tagged_accumulation.rs::tagged_input_and_output_totals_bind_to_the_native_proof", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_tagged_accumulation.rs::tagged_input_and_output_totals_bind_to_the_native_proof", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3951,11 +3944,10 @@
         "tests/compact/TaggedAccumulation.compact",
         "tests/compact/tagged-accumulation.mjs",
         "runtime/tests/native_tagged_accumulation.rs",
-        "runtime/src/localnet/tagged_accumulation_test.rs",
-        "LEDGER"
+        "runtime/src/localnet/tagged_accumulation_test.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/native_tagged_accumulation.rs::tagged_input_and_output_totals_bind_to_the_native_proof", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/native_tagged_accumulation.rs::tagged_input_and_output_totals_bind_to_the_native_proof", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4017,11 +4009,10 @@
         "tests/compact/UnshieldedMintAmounts.compact",
         "tests/compact/unshielded-mint-amounts.mjs",
         "tests/compact/unshielded-mint-amounts.expected.json",
-        "runtime/tests/native_unshielded_mint_amounts.rs",
-        "LEDGER"
+        "runtime/tests/native_unshielded_mint_amounts.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet/unshielded_mint_other_contract_test.rs::funded_mint_to_second_contract_settles_both_balances", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/unshielded_mint_other_contract_test.rs::funded_mint_to_second_contract_settles_both_balances", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4046,11 +4037,10 @@
         "docs/development/native-contract-address-localnet-receipt.json",
         "runtime/src/localnet.rs",
         "tests/DistinctCallerSelf.lean",
-        "runtime/tests/distinct_caller_self.rs",
-        "LEDGER"
+        "runtime/tests/distinct_caller_self.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::kernel_self_uses_target_address_and_skips_state_when_inactive", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::kernel_self_uses_target_address_and_skips_state_when_inactive", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4088,7 +4078,6 @@
         "tests/compact/opaque-cells.mjs",
         "Noctium/IR.lean",
         "Noctium/Backend/Impact.lean",
-        "docs/development/native-localnet.md",
         "tests/ByteAlignedUInt128Cell.lean",
         "tests/compact/ByteAlignedUInt128Cell.compact",
         "tests/compact/byte-aligned-uint128-cell.mjs",
@@ -4116,11 +4105,10 @@
         "tests/compact/byte-storage-cells.mjs",
         "runtime/tests/byte_storage_cell_snapshot_abi.rs",
         "runtime/tests/opaque_string_snapshot_ffi.rs",
-        "docs/development/opaque-string-snapshot-utf8.md",
-        "LEDGER"
+        "docs/development/opaque-string-snapshot-utf8.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/nested_fixed_bytes_cell_localnet.rs::writable_nested_bytes40_lifecycle_finalizes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/nested_fixed_bytes_cell_localnet.rs::writable_nested_bytes40_lifecycle_finalizes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "structuredCellUpdate": {
         "checkedOn": "2026-11-18",
@@ -4249,7 +4237,6 @@
         "tests/compact/opaque-cells.mjs",
         "Noctium/IR.lean",
         "Noctium/Backend/Impact.lean",
-        "docs/development/native-localnet.md",
         "tests/ByteAlignedUInt128Cell.lean",
         "tests/compact/ByteAlignedUInt128Cell.compact",
         "tests/compact/byte-aligned-uint128-cell.mjs",
@@ -4269,11 +4256,10 @@
         "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json",
         "docs/development/constructors.md",
         "tests/MixedRecordCellReset.lean",
-        "docs/development/mixed-record-cell-reset-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/mixed-record-cell-reset-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/tests/nested_fixed_bytes_cell_localnet.rs::writable_nested_bytes40_lifecycle_finalizes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/nested_fixed_bytes_cell_localnet.rs::writable_nested_bytes40_lifecycle_finalizes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "structuredCellUpdate": {
         "checkedOn": "2026-11-18",
@@ -4344,8 +4330,7 @@
         "tests/compact/counter-amounts.mjs",
         "docs/development/native-counter.md",
         "runtime/src/localnet.rs",
-        "docs/development/native-counter-amounts-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/native-counter-amounts-localnet-receipt.json"
       ],
       "conformanceContexts": ["nested-underflow-after-valid-root"],
       "conformanceCases": [
@@ -4366,7 +4351,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4392,11 +4377,10 @@
         "tests/compact/counter-amounts.mjs",
         "docs/development/native-counter.md",
         "runtime/src/localnet.rs",
-        "docs/development/native-counter-amounts-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/native-counter-amounts-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4420,11 +4404,10 @@
         "tests/compact/counter-compare.mjs",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-compare-localnet-receipt.json",
-        "docs/development/native-counter.md",
-        "LEDGER"
+        "docs/development/native-counter.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_comparison_finalizes_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_comparison_finalizes_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4432,7 +4415,7 @@
       "layer": "language-ledger",
       "surface": "Counter.read",
       "noctiumStatus": "subset",
-      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token. The packaged macOS Swift SDK reads the selected two-parent Counter as a decimal string and rejects a wrong digest or missing second parent. A fresh selected-profile CounterAmounts replay reads root 11, selected MAX and sibling 9 through the C snapshot getter after a checked update, then confirms overflow preserves the original tagged state and getter values 10, MAX and 9. Missing spender and wrong digest return status 1 with no result token. Compact also has a Counter under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says.",
+      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token. A fresh selected-profile CounterAmounts replay reads root 11, selected MAX and sibling 9 through the C snapshot getter after a checked update, then confirms overflow preserves the original tagged state and getter values 10, MAX and 9. Missing spender and wrong digest return status 1 with no result token. Compact also has a Counter under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says.",
       "source": [
         "adt"
       ],
@@ -4448,16 +4431,13 @@
         "runtime/tests/counter_maximum_snapshot_ffi.rs",
         "tests/compact/native-counter.mjs",
         "runtime/tests/fixtures/native-counter-snapshot/compact-0.38.0.json",
-        "sdk/swift/Sources/Noctium/LedgerSnapshot.swift",
-        "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift",
-        "docs/development/swift-counter-snapshot-receipt.json",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
-        "docs/development/native-counter.md",
-        "LEDGER"
+        "docs/development/native-counter.md"
       ],
+      "pausedHosts": {"statement": "Swift Counter snapshot reads", "status": "paused", "evidence": ["sdk/swift/Sources/Noctium/LedgerSnapshot.swift", "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift", "docs/development/swift-counter-snapshot-receipt.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4484,11 +4464,10 @@
         "tests/CounterResetIncrement.lean",
         "tests/compact/CounterResetIncrement.compact",
         "tests/compact/counter-reset-increment.mjs",
-        "runtime/tests/counter_reset_increment.rs",
-        "LEDGER"
+        "runtime/tests/counter_reset_increment.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4534,11 +4513,10 @@
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4592,11 +4570,10 @@
         "runtime/tests/native_set.rs",
         "docs/development/native-contract.md",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4642,11 +4619,10 @@
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4686,8 +4662,7 @@
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "conformanceContexts": ["positional-vector-field-endpoint"],
       "conformanceCases": [
@@ -4708,7 +4683,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4741,11 +4716,10 @@
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4786,11 +4760,10 @@
         "runtime/tests/native_set.rs",
         "docs/development/native-contract.md",
         "runtime/src/localnet.rs",
-        "docs/development/native-set-funded-operations-receipt.json",
-        "LEDGER"
+        "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4798,7 +4771,7 @@
       "layer": "host-ledger-view",
       "surface": "Set.[Symbol.iterator]",
       "noctiumStatus": "subset",
-      "notes": "The native snapshot ABI pages scalar Set members at the root or through a typed Map path. Root flat record Set pages return named typed fields in declared field order. The pinned Compact Bool/UInt16 reference and the native ABI agree on member values for empty, inserted and removed states. The ABI returns its own stable order and rejects a malformed record or marker anywhere in the selected Set. The packaged macOS ARM64 Swift SDK matches the pinned Bytes32 Set rows in native order for an empty Set and states after duplicate insertion and removal. It follows the returned continuation, compares all 32 bytes per member, and rejects a truncated tagged snapshot with a matching test digest. Empty and end offsets return no entries. Validly rehashed snapshots with a malformed off-page key or marker reject on the first page. The selected source-emitted Bytes32-to-Set record fixture pages tag Bytes1 and all 33 id bytes in normalized Compact order across selected and sibling owners. Wrong-width or missing owner paths and a rehashed malformed off-page Set marker reject before publishing an output token. The packaged macOS ARM64 Swift SDK reads the source-emitted Bytes1/Bytes33 record Set through two limit-one pages, preserving byte 33, the sibling owner, and an empty terminal page against the pinned Compact oracle. It rejects a wrong-width or absent owner and a wrong trusted digest with native status 1, then repeats a successful read. Wider composite layouts and other SDK adapters remain open.",
+      "notes": "The native snapshot ABI pages scalar Set members at the root or through a typed Map path. Root flat record Set pages return named typed fields in declared field order. The pinned Compact Bool/UInt16 reference and the native ABI agree on member values for empty, inserted and removed states. The ABI returns its own stable order and rejects a malformed record or marker anywhere in the selected Set. It follows the returned continuation, compares all 32 bytes per member, and rejects a truncated tagged snapshot with a matching test digest. Empty and end offsets return no entries. Validly rehashed snapshots with a malformed off-page key or marker reject on the first page. The selected source-emitted Bytes32-to-Set record fixture pages tag Bytes1 and all 33 id bytes in normalized Compact order across selected and sibling owners. Wrong-width or missing owner paths and a rehashed malformed off-page Set marker reject before publishing an output token. It rejects a wrong-width or absent owner and a wrong trusted digest with native status 1, then repeats a successful read. Wider composite layouts and other SDK adapters remain open.",
       "source": [
         "adt"
       ],
@@ -4812,14 +4785,11 @@
         "runtime/include/noctium_native.h",
         "tests/compact/NativeCollectionPages.compact",
         "tests/compact/native-collection-pages.mjs",
-        "sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift",
-        "docs/development/swift-witness-sdk.md",
         "tests/FixedByteRecordSet.lean",
         "tests/compact/FixedByteRecordSet.compact",
-        "tests/compact/fixed-byte-record-set.mjs",
-        "sdk/swift/Tests/NoctiumTests/FixedByteRecordSetPageTests.swift",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/compact.json"
+        "tests/compact/fixed-byte-record-set.mjs"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/FixedByteRecordSetPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/compact.json"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -4855,6 +4825,7 @@
         "runtime/tests/root_fixed_byte_record_map.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "tests/modules/GenericRecordMap.lean",
         "tests/compact/generic-record-map.mjs",
         "runtime/tests/generic_record_map.rs",
@@ -4900,11 +4871,10 @@
         "tests/TwoParentRecordMap.lean",
         "tests/compact/TwoParentRecordMap.compact",
         "tests/compact/two-parent-record-map.mjs",
-        "runtime/tests/two_parent_record_map.rs",
-        "LEDGER"
+        "runtime/tests/two_parent_record_map.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "structuredMapUpdate": {
         "checkedOn": "2026-11-18",
@@ -4928,7 +4898,7 @@
       "layer": "language-ledger",
       "surface": "Map.insertCoin",
       "noctiumStatus": "subset",
-      "notes": "Map.insertCoin. Insert a coin that the call received or made with an ordinary Map insert. A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under up to four parent Maps in the current test. OpaqueString, JubjubPoint, JubjubScalar and OpaqueBytes do not work as the key of any Map. The compiler refuses the first three. The runtime refuses OpaqueBytes when it builds the state for the deployment, so nothing is sent. The coin is stored under its key and the other keys do not change. An insert under a used key is refused, so that no stored coin is lost. Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. Finalized calls on Ledger 10: store, keep.",
+      "notes": "Map.insertCoin. Insert a coin that the call received or made with an ordinary Map insert. A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under up to four parent Maps in the current test. KeyCoins.deposit in tests/OpaqueMapKeys.lean uses OpaqueString, JubjubPoint and JubjubScalar keys and an OpaqueBytes key below an OpaqueString parent. A JubjubPoint field in a record key already works. The coin is stored under its key and the other keys do not change. An insert under a used key is refused, so that no stored coin is lost. Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. Finalized calls on Ledger 10: store, keep.",
       "source": [
         "adt"
       ],
@@ -4987,8 +4957,7 @@
         "tests/compact/TwoParentRecordMap.compact",
         "tests/compact/two-parent-record-map.mjs",
         "runtime/tests/two_parent_record_map.rs",
-        "runtime/src/localnet/two_parent_record_map_funded_test.rs",
-        "LEDGER"
+        "runtime/src/localnet/two_parent_record_map_funded_test.rs"
       ],
       "conformanceContexts": ["largest-canonical-field-key"],
       "conformanceCases": [
@@ -5009,7 +4978,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_map_default_inserts_and_preserves_siblings", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_map_default_inserts_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5041,17 +5010,17 @@
         "runtime/tests/nested_scalar_map_size_abi.rs",
         "docs/development/native-client-abi.md",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
         "tests/NativeSet.lean",
         "tests/compact/native-set.mjs",
         "runtime/tests/native_set.rs",
         "docs/development/native-contract.md",
-        "docs/development/record-map-collections-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/record-map-collections-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5086,6 +5055,7 @@
         "runtime/tests/root_fixed_byte_record_map_lookup_abi.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "tests/modules/GenericRecordMap.lean",
         "tests/compact/generic-record-map.mjs",
         "runtime/tests/generic_record_map.rs",
@@ -5122,10 +5092,6 @@
         "runtime/tests/nested_fixed_byte_record_map.rs",
         "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs",
         "tests/compact/swift-nested-fixed-byte-record-map.mjs",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state",
         "docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json",
         "runtime/tests/fixtures/nested-fixed-byte-record-map/compact.json",
         "tests/RootFixedByteRecordValuedMap.lean",
@@ -5147,11 +5113,11 @@
         "tests/compact/TwoParentRecordMap.compact",
         "tests/compact/two-parent-record-map.mjs",
         "runtime/tests/two_parent_record_map.rs",
-        "docs/development/nested-opaque-map-c-lookup-receipt.json",
-        "LEDGER"
+        "docs/development/nested-opaque-map-c-lookup-receipt.json"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state"]},
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "structuredMapUpdate": {
         "checkedOn": "2026-11-18",
@@ -5190,6 +5156,7 @@
         "runtime/tests/root_fixed_byte_record_map.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "tests/VectorMapKeys.lean",
         "tests/compact/vector-map-keys.mjs",
         "runtime/tests/vector_map_keys.rs",
@@ -5225,11 +5192,10 @@
         "tests/TwoParentRecordMap.lean",
         "tests/compact/TwoParentRecordMap.compact",
         "tests/compact/two-parent-record-map.mjs",
-        "runtime/tests/two_parent_record_map.rs",
-        "LEDGER"
+        "runtime/tests/two_parent_record_map.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::nested_record_map_finalizes_and_preserves_outer_and_inner_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "structuredMapUpdate": {
         "checkedOn": "2026-11-18",
@@ -5308,11 +5274,10 @@
         "runtime/tests/nested_record_key_byte_values.rs",
         "tests/NestedTwoParentRecordKeyValues.lean",
         "tests/compact/NestedTwoParentRecordKeyValues.compact",
-        "tests/compact/nested-two-parent-record-key-values.mjs",
-        "LEDGER"
+        "tests/compact/nested-two-parent-record-key-values.mjs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::nested_map_remove_finalizes_and_preserves_siblings", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::nested_map_remove_finalizes_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5343,16 +5308,16 @@
         "tests/NativeMapReset.lean",
         "tests/compact/native-map-reset.mjs",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "docs/development/native-map-reset-localnet-receipt.json",
         "docs/development/nested-map-reset-localnet-receipt.json",
         "tests/RecordKeyByteMapReset.lean",
         "tests/compact/RecordKeyByteMapReset.compact",
         "tests/compact/record-key-byte-map-reset.mjs",
-        "runtime/tests/record_key_byte_map_reset.rs",
-        "LEDGER"
+        "runtime/tests/record_key_byte_map_reset.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5391,17 +5356,17 @@
         "tests/compact/native-collection-pages.mjs",
         "docs/development/native-client-abi.md",
         "runtime/src/localnet.rs",
+        "runtime/src/localnet/record_map_updates.rs",
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
         "Noctium/Frontend/Core.lean",
         "Noctium/Backend/Impact.lean",
         "tests/NativeSet.lean",
         "runtime/tests/native_set.rs",
-        "docs/development/record-map-collections-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/record-map-collections-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/record_map_updates.rs::record_map_collections_finalize_distinct_keys_noop_and_reset", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5409,7 +5374,7 @@
       "layer": "host-ledger-view",
       "surface": "Map.[Symbol.iterator]",
       "noctiumStatus": "subset",
-      "notes": "The native snapshot ABI pages scalar keys with scalar or checked composite record values. The pinned Compact fixture matches scalar entries and the checked four-field record contents. The root Bool/UInt16 record-key case matches pinned Compact after sorting the same entries. Noctium pages by declared key fields in ascending typed order. The pinned Compact iterator for a Bytes33 Map matches two joined native pages after sorting by all 33 key bytes. Three shared-prefix keys stay distinct through an overwrite. The native reader checks an empty end page and rejects a mismatched snapshot digest. A root Bytes1/Bytes33 record-key Map matches the sorted Compact iterator at page size one after either insertion order. Its two keys differ only in the last ID byte. The reader rejects a stored key with a 32-byte FAB field under the 33-byte declaration. The packaged macOS ARM64 Swift SDK joins two Field/Bool pages with exact decimal keys and the stored false overwrite value, follows the returned continuation, and rejects a mismatched digest. A second packaged Swift fixture reads the root Bytes1/Bytes33 record-key Map in one-entry pages, joins the exact 101 and 303 values against the pinned Compact iterator, and checks the empty end page. Both insertion orders produce the same tagged state. A stored 32-byte ID under the Bytes33 declaration and a mismatched state digest reject before returning a page. A source-emitted GenericRecordMap Field-to-Receipt state now pages keys 11 and 12 with exact 101/true and 303/true values through packaged macOS ARM64 Swift. Its page entries match the pinned Compact corpus, the first page continues to offset one, and offset two is empty. A selected record missing its Bool field with a recomputed digest and a wrong trusted digest both reject before returning a page. A paired two-owner fixed-byte record Map now pages a selected owner with retained keys ending 04 and 06 at limit one, and keeps the sibling owner with key 04 isolated. The packaged macOS ARM64 Swift SDK joins the selected pages against Compact, including complete Bytes1/Bytes33 keys and Bool/UInt16 record values. Native typed record value validation admits those values. An initialized empty owner returns an empty page, while unknown owners, an authentic short composite key, and a changed trusted digest reject before returning a page. A packaged macOS ARM64 Swift Bytes33 Map fixture now reads the same overwritten shared-prefix entries in two pages at limit two, follows offset two, checks an empty offset-three page, and rejects a wrong trusted state digest. A packaged macOS ARM64 Swift Field/Bool reader now pages the selected Bytes32 parent at limit two with exact decimal keys 10 and 18446744073709551617, then 18446744073709551618 after continuation offset two. The pinned Compact BigInt iterator and native ABI agree on the true, true, false values and no final continuation. The sibling parent retains keys 4 and 8. Missing and mistyped parents, and a wrong trusted state digest, reject before returning a page. The public Swift page decoder rejects a JSON number in place of a decimal key string. Wider compound keys and SDK adapters remain open.",
+      "notes": "The native snapshot ABI pages scalar keys with scalar or checked composite record values. The pinned Compact fixture matches scalar entries and the checked four-field record contents. The root Bool/UInt16 record-key case matches pinned Compact after sorting the same entries. Noctium pages by declared key fields in ascending typed order. The pinned Compact iterator for a Bytes33 Map matches two joined native pages after sorting by all 33 key bytes. Three shared-prefix keys stay distinct through an overwrite. The native reader checks an empty end page and rejects a mismatched snapshot digest. A root Bytes1/Bytes33 record-key Map matches the sorted Compact iterator at page size one after either insertion order. Its two keys differ only in the last ID byte. The reader rejects a stored key with a 32-byte FAB field under the 33-byte declaration. Both insertion orders produce the same tagged state. A stored 32-byte ID under the Bytes33 declaration and a mismatched state digest reject before returning a page. Its page entries match the pinned Compact corpus, the first page continues to offset one, and offset two is empty. A selected record missing its Bool field with a recomputed digest and a wrong trusted digest both reject before returning a page. A paired two-owner fixed-byte record Map now pages a selected owner with retained keys ending 04 and 06 at limit one, and keeps the sibling owner with key 04 isolated. Native typed record value validation admits those values. An initialized empty owner returns an empty page, while unknown owners, an authentic short composite key, and a changed trusted digest reject before returning a page. The pinned Compact BigInt iterator and native ABI agree on the true, true, false values and no final continuation. The sibling parent retains keys 4 and 8. Missing and mistyped parents, and a wrong trusted state digest, reject before returning a page. Wider compound keys and SDK adapters remain open.",
       "source": [
         "adt"
       ],
@@ -5426,35 +5391,16 @@
         "tests/compact/root-fixed-byte-record-map.mjs",
         "runtime/tests/collection_reads.rs",
         "tests/fixtures/native-collection-pages/manifest.json",
-        "sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift",
-        "sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift",
         "tests/compact/swift-nested-fixed-byte-record-map.mjs",
-        "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
-        "sdk/swift/Tests/NoctiumTests/NestedFixedByteRecordMapPageTests.swift",
         "tests/modules/GenericRecordMap.lean",
         "tests/compact/generic-record-map.mjs",
         "tests/compact/swift-generic-record-map.mjs",
-        "runtime/tests/swift_generic_record_map_fixture.rs",
-        "sdk/swift/Tests/NoctiumTests/GenericRecordMapPageTests.swift",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json",
-        "runtime/tests/swift_bytes33_map_fixture.rs",
-        "sdk/swift/Tests/NoctiumTests/Bytes33MapPageTests.swift",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/compact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/plan.impact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/populated.state",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json",
-        "docs/development/swift-witness-sdk.md",
         "runtime/include/noctium_native.h",
         "tests/compact/NativeCollectionPages.compact",
         "tests/compact/native-collection-pages.mjs",
-        "tests/compact/swift-nested-field-bool-map.mjs",
-        "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json",
-        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state",
-        "tests/swift-nested-field-bool-map-evidence.json"
+        "tests/compact/swift-nested-field-bool-map.mjs"
       ],
+      "pausedHosts": {"statement": "Swift Map page iteration", "status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift", "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/NestedFixedByteRecordMapPageTests.swift", "runtime/tests/swift_generic_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/GenericRecordMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json", "runtime/tests/swift_bytes33_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/Bytes33MapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/populated.state", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state", "tests/swift-nested-field-bool-map-evidence.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -5692,8 +5638,7 @@
         "tests/compact/SelectedRecordListReset.compact",
         "tests/compact/selected-record-list-reset.mjs",
         "runtime/tests/selected_record_list_reset.rs",
-        "docs/development/list-isempty-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "conformanceContexts": ["c-snapshot-size"],
       "conformanceCases": [
@@ -5714,7 +5659,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5761,8 +5706,7 @@
         "tests/compact/selected-record-list-reset.mjs",
         "runtime/tests/selected_record_list_reset.rs",
         "tests/SealedRootCounterListConstructor.lean",
-        "docs/development/sealed-counter-list-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/sealed-counter-list-localnet-receipt.json"
       ],
       "conformanceContexts": ["c-snapshot-size"],
       "conformanceCases": [
@@ -5798,7 +5742,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5909,11 +5853,10 @@
         "tests/compact/selected-list-recovery.mjs",
         "runtime/tests/selected_list_recovery.rs",
         "tests/ListIsEmptyParity.lean",
-        "docs/development/list-isempty-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5978,11 +5921,10 @@
         "tests/compact/selected-record-list-reset.mjs",
         "runtime/tests/selected_record_list_reset.rs",
         "tests/ListIsEmptyParity.lean",
-        "docs/development/list-isempty-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/list-isempty-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5990,7 +5932,7 @@
       "layer": "host-ledger-view",
       "surface": "List.[Symbol.iterator]",
       "noctiumStatus": "subset",
-      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. A source-emitted two-key List of OpaqueBytes matches the pinned Compact iterator at every push and pop stage through the portable C page API, including a present empty byte array, exhausted pages, and an unchanged sibling. Missing paths and a wrong-width group reject with INVALID_ARGUMENT and token zero. Packaged macOS ARM64 Swift also replays the empty scalar List and both populated scalar pages. Its OpaqueBytes case checks a binary item, a present empty item, an empty terminal page and an empty post-pop page. It preserves the independent sibling, follows the returned offset, and rejects a wrong-width group or mismatched trusted digest with native status 1. Wider SDK adapters remain open.",
+      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. A source-emitted two-key List of OpaqueBytes matches the pinned Compact iterator at every push and pop stage through the portable C page API, including a present empty byte array, exhausted pages, and an unchanged sibling. Missing paths and a wrong-width group reject with INVALID_ARGUMENT and token zero. Its OpaqueBytes case checks a binary item, a present empty item, an empty terminal page and an empty post-pop page. It preserves the independent sibling, follows the returned offset, and rejects a wrong-width group or mismatched trusted digest with native status 1. Wider SDK adapters remain open.",
       "source": [
         "adt"
       ],
@@ -6001,8 +5943,6 @@
       "observedEvidence": [
         "runtime/tests/collection_reads.rs",
         "tests/fixtures/native-collection-pages/manifest.json",
-        "sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift",
-        "docs/development/swift-witness-sdk.md",
         "runtime/include/noctium_native.h",
         "tests/compact/NativeCollectionPages.compact",
         "tests/compact/native-collection-pages.mjs",
@@ -6010,10 +5950,9 @@
         "tests/compact/DeepOpaqueBytesList.compact",
         "tests/compact/deep-opaque-bytes-list.mjs",
         "runtime/tests/deep_opaque_bytes_list.rs",
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
-        "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift",
-        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
       ],
+      "pausedHosts": {"statement": "Swift List page iteration", "status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift", "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6043,11 +5982,10 @@
         "tests/compact/MerkleCapacity32.compact",
         "tests/compact/merkle-capacity-32.mjs",
         "runtime/tests/merkle_capacity_32.rs",
-        "docs/development/direct-impact.md",
-        "LEDGER"
+        "docs/development/direct-impact.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6085,11 +6023,10 @@
         "tests/ForeignMerkleLeaves.lean",
         "runtime/tests/foreign_merkle_leaves.rs",
         "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
-        "docs/development/merkle-writes-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6114,11 +6051,10 @@
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",
-        "docs/development/ordinary-merkle-reset-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6149,11 +6085,10 @@
         "runtime/tests/merkle_capacity_32.rs",
         "docs/development/direct-impact.md",
         "tests/TypedMerkleLeaves.lean",
-        "docs/development/merkle-writes-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6192,11 +6127,10 @@
         "tests/compact/OrdinaryIndexedReset.compact",
         "tests/compact/ordinary-indexed-reset.mjs",
         "runtime/tests/ordinary_indexed_reset.rs",
-        "docs/development/merkle-writes-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6232,11 +6166,10 @@
         "tests/compact/OrdinaryIndexedReset.compact",
         "tests/compact/ordinary-indexed-reset.mjs",
         "runtime/tests/ordinary_indexed_reset.rs",
-        "docs/development/merkle-writes-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6266,11 +6199,10 @@
         "tests/compact/merkle-capacity-32.mjs",
         "runtime/tests/merkle_capacity_32.rs",
         "docs/development/direct-impact.md",
-        "docs/development/ordinary-merkle-reset-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6296,11 +6228,10 @@
         "tests/compact/ordinary-indexed-reset.mjs",
         "runtime/tests/ordinary_indexed_reset.rs",
         "runtime/src/localnet/ordinary_merkle_reset_test.rs",
-        "docs/development/ordinary-merkle-reset-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet/ordinary_merkle_reset_test.rs::populated_root_merkle_reset_finalizes_exact_empty_state", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/ordinary_merkle_reset_test.rs::populated_root_merkle_reset_finalizes_exact_empty_state", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6308,7 +6239,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.findPathForLeaf",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ find the first stored match and return no path for missing leaves. Pinned Compact fixtures cover Field, Jubjub, all nine foreign curve roles, and structured and aligned FAB leaves. Search handles shared and collapsed tree nodes without expanding repeated branches. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "Pinned Compact fixtures cover Field, Jubjub, all nine foreign curve roles, and structured and aligned FAB leaves. Search handles shared and collapsed tree nodes without expanding repeated branches. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6316,7 +6247,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6326,7 +6270,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.firstFree",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ return the append cursor as canonical decimal across root and nested snapshots. Pinned Compact cases cover an empty tree and a sparse write in a two-key map. A depth-32 final leaf write retains firstFree 4294967296 in the C collection snapshot getter, with the pinned root and empty page metadata. Wrong plan or state digests and an unexpected typed parent return no result token. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "Pinned Compact cases cover an empty tree and a sparse write in a two-key map. A depth-32 final leaf write retains firstFree 4294967296 in the C collection snapshot getter, with the pinned root and empty page metadata. Wrong plan or state digests and an unexpected typed parent return no result token. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6334,7 +6278,24 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots", "tests/MerkleCapacity32.lean", "tests/compact/MerkleCapacity32.compact", "tests/compact/merkle-capacity-32.mjs", "runtime/tests/merkle_capacity_32.rs"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots",
+        "tests/MerkleCapacity32.lean",
+        "tests/compact/MerkleCapacity32.compact",
+        "tests/compact/merkle-capacity-32.mjs",
+        "runtime/tests/merkle_capacity_32.rs"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "conformanceContexts": ["host-ledger-view"],
       "conformanceCases": [
         {
@@ -6362,7 +6323,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.pathForLeaf",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ match Compact candidate roots and siblings for matching and substituted leaves. Indexed reads accept materialized sparse branches, including at the append cursor, and reject missing or out-of-capacity branches. A source-emitted nested-record leaf at index 0 returns Compact's ordered path and root through the C ordinary-tree snapshot ABI and packaged Swift. Swift rejects out-of-capacity index 4, UInt16 count 65536, and a wrong trusted state digest, then repeats the successful query against the same snapshot. A source-emitted defaulted Boolean leaf at index 0 returns Compact's false-leaf snapshot root and distinct true-leaf candidate root with two ordered siblings through the C ABI; index 4 and wrong digest clear the result token. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "Indexed reads accept materialized sparse branches, including at the append cursor, and reject missing or out-of-capacity branches. A source-emitted defaulted Boolean leaf at index 0 returns Compact's false-leaf snapshot root and distinct true-leaf candidate root with two ordered siblings through the C ABI; index 4 and wrong digest clear the result token. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6370,7 +6331,28 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "tests/NestedRecordMerkleLeaves.lean", "runtime/tests/record_merkle_leaves.rs", "tests/compact/NestedRecordMerkleLeaves.compact", "tests/compact/nested-record-merkle-leaves.mjs", "sdk/swift/Tests/NoctiumTests/NestedRecordMerklePathTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedRecordMerklePath/compact.json", "tests/compact/TypedMerkleLeaves.compact", "tests/compact/typed-merkle-leaves.mjs", "tests/TypedMerkleLeaves.lean", "runtime/tests/typed_merkle_leaves.rs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "tests/NestedRecordMerkleLeaves.lean",
+        "runtime/tests/record_merkle_leaves.rs",
+        "tests/compact/NestedRecordMerkleLeaves.compact",
+        "tests/compact/nested-record-merkle-leaves.mjs",
+        "tests/compact/TypedMerkleLeaves.compact",
+        "tests/compact/typed-merkle-leaves.mjs",
+        "tests/TypedMerkleLeaves.lean",
+        "runtime/tests/typed_merkle_leaves.rs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp", "sdk/swift/Tests/NoctiumTests/NestedRecordMerklePathTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedRecordMerklePath/compact.json"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6380,7 +6362,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.root",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ return the same root for named root and nested trees. The pinned Compact oracle qualifies insertion roots for checked Field, curve, structured and aligned FAB leaves. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "The pinned Compact oracle qualifies insertion roots for checked Field, curve, structured and aligned FAB leaves. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6388,7 +6370,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6420,11 +6415,10 @@
         "tests/HistoricMerkleCapacity32.lean",
         "tests/compact/HistoricMerkleCapacity32.compact",
         "tests/compact/historic-merkle-capacity-32.mjs",
-        "runtime/tests/historic_merkle_capacity_32.rs",
-        "LEDGER"
+        "runtime/tests/historic_merkle_capacity_32.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "conformanceContexts": [
         "root-depth-two-post-clear-read"
@@ -6500,11 +6494,10 @@
         "tests/compact/HistoricBytesAppend.compact",
         "tests/compact/historic-bytes-append.mjs",
         "runtime/tests/historic_bytes_append.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6529,11 +6522,10 @@
         "tests/compact/HistoricBytesAppend.compact",
         "tests/compact/historic-bytes-append.mjs",
         "runtime/tests/historic_bytes_append.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6562,11 +6554,10 @@
         "tests/compact/HistoricMerkleCapacity32.compact",
         "tests/compact/historic-merkle-capacity-32.mjs",
         "runtime/tests/historic_merkle_capacity_32.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6599,11 +6590,10 @@
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
         "runtime/tests/historic_indexed_reset.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6636,11 +6626,10 @@
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
         "runtime/tests/historic_indexed_reset.rs",
-        "docs/development/merkle-writes-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/merkle-writes-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6669,11 +6658,10 @@
         "tests/compact/HistoricMerkleCapacity32.compact",
         "tests/compact/historic-merkle-capacity-32.mjs",
         "runtime/tests/historic_merkle_capacity_32.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6699,11 +6687,10 @@
         "tests/compact/guarded-nested-history.mjs",
         "runtime/tests/guarded_nested_history.rs",
         "runtime/src/localnet/historic_merkle_clear_test.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"},
       "conformanceContexts": [
         "root-depth-two-finalized-history-clear"
@@ -6768,11 +6755,10 @@
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
         "runtime/tests/historic_indexed_reset.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json",
-        "LEDGER"
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -6780,7 +6766,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.findPathForLeaf",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ reproduce stored-leaf paths for historic trees across the pinned curve and structured corpus. Missing leaves return no path. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "Missing leaves return no path. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6788,7 +6774,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6798,7 +6797,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.firstFree",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ report the historic append cursor, including the full-capacity sentinel after a sparse indexed write. The values match the pinned Compact snapshot. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "The values match the pinned Compact snapshot. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6806,7 +6805,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6816,7 +6828,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.history",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ page historic digests from the same tagged state. The selected and sibling guarded nested histories match pinned Compact membership. Source-emitted C pages at limit one preserve the selected root and cursor across clear, retain sibling pages, expose terminal offsets, and reject an absent bucket without a token. Packaged ARM64 Swift pages retain the exact selected roots and cursor across clear, return byte-identical sibling pages, and reject an absent bucket or wrong trusted digest. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "The selected and sibling guarded nested histories match pinned Compact membership. Source-emitted C pages at limit one preserve the selected root and cursor across clear, retain sibling pages, expose terminal offsets, and reject an absent bucket without a token. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6824,7 +6836,24 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots", "tests/GuardedNestedHistory.lean", "tests/compact/GuardedNestedHistory.compact", "tests/compact/guarded-nested-history.mjs", "runtime/tests/guarded_nested_history.rs", "sdk/swift/Tests/NoctiumTests/GuardedNestedHistoryPageTests.swift"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots",
+        "tests/GuardedNestedHistory.lean",
+        "tests/compact/GuardedNestedHistory.compact",
+        "tests/compact/guarded-nested-history.mjs",
+        "runtime/tests/guarded_nested_history.rs"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp", "sdk/swift/Tests/NoctiumTests/GuardedNestedHistoryPageTests.swift"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6834,7 +6863,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.pathForLeaf",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ return candidate roots separately from the snapshot root, with sibling order matching pinned Compact. Checked lookup requires a stored match. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "Checked lookup requires a stored match. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6842,7 +6871,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6852,7 +6894,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.root",
       "noctiumStatus": "subset",
-      "notes": "Rust and C++ return the current historic digest from root and nested snapshots. The pinned Compact oracle agrees on append and sparse indexed states. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
+      "notes": "The pinned Compact oracle agrees on append and sparse indexed states. Compact also has a Merkle tree under three and more keys. Noctium stops at two keys, as C-STATE-NESTED says. Compact also has leaves that are vectors, tuples, Maybe or Either values, or a JubjubScalar. Noctium refuses them.",
       "source": [
         "adt"
       ],
@@ -6860,7 +6902,20 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": [
+        "runtime/src/merkle.rs",
+        "runtime/src/collection_ffi.rs",
+        "runtime/tests/merkle_reads.rs",
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json",
+        "tests/compact/CurveMerkle.compact",
+        "tests/compact/curve-merkle.mjs",
+        "tests/compact/NestedMerkle.compact",
+        "tests/compact/nested-merkle.mjs",
+        "tests/compact/MerklePathRootNoLeafHash.compact",
+        "tests/compact/merkle-structured-path.mjs",
+        "docs/development/native-client-abi.md#read-merkle-snapshots"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/collection_cpp_smoke.cpp"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -7420,9 +7475,9 @@
         "tests/compact/public-address-value.mjs",
         "tests/PublicAddressProvider.lean",
         "runtime/tests/public_address_provider.rs",
-        "tests/PublicAddressControlSource.lean",
-        "runtime/tests/public_address_control_smoke.c"
+        "tests/PublicAddressControlSource.lean"
       ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/public_address_control_smoke.c"]},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -7481,11 +7536,10 @@
         "tests/standard-helper-event-localnet-evidence.json",
         "examples/StandardEvents.lean",
         "runtime/tests/standard_events.rs",
-        "docs/development/standard-events.md",
-        "LEDGER"
+        "docs/development/standard-events.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7518,11 +7572,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7555,11 +7608,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7592,11 +7644,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7629,11 +7680,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7666,11 +7716,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7697,11 +7746,10 @@
         "tests/standard-event-catalog-localnet-evidence.json",
         "examples/StandardEvents.lean",
         "runtime/tests/standard_events.rs",
-        "docs/development/standard-events.md",
-        "LEDGER"
+        "docs/development/standard-events.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7734,11 +7782,10 @@
         "tests/compact/standard-event-flag-branches.mjs",
         "tests/standard-event-flag-branches-compact.json",
         "tests/standard-event-flag-branches-localnet-evidence.json",
-        "runtime/tests/standard_event_flag_branches.rs",
-        "LEDGER"
+        "runtime/tests/standard_event_flag_branches.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7771,11 +7818,10 @@
         "tests/standard-helper-event-localnet-evidence.json",
         "examples/StandardEvents.lean",
         "runtime/tests/standard_events.rs",
-        "docs/development/standard-events.md",
-        "LEDGER"
+        "docs/development/standard-events.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7808,11 +7854,10 @@
         "tests/standard-helper-event-localnet-evidence.json",
         "examples/StandardEvents.lean",
         "runtime/tests/standard_events.rs",
-        "docs/development/standard-events.md",
-        "LEDGER"
+        "docs/development/standard-events.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -7839,11 +7884,10 @@
         "tests/standard-event-catalog-localnet-evidence.json",
         "examples/StandardEvents.lean",
         "runtime/tests/standard_events.rs",
-        "docs/development/standard-events.md",
-        "LEDGER"
+        "docs/development/standard-events.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -8069,11 +8113,10 @@
         "tests/compact/InactiveEitherMaybeTransientHash.compact",
         "tests/compact/inactive-either-maybe-transient-hash.mjs",
         "runtime/tests/inactive_either_maybe_transient_hash.rs",
-        "tests/InactiveEitherMaybeTransientHashControlSource.lean",
-        "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c"
+        "tests/InactiveEitherMaybeTransientHashControlSource.lean"
       ],
-      "conformanceContexts": ["inactive-either-maybe-c-control"],
-      "conformanceCases": [
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c"]},
+      "pausedHostCases": [
         {
           "id": "TRANSIENTHASH-INACTIVE-EITHER-MAYBE-C-CONTROL",
           "context": "inactive-either-maybe-c-control",
@@ -8081,16 +8124,35 @@
           "input": "Pass canonical typed Either<Boolean,Maybe<Uint8>> with is_left true, left false, right is_some false and physical right.value 0, 17, 255, then invalid 256",
           "expected": "Return the three exact primitive decimal digests with no provider request or debug transcript; reject 256 at C begin with INVALID_ARGUMENT and zero session token",
           "status": "executed-pinned-compact-and-noctium",
-          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
-          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.38.0",
+            "runtime": "0.23.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
           "evidenceByKind": {
-            "SEM": ["tests/InactiveEitherMaybeTransientHash.lean", "tests/compact/InactiveEitherMaybeTransientHash.compact", "tests/compact/inactive-either-maybe-transient-hash.mjs"],
-            "ZK": ["runtime/tests/inactive_either_maybe_transient_hash.rs"],
-            "ABI": ["tests/InactiveEitherMaybeTransientHashControlSource.lean", "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c"]
+            "SEM": [
+              "tests/InactiveEitherMaybeTransientHash.lean",
+              "tests/compact/InactiveEitherMaybeTransientHash.compact",
+              "tests/compact/inactive-either-maybe-transient-hash.mjs"
+            ],
+            "ZK": [
+              "runtime/tests/inactive_either_maybe_transient_hash.rs"
+            ],
+            "ABI": [
+              "tests/InactiveEitherMaybeTransientHashControlSource.lean",
+              "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c"
+            ]
           },
           "result": "C Control returned exact completed decimal digests for physically supplied inactive bytes 0, 17 and 255, with no request or debug fields. UInt8 256 failed admission with INVALID_ARGUMENT and zero session token. Successful result tokens and sessions were freed."
         }
       ],
+      "conformanceContexts": ["inactive-either-maybe-c-control"],
+      "conformanceCases": [],
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -9060,7 +9122,7 @@
         "docs/development/curve-group-parity.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "ledgerTargets": []},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": ["runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256k1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256r1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::curve25519_group_proof_binds_its_results"], "ledgerTargets": []},
       "compactRun": {"result": "same"}
     },
     {
@@ -9120,7 +9182,7 @@
         "docs/development/curve-group-parity.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "ledgerTargets": []},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": ["runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256k1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256r1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::curve25519_group_proof_binds_its_results"], "ledgerTargets": []},
       "compactRun": {"result": "same"}
     },
     {
@@ -9150,7 +9212,7 @@
         "docs/development/curve-group-parity.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "ledgerTargets": []},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": ["runtime/tests/curve_group_parity.rs::jubjub_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256k1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::secp256r1_group_proof_binds_its_results", "runtime/tests/curve_group_parity.rs::curve25519_group_proof_binds_its_results"], "ledgerTargets": []},
       "compactRun": {"result": "same"}
     },
     {
@@ -9918,7 +9980,7 @@
         "runtime/tests/native_unshielded_mint_amounts.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet/unshielded_mint_other_contract_test.rs::funded_mint_to_second_contract_settles_both_balances", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/unshielded_mint_other_contract_test.rs::funded_mint_to_second_contract_settles_both_balances", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10153,7 +10215,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10187,7 +10249,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10220,7 +10282,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10254,7 +10316,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10429,7 +10491,6 @@
         "tests/compact/framed-record-vector-codec.mjs",
         "runtime/tests/framed_record_vector_codec.rs",
         "runtime/tests/FramedRecordVectorControl.lean",
-        "runtime/tests/framed_record_vector_control_smoke.c",
         "docs/development/framed-record-vector-c-control-receipt.md",
         "tests/P256WireRoles.lean",
         "tests/compact/P256WireRoles.compact",
@@ -10444,12 +10505,47 @@
         "tests/compact/padded-maybe-uint8-codec.mjs",
         "runtime/tests/padded_maybe_uint8_codec.rs",
         "tests/PaddedMaybeUInt8ControlSource.lean",
-        "runtime/tests/padded_maybe_uint8_control_smoke.c",
         "tests/TwoByteUintCodec.lean",
         "tests/compact/TwoByteUintCodec.compact",
         "tests/compact/two-byte-uint-codec.mjs",
         "tests/two-byte-uint-codec-evidence.json",
         "runtime/tests/two_byte_uint_codec.rs"
+      ],
+      "pausedHosts": {"status": "paused", "evidence": ["runtime/tests/framed_record_vector_control_smoke.c"]},
+      "pausedHostCases": [
+        {
+          "id": "DESERIALIZE-MAYBE-UINT8-PADDED-C-CONTROL",
+          "context": "maybe-uint8-padded-wire",
+          "scope": "Source-only decodeMaybe Control plan through the C ABI on pinned Compact 0.38.0 / Runtime 0.23.0 and selected Ledger 10.1.0.0-rc.2 / ZKIR 4.0.0-rc.2",
+          "input": "Pass [0,0,0,17,255], [0,0,1,17,255], [0,0,2,17,0], short [0,0,0,17], and long [0,0,0,17,0,0] to the C Control host",
+          "expected": "Return exact named MaybeUInt8 with ordered Bool is_some and UInt8 value 17 for both valid frames; reject tag 2 during execution and wrong widths at begin with zero session token",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.38.0",
+            "runtime": "0.23.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/PaddedMaybeUInt8Codec.lean",
+              "tests/compact/PaddedMaybeUInt8Codec.compact",
+              "tests/compact/padded-maybe-uint8-codec.mjs"
+            ],
+            "ZK": [
+              "runtime/tests/padded_maybe_uint8_codec.rs"
+            ],
+            "ABI": [
+              "tests/PaddedMaybeUInt8ControlSource.lean",
+              "runtime/tests/padded_maybe_uint8_control_smoke.c"
+            ]
+          },
+          "result": "C begin rejects short and long frames with INVALID_ARGUMENT and zero session token. Valid nonzero-padded frames return (false,17) and (true,17) in the named result; tag 2 advances successfully and returns execution_rejected without a value. Successful result tokens and sessions are freed."
+        }
       ],
       "conformanceContexts": ["maybe-uint8-padded-wire", "enum-ordinal-boundary", "uint-two-byte-boundary"],
       "conformanceCases": [
@@ -10484,22 +10580,6 @@
             "ABI": ["runtime/tests/padded_maybe_uint8_codec.rs"]
           },
           "result": "Both pinned paths retain (false,17) and (true,17) and re-encode zero padding. Tag 2 rejects; the original selected relation rejects a changed return (false,18)."
-        },
-        {
-          "id": "DESERIALIZE-MAYBE-UINT8-PADDED-C-CONTROL",
-          "context": "maybe-uint8-padded-wire",
-          "scope": "Source-only decodeMaybe Control plan through the C ABI on pinned Compact 0.38.0 / Runtime 0.23.0 and selected Ledger 10.1.0.0-rc.2 / ZKIR 4.0.0-rc.2",
-          "input": "Pass [0,0,0,17,255], [0,0,1,17,255], [0,0,2,17,0], short [0,0,0,17], and long [0,0,0,17,0,0] to the C Control host",
-          "expected": "Return exact named MaybeUInt8 with ordered Bool is_some and UInt8 value 17 for both valid frames; reject tag 2 during execution and wrong widths at begin with zero session token",
-          "status": "executed-pinned-compact-and-noctium",
-          "oracle": {"outcome": "executed", "compiler": "0.38.0", "runtime": "0.23.0"},
-          "requiredEvidence": ["SEM", "ZK", "ABI"],
-          "evidenceByKind": {
-            "SEM": ["tests/PaddedMaybeUInt8Codec.lean", "tests/compact/PaddedMaybeUInt8Codec.compact", "tests/compact/padded-maybe-uint8-codec.mjs"],
-            "ZK": ["runtime/tests/padded_maybe_uint8_codec.rs"],
-            "ABI": ["tests/PaddedMaybeUInt8ControlSource.lean", "runtime/tests/padded_maybe_uint8_control_smoke.c"]
-          },
-          "result": "C begin rejects short and long frames with INVALID_ARGUMENT and zero session token. Valid nonzero-padded frames return (false,17) and (true,17) in the named result; tag 2 advances successfully and returns execution_rejected without a value. Successful result tokens and sessions are freed."
         },
         {
           "id": "DESERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",

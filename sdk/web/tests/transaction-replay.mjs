@@ -169,7 +169,7 @@ async function cancelRecoveredWitness(target, client, config, journal, attemptId
   try {
     checkStateUnavailable(client)
     witness = beginRetainedWitness(target, state, invocation, {public: {expected: "14"}, private: {seed: "7"}})
-    const status = decode(witness.advance())
+    const status = decode(witness.advanceTransaction())
     check(status.status === "need_host" && status.request?.attemptId === attemptId &&
       status.request.operation === "private_state.read.v1" && status.request.capability === "private" &&
       status.request.name === "cache", "recovered state did not reach the selected witness")
@@ -191,7 +191,7 @@ async function cancelRecoveredWitness(target, client, config, journal, attemptId
 
 function observeStagedReads(witness, namespace) {
   return {
-    advance: () => witness.advance(),
+    advanceTransaction: () => witness.advanceTransaction(),
     privateRequest() {
       const bytes = witness.privateRequest()
       try {
@@ -284,7 +284,7 @@ async function runRecoveredFollowup({target, client, config, descriptor, journal
         return openProvedCall(proved, descriptor, signal, async call => {
           activeCall = call
           const attempt = browserAttempt({client: call, event: "Call", attemptId, contractAddress,
-            profile: binding.profile, ...action("Call", descriptor), provider(operation, ...args) {
+            profile: binding.profile, intentSha256: proved.intentSha256(), ...action("Call", descriptor), provider(operation, ...args) {
               if (operation === "chain.submit.v1") check(transactionId && ++broadcasts === 1, "repeated follow-up broadcast")
               return providerReply(operation, ...args)
             },
@@ -506,7 +506,7 @@ async function checkRefusedAttempts({target, descriptor, journal, record, deploy
           const proved = await stageRetainedCall(witness, invocation, input, signal, restored => { state = restored })
           return openProvedCall(proved, descriptor, signal, async call => ({
             attemptId: lateId, result: null,
-            transaction: browserAttempt({...common, client: call, attemptId: lateId, ...action("Call", descriptor),
+            transaction: browserAttempt({...common, client: call, attemptId: lateId, intentSha256: proved.intentSha256(), ...action("Call", descriptor),
               provider(operation, ...args) {
                 operations.push(operation)
                 return providerReply(operation, ...args)
@@ -718,7 +718,9 @@ async function crossedApprovals(options) {
   const refused = new Set()
   for (const wrong of [{attemptId: different(attemptId)}, {event: "Call", entrypoint: binding.entrypoint},
     {contractAddress: different(contractAddress)}, {networkId: options.networkId + "x"},
-    {maxDust: options.maxDust + "0"}]) {
+    {maxDust: options.maxDust + "0"}, {intentSha256: undefined}, {intentSha256: different(options.intentSha256)}]) {
+    const code = !("intentSha256" in wrong) ? "invalid_reply" :
+      wrong.intentSha256 ? "intent_sha256_mismatch" : "missing_intent_sha256"
     let pending = 0, approvals = 0, snapshots = 0, privateReads = 0
     const guarded = browserAttempt({...options, ...wrong,
       client: {
@@ -737,7 +739,7 @@ async function crossedApprovals(options) {
           }
           return bytes
         },
-        complete: (requestId, bytes) => client.complete(requestId, bytes),
+        complete: (...args) => client.complete(...args),
         privateRequest() { ++privateReads; throw Error("private request before approval") },
         transactionRequest: () => client.transactionRequest()
       },
@@ -749,7 +751,7 @@ async function crossedApprovals(options) {
       }
     })
     await guarded.submit().then(() => check(false, "accepted crossed approval"),
-      error => check(error.code === "invalid_reply", "wrong identity refusal"))
+      error => check(error.code === code, "wrong identity refusal"))
     const failed = decode(client.status())
     check(pending === 1 && snapshots === 1 && approvals === 0 && privateReads === 0 &&
       !client.request().length && failed.status === "step_error" &&
@@ -829,12 +831,12 @@ async function preflight(descriptor, config) {
         const witness = undeployedWitness(config, call)
         try { proved = (await proveTransaction(witness, config, call)).proved }
         finally { witness.free() }
-        return {publicIntent: proved.publicIntent(), result: null}
+        return {intentSha256: proved.intentSha256(), publicIntent: proved.publicIntent(), result: null}
       }})
       client = deploymentClient(proved, descriptor, attemptId)
       contractAddress = decode(client.status()).contractAddress
       const options = {client, attemptId, contractAddress, event: "Deploy", profile: binding.profile, journal,
-        ...action("Deploy", descriptor)}
+        intentSha256: proved.deploymentIntentSha256(), ...action("Deploy", descriptor)}
       await crossedApprovals(options)
       const attempt = browserAttempt({...options,
         async approve(request) {
@@ -960,8 +962,8 @@ async function checkWitnessControl(witness, config, input, journal, signal, canc
   const correlated = request => request.attemptId === attemptId && request.requestId === pending.requestId &&
     request.operation === pending.operation && request.capability === pending.capability
   const observed = {
-    advance() {
-      const bytes = witness.advance()
+    advanceTransaction() {
+      const bytes = witness.advanceTransaction()
       const status = decode(bytes)
       trace.push(status.status === "failed" ? "failed" : "advance")
       if (status.status !== "need_host") return bytes
@@ -1112,7 +1114,7 @@ async function begin(descriptor, journal, dropAck) {
         try { deploy = target.startDeployment(binding.entrypoint, descriptor, setup) }
         finally { setup.fill(0) }
         const attempt = browserAttempt({...common, client: deploy, event: "Deploy", attemptId: deployId,
-          ...action("Deploy", descriptor),
+          intentSha256: decode(deploy.status()).intentSha256, ...action("Deploy", descriptor),
           checkpoint: async record => journal.saveTransaction("deployment", record)})
         let receipt
         return {
@@ -1165,7 +1167,7 @@ async function begin(descriptor, journal, dropAck) {
         const proved = staged
         failure = "browser_signing_failed"
         return openProvedCall(proved, descriptor, signal, async call => {
-          const options = {...common, client: call, event: "Call", attemptId, ...action("Call", descriptor),
+          const options = {...common, client: call, event: "Call", attemptId, intentSha256: proved.intentSha256(), ...action("Call", descriptor),
             checkpoint: async record => journal.saveTransaction("checkpoint",
               {...record, deployment, stagedWitnessCancelled, stagedWitnessRefused, signingRefused})}
           await checkSigningRefusal(options, signal)

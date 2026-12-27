@@ -109,8 +109,8 @@ private def generalIndex : Expr .bool → Option Nat
 
 #guard match Helpers.compile generalRange "main" with
   | .ok circuit =>
-    circuit.constraints.length == 1026 &&
-    (circuit.constraints.take 1025).zipIdx.all fun (condition, offset) =>
+    circuit.constraints.length == 1025 &&
+    circuit.constraints.zipIdx.all fun (condition, offset) =>
       generalIndex condition == some (7 + offset)
   | .error _ => Bool.false
 

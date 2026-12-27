@@ -1,5 +1,7 @@
 # Hash ordered fields to a Jubjub point
 
+> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `hashToCurve([field1, field2, ...])` hashes an ordered list of Native fields into a typed `JubjubPoint`. The source bound is 0–1024 fields. This is the complete signature of the pinned native `hash_to_curve` instruction. It has no curve selector or byte/FAB overload.
 
 ```lean

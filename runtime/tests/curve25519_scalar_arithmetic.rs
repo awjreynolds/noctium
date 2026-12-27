@@ -47,7 +47,7 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "197afd1369f84535a8b90879b8ece46228d8e6e7c704cd96e36d2e92b3f0bab3"
+        "8b4acdf40f2d0298a460ee8ad7fdf2377392439c22f9d85944106d8ff046999b"
     );
     assert_eq!(
         artifacts::digest(RELATION),

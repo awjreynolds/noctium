@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "balances", "kind": {"map": ["Native", "Native"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "account"},
   {"type": "Native", "name": "proposed"},
@@ -107,8 +107,10 @@
  "guards": [],
  "entrypoint": "initOnce",
  "contractName": "Issue43MapMembership",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue43MapMembership",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "account"},

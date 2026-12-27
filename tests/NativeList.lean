@@ -38,10 +38,10 @@ noctium_contract NativeList where
     head inbox as inboxHead
     length memos[disclose(owner)][disclose(spender)] as memoLength
     head memos[disclose(owner)][disclose(spender)] as memoHead
-    require eq(inboxHead_x, x)
-    require eq(inboxHead_y, y)
-    require eq(memoHead_x, x)
-    require eq(memoHead_y, y)
+    assert eq(inboxHead_x, x), "inboxHead_x does not match x"
+    assert eq(inboxHead_y, y), "inboxHead_y does not match y"
+    assert eq(memoHead_x, x), "memoHead_x does not match x"
+    assert eq(memoHead_y, y), "memoHead_y does not match y"
   end
   entry pop uses memoInput where
     popFront inbox
@@ -52,8 +52,8 @@ noctium_contract NativeList where
     reset memos[disclose(owner)][disclose(spender)]
     length inbox as inboxLengthAfterClear
     length memos[disclose(owner)][disclose(spender)] as memoLengthAfterClear
-    require eq(inboxLengthAfterClear, uint(0))
-    require eq(memoLengthAfterClear, uint(0))
+    assert eq(inboxLengthAfterClear, uint(0)), "check failed: eq(inboxLengthAfterClear, uint(0))"
+    assert eq(memoLengthAfterClear, uint(0)), "check failed: eq(memoLengthAfterClear, uint(0))"
   end
   entry guarded uses memoInput where
     when enabled pushFront inbox := fields(disclose(x), disclose(y))

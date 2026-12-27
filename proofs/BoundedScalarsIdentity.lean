@@ -59,14 +59,15 @@ def expectedPlan (referencePlan : Json) : Json :=
   let expected := json% {"tag":"reference","name":"expected"}
   let operations := (referencePlan.getObjVal? "operations").toOption.getD .null
   json% {
-    "schemaVersion":1,
+    "schemaVersion":2,
     "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"BoundedScalars", "entrypoint":"apply",
+    "constructor":{"parameters":[],"initializers":[]},
     "nativeCircuitFile":"BoundedScalars.apply.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
     "state":[{"kind":{"cell":"UIntRange<511>"},"name":"total"}],
-    "circuit":{
+    "circuit":{"sharedBindings":[],
       "name":"boundedRelation",
       "inputs":[
         {"name":"expected","type":"UIntRange<511>","visibility":"public"},

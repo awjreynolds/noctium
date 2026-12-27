@@ -370,7 +370,7 @@ theorem lowerEntrypoint_sourceFrame_and_guards
     (admitted : ScalarCircuitAdmission entry.circuit)
     (plainReads : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (separateReads : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.name ∉ entry.circuit.inputs.map (·.name) ++ entry.circuit.outputs.map (·.name))
     (distinctReads : (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).Pairwise

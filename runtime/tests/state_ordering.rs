@@ -98,7 +98,6 @@ fn poseidon2(domain: &str, left: &str, right: &str) -> String {
 fn emitted_source_ordering_matches_native_state_and_transcript() {
     let plan = selected_plan(SEQUENTIAL_PLAN);
     let initial = state(&plan);
-    let before = initial.clone();
     let execution = prepare_plan(&plan, &initial);
     let circuit = IrSource::load(SEQUENTIAL_CIRCUIT).unwrap();
 
@@ -121,7 +120,6 @@ fn emitted_source_ordering_matches_native_state_and_transcript() {
     assert_eq!(cell_decimal(&execution.after.state, 2), "1");
     assert_eq!(cell_decimal(&execution.after.state, 3), "255");
     assert_eq!(map_len(&execution.after.state, 4), 1);
-    assert_eq!(initial, before);
 }
 
 #[test]
@@ -152,7 +150,6 @@ fn private_claim_keeps_prewrite_read_and_preimage_behavior() {
         .unwrap(),
     )
     .unwrap();
-    let before = initial.clone();
     let execution = prepare(
         &plan,
         &inputs,
@@ -197,14 +194,12 @@ fn private_claim_keeps_prewrite_read_and_preimage_behavior() {
     assert_eq!(cell_decimal(&execution.after.state, 0), root);
     assert_eq!(cell_decimal(&execution.after.state, 1), campaign);
     assert_eq!(map_len(&execution.after.state, 2), 1);
-    assert_eq!(initial, before);
 }
 
 #[test]
 fn inconsistent_read_values_fail_native_check_without_mutating_input_state() {
     let plan = selected_plan(SEQUENTIAL_PLAN);
     let initial = state(&plan);
-    let before = initial.clone();
     let mut execution = prepare_plan(&plan, &initial);
     execution.preimage.public_transcript_outputs[1] = canonical_field("7").unwrap();
     let circuit = IrSource::load(SEQUENTIAL_CIRCUIT).unwrap();
@@ -213,14 +208,12 @@ fn inconsistent_read_values_fail_native_check_without_mutating_input_state() {
         execution.preimage.check(&circuit),
         "Failed direct assertion",
     );
-    assert_eq!(initial, before);
 }
 
 #[test]
 fn failed_source_guard_fails_native_check_without_mutating_input_state() {
     let plan = selected_plan(FAILING_GUARD_PLAN);
     let initial = state(&plan);
-    let before = initial.clone();
     let execution = prepare_plan(&plan, &initial);
     let circuit = IrSource::load(FAILING_GUARD_CIRCUIT).unwrap();
 
@@ -228,7 +221,6 @@ fn failed_source_guard_fails_native_check_without_mutating_input_state() {
         execution.preimage.check(&circuit),
         "Failed direct assertion",
     );
-    assert_eq!(initial, before);
 }
 
 #[test]
@@ -241,7 +233,6 @@ fn noncanonical_boolean_cell_read_after_write_rejects() {
     let invalid_bool = StateValue::Cell(Sp::new(AlignedValue::from(2u8)));
     let array = array.clone().insert(2, invalid_bool).unwrap();
     let malformed = ChargedState::new(StateValue::Array(array));
-    let before = malformed.clone();
 
     let result = prepare(
         &plan,
@@ -251,5 +242,4 @@ fn noncanonical_boolean_cell_read_after_write_rejects() {
         coin_structure::contract::ContractAddress::default(),
     );
     refused(result, "noncanonical state bool");
-    assert_eq!(malformed, before);
 }

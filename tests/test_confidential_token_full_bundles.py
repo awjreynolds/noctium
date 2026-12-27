@@ -39,12 +39,12 @@ class BundleReplayTests(unittest.TestCase):
                         output.mkdir()
                         (output / "key").write_text("one run")
                         if failure:
-                            raise failure()
+                            raise failure("qualification interrupted")
 
                     with patch.dict(MODULE, DEFAULT_OUT=default, qualify=simulate), \
                             patch.object(sys, "argv", [str(SCRIPT), "--check-mint-failure"]):
                         if failure:
-                            with self.assertRaises(failure):
+                            with self.assertRaisesRegex(failure, "^qualification interrupted$"):
                                 MAIN()
                         else:
                             MAIN()
@@ -186,7 +186,7 @@ class BundleReplayTests(unittest.TestCase):
         for stdout in ("", good * 2, "test extra ... ok\n" + good,
                        good.replace("check_me", "other"), good.replace("1 passed", "0 passed"),
                        good.replace("1 passed", "2 passed")):
-            with self.subTest(stdout=stdout), self.assertRaises(RuntimeError):
+            with self.subTest(stdout=stdout), self.assertRaisesRegex(RuntimeError, "^expected one successful test: check_me$"):
                 check(stdout)
 
 

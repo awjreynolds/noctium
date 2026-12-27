@@ -64,7 +64,7 @@ noctium_contract EffectCallRecords where
 
   entry reprice uses pricing where
     member prices[owner][fields(active, amount)] as known
-    require known
+    assert known, "known must hold"
     read prices[owner][fields(active, amount)] as before
     insert prices[owner][fields(active, amount)] := price
     return previous : UInt 16 := before

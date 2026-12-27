@@ -105,7 +105,7 @@ theorem typed_candidates_of_input_bounds
       (GenericStateEffectValidation.initialEffectTypeEnv ep))
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (readFresh : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       base.lookup read.name = none ∧
         (GenericStateEffectValidation.initialEffectTypeEnv ep).lookup read.name = none)
@@ -161,7 +161,7 @@ theorem plan_guards_sound_of_requirements
       (GenericStateEffectValidation.initialEffectTypeEnv entry))
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (readFresh : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       base.lookup read.name = none ∧
         (GenericStateEffectValidation.initialEffectTypeEnv entry).lookup read.name = none)
@@ -232,7 +232,7 @@ theorem lowerEntrypoint_guards_sound
       (GenericStateEffectValidation.initialEffectTypeEnv (Passes.pruneEntrypoint entry)))
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (readFresh : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       base.lookup read.name = none ∧
         (GenericStateEffectValidation.initialEffectTypeEnv

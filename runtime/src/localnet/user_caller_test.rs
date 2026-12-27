@@ -41,12 +41,7 @@ struct CallerContract {
 }
 
 impl CallerContract {
-    async fn load(
-        operation: &str,
-        state: serde_json::Value,
-        ttl: u64,
-        cache: &ProofCache,
-    ) -> anyhow::Result<Self> {
+    async fn load(operation: &str, ttl: u64, cache: &ProofCache) -> anyhow::Result<Self> {
         let manifest = setting("MANIFEST")?;
         let bundle = artifacts::verify(Path::new(&setting("BUNDLE")?), Some(&manifest))?;
         let plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
@@ -54,7 +49,7 @@ impl CallerContract {
         let parameters = cache.parameters(k).await?;
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(vec![bundle])?,
-            &serde_json::to_vec(&json!({ "state": state }))?,
+            br#"{"state":{}}"#,
             ttl,
             &mut StdRng::from_entropy(),
         )?;
@@ -161,7 +156,7 @@ impl User {
 
     async fn bind(&self, proved: &ProvedIntent) -> anyhow::Result<BoundTransaction> {
         self.ledger
-            .bind(proved.native(), TestFunding::Caller(self.key.clone()))
+            .bind(proved, TestFunding::Caller(self.key.clone()))
             .await
     }
 
@@ -330,8 +325,7 @@ fn signed_unshielded_spend_authenticates_the_finalized_user_caller() -> anyhow::
         let cache = proof_cache()?;
         let user = User::connect(1, &cache).await?;
         let ttl = user.ledger.node.sync()?.block.tblock.to_secs() + 1800;
-        let start = json!({"observedUser": {"kind": "bytes", "values": vec![0u8; 32]}});
-        let contract = CallerContract::load("observe", start, ttl, &cache).await?;
+        let contract = CallerContract::load("observe", ttl, &cache).await?;
         let (state, deployment) = user.ledger.deploy(&contract.target, "observe").await?;
         let mut refusals = Refusals::default();
         let call = observe_as_user(&user, &contract, state, &mut refusals).await?;
@@ -404,11 +398,7 @@ fn failed_user_call_returns_the_night_and_keeps_the_fee() -> anyhow::Result<()> 
         let winner = User::connect(1, &cache).await?;
         let loser = User::connect(2, &cache).await?;
         let ttl = winner.ledger.node.sync()?.block.tblock.to_secs() + 1800;
-        let unclaimed = json!({
-            "claimed": false,
-            "owner": {"kind": "bytes", "values": vec![0u8; 32]},
-        });
-        let contract = CallerContract::load("claim", unclaimed, ttl, &cache).await?;
+        let contract = CallerContract::load("claim", ttl, &cache).await?;
         let (state, deployment) = winner.ledger.deploy(&contract.target, "claim").await?;
         let same_state = contract
             .target

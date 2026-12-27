@@ -24,7 +24,7 @@ theorem initialAliases_eq (entry : Entrypoint) (plan : Backend.Impact.Plan) :
 private theorem bind_ok (first : Except ε α) (next : α → Except ε β)
     (result : β) : Except.bind first next = .ok result ↔
     ∃ value, first = .ok value ∧ next value = .ok result := by
-  cases first <;> simp [Bind.bind, Except.bind]
+  cases first <;> simp [Except.bind]
 
 private theorem throw_eq_error (error : ε) : (throw error : Except ε α) = .error error := rfl
 
@@ -105,7 +105,7 @@ theorem validated_output_scope (caps : Capabilities) (circuit : Circuit)
                 output.name = none) circuit.outputs ?_ outputChecks
             intro output step success
             cases typeChecked : output.ty.validate caps with
-            | error message => simp [typeChecked, bind, Except.bind] at success
+            | error message => simp [typeChecked, Except.bind] at success
             | ok result =>
               simp only [typeChecked] at success
               split at success
@@ -113,7 +113,7 @@ theorem validated_output_scope (caps : Capabilities) (circuit : Circuit)
               next unshadowed =>
                 cases expressionChecked : output.value.validate caps
                     (circuit.inputs.map (fun input => (input.name, input.ty))) with
-                | error message => simp [expressionChecked, bind, Except.bind] at success
+                | error message => simp [expressionChecked, Except.bind] at success
                 | ok result =>
                   simp only [expressionChecked] at success
                   cases success

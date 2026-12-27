@@ -226,7 +226,7 @@ def changedInputRejected : Bool := Id.run do
   let .ok source := recordCachedClaim cacheLookupProvider | return false
   let changed := [("expected", .scalar (.native 13)), ("seed", .scalar (.native 7))]
   return match replayInvocation {} 4096 nativeContext source changed with
-    | .error _ => true
+    | .error message => message == "replay inputs differ from the recorded proof invocation"
     | .ok _ => false
 
 #guard changedInputRejected

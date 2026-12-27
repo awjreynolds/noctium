@@ -19,10 +19,15 @@ run_cmd do
   for name in ["Wallet.read", "Other.read", "read"] do
     unless text.contains ((Json.str name).compress ++ ": sdk.provider(") do
       throwError "missing exact provider key {name}"
-  for name in ["", ".read", "read.", "Wallet..read", "Wallet.2read", "Wallet.__proto__",
-      "__proto__.read", "Wallet.read-now", "Wallet.read\""] do
-    if (bindingFor [name]).isOk then throwError "accepted invalid provider {name}"
-  if (bindingFor ["Wallet.read", "Wallet.read"]).isOk then
-    throwError "accepted a duplicate qualified provider"
-  if (bindingFor ["Wallet.read"] "Wallet.previous").isOk then
-    throwError "accepted a qualified record field"
+  let refused := fun (result : Except String String) (part : String) =>
+    match result with
+    | .error message => message == s!"unsupported or ambiguous name '{part}'"
+    | .ok _ => false
+  for (name, part) in [("", ""), (".read", ""), ("read.", ""), ("Wallet..read", ""),
+      ("Wallet.2read", "2read"), ("Wallet.__proto__", "__proto__"), ("__proto__.read", "__proto__"),
+      ("Wallet.read-now", "read-now"), ("Wallet.read\"", "read\"")] do
+    unless refused (bindingFor [name]) part do throwError "wrong refusal for provider {name}"
+  unless refused (bindingFor ["Wallet.read", "Wallet.read"]) "Wallet.read" do
+    throwError "wrong refusal for a duplicate qualified provider"
+  unless refused (bindingFor ["Wallet.read"] "Wallet.previous") "Wallet.previous" do
+    throwError "wrong refusal for a qualified record field"

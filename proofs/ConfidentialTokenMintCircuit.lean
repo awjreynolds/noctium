@@ -137,17 +137,17 @@ def reveal (line column : Nat) (e : Expr .native) : Expr .native :=
   .disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩ e
 
 def projections : List Step := [
-  ⟨"$helper25", .native, reveal 68 30 (.jubjubCoordinate (.ref "$helper18") 0)⟩,
-  ⟨"$helper26", .native, reveal 69 30 (.jubjubCoordinate (.ref "$helper18") 1)⟩,
-  ⟨"$helper27", .native, reveal 70 30 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
-  ⟨"$helper28", .native, reveal 71 30 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
-  ⟨"$helper29", .native, reveal 72 28 (.jubjubCoordinate (.ref "$helper20") 0)⟩,
-  ⟨"$helper30", .native, reveal 73 28 (.jubjubCoordinate (.ref "$helper20") 1)⟩]
+  ⟨"$helper25", .native, reveal 68 37 (.jubjubCoordinate (.ref "$helper18") 0)⟩,
+  ⟨"$helper26", .native, reveal 69 37 (.jubjubCoordinate (.ref "$helper18") 1)⟩,
+  ⟨"$helper27", .native, reveal 70 37 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
+  ⟨"$helper28", .native, reveal 71 37 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
+  ⟨"$helper29", .native, reveal 72 35 (.jubjubCoordinate (.ref "$helper20") 0)⟩,
+  ⟨"$helper30", .native, reveal 73 35 (.jubjubCoordinate (.ref "$helper20") 1)⟩]
 
 def coords := creditSteps ++ projections
 def memoSteps := creditSteps ++
   [Step.mk "$helper24" .native (.add (.ref "$helper13") (.ref "$helper23"))] ++ projections ++
-  [Step.mk "$helper31" .native (reveal 74 33 (.ref "$helper24"))]
+  [Step.mk "$helper31" .native (reveal 74 40 (.ref "$helper24"))]
 
 def outputShape : List Output := [
     single "result.nextC1X" (wrap coords (.ref "$helper25")),

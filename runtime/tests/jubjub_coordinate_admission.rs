@@ -140,10 +140,15 @@ fn off_circuit_construction_refuses_changed_coordinates() {
     ]);
     let ir = relation("Scalar<BLS12-381>");
     for Case { label, pair, exact } in cases() {
-        let admitted = preimage(pair, &[]).check(&admission).is_ok();
-        assert_eq!(admitted, exact, "{label}");
-        let accepted = preimage(pair, &[pair, pair]).check(&ir).is_ok();
-        assert_eq!(accepted, exact, "{label}: supplied pair");
+        let admitted = preimage(pair, &[]).check(&admission);
+        let accepted = preimage(pair, &[pair, pair]).check(&ir);
+        if exact {
+            admitted.unwrap();
+            accepted.unwrap();
+        } else {
+            refusal::refused_in(label, admitted, "Cannot build a Jubjub point from");
+            refusal::refused_in(label, accepted, "Cannot build a Jubjub point from");
+        }
     }
 }
 
@@ -151,18 +156,26 @@ fn off_circuit_construction_refuses_changed_coordinates() {
 fn typed_inputs_and_noctium_construction_admit_only_exact_points() {
     let ir = relation("Point<Jubjub>");
     for Case { label, pair, exact } in cases() {
-        assert_eq!(
-            preimage(pair, &[pair]).check(&ir).is_ok(),
-            exact,
-            "{label}: typed"
-        );
+        let typed = preimage(pair, &[pair]).check(&ir);
         let [x, y] = pair.map(|field| {
             Box::new(Expr::Constant {
                 value: field_decimal(field),
             })
         });
         let built = evaluate(&Expr::JubjubFromCoordinates { x, y }, &Environment::new());
-        assert_eq!(built.is_ok(), exact, "{label}: Noctium host");
+        if exact {
+            typed.unwrap();
+            built.unwrap();
+        } else {
+            refusal::refused_in(label, typed, "] as JubjubPoint");
+            let reason = match label {
+                "changed x, same parity"
+                | "changed x, other parity"
+                | "changed identity x, even" => "Jubjub coordinates do not round trip",
+                _ => "invalid Jubjub point",
+            };
+            refusal::refused_in(label, built, reason);
+        }
     }
 }
 
@@ -318,9 +331,14 @@ fn compressed_points_reject_noncanonical_encodings() {
         ("order four", [0; 32], false),
     ] {
         let host = EmbeddedGroupAffine::deserialize(&mut &bytes[..], 0);
-        assert_eq!(host.is_ok(), valid, "{label}: ledger bytes");
         let instruction = from_bytes_offcircuit(&IrType::JubjubPoint, &bytes);
-        assert_eq!(instruction.is_ok(), valid, "{label}: from_bytes");
+        if valid {
+            host.unwrap();
+            instruction.unwrap();
+        } else {
+            refusal::refused_in(label, host, "invalid group element encoding");
+            refusal::refused_in(label, instruction, "Invalid JubjubPoint encoding");
+        }
     }
 }
 

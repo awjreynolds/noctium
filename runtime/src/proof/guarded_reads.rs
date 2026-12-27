@@ -95,11 +95,9 @@ fn guarded_reads_generate_and_bind_a_native_proof() {
             ("account".to_owned(), json!("7")),
             ("enabled".to_owned(), json!(true)),
         ]),
-        state: BTreeMap::from([
-            ("marker".to_owned(), json!("23")),
-            ("balances".to_owned(), json!([])),
-        ]),
+        state: BTreeMap::new(),
         negative_cases: Vec::new(),
+        replay_reason: Default::default(),
     };
     let (deployment, intent) = crate::assembly::prepare_call(
         &plan,
@@ -120,6 +118,7 @@ fn guarded_reads_generate_and_bind_a_native_proof() {
     let source_binding = intent.binding_commitment.into();
     let mut prepared =
         PreparedProof::freeze(material, intent, ledger_parameters).expect("freeze native call");
+    prepared.deployment = Some(deployment.clone());
     assert!(prepared.activity.iter().any(Option::is_none));
     assert!(prepared.activity.iter().any(Option::is_some));
 
@@ -240,7 +239,7 @@ fn guarded_reads_generate_and_bind_a_native_proof() {
     #[cfg(feature = "localnet")]
     if let Some(context) = &localnet_context {
         let mut receipt =
-            futures::executor::block_on(localnet::finalize(context, &deployment, proved.native()))
+            futures::executor::block_on(localnet::finalize(context, &deployment, &proved))
                 .expect("guarded-read proof finalizes on the pinned localnet");
         let entry_point = std::str::from_utf8(&attached_call.entry_point.0)
             .expect("attached ledger entry point is UTF-8");

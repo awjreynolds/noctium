@@ -39,7 +39,7 @@ fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "610c579d42c79bc24b41706d7bab3b0e42edaeaeb043225f6138e4211f6df964"
+        "5a81db7ec298d26bf7fec125c4789c380a8764068849ca8bf1101c9bfca8954c"
     );
     assert_eq!(
         artifacts::digest(RELATION),

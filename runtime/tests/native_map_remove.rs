@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Db, Plan, check, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -6,7 +8,7 @@ use std::collections::BTreeMap;
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::curve::Fr;
 
-fn state(include_target: bool) -> ChargedState<Db> {
+fn state(owner: u8, include_target: bool) -> ChargedState<Db> {
     let record = |x: u64| {
         StateValue::Cell(Sp::new(AlignedValue::concat(&[
             field_value(Fr::from(x)),
@@ -18,7 +20,7 @@ fn state(include_target: bool) -> ChargedState<Db> {
         first_owner = first_owner.insert([1u8; 32].into(), record(10));
     }
     let owners = HashMap::new()
-        .insert([0u8; 32].into(), StateValue::Map(first_owner))
+        .insert([owner; 32].into(), StateValue::Map(first_owner))
         .insert(
             [3u8; 32].into(),
             StateValue::Map(HashMap::new().insert([1u8; 32].into(), record(30))),
@@ -52,10 +54,10 @@ fn map_remove_preserves_siblings_and_matches_native_missing_key_behavior() {
     .unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
-    let initial = state(true);
+    let initial = state(0, true);
     let removed = prepare(&plan, &inputs(0, true), &initial, params, address).unwrap();
     check(&removed, &circuit).unwrap();
-    assert_eq!(removed.after.state, state(false));
+    assert_eq!(removed.after.state, state(0, false));
 
     // Removing an absent leaf is idempotent, while an absent parent is an invalid path.
     let repeated = prepare(
@@ -68,7 +70,21 @@ fn map_remove_preserves_siblings_and_matches_native_missing_key_behavior() {
     .unwrap();
     check(&repeated, &circuit).unwrap();
     assert_eq!(repeated.after.state, removed.after.state);
-    assert!(prepare(&plan, &inputs(9, true), &initial, params, address).is_err());
+    let present = prepare(&plan, &inputs(9, true), &state(9, true), params, address).unwrap();
+    check(&present, &circuit).unwrap();
+    let query = onchain_runtime::context::QueryContext::new(initial.clone(), address).query(
+        &present.program,
+        None,
+        &params.cost_model.runtime_cost_model,
+    );
+    refusal::refused(
+        query,
+        "invalid operation for type: attempted to rem, only map and bmt are supported",
+    );
+    refusal::refused(
+        prepare(&plan, &inputs(9, true), &initial, params, address),
+        "native state transcript rejected",
+    );
 
     let inactive = prepare(&plan, &inputs(9, false), &initial, params, address).unwrap();
     check(&inactive, &circuit).unwrap();

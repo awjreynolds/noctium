@@ -38,7 +38,7 @@ fn node_recovery_config(
     localnet["maxReplayBlocks"] = json!("100000");
     Ok(json!({
         "checkpoint": checkpoint, "deploymentAttemptId": deployment_id,
-        "stateConfiguration": {"state":{"saved":"0"}}, "localnetConfiguration": localnet
+        "stateConfiguration": {"state":{}}, "localnetConfiguration": localnet
     }))
 }
 

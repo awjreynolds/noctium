@@ -56,7 +56,7 @@ private def evalLazyConditionalOutputs (env : EvalEnv) :
   | .error _ => _root_.Bool.true
   | _ => _root_.Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Cannot combine Bool and UInt 1. -/
 #guard_msgs in
 noctium_circuit invalidLazyConditionalTypes where
   output result : Bool := ite(false, true, uint(1))

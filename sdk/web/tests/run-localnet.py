@@ -33,7 +33,7 @@ def stop(process):
         process.wait(timeout=5)
 
 
-def qualify(web, provider_path, endpoint, parameters, chrome, race):
+def qualify(web, provider_path, endpoint, parameters, chrome, race, counts=None):
     results = queue.Queue(maxsize=1)
     lock = threading.Lock()
     provider = subprocess.Popen(
@@ -66,6 +66,9 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
                     reply = b"{}"
                 else:
                     with lock:
+                        if counts is not None:
+                            operation = json.loads(body, object_pairs_hook=unique)["operation"]
+                            counts[operation] = counts.get(operation, 0) + 1
                         provider.stdin.write(body + b"\n")
                         provider.stdin.flush()
                         reply = provider.stdout.readline(MAX_REPLY + 1)
@@ -90,7 +93,7 @@ def qualify(web, provider_path, endpoint, parameters, chrome, race):
                 url = f"http://127.0.0.1:{server.server_port}/witness-smoke.html?localnet=1&report=1{mode}"
                 with chrome_profile(prefix="noctium-chrome-") as profile:
                     browser = subprocess.Popen(
-                        [chrome, "--headless", "--no-first-run", "--disable-background-networking",
+                        [chrome, "--headless", "--no-first-run", "--use-mock-keychain", "--password-store=basic", "--disable-background-networking",
                          f"--user-data-dir={profile}", url],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )

@@ -369,13 +369,12 @@ fn deploy(audited: &Audit, compiled: &artifacts::VerifiedBundle) -> Deployed {
     ] {
         audited.save(&format!("artifacts/{name}"), compiled.file(role).unwrap());
     }
-    let abi = json!({"abiVersion": 1, "profile": spec.policy.profile}).to_string();
     let prepared = audited.run(
         "prepare",
         &spec,
         json!({
             "auditedArtifacts": audited.work.join("artifacts"), "auditedSource": repository,
-            "abi": audited.save("abi.json", abi),
+            "abi": repository.join("runtime/include/noctium_native.h"),
         }),
     );
     let manifest = text(&prepared, "manifestSha256");

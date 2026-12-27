@@ -14,4 +14,10 @@
  "entryName": "noctium.witness-circuit.NoctiumExamples.advance.v1",
  "authoredProves":
  ["eq(next, cast(UInt 8, add(previous, uint(1))))", "eq(next, expected)"],
- "assertionDiagnostics": []}
+ "assertionDiagnostics":
+ [{"span":
+   {"line": 21, "file": "examples/PrivateStateCounter.lean", "column": 3},
+   "message": "private counter must increase by one"},
+  {"span":
+   {"line": 22, "file": "examples/PrivateStateCounter.lean", "column": 3},
+   "message": "next does not match expected"}]}

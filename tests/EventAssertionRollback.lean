@@ -12,7 +12,7 @@ noctium_contract EventAssertionRollback where
   entry pauseThenAssert uses eventAssertionInputs where
     write count := uint(1)
     emitEvent(Paused)
-    require allowed
+    assert allowed, "allowed must hold"
     emitEvent(Unpaused)
   end
 end

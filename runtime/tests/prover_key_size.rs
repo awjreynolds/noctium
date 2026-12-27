@@ -27,10 +27,15 @@ const HASHES_OF_A_K17_CIRCUIT: usize = 40;
 struct LargestRequest;
 
 thread_local! {
+    static KEY_SIZE: Cell<usize> = const { Cell::new(usize::MAX) };
+    static LARGE_REQUESTS: Cell<usize> = const { Cell::new(0) };
     static LARGEST_REQUEST: Cell<usize> = const { Cell::new(0) };
 }
 
 fn note_request(bytes: usize) {
+    if bytes >= KEY_SIZE.get() {
+        LARGE_REQUESTS.set(LARGE_REQUESTS.get() + 1);
+    }
     LARGEST_REQUEST.set(LARGEST_REQUEST.get().max(bytes));
 }
 
@@ -160,6 +165,37 @@ fn a_small_key_file_of_a_large_circuit_reserves_no_memory_for_the_size_it_should
     assert!(refusal.contains("the prover key of entry Contract.spend unpacks to "));
     assert!(refusal.contains(&format!("needs exactly {} bytes", size.prover_key_bytes)));
     assert!(largest < size.prover_key_bytes / 2, "{largest}");
+}
+
+#[test]
+fn only_the_private_request_allocates_space_for_the_packed_prover_key() {
+    let fixture = Fixture::new();
+    fixture.assemble_with_conditions(&[("call", 2)]);
+    let bundle = fixture.verified("call");
+    let mut raw = Vec::new();
+    block_on(TestParameters.get_params(9))
+        .unwrap()
+        .0
+        .write(&mut raw, SerdeFormat::RawBytes)
+        .unwrap();
+    let params = TrustedParameters::from_bytes(&raw, 9, &artifacts::digest(&raw)).unwrap();
+    bundle.check_keys(&params).unwrap();
+    let prepared = PreparedProof::from_config(
+        &bundle,
+        br#"{"inputs":{},"state":{}}"#,
+        &ledger::structure::INITIAL_PARAMETERS,
+        2_000_000_000,
+        &mut OsRng,
+    )
+    .unwrap();
+    let key_size = bundle.file(Role::ProverKey).unwrap().len();
+    LARGE_REQUESTS.set(0);
+    KEY_SIZE.set(key_size);
+    let (payload, largest) =
+        largest_request_of(|| prepared.private_request_payload(&params, 1_048_576));
+    KEY_SIZE.set(usize::MAX);
+    assert_eq!(payload.unwrap().len() as u64, largest);
+    assert_eq!(LARGE_REQUESTS.get(), 1);
 }
 
 #[test]

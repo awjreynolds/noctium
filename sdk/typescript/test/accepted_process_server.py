@@ -37,7 +37,8 @@ class AcceptedSchedule(Schedule):
         self.refused_calls = list(REFUSED_CALLS)
 
     def request(self, request):
-        require(not self.reported and not self.failed)
+        require(not self.reported, "accepted request after report")
+        require(not self.failed, "accepted request after failure")
         operation = request["operation"]
         if self.phase == "recover":
             return self.recovery_request(operation, request)
@@ -45,21 +46,22 @@ class AcceptedSchedule(Schedule):
             return None
         digest = hashlib.sha256(bytes.fromhex(request["transaction"]["transaction"])).hexdigest()
         if operation == "chain.submit.v1":
-            require(len(self.sent) < 3 and digest not in self.sent)
-            require(not self.sent or self.sent[-1] in self.observed)
+            require(len(self.sent) < 3, "submission count")
+            require(digest not in self.sent, "duplicate accepted submission")
+            require(not self.sent or self.sent[-1] in self.observed, "pending submission")
             self.sent.append(digest)
         return digest
 
     def recovery_request(self, operation, request):
         """Allow the observations of the second call, then the exact requests of the refused calls."""
         second = len(self.after) < SECOND_CALL_OBSERVATIONS
-        require(second or self.refused_calls)
-        require(operation == (OBSERVE if second else self.refused_calls[0]))
+        require(second or self.refused_calls, "unexpected recovery request")
+        require(operation == (OBSERVE if second else self.refused_calls[0]), "recovery operation")
         if operation != OBSERVE:
             self.refused_calls.pop(0)
             return None
         digest = hashlib.sha256(bytes.fromhex(request["transaction"]["transaction"])).hexdigest()
-        require(digest == self.sent[2 if second else 1])
+        require(digest == self.sent[2 if second else 1], "recovery transaction")
         return digest
 
     def response(self, operation, digest, reply):
@@ -68,7 +70,7 @@ class AcceptedSchedule(Schedule):
             return
         row = public_row(reply["receipt"])
         if self.phase == "write":
-            require(len(self.before) < 128)
+            require(len(self.before) < 128, "observation limit")
             self.before.append(row)
         elif digest == self.sent[2]:
             self.after.append(row)
@@ -76,19 +78,24 @@ class AcceptedSchedule(Schedule):
             self.refused_calls.pop(0)
 
     def result(self, body):
-        require(not self.reported and not self.failed)
+        require(not self.reported, "duplicate accepted report")
+        require(not self.failed, "accepted report after failure")
         if self.phase == "write":
-            require(body.keys() == {"stage", "first", "second"} and body["stage"] == "durableAccepted")
+            require(body.keys() == {"stage", "first", "second"}, "marker fields")
+            require(body["stage"] == "durableAccepted", "marker stage")
             pair = body["first"]["finality"]
             rows = (pair["deployment"], pair["call"], body["second"])
-            require(self.sent == [row["transactionId"] for row in rows])
-            require(all(row in self.before for row in rows))
+            require(self.sent == [row["transactionId"] for row in rows], "marker transactions")
+            require(all(row in self.before for row in rows), "marker observations")
         else:
-            require(body.keys() == {"passed", "writerLockAvailableOnRestart", "observed", "refusals"})
-            require(body["passed"] is True and body["writerLockAvailableOnRestart"] is True)
-            require(len(self.after) == SECOND_CALL_OBSERVATIONS and body["observed"] == self.after[0])
-            require(not self.refused_calls and body["refusals"].keys() == set(RECOVERY_REFUSALS))
-            require(all(refused is True for refused in body["refusals"].values()))
+            require(body.keys() == {"passed", "writerLockAvailableOnRestart", "observed", "refusals"}, "recovery fields")
+            require(body["passed"] is True, "recovery status")
+            require(body["writerLockAvailableOnRestart"] is True, "writer lock")
+            require(len(self.after) == SECOND_CALL_OBSERVATIONS, "observation count")
+            require(body["observed"] == self.after[0], "first observation")
+            require(not self.refused_calls, "missing refused calls")
+            require(body["refusals"].keys() == set(RECOVERY_REFUSALS), "refusal fields")
+            require(all(refused is True for refused in body["refusals"].values()), "refusal result")
         self.reported = True
         self.results.put_nowait((self.phase, body))
 
@@ -99,17 +106,19 @@ def drive(chrome, origin, directory, schedule, wait_for_head):
     try:
         writer = driver.launch(chrome, origin, directory, "write", run_id)
         marker = driver.receive(writer, schedule.results, "write")
-        require(marker.get("stage") == "durableAccepted" and not schedule.failed)
+        require(marker.get("stage") == "durableAccepted", "writer stage")
+        require(not schedule.failed, "writer failed")
         pid = writer.pid
         writer.kill()
-        require(writer.wait(timeout=driver.EXIT_TIMEOUT) == -signal.SIGKILL)
+        require(writer.wait(timeout=driver.EXIT_TIMEOUT) == -signal.SIGKILL, "writer exit")
         writer = None
         wait_for_head(marker["second"])
         schedule.transition()
         recovery = driver.launch(chrome, origin, directory, "recover", run_id)
-        require(recovery.pid != pid)
+        require(recovery.pid != pid, "reused writer pid")
         result = driver.receive(recovery, schedule.results, "recover")
-        require(schedule.reported and not schedule.failed)
+        require(schedule.reported, "missing report")
+        require(not schedule.failed, "failed schedule")
         return marker, result
     finally:
         try:
@@ -140,5 +149,5 @@ def run(web, provider, endpoint, parameters, chrome, wait_for_head):
                         process.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         process.kill()
-        require(not schedule.failed)
+        require(not schedule.failed, "failed server")
         return result, schedule.after

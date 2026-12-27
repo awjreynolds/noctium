@@ -51,7 +51,10 @@ private def semanticMutant (program : Lean.Json) : Lean.Json := Id.run do
     (name, if name == "instructions" then Lean.Json.arr changed else value))
 
 #guard match Backend.Zkir.lowerCircuit fixture, Backend.Native.expectedCircuit fixture with
-  | .ok program, .ok expected => !(Backend.Native.validate expected (semanticMutant program)).isOk
+  | .ok program, .ok expected =>
+    match Backend.Native.validate expected (semanticMutant program) with
+    | .error message => message == "native instruction 16: native transcript activity grouping/payload mismatch"
+    | .ok _ => false
   | _, _ => false
 
 private def nativeZeroFixture : Circuit := {

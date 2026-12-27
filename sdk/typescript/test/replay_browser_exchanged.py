@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def replace_once(source, old, new):
-    require(source.count(old) == 1)
+    require(source.count(old) == 1, "replacement count")
     return source.replace(old, new)
 
 
@@ -21,9 +21,9 @@ def assets(original):
     hashes = accepted.drivers()
     fragment = worker.checked(HERE / "park-accepted.mjs", hashes["park-accepted.mjs"])
     hook = (HERE / "park-exchanged.mjs").read_bytes()
-    require(hook.count(b'stage: "durableExchanged"') == 1)
+    require(hook.count(b'stage: "durableExchanged"') == 1, "exchange stage count")
     start = b'  const lockName = "noctium-accepted-" + runId'
-    require(fragment.count(start) == 1)
+    require(fragment.count(start) == 1, "fragment count")
     park = fragment.split(start)[0] + b"  return parkExchanged(runId, first, second, attemptId, accepted)\n}\n"
     writer = accepted.writer(original, park + hook)
     reader = replace_once(original,
@@ -78,7 +78,7 @@ def run(work):
                 worker.FINALITY["check_chain"]({"secondCall": row})
             audited = worker.FINALITY["verify_continuation"](
                 endpoint, rows, target / "examples/sdk_scalar_receipt_audit", web / "srs", start=start)
-        require(files == assets(original))
+        require(files == assets(original), "exchange assets")
     return report(start, audited, accepted.head(marker["second"]), accepted.head(observations[-1]),
                   {name: worker.sha(data) for name, data in files.items()}, build)
 

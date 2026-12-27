@@ -42,7 +42,11 @@ private def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "entrypoint").toOption == some "claim"
 
 def matchesPlan (raw : Json) : _root_.Bool :=
-  identified raw && NativeRelationJson.currentPlan raw [] &&
+  identified raw && NativeRelationJson.currentPlan raw ["constructor"] &&
+  NativeRelationJson.sameJson 3 (raw.getObjValD "constructor")
+    (json% {"parameters":[],"initializers":[]}) &&
+  NativeRelationJson.sameJson 5 (raw.getObjValD "state")
+    (json% [{"name":"total","kind":{"cell":"UIntRange<256>"}}]) &&
     ImpactScheduleComparison.«matches» 4 raw referencePlan
 
 def Matches (raw : Json) : Prop := matchesPlan raw = Bool.true

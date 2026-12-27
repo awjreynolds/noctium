@@ -1,5 +1,7 @@
 # Eligibility escrow pilot
 
+> Current qualification needs evidence from R16-review, R6-c, R6-c2, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in four cells. A private credential must hash with the public beneficiary under domain 17 to the stored eligibility tag. A successful `release` moves the entire locked UInt64 amount to one public credit and records the payee. A second release fails because the locked cell becomes zero.
 
 The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source entrypoint. `release_iff` characterizes successful execution for any canonical input and any supplied Poseidon oracle, including oracle failure. `release_once` proves the credit, frame and replay property. The kernel checks wrong credential, wrong registration and insufficient funding examples. These statements assume the supplied hash oracle and a canonical four-cell initial state. They do not assert collision resistance or transfer funds outside this contract.
@@ -181,7 +183,9 @@ Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh --policy-only`
 for the [candidate policy](escrow-linked-policy-candidate.json), the 17
 [linked statements](escrow-linked-evidence.json) and the five emitted files.
 The replay checks the source pins, both operations and the full manifest.
-The candidate still requires independent review.
+Ten source pins already differed from the candidate before the constructor
+checks changed, including both identity files. The candidate covers its
+pinned revision only. Current sources need fresh evidence and independent review.
 
 Use `python3 -B scripts/proofs/diff-escrow-linked-policy.py CANDIDATE.json`
 to compare a proposed public record with the pinned baseline. The report
@@ -288,11 +292,11 @@ The replay compares the complete directories before reusing one proof
 run. Any difference stops the check. This comparison establishes no
 cost reduction or general equivalence for other programs.
 
-The [funded localnet test](../../runtime/tests/eligibility_escrow_funded.rs) uses separate registry and vault proof-owner processes and one frozen draft. Run `python3 -B scripts/proofs/replay-eligibility-escrow-funded.py` with the pinned local toolchain and disposable development node images. The test deploys both operations with their pinned verifier keys, rejects crossed proof slots, finalizes one shared intent and compares both complete tagged post-states. The public [receipt report](eligibility-escrow-funded-receipt.json) records the exact operation, parameter, runtime, transaction and state digests for the 2026-12-16 synthetic run at `c29220527b21b45497fd93790138d20ef8088a5e`. At inclusion height 10, the registry is used and the vault has zero locked, 42 credited and payee 7. The node and relay were removed after the run. Independent builders, external authors, public-network deployment and release review remain open.
+The [funded localnet test](../../runtime/tests/eligibility_escrow_funded.rs) uses separate registry and vault proof-owner processes and one frozen draft. Run `python3 -B scripts/proofs/replay-eligibility-escrow-funded.py` with the pinned local toolchain and disposable development node images. The test deploys both operations with their pinned verifier keys, rejects crossed proof slots, finalizes one shared intent and compares both complete tagged post-states. The public [receipt report](eligibility-escrow-funded-receipt.json) records the exact operation, parameter, runtime, transaction and state digests for a synthetic Ledger 10 run. At inclusion height 11, the registry is used and the vault has zero locked, 42 credited and payee 7. The node and relay were removed after the run. Independent builders, external authors, public-network deployment and release review remain open.
 
 Both owners replayed the frozen public reads against the entering state and reproduced their complete finalized data. Repeating the reads against the final state failed with `ReadMismatch`. Each owner also prepared the same operation again with the original inputs and the final state. Both native checks rejected replay before a second proof or submission. The node returned unchanged states afterward.
 
-The coordinator rejected the correctly ordered proofs on a second draft with the same calls and a different binding. The [public audit](eligibility-escrow-funded-audit.md) rejected a recorded finality height below inclusion. The auditor reverified both sealed transaction proofs against the installed keys and rejected a changed binding for each. Lean reconstructed all 40 registry and 87 vault fields from the sealed transaction’s public data and the audited addresses. The receipt includes both ordered statement digests. The linked transaction reached inclusion and finality at height 10. The receipt SHA-256 is `6ecb50f39fa713e53eea3fabe83e5fc9ebe3ffd18c3dda02eef6069fd31723d1`.
+The coordinator rejected the correctly ordered proofs on a second draft with the same calls and a different binding. The [public audit](eligibility-escrow-funded-audit.md) rejected a recorded finality height below inclusion. The auditor reverified both sealed transaction proofs against the installed keys and rejected a changed binding for each. Lean reconstructed all 40 registry and 87 vault fields from the sealed transaction’s public data and the audited addresses. The receipt includes both ordered statement digests. The receipt records finality at height 11. Its bundle entries identify the compiler revision used for this run.
 
 ### Atomic pair evidence
 

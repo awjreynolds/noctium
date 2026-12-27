@@ -135,7 +135,7 @@ against a changed record and against a record with the wrong digest width.
 
 The focused fixture is [BytesStorage.lean](../../tests/BytesStorage.lean), with the native case in [byte_storage.rs](../../runtime/tests/byte_storage.rs). Implementation and measured results are tracked in [issue 79](https://github.com/awjreynolds/noctium/issues/79).
 
-The entrypoint has 4,813 ZKIR instructions, 1,208 native inputs, 80 transcript groups and 82 return fields. Private inputs retain 1,122 bytewise/scalar fields, including the assertion condition. The producer caps are 8,192 instructions and 2,048 inputs. Vector, return and symbolic-expression limits stay unchanged. These are structural measurements, not K or proving-time results. Private byte packing remains an efficiency task in [issue 74](https://github.com/awjreynolds/noctium/issues/74).
+The retained Ledger 10.1.0.0-rc.2 / ZKIR 4.0.0-rc.2 fixture has 4,707 ZKIR instructions. It has 1,208 native inputs, 80 transcript groups and 82 return fields. Private inputs retain 1,122 bytewise/scalar fields, including the assertion condition. The producer caps are 8,192 instructions and 2,048 inputs. Vector, return and symbolic-expression limits stay unchanged. These are structural measurements, not K or proving-time results. Private byte packing remains an efficiency task in [issue 74](https://github.com/awjreynolds/noctium/issues/74).
 
 The native case passes three updates and all 14 old/new results. It checks lengths 0, 1, 31, 32, 33 and 1024, trailing zeros, skipped missing reads, overwrite and sibling preservation. Changed transcript data, a false assertion in an empty write, malformed input lengths, Null or misaligned cells, noncanonical atoms and wrong leaf/key schemas reject.
 

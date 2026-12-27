@@ -43,7 +43,6 @@ fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
     let circuit = IrSource::load(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
-    let before = initial.clone();
     let wide = vec![255u8; 64];
     let maximum: Vec<_> = (0..1024).map(|index| (index % 256) as u8).collect();
     let modulus = BigUint::parse_bytes(MODULUS.as_bytes(), 10).unwrap();
@@ -89,13 +88,15 @@ fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
         ("emptyScalar".into(), json!("0")),
     ]);
     assert_eq!(execution.returns_json(), expected);
-    assert_eq!(initial, before);
     assert_eq!(execution.after.state, initial);
 
     for guard in ["nativeEnabled", "scalarEnabled"] {
         let mut disabled = supplied.clone();
         disabled.insert(guard.into(), json!(false));
-        assert!(prepare(&plan, &disabled, &initial, params, address).is_err());
+        refused(
+            prepare(&plan, &disabled, &initial, params, address),
+            "helper assertion failed",
+        );
         let mut altered = prepare(&plan, &supplied, &initial, params, address).unwrap();
         altered.preimage.private_transcript[private_index(&plan, guard)] = Fr::from(0u64);
         refused(altered.preimage.check(&circuit), "Failed direct assertion");
@@ -113,7 +114,11 @@ fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
     for (name, length) in [("wide64", 63), ("maximum1024", 1025), ("empty0", 1)] {
         let mut invalid = supplied.clone();
         invalid.insert(name.into(), bytes(&vec![0; length]));
-        assert!(prepare(&plan, &invalid, &initial, params, address).is_err());
+        refusal::refused_in(
+            name,
+            prepare(&plan, &invalid, &initial, params, address),
+            &format!("invalid input '{name}': byte input length mismatch"),
+        );
     }
 }
 

@@ -1,5 +1,7 @@
 # Compact regression evidence audit
 
+> Current qualification needs evidence from R9b. See the [pending records](pending-evidence.json) before using the historical results.
+
 The [reviewed index](compact-regression-evidence-v1.json) maps 71 verified
 rows and 198 required evidence entries at the
 [#1549 baseline](https://github.com/awjreynolds/noctium/tree/f98cc06368d29302d96392290c7b9f4f97e32820).

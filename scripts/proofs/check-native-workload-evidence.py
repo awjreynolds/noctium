@@ -15,6 +15,7 @@ from typing import Any
 
 FOUNDATION = runpy.run_path(str(Path(__file__).resolve().with_name("check-foundation-opcode-matrix.py")))
 ROOT = FOUNDATION["ROOT"]
+PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))
 MATRIX_PATH = FOUNDATION["MATRIX_PATH"]
 PROFILE_PATH = FOUNDATION["PROFILE_PATH"]
 PROFILE_SHA256 = FOUNDATION["PROFILE_SHA256"]
@@ -52,7 +53,7 @@ COPY_CARGO_LOCK = compatibility_reference(ROOT / "runtime/Cargo.lock")
 HELPER_EVENT_ID = "E-NATIVE321-HELPER-EVENTS"
 HELPER_EVENT_OBLIGATION = "ZKIR-LEDGER-EVENTS"
 HELPER_EVENT_RECEIPT = compatibility_reference(ROOT / "tests/standard-helper-event-localnet-evidence.json")
-HELPER_EVENT_RECEIPT_SHA256 = "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8"
+HELPER_EVENT_RECEIPT_SHA256 = PINS["pins_of"]("live-receipts")["standard-helper-event-localnet-evidence"]
 EVIDENCE_STAGES = {
     HELPER_EVENT_ID: {"keygen": True, "checker": True, "proof": True, "ledger": True},
     "E-NOCTIUM321-COPY": {"keygen": False, "checker": True, "proof": False, "ledger": False},
@@ -378,7 +379,7 @@ def validate_claim(matrix: dict[str, Any], root: Path = ROOT) -> None:
     require(set(claim["refs"]) == {CLAIM_PATH, CLAIM_CIRCUIT, CLAIM_HOSTS, "../development/private-claim-deployment-audit.md"},
             "claim_citation_mismatch")
     record = strict_object(evidence_file(root, CLAIM_PATH,
-        "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9", "claim_record"), "claim_record")
+        PINS["claim_pins"](root)["private-claim-current"], "claim_record"), "claim_record")
     hosts = strict_object(evidence_file(root, CLAIM_HOSTS,
         "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895", "claim_hosts"), "claim_hosts")
     state = hosts["stateReplay"]

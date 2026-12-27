@@ -58,6 +58,7 @@ pub enum Value {
     UInt { number: BigUint, maximum: BigUint },
     Bytes(Vec<u8>),
     OpaqueBytes(Vec<u8>),
+    BinaryKey(Vec<u8>),
     OpaqueString(String),
     JubjubScalar(EmbeddedFr),
     JubjubPoint(EmbeddedGroupAffine),
@@ -129,6 +130,9 @@ fn aligned_bytes(value: &Value) -> Result<AlignedValue> {
 
 fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
     value.validate()?;
+    if let Value::BinaryKey(bytes) = value {
+        return aligned_compressed_atom(scalars::binary_key_atom(bytes)?);
+    }
     let Value::OpaqueBytes(bytes) = value else {
         bail!("expected opaque bytes value")
     };
@@ -276,10 +280,12 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
     }
     match alignment {
         "compress" => match value {
-            Value::OpaqueBytes(_) => aligned_opaque_bytes(value),
+            Value::OpaqueBytes(_) | Value::BinaryKey(_) => aligned_opaque_bytes(value),
             Value::OpaqueString(_) => aligned_opaque_string(value),
             _ => bail!("Compress alignment requires an opaque byte or string value"),
         },
+        "nativeFields" if matches!(value, Value::JubjubPoint(_)) => aligned_curve(value),
+        "field" if matches!(value, Value::JubjubScalar(_)) => aligned_curve(value),
         "field" => Ok(field_value(value.field_encoding()?)),
         "foreign" => match value {
             Value::Foreign(_) => aligned_curve(value),
@@ -582,6 +588,10 @@ pub enum Expr {
         right: Box<Expr>,
     },
     Mul {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Ult {
         left: Box<Expr>,
         right: Box<Expr>,
     },
@@ -965,6 +975,24 @@ fn valid_transient_hash_size(values: &[TransientHashOperand]) -> bool {
             ] if r == r_y && key == key_y))
 }
 
+fn unsigned_less_than(left: &Value, right: &Value) -> Result<Value> {
+    let (Value::UInt { number: a, .. }, Value::UInt { number: b, .. }) = (left, right) else {
+        bail!("order comparison requires UInt operands")
+    };
+    left.validate()?;
+    right.validate()?;
+    Ok(Value::Bool(a < b))
+}
+
+#[derive(Debug)]
+pub struct SubtractionGuard(pub String);
+
+impl std::fmt::Display for SubtractionGuard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned subtraction underflow")
+    }
+}
+
 pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
     let result = match expr {
         Expr::Uint { maximum, value } => scalars::unsigned_literal(maximum, value)?,
@@ -987,7 +1015,15 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             evaluate(left, env)?,
             evaluate(right, env)?,
             maximum,
-        )?,
+        )
+        .map_err(|error| match (&**left, &**right) {
+            (Expr::Reference { name: a }, Expr::Reference { name: b })
+                if error.to_string() == "unsigned subtraction underflow" =>
+            {
+                error.context(SubtractionGuard(format!("when {b} <= {a}")))
+            }
+            _ => error,
+        })?,
         Expr::Umul {
             left,
             right,
@@ -1196,7 +1232,9 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                     ) => {
                         let value = evaluate(value, env)?;
                         let aligned = match &value {
-                            Value::OpaqueBytes(_) => aligned_opaque_bytes(&value)?,
+                            Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
+                                aligned_opaque_bytes(&value)?
+                            }
                             Value::OpaqueString(_) => aligned_opaque_string(&value)?,
                             _ => bail!("opaque projection requires an opaque value"),
                         };
@@ -1440,6 +1478,9 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             let right = evaluate(right, env)?.boolean()?;
             Value::Bool(left ^ right)
         }
+        Expr::Ult { left, right } => {
+            unsigned_less_than(&evaluate(left, env)?, &evaluate(right, env)?)?
+        }
         Expr::Eq { left, right } => {
             let a = evaluate(left, env)?;
             let b = evaluate(right, env)?;
@@ -1474,6 +1515,8 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     #[serde(default)]
+    pub(crate) continuations: Vec<assembly::continuation::Site>,
+    #[serde(default)]
     pub target: Option<String>,
     #[serde(default)]
     pub target_profile: Option<Json>,
@@ -1499,6 +1542,37 @@ pub struct Plan {
 }
 
 pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
+pub(crate) const BINARY_KEY_CODEC: &str = "compact-key-v1";
+
+fn binary_key_schema(schema: &Json) -> bool {
+    if let Some(tree) = schema.get("tree") {
+        return binary_key_schema(tree);
+    }
+    if let Some(set) = schema.get("set") {
+        return json_uses_opaque_bytes(set);
+    }
+    schema.get("map").and_then(Json::as_array).is_some_and(|parts|
+        matches!(parts.as_slice(), [key, value] if json_uses_opaque_bytes(key) || binary_key_schema(value)))
+}
+
+fn binary_value_schema(schema: &Json) -> bool {
+    if let Some(tree) = schema.get("tree") {
+        return binary_value_schema(tree);
+    }
+    if let Some(parts) = schema.get("map").and_then(Json::as_array) {
+        return parts.get(1).is_some_and(binary_value_schema);
+    }
+    schema.get("set").is_none() && json_uses_opaque_bytes(schema)
+}
+
+fn codec_marker_cell(codec: Option<&str>) -> StateValue<Db> {
+    if codec == Some(BINARY_KEY_CODEC) {
+        StateValue::Cell(Sp::new(field_value(Fr::from(0x4e4f435449554d02u64))))
+    } else {
+        opaque_bytes_marker_cell()
+    }
+}
+
 const OPAQUE_BYTES_STATE_MARKER: u64 = 0x4e4f435449554d01;
 
 fn opaque_bytes_marker_cell() -> StateValue<Db> {
@@ -1515,7 +1589,7 @@ pub(crate) fn validate_opaque_bytes_state(
         return Ok(());
     }
     ensure!(
-        marker == Some(OPAQUE_BYTES_CODEC),
+        matches!(marker, Some(OPAQUE_BYTES_CODEC | BINARY_KEY_CODEC)),
         "unsupported opaque byte codec"
     );
     if !stored {
@@ -1536,7 +1610,7 @@ pub(crate) fn validate_opaque_bytes_state(
     );
     {
         ensure!(
-            root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
+            root.get(declared_slots) == Some(&codec_marker_cell(marker)),
             "opaque byte state codec marker mismatch"
         );
         Ok(())
@@ -1591,6 +1665,20 @@ pub(crate) fn validate_opaque_bytes_codec_marker(marker: Option<&str>, uses: boo
 }
 
 pub(crate) fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
+    if plan.state.iter().any(|decl| binary_key_schema(&decl.kind)) {
+        ensure!(
+            plan.opaque_bytes_codec.as_deref() == Some(BINARY_KEY_CODEC),
+            "binary key requires compact-key-v1"
+        );
+        ensure!(
+            !plan
+                .state
+                .iter()
+                .any(|decl| binary_value_schema(&decl.kind)),
+            "binary key and suffix-coded value storage cannot share a plan"
+        );
+        return Ok(());
+    }
     let uses = stored_opaque_bytes(&plan.state)
         || plan
             .circuit
@@ -1645,8 +1733,10 @@ pub struct NominalUIntReturnField {
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Circuit {
+    #[serde(skip)]
+    diagnostics: Vec<(Expr, compiler_record::AssertionDiagnostic)>,
     pub inputs: Vec<Input>,
-    #[serde(default, rename = "sharedBindings")]
+    #[serde(rename = "sharedBindings")]
     pub shared_bindings: Vec<(String, Expr)>,
     pub outputs: Vec<Output>,
 }
@@ -1710,10 +1800,38 @@ pub struct ReadComponent {
     #[serde(rename = "type")]
     pub ty: String,
 }
+fn aligned_expression<'de, D: serde::Deserializer<'de>>(
+    decoder: D,
+) -> std::result::Result<Expr, D::Error> {
+    use serde::de::Error;
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Operand {
+        Scalar(Expr),
+        Coordinates([Expr; 2]),
+    }
+    match Operand::deserialize(decoder)? {
+        Operand::Scalar(expr) => Ok(expr),
+        Operand::Coordinates(
+            [
+                Expr::JubjubCoordinate { point, index: 0 },
+                Expr::JubjubCoordinate {
+                    point: other,
+                    index: 1,
+                },
+            ],
+        ) if point == other => Ok(*point),
+        Operand::Coordinates(_) => Err(D::Error::custom(
+            "expected ordered coordinates of one Jubjub point",
+        )),
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PathPart {
     pub alignment: String,
+    #[serde(alias = "expressions", deserialize_with = "aligned_expression")]
     pub expression: Expr,
 }
 
@@ -1768,6 +1886,7 @@ pub enum Instruction {
     New,
     Push {
         storage: bool,
+        #[serde(alias = "expressions", deserialize_with = "aligned_expression")]
         expression: Expr,
         alignment: String,
     },
@@ -2002,6 +2121,24 @@ pub enum Instruction {
         before: bool,
         deadline: Expr,
     },
+    #[serde(rename = "numberedInsert")]
+    NumberedInsert {
+        slot: u32,
+        key: PathPart,
+        advance: bool,
+    },
+    #[serde(rename = "counterRaiseTo")]
+    CounterRaiseTo {
+        slot: u32,
+        keys: Vec<PathPart>,
+        threshold: Expr,
+    },
+    #[serde(rename = "counterLowerTo")]
+    CounterLowerTo {
+        slot: u32,
+        keys: Vec<PathPart>,
+        threshold: Expr,
+    },
     #[serde(rename = "counterLessThan")]
     CounterLessThan {
         slot: u32,
@@ -2072,10 +2209,28 @@ fn last_key_field_counts(path: &[usize]) -> Vec<usize> {
     }
 }
 
+fn numbered_key(plan: &Plan, slot: u32) -> Result<Option<ScalarType>> {
+    plan.state
+        .get(slot as usize)
+        .context("state slot out of range")?
+        .kind
+        .get("tree")
+        .and_then(|s| s.get("numberedSet"))
+        .map(ledger_key_type)
+        .transpose()
+}
+
+fn counter_schema(plan: &Plan, slot: u32, depth: usize) -> Result<bool> {
+    if numbered_key(plan, slot)?.is_some() {
+        return Ok(depth == 1);
+    }
+    Ok(tree_schema_at_path(plan, slot, depth)?.get("counter") == Some(&Json::Bool(true)))
+}
+
 fn counter_path_field_count(plan: &Plan, slot: u32, keys: &[PathPart]) -> Result<usize> {
     let fields = path_field_count(plan, slot, keys)?;
     ensure!(
-        tree_schema_at_path(plan, slot, keys.len())?.get("counter") == Some(&Json::Bool(true)),
+        counter_schema(plan, slot, keys.len())?,
         "counter comparison path schema mismatch"
     );
     Ok(fields)
@@ -2089,7 +2244,7 @@ fn validate_counter_adjustment_path<'a>(
         .ok_or_else(|| anyhow!("counter adjustment requires a complete index path"))?;
     let (slot, keys) = previous_index;
     ensure!(
-        tree_schema_at_path(plan, *slot, keys.len())?.get("counter") == Some(&Json::Bool(true)),
+        counter_schema(plan, *slot, keys.len())?,
         "counter adjustment path schema mismatch"
     );
     Ok(previous_index)
@@ -2102,16 +2257,13 @@ pub(crate) fn ledger_key_type(value: &Json) -> Result<ScalarType> {
             .ok_or_else(|| anyhow!("invalid ledger key schema"))?,
     )?;
     validate_storage_scalar_type(&ty)?;
-    reject_jubjub_map_key(&ty)?;
-    ensure!(
-        !matches!(&ty, ScalarType::OpaqueBytes) && ty != ScalarType::OpaqueString,
-        "only fixed-width byte map keys are supported"
-    );
+
     Ok(ty)
 }
 
 fn ledger_key_aligned_field_count(ty: &ScalarType) -> usize {
     match ty {
+        ScalarType::JubjubPoint => 5,
         ScalarType::Bytes32 => 4,
         ScalarType::Bytes(length) => 2 + length.div_ceil(31),
         ScalarType::Foreign(ty) => 1 + 2 * ty.native_type().encoded_len(),
@@ -2137,6 +2289,8 @@ fn validate_ledger_key_value(ty: &ScalarType, value: &Value) -> Result<()> {
         ScalarType::Bytes(_)
         | ScalarType::Bytes32
         | ScalarType::OpaqueBytes
+        | ScalarType::JubjubPoint
+        | ScalarType::JubjubScalar
         | ScalarType::OpaqueString => {
             ensure!(value.scalar_type() == *ty, "map key type mismatch");
         }
@@ -2177,7 +2331,35 @@ fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Resul
     source.ok_or_else(|| anyhow!("foreign key requires encoded fields"))
 }
 
-fn validate_foreign_key_pushes(plan: &Plan) -> Result<()> {
+fn projected_key_type(plan: &Plan, slot: u32, parents: usize) -> Result<Option<ScalarType>> {
+    let kind = &plan
+        .state
+        .get(slot as usize)
+        .context("state slot out of range")?
+        .kind;
+    if parents == 1 && numbered_key(plan, slot)?.is_some() {
+        return Ok(None);
+    }
+    let schema = if kind.get("tree").is_some() {
+        tree_schema_at_path(plan, slot, parents)?
+    } else {
+        kind
+    };
+    let key = schema.get("set").or_else(|| schema.get("map")?.get(0));
+    match key {
+        Some(key)
+            if matches!(
+                key.as_str(),
+                Some("OpaqueString" | "OpaqueBytes" | "JubjubPoint" | "JubjubScalar")
+            ) =>
+        {
+            Ok(Some(ledger_key_type(key)?))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn validate_typed_key_pushes(plan: &Plan) -> Result<()> {
     let mut previous_index = None;
     for operation in &plan.operations {
         let (instruction, guard) = match operation {
@@ -2190,6 +2372,34 @@ fn validate_foreign_key_pushes(plan: &Plan) -> Result<()> {
             } => previous_index = Some((*slot, 0, guard)),
             Instruction::IndexPath { slot, keys, .. } => {
                 previous_index = Some((*slot, keys.len(), guard))
+            }
+            Instruction::Push {
+                storage: false,
+                expression,
+                alignment,
+            } => {
+                if let Some((slot, parents, index_guard)) = previous_index.take()
+                    && let Some(ty) = projected_key_type(plan, slot, parents)?
+                {
+                    ensure!(
+                        index_guard == guard,
+                        "typed key guard differs from its indexed path"
+                    );
+                    ensure!(
+                        alignment == stored_alignment(&ty).as_ref(),
+                        "typed key alignment mismatch"
+                    );
+                    ensure!(
+                        (ty == ScalarType::JubjubScalar)
+                            == matches!(expression, Expr::JubjubScalarToNative { .. }),
+                        "scalar key differs from its indexed path"
+                    );
+                } else {
+                    ensure!(
+                        alignment != "nativeFields",
+                        "point key requires an indexed path"
+                    );
+                }
             }
             Instruction::PushFields {
                 storage: false,
@@ -2364,7 +2574,7 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
                 expected == Some(schema),
                 "record key removal differs from state schema"
             );
-            let record = checked_typed_record_schema(schema)?;
+            let record = checked_record_key_schema(schema)?;
             ensure!(
                 expressions.len() == record.fields.len(),
                 "record Set key expression count mismatch"
@@ -2418,6 +2628,47 @@ fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usi
                 vec![5, 1, 4, 1, 4]
             }
         }
+        Instruction::NumberedInsert { slot, key, advance } => {
+            let ty = numbered_key(plan, *slot)?.context("expected NumberedSet state")?;
+            ensure!(
+                key.alignment == stored_alignment(&ty).as_ref(),
+                "NumberedSet key alignment mismatch"
+            );
+            let width = 2 + ledger_key_aligned_field_count(&ty);
+            let mut groups = vec![
+                path_field_count(plan, *slot, &[])?,
+                1,
+                4,
+                width,
+                1,
+                2,
+                4,
+                width,
+                1,
+                4,
+                1,
+                1,
+            ];
+            if *advance {
+                groups.extend([4, 2, 1]);
+            }
+            groups.push(1);
+            groups
+        }
+        Instruction::CounterRaiseTo { slot, keys, .. }
+        | Instruction::CounterLowerTo { slot, keys, .. } => {
+            vec![
+                counter_path_field_count(plan, *slot, keys)?,
+                5,
+                1,
+                1,
+                1,
+                2,
+                1,
+                1,
+                1,
+            ]
+        }
         Instruction::CounterLessThan { slot, keys, .. } => {
             vec![1, counter_path_field_count(plan, *slot, keys)?, 5, 1, 4]
         }
@@ -2459,7 +2710,10 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
             impact_field_counts(instruction, plan)?.into_iter().sum()
         }
         Instruction::BlockTimeCompare { .. } => 15,
-        Instruction::CounterLessThan { .. } => {
+        Instruction::NumberedInsert { .. }
+        | Instruction::CounterRaiseTo { .. }
+        | Instruction::CounterLowerTo { .. }
+        | Instruction::CounterLessThan { .. } => {
             impact_field_counts(instruction, plan)?.into_iter().sum()
         }
         Instruction::EmitEvent { .. } => impact_field_counts(instruction, plan)?.into_iter().sum(),
@@ -2490,7 +2744,7 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
             expressions,
             keys,
         } => {
-            let record = checked_typed_record_schema(schema)?;
+            let record = checked_record_key_schema(schema)?;
             ensure!(
                 expressions.len() == record.fields.len(),
                 "record Map index expression count mismatch"
@@ -2514,6 +2768,11 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
         | Instruction::MapRemoveRecord { .. } => {
             impact_field_counts(instruction, plan)?.into_iter().sum()
         }
+        Instruction::Push {
+            alignment,
+            storage: false,
+            ..
+        } if alignment == "nativeFields" => 7,
         Instruction::Push { alignment, .. } => 4 + value_fields(alignment)?,
         Instruction::Popeq { alignment, .. } => 3 + value_fields(alignment)?,
         Instruction::PushFields {
@@ -2532,7 +2791,7 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
                 let schema = if *storage {
                     checked_cell_operation_record_schema(schema)?
                 } else {
-                    checked_typed_record_schema(schema)?
+                    checked_record_key_schema(schema)?
                 };
                 ensure!(
                     expressions.len() == schema.fields.len(),
@@ -2654,6 +2913,24 @@ fn validate_scalar_storage_type(
         }
     }
     Ok(())
+}
+
+fn skipped_index_path(plan: &Plan, read_index: usize, guard: &Expr) -> Option<(u32, usize)> {
+    let Instruction::Guarded {
+        guard: index_guard,
+        operation,
+    } = plan.operations.get(read_index.checked_sub(1)?)?
+    else {
+        return None;
+    };
+    if index_guard != guard {
+        return None;
+    }
+    match operation.as_ref() {
+        Instruction::Index { slot, key, .. } => Some((*slot, usize::from(key.is_some()))),
+        Instruction::IndexPath { slot, keys, .. } => Some((*slot, keys.len())),
+        _ => None,
+    }
 }
 
 /// The field that a pushed key selects for a write to the root. Such a write pushes its
@@ -2880,14 +3157,6 @@ fn opaque_compressed_storage_path(
     Ok((*slot, depth))
 }
 
-fn reject_jubjub_map_key(ty: &ScalarType) -> Result<()> {
-    ensure!(
-        !matches!(ty, ScalarType::JubjubScalar | ScalarType::JubjubPoint),
-        "Jubjub ledger values cannot be map keys"
-    );
-    Ok(())
-}
-
 fn map_path_key_types(plan: &Plan, slot: u32, count: usize) -> Result<Vec<ScalarType>> {
     ensure!(count < 16, "map path exceeds native index limit");
     let state = plan
@@ -2896,6 +3165,14 @@ fn map_path_key_types(plan: &Plan, slot: u32, count: usize) -> Result<Vec<Scalar
         .ok_or_else(|| anyhow!("state slot out of range"))?;
     if count == 0 {
         return Ok(Vec::new());
+    }
+    if let Some(key) = numbered_key(plan, slot)? {
+        let index = ScalarType::parse("UIntRange<256>")?;
+        return match count {
+            1 => Ok(vec![index]),
+            2 => Ok(vec![index, key]),
+            _ => bail!("invalid NumberedSet path"),
+        };
     }
     if let Some(mut schema) = state.kind.get("tree") {
         let mut types = Vec::with_capacity(count);
@@ -2939,6 +3216,11 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
         return Ok(());
     }
     ensure!(fields.len() == 1, "invalid state tree schema");
+    if let Some(key) = fields.get("numberedSet") {
+        ensure!(depth == 0, "NumberedSet requires a root declaration");
+        ledger_key_type(key)?;
+        return Ok(());
+    }
     if fields.get("counter") == Some(&Json::Bool(true)) {
         return Ok(());
     }
@@ -2994,7 +3276,7 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
                 depth + 1 < 16,
                 "record Set path exceeds native insertion depth"
             );
-            checked_typed_record_schema(record)?;
+            checked_record_key_schema(record)?;
         } else {
             ledger_key_type(key)?;
         }
@@ -3029,7 +3311,7 @@ fn validate_tree_schema(schema: &Json, depth: usize, bytes32_parents: bool) -> R
             depth + 2 < 16,
             "record-key Map insertion depth exceeds native insertion depth"
         );
-        checked_typed_record_schema(record)?;
+        checked_record_key_schema(record)?;
         return validate_tree_schema(&parts[1], depth + 1, false);
     }
     let key_type = ledger_key_type(&parts[0])?;
@@ -3204,6 +3486,9 @@ fn record_type_name(ty: &ScalarType) -> Result<Cow<'static, str>> {
         ScalarType::Bytes(length) => format!("Bytes<{length}>").into(),
         ScalarType::UInt(maximum) => format!("UIntRange<{}>", maximum + 1u8).into(),
         ScalarType::JubjubPoint => "JubjubPoint".into(),
+        ScalarType::JubjubScalar => "JubjubScalar".into(),
+        ScalarType::OpaqueBytes => "OpaqueBytes".into(),
+        ScalarType::OpaqueString => "OpaqueString".into(),
         _ => bail!("unsupported mixed record field type"),
     })
 }
@@ -3423,6 +3708,10 @@ fn checked_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
     checked_record_schema_fields(json, RecordScope::Legacy)
 }
 
+fn checked_record_key_schema(json: &Json) -> Result<CheckedRecordSchema> {
+    checked_record_schema_fields(json, RecordScope::Key)
+}
+
 fn checked_typed_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
     checked_record_schema_fields(json, RecordScope::Typed)
 }
@@ -3443,6 +3732,7 @@ fn checked_cell_operation_record_schema(json: &Json) -> Result<CheckedRecordSche
 }
 
 enum RecordScope {
+    Key,
     Legacy,
     Typed,
     List,
@@ -3540,15 +3830,21 @@ fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<Check
             .and_then(Json::as_str)
             .ok_or_else(|| anyhow!("invalid mixed record field type"))?;
         let ty = ScalarType::parse(ty_name)?;
-        if matches!(&scope, RecordScope::Typed | RecordScope::Cell) {
+        if matches!(
+            &scope,
+            RecordScope::Key | RecordScope::Typed | RecordScope::Cell
+        ) {
             validate_storage_scalar_type(&ty)?;
         }
         let admitted = match &ty {
             ScalarType::Native | ScalarType::Bytes32 | ScalarType::JubjubPoint => true,
+            ScalarType::JubjubScalar | ScalarType::OpaqueString | ScalarType::OpaqueBytes => {
+                matches!(scope, RecordScope::Key)
+            }
             ScalarType::Bool | ScalarType::UInt(_) => !matches!(scope, RecordScope::Legacy),
             ScalarType::Bytes(_) => matches!(
                 scope,
-                RecordScope::Typed | RecordScope::Cell | RecordScope::RootCell
+                RecordScope::Key | RecordScope::Typed | RecordScope::Cell | RecordScope::RootCell
             ),
             _ => false,
         };
@@ -3752,7 +4048,7 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                         expected == schema && path_guard == guard,
                         "record key differs from its indexed schema or guard"
                     );
-                    checked_typed_record_schema(schema)?;
+                    checked_record_key_schema(schema)?;
                     if let Some(previous) = index
                         .checked_sub(1)
                         .and_then(|previous| plan.operations.get(previous))
@@ -3797,7 +4093,7 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                     expected == Some(schema),
                     "record key removal differs from state schema"
                 );
-                checked_typed_record_schema(schema)?;
+                checked_record_key_schema(schema)?;
             }
             Instruction::IndexRecordPath {
                 slot, schema, keys, ..
@@ -3818,7 +4114,7 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                     ) && read_guard == guard,
                     "record Map index and read guards differ"
                 );
-                checked_typed_record_schema(schema)?;
+                checked_record_key_schema(schema)?;
                 let map_parts = ordinary_record_map_parts_at_path(plan, *slot, keys)?;
                 let parts = map_parts
                     .as_ref()
@@ -4089,7 +4385,34 @@ fn aligned_record_value(schema: &CheckedRecordSchema, values: &[Value]) -> Resul
     Ok(AlignedValue::concat(parts.iter()))
 }
 
+fn decode_map_key(value: &AlignedValue, name: &str, alignment: &str) -> Result<Value> {
+    if name == "OpaqueBytes" {
+        let [atom] = value.value.0.as_slice() else {
+            bail!("invalid binary key atom count")
+        };
+        let key = Value::BinaryKey(atom.0.clone());
+        ensure!(
+            aligned_opaque_bytes(&key)? == *value,
+            "binary key alignment mismatch"
+        );
+        return Ok(key);
+    }
+    decode_state_cell(value, name, alignment)
+}
+
 fn decode_record_value(schema: &CheckedRecordSchema, value: &AlignedValue) -> Result<Vec<Value>> {
+    decode_record_parts(schema, value, decode_state_cell)
+}
+
+fn decode_record_key(schema: &CheckedRecordSchema, value: &AlignedValue) -> Result<Vec<Value>> {
+    decode_record_parts(schema, value, decode_map_key)
+}
+
+fn decode_record_parts(
+    schema: &CheckedRecordSchema,
+    value: &AlignedValue,
+    decode: fn(&AlignedValue, &str, &str) -> Result<Value>,
+) -> Result<Vec<Value>> {
     let defaults = schema
         .fields
         .iter()
@@ -4119,7 +4442,7 @@ fn decode_record_value(schema: &CheckedRecordSchema, value: &AlignedValue) -> Re
             alignment: template.alignment,
         };
         offset = end;
-        values.push(decode_state_cell(
+        values.push(decode(
             &part,
             record_type_name(&field.ty)?.as_ref(),
             &stored_alignment(&field.ty),
@@ -4212,7 +4535,7 @@ fn decode_typed_scalar(ty: &ScalarType, fields: &[Fr]) -> Result<Value> {
 fn aligned_storage_cell(value: &Value) -> Result<AlignedValue> {
     match value {
         Value::Bytes(_) => aligned_bytes(value),
-        Value::OpaqueBytes(_) => aligned_opaque_bytes(value),
+        Value::OpaqueBytes(_) | Value::BinaryKey(_) => aligned_opaque_bytes(value),
         Value::OpaqueString(_) => aligned_opaque_string(value),
         Value::JubjubScalar(_) | Value::JubjubPoint(_) => aligned_curve(value),
         Value::Foreign(_) => aligned_curve(value),
@@ -4413,6 +4736,7 @@ pub(crate) fn stored_alignment(ty: &ScalarType) -> Cow<'static, str> {
         ScalarType::Bytes32 => Cow::Borrowed("bytes32"),
         ScalarType::Bytes(length) => Cow::Owned(format!("bytes:{length}")),
         ScalarType::OpaqueBytes | ScalarType::OpaqueString => Cow::Borrowed("compress"),
+        ScalarType::JubjubPoint => Cow::Borrowed("nativeFields"),
         ScalarType::Foreign(_) => Cow::Borrowed("foreign"),
         _ => match ty.stored_width() {
             Some(width) => Cow::Owned(format!("bytes:{width}")),
@@ -4449,6 +4773,8 @@ pub struct Config {
     pub state: BTreeMap<String, Json>,
     #[serde(rename = "negativeCases", default)]
     pub negative_cases: Vec<NegativeCase>,
+    #[serde(rename = "replayReason", default)]
+    pub replay_reason: RejectionReason,
 }
 
 fn deserialize_unique_config_map<'de, D>(
@@ -4494,8 +4820,18 @@ pub fn parse_private_config(bytes: &[u8]) -> Result<Config> {
         )
     })
 }
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RejectionReason {
+    #[default]
+    Circuit,
+    StateTranscript,
+}
+
 #[derive(Clone, Deserialize)]
 pub struct NegativeCase {
+    #[serde(default)]
+    pub reason: RejectionReason,
     pub name: String,
     #[serde(deserialize_with = "deserialize_unique_config_map")]
     pub inputs: BTreeMap<String, Json>,
@@ -4724,16 +5060,9 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 }
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
+    ensure!(plan.continuations.is_empty(), "typed call requires continuation preparation");
     validate_opaque_bytes_codec(plan)?;
-    let expected_schema = if plan.circuit.shared_bindings.is_empty() {
-        1
-    } else {
-        2
-    };
-    ensure!(
-        plan.schema_version == expected_schema,
-        "unsupported plan schema"
-    );
+    ensure!(plan.schema_version == 2, "unsupported plan schema");
     ensure!(
         profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()),
         "plan target differs from linked native profile"
@@ -4754,7 +5083,7 @@ fn validate_environment_schema(plan: &Plan) -> Result<()> {
     }
     call_input_header(&plan.circuit.inputs, &plan.call_inputs)?;
     validate_record_operation_schemas(plan)?;
-    validate_foreign_key_pushes(plan)?;
+    validate_typed_key_pushes(plan)?;
     let mut output_names = BTreeSet::new();
     for output in &plan.circuit.outputs {
         ensure!(
@@ -4778,6 +5107,36 @@ fn validate_environment_schema(plan: &Plan) -> Result<()> {
                 && shared_names.insert(name.as_str()),
             "shared binding shadows an existing name"
         );
+    }
+    for output in &plan.circuit.outputs {
+        let mut local = BTreeSet::new();
+        let mut expression = &output.expression;
+        loop {
+            match expression {
+                Expr::Let { name, body, .. } => {
+                    local.insert(name.as_str());
+                    expression = body;
+                }
+                Expr::Lets { bindings, body } => {
+                    local.extend(bindings.iter().map(|(name, _)| name.as_str()));
+                    expression = body;
+                }
+                Expr::Cast { value, .. } | Expr::AssertThen { body: value, .. } => {
+                    expression = value;
+                }
+                Expr::Reference { name } => {
+                    ensure!(
+                        names.contains(name.as_str())
+                            || output_names.contains(name.as_str())
+                            || shared_names.contains(name.as_str())
+                            || local.contains(name.as_str()),
+                        "unbound circuit output reference"
+                    );
+                    break;
+                }
+                _ => break,
+            }
+        }
     }
     ensure!(plan.returns.len() <= 256, "too many call returns");
     validate_return_views_specs(
@@ -5135,6 +5494,15 @@ pub(crate) fn validate_return_views_json(plan: &Json) -> Result<()> {
     Ok(())
 }
 
+fn plan_input_value(plan: &Plan, ty: &str, json: &Json) -> Result<Value> {
+    let value = input_value(ty, json)?;
+    if plan.opaque_bytes_codec.as_deref() == Some(BINARY_KEY_CODEC) {
+        binary_key_value(value)
+    } else {
+        Ok(value)
+    }
+}
+
 fn parse_input_environment(
     plan: &Plan,
     inputs: &BTreeMap<String, Json>,
@@ -5159,11 +5527,9 @@ fn parse_input_environment(
         );
         ScalarType::parse(&input.ty)?;
         if let Some(value) = inputs.get(&input.name) {
-            env.insert(
-                input.name.clone(),
-                input_value(&input.ty, value)
-                    .with_context(|| format!("invalid input '{}'", input.name))?,
-            );
+            let parsed = plan_input_value(plan, &input.ty, value)
+                .with_context(|| format!("invalid input '{}'", input.name))?;
+            env.insert(input.name.clone(), parsed);
         } else {
             ensure!(
                 allow_missing_private && input.visibility == "private",
@@ -5260,7 +5626,19 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
             values.push(StateValue::Map(Default::default()));
         } else if let Some(schema) = d.kind.get("tree") {
             validate_tree_schema(schema, 0, true)?;
-            if schema.get("list").is_some() {
+            if schema.get("numberedSet").is_some() {
+                ensure!(
+                    value.as_array().is_some_and(Vec::is_empty),
+                    "initial NumberedSet must be empty"
+                );
+                values.push(StateValue::Array(
+                    vec![
+                        StateValue::Cell(Sp::new(0u64.into())),
+                        StateValue::Map(Default::default()),
+                    ]
+                    .into(),
+                ));
+            } else if schema.get("list").is_some() {
                 ensure!(
                     value.as_array().is_some_and(Vec::is_empty),
                     "initial list must be empty"
@@ -5293,7 +5671,7 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         }
     }
     if stored_opaque_bytes(&plan.state) {
-        values.push(opaque_bytes_marker_cell());
+        values.push(codec_marker_cell(plan.opaque_bytes_codec.as_deref()));
     }
     let state = ChargedState::new(join_root(values));
     Ok(state)
@@ -5428,17 +5806,37 @@ fn merkle_tree_parts(
 }
 
 fn read_state_value(
-    fields: usize,
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
 ) -> Result<StateValue<Db>> {
-    let mut cell = Sp::new(root_field(context.state.get_ref(), fields, slot as usize)?.clone());
-    for key in keys {
+    let mut cell =
+        Sp::new(root_field(context.state.get_ref(), plan.state.len(), slot as usize)?.clone());
+    for (depth, key) in keys.iter().enumerate() {
         cell = match &*cell {
             StateValue::Map(map) => map
                 .get(key)
                 .ok_or_else(|| anyhow!("missing map path key"))?,
+            StateValue::Array(parts)
+                if depth == 0 && parts.len() == 2 && numbered_key(plan, slot)?.is_some() =>
+            {
+                let index = if key == &AlignedValue::from(0u8) {
+                    0
+                } else {
+                    ensure!(
+                        key == &AlignedValue::from(1u8),
+                        "invalid NumberedSet component"
+                    );
+                    1
+                };
+                Sp::new(
+                    parts
+                        .get(index)
+                        .context("missing NumberedSet component")?
+                        .clone(),
+                )
+            }
             _ => bail!("state path does not address a map"),
         };
     }
@@ -5446,26 +5844,26 @@ fn read_state_value(
 }
 
 fn read_state_aligned(
-    fields: usize,
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
 ) -> Result<AlignedValue> {
-    let StateValue::Cell(ref value) = read_state_value(fields, context, slot, keys)? else {
+    let StateValue::Cell(ref value) = read_state_value(plan, context, slot, keys)? else {
         bail!("expected state cell")
     };
     Ok((**value).clone())
 }
 
 fn read_state_cell(
-    fields: usize,
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
     ty: &str,
     alignment: &str,
 ) -> Result<Value> {
-    let stored = read_state_aligned(fields, context, slot, keys)?;
+    let stored = read_state_aligned(plan, context, slot, keys)?;
     decode_state_cell(&stored, ty, alignment)
 }
 
@@ -5648,6 +6046,10 @@ fn list_scalar_push_impact_width(ty: &ScalarType) -> usize {
 }
 
 fn validate_map_size_path(plan: &Plan, slot: u32, depth: usize) -> Result<()> {
+    if numbered_key(plan, slot)?.is_some() {
+        ensure!(depth == 1, "invalid NumberedSet map path");
+        return Ok(());
+    }
     let kind = &plan
         .state
         .get(slot as usize)
@@ -5662,7 +6064,7 @@ fn validate_map_size_path(plan: &Plan, slot: u32, depth: usize) -> Result<()> {
     };
     if let Some(key) = schema.get("set") {
         if let Some(record) = ordinary_record_key_schema(key) {
-            checked_typed_record_schema(record)?;
+            checked_record_key_schema(record)?;
         } else {
             ledger_key_type(key)?;
         }
@@ -5690,13 +6092,13 @@ fn empty_native_list() -> StateValue<Db> {
 }
 
 fn native_list_value(
-    fields: usize,
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
     schema: &Json,
 ) -> Result<(u64, Option<AlignedValue>)> {
-    let StateValue::Array(ref node) = read_state_value(fields, context, slot, keys)? else {
+    let StateValue::Array(ref node) = read_state_value(plan, context, slot, keys)? else {
         bail!("expected native List array")
     };
     ensure!(node.len() == 3, "invalid native List node width");
@@ -5866,12 +6268,26 @@ fn record_schema_at_path(plan: &Plan, slot: u32, depth: usize) -> Result<&Json> 
         .ok_or_else(|| anyhow!("path does not select a record"))
 }
 
+fn binary_key_value(value: Value) -> Result<Value> {
+    if let Value::OpaqueBytes(bytes) = value {
+        let key = Value::BinaryKey(bytes);
+        key.validate()?;
+        Ok(key)
+    } else {
+        Ok(value)
+    }
+}
+
 fn aligned_ledger_key(
     expression: &Expr,
     ty: &ScalarType,
     env: &Environment,
 ) -> Result<AlignedValue> {
-    let key = evaluate(expression, env)?;
+    let key = match (ty, expression) {
+        (ScalarType::JubjubScalar, Expr::JubjubScalarToNative { value }) => evaluate(value, env)?,
+        (ScalarType::JubjubScalar, _) => bail!("expected JubjubScalar key projection"),
+        _ => evaluate(expression, env)?,
+    };
     validate_ledger_key_value(ty, &key)?;
     aligned(&key, stored_alignment(ty).as_ref())
 }
@@ -6018,7 +6434,7 @@ fn aligned_call_values<'a>(values: impl Iterator<Item = &'a Value>) -> Result<Al
         value.validate()?;
         match value {
             Value::Bytes(_) => aligned_bytes(value)?.value_only_field_repr(&mut fields),
-            Value::OpaqueBytes(_) => {
+            Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
                 aligned_opaque_bytes(value)?.value_only_field_repr(&mut fields)
             }
             Value::OpaqueString(_) => {
@@ -6106,7 +6522,10 @@ fn reconstruct_return_views(
                         leaf_types[logical_index].as_str(),
                         values.get(field_name.as_str()).copied(),
                     ) {
-                        ("OpaqueBytes", Some(value @ Value::OpaqueBytes(_)))
+                        (
+                            "OpaqueBytes",
+                            Some(value @ (Value::OpaqueBytes(_) | Value::BinaryKey(_))),
+                        )
                         | ("OpaqueString", Some(value @ Value::OpaqueString(_))) => {
                             value.public_json()
                         }
@@ -6237,9 +6656,9 @@ mod stored_number_width_tests {
     fn root_cell_write_must_use_the_declared_width() {
         let plan = |alignment: &str| -> Plan {
             serde_json::from_value(serde_json::json!({
-                "schemaVersion": 1,
+                "schemaVersion": 2,
                 "entrypoint": "set",
-                "circuit": {"name": "set", "inputs": [], "outputs": [], "constraints": []},
+                "circuit": {"name": "set", "sharedBindings": [], "inputs": [], "outputs": [], "constraints": []},
                 "reads": [], "state": [{"name": "total", "kind": {"cell": UINT64}}],
                 "operations": [
                     {"op": "push", "storage": false, "alignment": "bytes:1",
@@ -6553,7 +6972,9 @@ mod packed_return_view_tests {
 
                 let call_output = aligned_call_returns(&values).unwrap();
                 let compressed = match &value {
-                    Value::OpaqueBytes(_) => aligned_opaque_bytes(&value).unwrap(),
+                    Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
+                        aligned_opaque_bytes(&value).unwrap()
+                    }
                     Value::OpaqueString(_) => aligned_opaque_string(&value).unwrap(),
                     _ => unreachable!(),
                 };
@@ -6642,6 +7063,7 @@ mod shielded;
 pub use shielded::{CallCoins, CoinOffers, ShieldedAction, WalletCoins, shielded_offers};
 
 pub struct Execution {
+    failed_assertion: Option<String>,
     shielded_actions: Vec<ShieldedAction>,
     pub program: Program,
     /// Exact source schedule returned by the checked native Impact groups.
@@ -7157,7 +7579,16 @@ fn probe_instruction(
         Instruction::BlockTimeCompare { deadline, .. } => {
             probe_expression(deadline, plan, env, deferred_outputs)
         }
-        Instruction::CounterLessThan {
+        Instruction::NumberedInsert { key, .. } => {
+            probe_expression(&key.expression, plan, env, deferred_outputs)
+        }
+        Instruction::CounterRaiseTo {
+            keys, threshold, ..
+        }
+        | Instruction::CounterLowerTo {
+            keys, threshold, ..
+        }
+        | Instruction::CounterLessThan {
             keys, threshold, ..
         } => probe_expressions(
             keys.iter().map(|part| &part.expression).chain([threshold]),
@@ -7521,6 +7952,9 @@ fn validate_guarded_shape(operation: &Instruction) -> Result<()> {
                 | Instruction::EmitEvent { .. }
                 | Instruction::BlockTimeCompare { .. }
                 | Instruction::CounterLessThan { .. }
+                | Instruction::NumberedInsert { .. }
+                | Instruction::CounterRaiseTo { .. }
+                | Instruction::CounterLowerTo { .. }
         ),
         "guarded native operation has an unsupported shape"
     );
@@ -7610,7 +8044,7 @@ impl PreparationCursor {
             );
             additions.push((
                 name.clone(),
-                input_value(&input.ty, json)
+                plan_input_value(&self.plan, &input.ty, json)
                     .with_context(|| format!("invalid input '{}'", input.name))?,
             ));
         }
@@ -7788,6 +8222,7 @@ pub(crate) fn finish_preparation(mut cursor: PreparationCursor) -> Result<Execut
 }
 
 impl PreparationCursor {
+    /// Advance one plan operation or report a preparation error.
     fn execute_next(&mut self) -> Result<PreparationStep> {
         let PreparationCursor {
             plan,
@@ -7931,10 +8366,9 @@ impl PreparationCursor {
                                 alignment == "compress",
                                 "OpaqueString read requires Compress alignment"
                             );
-                            let (slot, keys) = previous_index
-                                .as_ref()
+                            let (slot, depth) = skipped_index_path(plan, index, guard)
                                 .ok_or_else(|| anyhow!("OpaqueString read has no state path"))?;
-                            validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
+                            validate_scalar_storage_type(plan, slot, depth, &read_type)?;
                         }
                         if let Some(length) = byte_alignment_length(alignment)? {
                             ensure!(
@@ -8150,6 +8584,9 @@ impl PreparationCursor {
                     | Instruction::ListHead { .. }
                     | Instruction::ListPushFront { .. }
                     | Instruction::ListPopFront { .. }
+                    | Instruction::NumberedInsert { .. }
+                    | Instruction::CounterRaiseTo { .. }
+                    | Instruction::CounterLowerTo { .. }
                     | Instruction::ListReset { .. }
                     | Instruction::MerkleTreeIsFull { .. }
                     | Instruction::MerkleTreeCheckRoot { .. }
@@ -8209,7 +8646,7 @@ impl PreparationCursor {
                 expressions,
                 keys,
             } => {
-                let record = checked_typed_record_schema(schema)?;
+                let record = checked_record_key_schema(schema)?;
                 let fields = record_values_from_expressions(&record, expressions, &env)?;
                 let key = aligned_record_value(&record, &fields)?;
                 let (_, mut values) = native_index(plan, *slot, keys, false, &env)?;
@@ -8224,28 +8661,37 @@ impl PreparationCursor {
                 expression,
                 alignment,
             } => {
-                let value = evaluate(expression, &env)?;
-                if *storage {
-                    validate_storage_scalar_type(&value.scalar_type())?;
-                    validate_root_cell_write(plan, index, instruction_guard, alignment)?;
-                }
-                if *storage && matches!(&value, Value::OpaqueBytes(_) | Value::OpaqueString(_)) {
-                    let ty = value.scalar_type();
-                    opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
-                }
-                ensure!(
-                    !matches!(&value, Value::Foreign(_)),
-                    "foreign pushes require a typed field schema"
-                );
-                if let Some(slot) = root_write_slot(plan, index) {
-                    push_last_key(program, &state_path(plan, slot, &[])?)?;
-                    program.pop().expect("a pushed root key")
+                if !*storage
+                    && let Some((slot, parents)) = &previous_index
+                    && let Some(ty) = projected_key_type(plan, *slot, parents.len())?
+                {
+                    let key = aligned_ledger_key(expression, &ty, &env)?;
+                    push_native_state(StateValue::Cell(Sp::new(key)), false)?
                 } else {
-                    Op::Push {
-                        storage: *storage,
-                        value: StateValue::Cell(Sp::new(aligned(&value, alignment)?))
-                            .try_into_checked()
-                            .map_err(|_| anyhow!("invalid native pushed value"))?,
+                    let value = evaluate(expression, &env)?;
+                    if *storage {
+                        validate_storage_scalar_type(&value.scalar_type())?;
+                        validate_root_cell_write(plan, index, instruction_guard, alignment)?;
+                    }
+                    if *storage && matches!(&value, Value::OpaqueBytes(_) | Value::OpaqueString(_))
+                    {
+                        let ty = value.scalar_type();
+                        opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
+                    }
+                    ensure!(
+                        !matches!(&value, Value::Foreign(_)),
+                        "foreign pushes require a typed field schema"
+                    );
+                    if let Some(slot) = root_write_slot(plan, index) {
+                        push_last_key(program, &state_path(plan, slot, &[])?)?;
+                        program.pop().expect("a pushed root key")
+                    } else {
+                        Op::Push {
+                            storage: *storage,
+                            value: StateValue::Cell(Sp::new(aligned(&value, alignment)?))
+                                .try_into_checked()
+                                .map_err(|_| anyhow!("invalid native pushed value"))?,
+                        }
                     }
                 }
             }
@@ -8290,7 +8736,7 @@ impl PreparationCursor {
                     let schema = if *storage {
                         checked_cell_operation_record_schema(schema)?
                     } else {
-                        checked_typed_record_schema(schema)?
+                        checked_record_key_schema(schema)?
                     };
                     let fields = record_values_from_expressions(&schema, expressions, &env)?;
                     Op::Push {
@@ -8356,8 +8802,7 @@ impl PreparationCursor {
                                 .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
                             if alignment == "u64" {
                                 ensure!(
-                                    tree_schema_at_path(plan, *slot, keys.len())?.get("counter")
-                                        == Some(&Json::Bool(true)),
+                                    counter_schema(plan, *slot, keys.len())?,
                                     "counter read path schema mismatch"
                                 );
                             }
@@ -8375,14 +8820,7 @@ impl PreparationCursor {
                             {
                                 validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
                             }
-                            read_state_cell(
-                                plan.state.len(),
-                                read_context,
-                                *slot,
-                                keys,
-                                &read.ty,
-                                alignment,
-                            )?
+                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
                         };
                         env.insert(name.clone(), value);
                         produced.push(name.clone());
@@ -8444,7 +8882,7 @@ impl PreparationCursor {
                     } else {
                         &context
                     };
-                    let value = read_state_aligned(plan.state.len(), read_context, *slot, keys)?;
+                    let value = read_state_aligned(plan, read_context, *slot, keys)?;
                     let decoded = decode_state_cell(&value, &read.ty, &stored_alignment(&ty))?;
                     let fields = typed_scalar_fields(&decoded)?;
                     ensure!(
@@ -8488,7 +8926,7 @@ impl PreparationCursor {
                     } else {
                         &context
                     };
-                    let value = read_state_aligned(plan.state.len(), read_context, *slot, keys)?;
+                    let value = read_state_aligned(plan, read_context, *slot, keys)?;
                     let values = decode_record_value(&checked, &value)?;
                     let produced = bind_record_values(read, &checked, &values, env)?;
                     event = Some(read_event(read, true, env, produced));
@@ -8520,7 +8958,7 @@ impl PreparationCursor {
                     "List length must bind its declared read"
                 );
                 let (length, _) = native_list_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -8575,7 +9013,7 @@ impl PreparationCursor {
                     &context
                 };
                 let StateValue::Map(ref map) =
-                    read_state_value(plan.state.len(), read_context, *slot, &values)?
+                    read_state_value(plan, read_context, *slot, &values)?
                 else {
                     bail!("size path does not address a map")
                 };
@@ -8612,7 +9050,7 @@ impl PreparationCursor {
                     &context
                 };
                 let StateValue::Map(ref map) =
-                    read_state_value(plan.state.len(), read_context, *slot, &values)?
+                    read_state_value(plan, read_context, *slot, &values)?
                 else {
                     bail!("isEmpty path does not address a map")
                 };
@@ -8655,7 +9093,7 @@ impl PreparationCursor {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
                 let (index, values) = native_index(plan, *slot, keys, false, &env)?;
                 let tree_state = read_state_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -8703,7 +9141,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
                 let (tree, _, history) = merkle_tree_parts(&tree_state, *depth, historic)?;
                 let expected_root = evaluate(expected, &env)?.field()?;
                 let expected_key = field_value(expected_root);
@@ -8758,7 +9196,7 @@ impl PreparationCursor {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
                 let (root_index, values) = native_index(plan, *slot, keys, true, &env)?;
                 let tree_state = read_state_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -8817,7 +9255,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
                 merkle_tree_parts(&tree_state, *depth, historic)?;
                 let capacity = 1u64 << depth;
 
@@ -8896,7 +9334,7 @@ impl PreparationCursor {
                     "List head guard mismatch"
                 );
                 let (_, head) = native_list_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -8948,7 +9386,7 @@ impl PreparationCursor {
                 let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
                 let (index, values) = native_index(plan, *slot, keys, true, &env)?;
                 native_list_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -9010,7 +9448,7 @@ impl PreparationCursor {
                 let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
                 let (index, values) = native_index(plan, *slot, keys, true, &env)?;
                 native_list_value(
-                    plan.state.len(),
+                    plan,
                     if has_written {
                         &prefix_context
                     } else {
@@ -9053,7 +9491,7 @@ impl PreparationCursor {
                 expressions,
             } => {
                 let (index, _) = native_index(plan, *slot, keys, true, &env)?;
-                let record = checked_typed_record_schema(schema)?;
+                let record = checked_record_key_schema(schema)?;
                 let fields = record_values_from_expressions(&record, expressions, &env)?;
                 let key = aligned_record_value(&record, &fields)?;
                 program.extend([
@@ -9109,7 +9547,7 @@ impl PreparationCursor {
                 } else {
                     &context
                 };
-                let tree_state = read_state_value(plan.state.len(), read_context, *slot, &values)?;
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
                 merkle_tree_parts(&tree_state, *depth, true)?;
                 program.extend([
                     root_index,
@@ -9402,6 +9840,95 @@ impl PreparationCursor {
                     result: result.into(),
                 }
             }
+            Instruction::NumberedInsert { slot, key, advance } => {
+                let ty = numbered_key(plan, *slot)?.context("expected NumberedSet state")?;
+                ensure!(
+                    key.alignment == stored_alignment(&ty).as_ref(),
+                    "NumberedSet key alignment mismatch"
+                );
+                let key = aligned_ledger_key(&key.expression, &ty, &env)?;
+                let push = push_native_state(StateValue::Cell(Sp::new(key)), false)?;
+                let (root, _) = native_index(plan, *slot, &[], true, &env)?;
+                program.extend([
+                    root,
+                    Op::Dup { n: 0 },
+                    list_index(1),
+                    push.clone(),
+                    Op::Member,
+                    Op::Branch {
+                        skip: if *advance { 9 } else { 6 },
+                    },
+                    merkle_tree_index(1, true),
+                    push,
+                    Op::Dup { n: 3 },
+                    list_index(0),
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                    Op::Ins { cached: true, n: 1 },
+                ]);
+                if *advance {
+                    program.extend([
+                        merkle_tree_index(0, true),
+                        Op::Addi { immediate: 1 },
+                        Op::Ins { cached: true, n: 1 },
+                    ]);
+                }
+                has_written = true;
+                Op::Ins {
+                    cached: true,
+                    n: root_depth.try_into()?,
+                }
+            }
+            Instruction::CounterRaiseTo {
+                slot,
+                keys,
+                threshold,
+            }
+            | Instruction::CounterLowerTo {
+                slot,
+                keys,
+                threshold,
+            } => {
+                counter_path_field_count(plan, *slot, keys)?;
+                let levels = root_depth + keys.len();
+                ensure!(levels < 16, "unsupported insertion depth");
+                let (index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let bound = aligned(&evaluate(threshold, &env)?, "u64")?;
+                read_state_cell(
+                    plan,
+                    if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    },
+                    *slot,
+                    &values,
+                    "UIntRange<18446744073709551616>",
+                    "u64",
+                )?;
+                let (left, right) = if matches!(instruction, Instruction::CounterRaiseTo { .. }) {
+                    (0, 2)
+                } else {
+                    (1, 1)
+                };
+                program.extend([
+                    index,
+                    push_native_state(StateValue::Cell(Sp::new(bound)), true)?,
+                    Op::Dup { n: left },
+                    Op::Dup { n: right },
+                    Op::Lt,
+                    Op::Branch { skip: 1 },
+                    Op::Swap { n: 0 },
+                    Op::Pop,
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: levels.try_into()?,
+                }
+            }
             Instruction::CounterLessThan {
                 slot,
                 keys,
@@ -9442,7 +9969,7 @@ impl PreparationCursor {
                     number: counter_number,
                     ..
                 } = read_state_cell(
-                    plan.state.len(),
+                    plan,
                     read_context,
                     *slot,
                     &values,
@@ -9494,7 +10021,7 @@ impl PreparationCursor {
                     &context
                 };
                 read_state_cell(
-                    plan.state.len(),
+                    plan,
                     read_context,
                     *slot,
                     keys,
@@ -9528,6 +10055,9 @@ impl PreparationCursor {
         if matches!(
             instruction,
             Instruction::Insert { .. }
+                | Instruction::NumberedInsert { .. }
+                | Instruction::CounterRaiseTo { .. }
+                | Instruction::CounterLowerTo { .. }
                 | Instruction::MerkleTreeInsertHash { .. }
                 | Instruction::MerkleTreeInsertHashIndex { .. }
                 | Instruction::MerkleTreeReset { .. }
@@ -9550,6 +10080,7 @@ impl PreparationCursor {
         Ok(PreparationStep::Operation { index, read: event })
     }
 
+    /// Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds.
     pub fn finish(self) -> Result<Execution> {
         ensure!(!self.poisoned, "preparation cursor is poisoned");
         ensure!(self.completed, "preparation cursor is not complete");
@@ -9665,8 +10196,10 @@ impl PreparationCursor {
                 Value::Bytes(bytes) => {
                     private_transcript.extend(bytes.iter().map(|byte| Fr::from(*byte as u64)))
                 }
-                Value::OpaqueBytes(_) => aligned_opaque_bytes(&env[&input.name])?
-                    .value_only_field_repr(&mut private_transcript),
+                Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
+                    aligned_opaque_bytes(&env[&input.name])?
+                        .value_only_field_repr(&mut private_transcript)
+                }
                 Value::OpaqueString(_) => aligned_opaque_string(&env[&input.name])?
                     .value_only_field_repr(&mut private_transcript),
                 Value::JubjubScalar(value) => {
@@ -9689,7 +10222,16 @@ impl PreparationCursor {
             key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
             inner_proofs: vec![],
         };
+        let failed_assertion = plan
+            .circuit
+            .diagnostics
+            .iter()
+            .map_while(|(expr, diagnostic)| {
+                Some((evaluate(expr, &env).ok()?.boolean().ok()?, diagnostic))
+            })
+            .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()));
         Ok(Execution {
+            failed_assertion,
             shielded_actions,
             program,
             activity_schedule,
@@ -9718,15 +10260,12 @@ mod recorded_receipt;
 #[path = "../tests/common/refusal.rs"]
 mod refusal;
 
-/// Load a circuit file. This is the only way that the runtime reads one.
 pub fn load_circuit(bytes: &[u8]) -> Result<IrSource> {
     let circuit = IrSource::load(bytes)?;
     refuse_inner_proofs(&circuit)?;
     Ok(circuit)
 }
 
-/// ZKIR 4 can check other proofs inside a circuit. This runtime does not pass such proofs on yet:
-/// every preimage has an empty `inner_proofs`, and verifier keys must expect no accumulator.
 fn refuse_inner_proofs(circuit: &IrSource) -> Result<()> {
     use zkir::Instruction;
     ensure!(
@@ -9763,10 +10302,17 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
         ) == commitment,
         "call arguments or returns differ from the committed communication"
     );
-    let active = execution
-        .preimage
-        .check(circuit)
-        .map_err(|_| anyhow!("native circuit assertion or preimage check failed"))?;
+    let active = execution.preimage.check(circuit).map_err(|error| {
+        let reason = "native circuit assertion or preimage check failed";
+        if error
+            .chain()
+            .any(|cause| cause.to_string() == "Failed direct assertion")
+            && let Some(diagnostic) = &execution.failed_assertion
+        {
+            return anyhow!(diagnostic.clone()).context(reason);
+        }
+        anyhow!(reason)
+    })?;
     ensure!(
         active == execution.activity_schedule,
         "activity metadata does not match source operation guards"
@@ -9815,6 +10361,7 @@ pub use ::zkir;
 mod abi_guard;
 pub mod aggregates;
 pub mod collection_ffi;
+pub mod inner_proofs;
 pub mod merkle;
 pub mod native_ffi;
 pub mod profile;
@@ -9838,21 +10385,29 @@ mod native_client;
 
 pub mod constructor;
 pub use constructor::construct_state;
+mod replay;
+#[cfg(feature = "localnet")]
+pub use replay::ledger_fields;
+pub use replay::replay_state;
+
+#[cfg(test)]
+mod counter_bounds_tests;
 
 #[cfg(test)]
 mod opaque_bytes_codec_tests {
     use super::*;
+    use crate::refusal::refused;
     use ledger::structure::INITIAL_PARAMETERS;
     use serde_json::json;
 
     fn plan() -> Plan {
         let plan = json!({
-            "schemaVersion":1,
+            "schemaVersion":2,
             "target":profile::NAME,
             "targetProfile":profile::target_json(),
             "opaqueBytesCodec":"suffix-01-v1",
             "entrypoint":"read",
-            "circuit":{"inputs":[],"outputs":[]},
+            "circuit":{"inputs":[],"outputs":[],"sharedBindings":[]},
             "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
             "operations":[],"reads":[],
             "constructor":{"parameters":[],"initializers":[]}
@@ -9888,24 +10443,35 @@ mod opaque_bytes_codec_tests {
             .unwrap();
         let mut old_plan = plan.clone();
         old_plan.opaque_bytes_codec = None;
-        assert!(create_state(&old_plan, &input()).is_err());
-        assert!(construct_state(&old_plan, &BTreeMap::new()).is_err());
+        refused(
+            create_state(&old_plan, &input()),
+            "opaque byte plan lacks codec marker",
+        );
+        refused(
+            construct_state(&old_plan, &BTreeMap::new()),
+            "opaque byte plan lacks codec marker",
+        );
         let mut wrong_plan = plan.clone();
         wrong_plan.opaque_bytes_codec = Some("suffix-00-v0".into());
-        assert!(create_state(&wrong_plan, &input()).is_err());
-        for old_state in [state_with_marker(false), state_with_marker(true)] {
-            let before = old_state.clone();
-            assert!(
+        refused(
+            create_state(&wrong_plan, &input()),
+            "unsupported opaque byte codec",
+        );
+        for (marker, reason) in [
+            (false, "opaque byte state lacks codec marker"),
+            (true, "opaque byte state codec marker mismatch"),
+        ] {
+            let old_state = state_with_marker(marker);
+            refused(
                 PreparationCursor::new(
                     &plan,
                     &BTreeMap::new(),
                     &old_state,
                     &INITIAL_PARAMETERS,
-                    ContractAddress::default()
-                )
-                .is_err()
+                    ContractAddress::default(),
+                ),
+                reason,
             );
-            assert_eq!(old_state, before);
         }
         PreparationCursor::new(
             &plan,
@@ -9920,11 +10486,11 @@ mod opaque_bytes_codec_tests {
     #[test]
     fn input_only_opaque_entrypoint_shares_ordinary_sibling_state() {
         let ordinary_json = json!({
-            "schemaVersion":1,
+            "schemaVersion":2,
             "target":profile::NAME,
             "targetProfile":profile::target_json(),
             "entrypoint":"ordinary",
-            "circuit":{"inputs":[],"outputs":[]},
+            "circuit":{"inputs":[],"outputs":[],"sharedBindings":[]},
             "state":[{"name":"counter","kind":{"cell":"Native"}}],
             "operations":[],"reads":[]
         });
@@ -10125,9 +10691,10 @@ mod shielded_claim_tests {
             vec![operation]
         };
         let mut plan: Plan = serde_json::from_value(json!({
-            "schemaVersion":1,
+            "schemaVersion":2,
             "entrypoint":"rawClaim",
             "circuit":{
+                "sharedBindings":[],
                 "inputs":inputs,
                 "outputs":[]
             },
@@ -10156,6 +10723,18 @@ mod shielded_claim_tests {
                 &ledger::structure::INITIAL_PARAMETERS,
             )
             .unwrap();
+
+            let next = prepare_with_context(
+                &plan,
+                &inputs,
+                QueryContext::new(
+                    execution.after.state.clone(),
+                    ContractAddress(HashOutput(ADDRESS)),
+                ),
+                &ledger::structure::INITIAL_PARAMETERS,
+            )
+            .unwrap();
+            assert_eq!(next.after.effects, execution.after.effects);
 
             // `tests/RawShieldedClaims.lean` pins the same words for the circuit.
             let slot = match kind {
@@ -10258,3 +10837,6 @@ mod shielded_claim_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod impact_vm_groups;

@@ -5,7 +5,6 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 <p align="center">
   <a href="https://github.com/awjreynolds/noctium/issues/94">Assurance roadmap</a> ·
   <a href="docs/compatibility/comparison.md">Capability comparison</a> ·
-  <a href="#openzeppelin-benchmark">Benchmark</a> ·
   <a href="#try-the-compiler">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="https://awjreynolds.github.io/noctium/clients/">SDK guide</a> ·
@@ -27,7 +26,9 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 
 The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) covered the claim on four fresh Ledger 9 development ledgers per run. The upgrade used a separate development ledger on macOS. The Linux checks still need evidence on Ledger 10. Noctium remains a research preview.
 
-Start with the [proof-first roadmap](docs/ROADMAP.md) for the next Lean theorem, the six outcomes and their acceptance criteria.
+Follow the [token guide](docs/guide/README.md) with the [local macOS arm64 build](scripts/release/local-install.md). Run `noctium new Faucet` to create a starter project and `noctium test Faucet` to check the starter before writing the token contract.
+
+The [roadmap](docs/ROADMAP.md) describes the closed trial, research preview and proof goals.
 
 The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) starts with an ordinary Lean specification beside the contract. The planned workbench gives authors reusable proofs and points to unmet obligations in their source. An auditor gets a redacted bundle to check offline, with the exact operation, permitted disclosures and assumptions behind each guarantee. [Planned proof workbench](https://github.com/awjreynolds/noctium/issues/103)
 
@@ -44,9 +45,9 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Witness host | Noctium execution path | Compact compiler output |
 | --- | --- | --- |
 | Rust | ✓ Native | n/a |
-| C / C++ | ✓ Native ABI | n/a |
-| Kotlin / Android | ✓ Native | n/a |
-| Swift / Apple | ✓ Native | n/a |
+| C / C++ | [paused](docs/development/paused-hosts.md) | n/a |
+| Kotlin / Android | [paused](docs/development/paused-hosts.md) | n/a |
+| Swift / Apple | [paused](docs/development/paused-hosts.md) | n/a |
 | TypeScript / web | ✓ WASM | ✓ Generated JavaScript and TypeScript declarations |
 
 A checkmark means that the host has an execution path in this repository. No host has made a call on a Ledger 10 node yet. The Compact column covers generated interfaces for each host. [SDK evidence and scope](docs/compatibility/comparison.md#witness-execution-targets)
@@ -57,13 +58,13 @@ A checkmark means that the host has an execution path in this repository. No hos
 - **Specify and prove** correctness, invariants and scoped privacy with ordinary Lean theorems and tactics.
 - **Compile and execute** through native ZKIR circuits, Impact ledger plans and a Rust client for proving, funding, submission and recovery.
 
-The compiler and primary lowering are written in Lean. Contract execution uses a finite supported subset. Proof authoring uses Lean's full theorem language. The Rust and C/C++ application paths need no Node, and Noctium has no Compact compiler or runtime dependency.
+The compiler and primary lowering are written in Lean. Contract execution uses a finite supported subset. Proof authoring uses Lean's full theorem language. The Rust application path needs no Node, and Noctium has no Compact compiler or runtime dependency.
 
 The Rust host uses Midnight's pinned on-chain runtime to prepare native Impact ledger operations, reads, costs and transaction transcripts. The node verifies the proof and executes those ledger operations against chain state. Witness execution and persisted private state stay off chain.
 
 A private circuit input supplies a witness value for one call. Persisted private state lives in the application's wallet, and ledger cells and maps are public. Using a secret in arithmetic does not publish the result. `disclose(result)` authorizes public release, while an accepted proof also reveals its declared predicate. The [private state counter](examples/PrivateStateCounter.lean) shows readable private reads, typed callbacks, `prove` conditions and staged updates. See the [example guide](examples/README.md) and [privacy authoring review](docs/research/human-readable-privacy-authoring.md) for the boundaries and Compact's bounds.
 
-**Research preview.** The private-claim example has source correctness, native preservation and scoped privacy proofs, joined to exact retained artifacts by byte/build certificates. Retained byte and deployment receipts qualify their recorded historical commits. They do not qualify the renamed source tree. These are claim-specific guarantees. Native state examples include guarded effects, nested maps, records and Bytes32 SHA-256 account hashes. The historical selected claim has deployed verifier binding. Generic scalar lowering has soundness and source-completeness proofs. Frontend, broader circuit and ledger preservation remain open. See [what is proved and what is trusted](docs/designs/architecture.md#assurance-boundaries).
+**Research preview.** The private-claim example has source correctness, native preservation and scoped privacy proofs. These are claim-specific guarantees. Native state examples include guarded effects, nested maps, records and Bytes32 SHA-256 account hashes. The historical selected claim has deployed verifier binding. Generic scalar lowering has soundness and source-completeness proofs. Frontend, broader circuit and ledger preservation remain open. See [what is proved and what is trusted](docs/designs/architecture.md#assurance-boundaries).
 
 ## Try the compiler
 
@@ -81,9 +82,9 @@ The output includes the standalone `boundedRelation.zkir`, contract-call `Bounde
 
 For packaging a contract, `--emit ledger --emit witness` selects the ledger relations, Impact plans and their witness artifacts. Add `--bindings rust` for typed Rust witness modules. See [compiler output roles](docs/development/portable-artifacts.md#select-compiler-outputs).
 
-Add `--dedup-range-checks` to reuse earlier range checks and identical bounded comparisons. Generate fresh keys for any relation the pass changes. [Circuit-size measurements](docs/development/oz-compile-performance.md#reuse-existing-byte-leaves)
+Add `--dedup-range-checks` to reuse earlier range checks and identical bounded comparisons. Generate fresh keys for any relation the pass changes.
 
-For native proofs and transactions, follow the [Rust client guide](docs/development/native-client.md) or [C/C++ client ABI](docs/development/native-client-abi.md), [retained artifact workflow](docs/development/portable-artifacts.md) and [pinned native toolchain setup](docs/development/native-toolchain.md). Those paths add Rust, native build tools, proving parameters and an isolated localnet. A C or C++ host can complete a transaction only on the local development network, with a library built with the `localnet` feature. The [local deployment harness](docs/development/native-contract.md) runs one claim from source on a development chain.
+For native proofs and transactions, follow the [Rust client guide](docs/development/native-client.md), [retained artifact workflow](docs/development/portable-artifacts.md) and [pinned native toolchain setup](docs/development/native-toolchain.md). Those paths add Rust, native build tools, proving parameters and an isolated localnet. The [local deployment harness](docs/development/native-contract.md) runs one claim from source on a development chain.
 
 Use `Noctium.Frontend`, the `Noctium` scope and `noctium_*` declarations. Native hosts use `noctium_*` C symbols and `noctium_*.h` headers. The compiler and runtime now use one [canonical namespace](docs/development/namespaces.md).
 
@@ -100,7 +101,7 @@ noctium_circuit boundedRelation where
   private left : UInt 8
   private right : UInt 8
   let sum : UIntRange 511 := add(left, right)
-  assert eq(sum, expected)
+  assert eq(sum, expected), "sum does not match expected"
   output result : UIntRange 511 := expected
 end
 ```
@@ -109,7 +110,7 @@ The full example writes the result to a ledger cell. The current [private claim 
 
 ## What is proved
 
-Lean theorems establish specified contract properties. Runtime zero-knowledge proofs establish satisfaction of the emitted circuit and bound statement. The preservation proofs and artifact certificates below connect source properties to native artifacts for the qualified private claim.
+A Lean theorem establishes the proposition stated over its definitions and execution model. A source theorem alone says nothing about compiled output. Runtime zero-knowledge proofs establish satisfaction of the emitted circuit and bound statement. The preservation proofs and artifact certificates below connect source properties to native artifacts for the qualified private claim.
 
 | Published result | What the evidence establishes |
 | --- | --- |
@@ -117,26 +118,17 @@ Lean theorems establish specified contract properties. Runtime zero-knowledge pr
 | [Proof audit](docs/development/proof-registration.md) | Exact theorem/model checks, fresh-kernel replay and transitive axiom checks. Functional and privacy obligations stay separate. |
 | [Native relation](docs/development/private-claim-lowering-proofs.md) and [state](docs/development/private-claim-native-state-proofs.md) | Claim-specific soundness for arbitrary satisfying assignments and checked VM traces, source completeness and transcript preservation. |
 | [Scoped privacy](docs/development/private-claim-native-privacy-proofs.md) | Equal public native observations for successful claim executions under explicit assumptions. Proof bytes, failures, logs and timing are excluded. |
-| [Exact artifacts](docs/development/private-claim-artifact-certificates.md) | Independent immutable-source builds and kernel checks bind the claim's functional/privacy proofs to retained raw bytes. |
 | [Deployed claim identity](docs/development/private-claim-deployment-audit.md) | Public-only auditing joins the pinned source certificate, native key generation, initialized state and finalized operation under explicit trusted-node assumptions. |
-| [Generic scalar lowering](docs/research/generic-scalar-preservation.md) | Soundness and source completeness for the actual scalar lowerer, with arbitrary native witnesses, explicit typed input/hash premises and independently pinned two-role kernel auditing. |
+| [Generic scalar lowering](docs/research/generic-scalar-preservation.md) | Soundness and source completeness for the actual scalar lowerer, with arbitrary native witnesses and explicit typed input/hash premises. |
 | [Native integration tests](docs/development/native-client.md#retained-qualification) | Open on Ledger 10 with ZKIR 4: proofs, funded transactions, finalized state checks and recovery through the Noctium client. |
 
 Native cryptography, parser/VM agreement, host behavior and authenticated authority inputs remain [trusted boundaries](docs/designs/architecture.md#assurance-boundaries). Localnet receipts provide integration evidence. They do not establish generic compiler correctness or production readiness.
-
-## OpenZeppelin benchmark
-
-These numbers are from 19 November 2026, with Compact 0.36.1 and ZKIR 3. They are not measured with Compact 0.38.0 and ZKIR 4 yet. Across 15 entrypoints paired by name, the Noctium port had the same proving-domain exponent (K) as Compact on 11, a lower K on three and a higher K on one. The chart also shows synthesis rows and source build times.
-
-[![OpenZeppelin confidential-token benchmark showing median source compilation time, output sizes, and K and synthesis rows for 15 entrypoints paired by name](docs/assets/noctium-performance.png)](docs/assets/noctium-performance.png)
-
-Three runs per compiler on an Apple M3 Max. The ports use different ABIs, state paths and output formats. Timings exclude key generation and proving. [Method and artifact inventory](docs/development/oz-compile-performance.md) · [Raw data](docs/development/oz-compile-performance.json)
 
 ## Direction and contributions
 
 The active work is to [prove Noctium's Lean-to-native compiler](docs/compatibility/GOAL.md) on actual source and emitted artifacts, then extend the proved fragment toward full native ZKIR 4 and Midnight ledger coverage. Compact comparisons are retained for diagnosis of specific discrepancies.
 
-The repository has a client for [Rust and C/C++](docs/development/native-client.md), [Swift](docs/development/swift-witness-sdk.md), [Kotlin Android](docs/development/android-witness-sdk.md) and [TypeScript with WASM](docs/development/web-witness-sdk.md). The C, Swift and Kotlin clients can complete a transaction only on the local development network, because an application cannot connect its own wallet, node or journal to them yet. Calls from each client on a Ledger 10 network are open, and so are physical devices, public networks and production wallets.
+Use the [Rust client](docs/development/native-client.md) or [TypeScript with WASM](docs/development/web-witness-sdk.md). Swift, Kotlin/Android and C/C++ hosts are [paused until after 1.0](docs/development/paused-hosts.md). Node still uses the shared C ABI.
 
 Today: `Native`, `Bool`, bounded unsigned scalars, typed helpers, [bounded type and natural specialization](docs/development/generics.md), scalar and component disclosure checks, and lazy host control. Checked composite layouts and codecs are present. [Source helper outputs](docs/development/component-disclosure.md) flatten checked composite results into native circuit leaves. Source/native examples cover guarded state effects, Bytes32 map keys, [nested owner/spender paths](tests/NestedEscrow.lean), Native-field records, [guarded map deletion](docs/development/native-map-remove.md), [native Counter operations](docs/development/native-counter.md), [memo Lists](docs/development/native-lists.md), account hashes and domain-separated SHA-256 preimages.
 
@@ -182,4 +174,4 @@ A [confidential-token milestone](docs/development/confidential-token.md) now com
 
 To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md) for clone, Codex or Claude Code setup, and your first ticket. The [public issue map](https://github.com/awjreynolds/noctium/issues/1) tracks project work. The [documentation index](docs/README.md) connects authoring, runtime integration, proof reproduction and capability research.
 
-[MIT license](LICENSE) · [Security reporting](SECURITY.md) · [Shareable project card](docs/README.md#benchmark-graphic)
+[MIT license](LICENSE) · [Security reporting](SECURITY.md)

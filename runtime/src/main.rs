@@ -19,6 +19,28 @@ fn bytes<T: serialize::Serializable + serialize::Tagged>(value: &T) -> Result<Ve
 fn load<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_slice(&fs::read(path)?).context("invalid runtime JSON input")
 }
+fn rejection<T>(
+    result: Result<T>,
+    expected: noctium_runtime::RejectionReason,
+    accepted: &str,
+) -> Result<&'static str> {
+    use noctium_runtime::RejectionReason;
+    let Err(error) = result else {
+        return Err(anyhow!("{accepted}"));
+    };
+    let reason = match expected {
+        RejectionReason::Circuit => "native circuit assertion or preimage check failed",
+        RejectionReason::StateTranscript => {
+            "native state transcript rejected (spent nullifier or state mismatch)"
+        }
+    };
+    ensure!(
+        error.to_string() == reason,
+        "unexpected refusal, expected {reason}"
+    );
+    Ok(reason)
+}
+
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     ensure!(
@@ -77,18 +99,20 @@ fn run() -> Result<()> {
             "trailing bytes in supplied contract state"
         );
         let unchanged = bytes(&supplied)?;
-        let rejected = prepare(&plan, &config.inputs, &supplied.data, &parameters, address)
-            .and_then(|execution| check(&execution, &ir))
-            .is_err();
+        let reason = rejection(
+            prepare(&plan, &config.inputs, &supplied.data, &parameters, address)
+                .and_then(|execution| check(&execution, &ir)),
+            config.replay_reason,
+            "execution accepted supplied state",
+        )?;
         ensure!(
             bytes(&supplied)? == unchanged,
             "state check mutated supplied state"
         );
-        ensure!(rejected, "execution accepted supplied state");
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
-                "runtime":"native Rust","nodeInvoked":false,"rejected":true,
+                "runtime":"native Rust","nodeInvoked":false,"rejected":true,"reason":reason,
                 "scope":"execution and official circuit checking against supplied state",
                 "stateSha256":hex::encode(Sha256::digest(&state_bytes)),
                 "stateUnchangedOnRejection":true
@@ -96,7 +120,8 @@ fn run() -> Result<()> {
         );
         return Ok(());
     }
-    let state = deployment_state(&plan, &config.state)?;
+    let arguments = &config.state;
+    let state = deployment_state(&plan, arguments)?;
     let golden_initial: ContractState<Db> =
         tagged_deserialize(fs::read(directory.join("initial-state.bin"))?.as_slice())?;
     ensure!(
@@ -122,29 +147,30 @@ fn run() -> Result<()> {
     for case in &config.negative_cases {
         let mut inputs = config.inputs.clone();
         inputs.extend(case.inputs.clone());
-        let rejected = prepare(&plan, &inputs, &state, &parameters, address)
-            .and_then(|e| check(&e, &ir))
-            .is_err();
-        ensure!(rejected, "negative fixture was accepted");
+        let reason = rejection(
+            prepare(&plan, &inputs, &state, &parameters, address).and_then(|e| check(&e, &ir)),
+            case.reason,
+            "negative fixture was accepted",
+        )?;
         ensure!(
             bytes(&state)? == unchanged,
             "rejected fixture changed state"
         );
-        negatives.push(serde_json::json!({"name":case.name,"rejected":true}));
+        negatives.push(serde_json::json!({"name":case.name,"rejected":true,"reason":reason}));
     }
     let after_bytes = bytes(&execution.after.state)?;
-    ensure!(
+    let replay_reason = rejection(
         prepare(
             &plan,
             &config.inputs,
             &execution.after.state,
             &parameters,
-            address
+            address,
         )
-        .and_then(|execution| check(&execution, &ir))
-        .is_err(),
-        "native replay was accepted"
-    );
+        .and_then(|execution| check(&execution, &ir)),
+        config.replay_reason,
+        "native replay was accepted",
+    )?;
     ensure!(
         after_bytes == bytes(&execution.after.state)?,
         "replay changed accepted state"
@@ -154,7 +180,7 @@ fn run() -> Result<()> {
         noctium_runtime::assembly::check_submitted_files(
             &plan,
             &ir,
-            &config.state,
+            arguments,
             &hex::encode(address.0.0),
             &noctium_runtime::circuit_keys::local_parameters()?,
             read,
@@ -181,7 +207,7 @@ fn run() -> Result<()> {
             "operations":execution.program.len(),"activityGroups":activity.len(),"privateInputCount":execution.preimage.private_transcript.len(),
             "publicTranscriptInputCount":execution.preimage.public_transcript_inputs.len(),"publicTranscriptOutputCount":execution.preimage.public_transcript_outputs.len(),
             "guaranteedOperations":execution.guaranteed.as_ref().map_or(0,|t|t.program.len()),"fallibleOperations":execution.fallible.as_ref().map_or(0,|t|t.program.len()),
-            "validCheck":true,"deploymentFilesChecked":deployment_checked,"negativeChecks":negatives,"replayRejected":true,"stateUnchangedOnRejection":true
+            "validCheck":true,"deploymentFilesChecked":deployment_checked,"negativeChecks":negatives,"replayRejected":true,"replayReason":replay_reason,"stateUnchangedOnRejection":true
         }))?
     );
     Ok(())

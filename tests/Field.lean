@@ -24,4 +24,11 @@ def main : IO Unit := do
   let bytes ← IO.ofExcept (encode 256)
   unless bytes[0]! == 0 && bytes[1]! == 1 do
     throw (IO.userError "encoding is not little-endian")
+  unless failed (decode (ByteArray.mk (Array.replicate 33 0)))
+      "Native field encoding must contain exactly 32 bytes" do
+    throw (IO.userError "overlong encoding accepted")
+  let mut boundary ← IO.ofExcept (encode (modulus - 1))
+  boundary := boundary.set! 0 (boundary[0]! + 1)
+  unless failed (decode boundary) "noncanonical Native field encoding" do
+    throw (IO.userError "modulus decoded")
   IO.println "canonical Native encoding checks passed"

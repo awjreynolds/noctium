@@ -19,7 +19,7 @@ const failed = {abiVersion: 1, status: "failed", error: {code: "execution_reject
 function witness(replies) {
   let resumed = false
   return {
-    advance: () => encode(resumed ? failed : {abiVersion: 1, status: "need_host", request: {attemptId, requestId: "1",
+    advanceTransaction: () => encode(resumed ? failed : {abiVersion: 1, status: "need_host", request: {attemptId, requestId: "1",
       name: "lookup", operation, capability, schema, protocolVersion: 2, arguments: []}}),
     privateRequest: () => encode({protocolVersion: 2, namespace, attemptId, requestId: "1", name: "lookup",
       operation, capability, arguments: {}}),

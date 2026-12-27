@@ -6,7 +6,7 @@ open Noctium
 
 /-- The transaction-local queues cleared by Entrypoint.run before effects. -/
 def mintInitial (state : LedgerState) : LedgerState :=
-  { state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := [] }
+  state.resetCallEffects
 
 theorem mint_returns_empty : mintEntry.returns = [] := by
   with_unfolding_all rfl

@@ -26,22 +26,22 @@ noctium_contract OrderedState where
     read amount as amountAfter
     insert spent[0] := true
     read untouched as stableAfterMapInsert
-    require eq(afterFirst, 1)
-    require eq(afterSecond, 2)
-    require eq(stableAfterWrites, 9)
-    require eq(flagAfter, true)
-    require eq(amountAfter, 255)
-    require eq(stableAfterMapInsert, 9)
+    assert eq(afterFirst, 1), "afterFirst must be 1"
+    assert eq(afterSecond, 2), "afterSecond must be 2"
+    assert eq(stableAfterWrites, 9), "stableAfterWrites must be 9"
+    assert eq(flagAfter, true), "flagAfter must be true"
+    assert eq(amountAfter, 255), "amountAfter must be 255"
+    assert eq(stableAfterMapInsert, 9), "stableAfterMapInsert must be 9"
   end
   entry failingGuard uses emptyCircuit where
     write «counter» := 1
     read «counter» as observed
-    require eq(observed, 2)
+    assert eq(observed, 2), "observed must be 2"
   end
   entry noncanonicalRead uses emptyCircuit where
     write «counter» := 1
     read flag as observedFlag
-    require eq(observedFlag, false)
+    assert eq(observedFlag, false), "observedFlag must be false"
   end
 end
 
@@ -85,5 +85,5 @@ private def sourceContext : EvalContext := {
       cells := [("counter", .native 0)], maps := [("spent", [])]
     }
   | _ => .error "missing failing-guard entry") with
-  | .error _ => Bool.true
+  | .error message => message == "state transition guard failed"
   | .ok _ => Bool.false

@@ -33,13 +33,13 @@ use transient_crypto::{
 const SOURCE: &[u8] = include_bytes!("../../examples/BoundedScalars.lean");
 const PROFILE: &[u8] =
     include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
-const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
+const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const MANIFEST_SHA: [&str; 2] = [
-    "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
-    "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e",
+    "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a",
+    "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c",
 ];
-const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
+const IMPACT_SHA: &str = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const ZKIR_SHA: [&str; 2] = [
     "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",

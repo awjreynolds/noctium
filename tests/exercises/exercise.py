@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Set up one proof exercise in a new directory, then judge the finished files.
 
-The participant pages are in docs/guide/exercises. Both commands work offline.
+The participant pages are in docs/development/exercises. Both commands work offline.
 """
 
 import argparse

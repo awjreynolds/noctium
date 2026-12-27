@@ -109,10 +109,19 @@ fn malformed_selected_record() -> Vec<u8> {
 #[test]
 #[ignore = "requires fresh GenericRecordMap artifacts in NOCTIUM_GENERIC_RECORD_MAP_DIR"]
 fn swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages() -> Result<()> {
+    check_fixture("../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap")
+}
+
+#[test]
+#[ignore = "requires fresh GenericRecordMap artifacts in NOCTIUM_GENERIC_RECORD_MAP_DIR"]
+fn runtime_generic_record_map_fixture_matches_compact_and_rejects_bad_pages() -> Result<()> {
+    check_fixture("tests/fixtures/snapshots/GenericRecordMap")
+}
+
+fn check_fixture(directory: &str) -> Result<()> {
     let generated = std::env::var("NOCTIUM_GENERIC_RECORD_MAP_DIR")?;
     let generated = Path::new(&generated);
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
     let plan = std::fs::read(generated.join("GenericRecordMap.put.impact.json"))?;
     let circuit = IrSource::load(std::fs::File::open(
         generated.join("GenericRecordMap.put.zkir"),

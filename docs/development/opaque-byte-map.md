@@ -1,5 +1,7 @@
 # Opaque Map values
 
+> Current qualification needs evidence from R4, R6-h, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.
@@ -15,13 +17,13 @@ FAB stores one `Compress` atom. An empty payload projects to zero. A nonempty
 payload appends a `1` terminator before the length-bound transient commitment.
 The source accepts logical payloads up to 1 MiB. Ledger serialization limits
 one atom to 524287 bytes, so this native representation admits at most 524286
-logical bytes. The compiler marks opaque plans `suffix-01-v1`. The runtime
+logical bytes. The compiler marks these value plans `suffix-01-v1`.
+[Binary keys](shielded-coins.md) use `compact-key-v1` and reject a trailing zero.
+The runtime
 rejects older plans and states without the codec marker before decoding.
 [Pinned Compact reference](../../tests/compact/opaque-bytes.mjs)
 
-The Compact comparisons and finalized receipts below that use OpaqueBytes
-were recorded under the earlier raw-byte codec. They are historical until
-their artifacts and native checks are regenerated for `suffix-01-v1`.
+The [opaque-cell receipt](opaque-cells-localnet-receipt.json) names a runtime revision with `suffix-01-v1`. Check the codec and target of each comparison separately.
 
 ### Other opaque values
 
@@ -182,15 +184,17 @@ NOCTIUM_OPAQUE_STRING_MAP_DIR="$artifacts" \
   opaque_string_map_round_trips_canonical_utf8 -- --ignored --exact
 ```
 
-## Ledger 9 localnet runs
+## Recorded localnet runs
 
-The OpaqueBytes receipts below also predate `suffix-01-v1`. Fresh artifacts,
-keys and a finalized state are required to qualify the new codec on ledger.
+The linked OpaqueBytes receipt records a finalized run on
+`midnight-ledger-10-zkir-4.0.0-rc.2`, recorded at revision `fd35e965`.
+That revision already defines the `suffix-01-v1` codec in the Rust runtime.
+The receipt supports the listed localnet case. It does not qualify every
+opaque-byte operation or establish public-network deployment.
 
 ### OpaqueBytes
 
 The read proof binds the disclosed return to its public transcript.
-Finalized calls need evidence on Ledger 10.
 
 Reproduce on the isolated development chain. Use its exact genesis and runtime
 from the [localnet guide](../../scripts/localnet10/README.md). Compile the Lean
@@ -363,7 +367,7 @@ payload without explicit disclosure.
 Use `eq(a, b)` for two opaque values of the same kind. The host compares
 the exact string or byte array. ZKIR `test_eq` compares the two native
 Compress fields, so the proof binds the result at the ledger encoding
-boundary. OpaqueBytes uses the `suffix-01-v1` envelope and permits a logical
+boundary. This example uses the `suffix-01-v1` envelope and permits a logical
 payload ending in zero. Older Compact comparisons below are historical.
 
 The paired fixture checks empty values, equality, distinct and prefix-related

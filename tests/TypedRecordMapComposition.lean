@@ -188,5 +188,5 @@ private def sealedRecordMapCompositionState :=
   | .error _ => _root_.Bool.false
 
 #guard match recordMapCompositionLookup _root_.Bool.true 513 recordMapCompositionInitialState with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "missing record Map key in 'receipts'"
   | .ok _ => _root_.Bool.false

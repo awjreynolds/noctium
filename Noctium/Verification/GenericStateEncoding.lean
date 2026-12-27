@@ -115,7 +115,8 @@ def initialShapeValid (declarations : List StateDecl) (state : LedgerState) : Bo
   decide (declarations.length ≤ Backend.Impact.rootSegmentLength) &&
     state.cells.length == cellCount declarations &&
     state.maps.length == mapCount declarations && state.trees.isEmpty &&
-    state.events.isEmpty && state.shieldedMints.isEmpty && state.unshieldedMints.isEmpty &&
+    state.events.isEmpty && state.shieldedClaims.isEmpty &&
+    state.shieldedMints.isEmpty && state.unshieldedMints.isEmpty &&
     state.unshieldedInputs.isEmpty && state.unshieldedOutputs.isEmpty &&
     state.unshieldedSpendClaims.isEmpty &&
     uniqueNames (declarations.map (·.name)) &&
@@ -149,20 +150,20 @@ theorem AdmittedState.encoded (admitted : AdmittedState declarations source slot
   · exact encoded
   · simp at encoded
 
-/-- The admitted initial state already has the empty unshielded call frame. -/
-theorem AdmittedState.unshielded_frame {source : LedgerState}
+theorem AdmittedState.call_frame {source : LedgerState}
     (admitted : AdmittedState declarations source slots) :
-    {source with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} = source := by
+    source.resetCallEffects = source := by
   have accepted := admitted.initialEncoded
   unfold GenericStateEncoding.encodeInitialState at accepted
   split at accepted
   · rename_i shape
     simp only [GenericStateEncoding.initialShapeValid, Bool.and_eq_true, List.isEmpty_iff] at shape
-    have empty : source.unshieldedInputs = [] ∧ source.unshieldedOutputs = [] ∧
+    have empty : source.shieldedClaims = [] ∧ source.shieldedMints = [] ∧
+        source.unshieldedMints = [] ∧ source.unshieldedInputs = [] ∧ source.unshieldedOutputs = [] ∧
         source.unshieldedSpendClaims = [] := by
       grind
     cases source
-    simp_all
+    simp_all [LedgerState.resetCallEffects]
   · cases accepted
 
 /-- The checked initial encoder admits every declaration, including empty maps
@@ -269,7 +270,7 @@ theorem encodeValue_pack (ty : Ty) (value : ty.Denote)
     (canonical : Canonical ty value) :
     encodeValue ty (Value.pack ty value) = some (storedCell ty value) := by
   cases ty <;> simp_all [Canonical, ScalarNormalization.sourceNumber?, encodeValue,
-    Value.pack, Value.as, scalarType?, encodeScalarValue, number]
+    Value.pack, Value.as, encodeScalarValue]
 
 theorem encodeMapEntry_pack (keyTy valueTy : Ty)
     (key : keyTy.Denote) (value : valueTy.Denote)
@@ -278,7 +279,7 @@ theorem encodeMapEntry_pack (keyTy valueTy : Ty)
     encodeMapEntry keyTy valueTy
       (Value.pack keyTy key, Value.pack valueTy value) =
       some (storedCell keyTy key, storedCell valueTy value) := by
-  simp [encodeMapEntry, encodeValue_pack, keyCanonical, valueCanonical, field]
+  simp [encodeMapEntry, encodeValue_pack, keyCanonical, valueCanonical]
 
 theorem decode_encode_pack (ty : Ty) (value : ty.Denote)
     (canonical : Canonical ty value) :
@@ -507,25 +508,25 @@ private theorem foreignKind_beq_eq (left right : Foreign.Kind)
     | base rightCurve =>
       change (leftCurve == rightCurve) = true at same
       exact congrArg Foreign.Kind.base (foreignCurve_beq_eq leftCurve rightCurve same)
-    | _ => simp [BEq.beq, Foreign.instBEqKind.beq, Foreign.Kind.ctorIdx] at same
+    | _ => simp [BEq.beq, Foreign.instBEqKind.beq] at same
   | scalar leftCurve =>
     cases right with
     | scalar rightCurve =>
       change (leftCurve == rightCurve) = true at same
       exact congrArg Foreign.Kind.scalar (foreignCurve_beq_eq leftCurve rightCurve same)
-    | _ => simp [BEq.beq, Foreign.instBEqKind.beq, Foreign.Kind.ctorIdx] at same
+    | _ => simp [BEq.beq, Foreign.instBEqKind.beq] at same
   | point leftCurve =>
     cases right with
     | point rightCurve =>
       change (leftCurve == rightCurve) = true at same
       exact congrArg Foreign.Kind.point (foreignCurve_beq_eq leftCurve rightCurve same)
-    | _ => simp [BEq.beq, Foreign.instBEqKind.beq, Foreign.Kind.ctorIdx] at same
+    | _ => simp [BEq.beq, Foreign.instBEqKind.beq] at same
 
 private theorem ty_beq_refl (ty : Ty) : (ty == ty) = true := by
   cases ty with
   | native | bool | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint => rfl
-  | uint maximum => simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx]
-  | bytes length => simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx]
+  | uint maximum => simp [BEq.beq, Noctium.instBEqTy.beq]
+  | bytes length => simp [BEq.beq, Noctium.instBEqTy.beq]
   | foreign kind =>
     cases kind with
     | base curve => cases curve <;> rfl
@@ -534,30 +535,30 @@ private theorem ty_beq_refl (ty : Ty) : (ty == ty) = true := by
 
 private theorem ty_beq_eq (left right : Ty) (same : (left == right) = true) : left = right := by
   cases left with
-  | native => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
-  | bool => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
+  | native => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
+  | bool => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
   | uint leftMaximum =>
     cases right with
     | uint rightMaximum =>
-      simp only [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
+      simp only [BEq.beq, Noctium.instBEqTy.beq] at same
       exact congrArg Ty.uint (beq_iff_eq.mp same)
-    | _ => simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
+    | _ => simp [BEq.beq, Noctium.instBEqTy.beq] at same
   | bytes leftLength =>
     cases right with
     | bytes rightLength =>
-      simp only [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
+      simp only [BEq.beq, Noctium.instBEqTy.beq] at same
       exact congrArg Ty.bytes (beq_iff_eq.mp same)
-    | _ => simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
-  | opaqueBytes => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
-  | opaqueString => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
-  | jubjubScalar => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
-  | jubjubPoint => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same <;> rfl
+    | _ => simp [BEq.beq, Noctium.instBEqTy.beq] at same
+  | opaqueBytes => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
+  | opaqueString => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
+  | jubjubScalar => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
+  | jubjubPoint => cases right <;> simp [BEq.beq, Noctium.instBEqTy.beq] at same <;> rfl
   | foreign leftKind =>
     cases right with
     | foreign rightKind =>
-      simp only [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
+      simp only [BEq.beq, Noctium.instBEqTy.beq] at same
       exact congrArg Ty.foreign (foreignKind_beq_eq leftKind rightKind same)
-    | _ => simp [BEq.beq, Noctium.instBEqTy.beq, Noctium.Ty.ctorIdx] at same
+    | _ => simp [BEq.beq, Noctium.instBEqTy.beq] at same
 
 local instance : LawfulBEq Ty where
   rfl {a} := ty_beq_refl a
@@ -576,27 +577,25 @@ private theorem value_beq_refl (value : Value) : (value == value) = true := by
   | uint maximum value => simp [BEq.beq, Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | bytes length values =>
     change Noctium.instBEqValue.beq (.bytes length values) (.bytes length values) = true
-    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx,
-      show (values == values) = true from beq_self_eq_true values]
+    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | opaqueBytes values =>
     change Noctium.instBEqValue.beq (.opaqueBytes values) (.opaqueBytes values) = true
-    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx,
-      show (values == values) = true from beq_self_eq_true values]
+    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | opaqueString value => simp [BEq.beq, Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | jubjubScalar value => simp [BEq.beq, Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | jubjubPoint x y => simp [BEq.beq, Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
   | foreignBase curve value =>
     change Foreign.instBEqCurve.beq curve curve && (value == value) = true
-    simp [foreignCurve_beq_refl, beq_self_eq_true]
+    simp [foreignCurve_beq_refl]
   | foreignScalar curve value =>
     change Foreign.instBEqCurve.beq curve curve && (value == value) = true
-    simp [foreignCurve_beq_refl, beq_self_eq_true]
+    simp [foreignCurve_beq_refl]
   | foreignPoint curve value =>
     change Foreign.instBEqCurve.beq curve curve && Foreign.instBEqPoint.beq value value = true
     simp [foreignCurve_beq_refl, foreignPoint_beq_refl]
   | record fields =>
     change Noctium.instBEqValue.beq (.record fields) (.record fields) = true
-    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx, recordFields_beq_refl]
+    simp [Noctium.instBEqValue.beq, Noctium.Value.ctorIdx]
 
 private theorem value_beq_eq (left right : Value) (same : (left == right) = true) :
     left = right := by

@@ -38,6 +38,7 @@ fn begin_funding(driver: &mut Driver) -> Arc<Request> {
         "event",
         "entrypoint",
         "networkId",
+        "intentSha256",
         "maxDust",
     ] {
         assert!(snapshot.metadata().get(key).is_none());
@@ -59,7 +60,10 @@ fn check_wallet_requests(
     event: &str,
     entrypoint: Json,
 ) {
+    let initial = driver.status();
     let fund = begin_funding(&mut driver);
+    let digest = crate::artifacts::digest(&fund.private_bytes().unwrap());
+    assert_eq!(initial["intentSha256"], digest);
     let expected = |request: &Request, operation: &str, capability: &str, schema: &str| {
         json!({
             "abiVersion": 1,
@@ -70,6 +74,7 @@ fn check_wallet_requests(
             "capability": capability,
             "schema": schema,
             "hasPrivateArguments": true,
+            "intentSha256": digest,
             "attemptId": attempt,
             "contractAddress": address,
             "event": event,
@@ -189,6 +194,13 @@ fn unbound_adapter_refuses_to_request_wallet_service() {
     assert!(driver.request().is_none());
 }
 
+fn require_plain_state(driver: &mut Driver) {
+    let state = signing_snapshot(approval_descriptor().policy).state;
+    driver
+        .require_deployed_state(encode(&*state.contract.get(&test_address(0x42)).unwrap()).unwrap())
+        .unwrap();
+}
+
 /// A call to the fixture contract `42..42` with an empty program, and its private host setup.
 fn plain_call() -> (Contract, Vec<u8>) {
     plain_call_at(test_address(0x42))
@@ -234,7 +246,13 @@ fn plain_call_at(address: coin_structure::contract::ContractAddress) -> (Contrac
     context.attempt_id = "b".repeat(64);
     let setup = serde_json::to_vec(&json!({"hostContext": context, "stages": []})).unwrap();
     let chain_parameters = Box::new(ledger::structure::INITIAL_PARAMETERS.clone());
-    (Contract::Call { intent, chain_parameters }, setup)
+    (
+        Contract::Call {
+            intent,
+            chain_parameters,
+        },
+        setup,
+    )
 }
 
 /// Both intents of one completed proof session, and what its host needs to start the call.
@@ -328,6 +346,7 @@ fn a_call_priced_for_other_chain_parameters_never_asks_the_wallet() {
             chain_parameters: Box::new(call.clone()),
         };
         let mut driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+        require_plain_state(&mut driver);
         driver.command(Command::Prepare).unwrap();
         driver.poll().unwrap();
         let mut snapshot = signing_snapshot(driver.adapter.policy.clone());
@@ -372,7 +391,8 @@ fn a_proved_state_comes_only_from_the_deployment_of_the_same_contract() {
 #[test]
 fn wallet_requests_share_the_plain_host_call_identity() {
     let (contract, setup) = plain_call();
-    let driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+    let mut driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+    require_plain_state(&mut driver);
     check_wallet_requests(
         driver,
         &"b".repeat(64),
@@ -380,6 +400,45 @@ fn wallet_requests_share_the_plain_host_call_identity() {
         "Call",
         json!("claim"),
     );
+}
+
+#[test]
+fn wallet_requests_distinguish_call_commitments_at_the_same_entrypoint() {
+    use ledger::structure::ContractAction;
+    let (mut contract, setup) = plain_call();
+    let Contract::Call {
+        intent,
+        chain_parameters,
+    } = &mut contract
+    else {
+        unreachable!()
+    };
+    let original = Contract::Call {
+        intent: intent.clone(),
+        chain_parameters: chain_parameters.clone(),
+    };
+    let mut first = Driver::start(approval_descriptor(), &setup, original).unwrap();
+    require_plain_state(&mut first);
+    let before = begin_funding(&mut first).metadata();
+    let mut call = match intent.actions.iter_deref().next().unwrap() {
+        ContractAction::Call(call) => (**call).clone(),
+        _ => unreachable!(),
+    };
+    call.communication_commitment = transient_crypto::curve::Fr::from(1u64);
+    intent.actions = vec![ContractAction::Call(Sp::new(call))].into();
+    let mut driver = Driver::start(approval_descriptor(), &setup, contract).unwrap();
+    require_plain_state(&mut driver);
+    let fund = begin_funding(&mut driver);
+    assert_eq!(fund.metadata()["entrypoint"], "claim");
+    assert_eq!(
+        fund.metadata()["contractAddress"],
+        before["contractAddress"]
+    );
+    assert_eq!(
+        fund.metadata()["intentSha256"],
+        crate::artifacts::digest(&fund.private_bytes().unwrap())
+    );
+    assert_ne!(fund.metadata()["intentSha256"], before["intentSha256"]);
 }
 
 #[test]

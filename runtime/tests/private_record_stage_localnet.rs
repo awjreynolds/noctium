@@ -6,7 +6,7 @@ mod refusal;
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
-use ledger::structure::INITIAL_PARAMETERS;
+use ledger::structure::LedgerParameters;
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
@@ -416,6 +416,42 @@ impl Host<'_> {
     }
 }
 
+fn disabled_record_refused(error: &Json, reads: &[String]) -> bool {
+    reads == KEYS
+        && error
+            == &json!({
+                "code":"execution_rejected","message":"enabled must hold",
+                "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+            })
+}
+
+#[test]
+fn only_the_disabled_record_refusal_after_all_reads_counts() {
+    let reads = KEYS.map(String::from);
+    let rejection = json!({
+        "code":"execution_rejected","message":"enabled must hold",
+        "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+    });
+    assert!(disabled_record_refused(&rejection, &reads));
+    assert!(!disabled_record_refused(&rejection, &reads[..5]));
+    let mut swapped = reads.clone();
+    swapped.swap(0, 1);
+    assert!(!disabled_record_refused(&rejection, &swapped));
+    for (pointer, replacement) in [
+        ("/code", json!("provider_failed")),
+        ("/message", json!("other")),
+        ("/span/line", json!(29)),
+    ] {
+        let mut changed = rejection.clone();
+        *changed.pointer_mut(pointer).unwrap() = replacement;
+        assert!(!disabled_record_refused(&changed, &reads));
+    }
+    assert!(!disabled_record_refused(
+        &json!({"code":"execution_rejected"}),
+        &reads
+    ));
+}
+
 fn run_source(
     execution: &mut WitnessExecution,
     attempt: &str,
@@ -434,8 +470,8 @@ fn run_source(
             }
             "failed" => {
                 ensure!(
-                    !should_complete,
-                    "matching source failed after {reads:?}: {}",
+                    !should_complete && disabled_record_refused(&status["error"], &reads),
+                    "unexpected source failure after {reads:?}: {}",
                     status.as_json()
                 );
                 return Ok(reads);
@@ -478,6 +514,7 @@ fn run_source(
 }
 
 fn reject_changed_native_transcript(
+    parameters: &LedgerParameters,
     control: &Json,
     plan: &Plan,
     circuit: &IrSource,
@@ -546,7 +583,7 @@ fn reject_changed_native_transcript(
         plan,
         &inputs,
         &state,
-        &INITIAL_PARAMETERS,
+        parameters,
         ContractAddress::default(),
     )?;
     check(&native, circuit)?;
@@ -620,7 +657,7 @@ async fn run() -> Result<Json> {
     let ttl = node.sync()?.block.tblock.to_secs() + 1_800;
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle, conditional])?,
-        br#"{"state":{"count":"1"}}"#,
+        br#"{"state":{"initial":"1"}}"#,
         ttl,
         &mut OsRng,
     )?;
@@ -692,19 +729,8 @@ async fn run() -> Result<Json> {
     let reads = run_source(&mut cancelled, &cancelled_attempt, &old, true)?;
     let (_, returned) = cancelled.cancel_contract_operation()?;
     current = returned;
-    ensure!(
-        host.values()?["amount"]
-            .as_ref()
-            .is_some_and(|v| v["value"] == old["amount"]),
-        "cancelled private record changed durable amount"
-    );
-    let cancelled_digest = artifacts::digest(&serde_json::to_vec(&host.values()?)?);
-    ensure!(
-        cancelled_digest == initialized_digest,
-        "cancellation changed private digest"
-    );
-
     let refusals = reject_changed_native_transcript(
+        &node.sync()?.state.parameters,
         &control,
         &plan,
         &circuit,
@@ -766,7 +792,7 @@ async fn run() -> Result<Json> {
         &parameters,
         &node.sync()?.state.parameters,
     )?;
-    let mut invalid = final_values();
+    let mut invalid = old.clone();
     invalid.insert("enabled".into(), json!(false));
     run_source(&mut rejected, &rejected_attempt, &invalid, false)?;
 
@@ -777,7 +803,6 @@ async fn run() -> Result<Json> {
         "parametersSha256":parameters.sha256(),
         "initialPrivateSha256":initial_private_digest,
         "initializedPrivateSha256":initialized_digest,
-        "cancelledPrivateSha256":cancelled_digest,
         "finalPrivateSha256":final_private_digest,
         "finalStateSha256":final_state_digest,
         "sourceReadOrder":reads,

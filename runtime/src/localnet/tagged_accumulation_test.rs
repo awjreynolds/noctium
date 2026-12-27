@@ -86,7 +86,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
             && effects.unshielded_outputs.size() == 2,
             "unexpected token keys in settlement");
         let binding = proved.contract_binding().context("missing contract binding")?;
-        let (bound, receipt) = funded.finalize(proved.native()).await?;
+        let (bound, receipt) = funded.finalize(&proved).await?;
         bound.check_receipt(&receipt)?;
         current = Some(binding.admit_committed_state(
             &receipt.contract_state, bound.expected_state(), &receipt.finalized_hash, false,
@@ -101,7 +101,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
             &LocalProver::new(StdRng::from_entropy()), &parameters, 1_048_576,
             futures::future::pending(),
         ).await?;
-        let wrong_error = funded.finalize(wrong_proof.native()).await.err()
+        let wrong_error = funded.finalize(&wrong_proof).await.err()
             .context("wrong settlement amount was admitted")?;
         ensure!(matches!(wrong_error.downcast_ref::<crate::client::Error>(),
             Some(crate::client::Error::Funding)),

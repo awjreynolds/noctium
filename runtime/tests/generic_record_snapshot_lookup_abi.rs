@@ -56,7 +56,7 @@ fn lookup(plan: &[u8], state: &[u8], key: &str, digest: &str) -> std::result::Re
 #[test]
 fn generic_receipt_point_lookup_validates_selected_record() -> Result<()> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap");
+        .join("tests/fixtures/snapshots/GenericRecordMap");
     let plan = fs::read(directory.join("plan.impact.json"))?;
     let populated = fs::read(directory.join("populated.state"))?;
     let malformed = fs::read(directory.join("malformed.state"))?;

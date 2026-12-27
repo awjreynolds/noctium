@@ -59,7 +59,7 @@ COMPETING_EXTRINSICS = {
 SUITES = ROOT / "docs/compatibility/runtime-suites.json"
 RECORD = ROOT / "docs/development/sdk-layout-migration.json"
 TRIAL = False
-PIN = "f8935cebfec40382f400d04154fb6dc0b771fcbd2ec8115496cc52c4c59bdccb"
+PIN = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("layout-migration")["sdk-layout-migration"]
 
 
 def require(ok, label):

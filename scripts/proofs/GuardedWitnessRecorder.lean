@@ -57,10 +57,15 @@ private def checkCase (control : Json) (choice : _root_.Bool) (x amount tail : S
     let flipped := {flagCall with reply := .value (.scalar (.bool (!choice)))}
     let second :: rest := more | throw "missing selected call"
     let wrongOrdinal := flagCall :: {second with ordinal := 4} :: rest
-    for tape in [flipped :: more, wrongOrdinal, obs.tape.dropLast, obs.tape ++ [flagCall]] do
+    for (tape, reason) in [
+        (flipped :: more, "guarded witness tape does not match the next active call"),
+        (wrongOrdinal, "guarded witness tape does not match the next active call"),
+        (obs.tape.dropLast, "guarded witness tape is missing an active call"),
+        (obs.tape ++ [flagCall], "witness tape has excess invocations")] do
       let wrong := {recorded with observation := {obs with tape}}
-      if (replayInvocation {} 4096 ctx wrong inputs).isOk then
-        throw "accepted switched branch, missing tail or excess event"
+      match replayInvocation {} 4096 ctx wrong inputs with
+      | .ok _ => throw "accepted switched branch, missing tail or excess event"
+      | .error message => unless message == reason do throw message
     let failed ← recordInvocation {} 4096 ctx guardedWitnessProgram "claim" inputs [] grants
       (fun req => if req.name == second.name then .failure "unavailable" else provider req)
     let prefixReport ← replayInvocation {} 4096 ctx failed inputs
@@ -68,7 +73,8 @@ private def checkCase (control : Json) (choice : _root_.Bool) (x amount tail : S
         prefixReport.execution.result == .failure "unavailable" &&
         prefixReport.completeInputs.isEmpty do throw "terminal failure replay mismatch"
     let appended := {failed.observation with tape := failed.observation.tape ++ rest}
-    if (replayInvocation {} 4096 ctx {failed with observation := appended} inputs).isOk then
+    let .error "provider failure must terminate a failed witness tape" :=
+        replayInvocation {} 4096 ctx {failed with observation := appended} inputs |
       throw "accepted calls after terminal provider failure"
     let flag := RuntimeValue.scalar (.bool choice)
     let values := native x.val :: flag :: (fields.drop 1).map fun v => native v.val

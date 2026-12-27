@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rerun every SDK host this Mac supports, replace the retained reports and compare them.
+"""Rerun the active local SDK hosts, replace the retained reports and compare them.
 
 Set NOCTIUM_REPLAY_PARAMETERS and NOCTIUM_TYPED_WITNESS_BUNDLE as absolute paths. Hosts run
 one at a time because they share ledger port 39944. They also share one Cargo target that
@@ -23,7 +23,7 @@ ROOT = HERE.parents[1]
 REPLAY = runpy.run_path(str(HERE / "replay-sdk-host-conformance.py"))
 FORMAT = REPLAY["FORMAT"]
 REPORTS = ROOT / "docs/development/host-conformance"
-LOCAL = [host for host in FORMAT["HOSTS"] if host != "browser"]
+LOCAL = [host for host in FORMAT["HOSTS"] if host != "browser" and host not in FORMAT["PAUSED"]]
 LLVM = Path("/opt/homebrew/opt/llvm/bin")
 TARGET = "aarch64-apple-ios-sim"
 
@@ -62,10 +62,15 @@ def apple_toolchain(work, target):
     return {"RUSTUP_HOME": str(private)}
 
 
+def active_reports():
+    return sorted(p for p in REPORTS.glob("*.json") if p.stem not in FORMAT["PAUSED"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--host", action="append", choices=LOCAL, help="run only this host")
     parser.add_argument("--skip", action="append", default=[], choices=LOCAL)
+    parser.add_argument("--archive", type=Path, help="require the fresh Node package to match this archive")
     args = parser.parse_args()
     hosts = [host for host in args.host or LOCAL if host not in args.skip]
     needed = [name for host in hosts for name in REPLAY["PARAMETERS"][host]]
@@ -81,7 +86,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sdk-hosts.", dir=scratch) as directory:
         work = Path(directory)
         target = REPLAY["private_target"](work)
-        extra = ["--archive", pack(work)] if "node" in hosts else []
+        extra = []
+        if "node" in hosts:
+            archive = pack(work)
+            if args.archive:
+                if REPLAY["DIGEST"](archive) != REPLAY["DIGEST"](args.archive):
+                    sys.exit("fresh Node SDK differs from the supplied archive")
+                archive = args.archive.resolve(strict=True)
+            extra = ["--archive", archive]
         for host in hosts:
             env = apple_toolchain(work, TARGET) if host == "swift-ios-simulator" else {}
             try:
@@ -100,8 +112,8 @@ def main():
                 failed.append(host)
     if failed:
         sys.exit("SDK hosts failed: " + ", ".join(failed))
-    reports = sorted(REPORTS.glob("*.json"))
-    absent = FORMAT["HOSTS"].keys() - {path.stem for path in reports}
+    reports = active_reports()
+    absent = FORMAT["HOSTS"].keys() - FORMAT["PAUSED"] - {path.stem for path in reports}
     pending = [part for host in sorted(absent) for part in ("--pending", host)]
     run(sys.executable, "-B", HERE / "sdk_host_conformance.py", *reports, *pending, "--table")
 

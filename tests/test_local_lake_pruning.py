@@ -59,8 +59,7 @@ class PruningTest(unittest.TestCase):
     def test_invalid_retained_record_stops_before_deletion(self):
         (self.records / "eeeeeeeeeeeeeeee.json").write_text("{")
         with self.assertRaisesRegex(
-            json.JSONDecodeError,
-            r"Expecting property name enclosed in double quotes: line 1 column 2 \(char 1\)",
+            ValueError, "^invalid retained Lake manifest JSON$",
         ):
             self.prune("--apply")
         self.assertTrue(self.stale.exists() and self.orphan.exists())

@@ -26,9 +26,11 @@ function rejects(status: number, run: () => unknown) {
 
 type Witness = Pick<WitnessSession, "advance" | "privateRequest" | "resume">
 
-function complete(witness: Witness, attemptId: string) {
+function complete(witness: Witness | AuthenticatedWitness, attemptId: string) {
+    const transaction = witness instanceof AuthenticatedWitness
+    const advance = () => transaction ? witness.advanceTransaction() : witness.advance()
     for (const [index, name] of ["cache", "cache", "lookup", "cache", "lookup"].entries()) {
-        const pending = witness.advance()
+        const pending = advance()
         const step = parse<Step>(pending)
         check(step.status === "need_host" && step.request?.name === name, "Unexpected callback")
         check(!Object.hasOwn(step.request, "invocationWrites"), "Public request carries private values")
@@ -44,12 +46,12 @@ function complete(witness: Witness, attemptId: string) {
             outcome: "value", value: name === "cache" ? "1" : "14" }
         if (index === 0) {
             rejects(4, () => witness.resume(encode({ ...reply, attemptId: "c".repeat(64) }), true))
-            check(decoder.decode(witness.advance()) === decoder.decode(pending), "Crossed reply changed request")
+            check(decoder.decode(advance()) === decoder.decode(pending), "Crossed reply changed request")
         }
         check(parse<Step>(witness.resume(encode(reply), true)).status === "ready", "Reply did not resume")
     }
-    const completed = parse<Step>(witness.advance())
-    check(completed.status === "completed" && completed.result === "14", "Wrong completion")
+    const completed = parse<Step>(advance())
+    check(completed.status === "completed" && (transaction ? Object.keys(completed).length === 2 : completed.result === "14"), "Wrong completion")
 }
 
 async function asset(path: string) {
@@ -120,7 +122,7 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
     const inventory = parse<{ entries: { path: string, role: string, sha256: string, size: number }[] }>(manifest)
     const { entries } = inventory
     const payloads = await Promise.all(entries.map(({ path }) => asset("./bundle/" + path)))
-    const state = encode({ state: { total: "0" } })
+    const state = encode({ state: {} })
     const start = (files: Uint8Array[], ledger = parameters) =>
         new AuthenticatedWitness(target, manifest, files, ledger, srs, state, begin)
     for (const ledger of [new Uint8Array(), parameters.slice(1)]) rejects(8, () => start(payloads, ledger).free())
@@ -152,7 +154,7 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
         complete(witness, attemptId)
         const proof = witness.prepareProof()
         try {
-            rejects(3, () => witness.advance())
+            rejects(3, () => witness.advanceTransaction())
             const start = performance.now()
             const proved = await proof.proveLocally()
             try {

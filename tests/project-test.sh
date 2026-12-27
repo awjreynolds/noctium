@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cli="$PWD/.lake/build/bin/noctium"
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/project-test.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+project="$scratch/price project"
+cp -R examples/SharedPrice "$project"
+report="$scratch/report"
+
+author_form() {
+  grep -q '^test_interface ' "$1" &&
+    ! grep -Eq 'entrypoints\[|\.uint [0-9]|state transition guard failed|circuit constraint failed|Call\.mk|EvalContext|LedgerState' "$1"
+}
+
+for source in examples/*/Tests.lean; do
+  author_form "$source" || { echo "Use the generated test interface in $source"; exit 1; }
+done
+cp "$project/Tests.lean" "$scratch/legacy"
+printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
+if author_form "$scratch/legacy"; then exit 1; fi
+echo 'PASS example tests reject direct entrypoint indexing'
+
+expect_failure() {
+  if "$cli" test "$project" >"$report" 2>&1; then
+    cat "$report"
+    exit 1
+  fi
+  cat "$report"
+  grep -Fq "$1" "$report"
+}
+
+"$cli" test "$project" | tee "$report"
+grep -Fq 'PASS build' "$report"
+grep -Fq 'PASS compiled circuit replay (21 calls). No proof or ledger run.' "$report"
+grep -Fq 'SharedPrice.reprice compiled replay: 19 accepted, 2 refused' "$report"
+grep -Fq 'SharedPrice.reprice: ' "$report"
+grep -Fq 'another call that the source accepts: next (' "$report"
+grep -Fq 'This is a sample. It does not prove that a circuit is fully constrained.' "$report"
+grep -Fq 'PASS unit reject stale price' "$report"
+grep -Fq 'PASS property store the new price' "$report"
+grep -Fq 'PASS state machine retry after stale update' "$report"
+grep -Fq '3 passed, 0 failed' "$report"
+
+sed 's/^]$/  , unit "empty" (pure ())]/' examples/SharedPrice/Tests.lean >"$project/Tests.lean"
+expect_failure 'FAIL unit empty: no typed calls recorded'
+grep -Fq '3 passed, 1 failed' "$report"
+cp examples/SharedPrice/Tests.lean "$project/Tests.lean"
+
+sed '/assert eq(current, seen)/d' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+expect_failure 'FAIL unit reject stale price: expected refusal: stale price'
+grep -Fq 'FAIL state machine retry after stale update: step 2: expected refusal: stale price' "$report"
+grep -Fq 'reprice(seen=5, next=9) at ' "$report"
+grep -Fq 'Contract.lean:14:3' "$report"
+grep -Fxq '  public actions: reprice(seen=5, next=8) -> reprice(seen=5, next=9)' "$report"
+grep -Fq '1 passed, 2 failed' "$report"
+
+sed 's/write price := next/write price := seen/' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+expect_failure 'FAIL property store the new price: case 1: expected price 0'
+grep -Fq 'step 1: expected price 8' "$report"
+
+sed 's/assert eq(current, seen)/assert eq(current, next)/' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+expect_failure 'case 1: unexpected refusal: stale price'
+grep -Fq 'reprice(seen=5, next=0) at ' "$report"
+grep -Fq 'Contract.lean:16:5' "$report"
+grep -Fxq '  public actions: reprice(seen=5, next=8)' "$report"
+
+sed 's/seen/observed/g' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+expect_failure 'Invalid argument name `seen`'
+grep -Fq 'Tests.lean' "$report"
+sed 's/stale price/changed price/g' examples/SharedPrice/Contract.lean >"$project/Contract.lean"
+expect_failure 'expected refusal: stale price, actual: changed price'
+cp examples/SharedPrice/Contract.lean "$project/"
+printf '\ndef broken : Nat := missingDeclaration\n' >>"$project/Contract.lean"
+expect_failure 'missingDeclaration'
+grep -Fq 'build failed' "$report"
+if grep -Fq 'PASS unit' "$report"; then exit 1; fi
+
+cp examples/SharedPrice/Contract.lean "$project/"
+printf 'import Noctium.Testing\ndef tests : List Noctium.Testing.Test := []\n' >"$project/Tests.lean"
+expect_failure 'empty test suite'
+printf '#exit\n' >"$project/Tests.lean"
+expect_failure 'exited before completing the suite'
+cp tests/NumberedMembers.lean "$project/Contract.lean"
+printf 'import Contract\nimport Noctium.Testing\nopen Noctium.Testing\ndef tests := [unit "unused" (pure ())]\n' >"$project/Tests.lean"
+expect_failure 'NumberedMembers.exercise: operation numberedInsert'
+grep -Fq 'NumberedMembers.exercise: state numberedSet' "$report"
+cp examples/SharedPrice/Contract.lean "$project/"
+rm "$project/Tests.lean"
+expect_failure 'Tests.lean'
+"$cli" test examples/Token | tee "$report"
+grep -Fq 'PASS sequences bounded debits' "$report"
+grep -Fq '2 passed, 0 failed' "$report"
+grep -Fq 'PASS compiled circuit replay (7 calls)' "$report"
+for suite in tests/ReplayCollections tests/ReplayPrivate; do
+  "$cli" test "$suite" | tee "$report"
+  grep -Fq '1 passed, 0 failed' "$report"
+  grep -Fq 'PASS compiled circuit replay (3 calls)' "$report"
+done
+printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'

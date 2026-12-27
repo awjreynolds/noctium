@@ -238,7 +238,7 @@ private theorem expansion_rejects_active_count_mismatch
       obtain ⟨countEq, _, _, _⟩ := expandProgram_success expanded
       exact False.elim (mismatch countEq)
 
-private def prependNoop (count : Nat) (rest : List (PreviewEntry α)) : List (PreviewEntry α) :=
+def prependNoop (count : Nat) (rest : List (PreviewEntry α)) : List (PreviewEntry α) :=
   if count = 0 then rest else
     match rest with
     | .noop next :: tail => .noop (count + next) :: tail

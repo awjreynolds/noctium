@@ -8,7 +8,7 @@ const [compiler, runtimeArgument] = process.argv.slice(2);
 assert.ok(compiler && runtimeArgument,
   'usage: node tests/compact/deep-opaque-bytes-list-snapshot-size.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const fixture = join(root, 'sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList');
+const fixture = join(root, 'runtime/tests/fixtures/snapshots/DeepOpaqueBytesList');
 const oracle = JSON.parse(readFileSync(join(fixture, 'compact.json'), 'utf8'));
 const version = execFileSync(compiler, ['--version'], { encoding: 'utf8' }).trim();
 const runtimeDirectory = resolve(runtimeArgument);

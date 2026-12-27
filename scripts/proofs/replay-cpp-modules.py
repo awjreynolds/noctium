@@ -23,7 +23,7 @@ BOUNDED, write = HOST["BOUNDED"], HOST["write"]
 Contract = namedtuple("Contract", "source witness initial run recover")
 CONTRACTS = {
     "ModuleLedger": Contract(
-        "tests/modules/Native.lean", False, "0", "modules-run", "modules-recover"),
+        "tests/modules/Native.lean", False, None, "modules-run", "modules-recover"),
     "NoctiumExamples.TypedMultiEntryWitness": Contract(
         "tests/TypedMultiEntryWitness.lean", True, "6", "typed-modules-run", "typed-modules-recover"),
 }
@@ -88,9 +88,8 @@ def prepare(name, work, bundler, parameters):
     target = write(work / "target.json", dict(abiVersion=1, profile=PREPARE["PROFILE"], ttl=1,
         journalDirectory=str(journal), operations=[dict(bundleDirectory=str(bundle),
             trustedManifestSha256=row["manifestSha256"]) for bundle, row in bundles.items()]))
-    metadata = json.loads((work / "emitted/noctium.json").read_text())
-    fields = [field["name"] for field in metadata["contracts"][0]["state"]]
-    state = write(work / "state.json", {"state": dict.fromkeys(fields, contract.initial)})
+    initial = {"initial": contract.initial} if contract.initial is not None else {}
+    state = write(work / "state.json", {"state": initial})
     srs = parameters / f"bls_midnight_2p{k}"
     arguments = [target, state, srs, HOST["DIGEST"](srs), str(k), journal / "handoff.json"]
     return arguments, {row["entry"]: {key: row[key] for key in ("k", "rows", "manifestSha256")}

@@ -26,11 +26,11 @@ noctium_witness_circuit registerAccount where
   let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
-  prove eq(accountId, derivedAccountId)
-  prove eq(pk, derivedPk)
-  prove eq(eq(derivedPk, identity), false)
-  output keyX : Native := disclose(jubjubX(derivedPk))
-  output keyY : Native := disclose(jubjubY(derivedPk))
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  assert eq(pk, derivedPk), "pk does not match derivedPk"
+  assert eq(eq(derivedPk, identity), false), "derivedPk is the identity"
+  output result.keyX : Native := disclose(jubjubX(derivedPk))
+  output result.keyY : Native := disclose(jubjubY(derivedPk))
 end
 
 noctium_witness_circuit creditPending expose checkedCircuit where
@@ -53,9 +53,9 @@ noctium_witness_circuit creditPending expose checkedCircuit where
     persistentHashVector32([seed, bytes32("credit_balance"), recipient, countHash])))
   let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_memo"), recipient, countHash])))
-  prove eq(eq(jubjubScalarToNative(balanceR), 0), false)
-  prove eq(eq(jubjubScalarToNative(memoR), 0), false)
-  prove eq(eq(recipient, bytes32("")), false)
+  assert eq(eq(jubjubScalarToNative(balanceR), 0), false), "balanceR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(memoR), 0), false), "memoR must be nonzero"
+  assert eq(eq(recipient, bytes32("")), false), "empty recipient"
   let nextC1 : JubjubPoint := jubjubAdd(previousC1, jubjubMulGenerator(balanceR))
   let nextC2 : JubjubPoint := jubjubAdd(
     jubjubAdd(previousC2, valuePoint), jubjubMul(key, balanceR))
@@ -65,13 +65,13 @@ noctium_witness_circuit creditPending expose checkedCircuit where
   let memoMask : Native := degradeToNative(persistentHashVector32([
     memoDigest, bytes32("OZ_CFT_ecdh_memo_v1")]))
   let memoValue : Native := add(valueField, memoMask)
-  output nextC1X : Native := disclose(jubjubX(nextC1))
-  output nextC1Y : Native := disclose(jubjubY(nextC1))
-  output nextC2X : Native := disclose(jubjubX(nextC2))
-  output nextC2Y : Native := disclose(jubjubY(nextC2))
-  output memoX : Native := disclose(jubjubX(ephemeral))
-  output memoY : Native := disclose(jubjubY(ephemeral))
-  output memoAmount : Native := disclose(memoValue)
+  output result.nextC1X : Native := disclose(jubjubX(nextC1))
+  output result.nextC1Y : Native := disclose(jubjubY(nextC1))
+  output result.nextC2X : Native := disclose(jubjubX(nextC2))
+  output result.nextC2Y : Native := disclose(jubjubY(nextC2))
+  output result.memoX : Native := disclose(jubjubX(ephemeral))
+  output result.memoY : Native := disclose(jubjubY(ephemeral))
+  output result.memoAmount : Native := disclose(memoValue)
 end
 
 noctium_witness_circuit sweepPending where
@@ -97,14 +97,14 @@ noctium_witness_circuit sweepPending where
   let pendingC2 : JubjubPoint := jubjubFromCoordinates(pendingC2X, pendingC2Y)
   let nextC1 : JubjubPoint := jubjubAdd(balanceC1, pendingC1)
   let nextC2 : JubjubPoint := jubjubAdd(balanceC2, pendingC2)
-  prove eq(accountId, derivedAccountId)
-  prove eq(eq(derivedPk, identity), false)
-  output keyX : Native := disclose(jubjubX(derivedPk))
-  output keyY : Native := disclose(jubjubY(derivedPk))
-  output nextC1X : Native := disclose(jubjubX(nextC1))
-  output nextC1Y : Native := disclose(jubjubY(nextC1))
-  output nextC2X : Native := disclose(jubjubX(nextC2))
-  output nextC2Y : Native := disclose(jubjubY(nextC2))
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  assert eq(eq(derivedPk, identity), false), "derivedPk is the identity"
+  output result.keyX : Native := disclose(jubjubX(derivedPk))
+  output result.keyY : Native := disclose(jubjubY(derivedPk))
+  output result.nextC1X : Native := disclose(jubjubX(nextC1))
+  output result.nextC1Y : Native := disclose(jubjubY(nextC1))
+  output result.nextC2X : Native := disclose(jubjubX(nextC2))
+  output result.nextC2Y : Native := disclose(jubjubY(nextC2))
 end
 
 noctium_witness_circuit transferValue expose checkedCircuit where
@@ -142,7 +142,7 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   let debitHash : Bytes32 := persistentHashVector32([
     seed, bytes32("debit_balance")])
   let debitR : JubjubScalar := reduceToJubjubScalar(degradeToNative(debitHash))
-  prove eq(eq(jubjubScalarToNative(debitR), 0), false)
+  assert eq(eq(jubjubScalarToNative(debitR), 0), false), "debitR must be nonzero"
   let nextOwnerC1 : JubjubPoint := jubjubAdd(ownerC1, jubjubNeg(jubjubMulGenerator(debitR)))
   let nextOwnerC2 : JubjubPoint := jubjubAdd(ownerC2,
     jubjubNeg(jubjubAdd(valuePoint, jubjubMul(ownerPk, debitR))))
@@ -153,41 +153,41 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   let countHash : Bytes32 := persistentHashNative(cast(Native, epoch))
   let creditR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_balance"), recipient, countHash])))
-  prove eq(eq(jubjubScalarToNative(creditR), 0), false)
+  assert eq(eq(jubjubScalarToNative(creditR), 0), false), "creditR must be nonzero"
   let nextRecipientC1 : JubjubPoint := jubjubAdd(
     recipientC1, jubjubMulGenerator(creditR))
   let nextRecipientC2 : JubjubPoint := jubjubAdd(
     jubjubAdd(recipientC2, valuePoint), jubjubMul(recipientPk, creditR))
   let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_memo"), recipient, countHash])))
-  prove eq(eq(jubjubScalarToNative(memoR), 0), false)
+  assert eq(eq(jubjubScalarToNative(memoR), 0), false), "memoR must be nonzero"
   let ephemeral : JubjubPoint := jubjubMulGenerator(memoR)
   let shared : JubjubPoint := jubjubMul(recipientPk, memoR)
   let memoDigest : Bytes32 := persistentHashPoint(shared)
   let memoMask : Native := degradeToNative(persistentHashVector32([
     memoDigest, bytes32("OZ_CFT_ecdh_memo_v1")]))
   let memoValue : Native := add(valueField, memoMask)
-  prove eq(accountId, derivedAccountId)
-  prove eq(eq(ownerPk, identity), false)
-  prove eq(eq(recipientPk, identity), false)
-  prove eq(jubjubAdd(ownerC2,
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  assert eq(eq(ownerPk, identity), false), "ownerPk is the identity"
+  assert eq(eq(recipientPk, identity), false), "recipientPk is the identity"
+  assert eq(jubjubAdd(ownerC2,
     jubjubNeg(jubjubMul(ownerC1, encryptionScalar))),
-    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
-  prove eq(recovered, remainingPoint)
-  prove eq(eq(recipient, bytes32("")), false)
-  output ownerKeyX : Native := disclose(jubjubX(ownerPk))
-  output ownerKeyY : Native := disclose(jubjubY(ownerPk))
-  output nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
-  output nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
-  output nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
-  output nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
-  output nextRecipientC1X : Native := disclose(jubjubX(nextRecipientC1))
-  output nextRecipientC1Y : Native := disclose(jubjubY(nextRecipientC1))
-  output nextRecipientC2X : Native := disclose(jubjubX(nextRecipientC2))
-  output nextRecipientC2Y : Native := disclose(jubjubY(nextRecipientC2))
-  output memoX : Native := disclose(jubjubX(ephemeral))
-  output memoY : Native := disclose(jubjubY(ephemeral))
-  output memoAmount : Native := disclose(memoValue)
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext)))), "encrypted balance does not match the opening"
+  assert eq(recovered, remainingPoint), "recovered does not match remainingPoint"
+  assert eq(eq(recipient, bytes32("")), false), "empty recipient"
+  output result.ownerKeyX : Native := disclose(jubjubX(ownerPk))
+  output result.ownerKeyY : Native := disclose(jubjubY(ownerPk))
+  output result.nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
+  output result.nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
+  output result.nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
+  output result.nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
+  output result.nextRecipientC1X : Native := disclose(jubjubX(nextRecipientC1))
+  output result.nextRecipientC1Y : Native := disclose(jubjubY(nextRecipientC1))
+  output result.nextRecipientC2X : Native := disclose(jubjubX(nextRecipientC2))
+  output result.nextRecipientC2Y : Native := disclose(jubjubY(nextRecipientC2))
+  output result.memoX : Native := disclose(jubjubX(ephemeral))
+  output result.memoY : Native := disclose(jubjubY(ephemeral))
+  output result.memoAmount : Native := disclose(memoValue)
 end
 
 noctium_witness_circuit debitBalance expose checkedCircuit where
@@ -223,19 +223,19 @@ noctium_witness_circuit debitBalance expose checkedCircuit where
     jubjubNeg(jubjubMul(nextC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
     reduceToJubjubScalar(cast(Native, remaining)))
-  prove eq(accountId, derivedAccountId)
-  prove eq(eq(ownerPk, identity), false)
-  prove eq(eq(jubjubScalarToNative(debitR), 0), false)
-  prove eq(jubjubAdd(ownerC2,
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  assert eq(eq(ownerPk, identity), false), "ownerPk is the identity"
+  assert eq(eq(jubjubScalarToNative(debitR), 0), false), "debitR must be nonzero"
+  assert eq(jubjubAdd(ownerC2,
     jubjubNeg(jubjubMul(ownerC1, encryptionScalar))),
-    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
-  prove eq(recovered, remainingPoint)
-  output keyX : Native := disclose(jubjubX(ownerPk))
-  output keyY : Native := disclose(jubjubY(ownerPk))
-  output nextC1X : Native := disclose(jubjubX(nextC1))
-  output nextC1Y : Native := disclose(jubjubY(nextC1))
-  output nextC2X : Native := disclose(jubjubX(nextC2))
-  output nextC2Y : Native := disclose(jubjubY(nextC2))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext)))), "encrypted balance does not match the opening"
+  assert eq(recovered, remainingPoint), "recovered does not match remainingPoint"
+  output result.keyX : Native := disclose(jubjubX(ownerPk))
+  output result.keyY : Native := disclose(jubjubY(ownerPk))
+  output result.nextC1X : Native := disclose(jubjubX(nextC1))
+  output result.nextC1Y : Native := disclose(jubjubY(nextC1))
+  output result.nextC2X : Native := disclose(jubjubX(nextC2))
+  output result.nextC2Y : Native := disclose(jubjubY(nextC2))
 end
 
 noctium_witness_circuit approveEscrow expose checkedCircuit where
@@ -269,10 +269,10 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
     persistentHashVector32([seed, bytes32("approve_owner_ct")])))
   let ownerMemoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("approve_owner_memo")])))
-  prove eq(eq(jubjubScalarToNative(debitR), 0), false)
-  prove eq(eq(jubjubScalarToNative(spenderR), 0), false)
-  prove eq(eq(jubjubScalarToNative(ownerR), 0), false)
-  prove eq(eq(jubjubScalarToNative(ownerMemoR), 0), false)
+  assert eq(eq(jubjubScalarToNative(debitR), 0), false), "debitR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(spenderR), 0), false), "spenderR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(ownerR), 0), false), "ownerR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(ownerMemoR), 0), false), "ownerMemoR must be nonzero"
   let newBalanceC1 : JubjubPoint := jubjubAdd(
     refundedC1, jubjubNeg(jubjubMulGenerator(debitR)))
   let newBalanceC2 : JubjubPoint := jubjubAdd(refundedC2,
@@ -292,30 +292,30 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
   let ownerMemoMask : Native := degradeToNative(persistentHashVector32([
     ownerMemoDigest, bytes32("OZ_CFT_escrow_owner_v1")]))
   let ownerMemoCiphertext : Native := add(valueField, ownerMemoMask)
-  prove eq(accountId, derivedAccountId)
-  prove eq(eq(ownerPk, identity), false)
-  prove eq(eq(spenderPk, identity), false)
-  prove eq(jubjubAdd(refundedC2,
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  assert eq(eq(ownerPk, identity), false), "ownerPk is the identity"
+  assert eq(eq(spenderPk, identity), false), "spenderPk is the identity"
+  assert eq(jubjubAdd(refundedC2,
     jubjubNeg(jubjubMul(refundedC1, encryptionScalar))),
-    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
-  prove eq(recovered, remainingPoint)
-  output ownerKeyX : Native := disclose(jubjubX(ownerPk))
-  output ownerKeyY : Native := disclose(jubjubY(ownerPk))
-  output nextBalanceC1X : Native := disclose(jubjubX(newBalanceC1))
-  output nextBalanceC1Y : Native := disclose(jubjubY(newBalanceC1))
-  output nextBalanceC2X : Native := disclose(jubjubX(newBalanceC2))
-  output nextBalanceC2Y : Native := disclose(jubjubY(newBalanceC2))
-  output spenderCtC1X : Native := disclose(jubjubX(spenderC1))
-  output spenderCtC1Y : Native := disclose(jubjubY(spenderC1))
-  output spenderCtC2X : Native := disclose(jubjubX(spenderC2))
-  output spenderCtC2Y : Native := disclose(jubjubY(spenderC2))
-  output ownerCtC1X : Native := disclose(jubjubX(ownerC1))
-  output ownerCtC1Y : Native := disclose(jubjubY(ownerC1))
-  output ownerCtC2X : Native := disclose(jubjubX(ownerC2))
-  output ownerCtC2Y : Native := disclose(jubjubY(ownerC2))
-  output ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
-  output ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
-  output ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext)))), "encrypted balance does not match the opening"
+  assert eq(recovered, remainingPoint), "recovered does not match remainingPoint"
+  output result.ownerKeyX : Native := disclose(jubjubX(ownerPk))
+  output result.ownerKeyY : Native := disclose(jubjubY(ownerPk))
+  output result.nextBalanceC1X : Native := disclose(jubjubX(newBalanceC1))
+  output result.nextBalanceC1Y : Native := disclose(jubjubY(newBalanceC1))
+  output result.nextBalanceC2X : Native := disclose(jubjubX(newBalanceC2))
+  output result.nextBalanceC2Y : Native := disclose(jubjubY(newBalanceC2))
+  output result.spenderCtC1X : Native := disclose(jubjubX(spenderC1))
+  output result.spenderCtC1Y : Native := disclose(jubjubY(spenderC1))
+  output result.spenderCtC2X : Native := disclose(jubjubX(spenderC2))
+  output result.spenderCtC2Y : Native := disclose(jubjubY(spenderC2))
+  output result.ownerCtC1X : Native := disclose(jubjubX(ownerC1))
+  output result.ownerCtC1Y : Native := disclose(jubjubY(ownerC1))
+  output result.ownerCtC2X : Native := disclose(jubjubX(ownerC2))
+  output result.ownerCtC2Y : Native := disclose(jubjubY(ownerC2))
+  output result.ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
+  output result.ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
+  output result.ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
 end
 
 noctium_circuit allowanceView where
@@ -344,12 +344,12 @@ noctium_witness_circuit transferFromEscrow where
   let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedSpenderPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
-  prove eq(spenderId, derivedSpenderId)
+  assert eq(spenderId, derivedSpenderId), "spenderId does not match derivedSpenderId"
   let plaintextWide : UInt 248 := witness plaintextBalance(spenderC1, spenderC2)
   let escrowAmount : UInt 128 := cast(UInt 128, plaintextWide)
-  prove eq(jubjubAdd(spenderC2,
+  assert eq(jubjubAdd(spenderC2,
     jubjubNeg(jubjubMul(spenderC1, encryptionScalar))),
-    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount)))), "encrypted balance does not match the opening"
   let spendSeed : Bytes32 := witness freshSeed()
   let remaining : UInt 128 := sub(escrowAmount, value)
   let valueField : Native := cast(Native, value)
@@ -397,27 +397,27 @@ noctium_witness_circuit transferFromEscrow where
   let creditMemoMask : Native := degradeToNative(persistentHashVector32([
     creditMemoDigest, bytes32("OZ_CFT_ecdh_memo_v1")]))
   let creditMemoCiphertext : Native := add(valueField, creditMemoMask)
-  prove eq(spendRecovered, remainingPoint)
-  output spenderKeyX : Native := disclose(jubjubX(derivedSpenderPk))
-  output spenderKeyY : Native := disclose(jubjubY(derivedSpenderPk))
-  output nextSpenderC1X : Native := disclose(jubjubX(nextSpenderC1))
-  output nextSpenderC1Y : Native := disclose(jubjubY(nextSpenderC1))
-  output nextSpenderC2X : Native := disclose(jubjubX(nextSpenderC2))
-  output nextSpenderC2Y : Native := disclose(jubjubY(nextSpenderC2))
-  output nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
-  output nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
-  output nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
-  output nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
-  output ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
-  output ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
-  output ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
-  output nextPendingC1X : Native := disclose(jubjubX(nextPendingC1))
-  output nextPendingC1Y : Native := disclose(jubjubY(nextPendingC1))
-  output nextPendingC2X : Native := disclose(jubjubX(nextPendingC2))
-  output nextPendingC2Y : Native := disclose(jubjubY(nextPendingC2))
-  output memoX : Native := disclose(jubjubX(creditMemoEphemeral))
-  output memoY : Native := disclose(jubjubY(creditMemoEphemeral))
-  output memoAmount : Native := disclose(creditMemoCiphertext)
+  assert eq(spendRecovered, remainingPoint), "spendRecovered does not match remainingPoint"
+  output result.spenderKeyX : Native := disclose(jubjubX(derivedSpenderPk))
+  output result.spenderKeyY : Native := disclose(jubjubY(derivedSpenderPk))
+  output result.nextSpenderC1X : Native := disclose(jubjubX(nextSpenderC1))
+  output result.nextSpenderC1Y : Native := disclose(jubjubY(nextSpenderC1))
+  output result.nextSpenderC2X : Native := disclose(jubjubX(nextSpenderC2))
+  output result.nextSpenderC2Y : Native := disclose(jubjubY(nextSpenderC2))
+  output result.nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
+  output result.nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
+  output result.nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
+  output result.nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
+  output result.ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
+  output result.ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
+  output result.ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
+  output result.nextPendingC1X : Native := disclose(jubjubX(nextPendingC1))
+  output result.nextPendingC1Y : Native := disclose(jubjubY(nextPendingC1))
+  output result.nextPendingC2X : Native := disclose(jubjubX(nextPendingC2))
+  output result.nextPendingC2Y : Native := disclose(jubjubY(nextPendingC2))
+  output result.memoX : Native := disclose(jubjubX(creditMemoEphemeral))
+  output result.memoY : Native := disclose(jubjubY(creditMemoEphemeral))
+  output result.memoAmount : Native := disclose(creditMemoCiphertext)
 end
 
 noctium_witness_circuit burnFromEscrow expose checkedCircuit where
@@ -436,12 +436,12 @@ noctium_witness_circuit burnFromEscrow expose checkedCircuit where
   let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedSpenderPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
-  prove eq(spenderId, derivedSpenderId)
+  assert eq(spenderId, derivedSpenderId), "spenderId does not match derivedSpenderId"
   let plaintextWide : UInt 248 := witness plaintextBalance(spenderC1, spenderC2)
   let escrowAmount : UInt 128 := cast(UInt 128, plaintextWide)
-  prove eq(jubjubAdd(spenderC2,
+  assert eq(jubjubAdd(spenderC2,
     jubjubNeg(jubjubMul(spenderC1, encryptionScalar))),
-    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount)))), "encrypted balance does not match the opening"
   let spendSeed : Bytes32 := witness freshSeed()
   let remaining : UInt 128 := sub(escrowAmount, value)
   let valueField : Native := cast(Native, value)
@@ -474,20 +474,20 @@ noctium_witness_circuit burnFromEscrow expose checkedCircuit where
     jubjubNeg(jubjubMul(nextSpenderC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
     reduceToJubjubScalar(cast(Native, remaining)))
-  prove eq(spendRecovered, remainingPoint)
-  output spenderKeyX : Native := disclose(jubjubX(derivedSpenderPk))
-  output spenderKeyY : Native := disclose(jubjubY(derivedSpenderPk))
-  output nextSpenderC1X : Native := disclose(jubjubX(nextSpenderC1))
-  output nextSpenderC1Y : Native := disclose(jubjubY(nextSpenderC1))
-  output nextSpenderC2X : Native := disclose(jubjubX(nextSpenderC2))
-  output nextSpenderC2Y : Native := disclose(jubjubY(nextSpenderC2))
-  output nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
-  output nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
-  output nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
-  output nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
-  output ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
-  output ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
-  output ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
+  assert eq(spendRecovered, remainingPoint), "spendRecovered does not match remainingPoint"
+  output result.spenderKeyX : Native := disclose(jubjubX(derivedSpenderPk))
+  output result.spenderKeyY : Native := disclose(jubjubY(derivedSpenderPk))
+  output result.nextSpenderC1X : Native := disclose(jubjubX(nextSpenderC1))
+  output result.nextSpenderC1Y : Native := disclose(jubjubY(nextSpenderC1))
+  output result.nextSpenderC2X : Native := disclose(jubjubX(nextSpenderC2))
+  output result.nextSpenderC2Y : Native := disclose(jubjubY(nextSpenderC2))
+  output result.nextOwnerC1X : Native := disclose(jubjubX(nextOwnerC1))
+  output result.nextOwnerC1Y : Native := disclose(jubjubY(nextOwnerC1))
+  output result.nextOwnerC2X : Native := disclose(jubjubX(nextOwnerC2))
+  output result.nextOwnerC2Y : Native := disclose(jubjubY(nextOwnerC2))
+  output result.ownerMemoEphemeralX : Native := disclose(jubjubX(ownerMemoEphemeral))
+  output result.ownerMemoEphemeralY : Native := disclose(jubjubY(ownerMemoEphemeral))
+  output result.ownerMemoAmount : Native := disclose(ownerMemoCiphertext)
 end
 
 noctium_witness_circuit clearMemoInput expose checkedCircuit where
@@ -499,9 +499,9 @@ noctium_witness_circuit clearMemoInput expose checkedCircuit where
   let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
-  prove eq(accountId, derivedAccountId)
-  output keyX : Native := disclose(jubjubX(derivedPk))
-  output keyY : Native := disclose(jubjubY(derivedPk))
+  assert eq(accountId, derivedAccountId), "accountId does not match derivedAccountId"
+  output result.keyX : Native := disclose(jubjubX(derivedPk))
+  output result.keyY : Native := disclose(jubjubY(derivedPk))
 end
 
 noctium_circuit accountView where
@@ -567,9 +567,9 @@ noctium_contract ConfidentialToken where
 
   entry registerWithKey uses registerAccount where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as alreadyRegistered
-    require eq(alreadyRegistered, false)
+    assert eq(alreadyRegistered, false), "account already registered"
     insert encryptionKeys[disclose(accountId)] := fields(result.keyX, result.keyY)
     insert balances[disclose(accountId)] := fields(0, 1, 0, 1)
     insert pending[disclose(accountId)] := fields(0, 1, 0, 1)
@@ -578,17 +578,17 @@ noctium_contract ConfidentialToken where
 
   entry mint uses creditPending arguments [recipient, value] where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(recipient)] as registered
-    require eq(registered, true)
+    assert eq(registered, true), "account is unregistered"
     read encryptionKeys[disclose(recipient)] as recipientKey
-    require eq(recipientKey_x, jubjubX(recipientPk))
-    require eq(recipientKey_y, jubjubY(recipientPk))
+    assert eq(recipientKey_x, jubjubX(recipientPk)), "recipientKey_x coordinate mismatch"
+    assert eq(recipientKey_y, jubjubY(recipientPk)), "recipientKey_y coordinate mismatch"
     read pending[disclose(recipient)] as previousPending
-    require eq(previousPending_c1x, previousC1X)
-    require eq(previousPending_c1y, previousC1Y)
-    require eq(previousPending_c2x, previousC2X)
-    require eq(previousPending_c2y, previousC2Y)
+    assert eq(previousPending_c1x, previousC1X), "previousPending_c1x does not match previousC1X"
+    assert eq(previousPending_c1y, previousC1Y), "previousPending_c1y does not match previousC1Y"
+    assert eq(previousPending_c2x, previousC2X), "previousPending_c2x does not match previousC2X"
+    assert eq(previousPending_c2y, previousC2Y), "previousPending_c2y does not match previousC2Y"
     member memos[disclose(recipient)] as memoListPresent
     if eq(memoListPresent, false) then {
       reset memos[disclose(recipient)]
@@ -601,7 +601,7 @@ noctium_contract ConfidentialToken where
     }
     increment creditEpochs[disclose(recipient)] by 1
     read creditEpochs[disclose(recipient)] as actualEpoch
-    require eq(actualEpoch, epoch)
+    assert eq(actualEpoch, epoch), "epoch changed"
     pushFront memos[disclose(recipient)] := fields(
       result.memoX, result.memoY, result.memoAmount)
     write pending[disclose(recipient)] := fields(
@@ -612,22 +612,22 @@ noctium_contract ConfidentialToken where
 
   entry sweep uses sweepPending where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as registered
-    require eq(registered, true)
+    assert eq(registered, true), "account is unregistered"
     read encryptionKeys[disclose(accountId)] as storedKey
-    require eq(storedKey_x, result.keyX)
-    require eq(storedKey_y, result.keyY)
+    assert eq(storedKey_x, result.keyX), "storedKey_x does not match result.keyX"
+    assert eq(storedKey_y, result.keyY), "storedKey_y does not match result.keyY"
     read balances[disclose(accountId)] as oldBalance
-    require eq(oldBalance_c1x, balanceC1X)
-    require eq(oldBalance_c1y, balanceC1Y)
-    require eq(oldBalance_c2x, balanceC2X)
-    require eq(oldBalance_c2y, balanceC2Y)
+    assert eq(oldBalance_c1x, balanceC1X), "oldBalance_c1x does not match balanceC1X"
+    assert eq(oldBalance_c1y, balanceC1Y), "oldBalance_c1y does not match balanceC1Y"
+    assert eq(oldBalance_c2x, balanceC2X), "oldBalance_c2x does not match balanceC2X"
+    assert eq(oldBalance_c2y, balanceC2Y), "oldBalance_c2y does not match balanceC2Y"
     read pending[disclose(accountId)] as oldPending
-    require eq(oldPending_c1x, pendingC1X)
-    require eq(oldPending_c1y, pendingC1Y)
-    require eq(oldPending_c2x, pendingC2X)
-    require eq(oldPending_c2y, pendingC2Y)
+    assert eq(oldPending_c1x, pendingC1X), "oldPending_c1x does not match pendingC1X"
+    assert eq(oldPending_c1y, pendingC1Y), "oldPending_c1y does not match pendingC1Y"
+    assert eq(oldPending_c2x, pendingC2X), "oldPending_c2x does not match pendingC2X"
+    assert eq(oldPending_c2y, pendingC2Y), "oldPending_c2y does not match pendingC2Y"
     write balances[disclose(accountId)] := fields(
       result.nextC1X, result.nextC1Y, result.nextC2X, result.nextC2Y)
     write pending[disclose(accountId)] := fields(0, 1, 0, 1)
@@ -636,28 +636,28 @@ noctium_contract ConfidentialToken where
 
   entry transfer uses transferValue where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as senderRegistered
-    require eq(senderRegistered, true)
+    assert eq(senderRegistered, true), "senderRegistered must be true"
     member encryptionKeys[disclose(recipient)] as recipientRegistered
-    require eq(recipientRegistered, true)
-    require eq(eq(accountId, recipient), false)
+    assert eq(recipientRegistered, true), "recipientRegistered must be true"
+    assert eq(eq(accountId, recipient), false), "recipient must differ from sender"
     read encryptionKeys[disclose(accountId)] as senderKey
-    require eq(senderKey_x, result.ownerKeyX)
-    require eq(senderKey_y, result.ownerKeyY)
+    assert eq(senderKey_x, result.ownerKeyX), "senderKey_x does not match result.ownerKeyX"
+    assert eq(senderKey_y, result.ownerKeyY), "senderKey_y does not match result.ownerKeyY"
     read encryptionKeys[disclose(recipient)] as recipientKey
-    require eq(recipientKey_x, jubjubX(recipientPk))
-    require eq(recipientKey_y, jubjubY(recipientPk))
+    assert eq(recipientKey_x, jubjubX(recipientPk)), "recipientKey_x coordinate mismatch"
+    assert eq(recipientKey_y, jubjubY(recipientPk)), "recipientKey_y coordinate mismatch"
     read balances[disclose(accountId)] as oldBalance
-    require eq(oldBalance_c1x, balanceC1X)
-    require eq(oldBalance_c1y, balanceC1Y)
-    require eq(oldBalance_c2x, balanceC2X)
-    require eq(oldBalance_c2y, balanceC2Y)
+    assert eq(oldBalance_c1x, balanceC1X), "oldBalance_c1x does not match balanceC1X"
+    assert eq(oldBalance_c1y, balanceC1Y), "oldBalance_c1y does not match balanceC1Y"
+    assert eq(oldBalance_c2x, balanceC2X), "oldBalance_c2x does not match balanceC2X"
+    assert eq(oldBalance_c2y, balanceC2Y), "oldBalance_c2y does not match balanceC2Y"
     read pending[disclose(recipient)] as oldPending
-    require eq(oldPending_c1x, pendingC1X)
-    require eq(oldPending_c1y, pendingC1Y)
-    require eq(oldPending_c2x, pendingC2X)
-    require eq(oldPending_c2y, pendingC2Y)
+    assert eq(oldPending_c1x, pendingC1X), "oldPending_c1x does not match pendingC1X"
+    assert eq(oldPending_c1y, pendingC1Y), "oldPending_c1y does not match pendingC1Y"
+    assert eq(oldPending_c2x, pendingC2X), "oldPending_c2x does not match pendingC2X"
+    assert eq(oldPending_c2y, pendingC2Y), "oldPending_c2y does not match pendingC2Y"
     member memos[disclose(recipient)] as memoListPresent
     if eq(memoListPresent, false) then {
       reset memos[disclose(recipient)]
@@ -670,7 +670,7 @@ noctium_contract ConfidentialToken where
     }
     increment creditEpochs[disclose(recipient)] by 1
     read creditEpochs[disclose(recipient)] as actualEpoch
-    require eq(actualEpoch, epoch)
+    assert eq(actualEpoch, epoch), "epoch changed"
     write balances[disclose(accountId)] := fields(
       result.nextOwnerC1X, result.nextOwnerC1Y,
       result.nextOwnerC2X, result.nextOwnerC2Y)
@@ -684,27 +684,27 @@ noctium_contract ConfidentialToken where
 
   entry _move uses transferValue where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as senderRegistered
-    require eq(senderRegistered, true)
+    assert eq(senderRegistered, true), "senderRegistered must be true"
     member encryptionKeys[disclose(recipient)] as recipientRegistered
-    require eq(recipientRegistered, true)
+    assert eq(recipientRegistered, true), "recipientRegistered must be true"
     read encryptionKeys[disclose(accountId)] as senderKey
-    require eq(senderKey_x, result.ownerKeyX)
-    require eq(senderKey_y, result.ownerKeyY)
+    assert eq(senderKey_x, result.ownerKeyX), "senderKey_x does not match result.ownerKeyX"
+    assert eq(senderKey_y, result.ownerKeyY), "senderKey_y does not match result.ownerKeyY"
     read encryptionKeys[disclose(recipient)] as recipientKey
-    require eq(recipientKey_x, jubjubX(recipientPk))
-    require eq(recipientKey_y, jubjubY(recipientPk))
+    assert eq(recipientKey_x, jubjubX(recipientPk)), "recipientKey_x coordinate mismatch"
+    assert eq(recipientKey_y, jubjubY(recipientPk)), "recipientKey_y coordinate mismatch"
     read balances[disclose(accountId)] as oldBalance
-    require eq(oldBalance_c1x, balanceC1X)
-    require eq(oldBalance_c1y, balanceC1Y)
-    require eq(oldBalance_c2x, balanceC2X)
-    require eq(oldBalance_c2y, balanceC2Y)
+    assert eq(oldBalance_c1x, balanceC1X), "oldBalance_c1x does not match balanceC1X"
+    assert eq(oldBalance_c1y, balanceC1Y), "oldBalance_c1y does not match balanceC1Y"
+    assert eq(oldBalance_c2x, balanceC2X), "oldBalance_c2x does not match balanceC2X"
+    assert eq(oldBalance_c2y, balanceC2Y), "oldBalance_c2y does not match balanceC2Y"
     read pending[disclose(recipient)] as oldPending
-    require eq(oldPending_c1x, pendingC1X)
-    require eq(oldPending_c1y, pendingC1Y)
-    require eq(oldPending_c2x, pendingC2X)
-    require eq(oldPending_c2y, pendingC2Y)
+    assert eq(oldPending_c1x, pendingC1X), "oldPending_c1x does not match pendingC1X"
+    assert eq(oldPending_c1y, pendingC1Y), "oldPending_c1y does not match pendingC1Y"
+    assert eq(oldPending_c2x, pendingC2X), "oldPending_c2x does not match pendingC2X"
+    assert eq(oldPending_c2y, pendingC2Y), "oldPending_c2y does not match pendingC2Y"
     member memos[disclose(recipient)] as memoListPresent
     if eq(memoListPresent, false) then {
       reset memos[disclose(recipient)]
@@ -717,7 +717,7 @@ noctium_contract ConfidentialToken where
     }
     increment creditEpochs[disclose(recipient)] by 1
     read creditEpochs[disclose(recipient)] as actualEpoch
-    require eq(actualEpoch, epoch)
+    assert eq(actualEpoch, epoch), "epoch changed"
     write balances[disclose(accountId)] := fields(
       result.nextOwnerC1X, result.nextOwnerC1Y,
       result.nextOwnerC2X, result.nextOwnerC2Y)
@@ -731,17 +731,17 @@ noctium_contract ConfidentialToken where
 
   entry burn uses debitBalance where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as registered
-    require eq(registered, true)
+    assert eq(registered, true), "account is unregistered"
     read encryptionKeys[disclose(accountId)] as senderKey
-    require eq(senderKey_x, result.keyX)
-    require eq(senderKey_y, result.keyY)
+    assert eq(senderKey_x, result.keyX), "senderKey_x does not match result.keyX"
+    assert eq(senderKey_y, result.keyY), "senderKey_y does not match result.keyY"
     read balances[disclose(accountId)] as oldBalance
-    require eq(oldBalance_c1x, balanceC1X)
-    require eq(oldBalance_c1y, balanceC1Y)
-    require eq(oldBalance_c2x, balanceC2X)
-    require eq(oldBalance_c2y, balanceC2Y)
+    assert eq(oldBalance_c1x, balanceC1X), "oldBalance_c1x does not match balanceC1X"
+    assert eq(oldBalance_c1y, balanceC1Y), "oldBalance_c1y does not match balanceC1Y"
+    assert eq(oldBalance_c2x, balanceC2X), "oldBalance_c2x does not match balanceC2X"
+    assert eq(oldBalance_c2y, balanceC2Y), "oldBalance_c2y does not match balanceC2Y"
     read totalSupply as oldSupply
     write balances[disclose(accountId)] := fields(
       result.nextC1X, result.nextC1Y, result.nextC2X, result.nextC2Y)
@@ -751,16 +751,16 @@ noctium_contract ConfidentialToken where
 
   entry clearMemos uses clearMemoInput where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(accountId)] as registered
-    require eq(registered, true)
+    assert eq(registered, true), "account is unregistered"
     read encryptionKeys[disclose(accountId)] as storedKey
-    require eq(storedKey_x, result.keyX)
-    require eq(storedKey_y, result.keyY)
+    assert eq(storedKey_x, result.keyX), "storedKey_x does not match result.keyX"
+    assert eq(storedKey_y, result.keyY), "storedKey_y does not match result.keyY"
     member memos[disclose(accountId)] as memoListPresent
-    require eq(memoListPresent, true)
+    assert eq(memoListPresent, true), "memoListPresent must be true"
     read creditEpochs[disclose(accountId)] as actualEpoch
-    require eq(actualEpoch, expectedEpoch)
+    assert eq(actualEpoch, expectedEpoch), "actualEpoch does not match expectedEpoch"
     reset memos[disclose(accountId)]
   end
 
@@ -776,7 +776,7 @@ noctium_contract ConfidentialToken where
 
   entry balanceOf uses accountView where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member balances[disclose(account)] as balancePresent
     when eq(balancePresent, true) read balances[disclose(account)] as currentBalance
     return c1 : JubjubPoint := jubjubFromCoordinates(
@@ -789,7 +789,7 @@ noctium_contract ConfidentialToken where
 
   entry pendingOf uses accountView where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member pending[disclose(account)] as pendingPresent
     when eq(pendingPresent, true) read pending[disclose(account)] as currentPending
     return c1 : JubjubPoint := jubjubFromCoordinates(
@@ -808,24 +808,24 @@ noctium_contract ConfidentialToken where
   -- balance.  The old escrow record is then replaced with the new allowance.
   entry approve uses approveEscrow where
     read initialized as isInitialized
-    require eq(isInitialized, true)
-    require eq(eq(spender, bytes32("")), false)
-    require eq(eq(spender, accountId), false)
+    assert eq(isInitialized, true), "token is uninitialized"
+    assert eq(eq(spender, bytes32("")), false), "empty spender"
+    assert eq(eq(spender, accountId), false), "spender must differ from owner"
     member encryptionKeys[disclose(accountId)] as ownerRegistered
-    require eq(ownerRegistered, true)
+    assert eq(ownerRegistered, true), "ownerRegistered must be true"
     member encryptionKeys[disclose(spender)] as spenderRegistered
-    require eq(spenderRegistered, true)
+    assert eq(spenderRegistered, true), "spenderRegistered must be true"
     read encryptionKeys[disclose(accountId)] as storedOwnerKey
-    require eq(storedOwnerKey_x, result.ownerKeyX)
-    require eq(storedOwnerKey_y, result.ownerKeyY)
+    assert eq(storedOwnerKey_x, result.ownerKeyX), "storedOwnerKey_x does not match result.ownerKeyX"
+    assert eq(storedOwnerKey_y, result.ownerKeyY), "storedOwnerKey_y does not match result.ownerKeyY"
     read encryptionKeys[disclose(spender)] as storedSpenderKey
-    require eq(storedSpenderKey_x, jubjubX(spenderPk))
-    require eq(storedSpenderKey_y, jubjubY(spenderPk))
+    assert eq(storedSpenderKey_x, jubjubX(spenderPk)), "storedSpenderKey_x coordinate mismatch"
+    assert eq(storedSpenderKey_y, jubjubY(spenderPk)), "storedSpenderKey_y coordinate mismatch"
     read balances[disclose(accountId)] as oldBalance
-    require eq(oldBalance_c1x, jubjubX(balanceC1))
-    require eq(oldBalance_c1y, jubjubY(balanceC1))
-    require eq(oldBalance_c2x, jubjubX(balanceC2))
-    require eq(oldBalance_c2y, jubjubY(balanceC2))
+    assert eq(oldBalance_c1x, jubjubX(balanceC1)), "oldBalance_c1x coordinate mismatch"
+    assert eq(oldBalance_c1y, jubjubY(balanceC1)), "oldBalance_c1y coordinate mismatch"
+    assert eq(oldBalance_c2x, jubjubX(balanceC2)), "oldBalance_c2x coordinate mismatch"
+    assert eq(oldBalance_c2y, jubjubY(balanceC2)), "oldBalance_c2y coordinate mismatch"
     member escrow[disclose(accountId)] as ownerEscrowPresent
     if eq(ownerEscrowPresent, false) then {
       insert escrow[disclose(accountId)] := emptyMap
@@ -834,10 +834,10 @@ noctium_contract ConfidentialToken where
     member escrow[disclose(accountId)][disclose(spender)] as storedAllowancePresent
     when eq(storedAllowancePresent, true)
       read escrow[disclose(accountId)][disclose(spender)] as previousEscrow
-    require eq(jubjubX(previousOwnerC1), select(storedAllowancePresent, previousEscrow_ownerCtC1X, 0))
-    require eq(jubjubY(previousOwnerC1), select(storedAllowancePresent, previousEscrow_ownerCtC1Y, 1))
-    require eq(jubjubX(previousOwnerC2), select(storedAllowancePresent, previousEscrow_ownerCtC2X, 0))
-    require eq(jubjubY(previousOwnerC2), select(storedAllowancePresent, previousEscrow_ownerCtC2Y, 1))
+    assert eq(jubjubX(previousOwnerC1), select(storedAllowancePresent, previousEscrow_ownerCtC1X, 0)), "previous allowance ciphertext mismatch"
+    assert eq(jubjubY(previousOwnerC1), select(storedAllowancePresent, previousEscrow_ownerCtC1Y, 1)), "previous allowance ciphertext mismatch"
+    assert eq(jubjubX(previousOwnerC2), select(storedAllowancePresent, previousEscrow_ownerCtC2X, 0)), "previous allowance ciphertext mismatch"
+    assert eq(jubjubY(previousOwnerC2), select(storedAllowancePresent, previousEscrow_ownerCtC2Y, 1)), "previous allowance ciphertext mismatch"
     remove escrow[disclose(accountId)][disclose(spender)]
     write balances[disclose(accountId)] := fields(
       result.nextBalanceC1X, result.nextBalanceC1Y,
@@ -880,31 +880,31 @@ noctium_contract ConfidentialToken where
   -- allowance memo. Incoming value stays in the recipient's pending pool.
   entry transferFrom uses transferFromEscrow where
     read initialized as isInitialized
-    require eq(isInitialized, true)
-    require eq(eq(to, bytes32("")), false)
+    assert eq(isInitialized, true), "token is uninitialized"
+    assert eq(eq(to, bytes32("")), false), "empty recipient"
     member encryptionKeys[disclose(fromAddress)] as ownerRegistered
-    require eq(ownerRegistered, true)
+    assert eq(ownerRegistered, true), "ownerRegistered must be true"
     member encryptionKeys[disclose(spenderId)] as spenderRegistered
-    require eq(spenderRegistered, true)
+    assert eq(spenderRegistered, true), "spenderRegistered must be true"
     read encryptionKeys[disclose(spenderId)] as storedSpenderKey
-    require eq(storedSpenderKey_x, result.spenderKeyX)
-    require eq(storedSpenderKey_y, result.spenderKeyY)
+    assert eq(storedSpenderKey_x, result.spenderKeyX), "storedSpenderKey_x does not match result.spenderKeyX"
+    assert eq(storedSpenderKey_y, result.spenderKeyY), "storedSpenderKey_y does not match result.spenderKeyY"
     read encryptionKeys[disclose(fromAddress)] as storedOwnerKey
-    require eq(storedOwnerKey_x, jubjubX(ownerPk))
-    require eq(storedOwnerKey_y, jubjubY(ownerPk))
+    assert eq(storedOwnerKey_x, jubjubX(ownerPk)), "storedOwnerKey_x coordinate mismatch"
+    assert eq(storedOwnerKey_y, jubjubY(ownerPk)), "storedOwnerKey_y coordinate mismatch"
     member escrow[disclose(fromAddress)] as ownerEscrowPresent
-    require eq(ownerEscrowPresent, true)
+    assert eq(ownerEscrowPresent, true), "ownerEscrowPresent must be true"
     member escrow[disclose(fromAddress)][disclose(spenderId)] as escrowPresent
-    require eq(escrowPresent, true)
+    assert eq(escrowPresent, true), "escrowPresent must be true"
     read escrow[disclose(fromAddress)][disclose(spenderId)] as oldEscrow
-    require eq(oldEscrow_spenderCtC1X, jubjubX(spenderC1))
-    require eq(oldEscrow_spenderCtC1Y, jubjubY(spenderC1))
-    require eq(oldEscrow_spenderCtC2X, jubjubX(spenderC2))
-    require eq(oldEscrow_spenderCtC2Y, jubjubY(spenderC2))
-    require eq(oldEscrow_ownerCtC1X, jubjubX(ownerC1))
-    require eq(oldEscrow_ownerCtC1Y, jubjubY(ownerC1))
-    require eq(oldEscrow_ownerCtC2X, jubjubX(ownerC2))
-    require eq(oldEscrow_ownerCtC2Y, jubjubY(ownerC2))
+    assert eq(oldEscrow_spenderCtC1X, jubjubX(spenderC1)), "oldEscrow_spenderCtC1X coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC1Y, jubjubY(spenderC1)), "oldEscrow_spenderCtC1Y coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC2X, jubjubX(spenderC2)), "oldEscrow_spenderCtC2X coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC2Y, jubjubY(spenderC2)), "oldEscrow_spenderCtC2Y coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC1X, jubjubX(ownerC1)), "oldEscrow_ownerCtC1X coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC1Y, jubjubY(ownerC1)), "oldEscrow_ownerCtC1Y coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC2X, jubjubX(ownerC2)), "oldEscrow_ownerCtC2X coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC2Y, jubjubY(ownerC2)), "oldEscrow_ownerCtC2Y coordinate mismatch"
     member escrowSpendEpochs[disclose(fromAddress)] as spendEpochOwnerPresent
     if eq(spendEpochOwnerPresent, false) then {
       insert escrowSpendEpochs[disclose(fromAddress)] := emptyMap
@@ -917,7 +917,7 @@ noctium_contract ConfidentialToken where
     }
     increment escrowSpendEpochs[disclose(fromAddress)][disclose(spenderId)] by 1
     read escrowSpendEpochs[disclose(fromAddress)][disclose(spenderId)] as actualSpendEpoch
-    require eq(actualSpendEpoch, spendEpoch)
+    assert eq(actualSpendEpoch, spendEpoch), "actualSpendEpoch does not match spendEpoch"
     write escrow[disclose(fromAddress)][disclose(spenderId)] := fields(
       result.nextSpenderC1X, result.nextSpenderC1Y,
       result.nextSpenderC2X, result.nextSpenderC2Y,
@@ -926,15 +926,15 @@ noctium_contract ConfidentialToken where
       result.ownerMemoEphemeralX, result.ownerMemoEphemeralY,
       result.ownerMemoAmount)
     member encryptionKeys[disclose(to)] as recipientRegistered
-    require eq(recipientRegistered, true)
+    assert eq(recipientRegistered, true), "recipientRegistered must be true"
     read encryptionKeys[disclose(to)] as storedRecipientKey
-    require eq(storedRecipientKey_x, jubjubX(recipientPk))
-    require eq(storedRecipientKey_y, jubjubY(recipientPk))
+    assert eq(storedRecipientKey_x, jubjubX(recipientPk)), "storedRecipientKey_x coordinate mismatch"
+    assert eq(storedRecipientKey_y, jubjubY(recipientPk)), "storedRecipientKey_y coordinate mismatch"
     read pending[disclose(to)] as oldPending
-    require eq(oldPending_c1x, jubjubX(pendingC1))
-    require eq(oldPending_c1y, jubjubY(pendingC1))
-    require eq(oldPending_c2x, jubjubX(pendingC2))
-    require eq(oldPending_c2y, jubjubY(pendingC2))
+    assert eq(oldPending_c1x, jubjubX(pendingC1)), "oldPending_c1x coordinate mismatch"
+    assert eq(oldPending_c1y, jubjubY(pendingC1)), "oldPending_c1y coordinate mismatch"
+    assert eq(oldPending_c2x, jubjubX(pendingC2)), "oldPending_c2x coordinate mismatch"
+    assert eq(oldPending_c2y, jubjubY(pendingC2)), "oldPending_c2y coordinate mismatch"
     member memos[disclose(to)] as memoListPresent
     if eq(memoListPresent, false) then {
       reset memos[disclose(to)]
@@ -947,7 +947,7 @@ noctium_contract ConfidentialToken where
     }
     increment creditEpochs[disclose(to)] by 1
     read creditEpochs[disclose(to)] as actualCreditEpoch
-    require eq(actualCreditEpoch, creditEpoch)
+    assert eq(actualCreditEpoch, creditEpoch), "actualCreditEpoch does not match creditEpoch"
     write pending[disclose(to)] := fields(
       result.nextPendingC1X, result.nextPendingC1Y,
       result.nextPendingC2X, result.nextPendingC2Y)
@@ -960,30 +960,30 @@ noctium_contract ConfidentialToken where
   -- authenticated spender id and reduces supply by the same private value.
   entry burnFrom uses burnFromEscrow where
     read initialized as isInitialized
-    require eq(isInitialized, true)
+    assert eq(isInitialized, true), "token is uninitialized"
     member encryptionKeys[disclose(fromAddress)] as ownerRegistered
-    require eq(ownerRegistered, true)
+    assert eq(ownerRegistered, true), "ownerRegistered must be true"
     member encryptionKeys[disclose(spenderId)] as spenderRegistered
-    require eq(spenderRegistered, true)
+    assert eq(spenderRegistered, true), "spenderRegistered must be true"
     read encryptionKeys[disclose(spenderId)] as storedSpenderKey
-    require eq(storedSpenderKey_x, result.spenderKeyX)
-    require eq(storedSpenderKey_y, result.spenderKeyY)
+    assert eq(storedSpenderKey_x, result.spenderKeyX), "storedSpenderKey_x does not match result.spenderKeyX"
+    assert eq(storedSpenderKey_y, result.spenderKeyY), "storedSpenderKey_y does not match result.spenderKeyY"
     read encryptionKeys[disclose(fromAddress)] as storedOwnerKey
-    require eq(storedOwnerKey_x, jubjubX(ownerPk))
-    require eq(storedOwnerKey_y, jubjubY(ownerPk))
+    assert eq(storedOwnerKey_x, jubjubX(ownerPk)), "storedOwnerKey_x coordinate mismatch"
+    assert eq(storedOwnerKey_y, jubjubY(ownerPk)), "storedOwnerKey_y coordinate mismatch"
     member escrow[disclose(fromAddress)] as ownerEscrowPresent
-    require eq(ownerEscrowPresent, true)
+    assert eq(ownerEscrowPresent, true), "ownerEscrowPresent must be true"
     member escrow[disclose(fromAddress)][disclose(spenderId)] as escrowPresent
-    require eq(escrowPresent, true)
+    assert eq(escrowPresent, true), "escrowPresent must be true"
     read escrow[disclose(fromAddress)][disclose(spenderId)] as oldEscrow
-    require eq(oldEscrow_spenderCtC1X, jubjubX(spenderC1))
-    require eq(oldEscrow_spenderCtC1Y, jubjubY(spenderC1))
-    require eq(oldEscrow_spenderCtC2X, jubjubX(spenderC2))
-    require eq(oldEscrow_spenderCtC2Y, jubjubY(spenderC2))
-    require eq(oldEscrow_ownerCtC1X, jubjubX(ownerC1))
-    require eq(oldEscrow_ownerCtC1Y, jubjubY(ownerC1))
-    require eq(oldEscrow_ownerCtC2X, jubjubX(ownerC2))
-    require eq(oldEscrow_ownerCtC2Y, jubjubY(ownerC2))
+    assert eq(oldEscrow_spenderCtC1X, jubjubX(spenderC1)), "oldEscrow_spenderCtC1X coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC1Y, jubjubY(spenderC1)), "oldEscrow_spenderCtC1Y coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC2X, jubjubX(spenderC2)), "oldEscrow_spenderCtC2X coordinate mismatch"
+    assert eq(oldEscrow_spenderCtC2Y, jubjubY(spenderC2)), "oldEscrow_spenderCtC2Y coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC1X, jubjubX(ownerC1)), "oldEscrow_ownerCtC1X coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC1Y, jubjubY(ownerC1)), "oldEscrow_ownerCtC1Y coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC2X, jubjubX(ownerC2)), "oldEscrow_ownerCtC2X coordinate mismatch"
+    assert eq(oldEscrow_ownerCtC2Y, jubjubY(ownerC2)), "oldEscrow_ownerCtC2Y coordinate mismatch"
     member escrowSpendEpochs[disclose(fromAddress)] as spendEpochOwnerPresent
     if eq(spendEpochOwnerPresent, false) then {
       insert escrowSpendEpochs[disclose(fromAddress)] := emptyMap
@@ -996,7 +996,7 @@ noctium_contract ConfidentialToken where
     }
     increment escrowSpendEpochs[disclose(fromAddress)][disclose(spenderId)] by 1
     read escrowSpendEpochs[disclose(fromAddress)][disclose(spenderId)] as actualSpendEpoch
-    require eq(actualSpendEpoch, spendEpoch)
+    assert eq(actualSpendEpoch, spendEpoch), "actualSpendEpoch does not match spendEpoch"
     write escrow[disclose(fromAddress)][disclose(spenderId)] := fields(
       result.nextSpenderC1X, result.nextSpenderC1Y,
       result.nextSpenderC2X, result.nextSpenderC2Y,

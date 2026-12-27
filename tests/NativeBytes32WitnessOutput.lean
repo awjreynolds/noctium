@@ -8,7 +8,7 @@ open Noctium
 noctium_witness_circuit accountHash where
   private accountSecret : Bytes32
   public expectedAccountId : Bytes32
-  prove eq(expectedAccountId, persistentHash32(accountSecret))
+  assert eq(expectedAccountId, persistentHash32(accountSecret)), "check failed: eq(expectedAccountId, persistentHash32(accountSecret))"
   output accountId : Bytes32 := disclose(persistentHash32(accountSecret))
 end
 
@@ -17,7 +17,7 @@ noctium_contract NativeBytes32WitnessOutput where
   entry register uses accountHash where
     insert registered[disclose(accountId)] := true
     member registered[disclose(accountId)] as found
-    require eq(found, true)
+    assert eq(found, true), "found must be true"
   end
 end
 
@@ -31,7 +31,7 @@ private def nativeBytes32OutputEntry : Entrypoint :=
     inputs := [{name := "accountSecret", ty := .bytes 32, visibility := .private}]
     outputs := [{name := "accountId", ty := .bytes 32, value := .persistentHash32 (.ref "accountSecret")}]
   } with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'accountSecret' at <typed-ir>:1:1 reaches public output 'accountId'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false
 
 #guard match Backend.Zkir.lowerEntrypoint

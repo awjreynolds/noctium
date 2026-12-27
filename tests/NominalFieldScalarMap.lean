@@ -31,7 +31,7 @@ noctium_contract ScalarMap where
   map balances : Amount => Native
 
   entry lifecycle uses mapInputs where
-    absent balances[disclose(key)]
+    assert missing(balances[disclose(key)]), "balances already contains this key"
     when enabled insert balances[disclose(key)] := disclose(value)
     member balances[disclose(key)] as present
     read balances[disclose(key)] as stored
@@ -40,7 +40,7 @@ noctium_contract ScalarMap where
     when enabled remove balances[disclose(key)]
     remove balances[disclose(key)]
     member balances[disclose(key)] as presentAfterRemove
-    absent balances[disclose(key)]
+    assert missing(balances[disclose(key)]), "balances already contains this key"
     return wasInserted : Bool := present
     return storedValue : Native := stored
     return defaultValue : Native := defaulted

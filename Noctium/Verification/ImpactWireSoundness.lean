@@ -74,10 +74,10 @@ theorem projectAligned?_sound {value : Impact.Aligned} {alignment : String} {raw
   | bitExpr value => cases accepted; exact .bitExpr value
   | sized width value =>
       by_cases fits : 0 < width ∧ width ≤ 32
-      · rw [projectAligned?, if_pos fits] at accepted
+      · rw [projectAligned?, ite_eq_left fits] at accepted
         cases accepted
         exact .sized width value fits
-      · rw [projectAligned?, if_neg fits] at accepted; cases accepted
+      · rw [projectAligned?, ite_eq_right fits] at accepted; cases accepted
   | _ => simp [projectAligned?] at accepted
 
 /-- Every successful projection is justified by the existing relation. -/

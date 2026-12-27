@@ -266,19 +266,20 @@
                 ),
                 membership_mismatch,
             )?;
-            const MEMO_SLOT_FIELD: usize = 128;
-            let mut other_slot = mint_fields.clone();
-            other_slot[MEMO_SLOT_FIELD] = mint_fields[MEMO_SLOT_FIELD] + Fr::from(1u64);
-            refuses(
-                check_release(
-                    caller_fields,
-                    &other_slot,
-                    &target,
-                    &recipient,
-                    &entering.data,
-                ),
-                membership_mismatch,
-            )?;
+            for slot_field in [128, 143, 163, 178] {
+                let mut other_slot = mint_fields.clone();
+                other_slot[slot_field] = mint_fields[slot_field] + Fr::from(1u64);
+                refuses(
+                    check_release(
+                        caller_fields,
+                        &other_slot,
+                        &target,
+                        &recipient,
+                        &entering.data,
+                    ),
+                    membership_mismatch,
+                )?;
+            }
 
             // Add just one actual post-state membership child to the entering state.
             // All unselected recipient entries and other token slots stay identical.

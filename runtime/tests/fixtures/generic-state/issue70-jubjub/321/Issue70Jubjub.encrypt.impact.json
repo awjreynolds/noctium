@@ -39,7 +39,7 @@
           {"name": "c2y",
            "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}}]},
         "counts": {"leaves": 4, "layoutNodes": 5, "expandedNodes": 5}}}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "_noctium_jubjub_point_pk_0"},
   {"type": "Native", "name": "_noctium_jubjub_point_pk_1"},
@@ -181,8 +181,10 @@
    "left": {"tag": "reference", "name": "observed_c2y"}}],
  "entrypoint": "encrypt",
  "contractName": "Issue70Jubjub",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "c1x",

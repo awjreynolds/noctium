@@ -92,7 +92,7 @@ private def jubjubStorageEntry : Entrypoint :=
   | .error _ => Bool.false
 
 #guard match JubjubStorage.validate {Capabilities.source with jubjub := _root_.Bool.false} with
-  | .error _ => Bool.true
+  | .error message => message.message == "target lacks qualified Jubjub support"
   | .ok _ => Bool.false
 
 #guard match ({name := "jubjubCell", state := [
@@ -145,5 +145,6 @@ private def jubjubStorageUndisclosedWrite : Entrypoint := {
 }
 
 #guard match Disclosure.entrypoint jubjubStorageUndisclosedWrite with
-  | .error _ => Bool.true
+  | .error message => message.message.startsWith "undisclosed private parameter 'scalar' at tests/JubjubStorage.lean:" &&
+      message.message.endsWith " reaches public cell write 'scalarCell'; use disclose(...) for the released value"
   | .ok _ => Bool.false

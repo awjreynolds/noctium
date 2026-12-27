@@ -77,7 +77,7 @@ private def rootFixedByteRecordMapRun (tag : List Nat) (firstId lateId : List Na
   | [{kind := .tree (.recordMapKey environment type valueTy), ..}] =>
       (LedgerValueType.recordMapKeyFields environment type).isOk &&
       (match LedgerValueType.ledgerRecordFields environment type with
-        | .error _ => _root_.Bool.true
+        | .error message => message == "typed ledger records must be flat Native, Bool, UInt, Bytes32, or JubjubPoint fields"
         | .ok _ => _root_.Bool.false) &&
       (match LedgerValueType.validate Capabilities.source
         (.map (.bytes 32) (.recordMapKey environment type valueTy)) with
@@ -125,5 +125,5 @@ private def rootFixedByteRecordMapRun (tag : List Nat) (firstId lateId : List Na
     ("firstValue", .uint 65535 101), ("lateValue", .uint 65535 303)] {
       trees := [("memos", .map [])]
     } with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'lateId'"
   | .ok _ => _root_.Bool.false

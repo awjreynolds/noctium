@@ -28,7 +28,7 @@ const client = scalar.client(host, ["prove", "read"], {
     check(JSON.stringify(call.private) === '{"seed":"7"}')
     const request = {operation: "noctium.lookup.v1", capability: "lookup", attemptId: "a", requestId: "b"}
     check(await call.respond("lookup", {seed: "7"}, request) === "14")
-    return {result: null, publicIntent: new Uint8Array()}
+    return {result: null, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()}
   }
 })
 const extra = {expected: 14n, seed: 7n}
@@ -56,7 +56,7 @@ await pair.client({...host, binding: pair.binding}, ["prove"], {
       operation: "noctium.pair.v1", capability: "pair", requestId: "p", attemptId: "a"
     })
     check(JSON.stringify(reply) === JSON.stringify(wire))
-    return {result: null, publicIntent: new Uint8Array()}
+    return {result: null, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()}
   }
 }).prove(structured)
 await invalid(() => pair.schema.private.decode({request: {...wire, id: "Other"}}))
@@ -75,7 +75,7 @@ for (let amount = 0n; amount < 256n; amount++) {
           operation: "noctium.pair.v1", capability: "pair", requestId: "p", attemptId: "a"
         })
         check(JSON.stringify(reply) === JSON.stringify(response))
-        return {result: {amount: "7"}, publicIntent: new Uint8Array()}
+        return {result: {amount: "7"}, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()}
       }
     })
     const proved = await generated.prove({

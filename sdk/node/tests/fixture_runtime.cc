@@ -8,6 +8,7 @@ static const char pending[] =
     R"("profile":"midnight-ledger-10-zkir-4.0.0-rc.2","hasPrivateArguments":true,)"
     R"("attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)"
     R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
+    R"("intentSha256":"9999999999999999999999999999999999999999999999999999999999999999",)"
     R"("event":"Deploy"})";
 static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char maintenance_accepted[] = R"({"status":"accepted","event":"Maintain"})";
@@ -52,6 +53,7 @@ static const char *ordinary(uint64_t token) {
     case 47: return maintenance_accepted;
     case 48: return maintenance_reload;
     case 51: return "final-state";
+    case 57: return R"({"abiVersion":1,"height":7,"block":"b","calls":1})";
     case 55: return maintenance_proposal;
     case 53: return map_result == token ?
       R"({"abiVersion":1,"kind":"mapLookup","found":true,"value":"9"})" : nullptr;
@@ -99,6 +101,26 @@ int32_t noctium_native_private_copy(uint64_t token, uint8_t *target, size_t capa
 int32_t noctium_native_private_free(uint64_t token) {
   if (token == 56 && proved_live) { proved_live = false; return 0; }
   return token == 50 || token == 52 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
+}
+int32_t noctium_native_prepare_call(const uint8_t *, size_t descriptor, const uint8_t *, size_t inputs,
+  const uint8_t *, size_t caller, const uint8_t *, size_t, uint64_t *session) {
+  if (!descriptor || !inputs || !caller) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *session = 58;
+  return 0;
+}
+int32_t noctium_native_advance(uint64_t session, uint64_t *result) {
+  if (session != 58) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  *result = 57;
+  return 0;
+}
+int32_t noctium_native_private_request(uint64_t session, uint64_t *result) {
+  if (session != 58) return NOCTIUM_NATIVE_INVALID_HANDLE;
+  proved_live = true;
+  *result = 56;
+  return 0;
+}
+int32_t noctium_native_free(uint64_t session) {
+  return session == 58 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
 int32_t noctium_native_contract_target_begin(const uint8_t *d, size_t dl, const uint8_t *s,
   size_t sl, const uint8_t *c, size_t cl, uint64_t *target, uint64_t *result) {
@@ -218,6 +240,7 @@ int32_t noctium_client_resume(uint64_t client, const uint8_t *meta, size_t lengt
   uint64_t reply, uint64_t *result) {
   if (client != 99 || !request_live || !reply_live || reply_reject ||
       (reply != 88 && reply != 89) ||
+      !contains(meta, length, "\"intentSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"") ||
       !contains(meta, length, "\"requestId\":\"123\"")) return NOCTIUM_NATIVE_INVALID_RESPONSE;
   request_live = 0;
   reply_live = 0;

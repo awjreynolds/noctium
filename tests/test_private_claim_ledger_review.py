@@ -19,6 +19,16 @@ FIXTURES = runpy.run_path(str(HERE / "test_foundation_source_profile.py"))
 
 
 class PublicRecordTests(unittest.TestCase):
+    def test_each_public_audit_field(self):
+        path = HERE.parent / "docs/development/private-claim-ledger-review-2026-12-18.json"
+        audit = ART["json_file"](path)["artifactAudit"]
+        pin = audit["externalAuthoritySha256"]
+        REVIEW.checked_audit(audit, audit, pin)
+        for key, value in audit.items():
+            changed = int(value) if type(value) is bool else ["sorryAx"] if key == "axioms" else "changed"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"^incomplete_or_crossed_artifact_audit: {key}$"):
+                REVIEW.checked_audit(audit | {key: changed}, audit, pin)
+
     def test_record_links_reviewed_source_and_ledger_without_release_approval(self):
         path = HERE.parent / "docs/development/private-claim-ledger-review-2026-12-18.json"
         record = ART["json_file"](path)
@@ -190,6 +200,7 @@ class LedgerReviewTests(unittest.TestCase):
         self.assertEqual(len(result["openFoundationRoles"]), 5)
         self.assertEqual(len(result["openFoundationRequirements"]), 4)
         self.assertIs(result["releaseApproved"], False)
+        self.assertIs(result["constructorCoveredByTheorem"], False)
         self.assertIs(result["compiledContractVerified"], False)
         self.assertEqual(self.record, original)
 
@@ -222,7 +233,7 @@ class LedgerReviewTests(unittest.TestCase):
             with (
                 self.subTest(key=key),
                 patch.dict(self.audit, {key: changed}),
-                self.assertRaisesRegex(ValueError, "incomplete_or_crossed_artifact_audit"),
+                self.assertRaisesRegex(ValueError, f"^incomplete_or_crossed_artifact_audit: {key}$"),
             ):
                 self.check()
 

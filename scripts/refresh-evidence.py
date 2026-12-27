@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+import argparse
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager, nullcontext
+import fcntl
+from functools import cache
+from graphlib import TopologicalSorter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
+                              heavy_slots, remaining, tools)
+from paused_hosts import paused
+
+ROOT = Path(__file__).resolve().parents[1]
+GRAPH = ROOT / "scripts/evidence-graph.json"
+DRIVER = ROOT / "scripts/evidence-steps.sh"
+STATE = ROOT / "build/experiments/evidence-refresh"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def digest(value):
+    return sha(json.dumps(value, sort_keys=True).encode())
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def dependency_order(graph):
+    return tuple(TopologicalSorter({k: v["after"] for k, v in graph.items()}).static_order())
+
+
+def validate(graph, commands):
+    if not graph or graph.keys() != commands:
+        raise ValueError(f"unmatched steps: {graph.keys() ^ commands}")
+    owned = set()
+    for name, node in graph.items():
+        if not re.fullmatch(r"R[0-9A-Za-z-]+", name) or set(node["after"]) - graph.keys():
+            raise ValueError(f"{name}: invalid dependency")
+        if "not_run" in node and not str(node["not_run"]).strip():
+            raise ValueError(f"{name}: a step that is not run needs a reason")
+        if set(node.get("overlap", ())) - {"tree", *SHARED} or (
+                "overlap" in node and (node.get("exclusive") or node.get("measures"))):
+            raise ValueError(f"{name}: invalid overlap")
+        if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
+                                  or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
+                                  or "R11" not in graph["R12"]["after"]):
+            raise ValueError(f"{name}: unapproved preparation")
+        for output in node["outputs"]:
+            path = Path(output)
+            if (path.is_absolute() or ".." in path.parts or str(path) != output or
+                    output in owned or paused(output) or not (ROOT / path).is_file()):
+                raise ValueError(f"{name}: unsafe, absent, paused or duplicate output {output}")
+            owned.add(output)
+    return dependency_order(graph)
+
+
+def open_checks(graph, order):
+    found = {}
+    for name in order:
+        parents = graph[name]["after"]
+        found[name] = sorted({p for p in parents if graph[p].get("not_run")}.union(
+            *(found[p] for p in parents)))
+    return found
+
+
+def paths_digest(paths):
+    return digest([(p, sha((ROOT / p).read_bytes())) for p in sorted(paths)])
+
+
+def product_digest(folder, names):
+    inventory = {}
+    for name in names:
+        path = folder / name
+        files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
+        if not files:
+            raise ValueError(f"missing product: {name}")
+        for file in files:
+            with file.open("rb") as stream:
+                inventory[str(file.relative_to(folder))] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return digest(inventory)
+
+
+def external_inputs(node):
+    fields = {}
+    for name in node.get("requires", []) + node.get("review_inputs", []):
+        value = os.environ.get(name)
+        if value and value.startswith("/") and Path(value).is_dir():
+            value = product_digest(Path(value), ["."])
+        elif value and value.startswith("/") and Path(value).is_file():
+            with Path(value).open("rb") as stream:
+                value = hashlib.file_digest(stream, "sha256").hexdigest()
+        fields[name] = value
+    return digest(fields)
+
+
+def sources(graph):
+    generated = {p for node in graph.values() for p in node["outputs"]}
+    names = set(git("ls-files").splitlines()) - generated
+    return paths_digest(p for p in names if not paused(p) and (ROOT / p).is_file())
+
+
+def fingerprint(node, source, upstream):
+    return digest([os.environ.get("NOCTIUM_REFRESH_SESSION"), source, node, external_inputs(node),
+                   {key: upstream[key] for key in node["after"]}])
+
+
+def save(path, data):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, indent=2) + "\n")
+    temp.replace(path)
+
+
+def reason(path, key, output, products=(), tools=()):
+    if not path.is_file():
+        return "no completed check"
+    try:
+        saved = json.loads(path.read_bytes())
+        if saved["inputs"] != key:
+            return "inputs or dependency changed"
+        if saved["outputs"] != output:
+            return "output changed"
+        log = path.parent / saved["log"]
+        if log.parent.parent != path.parent or log.parent.resolve() != path.with_suffix(".current").resolve():
+            return "missing working directory"
+        if tools and product_digest(ROOT, tools) != saved["tools"]:
+            return "build tool changed"
+        if products and product_digest(log.parent, products) != saved["products"]:
+            return "working files changed"
+        if not log.is_file() or sha(log.read_bytes()) != saved["sha256"]:
+            return "missing or changed check log"
+    except (OSError, ValueError, TypeError, KeyError):
+        return "invalid checkpoint"
+    return ""
+
+
+def changed():
+    return set(git("diff", "--name-only", "HEAD").splitlines()) | set(
+        git("ls-files", "--others", "--exclude-standard").splitlines())
+
+
+def quarantine(work, outputs, revision):
+    if outputs and git("rev-parse", "HEAD") == revision:
+        partial = changed().intersection(outputs)
+        for name in partial:
+            file = ROOT / name
+            if file.is_file() and not file.is_symlink():
+                backup = work / "partial" / name
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, backup)
+            elif file.exists() or file.is_symlink():
+                raise ValueError(f"inspect unexpected output {name}")
+        if partial:
+            git("restore", "--worktree", "--source", revision, "--", *sorted(partial))
+
+
+def step_command(name, node, helpers, work, board):
+    command = ["bash", str(DRIVER), name, str(work), str(helpers), *node["outputs"]]
+    env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    env.pop("NOCTIUM_REFRESH_PROGRESS", None)
+    if board.overlap and board.overlap.shares(name):
+        tools(work / "tools", ROOT, board.overlap.graph, STATE / "lake.lock")
+        env["PATH"] = f"{work / 'tools'}{os.pathsep}{env['PATH']}"
+        profile = work / "sandbox.sb"
+        profile.write_text(board.overlap.profile(name, ROOT))
+        command = [str(SANDBOX), "-f", str(profile), *command]
+    if "port" in node:
+        command = [sys.executable, str(helpers / "ledger.py"), *command]
+        env["LEDGER_PORT"] = str(node["port"])
+    if not node.get("light"):
+        command = [sys.executable, str(helpers / "heavy.py"), *command]
+    return command, env
+
+
+def accept(name, node, key, work, seconds, still_open, board):
+    allowed = node["outputs"] + node.get("prepare", [])
+    log = work / "step.log"
+    products = product_digest(work, node.get("products", ()))
+    built = product_digest(ROOT, node.get("tools", ()))
+    updates = changed()
+    if fault := board.judge(name, git("rev-parse", "HEAD"), updates, work / "tools/tree-reads"):
+        quarantine(work, allowed, board.head)
+        return "FAILED", f"{fault}, see {log}", seconds
+    if updates := updates.intersection(allowed):
+        git("diff", "--check", "HEAD", "--", *sorted(updates))
+        git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))
+        board.head = git("rev-parse", "HEAD")
+    alias = STATE / (name + ".current")
+    link = work / "link"
+    link.symlink_to(work.name)
+    link.replace(alias)
+    save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
+         log=str(log.relative_to(STATE)), sha256=sha(log.read_bytes()), products=products, tools=built,
+         seconds=seconds, open=list(still_open)))
+    return "PASS", str(log), seconds
+
+
+def execute(name, node, helpers, key, still_open, board):
+    began = time.monotonic()
+    work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
+    log = work / "step.log"
+    command, env = step_command(name, node, helpers, work, board)
+    pending = STATE / (name + ".pending")
+    if node.get("port"):
+        if pending.exists():
+            return "REVIEW", f"interrupted ledger work: inspect {pending}", 0
+        pending.write_text(str(log) + "\n")
+    allowed = node["outputs"] + node.get("prepare", [])
+    try:
+        with log.open("wb") as stream, Quiet(helpers / "heavy-slots") if node.get("measures") else nullcontext():
+            result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
+        seconds = round(time.monotonic() - began, 2)
+        lines = log.read_bytes().splitlines()
+        for line in lines:
+            if b"run reused, made on compiler " in line:
+                print(line.decode(errors="replace"), flush=True)
+        if result.returncode == 78:
+            pending.unlink(missing_ok=True)
+        if result.returncode or not lines or lines[-1] != f"completed {name}".encode():
+            with board.lock:
+                quarantine(work, allowed, board.head)
+            return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
+        with board.lock:
+            found = accept(name, node, key, work, seconds, still_open, board)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        with board.lock:
+            quarantine(work, allowed, board.head)
+        raise
+    if found[0] == "PASS":
+        pending.unlink(missing_ok=True)
+    return found
+
+
+def run_step(name, node, helpers, key, still_open=(), board=None):
+    if node.get("not_run"):
+        raise ValueError(f"{name} is not run by decision and cannot pass")
+    board = board or Board()
+    if name not in board.running:
+        board.start(name, node, git("rev-parse", "HEAD"))
+    try:
+        return execute(name, node, helpers, key, still_open, board)
+    finally:
+        board.stop(name)
+
+
+def record_progress(name, result, plan, still_open=()):
+    if not plan and (path := os.getenv("NOCTIUM_REFRESH_PROGRESS")):
+        stamp = subprocess.check_output(["date", "-u", "+%FT%TZ"], text=True).strip()
+        with Path(path).open("a") as stream:
+            print(stamp, name, result[0], result[2] if result[2] != "-" else 0,
+                  *(f"open:{step}" for step in still_open), file=stream)
+
+
+class Refresh:
+    def __init__(self, graph, order, source, helpers, plan, overlap):
+        self.graph, self.order, self.source = graph, order, source
+        self.helpers, self.plan = helpers, plan
+        self.results, self.upstream, self.ready, self.jobs = {}, {}, {}, {}
+        self.still_open = open_checks(graph, order)
+        self.chain = remaining(graph, order)
+        self.board = Board(overlap)
+
+    def settle(self, name, result):
+        self.results[name] = result
+        self.ready.pop(name, None)
+        record_progress(name, result, self.plan, self.still_open[name])
+
+    def not_run(self, name):
+        reason_not_run = self.graph[name]["not_run"]
+        if (STATE / (name + ".json")).exists():
+            return "FAILED", "a step that is not run has a completed check", "-"
+        self.upstream[name] = digest(["not run", reason_not_run])
+        return "NOT_RUN", reason_not_run, "-"
+
+    def decide(self, name):
+        node = self.graph[name]
+        failed = [p for p in node["after"] if self.results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
+        if node.get("not_run"):
+            return self.not_run(name)
+        if failed:
+            return "BLOCKED", ", ".join(failed), "-"
+        key = fingerprint(node, self.source, self.upstream)
+        current = paths_digest(node["outputs"])
+        why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
+        same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if not same_session and (node.get("port") or node.get("review")):
+            why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
+        if self.plan and any(self.results[p][0] == "PLAN" for p in node["after"]):
+            why = why or "conditional on fresh parent outputs"
+        self.upstream[name] = current if node["outputs"] else key
+        wanted = node.get("requires", []) + (node.get("review_inputs", []) if self.plan else [])
+        if missing := [k for k in wanted if not os.environ.get(k)]:
+            why = "needs " + ", ".join(missing)
+        if not why:
+            return "SKIP", "inputs, outputs and check log match", "-"
+        if self.plan:
+            return ("PLAN", why + ("; review required" if node.get("review") else ""), node.get("seconds", "-"))
+        if missing:
+            return "REVIEW", why, "-"
+        self.ready[name] = key
+        return None
+
+    def advance(self):
+        moved = True
+        while moved:
+            moved = False
+            for name in self.order:
+                if name in self.results or name in self.ready or name in self.jobs.values() or any(
+                        p not in self.results for p in self.graph[name]["after"]):
+                    continue
+                if result := self.decide(name):
+                    self.settle(name, result)
+                    moved = True
+
+    def start(self, pool):
+        capacity = heavy_slots(shutil.disk_usage(ROOT).free)
+        with self.board.lock:
+            if changed() - self.board.allowed():
+                return "uncommitted changes"
+            for name in sorted(self.ready, key=lambda key: -self.chain[key]):
+                node = self.graph[name]
+                if fits(name, node, self.board.running, capacity, self.board.overlap):
+                    self.board.start(name, node, git("rev-parse", "HEAD"))
+                    self.jobs[pool.submit(run_step, name, node, self.helpers, self.ready.pop(name),
+                                          self.still_open[name], self.board)] = name
+        return "below 60 GiB"
+
+    def finish(self, job):
+        name = self.jobs.pop(job)
+        try:
+            result = job.result()
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            result = ("FAILED", str(error), "-")
+        self.board.stop(name)
+        if result[0] == "PASS" and self.graph[name]["outputs"]:
+            self.upstream[name] = paths_digest(self.graph[name]["outputs"])
+        self.settle(name, result)
+
+    def run(self):
+        with ThreadPoolExecutor(max_workers=max(8, LEDGER_SLOTS)) as pool:
+            while len(self.results) < len(self.graph):
+                self.advance()
+                stopped = self.start(pool) if self.ready else ""
+                if self.jobs:
+                    for job in wait(self.jobs, return_when=FIRST_COMPLETED).done:
+                        self.finish(job)
+                else:
+                    for name in list(self.ready):
+                        self.settle(name, ("BLOCKED", stopped, "-"))
+
+
+def overlap_of(graph):
+    return Overlap(graph, cache(Reads(ROOT, graph, DRIVER.read_text(), git("ls-files").splitlines()).owners))
+
+
+def schedule(graph, order, source, helpers, plan, overlap=None):
+    refresh = Refresh(graph, order, source, helpers, plan, overlap or Overlap(graph, lambda name: set(graph)))
+    refresh.run()
+    results = refresh.results
+    print("step\tstatus\tseconds\treason or log")
+    for name in order:
+        status, detail, seconds = results[name]
+        if refresh.still_open[name]:
+            detail += "; stays open: " + ", ".join(refresh.still_open[name])
+        print(name, status, seconds, detail, sep="\t")
+    return int(not plan and any(r[0] in ("FAILED", "BLOCKED", "REVIEW", "NOT_RUN") for r in results.values()))
+
+
+@contextmanager
+def exclusive():
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Refresh local evidence in dependency order")
+    parser.add_argument("--plan", action="store_true", help="show decisions without writing or running checks")
+    args = parser.parse_args()
+    graph = json.loads(GRAPH.read_bytes())
+    order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
+    helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
+    if args.plan:
+        print(f"Heavy slots available by disk: {heavy_slots(shutil.disk_usage(ROOT).free)}. Times are historical.")
+        return schedule(graph, order, sources(graph), helpers, True)
+    with exclusive():
+        if changed():
+            raise ValueError("start or resume from a clean local commit")
+        return schedule(graph, order, sources(graph), helpers, False, overlap_of(graph))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.SubprocessError) as problem:
+        sys.exit(str(problem))

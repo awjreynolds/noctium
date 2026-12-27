@@ -113,6 +113,14 @@ pub(crate) enum Contract {
     },
 }
 impl Contract {
+    fn intent(&self) -> &ProvedNativeIntent {
+        match self {
+            Self::Call { intent, .. }
+            | Self::Deployment { intent, .. }
+            | Self::Maintenance { intent, .. } => intent,
+        }
+    }
+
     pub(crate) fn call(proved: &ProvedIntent) -> Self {
         Self::Call {
             intent: proved.native().clone(),
@@ -183,6 +191,7 @@ pub(crate) enum ServiceReply {
 // A preparation binds both wallet decisions to the same local host context
 // and primary contract action, before a transaction identifier exists.
 struct ApprovalSubject {
+    intent_sha256: String,
     attempt_id: String,
     contract_address: String,
     /// Only a call transaction names an entrypoint.
@@ -212,6 +221,7 @@ impl Request {
                 | RequestData::Load(_) | RequestData::Persist { .. } | RequestData::Cas(_)),
         });
         if let Some(subject) = &self.approval {
+            metadata["intentSha256"] = json!(subject.intent_sha256);
             metadata["attemptId"] = json!(subject.attempt_id);
             metadata["contractAddress"] = json!(subject.contract_address);
             metadata["entrypoint"] = json!(subject.entrypoint);
@@ -220,6 +230,9 @@ impl Request {
             metadata["maxDust"] = json!(self.policy.max_dust.to_string());
         }
         metadata
+    }
+    pub(crate) fn approval_digest(&self) -> Option<&str> {
+        self.approval.as_ref().map(|s| s.intent_sha256.as_str())
     }
     pub fn accepts(&self, reply: &ServiceReply) -> bool {
         matches!(
@@ -249,6 +262,9 @@ impl Request {
             _ => Err(client::Error::State),
         }
     }
+}
+pub(crate) fn intent_sha256(intent: &ProvedNativeIntent) -> Result<String, client::Error> {
+    Ok(crate::artifacts::digest(&Zeroizing::new(encode(intent)?)))
 }
 fn encode<T: serialize::Serializable + serialize::Tagged>(v: &T) -> Result<Vec<u8>, client::Error> {
     let mut b = Vec::new();
@@ -698,7 +714,7 @@ pub(crate) enum RecoveryScope {
     Contract,
     /// Any action, but only the transaction that the caller saved outside the journal.
     Transaction(String),
-    Call(Option<String>),
+    Call(String),
     Maintenance(String),
     PreparedMaintenance(String),
 }
@@ -712,12 +728,12 @@ impl RecoveryScope {
         Ok(Self::Transaction(transaction_id.to_owned()))
     }
 
-    pub(crate) fn call(transaction_id: Option<&str>) -> Result<Self, client::Error> {
+    pub(crate) fn call(transaction_id: &str) -> Result<Self, client::Error> {
         require(
-            transaction_id.is_none_or(client::canonical_hash),
+            client::canonical_hash(transaction_id),
             client::Error::Identity,
         )?;
-        Ok(Self::Call(transaction_id.map(str::to_owned)))
+        Ok(Self::Call(transaction_id.to_owned()))
     }
 
     pub(crate) fn maintenance(transaction_id: &str) -> Result<Self, client::Error> {
@@ -780,9 +796,7 @@ impl RecoveryScope {
         if let Self::Call(transaction_id) = self {
             require(
                 transaction.event() == client::ContractEvent::Call
-                    && transaction_id
-                        .as_deref()
-                        .is_none_or(|expected| transaction.transaction_id() == expected),
+                    && transaction.transaction_id() == transaction_id,
                 client::Error::Identity,
             )?;
         }
@@ -807,7 +821,9 @@ async fn step(
             Command::Prepare => {
                 let contract = state.contract.as_ref().ok_or(client::Error::State)?;
                 let (contract_address, entrypoint, event) = contract_identity(contract)?;
+                let intent = contract.intent();
                 let subject = Arc::new(ApprovalSubject {
+                    intent_sha256: intent_sha256(intent)?,
                     attempt_id: recovery_host_context(&state.context)?.attempt_id,
                     contract_address,
                     entrypoint: (event == client::ContractEvent::Call).then_some(entrypoint),
@@ -816,11 +832,6 @@ async fn step(
                 let adapter = Adapter {
                     approval: Some(subject.clone()),
                     ..adapter.clone()
-                };
-                let intent = match contract {
-                    Contract::Call { intent, .. }
-                    | Contract::Deployment { intent, .. }
-                    | Contract::Maintenance { intent, .. } => intent,
                 };
                 let policy = state.policy.clone();
                 let binding = state.state_binding.as_ref();
@@ -833,7 +844,11 @@ async fn step(
                         chain_parameters, ..
                     } => {
                         let origin = client::CallOrigin {
-                            state: proved_state,
+                            states: intent
+                                .calls()
+                                .zip(proved_state)
+                                .map(|(call, state)| (call.address, state.to_vec()))
+                                .collect(),
                             chain_parameters,
                         };
                         BoundTransaction::prepare_proved_call(
@@ -1470,6 +1485,10 @@ impl Driver {
                         }));
                 }
             } else if let Some(contract) = &state.contract {
+                let intent = contract.intent();
+                if let Ok(digest) = intent_sha256(intent) {
+                    status["intentSha256"] = json!(digest);
+                }
                 if let Ok((a, e, _)) = contract_identity(contract) {
                     status["contractAddress"] = json!(a);
                     status["entrypoint"] = json!(e)
@@ -1916,7 +1935,7 @@ pub(crate) mod tests {
                 &context,
                 Recovery {
                     target: None,
-                    scope: RecoveryScope::call(Some(expected_transaction)).unwrap(),
+                    scope: RecoveryScope::call(expected_transaction).unwrap(),
                     trusted_immutable_digest: None,
                 },
             )

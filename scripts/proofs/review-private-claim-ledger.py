@@ -49,6 +49,38 @@ def source_exports(trusted: Path, toolchain: Path) -> dict:
     }
 
 
+def checked_audit(audit, build, pin):
+    required = (
+        "retainedBytesKernelMatched", "externalAuthorityKernelMatched", "sourceFunctionalChecked",
+        "sourcePrivacyChecked", "nativePrivacyChecked", "concreteBytePrivacyCompositionChecked",
+        "concreteByteFunctionalPreservationChecked", "eligibleSourceCompletenessChecked",
+        "reproduciblePublicBuildChecked", "exactArtifactByteBuildBindingVerified",
+        "successfulValidExecutionsOnly", "hashAndNativeImplementationAgreementRequired",
+        "finalBindingImplementationAgreementRequired",
+    )
+    disclaimed = (
+        "specificationReviewVerified", "deployedIdentityAuthenticated", "compiledContractVerified",
+        "privateInvocationInputsConsumed", "proofByteZeroKnowledgeProved", "bootstrapVerified",
+    )
+    expected_audit = {
+        "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
+        "externalAuthoritySha256": pin,
+        "observer": "successfulClaimPublicTranscriptV1",
+        **{key: build[key] for key in ("sourceCommit", "sourceTree", "toolchainSha256")},
+        **dict.fromkeys(required, True),
+        **dict.fromkeys(disclaimed, False),
+    }
+    for key, expected_value in expected_audit.items():
+        if type(audit.get(key)) is not type(expected_value) or audit[key] != expected_value:
+            raise ValueError(f"incomplete_or_crossed_artifact_audit: {key}")
+    if sorted(audit["axioms"]) != sorted(FOUNDATION["APPROVED_AXIOMS"]):
+        raise ValueError("incomplete_or_crossed_artifact_audit: axioms")
+
+    public_fields = ("status", "externalAuthoritySha256", "sourceCommit", "sourceTree",
+                     "toolchainSha256", "observer", "axioms", *required, *disclaimed)
+    return public_fields
+
+
 def correspondence(record: dict, authority: dict, pin: str, audit: dict, exports: dict) -> dict:
     build = authority["build"]
     products = authority["record"]
@@ -70,29 +102,7 @@ def correspondence(record: dict, authority: dict, pin: str, audit: dict, exports
             or any(files.get(path) != digest for path, digest in ledger.items())):
         raise ValueError("authority_ledger_or_target_mismatch")
 
-    required = (
-        "retainedBytesKernelMatched", "externalAuthorityKernelMatched", "sourceFunctionalChecked",
-        "sourcePrivacyChecked", "nativePrivacyChecked", "concreteBytePrivacyCompositionChecked",
-        "concreteByteFunctionalPreservationChecked", "eligibleSourceCompletenessChecked",
-        "reproduciblePublicBuildChecked", "exactArtifactByteBuildBindingVerified",
-        "successfulValidExecutionsOnly", "hashAndNativeImplementationAgreementRequired",
-        "finalBindingImplementationAgreementRequired",
-    )
-    disclaimed = (
-        "specificationReviewVerified", "deployedIdentityAuthenticated", "compiledContractVerified",
-        "privateInvocationInputsConsumed", "proofByteZeroKnowledgeProved", "bootstrapVerified",
-    )
-    if (audit["status"] != "exact-retained-artifact-bytes-and-scoped-privacy-checked"
-            or audit["externalAuthoritySha256"] != pin
-            or any(audit[key] != build[key] for key in ("sourceCommit", "sourceTree", "toolchainSha256"))
-            or audit["observer"] != "successfulClaimPublicTranscriptV1"
-            or any(audit.get(key) is not True for key in required)
-            or any(audit.get(key) is not False for key in disclaimed)
-            or sorted(audit["axioms"]) != sorted(FOUNDATION["APPROVED_AXIOMS"])):
-        raise ValueError("incomplete_or_crossed_artifact_audit")
-
-    public_fields = ("status", "externalAuthoritySha256", "sourceCommit", "sourceTree",
-                     "toolchainSha256", "observer", "axioms", *required, *disclaimed)
+    public_fields = checked_audit(audit, build, pin)
     return {
         "schemaVersion": 1, "status": "supplemental-private-claim-ledger-correspondence-checked",
         "operation": OPERATION, "registry": record["registry"], "targetProfileSha256": target,
@@ -109,6 +119,7 @@ def correspondence(record: dict, authority: dict, pin: str, audit: dict, exports
         "openFoundationRoles": [row["role"] for row in record["assuranceRoles"] if row["status"] == "open"],
         "openFoundationRequirements": record["openFoundationRequirements"],
         "releaseApproved": False, "compiledContractVerified": False,
+        "constructorCoveredByTheorem": False,
     }
 
 

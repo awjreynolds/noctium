@@ -137,16 +137,16 @@ theorem requireAbsent_step_key (ctx : EvalContext) (env : EvalEnv)
     (.requireAbsent name keyTy keyExpr) env state] at success
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
-    simp [SourceEffects.step, runEffectWithEnv, keyEval, bind, Except.bind] at success
+    simp [runEffectWithEnv, keyEval, bind, Except.bind] at success
   | ok key =>
     cases mapLookup : state.maps.lookup name with
     | none =>
-      simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, bind,
+      simp [runEffectWithEnv, keyEval, mapLookup, bind,
         Except.bind, throw, throwThe] at success
     | some entries =>
       cases found : entries.lookup (Value.pack keyTy key) with
       | some raw =>
-        simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, found,
+        simp [runEffectWithEnv, keyEval, mapLookup, found,
           bind, Except.bind, throw, throwThe] at success
       | none =>
         have stepShape : runEffectWithEnv ctx (.requireAbsent name keyTy keyExpr)

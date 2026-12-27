@@ -126,8 +126,8 @@ private theorem fetchExhausts (seed : Fin 256) :
   have equal : ev% equalityPost erased.composites ctx
       [value 1, .scalar (.uint 255 1)] (replayState helper 2) =
       (.ok (.scalar (.bool Bool.true)), replayState helper 2) := rfl
-  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_15,
-    ev% evalTerm.eq_6, ev% evalTerm.eq_8, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_16,
+    ev% evalTerm.eq_6, ev% evalTerm.eq_9, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
     Bind.bind, Pure.pure, cache, rec% coerce, ev% liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
     show ("seed" == "previous") = Bool.false from rfl,
     show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte, equal,
@@ -181,7 +181,7 @@ private theorem claimExhausts (x seed : Fin 256)
       change ev% helperEnvironment erased ctx {fetch with body := Witness.eraseStages fetch.body} [value seed] = _
       rw [ev% helperEnvironment_eraseProgram]
       exact rec% fetchEnv seed
-    simp only [ev% evalTerm.eq_16, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+    simp only [ev% evalTerm.eq_17, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
       Bind.bind, Pure.pure,
       show (("afterStage", value 1) :: inputs x seed).lookup "seed" = some (value seed) from rfl,
       List.map_cons, List.map_nil, ev% liftResult.eq_def, target, env, ev% get.eq_def]
@@ -197,8 +197,8 @@ private theorem claimExhausts (x seed : Fin 256)
     rw [code, ev% evalBody.eq_7, ev% evalTerm.eq_5]
     rfl
   rw [evaluated, code, List.drop_succ_cons, List.drop_zero]
-  simp only [Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_15, ev% evalTerms.eq_3,
-    cache, rec% coerce, ev% liftResult.eq_def, ev% evalBody.eq_8, ev% evalTerm.eq_8,
+  simp only [Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3,
+    cache, rec% coerce, ev% liftResult.eq_def, ev% evalBody.eq_8, ev% evalTerm.eq_9,
     ev% evalTerms.eq_4, ev% evalTerm.eq_6, List.lookup_cons, beq_self_eq_true,
     ev% evalTerm.eq_5, show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl,
     ↓reduceIte, equal, ev% runtimeScalar.eq_def, Except.pure, call]

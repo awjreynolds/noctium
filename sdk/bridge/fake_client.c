@@ -82,6 +82,19 @@ static bool holds(const uint8_t *bytes, size_t length, const char *expected) {
     return length == strlen(expected) && memcmp(bytes, expected, length) == 0;
 }
 
+static bool system_bundle(const uint8_t *bytes, size_t length) {
+    return holds(bytes, length, "{\"bundleDirectory\":\"/private/tmp/a\"}");
+}
+
+static const char *bundle_reason = "";
+
+size_t noctium_native_bundle_reason(uint8_t *out, size_t capacity) {
+    size_t length = strlen(bundle_reason);
+    if (!out || length > capacity) return 0;
+    memcpy(out, bundle_reason, length);
+    return length;
+}
+
 int32_t noctium_native_check_chain_parameters(const uint8_t *chain_parameters, size_t length) {
     record("check chain parameters\n");
     return holds(chain_parameters, length, "chain") ? NOCTIUM_NATIVE_OK : NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
@@ -91,8 +104,9 @@ int32_t noctium_native_witness_target_begin(const uint8_t *descriptor, size_t de
         const uint8_t *state, size_t state_length, const uint8_t *srs, size_t srs_length,
         const uint8_t *entropy, size_t entropy_length, uint64_t *target, uint64_t *result) {
     (void)entropy;
+    bundle_reason = holds(descriptor, descriptor_length, "old") ? "invalid_abi" : "";
     record("open target\n");
-    if (!holds(descriptor, descriptor_length, "target") || !holds(state, state_length, "state") ||
+    if ((!holds(descriptor, descriptor_length, "target") && !system_bundle(descriptor, descriptor_length)) || !holds(state, state_length, "state") ||
         !holds(srs, srs_length, "srs") || entropy_length != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
     *target = TARGET;
     *result = RESULT;
@@ -121,6 +135,7 @@ int32_t noctium_native_begin_from_witness(const uint8_t *descriptor, size_t desc
         uint64_t target, uint64_t control, const uint8_t *chain_parameters, size_t chain_parameters_length,
         const uint8_t *srs, size_t srs_length, const uint8_t *entropy, size_t entropy_length, uint64_t *proof) {
     (void)entropy;
+    bundle_reason = holds(descriptor, descriptor_length, "old") ? "invalid_abi" : "";
     record("prepare proof\n");
     if (target != TARGET || control != CONTROL) return NOCTIUM_NATIVE_INVALID_HANDLE;
     if (!holds(chain_parameters, chain_parameters_length, "chain")) return NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
@@ -135,8 +150,9 @@ int32_t noctium_native_begin(const uint8_t *descriptor, size_t descriptor_length
         const uint8_t *chain_parameters, size_t chain_parameters_length, const uint8_t *srs, size_t srs_length,
         const uint8_t *entropy, size_t entropy_length, uint64_t *proof) {
     (void)entropy;
+    bundle_reason = holds(descriptor, descriptor_length, "old") ? "invalid_abi" : "";
     if (!holds(chain_parameters, chain_parameters_length, "chain")) return NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
-    if (!holds(descriptor, descriptor_length, "descriptor") ||
+    if ((!holds(descriptor, descriptor_length, "descriptor") && !system_bundle(descriptor, descriptor_length)) ||
         !holds(configuration, configuration_length, "configuration") ||
         !holds(srs, srs_length, "srs") || entropy_length != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
     *proof = PROOF;
@@ -228,7 +244,14 @@ int32_t noctium_client_service_failure(uint64_t request, uint64_t *reply) {
 
 int32_t noctium_client_resume(uint64_t client, const uint8_t *metadata, size_t length,
         uint64_t reply, uint64_t *result) {
-    (void)metadata, (void)length;
+    if (current < step_count && strstr(steps[current], "\"intentSha256\"")) {
+        char json[STEP_BYTES];
+        if (length >= sizeof json) return NOCTIUM_NATIVE_LIMIT;
+        memcpy(json, metadata, length);
+        json[length] = 0;
+        if (!strstr(json, "\"intentSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""))
+            return NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH;
+    }
     if (reply != REPLY || !reply_live) return NOCTIUM_NATIVE_INVALID_HANDLE;
     if (limit_resume) {
         limit_resume = false;

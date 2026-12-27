@@ -161,7 +161,7 @@ def result (root campaign nullifier writeValue : Scalar) (entries : List (Cell �
 theorem execute_plan (root campaign nullifier storedRoot storedCampaign writeValue actualRoot actualCampaign : Scalar)
     (entries : List (Cell × Cell)) :
     run (plan root campaign nullifier storedRoot storedCampaign writeValue) (initial actualRoot actualCampaign entries) =
-      if actualRoot = storedRoot ∧ actualCampaign = storedCampaign ∧ 
+      if actualRoot = storedRoot ∧ actualCampaign = storedCampaign ∧
           entries.any (fun p => p.1 == field nullifier) = Bool.false
       then some (planResult root campaign nullifier actualRoot actualCampaign writeValue entries) else none := by
   by_cases hr : actualRoot = storedRoot
@@ -170,8 +170,8 @@ theorem execute_plan (root campaign nullifier storedRoot storedCampaign writeVal
     · subst storedCampaign
       cases hm : entries.any (fun p => p.1 == field nullifier) <;>
         simp only [plan, initial, run_push, run_popeq, run_dup, run_index_zero, run_index_one,
-          run_index_two, run_member, run_insert_two, field_inj, hm, boolean_ne, run_nil,
-          ite_true, ite_false, Bool.false_eq_true, Bool.true_eq_false, and_self, and_true, true_and,
+          run_index_two, run_member, run_insert_two, hm, boolean_ne, run_nil,
+          ite_true, ite_false, Bool.false_eq_true, Bool.true_eq_false, and_self, true_and,
           List.nil_append, List.cons_append, planResult]
     · simp [plan, initial, run_push, run_popeq, run_dup, run_index_zero, run_index_one, hc]
   · simp [plan, initial, run_push, run_popeq, run_dup, run_index_zero, hr]
@@ -187,7 +187,7 @@ theorem absence_encoding (key : Scalar) (entries : List (Scalar × _root_.Bool))
     · subst k
       simp [encodedEntries, sourceValues, typedEntries, List.lookup]
     · have neq : k.val ≠ key.val := fun h => eq (Fin.ext h)
-      change ((_ == field key) || 
+      change ((_ == field key) ||
           (encodedEntries rest).any (fun p => p.1 == field key)) = Bool.false ↔
         (match key.val == k.val with
         | Bool.true => some (.bool b)
@@ -260,9 +260,9 @@ theorem native_execution_sound (hash : Hash) (input : Inputs) (sr sc presence : 
     by_cases allowed : root = w "%input_storedRoot" ∧ campaign = w "%input_storedCampaign" ∧
         (encodedEntries entries).any (fun p => p.1 == field input.nullifier) = Bool.false
     · exact allowed
-    · rw [if_neg allowed] at executed
+    · rw [ite_eq_right allowed] at executed
       contradiction
-  rw [if_pos checks] at executed
+  rw [ite_eq_left checks] at executed
   have rootEq := checks.1.trans (guards.1.trans bindings.root)
   have campaignEq := checks.2.1.trans (guards.2.1.trans bindings.campaign)
   refine ⟨rootEq, campaignEq, (absence_encoding _ _).mp checks.2.2, ?_⟩
@@ -359,7 +359,7 @@ theorem call_assignment_complete (hash : Hash) (input : Inputs)
     all_goals subst instruction
     all_goals first | trivial | exact original.instructions _ (by decide +kernel) |
       simp [Instruction.Holds, Operand.read, ref, imm, callWitness, computedWitness,
-        bit, show scalar 1 = one by decide, show scalar 0 = zero by decide, zero_ne_one, Ne.symm zero_ne_one]
+        bit, show scalar 1 = one by decide, zero_ne_one, Ne.symm zero_ne_one]
     all_goals first
       | exact original.instructions (.assert (.reference "%v7")) (by decide +kernel)
       | exact original.instructions (.assert (.reference "%v9")) (by decide +kernel)
@@ -451,7 +451,7 @@ theorem entries_frame (key other value : Cell) (entries : List (Cell × Cell))
     · subst k
       simpa [List.lookup_cons, neq] using ih
     · by_cases same : other = k
-      · subst k; simp [eq, List.lookup_cons]
+      · subst k; simp [eq]
       · have ne : (other == k) = Bool.false := beq_eq_false_iff_ne.mpr same
         simpa [eq, List.lookup_cons, ne] using ih
 

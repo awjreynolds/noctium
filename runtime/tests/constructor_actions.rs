@@ -11,9 +11,9 @@ use transient_crypto::curve::Fr;
 
 fn plan(guard: Json, key: Json, value: Json) -> Plan {
     serde_json::from_value(json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "entrypoint": "inspect",
-        "circuit": {"inputs": [], "outputs": []},
+        "circuit": {"sharedBindings":[],"inputs": [], "outputs": []},
         "state": [
             {"kind": {"map": ["Native", "Native"]}, "name": "seeded", "sealed": true},
             {"kind": {"cell": "Bool"}, "name": "present", "sealed": true}

@@ -62,7 +62,7 @@ const config = {binding, k: 9, ttl: 800, proofParametersSha256: "c".repeat(64), 
   manifest: encode({entries: [{role: "plan"}, {role: "witnessControl"}]}),
   payloads: [encode({contractName: binding.contract, entrypoint: binding.entrypoint}), encode({witnesses: [cache, lookup]})]}
 const failed = {abiVersion: 1, status: "failed", error: {code: "execution_rejected"}}
-const provedCall = {free() { assert.fail("a successful proof was freed") }}
+const provedCall = {intentSha256: () => "9".repeat(64), deploymentIntentSha256: () => undefined, free() { assert.fail("a successful proof was freed") }}
 const claim = {public: {expected: "14"}, private: {seed: "7"}}
 
 function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup], noStage = false,
@@ -72,7 +72,7 @@ function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup
   allowPendingCancellation = false} = {}) {
   let pending, step = 0, refused = false
   return {
-    advance() {
+    advanceTransaction() {
       if (refused) return failedBytes ?? encode(wrongAdvance ? {...failed, extra: "unexpected"} : failed)
       if (advanceBytes) return advanceBytes
       const signature = schedule[step]
@@ -398,7 +398,7 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     try {
       assert.deepEqual(await proveTransaction(witness, retry, {...claim, async respond(name) {
         return name === "cache" ? "1" : "14"
-      }}), {proved: provedCall, result: null})
+      }}), {proved: provedCall, intentSha256: "9".repeat(64), result: null})
     } finally { witness.free() }
   })
   await t.test("the cancellation control requires both cache replies before lookup", {timeout: 1000}, async () => {
@@ -444,7 +444,7 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     const trace = []
     const contractAddress = "b".repeat(64)
     const scope = {attemptId, contractAddress, profile: binding.profile, event: "Call", entrypoint: "claim",
-      networkId: "undeployed", maxDust: "1000000"}
+      intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "1000000"}
     let cancelled = false
     let operation = "chain.snapshot.v1"
     const client = {
@@ -512,7 +512,7 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     assert.ok(begin.every(byte => byte === 0))
     assert.deepEqual(await proveTransaction(witness, fresh, {...claim, async respond(name) {
       return name === "cache" ? "1" : "14"
-    }}), {proved: provedCall, result: null})
+    }}), {proved: provedCall, intentSha256: "9".repeat(64), result: null})
     assert.deepEqual(trace.slice(-3), ["prepared", "proved", "proof freed"])
   })
 })

@@ -12,7 +12,9 @@ its bytes and embedded control bytes against each fresh emission. It uses its
 callback. The native checker accepts the completed relation and disclosed
 `true` result.
 
-Run this in Bash from the checkout root. Set `COMPACTC_0361` to the absolute
+This recipe requires the historical checkout and a trusted SHA-256 for
+`dist/index.js` in `COMPACT_RUNTIME_SHA256`. The repository does not retain
+that digest. Set `COMPACTC_0361` to the absolute
 path of the pinned compiler and `COMPACT_RUNTIME_0210` to the absolute path of
 the installed Compact Runtime package with its Node dependencies available.
 Use Cargo with Rust 1.100.0 and the Lean toolchain selected by the checkout.
@@ -27,8 +29,7 @@ runtime=$(cd "$COMPACT_RUNTIME_0210" && pwd -P)
 "$COMPACTC_0361" --version | grep -F '0.36.1 '
 lake env lean --version | grep -F 'Lean (version 4.35.0,'
 rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '
-printf '%s  %s\n' \
-  '' \
+printf '%s  %s\n' "${COMPACT_RUNTIME_SHA256:?Missing trusted runtime digest}" \
   "$runtime/dist/index.js" | shasum -a 256 -c
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/1922-composite-binding.XXXXXX")
@@ -58,16 +59,10 @@ shasum -a 256 \
 ```
 
 The generated contract and the runner resolve the same Compact Runtime module
-instance. The runner also asserts Runtime version 0.21.0. Compare the emitted
-SHA-256 values with the table below.
-
-Source SHA-256 at this change:
-
-
-Emitted artifact SHA-256, in the same order as the final `shasum` command:
-
-Artifact digests from this historical run are omitted.
-
+instance. The runner also asserts Runtime version 0.21.0. The historical emitted
+digest table is not retained, so the final `shasum` command prints hashes without
+verifying them against pinned expected values. The command block belongs to the
+historical checkout and its pinned compiler/runtime versions.
 
 Expected outputs: Compact prints `passed composite witness argument, disclosure,
 and malformed Boolean result checks`. The ordinary Cargo test target compiles

@@ -32,9 +32,9 @@ theorem lookup_reverse_unique (items : List (String × α))
     simp only [List.reverse_cons, List.lookup_append]
     by_cases same : name = head
     · subst name
-      simp [List.lookup_cons, noHead, noHeadReverse]
+      simp [noHeadReverse]
     · have different : (name == head) = false := by simp [same]
-      simp only [List.lookup_cons, different, Option.or_none]
+      simp only [List.lookup_cons, different]
       simpa using ih distinct.2
 
 /-- A typed alias environment depends on the first binding for each name,

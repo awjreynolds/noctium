@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from paused_hosts import active
+
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "build/native-220/local"
 RECIPES = ROOT / "docs/compatibility/native-local-recipes.json"
@@ -122,9 +125,9 @@ def record(recipes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("receipts", nargs="*", help="receipt paths; all of them by default")
+    parser.add_argument("receipts", nargs="*", help="receipt paths; active checks by default")
     recipes = json.loads(RECIPES.read_bytes())
-    wanted = parser.parse_args().receipts or list(recipes)
+    wanted = parser.parse_args().receipts or list(active(recipes))
     if missing := set(wanted) - recipes.keys():
         sys.exit(f"no local recipe for {sorted(missing)}")
     record({name: recipes[name] for name in recipes if name in wanted})

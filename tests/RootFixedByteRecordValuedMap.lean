@@ -155,7 +155,7 @@ private def fixedByteRecordMapValueEnvironment := fixedByteRecordValueEnvironmen
         | .ok fields => fields == [("label", .bytes 1), ("digest", .bytes 33)]
         | .error _ => _root_.Bool.false) &&
       (match LedgerValueType.ledgerRecordFields valueEnvironment valueType with
-        | .error _ => _root_.Bool.true
+        | .error message => message == "typed ledger records must be flat Native, Bool, UInt, Bytes32, or JubjubPoint fields"
         | .ok _ => _root_.Bool.false) &&
       (LedgerValueType.validate Capabilities.source
         (.recordMapComposite keyEnvironment keyType valueEnvironment valueType)).isOk &&
@@ -178,7 +178,7 @@ private def fixedByteRecordMapValueEnvironment := fixedByteRecordValueEnvironmen
         | .ok _ => _root_.Bool.true
         | .error _ => _root_.Bool.false) &&
       (match LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType 14 with
-        | .error _ => _root_.Bool.true
+        | .error message => message == "record Map parent path exceeds the native insertion depth"
         | .ok _ => _root_.Bool.false) &&
       (match LedgerValueType.mapRecordFields fixedByteRecordMapValueEnvironment
         (.structure "FixedByteMapValue") with
@@ -223,17 +223,17 @@ private def fixedByteRecordMapValueEnvironment := fixedByteRecordValueEnvironmen
 #guard match rootFixedByteRecordValuedMapRun [7] (byteRange 33 3) (byteRange 32 3)
     [11] (byteRange 33 21) [12] (byteRange 33 22)
     (byteRange 32 5) (byteRange 32 6) [31] (byteRange 33 41) [32] (byteRange 33 42) with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'lateId'"
   | .ok _ => _root_.Bool.false
 
 #guard match rootFixedByteRecordValuedMapRun [7] (byteRange 33 3) (byteRange 32 3 ++ [4])
     [11] (byteRange 33 21) [12] (byteRange 32 22)
     (byteRange 32 5) (byteRange 32 6) [31] (byteRange 33 41) [32] (byteRange 33 42) with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'lateReceiptDigest'"
   | .ok _ => _root_.Bool.false
 
 #guard match rootFixedByteRecordValuedMapRun [7] (byteRange 33 3) (byteRange 32 3 ++ [4])
     [11] (byteRange 33 21) [12] (byteRange 33 22)
     (byteRange 32 5) (byteRange 32 6) [31] (byteRange 33 41) [32] (byteRange 32 42) with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'lateProfileDigest'"
   | .ok _ => _root_.Bool.false

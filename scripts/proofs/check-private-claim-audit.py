@@ -53,7 +53,7 @@ def selected_ledger_entry(operation: dict, manifest: dict) -> dict:
     if set(contracts) != {operation["contract"]}:
         raise ValueError(f"contract_registry_mismatch:{sorted(contracts)}")
     contract = contracts[operation["contract"]]
-    if "constructor" in contract:
+    if contract.get("constructor") != ARTIFACT_CHECKER["FOUNDATION_CONSTRUCTORS"][name]:
         raise ValueError("unenrolled_constructor")
     if any(manifest.get(key, []) != [] for key in ("circuits", "hostWitnessPlans", "hostControlPlans")):
         raise ValueError("unenrolled_operation_inventory")
@@ -569,6 +569,7 @@ end PrivateClaimAuditNegative
                 "sha256": profile_sha256,
             })
             accepted["operationArtifacts"] = association
+            accepted["constructorCoveredByTheorem"] = False
             if profile_output is not None:
                 shared = build_proof_profile(accepted, report, profile_sha256, association)
                 profile_output.mkdir(parents=True, exist_ok=True)
@@ -585,7 +586,7 @@ end PrivateClaimAuditNegative
         # Deliberately stale proof objects plus a freshly compiled changed actual
         # source relation. Exact retained-model identity must reject before replay.
         source = (ROOT / "examples/PrivateClaim.lean").read_text()
-        guard = "    require eq(storedRoot, root)\n"
+        guard = '    assert eq(storedRoot, root), "claim root changed"\n'
         assert source.count(guard) == 1
         build("examples/PrivateClaim.lean", source.replace(guard, ""))
         changed = export("changed-source-stale-proofs.ndjson", [f"{NS}.functional", f"{NS}.privacy"])

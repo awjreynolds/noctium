@@ -23,6 +23,8 @@ ARGUMENTS = "TypedWitness.PairCallArguments.claim"
 INSPECT = "ConstructorPreflight.inspect"
 CONSTRUCTOR = "ConstructorPreflight.constructor"
 CALLER = "TypedWitness.PairCaller.forward"
+UNPROVED = [f"TypedWitness.{name}.constructor" for name in
+            ("ScalarWitness", "PairWitness", "PairCallArguments", "PairCaller")]
 REPORTS = {SCALAR: "", PAIR: "pair-witness", ARGUMENTS: "pair-arguments",
            INSPECT: "constructor-inspect", CALLER: "pair-caller", CONSTRUCTOR: "initializer"}
 SDK_TEST = ROOT / "sdk/typescript/test"
@@ -427,7 +429,8 @@ def check_reports():
         check_framed_trace(trace, COVERAGE[checker], f"docs/development/sdk-{scope}.json", section)
     registry = json.loads((DIRECTORY / "sdk-registry.json").read_bytes())
     expected = [(src, op) for src in registry["sources"] for op in src["operations"]]
-    assert len(rows) == len(expected) == 6
+    unproved = [op["operation"] for _, op in expected if op["operation"] not in reports]
+    assert len(rows) == len(expected) and unproved == UNPROVED
     diagnostics = []
     proofs = []
     for row, (source, op) in zip(rows, expected, strict=True):
@@ -467,7 +470,10 @@ def check_reports():
         assert [role["role"] for role in row["roles"]] == COVERAGE["FOUNDATION"]["ASSURANCE_ROLE_NAMES"]
         for role in row["roles"]:
             key = role["role"]
-            if key == "artifact-bytes":
+            if name in UNPROVED:
+                assert role["status"] == "missing" and role["repairAction"] in section
+                diagnostics.append((name, key, role["repairAction"]))
+            elif key == "artifact-bytes":
                 assert role["status"] == "fixture-identity" and "repairAction" not in role
                 if name == CONSTRUCTOR:
                     evidence = role["evidence"]
@@ -609,13 +615,15 @@ def check_reports():
         assert set(proofs).isdisjoint(item["declaration"] for item in supporting["evidence"])
     reviews = data["reviews"]
     credited = all(reviews["runs"][run] == "signed" for run in ("hosts", "native"))
-    assert [(name, key) for name, key, _ in diagnostics] == ([] if credited else [(SCALAR, "deployed-identity")])
+    open_roles = [(name, key) for name in UNPROVED for key in COVERAGE["FOUNDATION"]["ASSURANCE_ROLE_NAMES"]]
+    known = [] if credited else [(SCALAR, "deployed-identity")]
+    assert sorted((name, key) for name, key, _ in diagnostics) == sorted(open_roles + known)
     if reviews["parts"]["source"] != "signed":
         diagnostics.append((SCALAR, "review/source", "Review the program and its proofs, then sign the source part."))
     for review_run, state in reviews["runs"].items():
         path = scalar_review.RUNS[review_run]
         assert f"- run `{path}` {state}" in human.stdout
-        if state != "signed":
+        if state not in {"signed", "paused"}:
             diagnostics.append((SCALAR, f"review/run/{review_run}", f"{state}: {path}"))
     gates = []
     for operation, report in reports.items():

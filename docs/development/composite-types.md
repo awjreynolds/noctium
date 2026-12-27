@@ -1,5 +1,7 @@
 # Canonical composite types and source layouts
 
+> Current qualification needs evidence from R16-review, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -19,15 +21,15 @@ The full environment fingerprint sorts declaration records by canonical identity
 
 `checkedLayout` runs validation and bounded size preflight before constructing the finite inductive `Layout`. A `CheckedLayout` carries kernel-checked bounds for leaves, logical expanded values, and retained layout constructors. It proves equalities between all three preflight counts and recursive counts over the returned layout. `layout` returns the same checked layout value for callers which do not need the certificate fields. Fixed vector layouts keep one element layout, even at length zero. Preflight separately bounds logical value expansion and retained type-layout size, so zero-length nesting cannot multiply retained layout constructors without limit.
 
-The local resource limits are 1,024 declarations, 1,024 elements or bytes per fixed sequence, 4,096 scalar leaves, 16,384 logical expanded nodes and 16,384 retained layout nodes. Callers can lower these limits for tests but cannot raise them above the published policy. These limits bound this compiler implementation. They do not claim a Compact or ZKIR language limit.
+The local resource limits are 1,024 declarations, 16,777,216 elements or bytes per fixed sequence, 4,096 scalar leaves, 16,384 logical expanded nodes and 16,384 retained layout nodes. Callers can lower these limits for tests but cannot raise them above the published policy. These limits bound this compiler implementation. They do not claim a Compact or ZKIR language limit.
 
-Zero-length vectors and byte sequences represent empty values in this source model and consume no scalar leaves. The pinned source-language and native artifact cases still need qualification before aggregate compilation is enabled.
+Zero-length vectors and byte sequences represent empty values in this source model and consume no scalar leaves. Aggregate compilation has separate fixtures. An empty source layout alone gives no native conformance result.
 
 ## Scalar representation inventory
 
 [`tests/composite-types/manifest.json`](../../tests/composite-types/manifest.json) records the current source layout leaves. Native, Bool and UInt each occupy one logical field slot; their respective canonicality/range constraints remain distinct. A byte occupies one UInt8-shaped field. An enum uses a checked UInt tag with maximum `variantCount - 1`, then a payload area sized to the largest variant. The proposed policy pads shorter variants with zero slots.
 
-The enum tag and padding rules describe the source layout proposal. This package does not claim correspondence with the current native ledger ABI, ZKIR aggregate encoding or proof relation. Those rules need an explicit checked flattening transformation and native conformance evidence before Noctium enables aggregate deployment.
+The enum tag and padding rules describe the source layout proposal. This package does not claim correspondence with the current native ledger ABI, ZKIR aggregate encoding or proof relation. The [collection fixture](../../tests/StateLayoutCollections.lean) includes a four-level Map with record leaves. Its layout checks do not establish deployment for every aggregate.
 
 ## Bytes32 map-key slice
 
@@ -45,9 +47,9 @@ The IR ledger gate accepts nonempty layouts made only from Native scalar leaves 
 
 ## Nested Bytes32 scalar maps
 
-The native ledger source surface now accepts recursive map state through `tree`, with typed bracket paths for membership, scalar reads and writes. `tests/Issue69NestedCounter.lean` models `_escrowSpendEpochs` as Bytes32 owner → Bytes32 spender → UInt64 count. It checks each parent with `member`, creates an absent owner map with explicit `insert ... := emptyMap`, inserts a missing scalar count, increments with checked UInt arithmetic and reads the result again. Empty-map assignment replaces the selected map entry, so callers must guard it with membership when they intend initialization. The fixed `tree` source declaration currently accepts two map levels and scalar leaves; the IR schema is recursive so later value kinds do not change legacy `StateKind.map`.
+The native ledger source surface accepts recursive map state through `tree`, with typed bracket paths for membership, scalar reads and writes. `tests/Issue69NestedCounter.lean` models `_escrowSpendEpochs` as Bytes32 owner → Bytes32 spender → UInt64 count. It checks each parent with `member`, creates an absent owner map with explicit `insert ... := emptyMap`, inserts a missing scalar count, increments with checked UInt arithmetic and reads the result again. Empty-map assignment replaces the selected map entry, so callers must guard it with membership when they intend initialization. This fixture exercises two map levels with scalar leaves. `tests/StateLayoutCollections.lean` declares four map levels with a record leaf, so this example does not define the full accepted `tree` shape. The IR schema is recursive and retains legacy `StateKind.map`.
 
-Native plans use `indexPath` for typed key paths. Empty-map creation indexes the parent with `pushPath`, pushes the final key and native map tag `2`, runs `new`, then `insert`. Scalar paths use aligned keys and the existing native `insert` update behavior. The focused source/native fixture lives under `runtime/tests/fixtures/generic-state/issue69-nested/321`; broader records, lists and Counter ADT semantics remain outside this slice.
+Native plans use `indexPath` for typed key paths. Empty-map creation indexes the parent with `pushPath`, pushes the final key and native map tag `2`, runs `new`, then `insert`. Scalar paths use aligned keys and the existing native `insert` update behavior. The focused source/native fixture lives under `runtime/tests/fixtures/generic-state/issue69-nested/321`. The record and deeper collection examples elsewhere on this page have separate scoped checks.
 
 ## Cases and check
 

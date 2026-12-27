@@ -48,7 +48,7 @@ async function replay({prepareBeforeDeploy, dropAck, fault, useFactory = false, 
         capability: lookup ? "lookup" : "private"
       }))
     }
-    return {publicIntent: Uint8Array.of(1), result: null}
+    return {intentSha256: "9".repeat(64), publicIntent: Uint8Array.of(1), result: null}
   }
 
   let submissions = 0
@@ -405,7 +405,7 @@ for (const prepareBeforeDeploy of [true, false]) {
       async prove() {
         phases.push("prove")
         if (duringProof) throw failure
-        return {publicIntent: Uint8Array.of(1), result: null}
+        return {intentSha256: "9".repeat(64), publicIntent: Uint8Array.of(1), result: null}
       }
     }
     await assert.rejects(runFresh(async prepare => {

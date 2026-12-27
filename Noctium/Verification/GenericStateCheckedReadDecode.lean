@@ -188,7 +188,7 @@ theorem accepted_scalarRead_environment
         (instructions.toList.zipIdx) relation.instructions = true)
     (admitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ()) :
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ()) :
     let reads := plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)
     ∃ values, decodeReads reads witness = .ok values ∧
       TypedEnvironment hash witness (readAliases reads) values (readTypes reads) ∧
@@ -241,7 +241,7 @@ theorem lowerWithEffectBoundaries_decodeReads (state : List StateDecl)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
       (fun left right => left.name ≠ right.name))
     (typed : ∀ read ∈ plan.reads.drop inputPlan.reads.length,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ plan.reads.drop inputPlan.reads.length,
       (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty) :
     ∃ decodedValues,
@@ -279,7 +279,7 @@ theorem lowerWithEffectBoundaries_read_candidate (state : List StateDecl)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
       (fun left right => left.name ≠ right.name))
     (fresh : base.lookup name = none)
-    (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ name)).val ≤ Native.sourceMaximum ty) :
     ∃ candidate : ty.Denote,
       (base ++ decodedValues).lookup name = some (Value.pack ty candidate) ∧

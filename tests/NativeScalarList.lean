@@ -259,13 +259,13 @@ private def scalarListContext : EvalContext := {
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "inspect")
     (scalarListInputValues 0 (List.replicate 128 0))
     scalarListNullRootState with
-  | .error _ => Bool.true
+  | .error message => message == "missing or non-list state value"
   | .ok _ => Bool.false
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "inspect")
     (scalarListInputValues 0 (List.replicate 128 0))
     scalarListNullNestedState with
-  | .error _ => Bool.true
+  | .error message => message == "missing or non-list state value"
   | .ok _ => Bool.false
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "popRoot")
@@ -277,7 +277,7 @@ private def scalarListContext : EvalContext := {
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "popNested")
     (scalarListInputValues 0 (List.replicate 128 0)) scalarListAbsentParentState with
-  | .error _ => Bool.true
+  | .error message => message == "missing or non-list state value"
   | .ok _ => Bool.false
 
 #guard match Entrypoint.run scalarListContext (nativeScalarListEntry "guardedPop")

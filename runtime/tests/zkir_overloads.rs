@@ -138,9 +138,14 @@ fn compiled_conversions_match_known_values_and_reject_changed_witnesses() {
     assert_eq!(honest.len(), 10);
     for index in [0, 2, 4, 6, 8, 9] {
         execution.preimage.private_transcript[index] = honest[index] - Fr::from(1u64);
-        assert!(
-            execution.preimage.check(&circuit).is_err(),
-            "changed witness limb {index}"
+        refused_in(
+            format_args!("changed witness limb {index}"),
+            execution.preimage.check(&circuit),
+            if index == 4 {
+                "Public transcript input mismatch for input 43"
+            } else {
+                "Communications commitment mismatch"
+            },
         );
         execution.preimage.private_transcript.clone_from(&honest);
     }
@@ -154,7 +159,11 @@ fn compiled_conversions_match_known_values_and_reject_changed_witnesses() {
     );
 
     let zero = changed(&inputs, "cScalar", number("Curve25519Scalar", 0));
-    assert!(execute(&plan, &zero, &stored).is_err(), "inverted zero");
+    refused_in(
+        "inverted zero",
+        execute(&plan, &zero, &stored),
+        "cannot invert zero of type Curve25519Scalar",
+    );
 }
 
 fn accept_inputs() -> Inputs {

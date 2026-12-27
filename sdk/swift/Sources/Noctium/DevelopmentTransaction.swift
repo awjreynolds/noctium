@@ -88,10 +88,11 @@ public struct ApprovalSubject: Equatable, Sendable {
     public let networkId: String
     /// The policy's fee limit in atomic DUST. This is not a quote.
     public let maxDust: String
+    public let intentSha256: String
 
     public init(
         profile: String, attemptId: String, contractAddress: String, event: Event, entrypoint: String?,
-        networkId: String, maxDust: String
+        networkId: String, maxDust: String, intentSha256: String
     ) {
         self.profile = profile
         self.attemptId = attemptId
@@ -100,6 +101,7 @@ public struct ApprovalSubject: Equatable, Sendable {
         self.entrypoint = entrypoint
         self.networkId = networkId
         self.maxDust = maxDust
+        self.intentSha256 = intentSha256
     }
 }
 
@@ -127,13 +129,20 @@ public struct ApprovalRequest: Equatable, Sendable {
         guard let event = ApprovalSubject.Event(rawValue: try text("event")) else { throw invalid }
         let entrypoint = event == .call ? try text("entrypoint") : nil
         guard event == .call || fields["entrypoint"] is NSNull else { throw invalid }
+        guard let digest = fields["intentSha256"], !(digest is NSNull) else {
+            throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_MISSING_INTENT_SHA256))
+        }
+        guard let intentSha256 = digest as? String, intentSha256.utf8.count == 64,
+              intentSha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+            throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH))
+        }
         self.operation = operation
         requestId = try text("requestId")
         capability = try text("capability")
         subject = ApprovalSubject(
             profile: try text("profile"), attemptId: try text("attemptId"),
             contractAddress: try text("contractAddress"), event: event, entrypoint: entrypoint,
-            networkId: try text("networkId"), maxDust: try text("maxDust")
+            networkId: try text("networkId"), maxDust: try text("maxDust"), intentSha256: intentSha256
         )
     }
 }
@@ -172,6 +181,7 @@ public final class DevelopmentTransaction {
         /// The chain's ledger parameters differ from the ones that the call was proved with. A difference in the
         /// fee prices alone is accepted. The wallet was not asked.
         /// Read the parameters from the chain again and prove a new call.
+        case outsideTimeToDismiss
         case chainParametersChanged
         /// The journal holds no such attempt. Do not wait for this attempt.
         /// This says nothing about the chain. If the journal was lost, read the contract state first.
@@ -190,8 +200,9 @@ public final class DevelopmentTransaction {
         /// Not final. A relay reports that the attempt expired, and Rust could not check that. The transaction may
         /// still land, so a replacement can take effect twice. Observe again. `DevelopmentLocalnet` never reports it.
         case reportedExpired
-        /// Final. The attempt can never land. Its time to live passed, and Rust's own complete scan of finalized
-        /// blocks did not find it. Prove a new call if it is still needed.
+        /// Final. The attempt can never land. Either the chain adapter reported from the first submission that no
+        /// node can have taken it, or its time to live passed and Rust's own complete scan of finalized blocks did
+        /// not find it. Prove a new call if it is still needed.
         case rejected
         /// The call was accepted and took effect, but the private store held another revision, so none of the
         /// call's private writes was applied. Never repeat the call. Keep the journal record, because it holds the
@@ -203,6 +214,7 @@ public final class DevelopmentTransaction {
             let status = try JSONDecoder().decode(Status.self, from: step)
             switch (status.status, status.status == "step_error" ? status.error : status.phase) {
             case ("step_error", "noctium_client_StaleState"): self = .staleState
+            case ("step_error", "noctium_client_OutsideTimeToDismiss"): self = .outsideTimeToDismiss
             case ("step_error", "noctium_client_ChainParametersChanged"): self = .chainParametersChanged
             case ("step_error", "noctium_client_NoRecord"): self = .noRecord
             case ("step_error", "noctium_client_IncludedElsewhere"): self = .includedElsewhere
@@ -230,6 +242,7 @@ public final class DevelopmentTransaction {
         let capability: String
         let schema: String
         let profile: String
+        let intentSha256: String?
     }
 
     private struct Status: Decodable {
@@ -337,6 +350,9 @@ public final class DevelopmentTransaction {
             throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INVALID_RESPONSE))
         }
         guard let request = try ApprovalRequest(pending: pending) else { return nil }
+        guard request.subject.intentSha256 == subject.intentSha256 else {
+            throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH))
+        }
         guard request.subject == subject else {
             throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INVALID_RESPONSE))
         }
@@ -350,6 +366,9 @@ public final class DevelopmentTransaction {
     ) throws -> Data {
         let pending = pending.ownedCopy()
         let request = try ApprovalRequest(pending: pending)
+        if let request, let approval, request.subject.intentSha256 != approval.subject.intentSha256 {
+            throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH))
+        }
         if approval != nil || request?.operation == .funding {
             guard let request, request == approval else {
                 throw WitnessSession.Failure.nativeStatus(Int32(NOCTIUM_NATIVE_INVALID_ARGUMENT))

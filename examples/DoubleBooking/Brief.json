@@ -1,0 +1,11 @@
+{
+  "purpose": "Demonstrate a double booking across two calls.",
+  "actors": "Alice and Bob.",
+  "assets": "One reservation.",
+  "privilegedRoles": "No administrator.",
+  "circuitReplacement": "No deployment authority assigned for this local example.",
+  "privacy": "The ticket input is private to the caller in the interface. The example publishes the expected number in source.",
+  "knownRisks": "Bob can book after Alice. The ticket offers no authentication.",
+  "outOfScope": "Production booking and payments.",
+  "securityContact": "Follow SECURITY.md in this repository."
+}

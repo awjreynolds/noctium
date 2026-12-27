@@ -16,6 +16,7 @@ end
 noctium_contract CounterAmounts where
   counter total
   tree epochs : Bytes32 => Bytes32 => Counter
+  constructor(initial : UInt 16) where increment total by initial end
 
   entry apply uses counterAmountInputs where
     member epochs[disclose(owner)] as ownerPresent
@@ -47,7 +48,7 @@ noctium_contract CounterAmounts where
 
   entry guarded uses counterAmountInputs where
     when enabled increment epochs[disclose(owner)][disclose(spender)]
-      by disclose(assertThen(enabled, amount))
+      by disclose(assert(enabled, "enabled must hold", amount))
   end
 end
 

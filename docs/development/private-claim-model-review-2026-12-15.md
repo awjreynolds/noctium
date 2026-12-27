@@ -1,5 +1,7 @@
 # PrivateClaim source-model pins
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The [current model pin](../../proofs/PrivateClaimVerification.model.sha256) is the
 SHA-256 of the exported PrivateClaim source model. The export and both source
 proofs are checked with:

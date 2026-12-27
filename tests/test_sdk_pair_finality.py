@@ -114,11 +114,11 @@ class PairFinalityReport(unittest.TestCase):
     def test_operation_and_state_controls(self):
         self.reject(
             lambda report: report["deployments"].pop(),
-            r"zip\(\) argument 2 is shorter than argument 1",
+            "pair deployment count$",
         )
         self.reject(
             lambda report: report["deployments"].append(report["deployments"][0]),
-            r"zip\(\) argument 2 is longer than argument 1",
+            "pair deployment count$",
         )
         self.reject(
             lambda report: report["deployments"].reverse(),
@@ -150,13 +150,13 @@ class PairFinalityReport(unittest.TestCase):
     def test_receipt_order_and_identity_controls(self):
         shared = "invalid ScalarWitness finality evidence"
         for key, value, text in (
-            ("event", "Call", shared),
+            ("event", "Call", shared + ": receipt event$"),
             ("contractStateBytes", 0, "unexpected deployment receipt"),
             ("contractStateBytes", True, "unexpected deployment receipt"),
-            ("contractStateSha256", "unknown", shared),
+            ("contractStateSha256", "unknown", shared + ": receipt digest encoding$"),
             ("intentId", "0x" + digest(5), "unexpected deployment receipt"),
-            ("height", "04", shared), ("height", "2", "deployment order"),
-            ("finalizedHeight", "3", shared), ("extrinsicIndex", True, shared),
+            ("height", "04", shared + ": height$"), ("height", "2", "deployment order"),
+            ("finalizedHeight", "3", shared + ": finalized block order$"), ("extrinsicIndex", True, shared + ": extrinsic index$"),
             ("body", [], "unexpected deployment receipt"),
         ):
             with self.subTest(key=key, value=value):
@@ -166,15 +166,15 @@ class PairFinalityReport(unittest.TestCase):
         for key, text in (
             ("contractAddress",
              r"wrong deployed operation, state or key for TypedWitness\.PairCaller\.forward"),
-            ("intentId", "reused deployment address or intent"), ("transactionId", shared),
-            ("extrinsicHash", shared), ("blockHash", shared), ("finalizedHash", shared),
+            ("intentId", "reused deployment address or intent"), ("transactionId", shared + ": reused transaction$"),
+            ("extrinsicHash", shared + ": reused extrinsic$"), ("blockHash", shared + ": reused block$"), ("finalizedHash", shared + ": reused block$"),
         ):
             with self.subTest(reused=key):
                 self.reject(lambda report: report["deployments"][1]["receipt"].update(
                     {key: report["deployments"][0]["receipt"][key]}), text)
         self.reject(
             lambda report: report["start"].update(blockHash=digest(9)),
-            "invalid ScalarWitness finality evidence",
+            "invalid ScalarWitness finality evidence: start genesis$",
         )
         self.reject(
             lambda report: report["start"].update(height="1", blockHash=digest(120)),

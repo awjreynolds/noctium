@@ -111,13 +111,16 @@ def require_unchanged(built, artifacts):
     require(built == REPLAY["measure"](artifacts), "a build output changed during the run")
 
 
-def names_phone(content, identifiers):
+def phone_identifier_form(content, identifiers):
     """Report whether any identifier of at least four characters occurs in the content."""
     text = json.dumps(content, ensure_ascii=False).lower()
     values = [str(value or "").strip().lower() for value in identifiers]
-    return any(
-        len(value) >= 4 and (value in text or value.replace("-", "") in text) for value in values
-    )
+    if any(len(value) >= 4 and value in text for value in values):
+        return "literal"
+    if any(len(value) >= 4 and value.replace("-", "") in text for value in values):
+        return "compact"
+    return None
+
 
 
 def require_searchable(host, phone, advice):
@@ -143,7 +146,7 @@ def require_searchable(host, phone, advice):
         for value in phone.identifiers
     )
     require(
-        not short and not names_phone(fixed, phone.identifiers),
+        not short and not phone_identifier_form(fixed, phone.identifiers),
         "the name or an identifier of this phone also occurs in the ordinary text of a "
         f"report, so a report could not be searched for it. {advice}",
     )
@@ -702,10 +705,9 @@ def describe(context, intent):
 
 def require_private(report, identifiers):
     """Refuse a report that contains anything naming this phone or its owner."""
-    require(
-        not names_phone(report, identifiers),
-        "the report contains a device or account identifier",
-    )
+    form = phone_identifier_form(report, identifiers)
+    if form:
+        raise QualificationError(f"the report contains a {form} device or account identifier")
 
 
 def heading(host, phone):

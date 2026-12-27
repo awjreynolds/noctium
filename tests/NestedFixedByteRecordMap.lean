@@ -310,7 +310,7 @@ private def nestedFixedByteRecordMapScenario : Except String _root_.Bool := do
 
 #guard match LedgerValueType.recordMapKeyFieldsAtDepth nestedFixedByteRecordMapKeyEnvironment
     (.structure "NestedFixedByteRecordMap.Key") 14 with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "record Map parent path exceeds the native insertion depth"
   | .ok _ => _root_.Bool.false
 
 #guard match LedgerValueType.validate Capabilities.source
@@ -333,5 +333,5 @@ private def nestedFixedByteRecordMapScenario : Except String _root_.Bool := do
     ("firstAccepted", .bool _root_.Bool.true), ("firstCode", .uint 65535 101),
     ("lateAccepted", .bool _root_.Bool.false), ("lateCode", .uint 65535 303)]
     nestedFixedByteRecordMapInitial with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "input type mismatch for 'lateId'"
   | .ok _ => _root_.Bool.false

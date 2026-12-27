@@ -92,7 +92,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     parts valid
     simp only [lowerOpaqueBytes, ReuseFree.lowerOpaqueBytes, *]
     twin_inner
-  case case150 | case152 | case153 | case157 | case158 =>
+  case case151 | case153 | case154 | case158 | case159 =>
     rename_i valid
     parts valid
     simp only [lowerOpaqueString, ReuseFree.lowerOpaqueString, *]
@@ -103,18 +103,18 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       | case52 | case53 | case54 | case55 | case56 | case57 | case58 | case59 | case60 | case62
       | case64 | case65 | case70 | case71 | case72 | case73 | case74
       | case77 | case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86
-      | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 =>
+      | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 | case97 =>
     rename_i valid
     parts valid
     simp only [lowerExpr, ReuseFree.lowerExpr, *]
     twin_inner
   case case2 => simp only [lowerOpaqueBytes, ReuseFree.lowerOpaqueBytes]; exact twin_reference _
-  case case151 => simp only [lowerOpaqueString, ReuseFree.lowerOpaqueString]; exact twin_reference _
+  case case152 => simp only [lowerOpaqueString, ReuseFree.lowerOpaqueString]; exact twin_reference _
   case case31 | case32 | case33 =>
     simp only [lowerExpr, ReuseFree.lowerExpr]
     first | exact twin_typedReference _ _ | exact twin_reference _
-  case case110 => simp only [lowerBytes, ReuseFree.lowerBytes]; exact twin_byteReference _ _
-  case case5 | case154 | case75 =>
+  case case111 => simp only [lowerBytes, ReuseFree.lowerBytes]; exact twin_byteReference _ _
+  case case5 | case155 | case75 =>
     rename_i valid
     parts valid
     simp only [lowerOpaqueBytes, ReuseFree.lowerOpaqueBytes, lowerOpaqueString,
@@ -124,7 +124,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.after (by still) (by twin_inner) fun _ _ => ?_
     exact Twin.use twin_select fun _ _ held =>
       ⟨held.2.2.1, held.2.1, held.1, held.2.2.2.1⟩
-  case case6 | case155 =>
+  case case6 | case156 =>
     rename_i valid
     parts valid
     simp only [lowerOpaqueBytes, ReuseFree.lowerOpaqueBytes, lowerOpaqueString,
@@ -137,7 +137,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     simp only [lowerOpaqueBytes, ReuseFree.lowerOpaqueBytes, lowerExpr, ReuseFree.lowerExpr]
     refine Twin.localOpaque _ (ty := .opaqueBytes) (by simp) (by still) ?_ ?_
     all_goals apply_assumption; assumption
-  case case156 | case68 =>
+  case case157 | case68 =>
     rename_i valid
     parts valid
     simp only [lowerOpaqueString, ReuseFree.lowerOpaqueString, lowerExpr, ReuseFree.lowerExpr]
@@ -149,7 +149,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     simp only [lowerExpr, ReuseFree.lowerExpr]
     exact Twin.localBytes fab _ (by assumption) (by apply_assumption; assumption)
       (by apply_assumption; assumption)
-  case case142 =>
+  case case143 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes]
@@ -162,7 +162,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.local fab _ ?_ (by assumption) ?_ ?_
     · intro _ same; subst same; exact other _ _ rfl (HEq.refl _)
     all_goals apply_assumption; assumption
-  case case143 =>
+  case case144 =>
     rename_i other _ _ _ _ valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes, *]
@@ -174,14 +174,14 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     parts valid
     simp only [lowerExpr, ReuseFree.lowerExpr]
     twin_inner
-  case case111 | case113 | case114 | case115 | case116 | case117 | case118 | case119
-      | case120 | case123 | case132 | case135 | case145 | case126 | case128 | case130
-          | case138 | case140 | case144 =>
+  case case112 | case114 | case115 | case116 | case117 | case118 | case119 | case120
+      | case121 | case124 | case133 | case136 | case146 | case127 | case129 | case131
+          | case139 | case141 | case145 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes, *]
     twin_inner
-  case case139 =>
+  case case140 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes]
@@ -278,43 +278,43 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       (by free_shape) (Twin.use (twin_hashRow "transient_hash" (by decide)
         [fieldImmediate domain, a, b] [fieldImmediate domain, _, _]) fun _ _ held =>
           .cons (by links) (.cons held.2.1 (.cons held.1 .nil)))
-  case case97 | case98 | case99 =>
+  case case98 | case99 | case100 =>
     rename_i valid
     try simp only [List.forall_mem_cons] at valid
     try obtain ⟨_, _⟩ := valid
     simp only [lowerFabHashFields, ReuseFree.lowerFabHashFields, *]
     twin_inner
-  case case100 | case101 | case102 | case103 | case104 | case105 | case106 | case107 | case108
-      | case109 =>
+  case case101 | case102 | case103 | case104 | case105 | case106 | case107 | case108 | case109
+      | case110 =>
     rename_i valid
     simp only [lowerFabHashField, ReuseFree.lowerFabHashField, *]
     twin_inner
-  case case146 | case147 =>
+  case case147 | case148 =>
     rename_i valid
     try simp only [List.forall_mem_cons] at valid
     try obtain ⟨_, _⟩ := valid
     simp only [lowerNativeVectorFields, ReuseFree.lowerNativeVectorFields]
     twin_inner
-  case case148 | case149 =>
+  case case149 | case150 =>
     rename_i valid
     try simp only [List.forall_mem_cons] at valid
     try obtain ⟨_, _⟩ := valid
     simp only [lowerBytes32VectorFields, ReuseFree.lowerBytes32VectorFields]
     twin_inner
-  case case129 | case131 =>
+  case case130 | case132 =>
     rename_i valid
     parts valid
     have members := GenericStateExpressionChildren.validateList_members _ _ _ (by assumption)
     simp only [lowerBytes, ReuseFree.lowerBytes]
     twin_inner
-  case case112 =>
+  case case113 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes]
     refine Twin.after (by still) (by twin_inner) fun first second => ?_
     refine Twin.after (by still) (Twin.use (twin_copies _ _) fun _ _ held => held.1.2) fun _ _ => ?_
     exact Twin.pure fun _ _ held => ⟨held.2.1.1, held.1⟩
-  case case43 | case49 | case137 =>
+  case case43 | case49 | case138 =>
     rename_i checked refused _ _ _ valid
     simp [Expr.validate, seq_ok, ite_ok, throw_ok, ok_bind, error_bind, *] at valid
   case case42 =>
@@ -346,7 +346,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       exact Twin.shaped (by cached_shape ("transient_hash", opening :: operands, none))
         (by free_shape) (Twin.use (twin_hashRow "transient_hash" (by decide) (opening :: operands)
           (other :: others)) fun _ _ held => .cons held.2.1 held.1)
-  case case121 =>
+  case case122 =>
     rename_i valid _ accepted _ _ _ checked
     parts checked
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -354,7 +354,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.after (by still) (by twin_inner) fun operands others => ?_
     exact Twin.use (twin_sha512Fab (clean := True) _ _ operands others fun _ =>
       fab.hash _ _ _ _ _ valid accepted) fun _ _ held => ⟨held.1, .inr trivial⟩
-  case case124 =>
+  case case125 =>
     rename_i valid _ accepted _ _ _ checked
     parts checked
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -362,7 +362,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.after (by still) (by twin_inner) fun operands others => ?_
     exact Twin.use (twin_keccak256Fab (clean := True) _ _ operands others fun _ =>
       fab.hash _ _ _ _ _ valid accepted) fun _ _ held => ⟨held.1, .inr trivial⟩
-  case case122 | case125 =>
+  case case123 | case126 =>
     rename_i valid _ refused _ _ _ checked
     parts checked
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -374,7 +374,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
           fun _ _ held => ⟨held.1, .inl held.2⟩
       | exact Twin.use (twin_keccak256Fab (clean := False) _ _ operands others False.elim)
           fun _ _ held => ⟨held.1, .inl held.2⟩
-  case case127 =>
+  case case128 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes]
@@ -383,7 +383,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       (by twin_inner) (fun state _ => encodePoint_five point state) (fun _ _ _ held _ => held)
       fun fields others => ?_
     exact Twin.use (twin_pointDigest fields others) fun _ _ held => ⟨held.1, .inr held.2.1⟩
-  case case133 =>
+  case case134 =>
     rename_i valid _ accepted _ _ _ checked
     parts checked
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -393,7 +393,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       fun _ => ?_) fun _ _ held => ⟨held.1, .inr trivial⟩) fun _ _ => by twin_inner
     rw [alignment_fab]
     exact fab.hash _ _ _ _ _ valid accepted
-  case case134 =>
+  case case135 =>
     rename_i valid _ refused _ _ _ checked
     parts checked
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -402,7 +402,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       fun operands others => ?_)
     exact Twin.after (by still) (Twin.use (twin_persistentHash (clean := False) _ operands others _
       False.elim) fun _ _ held => ⟨held.1, .inl held.2⟩) fun _ _ => by twin_inner
-  case case136 =>
+  case case137 =>
     rename_i valid _ accepted _ _ _ _ checked
     simp only [Expr.validate, seq_ok, ite_ok, throw_ok, valid, accepted, ok_bind, false_and,
       and_false, or_false] at checked
@@ -419,7 +419,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
         fun _ => ?_) fun _ _ held => ⟨by links, .inr trivial⟩) fun _ _ => by twin_inner
       rw [alignment_commit]
       exact fab.commit _ _ _ _ _ valid accepted
-  case case141 =>
+  case case142 =>
     rename_i valid
     parts valid
     simp only [lowerBytes, ReuseFree.lowerBytes]

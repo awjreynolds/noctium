@@ -19,6 +19,30 @@ pub struct CompilerRecord {
     pub native_plan_sha256: String,
     pub native_circuit_sha256: String,
     pub state_layout: StateLayout,
+    #[serde(default)]
+    pub assertion_diagnostics: Vec<AssertionDiagnostic>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AssertionDiagnostic {
+    pub message: String,
+    pub span: AssertionSpan,
+}
+
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+pub struct AssertionSpan {
+    pub file: String,
+    pub line: u64,
+    pub column: u64,
+}
+
+impl AssertionDiagnostic {
+    pub(crate) fn describe(&self) -> String {
+        format!(
+            "{}:{}:{}: {}",
+            self.span.file, self.span.line, self.span.column, self.message
+        )
+    }
 }
 
 impl CompilerRecord {
@@ -42,6 +66,12 @@ impl CompilerRecord {
                 .with_context(|| format!("compiler metadata lacks {name}"))
         };
         Ok(Self {
+            assertion_diagnostics: entrypoint
+                .get("assertionDiagnostics")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()?
+                .unwrap_or_default(),
             native_plan_sha256: digest("nativePlanSha256")?,
             native_circuit_sha256: digest("nativeCircuitSha256")?,
             state_layout: serde_json::from_value(metadata["stateLayout"].clone())
@@ -52,9 +82,28 @@ impl CompilerRecord {
     /// Return the plan and circuit only when both files are the ones the compiler recorded.
     pub fn load(&self, plan: &[u8], circuit: &[u8]) -> Result<(Plan, IrSource)> {
         self.verify(plan, circuit)?;
-        let plan = serde_json::from_slice(plan).context("invalid source plan")?;
+        let mut parsed: Plan = serde_json::from_slice(plan).context("invalid source plan")?;
+        if !self.assertion_diagnostics.is_empty() {
+            let json: Json = serde_json::from_slice(plan)?;
+            let checks: Vec<_> = json["circuit"]["constraints"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(json["guards"].as_array().into_iter().flatten())
+                .collect();
+            if checks.len() == self.assertion_diagnostics.len() {
+                parsed.circuit.diagnostics = checks
+                    .into_iter()
+                    .zip(&self.assertion_diagnostics)
+                    .map(|(expr, diagnostic)| {
+                        serde_json::from_value(expr.clone()).map(|expr| (expr, diagnostic.clone()))
+                    })
+                    .collect::<serde_json::Result<_>>()
+                    .unwrap_or_default();
+            }
+        }
         let circuit = crate::load_circuit(circuit).context("invalid native circuit")?;
-        Ok((plan, circuit))
+        Ok((parsed, circuit))
     }
 
     pub(crate) fn verify(&self, plan: &[u8], circuit: &[u8]) -> Result<()> {
@@ -119,8 +168,8 @@ mod tests {
 
     fn plan(entrypoint: &str) -> Json {
         json!({
-            "schemaVersion": 1, "entrypoint": entrypoint, "operations": [], "reads": [],
-            "state": [], "circuit": {"inputs": [], "outputs": []}
+            "schemaVersion": 2, "entrypoint": entrypoint, "operations": [], "reads": [],
+            "state": [], "circuit": {"inputs": [], "outputs": [], "sharedBindings": []}
         })
     }
 
@@ -142,6 +191,7 @@ mod tests {
 
     fn record(plan: &str, circuit: &str) -> CompilerRecord {
         CompilerRecord {
+            assertion_diagnostics: Vec::new(),
             native_plan_sha256: digest(plan.as_bytes()),
             native_circuit_sha256: digest(circuit.as_bytes()),
             state_layout: StateLayout {

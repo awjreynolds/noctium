@@ -72,7 +72,7 @@ def main (args : List String) : IO Unit := do
       pure (dir, some data)
     | _ => throw (IO.userError "expected SDK artifact directory [--fixture PATH]")
   let path := fun suffix => System.FilePath.mk dir / ("TypedWitness.ScalarWitness.claim." ++ suffix)
-  let plan ← load (path "impact.json") "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+  let plan ← load (path "impact.json") "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
   let call ← load (path "zkir") "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
   let control ← IO.ofExcept (Json.parse (← IO.FS.readFile (path "witness.control.json")))
   unless SDKScalarReplay.checked && SDKScalarControl.checked control && SDKScalarRelation.checked call &&

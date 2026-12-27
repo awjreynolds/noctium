@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 function logged(log) {
   const reasons = new Map();
   const add = (transaction, reason) => reasons.set(transaction, (reasons.get(transaction) ?? new Set()).add(reason.trim()));
@@ -11,12 +13,18 @@ function logged(log) {
 }
 
 /** Replace the reason that the ledger rules predict for each entry by the equal one that the node logged. */
-export function addNodeReasons(report, log) {
-  const reasons = logged(log);
+export async function addNodeReasons(report, readLog, seconds = 10) {
   const entries = [...report.calls, ...report.refusals].filter(({ expectedReason }) => expectedReason);
+  const key = entry => entry.refusedTransaction ?? entry.identifiers.join();
+  const end = Date.now() + seconds * 1000;
+  let reasons = logged(await readLog());
+  while (entries.some(entry => !reasons.has(key(entry))) && Date.now() < end) {
+    await sleep(Math.min(500, end - Date.now()));
+    reasons = logged(await readLog());
+  }
   for (const entry of entries) {
-    const { expectedReason, identifiers, refusedTransaction } = entry;
-    const transaction = refusedTransaction ?? identifiers.join();
+    const { expectedReason } = entry;
+    const transaction = key(entry);
     const [reason, ...others] = reasons.get(transaction) ?? [];
     const name = entry.case ?? entry.operation;
     if (!reason || others.length) throw new Error(`${name}: the node logged ${reason ? 'more than one reason' : 'no reason'}`);

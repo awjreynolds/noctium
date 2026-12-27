@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate the records of one exercise session and report completion with its denominator.
 
-The checker reads one JSON file made from docs/guide/exercises/results-template.json. It
+The checker reads one JSON file made from tests/exercises/results-template.json. It
 checks form and consistency. It cannot tell whether a session took place.
 """
 

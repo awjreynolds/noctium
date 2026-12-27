@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the plans and tagged states that the Swift and Android snapshot tests read.
+"""Write the plans and tagged states that the runtime snapshot tests read.
 
   source scripts/noctium-dev-env.sh
   python3 -B scripts/regenerate-snapshot-fixtures.py
@@ -22,15 +22,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 replay = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
-SWIFT = ROOT / "sdk/swift/Tests/NoctiumTests"
-FIXTURES = SWIFT / "Fixtures"
+FIXTURES = ROOT / "runtime/tests/fixtures/snapshots"
 PAGES = ROOT / "tests/fixtures/native-collection-pages"
-ANDROID = ROOT / "sdk/android/tests"
-MANIFEST = ANDROID / "collection-pages-fixture.json"
 NESTED_RECORD_MAP_INPUTS = ROOT / "runtime/tests/fixtures/nested-fixed-byte-record-map/321"
 COUNTER_INPUTS = ROOT / "runtime/tests/fixtures/native-counter/321"
 COMPILED = {FIXTURES, NESTED_RECORD_MAP_INPUTS, COUNTER_INPUTS}
-PINNED = [*sorted(SWIFT.glob("*.swift")), replay["RECIPES"]]
+PINNED = [replay["RECIPES"]]
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--manifest-path", "runtime/Cargo.toml"]
 
 
@@ -40,7 +37,7 @@ def digest(path):
 
 def fixture_files():
     found = [*FIXTURES.rglob("*.json"), *FIXTURES.rglob("*.state"), *PAGES.iterdir(),
-             *ANDROID.glob("*.state"), *NESTED_RECORD_MAP_INPUTS.iterdir(),
+             *NESTED_RECORD_MAP_INPUTS.iterdir(),
              *COUNTER_INPUTS.iterdir()]
     return {path: digest(path) for path in found}
 
@@ -51,7 +48,7 @@ def compiler_origins():
             if "reason" not in origin and COMPILED & {*path.parents}}
 
 
-def exporters(emitted, plan, scratch):
+def exporters(emitted):
     return [
         ("collection_reads", "state_only_swift_fixtures_match_their_declared_contents",
          {"NOCTIUM_SWIFT_STATE_ONLY_FIXTURES": "1"}),
@@ -66,19 +63,16 @@ def exporters(emitted, plan, scratch):
           "NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE": "1"}),
         ("collection_reads", "retained_collection_snapshot_pages_match_c_abi",
          {"NOCTIUM_COLLECTION_FIXTURE_EXPORT": PAGES}),
-        ("collection_reads", "android_collection_snapshot_transitions",
-         {"NOCTIUM_ANDROID_COLLECTION_PLAN": plan,
-          "NOCTIUM_ANDROID_COLLECTION_EXPORT": scratch / "android"}),
         ("swift_bytes33_map_fixture",
-         "swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest",
+         "runtime_bytes33_map_fixture_matches_compact_and_rejects_bad_digest",
          {"NOCTIUM_FIXED_BYTE_KEYS_DIR": emitted("Bytes33Map"),
           "NOCTIUM_SWIFT_BYTES33_MAP_FIXTURE_DIR": "1"}),
         ("swift_generic_record_map_fixture",
-         "swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages",
+         "runtime_generic_record_map_fixture_matches_compact_and_rejects_bad_pages",
          {"NOCTIUM_GENERIC_RECORD_MAP_DIR": emitted("GenericRecordMap"),
           "NOCTIUM_SWIFT_GENERIC_RECORD_MAP_FIXTURE_DIR": "1"}),
         ("swift_nested_fixed_byte_record_map_fixture",
-         "swift_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages",
+         "runtime_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages",
          {"NOCTIUM_SWIFT_NESTED_RECORD_FIXTURE_DIR": "1"}),
         ("counter_snapshot_ffi", "source_emitted_counter_snapshots_match_compact_getters",
          {"NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR": emitted("CounterSnapshot"),
@@ -112,24 +106,9 @@ def run_exporter(program, test, environment):
     print(f"exported by {program} {test}", flush=True)
 
 
-def update_manifest(files):
-    manifest = json.loads(MANIFEST.read_text())
-
-    def update(entry):
-        if "sha256" in entry:
-            entry["sha256"] = digest(files[entry["file"]])
-        else:
-            for value in entry.values():
-                if isinstance(value, dict):
-                    update(value)
-
-    update(manifest)
-    MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
-
-
-def update_pins(before, after):
+def update_pins(before, after, pins=PINNED):
     changed = {before[path]: after[path] for path in before if after[path] != before[path]}
-    for file in PINNED:
+    for file in pins:
         old = text = file.read_text()
         for digest_before, digest_after in changed.items():
             text = text.replace(digest_before, digest_after)
@@ -142,8 +121,7 @@ def export(scratch):
     origins = compiler_origins()
     plans = {path.parent.name: origin["source"] for path, origin in origins.items()
              if path.name == "plan.impact.json"}
-    android_source = str((ANDROID / "CollectionPages.lean").relative_to(ROOT))
-    replay["build_compiler"](replay["origin_sources"](origins) | {android_source})
+    replay["build_compiler"](replay["origin_sources"](origins))
     for path, fresh in replay["compare_artifacts"](origins)[1].items():
         shutil.copyfile(fresh, path)
 
@@ -158,16 +136,8 @@ def export(scratch):
         shutil.copyfile(FIXTURES / name / "compact.json", directory / "compact.json")
         return directory
 
-    plan = output(android_source) / "AndroidCollectionPages.inspect.impact.json"
-    named = {path.name: path for path in [ANDROID / "CollectionPages.lean", plan,
-                                          *PAGES.glob("*.state"), *ANDROID.glob("*.state")]}
-    for program, test, environment in exporters(emitted, plan, scratch):
-        if "NOCTIUM_ANDROID_COLLECTION_EXPORT" in environment:
-            update_manifest(named)
+    for program, test, environment in exporters(emitted):
         run_exporter(program, test, environment)
-    for state in (scratch / "android").iterdir():
-        shutil.copyfile(state, ANDROID / state.name)
-    update_manifest(named)
 
 
 def main():

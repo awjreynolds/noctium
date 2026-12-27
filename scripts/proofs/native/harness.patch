@@ -121,7 +121,7 @@ index 3c06a3c8..1a67fcac 100644
              },
              StdRng::from_entropy(),
          );
-@@ -1873,6 +1902,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1875,6 +1904,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          loop {
              if let Some(receipt) = node.finalized_receipt(&bound)? {
                  bound.check_receipt(&receipt)?;
@@ -145,7 +145,7 @@ index 3c06a3c8..1a67fcac 100644
                  return Ok((receipt, bound));
              }
              anyhow::ensure!(
-@@ -1994,10 +2040,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1996,10 +2042,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &caller.bundle,
                              parameters: &caller.parameters,
                          },
@@ -163,7 +163,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2228,10 +2281,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2230,10 +2283,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &[&mint.bundle, &register.bundle],
                              parameters: &mint.parameters,
                          },
@@ -181,7 +181,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2506,6 +2566,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2508,6 +2568,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          );
          let proved =
              coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
@@ -198,8 +198,8 @@ index 3c06a3c8..1a67fcac 100644
 +        }
          caller_owner.finish()?;
          callee_owner.finish()?;
-         let (receipt, bound) =
-@@ -2612,10 +2683,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+         let (receipt, bound) = finalize(&node, &policy, &dust, &dust_parameters, &proved).await?;
+@@ -2613,10 +2684,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
              "finalized token state has the wrong memo count"
          );
 
@@ -212,7 +212,7 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2892,6 +2961,12 @@ fn assert_rejects_spend_overspend(
+@@ -2893,6 +2962,12 @@ fn assert_rejects_spend_overspend(
      }
  }
 
@@ -225,7 +225,7 @@ index 3c06a3c8..1a67fcac 100644
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
  fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-@@ -3013,11 +3088,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -3014,11 +3089,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
      assert_eq!(too_large.inputs[2], Fr::from(10u64));
      too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
      refused(too_large.check(&mint_circuit), "Bit bound failed");
@@ -240,7 +240,7 @@ index 3c06a3c8..1a67fcac 100644
              .map_err(anyhow::Error::msg)?;
      assert_eq!(minted_return["supply"], "10");
      assert!(
-@@ -3025,6 +3100,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -3026,6 +3101,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          "minted totalSupply read changed the state frame"
      );
 

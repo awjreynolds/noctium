@@ -26,7 +26,7 @@ noctium_contract Issue69NestedCounter where
     read epochs[disclose(owner)][disclose(spender)] as current
     write epochs[disclose(owner)][disclose(spender)] := cast(UInt 64, add(current, uint(1)))
     read epochs[disclose(owner)][disclose(spender)] as updated
-    require eq(updated, add(current, uint(1)))
+    assert eq(updated, add(current, uint(1))), "check failed: eq(updated, add(current, uint(1)))"
   end
 end
 

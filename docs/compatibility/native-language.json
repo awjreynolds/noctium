@@ -45,7 +45,7 @@
       "subjectSha256": "abeb64ae393048b751bc86f94ae39b7ef4ae216105dd4ee88be5beb51c647eb1",
       "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Matching parent passes the active guard and disabled guard skips the check. The owner of one checked live coin is the user.",
       "negative": "An extra caller argument fails constructor schema validation. Wrong contract, user including same bytes, and absent caller fail the active guard. Grandparent substitution, changed caller transcript or sender context reject.",
-      "passed": true,
+      "passed": false,
       "suite": "interfaces",
       "checks": [
         "constructor_caller_is_absent_and_later_calls_read_their_context",
@@ -70,7 +70,7 @@
       "subjectSha256": "fe9ad56d5a63329a2443a9b61c59731746f61edee2f294f44f295d87cc6c9f4b",
       "positive": "Two distinct active target claims bind three ordered calls. Disabling the second yields two. Equal raw claim payloads preserve separate sequence numbers with both, one or neither enabled.",
       "negative": "Two equal claims from separate parents cannot claim a single child. Duplicate sibling commitment and opening, missing child, swapped target, wrong selector, argument and expected balance reject.",
-      "passed": true,
+      "passed": false,
       "suite": "interfaces",
       "checks": [
         "ordered_typed_claims_match_two_targets_and_reject_swaps",
@@ -156,11 +156,12 @@
       "subjectSha256": "aa1548190f7094d2a5366c5c9299da8c6fcb01b9fda32169e7e061456b712531",
       "positive": "Index 2 returns 99. The valid record initializer compiles with ledger and witness output.",
       "negative": "The unknown field moves from 31:4 to 32:4 and index 3 moves from 8:45 to 9:45. Neither rejected variant publishes files. The previous ABI test returns INVALID_ARGUMENT and zero handles.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "emitted_fixed_byte_index_returns_99",
-        "witness_handoff_abi_is_strict_and_zeroes_failed_outputs"
+        "witness_handoff_abi_is_strict_and_zeroes_failed_outputs",
+        "language-outcomes"
       ]
     },
     "C-LANG-ALIAS": {
@@ -179,7 +180,7 @@
       "subjectSha256": "625306c49a19dbe3e9c3168e2cea9b2b2547629b9228eccccac54937faa5e795",
       "positive": "Native checks preserve empty values and the bytes at widths 31, 32 and 33. Public round trips at 1025, 1055, 4096 and 4097 check 31-byte limb order and the final partial limb. Private 1055 and 4097 also round-trip. UTF-8 é yields c3a9 and c3a90000.",
       "negative": "Wrong widths, invalid byte operations and changed packed returns fail. The retained UTF-8 replay rejects both a one-byte literal and a one-byte destination. Symbolic length 16777216 succeeds and 16777217 fails. Packed input 63489 and output 7937 exceed the respective limits.",
-      "passed": true,
+      "passed": false,
       "suite": "supplemental",
       "checks": [
         "zero_width_concat_matches_compact_and_binds_nonempty_return",
@@ -233,8 +234,8 @@
     "C-LANG-DEFAULT": {
       "subjectSha256": "66d5dbb667de12e7f73f206c7f0bd4f6f04f2c776f6553cffc6d4efed0f426e4",
       "positive": "The tuple contains zero and false. Pending is first. Opaque values are empty, fixed bytes and nominal UInt are zero, and native and foreign points are identities. The nested default preserves two empty members with no extra fields.",
-      "negative": "A Count return initialized from Amount rejects before publication, as does an unsupported ContractRef default in the source guard. Altering the nested count or supplying nonempty zero-width members fails.",
-      "passed": true,
+      "negative": "A Count return initialized from Amount rejects before publication, as does the nominal binding in the ContractRef guard. Altering the nested count or supplying nonempty zero-width members fails.",
+      "passed": false,
       "suite": "language",
       "checks": [
         "numeric_enum_casts_match_the_compact_ordinals_and_bounds",
@@ -243,7 +244,8 @@
         "nominal_uint_default_return_binds_typed_zero",
         "opaque_defaults_return_typed_empty_values_and_bind_them",
         "nested_record_default_preserves_zero_width_members",
-        "composite_defaults_decode_to_typed_zero_values_and_bind_them"
+        "composite_defaults_decode_to_typed_zero_values_and_bind_them",
+        "sealed_defaults_and_constructor_only_helper_reach_native_storage"
       ],
       "fixtures": [
         "CheckedEnumCasts",
@@ -288,7 +290,7 @@
       "subjectSha256": "566f642b1bcee039f8d879a2c1730db3ba0bf3836ed486d6a2cd4af069263801",
       "positive": "The unary helper resolves with one argument. The linked helper distinguishes 207 from 702.",
       "negative": "Zero and two arguments both reject for the unary declaration. Prior source checks reject missing returns, ambiguous overloads and recursion. The bound early-return relation rejects forged 18.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "linked_readable_helpers_preserve_native_argument_order",
@@ -302,7 +304,7 @@
       "subjectSha256": "79ba657d617bf7a8e8dd3217a833e2a62162d73f5052cfa996d4024dabe2147a",
       "positive": "Nested type and Nat forwarding gives (19,11) and (true,47) with inclusive maxima 15 and 63. The calls at 7 and 8 retain separate sites and return 34.",
       "negative": "Bounds 16 and 64 and altered returned fields fail. Swapping type and Nat arguments rejects before output. A helper, an alias and a record that specialize themselves without end reject.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "nested_type_and_natural_forwarding_matches_compact",
@@ -317,7 +319,7 @@
       "subjectSha256": "0bfe973718f603e5f9a39567798f41fea46214cfb04124fec02e0385fd2bc38f",
       "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
       "negative": "Reversed and runtime bounds reject. Swapped or changed replies fail. A two-request session stops before request three. Budget 1201 opens a session and 1202 fails.",
-      "passed": true,
+      "passed": false,
       "suite": "supplemental",
       "checks": [
         "finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints",
@@ -348,7 +350,7 @@
       "subjectSha256": "b9efa4fc68c34d54cd743558327ebdc8b65b1c221ccdd6722e722a938711000d",
       "positive": "A split-file unqualified circuit compiles to Impact constant 7. Distinct files export offset as 10 and 12. Editing only the left body gives 11 and 12. A separate selected import changes 20 to 21 and keeps the source identity.",
       "negative": "Missing files, cycles, ambiguous names, hidden selections and duplicate exports reject before publication. Replaying the changed result on old or unrelated circuit bytes fails.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "same_named_imports_bind_separate_library_bodies",
@@ -392,7 +394,7 @@
       "subjectSha256": "73bbc902304701722153f7ecb1829aa1b6ea387b3e20636a5d0e338888bec929",
       "positive": "True calls only the left provider and selects 7. False calls only the right provider and selects 9. An inactive assertion or narrowing cast does not run. A statement continuation runs once.",
       "negative": "Wrong active expectations and an active out-of-range cast fail. Source guards reject a non-Boolean condition, crossed tuple bounds, unequal vector lengths and incompatible aliases.",
-      "passed": true,
+      "passed": false,
       "suite": "supplemental",
       "checks": [
         "readable_aggregate_conditional_runs_only_the_selected_provider_and_assertion",
@@ -403,9 +405,9 @@
     },
     "C-LANG-STRUCT": {
       "subjectSha256": "a989a422007925c45998be5fa0b07a5d94eff61e96bbc5777d479554503cf98f",
-      "positive": "Providers run in the order in which the fields are written, and the result keeps the declared field order. The spread produces (13,17,true). Independently modifying each nested leaf makes equality false.",
+      "positive": "Providers run in the order in which the fields are written, and the result keeps the declared field order. The spread produces (13,17,true). Changing the tested nested fields makes equality false.",
       "negative": "Changing count to 18 produces the altered logical record but fails the original relation. Source guards reject missing, repeated, unknown and incompatible fields and private release.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "nested_aggregate_equality_checks_each_typed_leaf",
@@ -419,9 +421,9 @@
     },
     "C-LANG-SUBTYPE": {
       "subjectSha256": "335ecb163d4e479ee3a2f63acf1e12ca4a2cf2f88e8acc921351541934a1901b",
-      "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. A same-name implementation with update and extra satisfies the update interface. Compatible tuple and vector assignment preserves order.",
+      "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. WidthImplementation implements NarrowWidth with update and an extra entry. Compatible tuple and vector assignment preserves order.",
       "negative": "Maximum 509, a tighter return, unequal arity and incompatible signatures reject. Inactive 7 or 10 exceeds its declared maximum. Flipping the public choice fails the relation.",
-      "passed": true,
+      "passed": false,
       "suite": "supplemental",
       "checks": [
         "bounded_sum_cell_binds_its_write_and_reads_back_the_checked_return",
@@ -433,7 +435,7 @@
       "subjectSha256": "8eb91f42368299dc4adcb9db505497543935a941310f8ad7d1e14c84c215c3a0",
       "positive": "The nested spread preserves order. One echoUnit request receives default(Unit) and seed 17. Only seed 17 and reply 22 occupy fields.",
       "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run. Index 2 of a pair rejects in the compiler.",
-      "passed": true,
+      "passed": false,
       "suite": "language",
       "checks": [
         "tuple_spread_flattens_composite_values_in_order",
@@ -479,7 +481,7 @@
       "subjectSha256": "3907e5a71fd8c2fdd3496959b6eaff910a701d576199a77fc2df74a749f99e55",
       "positive": "The terminal slice at [2,2) has type Vector<0,UInt8>. The vector [7,255] equals the widened tuple in both orders and differs from [7,256]. Conversion at calls and assignment preserves order. Physical vectors round-trip at 1025 and 4096 leaves.",
       "negative": "Unequal lengths, incompatible Boolean elements, alias erasure, missing items and out-of-bounds index 3 fail. Symbolic layout admits 16777216 elements and rejects 16777217. Materialization rejects 4097 leaves before expansion.",
-      "passed": true,
+      "passed": false,
       "suite": "supplemental",
       "checks": [
         "fixed_vector_and_tuple_equality_matches_native_relation",
@@ -537,8 +539,8 @@
     "C-PRIVATE-STATE": {
       "subjectSha256": "f2db3b2d89cbfdbad4d6f946eb2e233bf19d588b2fa18ff83b5be58db1d45b81",
       "positive": "The host reads (2,true), stages (3,false), optionally supersedes it with (7,true) and returns the latest record. The advance entry reads six typed cells, and its later reads return the staged record and amount. The receipt check requires that the fresh advance artifacts and both bundles match docs/development/private-record-stage-localnet-receipt.json. It rebuilds the two contract states and the synthetic private state digests of that record and requires that its accepted call is finalized and its repeated compare-and-swap is idempotent. After acceptance the host commits once. A lost commit answer is repeated after a later commit without a second write.",
-      "negative": "Cancellation revokes the staged record, and a retry reads the original seed. The receipt check requires that the recorded cancellation digest equals the initialized state. A stale final record, values of a wrong type and private transcript changes reject. A key or namespace outside the grant, a wrong result schema, too many writes and a write above the private byte limit reject. A commit without finality, after a rejection, cancellation or failed execution is never asked for. A commit answer for another attempt, request or journal rejects, and a conflicting store revision writes nothing.",
-      "passed": true,
+      "negative": "Cancellation revokes the staged record, and a retry reads the original seed. A stale final record, values of a wrong type and private transcript changes reject. A key or namespace outside the grant, a wrong result schema, too many writes and a write above the private byte limit reject. A commit without finality, after a rejection, cancellation or failed execution is never asked for. A commit answer for another attempt, request or journal rejects, and a conflicting store revision writes nothing.",
+      "passed": false,
       "suite": "private",
       "checks": [
         "accepted_record_call_matches_current_circuit_and_synthetic_state",
@@ -561,7 +563,7 @@
       "subjectSha256": "325c44b85b201b55189487454439858ae302e0c853bd747f661a52e355fcd4c0",
       "positive": "Five repeated callbacks bind separately to helper inputs 3,6,9,12,15. A record result binds inputs 7 and 8. Unit arguments preserve position, private byte requests retain parameter order and inactive initialization skips its provider. The 1025- and 1200-visit cases preserve callback order.",
       "negative": "Malformed, crossed, stale, reordered or failed provider responses reject. A corrected response progresses from the same pending request. Budget 1202 and a third call under budget 2 reject. A host context with too few requests, a key or namespace outside its scope or a wrong result schema is refused, and a write above the private byte limit is refused while the earlier writes stay. Altering any checked scalar result or changing a record leaf or its encoding fails the freshly emitted relation.",
-      "passed": true,
+      "passed": false,
       "suite": "private",
       "checks": [
         "flat_witness_range_replays_every_provider_in_order_and_stops_on_failure",
@@ -623,11 +625,13 @@
       "subjectSha256": "ad0532475247c85fc0b315a9f298fe9359cabaa64998ed7dcb914e050921363b",
       "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state.",
       "negative": "Lean rejects a nested Kernel, a read that stops at an inner Map, a path that continues past a Counter, and a private key or a private guard that is used without disclosure. Native active missing owner or branch, missing-tree reset, position 4 and altered read transcript reject. Tampering with either collection size return fails circuit checking.",
-      "passed": true,
+      "passed": false,
       "suite": "state",
       "checks": [
         "nested_merkle_operations_match_compact_and_preserve_siblings",
-        "guarded_access_skips_missing_ancestors_and_preserves_exact_state"
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "native_nested_maps_preserve_owner_spender_counters_and_guarded_creation",
+        "native_map_of_list_chains_push_front_length_head_and_pop"
       ],
       "fixtures": [
         "NestedMerkle",

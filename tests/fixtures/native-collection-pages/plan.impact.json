@@ -1,6 +1,13 @@
 {
+  "circuit": {
+    "inputs": [],
+    "outputs": [],
+    "sharedBindings": []
+  },
+  "entrypoint": "read",
   "operations": [],
-  "schemaVersion": 1,
+  "reads": [],
+  "schemaVersion": 2,
   "state": [
     {
       "kind": {

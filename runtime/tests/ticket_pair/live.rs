@@ -240,15 +240,31 @@ impl Chain {
             .map_err(failed("sealing"))
     }
 
-    async fn finalize(&self, intent: &ProvedNativeIntent) -> Result<(Vec<u8>, FinalizedReceipt)> {
-        let bound = BoundTransaction::prepare(
-            intent,
-            policy(),
-            &self.node,
-            &self.funding(),
-            &self.signer(),
-        )
-        .await?;
+    async fn finalize(
+        &self,
+        intent: &ProvedNativeIntent,
+        origin: Option<&Snapshot>,
+    ) -> Result<(Vec<u8>, FinalizedReceipt)> {
+        let bound = if let Some(snapshot) = origin {
+            BoundTransaction::prepare_proved_call(
+                intent,
+                noctium_runtime::client::CallOrigin::from_snapshot(intent, &snapshot.state)?,
+                policy(),
+                &self.node,
+                &self.funding(),
+                &self.signer(),
+            )
+            .await?
+        } else {
+            BoundTransaction::prepare(
+                intent,
+                policy(),
+                &self.node,
+                &self.funding(),
+                &self.signer(),
+            )
+            .await?
+        };
         let submission = self.node.submit(&bound).await;
         ensure!(
             submission.is_ok_and(|sent| sent != Submission::Rejected),
@@ -301,7 +317,7 @@ impl Chain {
             )
             .await?
             .1;
-        let (transaction, receipt) = self.finalize(&intent).await?;
+        let (transaction, receipt) = self.finalize(&intent, None).await?;
         ensure!(
             receipt.contract_address == hex::encode(contract.0.0)
                 && decode::<ContractState<Db>>(&receipt.contract_state)? == deploy.initial_state,
@@ -316,11 +332,12 @@ impl Chain {
     /// Settle an intent and require every owner's own expected state.
     async fn accept(
         &mut self,
+        snapshot: &Snapshot,
         step: &str,
         intent: &ProvedNativeIntent,
         expected: &[&Half],
     ) -> Result<()> {
-        let (transaction, receipt) = self.finalize(intent).await?;
+        let (transaction, receipt) = self.finalize(intent, Some(snapshot)).await?;
         let mut states = receipt.secondary_states.clone();
         states.insert(
             receipt.contract_address.clone(),
@@ -564,7 +581,12 @@ async fn first_sale(
         "atHeight":now.height}));
 
     chain
-        .accept("sale", &binding.intent(&[&sold, &taken]), &[&sell, &take])
+        .accept(
+            &snapshot,
+            "sale",
+            &binding.intent(&[&sold, &taken]),
+            &[&sell, &take],
+        )
         .await?;
     Ok((second, vec![at.booth, at.quota]))
 }
@@ -596,7 +618,7 @@ async fn later_steps(chain: &mut Chain, at: &Deployed, owners: &mut [Owner; 3]) 
     ];
     let intent = binding.intent(&[&calls[0], &calls[1]]);
     chain
-        .accept("uncertifiedPair", &intent, &[&sell, &take])
+        .accept(&snapshot, "uncertifiedPair", &intent, &[&sell, &take])
         .await?;
 
     let snapshot = chain.node.sync()?;
@@ -608,7 +630,12 @@ async fn later_steps(chain: &mut Chain, at: &Deployed, owners: &mut [Owner; 3]) 
         .map_err(anyhow::Error::msg)?;
     let taken = must(proved(quota, &take, &draft, 0, false)?)?;
     chain
-        .accept("calleeAlone", &binding.intent(&[&taken]), &[&take])
+        .accept(
+            &snapshot,
+            "calleeAlone",
+            &binding.intent(&[&taken]),
+            &[&take],
+        )
         .await
 }
 

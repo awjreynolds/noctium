@@ -48,12 +48,12 @@ theorem decodeHexBytes_option_aux (n : Nat) : ∀ chars, chars.length = n →
           show Noctium.Verification.NativeRelationJson.hexDigit low =
             Noctium.Backend.Native.hexDigit low by rfl]
         cases hh : Noctium.Backend.Native.hexDigit high with
-        | none => simp [hh, exceptToOption, throw_error]
+        | none => simp [exceptToOption, throw_error]
         | some highValue =>
           cases hl : Noctium.Backend.Native.hexDigit low with
-          | none => simp [hh, hl, exceptToOption, throw_error]
+          | none => simp [exceptToOption, throw_error]
           | some lowValue =>
-            simp only [hh, hl]
+            simp only
             rw [exceptToOption_bind_pure, tailEq]
             cases Noctium.Backend.Native.hexBytes tail <;> rfl
 
@@ -104,9 +104,9 @@ theorem native_success (text : String) (number : Nat) :
   simp [Noctium.Backend.Native.ensure, pure_eq_ok, throw_error]
   intro hprefix
   cases hbytes : Noctium.Backend.Native.hexBytes (text.toList.drop 2) with
-  | none => simp [hbytes, throw_error]
+  | none => simp
   | some bytes =>
-    simp [hbytes, Noctium.Backend.Native.ensure, pure_eq_ok, throw_error, Except.bind, Bind.bind]
+    simp [Except.bind, Bind.bind]
     by_cases h1 : bytes ≠ [] ∧ bytes.length ≤ 32
     all_goals by_cases h2 : bytes.length = 1 ∨ bytes.getLast? ≠ some 0
     all_goals by_cases h3 : Noctium.Backend.Native.littleEndian bytes < Noctium.Field.modulus
@@ -123,15 +123,14 @@ theorem relation_success (text : String) (number : Nat) :
       Noctium.Verification.NativeRelationJson.littleEndianValue bytes = number := by
   unfold Noctium.Verification.NativeRelationJson.decodeImmediate
   rw [bind_ok]
-  simp [Noctium.Verification.NativeRelationJson.ensure, pure_eq_ok, throw_error,
+  simp [Noctium.Verification.NativeRelationJson.ensure, pure_eq_ok,
     Except.bind, Bind.bind]
   intro hprefix
   cases parsed : Noctium.Verification.NativeRelationJson.decodeHexBytes
       (text.toList.drop 2) with
-  | error errorMessage => simp [parsed]
+  | error errorMessage => simp
   | ok bytes =>
-    simp [parsed, Noctium.Verification.NativeRelationJson.ensure, pure_eq_ok,
-      Except.bind, Bind.bind]
+    simp
     by_cases h1 : bytes ≠ [] ∧ bytes.length ≤ 32
     all_goals by_cases h2 : bytes.length = 1 ∨ bytes.getLast? ≠ some 0
     all_goals by_cases h3 : Noctium.Verification.NativeRelationJson.littleEndianValue bytes <
@@ -201,11 +200,11 @@ theorem decoder_naturalField_extract (value : Lean.Json) (name : String) (number
             Except.bind, Bind.bind] at rest
       | succ _ => simp [Noctium.Verification.NativeRelationJson.ensure,
           Except.bind, Bind.bind] at rest
-  | null => simp [Except.bind, Bind.bind] at rest
-  | bool _ => simp [Except.bind, Bind.bind] at rest
-  | str _ => simp [Except.bind, Bind.bind] at rest
-  | arr _ => simp [Except.bind, Bind.bind] at rest
-  | obj _ => simp [Except.bind, Bind.bind] at rest
+  | null => simp at rest
+  | bool _ => simp at rest
+  | str _ => simp at rest
+  | arr _ => simp at rest
+  | obj _ => simp at rest
 
 theorem natField_naturalField_agree (value : Lean.Json) (name : String) (producerValue decoderValue : Nat)
     (producer : Noctium.Backend.Native.natField value name = .ok producerValue)

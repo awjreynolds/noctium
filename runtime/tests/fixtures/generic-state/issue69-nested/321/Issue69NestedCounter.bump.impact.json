@@ -24,7 +24,7 @@
      ["Bytes<32>",
       {"map":
        ["Bytes<32>", {"scalar": "UIntRange<18446744073709551616>"}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "ownerPresent"},
   {"type": "Bool", "name": "spenderPresent"},
@@ -480,8 +480,10 @@
     "tag": "cast"}}],
  "entrypoint": "bump",
  "contractName": "Issue69NestedCounter",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue69NestedCounter",
   "inputs":
   [{"visibility": "private", "type": "Bytes<32>", "name": "owner"},

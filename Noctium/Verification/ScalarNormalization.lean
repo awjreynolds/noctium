@@ -59,7 +59,7 @@ theorem eval_cast_scalar (ctx : EvalContext) (env : EvalEnv)
     Expr.eval ctx env (.cast target expression) =
       scalarCast ctx target targetType (number sourceType value) := by
   cases sourceType <;> cases targetType <;>
-    simp only [Expr.eval, evaluation, bind, Except.bind, pure, Except.pure] <;> rfl
+    simp only [Expr.eval, evaluation, bind, Except.bind] <;> rfl
 
 /-- The exact fragment covered by scalar normalization soundness. It includes
 Native, Bool and UInt literals and references, their established arithmetic,
@@ -430,7 +430,7 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       rcases h with ⟨⟨hmaximum, hvalue⟩, hfield⟩
       simp [Represents, Canonical, sourceNumber?, sourceScalar?, Requirements,
-        ScalarTermMeaning.Requirements, requireSourceType_eq,
+        ScalarTermMeaning.Requirements,
         scalar, Nat.mod_eq_of_lt (show n < Field.modulus by simpa [implementation.modulus] using hfield), hmaximum, hvalue,
         show n < Field.modulus by simpa [implementation.modulus] using hfield]
     next h => cases success
@@ -472,14 +472,14 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
             exact uint_requirements _ _ term maximum value bound meaning'
   | add a b leftSupported rightSupported ia ib =>
     cases ea : a.eval ctx values with
-    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, Except.bind] at success
     | ok av =>
       cases eb : b.eval ctx values with
-      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] at success
       | ok bv =>
         obtain ⟨an, na, ac, ar, am⟩ := ia aliases values agreement av ea
         obtain ⟨bn, nb, bc, br, bm⟩ := ib aliases values agreement bv eb
-        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.pure] at success
         cases success
         refine ⟨_, by simp only [normalize, na, nb]; rfl, ?_⟩
         by_cases leftZero : isLiteralNativeZero a = true
@@ -526,14 +526,14 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
               Nat.mod_eq_of_lt (show bv < Field.modulus from bc.1)]
   | mul a b leftSupported rightSupported ia ib =>
     cases ea : a.eval ctx values with
-    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, Except.bind] at success
     | ok av =>
       cases eb : b.eval ctx values with
-      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] at success
       | ok bv =>
         obtain ⟨an, na, ac, ar, am⟩ := ia aliases values agreement av ea
         obtain ⟨bn, nb, bc, br, bm⟩ := ib aliases values agreement bv eb
-        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.map, Except.pure] at success
+        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, pure, Except.bind, Except.pure] at success
         cases success
         refine ⟨_, by simp only [normalize, na, nb]; rfl, ?_⟩
         simp only [arithmetic_eq, requireSourceType_eq]
@@ -545,14 +545,14 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           Nat.mod_eq_of_lt (show bv < Field.modulus from bc.1)]
   | sub a b leftSupported rightSupported ia ib =>
     cases ea : a.eval ctx values with
-    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, Except.bind, Except.pure] at success
+    | error message => simp [Expr.eval, ea, implementation.modulus, Field.modulus, bind, Except.bind] at success
     | ok av =>
       cases eb : b.eval ctx values with
-      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind, Except.pure] at success
+      | error message => simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] at success
       | ok bv =>
         obtain ⟨an, na, ac, ar, am⟩ := ia aliases values agreement av ea
         obtain ⟨bn, nb, bc, br, bm⟩ := ib aliases values agreement bv eb
-        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind, Except.pure] at success
+        simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] at success
         cases success
         refine ⟨_, by simp only [normalize, na, nb]; rfl, ?_⟩
         simp only [subtraction_eq, requireSourceType_eq]
@@ -720,8 +720,8 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           simp [term, interpret_not, interpret_testEq, vm', scalar_zero,
             scalar_eq_zero _ (scalar_number_canonical sourceScalar result vc), bit]
           by_cases isZero : number sourceScalar result = 0
-          · simp [isZero, zero_ne_one]
-          · simp [isZero, zero_ne_one]
+          · simp [isZero]
+          · simp [isZero]
         refine ⟨bool_canonical _, ?_, ?_⟩
         · simpa [term] using requirements_join _ _ vn {term := term, bounds := [(term, 1)]} term vr
             (bool_requirements _ _ term (number sourceScalar result != 0) meaning)
@@ -831,7 +831,7 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
             scalar_numbers_equal _ _ numberBoundLeft numberBoundRight
           by_cases equal : number scalarType av = number scalarType bv
           · have scalarEqual := raw.mpr equal
-            simp [equal, scalarEqual]
+            simp [equal]
           · have scalarDifferent : scalar (number scalarType av) ≠ scalar (number scalarType bv) :=
               fun scalarEqual => equal (raw.mp scalarEqual)
             have nativeDifferent : (number scalarType av == number scalarType bv) = false := by
@@ -901,7 +901,7 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
               Nat.mod_eq_of_lt (show bv < Field.modulus from bc.1)] using
               implementation.calls (scalar domain) (scalar av) (scalar bv)
           have resultBound : (hash [scalar domain, scalar av, scalar bv]).val < ctx.modulus := by
-            simpa [implementation.modulus] using (hash [scalar domain, scalar av, scalar bv]).isLt
+            simp [implementation.modulus]
           simp [ea, eb, oracle, bind, Except.bind, pure, Except.pure,
             Nat.not_le_of_gt resultBound] at success
           cases success
@@ -914,7 +914,7 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           let hashValue : Scalar := hash [scalar domain, scalar av, scalar bv]
           have termMeaning : interpret hash inputs
               (.hash [.constant domain, an.term, bn.term]) = some hashValue := by
-            simp [interpret_hash, interpret_constant, am', bm']
+            simp [interpret_hash, am', bm']
             dsimp [hashValue]
           have valueMeaning : sourceScalar? .native
               (hash [scalar domain, scalar av, scalar bv]).val =

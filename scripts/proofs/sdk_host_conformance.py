@@ -19,6 +19,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from paused_hosts import paused_host
+
 FIXTURE = runpy.run_path(str(Path(__file__).with_name("stage_scalar_fixture.py")))
 FINALITY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-finality.py")))
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
@@ -35,6 +38,7 @@ HOSTS = {
     "swift-ios-simulator": "simulator",
     "android-emulator": "emulator",
 }
+PAUSED = {name for name in HOSTS if paused_host(name)}
 COMMON_SOURCE = (
     "midnight-releases.json",
     "runtime/src",
@@ -345,8 +349,8 @@ def check_refusals(report, where):
     )
 
 
-def check_report(report, *, root=ROOT):
-    """Validate one report and require that its host source is unchanged."""
+def check_contents(report):
+    """Check the recorded fields before comparing them with this checkout."""
     keys(report, REPORT, str(report.get("host", "report")) if type(report) is dict else "report")
     host = report["host"]
     require(type(host) is str and host in HOSTS, f"unknown host {host!r}")
@@ -363,6 +367,12 @@ def check_report(report, *, root=ROOT):
     check_state(report, host)
     check_refusals(report, host)
     keys(report["source"], {"files", "sha256"}, f"{host} source")
+    return host
+
+
+def check_report(report, *, root=ROOT):
+    """Validate one report and require that its host source is unchanged."""
+    host = check_contents(report)
     require(
         json.dumps(report["source"], sort_keys=True)
         == json.dumps(source_digest(host, root), sort_keys=True),
@@ -394,6 +404,11 @@ def compare(reports, pending=(), *, root=ROOT):
         host = check_report(report, root=root)
         require(host not in rows, f"{host}: more than one report")
         rows[host] = report
+    return compare_checked(rows, pending)
+
+
+def compare_checked(rows, pending):
+    """Compare validated host observations, including their independent transaction identities."""
     require(not rows.keys() & set(pending), "a reported host cannot also be pending")
     missing = HOSTS.keys() - rows.keys() - set(pending)
     require(not missing, f"missing host reports: {', '.join(sorted(missing))}")
@@ -441,6 +456,9 @@ def table(result, reports):
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for host, evidence in HOSTS.items():
+        if host in result.get("paused", []):
+            lines.append(f"| {host} | paused | | | | |")
+            continue
         if host in result["pending"]:
             lines.append(
                 f"| {host} | {evidence}, pending | Pending | Pending | Pending | Pending |"
@@ -468,7 +486,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         reports = [json.loads(path.read_bytes(), object_pairs_hook=unique) for path in args.reports]
-        result = compare(reports, args.pending)
+        result = compare(reports, set(args.pending) | PAUSED)
+        result["paused"] = sorted(PAUSED)
+        result["pending"] = sorted(set(args.pending) - PAUSED)
     except (
         ConformanceError,
         OSError,

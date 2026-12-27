@@ -27,12 +27,12 @@ private def coordinate (name slot : String) (index line column : Nat) : Step :=
   ⟨name, .native, reveal line column (.jubjubCoordinate (.ref slot) index)⟩
 
 private def reveals : List Step := [
-  coordinate "$helper41" "$helper15" 0 478 34, coordinate "$helper42" "$helper15" 1 479 34,
-  coordinate "$helper43" "$helper30" 0 480 37, coordinate "$helper44" "$helper30" 1 481 37,
-  coordinate "$helper45" "$helper31" 0 482 37, coordinate "$helper46" "$helper31" 1 483 37,
-  coordinate "$helper47" "$helper32" 0 484 35, coordinate "$helper48" "$helper32" 1 485 35,
-  coordinate "$helper49" "$helper33" 0 486 35, coordinate "$helper50" "$helper33" 1 487 35,
-  coordinate "$helper51" "$helper34" 0 488 42, coordinate "$helper52" "$helper34" 1 489 42]
+  coordinate "$helper41" "$helper15" 0 478 41, coordinate "$helper42" "$helper15" 1 479 41,
+  coordinate "$helper43" "$helper30" 0 480 44, coordinate "$helper44" "$helper30" 1 481 44,
+  coordinate "$helper45" "$helper31" 0 482 44, coordinate "$helper46" "$helper31" 1 483 44,
+  coordinate "$helper47" "$helper32" 0 484 42, coordinate "$helper48" "$helper32" 1 485 42,
+  coordinate "$helper49" "$helper33" 0 486 42, coordinate "$helper50" "$helper33" 1 487 42,
+  coordinate "$helper51" "$helper34" 0 488 49, coordinate "$helper52" "$helper34" 1 489 49]
 
 private def masked : Step :=
   ⟨"$helper38", .native, .add (.cast .native (.ref "$helper23" : Expr (.uint uint128Max)))
@@ -40,7 +40,7 @@ private def masked : Step :=
 
 private def pointSteps := limitSteps ++ reveals
 private def amountSteps := limitSteps.take 32 ++ (masked :: (finish ++ (reveals ++
-  [⟨"$helper53", .native, reveal 490 38 (.ref "$helper38")⟩])))
+  [⟨"$helper53", .native, reveal 490 45 (.ref "$helper38")⟩])))
 
 private def projected (steps : List Step) (name slot : String) : Output :=
   ⟨name, .native, wrapTrace steps (.ref slot),

@@ -32,7 +32,7 @@ theorem lowerEntrypoint_run_scalar_cell_native (ctx : EvalContext)
         .ok returned ∧ result = outputs ++ returned ∧
       sourceReadInputs ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
-        (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       GenericStateInputValues.decodeReads
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
@@ -47,10 +47,7 @@ theorem lowerEntrypoint_run_scalar_cell_native (ctx : EvalContext)
     tape, metadata, canonical⟩ :=
     ScalarLedgerWitnessSource.lowerEntrypoint_source_cell_read_tape ctx declarations entry plan
       values result initial next modulus accepted unguarded cellScope operandScope success
-  let reset : LedgerState := {initial with
-    unshieldedInputs := []
-    unshieldedOutputs := []
-    unshieldedSpendClaims := []}
+  let reset : LedgerState := initial.resetCallEffects
   let before : Frame := (outputs ++ values, reset)
   let after : Frame := (finalEnv, next)
   obtain ⟨distinct, _⟩ := ScalarCellWitnessReadSeed.lower_source_cell_read_names declarations entry
@@ -117,7 +114,7 @@ theorem lowerEntrypoint_construct_scalar_cell_execution
       entry.circuit.run ctx values = .ok outputs ∧
       sourceReadInputs ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
-        (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       (∀ input ∈ entry.circuit.inputs,
         witness ("%input_" ++ input.name) = inputs ("%input_" ++ input.name)) ∧

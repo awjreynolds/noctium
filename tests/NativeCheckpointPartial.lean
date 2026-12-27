@@ -13,7 +13,7 @@ noctium_contract NativeCheckpointPartial where
     write firstMark := 1
     checkpoint
     blockTimeBefore(cutoff) as beforeDeadline
-    require beforeDeadline
+    assert beforeDeadline, "beforeDeadline must hold"
     write secondMark := 1
     write secondMark := 2
     write secondMark := 3

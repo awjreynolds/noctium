@@ -132,7 +132,11 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
         let invalid = Expr::PersistentHashNativeVector {
             values: vec![Expr::Constant { value: "0".into() }; length],
         };
-        assert!(evaluate(&invalid, &BTreeMap::new()).is_err());
+        refused_in(
+            length,
+            evaluate(&invalid, &BTreeMap::new()),
+            "Native persistent hash vector must contain 1 to 32 fields",
+        );
     }
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
     let circuit = IrSource::load(CIRCUIT).unwrap();

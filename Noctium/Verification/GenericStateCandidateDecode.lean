@@ -43,7 +43,7 @@ theorem decodeReads_candidate_meaning (reads : List Backend.Impact.Read)
     (supported : ∀ read ∈ reads, (scalarType? read.ty).isSome = true)
     (distinct : reads.Pairwise (fun left right => left.name ≠ right.name))
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty) :
     ∃ decodedValues, decodeReads reads witness = .ok decodedValues ∧
@@ -79,7 +79,7 @@ theorem appendSupportedReads_existing (reads : List Backend.Impact.Read)
     (existing : ∀ read ∈ reads,
       aliases.lookup read.name = some (.input ("%input_" ++ read.name)))
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty) :
     ∃ decodedValues,

@@ -23,6 +23,7 @@ function correlation(pending) {
     operation: value.operation,
     capability: value.capability,
     schema: value.schema,
+    intentSha256: value.intentSha256,
     profile: value.profile,
   }));
 }
@@ -58,6 +59,16 @@ export function openNoctium({ addonPath, runtimePath }) {
       this.#handle = null;
     }
     [Symbol.dispose]() { this.close(); }
+  }
+
+  class PreparedCall extends Owned {
+    constructor(descriptor, inputs, callerParameters, calleeParameters = EMPTY) {
+      super(native.prepareCall(buffer(descriptor, 'descriptor'), buffer(inputs, 'inputs'),
+        buffer(callerParameters, 'callerParameters'), buffer(calleeParameters, 'calleeParameters')),
+        native.proofFree);
+    }
+    summary() { return native.proofAdvance(this.active()); }
+    outputs() { return native.preparedOutputs(this.active()); }
   }
 
   class State extends Owned {
@@ -177,6 +188,7 @@ export function openNoctium({ addonPath, runtimePath }) {
     constructor(handle) { super(handle, native.clientDetach); }
     // Rust refuses a journal record that holds any other transaction.
     static recover(descriptor, recoveryContext, transactionId) {
+      if (typeof transactionId !== 'string') throw new TypeError('transactionId must be a string');
       return new Client(native.clientRecover(buffer(descriptor, 'descriptor'),
         buffer(recoveryContext, 'recoveryContext'), Buffer.from(transactionId)));
     }
@@ -223,9 +235,9 @@ export function openNoctium({ addonPath, runtimePath }) {
       if (failure !== null) throw failure;
       return outcome;
     }
-    resolve(pending, localnet, { approveSigning = false, entropy = EMPTY } = {}) {
+    resolve(pending, localnet, { approveSigning = false, entropy = EMPTY, intentSha256 } = {}) {
       if (!(localnet instanceof Localnet)) throw new TypeError('Expected Localnet from this runtime');
-      const operation = JSON.parse(correlation(pending).toString('utf8')).operation;
+      const {operation, intentSha256: pendingDigest} = JSON.parse(correlation(pending).toString('utf8'));
       if (approveSigning && operation !== 'approval.sign.v1') {
         throw new TypeError('Approval applies only to a signing request');
       }
@@ -238,6 +250,11 @@ export function openNoctium({ addonPath, runtimePath }) {
       if (!needsEntropy && entropy.length !== 0) {
         throw new TypeError('Entropy is not used by this host request');
       }
+      if (needsEntropy) {
+        if (intentSha256 == null || pendingDigest == null) throw new TypeError('missing_intent_sha256');
+        if (typeof intentSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(intentSha256) || pendingDigest !== intentSha256)
+          throw new TypeError('intent_sha256_mismatch');
+      }
       return this.#respond(pending, (request) =>
         native.localnetResolve(localnet.active(), request, approveSigning, entropy));
     }
@@ -245,5 +262,5 @@ export function openNoctium({ addonPath, runtimePath }) {
       return this.#respond(pending, (request) => native.serviceFailure(request));
     }
   }
-  return { Target, Witness, Client, Localnet };
+  return { Target, Witness, Client, Localnet, PreparedCall };
 }

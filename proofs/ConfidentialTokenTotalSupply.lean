@@ -55,8 +55,7 @@ def sourceContext : EvalContext := {
 }
 
 def canonicalSupplyDomain (state : LedgerState) : Prop :=
-  state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-  state.unshieldedSpendClaims = [] ∧
+  state.resetCallEffects = state ∧
   state.cells.lookup "initialized" = some (.bool _root_.Bool.true) ∧
   ∃ supply, supply ≤ supplyMaximum ∧
     state.cells.lookup "totalSupply" = some (.uint supplyMaximum supply)
@@ -65,8 +64,7 @@ def canonicalSupplyDomain (state : LedgerState) : Prop :=
 at its UInt128 default of zero. The proof assumes these source-derived values
 and leaves other state free. -/
 def sourceInitial (state : LedgerState) : Prop :=
-  state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-  state.unshieldedSpendClaims = [] ∧
+  state.resetCallEffects = state ∧
   state.cells.lookup "initialized" = some (.bool _root_.Bool.true) ∧
   state.cells.lookup "totalSupply" = some (.uint supplyMaximum 0)
 
@@ -78,7 +76,7 @@ def sourceState (supply : Nat) : LedgerState := {
 
 theorem source_initial_nonvacuous : sourceInitial (sourceState 0) := by
   unfold sourceInitial sourceState
-  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
+  refine ⟨rfl, ?_, ?_⟩
   · simp only [List.lookup_cons]
     decide
   · simp only [List.lookup_cons]
@@ -86,17 +84,15 @@ theorem source_initial_nonvacuous : sourceInitial (sourceState 0) := by
 
 theorem source_initial_in_domain (state : LedgerState)
     (initial : sourceInitial state) : canonicalSupplyDomain state := by
-  rcases initial with ⟨inputs, outputs, claims, initialized, supply⟩
-  exact ⟨inputs, outputs, claims, initialized, 0, by simp [supplyMaximum], supply⟩
+  rcases initial with ⟨clean, initialized, supply⟩
+  exact ⟨clean, initialized, 0, by simp [supplyMaximum], supply⟩
 
 theorem totalSupply_run (state : LedgerState) (supply : Nat)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint supplyMaximum supply))
     (supplyBound : supply ≤ supplyMaximum)
-    (clean : state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-      state.unshieldedSpendClaims = []) :
+    (clean : state.resetCallEffects = state) :
     totalSupplyEntry.run sourceContext [] state =
       .ok ([ ("supply", .uint supplyMaximum supply) ], state) := by
-  rcases clean with ⟨inputsEmpty, outputsEmpty, claimsEmpty⟩
   have maxLtModulus : supplyMaximum < Field.modulus := by decide
   have maxFitsPolicy : supplyMaximum ≤ ScalarPolicy.maxUint := by decide
   have supplyLtField : supply < Field.modulus :=
@@ -120,10 +116,9 @@ theorem totalSupply_run (state : LedgerState) (supply : Nat)
     OpenZeppelinPort.ConfidentialToken, supplyMaximum,
     runEffectsWithGuardsAndEnv, runEffectsWithEnv, runEffectWithEnv,
     supplyCell, supplyBound, maxLtModulus, maxFitsPolicy,
-    scalarNotLt, fieldNotLe, inputsEmpty, outputsEmpty, claimsEmpty]
-  simp_all [totalSupplyRead, totalSupplyReturn, Expr.eval, Value.as, Value.pack,
-    ScalarPolicy.maxUint, ScalarPolicy.maxBits, readNotCanonical, returnNotCanonical,
-    maxNotLtSupply, supplyCell, supplyBound, supplyMaximum, Field.modulus]
+    scalarNotLt, fieldNotLe, clean]
+  simp_all [Expr.eval, Value.as,
+    ScalarPolicy.maxUint, ScalarPolicy.maxBits, supplyMaximum, Field.modulus]
   split
   · exact False.elim (Nat.not_lt_of_ge supplyBound ‹_›)
   · have maxFitsPolicy : supplyMaximum ≤ ScalarPolicy.maxUint := by decide
@@ -134,10 +129,9 @@ theorem totalSupply_run (state : LedgerState) (supply : Nat)
     simp! [supplyBound, supplyLtField, outputNotCanonical, supplyMaximum, sourceContext]
     split
     · exact False.elim (outputNotCanonical ‹_›)
-    · simp [Functor.map, Except.map, outputNotCanonical, supplyBound, supplyLtField,
-        Nat.not_le_of_gt supplyLtField, supplyMaximum, sourceContext,
-        inputsEmpty, outputsEmpty, claimsEmpty]
-      cases state <;> simp_all [Except.pure]
+    · simp [Functor.map, Except.map, supplyBound,
+        Nat.not_le_of_gt supplyLtField]
+      cases state <;> simp_all
       all_goals rfl
 
 def specification : Specification := {
@@ -171,29 +165,29 @@ theorem functional : FunctionalObligation policy := by
   · intro before initial
     exact source_initial_in_domain before initial
   · intro ctx inputs before outputs after invariant pre success
-    rcases invariant with ⟨inputsEmpty, outputsEmpty, claimsEmpty, initialized, supply⟩
+    rcases invariant with ⟨clean, initialized, supply⟩
     rcases supply with ⟨supply, supplyBound, supplyCell⟩
     rcases pre with ⟨contextEq, inputsEq⟩
     subst ctx
     subst inputs
     change totalSupplyEntry.run sourceContext [] before = .ok (outputs, after) at success
     have exactRun := totalSupply_run before supply supplyCell supplyBound
-      ⟨inputsEmpty, outputsEmpty, claimsEmpty⟩
+      clean
     rw [exactRun] at success
     injection success with pairEq
     cases pairEq
     exact ⟨⟨supply, supplyBound, supplyCell, rfl, rfl⟩,
-      ⟨inputsEmpty, outputsEmpty, claimsEmpty, initialized,
+      ⟨clean, initialized,
         ⟨supply, supplyBound, supplyCell⟩⟩⟩
   · intro ctx inputs before invariant pre enabled
-    rcases invariant with ⟨inputsEmpty, outputsEmpty, claimsEmpty, initialized, supply⟩
+    rcases invariant with ⟨clean, initialized, supply⟩
     rcases supply with ⟨supply, supplyBound, supplyCell⟩
     rcases pre with ⟨contextEq, inputsEq⟩
     subst ctx
     subst inputs
     exact ⟨[("supply", .uint supplyMaximum supply)], before,
       totalSupply_run before supply supplyCell supplyBound
-        ⟨inputsEmpty, outputsEmpty, claimsEmpty⟩⟩
+        clean⟩
   · refine ⟨sourceContext, [], sourceState 0, ?_, ?_, ?_⟩
     · exact source_initial_nonvacuous
     · exact ⟨rfl, rfl⟩
@@ -225,12 +219,12 @@ theorem privacy : PrivacyObligation policy := by
   subst leftContext
   subst leftInputs
   subst rightInputs
-  rcases leftInvariant with ⟨inputsEmpty, outputsEmpty, claimsEmpty, _initialized,
+  rcases leftInvariant with ⟨clean, _initialized,
     ⟨supply, supplyBound, supplyCell⟩⟩
   change totalSupplyEntry.run sourceContext [] leftState =
     totalSupplyEntry.run sourceContext [] leftState
   rw [totalSupply_run leftState supply supplyCell supplyBound
-    ⟨inputsEmpty, outputsEmpty, claimsEmpty⟩]
+    clean]
 
 def malformedState : LedgerState := {
   cells := [("initialized", .bool _root_.Bool.true)]
@@ -243,7 +237,7 @@ theorem malformed_missing_supply_rejected :
   rw [totalSupply_entry_circuit, noViewInputs_run]
   rw [totalSupply_entry_shape.1, totalSupply_entry_shape.2.1]
   simp! [runEffectsWithGuardsAndEnv, runEffectsWithEnv, runEffectWithEnv,
-    totalSupplyRead, malformedState]
+    totalSupplyRead, malformedState, LedgerState.resetCallEffects]
   have missingError :
       (throw (toString "missing state cell '" ++ toString "totalSupply" ++ toString "'") :
         Except String Unit) = .error "missing state cell 'totalSupply'" := by rfl
@@ -254,7 +248,7 @@ theorem changed_output_rejected :
     totalSupplyEntry.run sourceContext [] (sourceState 0) ≠
       .ok ([ ("supply", .uint supplyMaximum 1) ], sourceState 0) := by
   rw [totalSupply_run (sourceState 0) 0 (by simp [sourceState, supplyMaximum, List.lookup_cons])
-    (by simp [supplyMaximum]) ⟨rfl, rfl, rfl⟩]
+    (by simp [supplyMaximum]) rfl]
   simp
 
 def wrongSubjectPolicy : AuditPolicy := {

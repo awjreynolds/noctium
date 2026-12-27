@@ -632,9 +632,15 @@ class DeviceReportTests(unittest.TestCase):
             leaked = copy.deepcopy(self.ios)
             leaked["refusals"]["cancellation"]["check"] = f"ran on {str(value).lower()}"
             with self.subTest(value=value), self.assertRaisesRegex(
-                    RUNNER["QualificationError"], "identifier") as caught:
+                    RUNNER["QualificationError"], "^the report contains a literal device or account identifier$") as caught:
                 RUNNER["require_private"](leaked, [*phone.identifiers, TEAM])
             self.assertNotIn(str(value), str(caught.exception))
+
+    def test_compact_identifier_is_refused_without_echoing_its_value(self):
+        RUNNER["require_private"](self.ios, ["sample-identifier"])
+        with self.assertRaisesRegex(RUNNER["QualificationError"],
+                                    "^the report contains a compact device or account identifier$"):
+            RUNNER["require_private"]({"model": "SampleIdentifier"}, ["sample-identifier"])
 
     def test_the_runner_assembles_a_report_only_from_device_facts(self):
         phone = RUNNER["describe_iphone"](iphone()["row"])
@@ -652,7 +658,7 @@ class DeviceReportTests(unittest.TestCase):
             RUNNER["assemble"]("swift-ios-device", run, self.source, COMPILER)
         phone.facts["reality"] = "physical"
         phone.model = "F2LXK0ABCD"
-        with self.assertRaisesRegex(RUNNER["QualificationError"], "identifier"):
+        with self.assertRaisesRegex(RUNNER["QualificationError"], "^the report contains a literal device or account identifier$"):
             RUNNER["assemble"]("swift-ios-device", run, self.source, COMPILER)
 
 

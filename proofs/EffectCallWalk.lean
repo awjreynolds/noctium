@@ -346,7 +346,7 @@ private theorem reads_revise {name : String} {used more : Cells} {admits : Shape
 /-- The effects that the check compiles. -/
 def supported : Effect → _root_.Bool
   | .readCell .. | .readMap .. | .readPath .. | .readMember .. | .memberPath .. | .mapSize ..
-  | .mapIsEmpty .. | .counterRead .. | .counterLessThan .. | .counterAdjust .. | .writeCell ..
+  | .mapIsEmpty .. | .counterRead .. | .counterLessThan .. | .counterBound .. | .counterAdjust .. | .writeCell ..
   | .writeMap .. | .insertPath .. | .writePath .. | .setInsert .. | .emptyMapPath ..
   | .counterReset .. | .removePath .. | .emitEvent .. | .require .. | .readRecordMap ..
   | .memberRecordMap .. | .memberRecordSet .. | .writeRecordMap .. | .writeRecordMapComposite ..
@@ -360,7 +360,7 @@ theorem compiled_supported {effect : Effect} {p : Piece}
     (compiled : compileEffect steps decls Γ effect = some p) : supported effect = Bool.true := by
   cases effect
   case readCell | readMap | readPath | readMember | memberPath | mapSize | mapIsEmpty |
-      counterRead | «counterLessThan» | «counterAdjust» | writeCell | writeMap | insertPath |
+      counterRead | «counterLessThan» | counterBound | «counterAdjust» | writeCell | writeMap | insertPath |
       writePath | setInsert | emptyMapPath | counterReset | removePath | «emitEvent» |
       «require» | readRecordMap | memberRecordMap | memberRecordSet | writeRecordMap |
       writeRecordMapComposite | writeCompositePath | setInsertRecord | removeRecordMap |
@@ -391,7 +391,7 @@ theorem compiled_read {effect : Effect} {p : Piece}
   case «counterLessThan» =>
     exact reads_bind fun _ => reads_bind fun _ => reads_bind fun _ => reads_bind fun _ =>
       reads_got fun _ => reads_operand
-  case «counterAdjust» =>
+  case counterBound | «counterAdjust» =>
     exact reads_bind fun _ => reads_bind fun _ => reads_revise
   case listPushFront =>
     exact reads_bind fun _ => reads_bind fun _ => reads_bind fun _ => reads_revise

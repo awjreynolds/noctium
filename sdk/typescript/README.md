@@ -36,6 +36,18 @@ with a library built with the `localnet` feature. See the
 explicit funding and signing decisions and fresh host entropy where requested.
 An approval authorizes a request. Only the runtime validates its checked reply.
 
+Keep `Verified.intentSha256` with the inputs your application displayed.
+The digest covers the tagged, unsealed proved intent, including the binding
+randomness. Reproving the same inputs produces a fresh intent. The hash of
+`publicIntent` covers a separate projection with a commitment in place of
+the opening. Never substitute one digest for the other.
+
+Supply the saved `intentSha256` to both wallet decisions. For deployment,
+use `Verified.deploymentIntentSha256` when the proof retained a deployment.
+Never derive the expected value from a pending wallet request. The adapter refuses missing or null values with
+`missing_intent_sha256` and malformed or different values with
+`intent_sha256_mismatch` before calling the owner. Recovery needs no approval.
+
 The host persists journal revisions atomically. After submission, cancellation
 of a wait leaves the transaction outcome uncertain. Return an `SdkError` with
 code `uncertain` and the attempt ID for recovery. Resume observation instead of
@@ -53,15 +65,16 @@ transaction. The callback still owns any work it started.
 ## Respond to an attempt that has its own outcome
 
 Both adapters throw these codes instead of `uncertain`. Every code except
-`stale_state` and `chain_parameters_changed` carries the attempt ID. None of the call's private writes was
+`stale_state`, `outside_time_to_dismiss` and `chain_parameters_changed` carries the attempt ID. None of the call's private writes was
 applied for any of them.
 
 | Code | Meaning | Response |
 | --- | --- | --- |
 | `stale_state` | The contract state changed after the call was proved. The wallet was not asked. | Load the state again and prove a new call. |
+| `outside_time_to_dismiss` | The work before fee collection exceeds the ledger time limit for this transaction size. | Split the call into smaller calls. |
 | `chain_parameters_changed` | The chain's ledger parameters differ from the ones that the call was proved with. A difference in the fee prices alone is accepted. The wallet was not asked. | Read the parameters from the chain again and prove a new call. |
 | `no_record` | The journal holds no such attempt. This says nothing about the chain. | Do not wait for this attempt. If the journal was lost, the call may have landed, so read the contract state first. |
-| `rejected` | The attempt can never land. Its time to live passed, and the Node adapter's own complete scan of finalized blocks did not find it. The browser never reports this code from its provider's observation. | Prove a new call if it is still needed. |
+| `rejected` | The attempt can never land, for one of two reasons. The chain adapter reported from the first submission that no node can have taken the transaction. Or its time to live passed, and the Node adapter's own complete scan of finalized blocks did not find it. The two adapters of this SDK report a refused submission as `uncertain`, so only an adapter written in Rust by the host can give the first reason. The browser never reports this code from its provider's observation. | Prove a new call if it is still needed. |
 | `conflicted` | The call was accepted and took effect. The private store held another revision than the call was prepared on, so the private writes were not applied. | Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile the private state. |
 | `included_elsewhere` | Another finalized transaction carried this attempt. The call may have failed there. | Read the contract state before deciding what to do. Never repeat the call blindly. |
 | `state_superseded` | The call is finalized and took effect. Another transaction also changed the contract after the call was prepared. | Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile them. |
@@ -87,7 +100,7 @@ Who read the chain decides how far you can rely on a code:
   acceptance behind it is the relay's report as well.
 
 After `uncertain` and after every code in the table except `stale_state`,
-`chain_parameters_changed`, `no_record` and `rejected`, a transaction host refuses further submissions. Close
+`chain_parameters_changed`, `outside_time_to_dismiss`, `no_record` and `rejected`, a transaction host refuses further submissions. Close
 it and open another once you have read the state. `recover` observes the chain
 again for an outcome that the journal does not hold. The journal holds `rejected`,
 `conflicted` and one kind of `failed_in_part`: a call that left the contract state
@@ -199,9 +212,12 @@ also accept declared returns.
 
 Generate your entrypoint with `--bindings typescript --emit ledger --emit witness`.
 Keep the generated module in the application. Supply the manifest and proof
-parameter SHA-256 pins independently of the downloaded assets. Configure
-the initial state, TTL, proof size parameter k and authorized host context
-outside the generated module. Inject private provider callbacks per call.
+parameter SHA-256 pins independently of the downloaded assets. Pass an empty
+state object to target setup when declarations use their type defaults. A
+contract with nondefault initialization exposes constructor arguments on the
+generated client's deploy method. Configure TTL, proof size parameter k and
+authorized host context outside the generated module. Inject private provider
+callbacks per call.
 The required option `chainParameters` is a function that returns the chain's
 current ledger parameters as a Uint8Array. Read them from a node of the chain
 that will run the call. The host calls it once for every proof, so do not keep
@@ -255,7 +271,7 @@ The worker adapters drive the Rust client through preparation, submission,
 observation and commit. Funding and signing need separate positive decisions.
 Rust assigns the transaction ID after both decisions. Each approval callback
 receives a frozen copy of Rust's request with the contract address, event,
-entrypoint, network ID, DUST limit, attempt ID, request ID, capability,
+entrypoint, `intentSha256`, network ID, DUST limit, attempt ID, request ID, capability,
 operation and profile. The adapter first compares the request with the action
 the worker started. Without an expected attempt ID the worker chooses the
 ID, so show the owner the contract, event and entrypoint. The Node
@@ -263,7 +279,7 @@ adapter resolves requests through opaque Rust service tokens. The browser
 passes correlated replies to BrowserClient.complete for validation. Only the
 trusted application journal handles private writes and recovery context.
 
-The approval request omits call arguments and the initial state of a deployment.
+The approval request omits call arguments and constructor arguments for a deployment.
 Your application must show the user those values from a source it trusts.
 
 The development wallet uses a public test seed. No custom JavaScript wallet

@@ -223,8 +223,7 @@ theorem baseline_run_complete (state : List StateDecl)
       ScalarSourceReadTape.sourceReadInputs ctx
         ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
-        (outputs ++ values, {initial with
-          unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
           .ok (records, (finalEnv, next)) ∧
       InputFrame (seedReadValues inputs records) assignment ∧
       CanonicalInputs sourceEntry.circuit values assignment ∧
@@ -375,7 +374,7 @@ theorem baseline_run_complete (state : List StateDecl)
   obtain ⟨sourceOutputs, sourceEnv, returned, sourceCircuit, ran, returns, _⟩ :=
     ScalarLedgerWitnessSource.entrypoint_run_steps ctx sourceEntry values result initial next source
   cases Except.ok.inj (sourceCircuit.symm.trans circuit)
-  rw [admittedState.unshielded_frame] at ran
+  rw [admittedState.call_frame] at ran
   obtain ⟨returnsValid, returnsEvaluated⟩ :=
     ShippedReturns.returns_in_plan state ep plan ctx (outputs ++ values) readValues sourceEnv
       returned seed initial next slots operations _ planAccepted effects

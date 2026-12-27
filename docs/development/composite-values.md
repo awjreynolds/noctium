@@ -1,5 +1,7 @@
 # Checked composite values and native qualification
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from

@@ -387,6 +387,10 @@ pub(super) fn run() -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/common/refusal.rs"]
+mod refusal;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use parity_scale_codec::Encode;
@@ -400,12 +404,20 @@ mod tests {
             .collect();
         check_claim_statement(&fields, communication, FIRST_TOTAL).unwrap();
         for n in 0..fields.len() {
-            assert!(check_claim_statement(&fields[..n], communication, FIRST_TOTAL).is_err());
+            refusal::refused_in(
+                n,
+                check_claim_statement(&fields[..n], communication, FIRST_TOTAL),
+                "pair statement",
+            );
         }
         for index in 1..fields.len() {
             let mut changed = fields.clone();
             changed[index] = Fr::from(u64::from(fields[index] == Fr::from(0u64)));
-            assert!(check_claim_statement(&changed, communication, FIRST_TOTAL).is_err());
+            refusal::refused_in(
+                index,
+                check_claim_statement(&changed, communication, FIRST_TOTAL),
+                "pair statement",
+            );
         }
     }
 
@@ -423,21 +435,18 @@ mod tests {
             "call":row("Call","2",12,CALL_SHA)});
         let bytes = serde_json::to_vec(&pair).unwrap();
         assert_eq!(serde_json::to_value(parse(&bytes).unwrap()).unwrap(), pair);
-        for (field, value) in [
-            ("transactionId", json!("1".repeat(64))),
-            ("height", json!("11")),
-            ("event", json!("Deploy")),
-            ("height", json!("012")),
-            ("contractAddress", json!("e".repeat(64))),
-            ("contractStateSha256", json!(DEPLOY_SHA)),
-            ("unexpected", json!(true)),
+        for (field, value, reason) in [
+            ("transactionId", json!("1".repeat(64)), "crossed pair"),
+            ("height", json!("11"), "crossed pair"),
+            ("event", json!("Deploy"), "event or state"),
+            ("height", json!("012"), "height"),
+            ("contractAddress", json!("e".repeat(64)), "crossed pair"),
+            ("contractStateSha256", json!(DEPLOY_SHA), "event or state"),
+            ("unexpected", json!(true), "unknown field `unexpected`"),
         ] {
             let mut changed = pair.clone();
             changed["call"][field] = value;
-            assert!(
-                parse(&serde_json::to_vec(&changed).unwrap()).is_err(),
-                "{field}"
-            );
+            refusal::refused_in(field, parse(&serde_json::to_vec(&changed).unwrap()), reason);
         }
     }
 
@@ -454,12 +463,20 @@ mod tests {
         assert_eq!(native_bytes(&encoded).unwrap(), payload);
         let mut wrong_version = encoded.clone();
         wrong_version[prefix] = 5;
-        assert!(native_bytes(&wrong_version).is_err());
+        refusal::refused(native_bytes(&wrong_version), "extrinsic envelope");
         let mut short = Compact((length - 1) as u32).encode();
         short.extend_from_slice(&encoded[prefix..encoded.len() - 1]);
-        assert!(native_bytes(&short).is_err());
+        refusal::refused(native_bytes(&short), "payload length");
         for n in 0..encoded.len() {
-            assert!(native_bytes(&encoded[..n]).is_err());
+            refusal::refused_in(
+                n,
+                native_bytes(&encoded[..n]),
+                if n < 2 {
+                    "Not enough data to fill buffer"
+                } else {
+                    "extrinsic envelope"
+                },
+            );
         }
     }
 }

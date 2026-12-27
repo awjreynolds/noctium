@@ -83,5 +83,7 @@ private def guardedRecordSetState : Except String LedgerState := do
     (guardedRecordSetInspect guardedOwnerB _root_.Bool.true 513 _root_.Bool.true state).toOption == some _root_.Bool.true &&
     (guardedRecordSetInspect guardedOwnerB _root_.Bool.false 514 _root_.Bool.true state).toOption == some _root_.Bool.true &&
     (guardedRecordSetInspect guardedMissingOwner _root_.Bool.true 513 _root_.Bool.false state).toOption == some _root_.Bool.false &&
-    (guardedRecordSetInspect guardedMissingOwner _root_.Bool.true 513 _root_.Bool.true state).toOption.isNone
+    match guardedRecordSetInspect guardedMissingOwner _root_.Bool.true 513 _root_.Bool.true state with
+    | .error message => message == "missing record Set parent 'buckets'"
+    | .ok _ => _root_.Bool.false
   | .error _ => _root_.Bool.false

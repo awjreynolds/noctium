@@ -1,5 +1,7 @@
 # Private-claim source semantic proofs
 
+> Current qualification needs evidence from R16-review, R6-a. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `proofs/PrivateClaim.lean` imports the actual `examples/PrivateClaim.lean` contract and proves properties of its executable Lean semantics. The proofs refer to the imported entrypoint. They do not substitute the policy-only `Claim.marked_isSpent` lemma for a contract execution theorem.
 
 ## Follow a claim through the source
@@ -10,9 +12,12 @@ bits. The circuit checks the public root and nullifier. The ledger checks the
 root and campaign, requires an unused nullifier and records the claim.
 The spent map is public.
 
+The constructor sets the accepted root and the campaign once. No theorem covers
+the constructor. The proofs start from a state with some root and campaign.
+
 For a checked example, open [the contract](../../examples/PrivateClaim.lean)
 beside [its proof](../../proofs/PrivateClaim.lean). Find
-`absent spent[nullifier]` and the corresponding `effects_reject_recorded`
+`assert missing(spent[nullifier])` and the corresponding `effects_reject_recorded`
 clause. The replay removes this check from a temporary copy. The changed
 contract still compiles, but the proof must fail at that clause. The teaching
 copy carries no proof or deployment qualification.

@@ -82,7 +82,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 WitnessContractTarget::from_staged_verifier_replacement_config(
                     ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
                     &prior,
-                    br#"{"state":{"saved":"0"}}"#,
+                    br#"{"state":{}}"#,
                     owner.verifying_key(),
                     ttl,
                     &mut StdRng::from_entropy(),
@@ -162,12 +162,12 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             );
             let (bound, call) = match &restart {
                 Some((journal, _)) if proposes || browser.is_some() => {
-                    let bound = prepare_staged_transaction(&funded, proved.native()).await?;
+                    let bound = prepare_staged_transaction(&funded, &proved).await?;
                     let call =
                         finalize_with_journal(&funded, &bound, &call_id, OP, journal).await?;
                     (bound, call)
                 }
-                _ => funded.finalize(proved.native()).await?,
+                _ => funded.finalize(&proved).await?,
             };
             ensure!(call.event == ContractEvent::Call, "expected call");
             let called = proved

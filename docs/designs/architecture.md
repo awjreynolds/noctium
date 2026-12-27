@@ -1,8 +1,10 @@
 # Architecture and assurance
 
+> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Noctium combines contract authoring, specifications and correctness proofs in Lean 4, then compiles to Midnight's native formats. The compiler, typed IR, reference semantics and primary lowering also use Lean. A finite DSL defines executable contracts. Ordinary Lean theorems and tactics prove their specified properties.
 
-Lean proofs and runtime ZK proofs have different jobs. The former establish properties of contract behavior. The latter establish satisfaction of a circuit and its bound statement for an invocation. Compilation preservation and artifact certificates connect source properties to native artifacts for the qualified private claim.
+Lean theorems establish only the propositions stated over the definitions and execution models named in them. A theorem about a source evaluator does not establish what compiled output does. Runtime ZK proofs establish satisfaction of a circuit and its bound statement for an invocation. Compilation preservation and artifact certificates connect source properties to native artifacts for the qualified private claim.
 
 ![Noctium source, compiler, artifacts and native execution, with published claim-specific evidence and open assurance links.](../assets/noctium-pitch.png)
 
@@ -20,14 +22,14 @@ This picture is the earlier project pitch: its ZKIR v3 label and its counts are 
 
 | Host | Interface |
 | --- | --- |
-| C and C++ | [C ABI](../development/native-client-abi.md) |
-| Swift for macOS and iOS | [Swift SDK](../development/swift-witness-sdk.md) |
-| Kotlin for Android | [Android SDK](../development/android-witness-sdk.md) |
+| C and C++ (paused) | [C ABI](../development/native-client-abi.md) |
+| Swift for macOS and iOS (paused) | [Swift SDK](../development/swift-witness-sdk.md) |
+| Kotlin for Android (paused) | [Android SDK](../development/android-witness-sdk.md) |
 | TypeScript and WASM in a browser | [Web SDK](../development/web-witness-sdk.md) |
 
-The C, Swift and Kotlin clients can complete a transaction only on the local development network, because an application cannot connect its own wallet, node or journal to them yet.
+The C, Swift and Kotlin host work is paused. The [desktop receipts](../development/private-claim-desktop-receipts-2026-12-26.json) and [mobile receipts](../development/private-claim-receipts-2026-12-26.json) record host calls on the Ledger 10 localnet. Applications still lack an interface to connect their own wallet, node or journal.
 
-Proofs, finalized calls and recovery through these hosts have not been repeated on Ledger 10 with ZKIR 4.0.0-rc.2. They are open.
+Those receipts include finalized calls and recovery runs. They qualify only the recorded artifacts and host cases. Broader host support and current-source evidence remain open.
 
 The application path needs no Node or Compact runtime. Independent Midnight libraries and the pinned native ZKIR toolchain supply proving and ledger interfaces. Optional JavaScript tools remain for development orchestration and selected conformance checks.
 
@@ -45,7 +47,6 @@ The published contract-to-artifact guarantees apply to the actual private-claim 
 | [Proof audit](../development/proof-registration.md) | Typed obligation matching, pinned model comparison, fresh-kernel replay and transitive axiom checks | Business-specification review and authenticity of external authority pins |
 | [Native relation](../development/private-claim-lowering-proofs.md) and [state](../development/private-claim-native-state-proofs.md) | Claim-specific soundness, completeness, state/transcript preservation and JSON-tree certificates | Native implementation agreement and real admission limits |
 | [Native privacy](../development/private-claim-native-privacy-proofs.md) | Equal declared public observations for successful runs with coupled host context | Proof-byte zero knowledge, failure channels, timing, logs and provider observations |
-| [Exact artifacts](../development/private-claim-artifact-certificates.md) | Independent immutable builds and kernel checks bind the claim proofs to exact retained bytes | Trusted bootstrap and authenticated authority inputs |
 | [Deployed claim identity](../development/private-claim-deployment-audit.md) | Exact source authority, independently regenerated native keys, initial state and finalized operation matched by a public-only audit | Native cryptography, SRS provenance, host pins and trusted-node history/finality |
 | [Scalar lowerer](../research/generic-scalar-preservation.md) | Generic soundness and source completeness for accepted scalar lowering, exact typed inputs/observations and independently pinned kernel audit | Frontend, raw-byte implementation agreement, other native primitives and general ledger preservation |
 | [Native integration](../development/native-client.md#retained-qualification) | Real proofs, finalized localnet execution, state comparison and recovery tests | General feature coverage, public-network qualification and independent security review |
@@ -56,7 +57,7 @@ The kernel checks the modeled propositions. Native parser, hash, VM, proof-syste
 
 The theorems about shipped ledger artifacts cover contracts with at most 15 ledger fields, because their state model has one root array. A contract with 16 fields or more has [nested root segments](../development/state-layout.md#root). `check` refuses it, and `stateRefusal` gives the reason. The runtime tests cover nested roots. No theorem about the scalar lowering covers them.
 
-The selected claim now has a [qualified source/key/deployment identity join](../development/private-claim-deployment-audit.md). [Generic scalar lowering](../research/generic-scalar-preservation.md) now has independently audited soundness and source completeness. Frontend, other native primitives and general ledger effects need their own preservation evidence. Historical source-audit flags retain their original scope, including `compiledContractVerified: false`. The deployment audit adds its separate `PrivateClaimDeploymentIdentity/v1` guarantee without granting universal compiler or unconditional business-specification verification.
+The selected claim now has a [qualified source/key/deployment identity join](../development/private-claim-deployment-audit.md). [Generic scalar lowering](../research/generic-scalar-preservation.md) has soundness and source completeness for its stated scope and premises. Frontend, other native primitives and general ledger effects need their own preservation evidence. Historical source-audit flags retain their original scope, including `compiledContractVerified: false`. The deployment audit adds its separate `PrivateClaimDeploymentIdentity/v1` guarantee without granting universal compiler or unconditional business-specification verification.
 
 ## Scope and growth
 

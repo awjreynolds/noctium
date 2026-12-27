@@ -30,4 +30,9 @@ node scripts/zkir/check-scalar-cases.mjs /tmp/noctium-scalar-cases
 
 Native assembly and its private output layout are documented in [native-assembler.md](native-assembler.md).
 
-Nominal aliases, composites, general operators, lazy guarded branches, explicit disclosure analysis, multi-contract calls, assets, events and the remaining native types/instructions still require their own implementation and evidence.
+The repository declares nominal UInt types with `noctium_uint_type` and has
+source or native paths for composites, guarded branches, disclosure analysis,
+multi-contract calls, assets and events. Their supported cases and evidence
+remain scoped. General operators and the remaining native types and
+instructions still need implementation or evidence for the broader unsigned
+language and ledger path.

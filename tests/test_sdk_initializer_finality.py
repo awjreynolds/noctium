@@ -47,7 +47,7 @@ class InitializerFinality(unittest.TestCase):
     def test_retained_deployments(self):
         path = ROOT / "docs/development/sdk-initializer-finality.json"
         raw = path.read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "ae97dcd8a293910eb891098fe7b1749bbdc2478067dc44a2f1b147816fc52cde")
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("initializer")["sdk-initializer-finality"])
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report)), 3)
 
@@ -109,41 +109,41 @@ class InitializerFinality(unittest.TestCase):
                            ("deploymentEvidenceSha256", "0" * 64), ("genesis", "1" * 64), ("journal", {})):
             with self.subTest(key=key, value=value):
                 self.reject(
-                    lambda report: report.update({key: value}), "unexpected initializer identity"
+                    lambda report: report.update({key: value}), "unexpected initializer identity " + ("fields" if key == "journal" else key) + "$"
                 )
 
     def test_exact_inventory(self):
         self.reject(lambda r: r.update(deployments={}), "unexpected initializer deployment list")
         self.reject(
-            lambda r: r["deployments"].pop(), r"zip\(\) argument 2 is longer than argument 1"
+            lambda r: r["deployments"].pop(), "unexpected initializer deployment count$"
         )
         self.reject(
             lambda r: r["deployments"].append(r["deployments"][0]),
-            r"zip\(\) argument 2 is shorter than argument 1",
+            "unexpected initializer deployment count$",
         )
-        self.reject(lambda r: r["deployments"].reverse(), "unexpected initializer seed")
+        self.reject(lambda r: r["deployments"].reverse(), "unexpected initializer seed value$")
         self.reject(
-            lambda r: r["deployments"][0].update(seedValue=0), "unexpected initializer seed"
-        )
-        self.reject(
-            lambda r: r["deployments"][1].update(seedValue="019"), "unexpected initializer seed"
+            lambda r: r["deployments"][0].update(seedValue=0), "unexpected initializer seed value$"
         )
         self.reject(
-            lambda r: r["deployments"][2].update(wallet="private"), "unexpected initializer seed"
+            lambda r: r["deployments"][1].update(seedValue="019"), "unexpected initializer seed value$"
+        )
+        self.reject(
+            lambda r: r["deployments"][2].update(wallet="private"), "unexpected initializer seed fields$"
         )
 
     def test_receipt_binding(self):
         receipt = "invalid ScalarWitness finality evidence"
         for key, value, text in (
-            ("contractAddress", "f" * 64, "unexpected initializer contract"),
-            ("event", "Call", receipt),
-            ("contractStateSha256", CHECK["STATES"]["0"][1], receipt),
+            ("contractAddress", "f" * 64, "unexpected initializer contract address$"),
+            ("event", "Call", receipt + ": receipt event$"),
+            ("contractStateSha256", CHECK["STATES"]["0"][1], receipt + ": state digest$"),
             ("contractStateBytes", 1520, "unexpected initializer state size"),
             ("contractStateBytes", 1528.0, "unexpected initializer state size"),
             ("height", "3", "unexpected initializer transaction order"),
-            ("height", "05", receipt),
-            ("extrinsicIndex", False, receipt),
-            ("body", [], "unexpected initializer contract"),
+            ("height", "05", receipt + ": height$"),
+            ("extrinsicIndex", False, receipt + ": extrinsic index$"),
+            ("body", [], "unexpected initializer contract fields$"),
         ):
             with self.subTest(key=key, value=value):
                 self.reject(lambda r: r["deployments"][1]["receipt"].update({key: value}), text)
@@ -155,7 +155,7 @@ class InitializerFinality(unittest.TestCase):
                     lambda r: r["deployments"][2]["receipt"].update(
                         {key: r["deployments"][0]["receipt"][key]}
                     ),
-                    "invalid ScalarWitness finality evidence",
+                    {"transactionId": "reused transaction$", "extrinsicHash": "reused extrinsic$"}.get(key, "reused block$"),
                 )
 
     def test_start(self):
@@ -165,13 +165,13 @@ class InitializerFinality(unittest.TestCase):
         )
         self.reject(
             lambda r: r["start"].update(blockHash="b" * 64),
-            "invalid ScalarWitness finality evidence",
+            "invalid ScalarWitness finality evidence: start genesis$",
         )
         self.reject(
             lambda r: r.update(
                 start={"height": "1", "blockHash": r["deployments"][2]["receipt"]["blockHash"]}
             ),
-            "unexpected initializer transaction order",
+            "unexpected initializer start block reuse",
         )
 
 

@@ -81,8 +81,11 @@ def main (args : List String) : IO Unit := do
     let carrier := entries[0]!.setObjVal! "nativePlanSha256" (.str (EntryPointHash.sha256Hex rewritten))
     let contract := (contracts[0]!.setObjVal! "constructor" changed).setObjVal! "entrypoints" (.arr #[carrier])
     let updated := manifest.setObjVal! "contracts" (.arr #[contract])
-    if (linked updated rewritten binding).isOk then throw (IO.userError "accepted changed initializer")
-  if (linked manifest (bytes ++ " ".toUTF8) binding).isOk ||
-      (linked manifest bytes (binding.replace "65536n" "256n")).isOk then
-    throw (IO.userError "accepted changed carrier digest or constructor field")
+    let .error "wrong embedded initializer" := linked updated rewritten binding |
+      throw (IO.userError "wrong refusal for a changed initializer")
+  let .error "wrong initializer carrier or digest" := linked manifest (bytes ++ " ".toUTF8) binding |
+    throw (IO.userError "wrong refusal for a changed carrier digest")
+  let .error "wrong TypeScript constructor field" :=
+      linked manifest bytes (binding.replace "65536n" "256n") |
+    throw (IO.userError "wrong refusal for a changed constructor field")
   IO.println "ConstructorPreflight.constructor checked seven source theorems, four handoffs, four overflow errors and six artifact mutations."

@@ -3,7 +3,7 @@
   "revision": "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee",
   "rows": {
     "C-ADT-CELL-READ": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 29,
       "receipts": {
         "docs/development/opaque-cells-localnet-receipt.json": {
@@ -68,10 +68,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-CELL-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 29,
       "receipts": {
         "docs/development/native-cell-reset-localnet-receipt.json": {
@@ -151,10 +154,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-CELL-WRITE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 41,
       "receipts": {
         "docs/development/opaque-cells-localnet-receipt.json": {
@@ -242,7 +248,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-CELL-WRITECOIN": {
       "state": "stale, needs a new receipt",
@@ -357,7 +366,7 @@
       ]
     },
     "C-ADT-COUNTER-DECREMENT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 7,
       "receipts": {
         "docs/development/native-counter-amounts-localnet-receipt.json": {
@@ -391,10 +400,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-COUNTER-INCREMENT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 9,
       "receipts": {
         "docs/development/native-counter-amounts-localnet-receipt.json": {
@@ -428,10 +440,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-COUNTER-LESSTHAN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 7,
       "receipts": {
         "docs/development/native-counter-compare-localnet-receipt.json": {
@@ -465,90 +480,98 @@
           },
           "unmatched": []
         }
-      }
-    },
-    "C-ADT-COUNTER-READ": {
-      "state": "failed on current source",
-      "steps": 16,
-      "receipts": {
-        "docs/development/swift-counter-snapshot-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.impact.json"
-            ],
-            "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.zkir"
-            ]
-          },
-          "unmatched": [],
-          "reproducedBy": "packaged_swift_snapshot_pages"
-        },
-        "docs/development/native-counter-read-reset-localnet-receipt.json": {
-          "live": true,
-          "state": "identical",
-          "matched": {
-            "09f1706d93ab15dee2e4002b029266862b3751301bdf683f430a7b39722a82d6": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.bump.zkir"
-            ],
-            "1020c753be6e8811ecf60d4ffc0008c7570242da4a5b3550729ad44b47ecb90f": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.bump.impact.json"
-            ],
-            "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.impact.json"
-            ],
-            "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.zkir"
-            ],
-            "5463ac5070e20e6892f41c4a9c9c10779da16ed89dc74cad17654a494b7e6912": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.guarded.zkir"
-            ],
-            "a1419b49f232d8b2fc4b9317789a3264f1b394a2d43d4546a41961122fb7f843": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.reduce.impact.json"
-            ],
-            "bccf5effaa47ffb90fdb1f00561c75b4ac99fd4238af8ce2c3ca12e796fd4b0d": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.reduce.zkir"
-            ],
-            "be42ad58b558ee325d3a9bf19a141a7e71d004c704cbc5aec4201cb8db21c75b": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.resetCounters.zkir"
-            ],
-            "c1b444cc554db6ce5f9b71f620ce6acce33c39d779fc9fdab206651257f791a8": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.resetCounters.impact.json"
-            ],
-            "d0e04606168d429012ae6164cc6c81d7f4ba6eadb1b9b5dbf3cf48a5dde9e83c": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.guarded.impact.json"
-            ],
-            "f1bdf3ad56a3236717e99e82f11434f2182b37b2391cec7f54b830472d6bc812": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readTotal.zkir"
-            ],
-            "fd9fd7674b35e3fa8165a678f3f08ca94af1d6e5f5fe54e5fb5b15914a37cb53": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readTotal.impact.json"
-            ]
-          },
-          "unmatched": []
-        }
       },
       "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
+        "no current result is bound to this source revision; replay and review the row"
       ]
     },
+    "C-ADT-COUNTER-READ": {
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 16,
+        "receipts": {
+          "docs/development/swift-counter-snapshot-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.impact.json"
+              ],
+              "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.zkir"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "packaged_swift_snapshot_pages"
+          },
+          "docs/development/native-counter-read-reset-localnet-receipt.json": {
+            "live": true,
+            "state": "identical",
+            "matched": {
+              "09f1706d93ab15dee2e4002b029266862b3751301bdf683f430a7b39722a82d6": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.bump.zkir"
+              ],
+              "1020c753be6e8811ecf60d4ffc0008c7570242da4a5b3550729ad44b47ecb90f": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.bump.impact.json"
+              ],
+              "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.impact.json"
+              ],
+              "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.zkir"
+              ],
+              "5463ac5070e20e6892f41c4a9c9c10779da16ed89dc74cad17654a494b7e6912": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.guarded.zkir"
+              ],
+              "a1419b49f232d8b2fc4b9317789a3264f1b394a2d43d4546a41961122fb7f843": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.reduce.impact.json"
+              ],
+              "bccf5effaa47ffb90fdb1f00561c75b4ac99fd4238af8ce2c3ca12e796fd4b0d": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.reduce.zkir"
+              ],
+              "be42ad58b558ee325d3a9bf19a141a7e71d004c704cbc5aec4201cb8db21c75b": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.resetCounters.zkir"
+              ],
+              "c1b444cc554db6ce5f9b71f620ce6acce33c39d779fc9fdab206651257f791a8": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.resetCounters.impact.json"
+              ],
+              "d0e04606168d429012ae6164cc6c81d7f4ba6eadb1b9b5dbf3cf48a5dde9e83c": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.guarded.impact.json"
+              ],
+              "f1bdf3ad56a3236717e99e82f11434f2182b37b2391cec7f54b830472d6bc812": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readTotal.zkir"
+              ],
+              "fd9fd7674b35e3fa8165a678f3f08ca94af1d6e5f5fe54e5fb5b15914a37cb53": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readTotal.impact.json"
+              ]
+            },
+            "unmatched": []
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
+    },
     "C-ADT-COUNTER-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 14,
       "receipts": {
         "docs/development/native-counter-read-reset-localnet-receipt.json": {
@@ -606,10 +629,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-CHECKROOT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -699,17 +725,26 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-FINDPATHFORLEAF": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 8,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-FIRSTFREE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 65,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-HISTORY": {
       "state": "replayed on current source",
@@ -718,7 +753,7 @@
       "awaitsReader": true
     },
     "C-ADT-HISTORICMERKLETREE-INSERT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -808,7 +843,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-INSERTHASH": {
       "state": "receipts match identical artifacts",
@@ -999,7 +1037,7 @@
       "awaitsReader": true
     },
     "C-ADT-HISTORICMERKLETREE-INSERTINDEX": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -1089,10 +1127,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-INSERTINDEXDEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/merkle-writes-localnet-receipt.json": {
@@ -1142,10 +1183,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-ISFULL": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 64,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -1235,15 +1279,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-PATHFORLEAF": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-RESETHISTORY": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -1333,10 +1383,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 63,
       "receipts": {
         "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -1426,15 +1479,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-HISTORICMERKLETREE-ROOT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-BALANCE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 30,
       "receipts": {
         "docs/development/native-token-balance-transition-localnet-receipt.json": {
@@ -1468,10 +1527,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-BALANCEGREATERTHAN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 30,
       "receipts": {
         "docs/development/native-token-balance-transition-localnet-receipt.json": {
@@ -1505,10 +1567,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-BALANCELESSTHAN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 30,
       "receipts": {
         "docs/development/native-token-balance-transition-localnet-receipt.json": {
@@ -1542,10 +1607,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 11,
       "receipts": {
         "docs/development/native-block-time-localnet-receipt.json": {
@@ -1563,10 +1631,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-BLOCKTIMELESSTHAN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 11,
       "receipts": {
         "docs/development/native-block-time-localnet-receipt.json": {
@@ -1584,10 +1655,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-CALLER": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 36,
       "receipts": {
         "docs/development/native-typed-caller-localnet-receipt.json": {
@@ -1643,10 +1717,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-CHECKPOINT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "docs/development/native-checkpoint-localnet-receipt.json": {
@@ -1679,10 +1756,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-CLAIMCONTRACTCALL": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 33,
       "receipts": {
         "docs/development/named-interface-stateful-composition-receipt.json": {
@@ -1708,10 +1788,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "docs/development/native-tagged-settlement-localnet-receipt.json": {
@@ -1729,7 +1812,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": {
       "state": "stale, needs a new receipt",
@@ -2068,7 +2154,7 @@
       ]
     },
     "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "docs/development/native-tagged-settlement-localnet-receipt.json": {
@@ -2086,10 +2172,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-INCUNSHIELDEDOUTPUTS": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "docs/development/native-tagged-settlement-localnet-receipt.json": {
@@ -2107,7 +2196,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-MINTSHIELDED": {
       "state": "stale, needs a new receipt",
@@ -2237,7 +2329,7 @@
       ]
     },
     "C-ADT-KERNEL-MINTUNSHIELDED": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 23,
       "receipts": {
         "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json": {
@@ -2263,10 +2355,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-KERNEL-SELF": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "docs/development/native-contract-address-localnet-receipt.json": {
@@ -2284,7 +2379,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-LIST-HEAD": {
       "state": "stale, needs a new receipt",
@@ -2399,7 +2497,7 @@
       ]
     },
     "C-ADT-LIST-ISEMPTY": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 41,
       "receipts": {
         "docs/development/list-isempty-localnet-receipt.json": {
@@ -2425,99 +2523,107 @@
           },
           "unmatched": []
         }
-      }
-    },
-    "C-ADT-LIST-ITERATOR": {
-      "state": "failed on current source",
-      "steps": 46,
-      "receipts": {
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.zkir"
-            ],
-            "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.zkir"
-            ],
-            "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.impact.json"
-            ],
-            "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.impact.json"
-            ],
-            "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.zkir"
-            ],
-            "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.zkir"
-            ],
-            "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.impact.json"
-            ],
-            "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.impact.json"
-            ]
-          },
-          "unmatched": [],
-          "reproducedBy": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group"
-        },
-        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.zkir"
-            ],
-            "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.zkir"
-            ],
-            "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.impact.json"
-            ],
-            "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.impact.json"
-            ],
-            "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.zkir"
-            ],
-            "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.zkir"
-            ],
-            "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.impact.json"
-            ],
-            "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.impact.json"
-            ]
-          },
-          "unmatched": [],
-          "reproducedBy": "packaged_swift_snapshot_pages"
-        }
       },
       "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
+        "no current result is bound to this source revision; replay and review the row"
       ]
     },
+    "C-ADT-LIST-ITERATOR": {
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 46,
+        "receipts": {
+          "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.zkir"
+              ],
+              "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.zkir"
+              ],
+              "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.impact.json"
+              ],
+              "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.impact.json"
+              ],
+              "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.zkir"
+              ],
+              "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.zkir"
+              ],
+              "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.impact.json"
+              ],
+              "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.impact.json"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group"
+          },
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.zkir"
+              ],
+              "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.zkir"
+              ],
+              "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.impact.json"
+              ],
+              "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.impact.json"
+              ],
+              "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.zkir"
+              ],
+              "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.zkir"
+              ],
+              "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.impact.json"
+              ],
+              "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.impact.json"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "packaged_swift_snapshot_pages"
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
+    },
     "C-ADT-LIST-LENGTH": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 47,
       "receipts": {
         "docs/development/sealed-counter-list-localnet-receipt.json": {
@@ -2535,7 +2641,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-LIST-POPFRONT": {
       "state": "stale, needs a new receipt",
@@ -2650,7 +2759,7 @@
       ]
     },
     "C-ADT-LIST-PUSHFRONT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 43,
       "receipts": {
         "docs/development/list-isempty-localnet-receipt.json": {
@@ -2676,7 +2785,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-LIST-PUSHFRONTCOIN": {
       "state": "stale, needs a new receipt",
@@ -2791,7 +2903,7 @@
       ]
     },
     "C-ADT-LIST-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 41,
       "receipts": {
         "docs/development/list-isempty-localnet-receipt.json": {
@@ -2817,10 +2929,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-INSERT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 42,
       "receipts": {
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
@@ -2877,7 +2992,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-INSERTCOIN": {
       "state": "stale, needs a new receipt",
@@ -2992,7 +3110,7 @@
       ]
     },
     "C-ADT-MAP-INSERTDEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 38,
       "receipts": {
         "docs/development/native-map-default-localnet-receipt.json": {
@@ -3074,10 +3192,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-ISEMPTY": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 40,
       "receipts": {
         "docs/development/record-map-collections-localnet-receipt.json": {
@@ -3095,28 +3216,36 @@
           },
           "unmatched": []
         }
-      }
-    },
-    "C-ADT-MAP-ITERATOR": {
-      "state": "failed on current source",
-      "steps": 35,
-      "receipts": {
-        "tests/swift-nested-field-bool-map-evidence.json": {
-          "live": false,
-          "state": "different",
-          "matched": {},
-          "unmatched": [
-            "sourceSha256.sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json"
-          ],
-          "reproducedBy": "packaged_swift_snapshot_pages"
-        }
       },
       "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
+        "no current result is bound to this source revision; replay and review the row"
       ]
     },
+    "C-ADT-MAP-ITERATOR": {
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 35,
+        "receipts": {
+          "tests/swift-nested-field-bool-map-evidence.json": {
+            "live": false,
+            "state": "different",
+            "matched": {},
+            "unmatched": [
+              "sourceSha256.sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json"
+            ],
+            "reproducedBy": "packaged_swift_snapshot_pages"
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
+    },
     "C-ADT-MAP-LOOKUP": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 51,
       "receipts": {
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
@@ -3206,10 +3335,13 @@
           "unmatched": [],
           "reproducedBy": "nested_opaque_maps_match_compact_and_bind_exact_compress_payloads"
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-MEMBER": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 44,
       "receipts": {
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
@@ -3266,10 +3398,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-REMOVE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 41,
       "receipts": {
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
@@ -3357,10 +3492,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 38,
       "receipts": {
         "docs/development/native-map-reset-localnet-receipt.json": {
@@ -3409,10 +3547,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MAP-SIZE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 43,
       "receipts": {
         "docs/development/record-map-collections-localnet-receipt.json": {
@@ -3430,10 +3571,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-CHECKROOT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 64,
       "receipts": {
         "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json": {
@@ -3483,20 +3627,29 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-FINDPATHFORLEAF": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 8,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-FIRSTFREE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 66,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-INSERT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 67,
       "receipts": {
         "docs/development/merkle-writes-localnet-receipt.json": {
@@ -3546,10 +3699,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-INSERTHASH": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 63,
       "receipts": {
         "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
@@ -3599,7 +3755,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-INSERTHASHINDEX": {
       "state": "receipts match identical artifacts",
@@ -3656,7 +3815,7 @@
       "awaitsReader": true
     },
     "C-ADT-MERKLETREE-INSERTINDEX": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 68,
       "receipts": {
         "docs/development/merkle-writes-localnet-receipt.json": {
@@ -3706,10 +3865,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-INSERTINDEXDEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 66,
       "receipts": {
         "docs/development/merkle-writes-localnet-receipt.json": {
@@ -3759,10 +3921,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-ISFULL": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 65,
       "receipts": {
         "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
@@ -3812,15 +3977,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-PATHFORLEAF": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 64,
       "receipts": {
         "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
@@ -3870,15 +4041,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-MERKLETREE-ROOT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-SET-INSERT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 37,
       "receipts": {
         "docs/development/native-set-localnet-receipt.json": {
@@ -3919,7 +4096,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-SET-INSERTCOIN": {
       "state": "stale, needs a new receipt",
@@ -4034,7 +4214,7 @@
       ]
     },
     "C-ADT-SET-ISEMPTY": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 37,
       "receipts": {
         "docs/development/native-set-funded-operations-receipt.json": {
@@ -4060,15 +4240,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-SET-ITERATOR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 36,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-SET-MEMBER": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 43,
       "receipts": {
         "docs/development/native-set-funded-operations-receipt.json": {
@@ -4094,10 +4280,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ADT-SET-REMOVE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 37,
       "receipts": {
         "docs/development/native-set-funded-operations-receipt.json": {
@@ -4122,85 +4311,99 @@
             ]
           },
           "unmatched": []
-        }
-      }
-    },
-    "C-ADT-SET-RESETTODEFAULT": {
-      "state": "receipts match identical artifacts",
-      "steps": 37,
-      "receipts": {
-        "docs/development/native-set-funded-operations-receipt.json": {
-          "live": true,
-          "state": "identical",
-          "matched": {
-            "031d9dc0b2529ce4208bd8794ed58f64914a3be9fda90f9c404c2b80d96b8798": [
-              "tests/NativeSet.lean",
-              "NativeSet.update.impact.json"
-            ],
-            "59117dc00f234c93ede80205ba4a0ae688f9506bf923b70bba0bee470c2b9c90": [
-              "tests/NativeSet.lean",
-              "NativeSet.update.zkir"
-            ],
-            "cdae5fbf53b20fd870f59d3412b035547d18432e88bb8e33be7f019a2aef3a17": [
-              "tests/NativeSet.lean",
-              "NativeSet.inspect.zkir"
-            ],
-            "d9e55fbb5aa0a9aeadd106ccfdca4ba074b0397a40df7c08ad25b8fe7b3de476": [
-              "tests/NativeSet.lean",
-              "NativeSet.inspect.impact.json"
-            ]
-          },
-          "unmatched": []
-        }
-      }
-    },
-    "C-ADT-SET-SIZE": {
-      "state": "receipts match identical artifacts",
-      "steps": 37,
-      "receipts": {
-        "docs/development/native-set-funded-operations-receipt.json": {
-          "live": true,
-          "state": "identical",
-          "matched": {
-            "031d9dc0b2529ce4208bd8794ed58f64914a3be9fda90f9c404c2b80d96b8798": [
-              "tests/NativeSet.lean",
-              "NativeSet.update.impact.json"
-            ],
-            "59117dc00f234c93ede80205ba4a0ae688f9506bf923b70bba0bee470c2b9c90": [
-              "tests/NativeSet.lean",
-              "NativeSet.update.zkir"
-            ],
-            "cdae5fbf53b20fd870f59d3412b035547d18432e88bb8e33be7f019a2aef3a17": [
-              "tests/NativeSet.lean",
-              "NativeSet.inspect.zkir"
-            ],
-            "d9e55fbb5aa0a9aeadd106ccfdca4ba074b0397a40df7c08ad25b8fe7b3de476": [
-              "tests/NativeSet.lean",
-              "NativeSet.inspect.impact.json"
-            ]
-          },
-          "unmatched": []
-        }
-      }
-    },
-    "C-ARTIFACT-HOST": {
-      "state": "failed on current source",
-      "steps": 13,
-      "receipts": {
-        "docs/development/rust-swift-k7-statement-receipt.json": {
-          "live": false,
-          "state": "different",
-          "matched": {},
-          "unmatched": [
-            "circuitSha256"
-          ]
         }
       },
       "needs": [
-        "fix the failing check: packaged_cpp_and_rust_verify_the_same_scalar_witness_statement",
-        "fix the failing check: packaged_swift_and_rust_verify_one_scalar_witness_statement",
-        "repeat the local run in docs/development/rust-swift-k7-statement-receipt.json: different"
+        "no current result is bound to this source revision; replay and review the row"
       ]
+    },
+    "C-ADT-SET-RESETTODEFAULT": {
+      "state": "stale, needs a new receipt",
+      "steps": 37,
+      "receipts": {
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "031d9dc0b2529ce4208bd8794ed58f64914a3be9fda90f9c404c2b80d96b8798": [
+              "tests/NativeSet.lean",
+              "NativeSet.update.impact.json"
+            ],
+            "59117dc00f234c93ede80205ba4a0ae688f9506bf923b70bba0bee470c2b9c90": [
+              "tests/NativeSet.lean",
+              "NativeSet.update.zkir"
+            ],
+            "cdae5fbf53b20fd870f59d3412b035547d18432e88bb8e33be7f019a2aef3a17": [
+              "tests/NativeSet.lean",
+              "NativeSet.inspect.zkir"
+            ],
+            "d9e55fbb5aa0a9aeadd106ccfdca4ba074b0397a40df7c08ad25b8fe7b3de476": [
+              "tests/NativeSet.lean",
+              "NativeSet.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
+    },
+    "C-ADT-SET-SIZE": {
+      "state": "stale, needs a new receipt",
+      "steps": 37,
+      "receipts": {
+        "docs/development/native-set-funded-operations-receipt.json": {
+          "live": true,
+          "state": "identical",
+          "matched": {
+            "031d9dc0b2529ce4208bd8794ed58f64914a3be9fda90f9c404c2b80d96b8798": [
+              "tests/NativeSet.lean",
+              "NativeSet.update.impact.json"
+            ],
+            "59117dc00f234c93ede80205ba4a0ae688f9506bf923b70bba0bee470c2b9c90": [
+              "tests/NativeSet.lean",
+              "NativeSet.update.zkir"
+            ],
+            "cdae5fbf53b20fd870f59d3412b035547d18432e88bb8e33be7f019a2aef3a17": [
+              "tests/NativeSet.lean",
+              "NativeSet.inspect.zkir"
+            ],
+            "d9e55fbb5aa0a9aeadd106ccfdca4ba074b0397a40df7c08ad25b8fe7b3de476": [
+              "tests/NativeSet.lean",
+              "NativeSet.inspect.impact.json"
+            ]
+          },
+          "unmatched": []
+        }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
+    },
+    "C-ARTIFACT-HOST": {
+      "state": "paused",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 13,
+        "receipts": {
+          "docs/development/rust-swift-k7-statement-receipt.json": {
+            "live": false,
+            "state": "different",
+            "matched": {},
+            "unmatched": [
+              "circuitSha256"
+            ]
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_cpp_and_rust_verify_the_same_scalar_witness_statement",
+          "fix the failing check: packaged_swift_and_rust_verify_one_scalar_witness_statement",
+          "repeat the local run in docs/development/rust-swift-k7-statement-receipt.json: different"
+        ]
+      }
     },
     "C-ARTIFACT-LEDGER": {
       "state": "receipts match identical artifacts",
@@ -4257,9 +4460,12 @@
       ]
     },
     "C-ARTIFACT-MANIFEST": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 43,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-ARTIFACT-ZKIR": {
       "state": "receipts match identical artifacts",
@@ -4408,12 +4614,15 @@
       "awaitsReader": true
     },
     "C-DIAGNOSTIC": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 12,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-EVENT-EMIT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 37,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -4509,80 +4718,125 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-ALIAS": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 22,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-ASSERT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-BOOL": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 8,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-BYTES": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 35,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-CAST": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 39,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-CONTROL": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 20,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-DEFAULT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 49,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-ENUM": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 13,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-FIELD": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 18,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-FUNCTION": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 24,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-GENERICS": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 23,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-LOOP": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 40,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-MAPFOLD": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 25,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-MODULE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 40,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-OPAQUE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 12,
       "receipts": {
         "docs/development/opaque-cells-localnet-receipt.json": {
@@ -4616,10 +4870,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-PRAGMA": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 3,
       "receipts": {
         "docs/development/transitive-language-version-receipt.json": {
@@ -4629,47 +4886,74 @@
           "unmatched": [],
           "reproducedBy": "transitive_language_version"
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-PURITY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 24,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-SCOPE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 18,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-SELECT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 22,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-STRUCT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 18,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-SUBTYPE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 38,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-TUPLE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-UINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 23,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-LANG-VECTOR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-PRIVATE-DISCLOSURE": {
       "state": "replayed on current source",
@@ -4687,7 +4971,7 @@
       "awaitsReader": true
     },
     "C-PRIVATE-STATE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "docs/development/private-record-stage-localnet-receipt.json": {
@@ -4713,12 +4997,18 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-PRIVATE-WITNESS": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 46,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-SDK-INTEGRATION": {
       "state": "stale, needs a new receipt",
@@ -4813,7 +5103,7 @@
       "awaitsReader": true
     },
     "C-STATE-CONSTRUCTOR": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 53,
       "receipts": {
         "docs/development/record-constructor-localnet-receipt.json": {
@@ -4899,10 +5189,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STATE-NESTED": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 20,
       "receipts": {
         "docs/development/nested-merkle-localnet-receipt.json": {
@@ -4920,10 +5213,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STATE-SEALED": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 32,
       "receipts": {
         "docs/development/sealed-map-localnet-receipt.json": {
@@ -4994,10 +5290,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-BLOCKTIMEGT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 12,
       "receipts": {
         "docs/development/native-block-time-localnet-receipt.json": {
@@ -5015,7 +5314,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-BLOCKTIMEGTE": {
       "state": "receipts match identical artifacts",
@@ -5040,7 +5342,7 @@
       "awaitsReader": true
     },
     "C-STDLIB-BLOCKTIMELT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 12,
       "receipts": {
         "docs/development/native-block-time-localnet-receipt.json": {
@@ -5058,7 +5360,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-BLOCKTIMELTE": {
       "state": "receipts match identical artifacts",
@@ -5083,14 +5388,22 @@
       "awaitsReader": true
     },
     "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 12,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CONTRACTADDRESS": {
-      "state": "replayed on current source",
-      "steps": 17,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 17,
+        "receipts": {}
+      }
     },
     "C-STDLIB-CREATEZSWAPINPUT": {
       "state": "replayed on current source",
@@ -5102,12 +5415,15 @@
       ]
     },
     "C-STDLIB-CREATEZSWAPOUTPUT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 9,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CURVE25519BASE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
       "receipts": {
         "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
@@ -5141,10 +5457,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CURVE25519POINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
       "receipts": {
         "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
@@ -5178,20 +5497,29 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CURVE25519POINTX": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 9,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CURVE25519POINTY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 9,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-CURVE25519SCALAR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 23,
       "receipts": {
         "runtime/tests/fixtures/curve25519-typed-admission/receipt.json": {
@@ -5225,85 +5553,133 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-DEGRADETOTRANSIENT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 126,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-DESERIALIZE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 138,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ECADD": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 24,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ECMUL": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 23,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ECMULGENERATOR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 23,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ECNEG": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 17,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ED25519SIGNATURE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-ED25519VERIFY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 31,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-EITHER": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 29,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-EVOLVENONCE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 11,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-HASHTOCURVE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 136,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-INV": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBPOINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 17,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBPOINTX": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 12,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBPOINTY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 12,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBSCALAR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json": {
@@ -5321,12 +5697,18 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-JUBJUBSCHNORRVERIFY": {
       "state": "replayed on current source",
@@ -5335,24 +5717,36 @@
       "awaitsReader": true
     },
     "C-STDLIB-KECCAK256": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 137,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-KERNEL": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 29,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-LEFT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 17,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MAYBE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 55,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MERGECOIN": {
       "state": "stale, needs a new receipt",
@@ -5585,24 +5979,36 @@
       ]
     },
     "C-STDLIB-MERKLETREEDIGEST": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 130,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MERKLETREEPATH": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 131,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MERKLETREEPATHENTRY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 130,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MERKLETREEPATHROOT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 130,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH": {
       "state": "replayed on current source",
@@ -5758,7 +6164,7 @@
       ]
     },
     "C-STDLIB-MISC": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 11,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -5792,30 +6198,45 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-NATIVETOKEN": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 8,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-NEG": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-NONE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 60,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-OWNPUBLICKEY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-PAUSED": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 22,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -5880,7 +6301,10 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-PERSISTENTCOMMIT": {
       "state": "replayed on current source",
@@ -5892,14 +6316,22 @@
       ]
     },
     "C-STDLIB-PERSISTENTHASH": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 137,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-PUBLICADDRESS": {
-      "state": "replayed on current source",
-      "steps": 18,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 18,
+        "receipts": {}
+      }
     },
     "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
       "state": "stale, needs a new receipt",
@@ -6126,89 +6558,140 @@
       ]
     },
     "C-STDLIB-RECEIVEUNSHIELDED": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 22,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-RIGHT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 17,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1BASE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1ECDSASIGNATURE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1ECDSAVERIFY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 20,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1ETHEREUMADDRESS": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 16,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1POINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1POINTX": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1POINTY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256K1SCALAR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1BASE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1ECDSASIGNATURE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1ECDSAVERIFY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 20,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1POINT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1POINTX": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1POINTY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 14,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SECP256R1SCALAR": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 15,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SENDIMMEDIATESHIELDED": {
       "state": "stale, needs a new receipt",
@@ -6444,17 +6927,23 @@
       "awaitsReader": true
     },
     "C-STDLIB-SERIALIZE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 135,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHA512": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 133,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDBURN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6507,20 +6996,29 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDBURNADDRESS": {
       "state": "replayed on current source",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "blockedBy": [
+        "C-STDLIB-CONTRACTADDRESS"
+      ]
     },
     "C-STDLIB-SHIELDEDCOININFO": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 9,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDMINT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6573,10 +7071,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDRECEIVE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6629,15 +7130,21 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDSENDRESULT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 9,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SHIELDEDSPEND": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 17,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6702,12 +7209,18 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-SOME": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 60,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-TOKENTYPE": {
       "state": "replayed on current source",
@@ -6728,12 +7241,15 @@
       ]
     },
     "C-STDLIB-TRANSIENTHASH": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 130,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNPAUSED": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 22,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6798,35 +7314,53 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 33,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCEGT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCEGTE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCELT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBALANCELTE": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 32,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDBURN": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 21,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6879,10 +7413,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDMINT": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 14,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6916,10 +7453,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDRECEIVE": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 18,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -6972,10 +7512,13 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UNSHIELDEDSPEND": {
-      "state": "receipts match identical artifacts",
+      "state": "stale, needs a new receipt",
       "steps": 22,
       "receipts": {
         "tests/standard-event-catalog-localnet-evidence.json": {
@@ -7028,22 +7571,36 @@
           },
           "unmatched": []
         }
-      }
+      },
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-UPGRADEFROMTRANSIENT": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 126,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     },
     "C-STDLIB-USERADDRESS": {
-      "state": "replayed on current source",
-      "steps": 18,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 18,
+        "receipts": {}
+      }
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
-      "state": "replayed on current source",
+      "state": "stale, needs a new receipt",
       "steps": 13,
-      "receipts": {}
+      "receipts": {},
+      "needs": [
+        "no current result is bound to this source revision; replay and review the row"
+      ]
     }
   }
 }

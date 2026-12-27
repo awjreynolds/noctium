@@ -199,7 +199,11 @@ fn typed_byte_conversions_refuse_every_encoding_but_the_canonical_one() {
                     let mut raw = field_raw;
                     raw[position] = &refused;
                     let inputs = inputs(operation, &point_raw, raw, true);
-                    assert!(prepare(&plan, &inputs, &initial, params, address).is_err());
+                    refused_in(
+                        format_args!("field {position}, value {value}"),
+                        prepare(&plan, &inputs, &initial, params, address),
+                        "helper assertion failed",
+                    );
                 }
             }
             let identity = encoded(EmbeddedGroupAffine::identity());

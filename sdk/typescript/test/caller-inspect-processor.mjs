@@ -62,13 +62,13 @@ async function checkCaller(rows) {
                 assert.deepEqual(call.public, {}, label)
                 assert.deepEqual(call.private, { opening: String(opening), requestAmount: String(amount),
                   requestOkay: flag, expected: String(expected) }, label)
-                return { result: null, publicIntent }
+                return { result: null, intentSha256: "9".repeat(64), publicIntent }
               }
             })
             assert.deepEqual(await app.read(), { route }, label)
             assert.deepEqual(calls, { read: 1, prove: 0 }, `${label} read dispatch`)
             const result = await app.prove(callerInput(BigInt(opening), BigInt(amount), flag, BigInt(expected)))
-            assert.deepEqual(result, { result: undefined, publicIntent }, label)
+            assert.deepEqual(result, { result: undefined, intentSha256: "9".repeat(64), publicIntent }, label)
             assert.deepEqual(calls, { read: 1, prove: 1 }, `${label} prove dispatch`)
             inputFrames += calls.prove
           }
@@ -105,13 +105,13 @@ async function checkInspect(rows) {
             assert.deepEqual(call.public, { allowCall: allow }, label)
             assert.deepEqual(call.private, {}, label)
             if (status !== "completed") throw inputCaptured
-            return { result: { amountResult: String(seed) }, publicIntent }
+            return { result: { amountResult: String(seed) }, intentSha256: "9".repeat(64), publicIntent }
           }
         })
         assert.deepEqual(await app.read(), { initialAmount: seedValue, spent }, label)
         assert.deepEqual(calls, { read: 1, prove: 0 }, `${label} read dispatch`)
         if (status === "completed") {
-          assert.deepEqual(await app.prove(inspectInput(allow)), { result: { amountResult: seedValue }, publicIntent }, label)
+          assert.deepEqual(await app.prove(inspectInput(allow)), { result: { amountResult: seedValue }, intentSha256: "9".repeat(64), publicIntent }, label)
           decodedResults++
         } else {
           await assert.rejects(app.prove(inspectInput(allow)), error => error === inputCaptured, label)
@@ -148,7 +148,7 @@ async function negativeControls() {
 
   const badCaller = connect(caller, {
     async read() { return { route: { kind: "bytes", values: Array(31).fill(255) } } },
-    async prove() { return { result: { amount: "0" }, publicIntent } }
+    async prove() { return { result: { amount: "0" }, intentSha256: "9".repeat(64), publicIntent } }
   })
   await assert.rejects(badCaller.read(), invalidReply)
   await assert.rejects(badCaller.prove(callerInput(0n, 0n, false, 0n)), invalidReply)
@@ -162,7 +162,7 @@ async function negativeControls() {
   for (const result of badInspectResults) {
     const app = connect(inspect, {
       read: neverCalled,
-      async prove() { return { result, publicIntent } }
+      async prove() { return { result, intentSha256: "9".repeat(64), publicIntent } }
     })
     await assert.rejects(app.prove(inspectInput(true)), invalidReply)
   }

@@ -10,7 +10,7 @@ noctium_contract PublicBoolCell where
   cell enabled : Bool
   entry apply uses publicBoolRoundTrip where
     read enabled as old
-    require eq(old, flag)
+    assert eq(old, flag), "old does not match flag"
     write enabled := flag
   end
 end

@@ -44,7 +44,7 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
 #[test]
 fn bounded_scalars_private_config_rejects_duplicate_fields() {
     let decoded = parse_private_config(
-        br#"{"state":{"total":"0"},"inputs":{"right":"3","left":"2","expected":"5"}}"#,
+        br#"{"state":{},"inputs":{"right":"3","left":"2","expected":"5"}}"#,
     )
     .expect("distinct configuration keys may appear in any order");
     assert_eq!(
@@ -55,28 +55,25 @@ fn bounded_scalars_private_config_rejects_duplicate_fields() {
             ("right".into(), json!("3")),
         ])
     );
-    assert_eq!(
-        decoded.state,
-        BTreeMap::from([("total".into(), json!("0"))])
-    );
+    assert!(decoded.state.is_empty());
     assert!(decoded.negative_cases.is_empty());
 
     let cases = [
         (
             "same input",
-            r#"{"inputs":{"left":"2","left":"2"},"state":{"total":"0"}}"#,
+            r#"{"inputs":{"left":"2","left":"2"},"state":{}}"#,
         ),
         (
             "conflicting input",
-            r#"{"inputs":{"left":"2","left":"3"},"state":{"total":"0"}}"#,
+            r#"{"inputs":{"left":"2","left":"3"},"state":{}}"#,
         ),
         (
             "same escaped input",
-            r#"{"inputs":{"left":"2","\u006ceft":"2"},"state":{"total":"0"}}"#,
+            r#"{"inputs":{"left":"2","\u006ceft":"2"},"state":{}}"#,
         ),
         (
             "conflicting escaped input",
-            r#"{"inputs":{"left":"2","\u006ceft":"3"},"state":{"total":"0"}}"#,
+            r#"{"inputs":{"left":"2","\u006ceft":"3"},"state":{}}"#,
         ),
         (
             "same state",

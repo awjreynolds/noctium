@@ -517,11 +517,27 @@ fn a_map_keeps_a_coin_under_each_kind_of_key() -> Result<()> {
 
 #[test]
 #[ignore = "requires fresh Coins artifacts in NOCTIUM_COINS_DIR"]
-fn a_contract_with_an_opaque_byte_key_is_not_deployed() -> Result<()> {
+fn binary_keys_use_the_exact_compact_atom() -> Result<()> {
     let plan = serde_json::from_value(plan("BinaryKey.intoBinary")?)?;
-    let state = deployment_state(&plan, &[("byBinary".into(), json!([]))].into());
-    let refusal = state.expect_err("an opaque byte key").to_string();
-    assert_eq!(refusal, "only fixed-width byte map keys are supported");
+    let state = deployment_state(&plan, &Default::default())?;
+    let source = coin(2, NATIVE, 5);
+    let call = |key: &[u8]| {
+        let mut inputs = offered(&source, 0);
+        inputs.retain(|(name, _)| *name != "key");
+        inputs.push(("binary", json!({"kind":"opaqueBytes","values":key})));
+        run("BinaryKey.intoBinary", &inputs, &state)
+    };
+    for key in [&[][..], &[97], &[97, 1], &[195, 169]] {
+        let saved = call(key)?;
+        let expected = one_atom(AlignmentAtom::Compress, key);
+        let StateValue::Map(map) = &slot(&saved.after.state, 0) else {
+            anyhow::bail!("expected a Map")
+        };
+        assert!(map.contains_key(&expected), "{key:?}");
+        assert_eq!(map.size(), 1);
+        assert_claims(&saved, &[source]);
+    }
+    refused(call(&[97, 0]), "binary key has trailing zero bytes");
     Ok(())
 }
 
@@ -1043,29 +1059,31 @@ fn a_split_keeps_both_parts() -> Result<()> {
 #[test]
 #[ignore = "requires fresh Coins artifacts in NOCTIUM_COINS_DIR"]
 fn a_typed_recipient_keeps_its_kind() -> Result<()> {
-    let source = coin(2, NATIVE, 5);
-    let (sent, _) = sent_and_change(&source, 5);
-    let burned = Recipient::User(PublicKey(HashOutput([0; 32])));
-    let caller = ContractAddress(HashOutput([9; 32]));
-    for (entry, recipient) in [("burn", burned), ("passOn", Recipient::Contract(caller))] {
-        let inputs = offered(&source, 0);
-        let execution = execute_from(
-            plan(entry)?,
-            &inputs,
-            &empty()?,
-            Some(caller),
-            &INITIAL_PARAMETERS,
-        )?;
-        check(&execution, &circuit(entry)?)?;
-        assert_eq!(
-            execution.shielded_actions(),
-            [
-                output(source, own()),
-                ShieldedAction::Input { coin: source },
-                output(sent, recipient)
-            ]
-        );
-        assert_claims(&execution, &[source]);
+    for amount in [0, 5, (1u128 << 96) + 23, u128::MAX] {
+        let source = coin(2, NATIVE, amount);
+        let (sent, _) = sent_and_change(&source, amount);
+        let burned = Recipient::User(PublicKey(HashOutput([0; 32])));
+        let caller = ContractAddress(HashOutput([9; 32]));
+        for (entry, recipient) in [("burn", burned), ("passOn", Recipient::Contract(caller))] {
+            let inputs = offered(&source, 0);
+            let execution = execute_from(
+                plan(entry)?,
+                &inputs,
+                &empty()?,
+                Some(caller),
+                &INITIAL_PARAMETERS,
+            )?;
+            check(&execution, &circuit(entry)?)?;
+            assert_eq!(
+                execution.shielded_actions(),
+                [
+                    output(source, own()),
+                    ShieldedAction::Input { coin: source },
+                    output(sent, recipient)
+                ]
+            );
+            assert_claims(&execution, &[source]);
+        }
     }
     Ok(())
 }

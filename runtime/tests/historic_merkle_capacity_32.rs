@@ -188,16 +188,19 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
 
     let full_digest = state_digest(&state);
     assert_eq!(full_digest, FULL_STATE_SHA256);
-    assert!(
-        prepare(
-            &write.0,
-            &write_args(CAPACITY, 7),
-            &state,
-            &INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
-    );
+    for before in [&initial, &state] {
+        refused(
+            prepare(
+                &write.0,
+                &write_args(CAPACITY, 7),
+                before,
+                &INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            ),
+            "MerkleTree insertion index exceeds its capacity",
+        );
+    }
+    assert_eq!(state_digest(&initial), initial_digest);
     assert_eq!(state_digest(&state), full_digest);
     println!("initial state SHA-256: {initial_digest}; full state SHA-256: {full_digest}");
 }

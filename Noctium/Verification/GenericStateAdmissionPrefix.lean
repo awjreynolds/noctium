@@ -125,7 +125,7 @@ theorem lower_input_prefix (state : List StateDecl) (entry : Entrypoint)
     cases output with
     | mk candidate boundaries =>
       rw [result] at lowered
-      simp only [Functor.map, Except.map] at lowered
+      simp only [Except.map] at lowered
       have candidateEq : candidate = plan := Except.ok.inj lowered
       subst plan
       have lowerCandidate : Impact.lower state entry = .ok candidate := by
@@ -160,14 +160,12 @@ private theorem eval_public_pair (ctx : EvalContext) (env : EvalEnv)
     ∃ cell, ops = [.push cell false, .popeq cell] := by
   cases evaluated : GenericStateOps.evalAligned ctx env value with
   | error message =>
-    simp [List.mapM_cons, GenericStateOps.evalOp, evaluated,
-      Except.bind, Except.map, Functor.map] at accepted
+    simp [List.mapM_cons, GenericStateOps.evalOp, evaluated, Except.map, Functor.map] at accepted
     change (Except.error message : Except String (List NativeState.Op)) =
       .ok ops at accepted
     cases accepted
   | ok cell =>
-    simp [List.mapM_cons, GenericStateOps.evalOp, evaluated,
-      Except.bind, Except.map, Functor.map] at accepted
+    simp [List.mapM_cons, GenericStateOps.evalOp, evaluated, Except.map, Functor.map] at accepted
     change (Except.ok [.push cell false, .popeq cell] :
       Except String (List NativeState.Op)) = .ok ops at accepted
     exact ⟨cell, (Except.ok.inj accepted).symm⟩

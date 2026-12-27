@@ -116,6 +116,14 @@ mutual
           | _ => false
         pure (⟨.bool, if value then 1 else 0⟩ : ScalarPolicy.Value)
       pure {combined (.scalar .bool) [left, right] with literal}
+    | .ult a b =>
+      let a ← expression checked scope env span a
+      let b ← expression checked scope env span b
+      let literal := do
+        let a ← a.literal
+        let b ← b.literal
+        pure (⟨.bool, if a.number < b.number then 1 else 0⟩ : ScalarPolicy.Value)
+      pure {combined (.scalar .bool) [a, b] with literal}
     | .eq a b =>
       let a ← expression checked scope env span a
       let b ← expression checked scope env span b
@@ -229,7 +237,7 @@ mutual
     | .evaluate value :: rest =>
       discard (expression checked target.id.scope env target.span value)
       body checked target env control rest
-    | .assert value :: rest =>
+    | .assert value _ :: rest =>
       discard (expression checked target.id.scope env target.span value)
       body checked target env control rest
     | .stage _ _ _ value :: rest =>
@@ -364,7 +372,6 @@ private structure EmitState where
   typed : Bool := false
   exactGeneratedCall : Bool := false
   types : List (String × Types.CompiledType) := []
-  assertionDiagnostics : List (SourceSpan × String) := []
   deriving Inhabited
 private abbrev EmitM := StateT EmitState (Except Diagnostic)
 
@@ -474,6 +481,9 @@ mutual
       pure (node span tag [
         ("left", ← emitExpression checked scope env span left),
         ("right", ← emitExpression checked scope env span right)])
+    | .ult a b => do
+      pure (node span "ult" [("left", ← emitExpression checked scope env span a),
+        ("right", ← emitExpression checked scope env span b)])
     | .eq a b => do
       let leftInfo ← emitLift (checked.infer scope env span a)
       let rightInfo ← emitLift (checked.infer scope env span b)
@@ -616,15 +626,11 @@ mutual
           env := (name, ty) :: env
           pure (node target.span "bind" [("name", toJson name), ("type", toJson (← emitType checked target.span ty)), ("value", value)])
         | .evaluate value => pure (node target.span "evaluate" [("value", ← emitExpression checked target.id.scope env target.span value)])
-        | .assert condition => do
-          let conditionSpan := match condition with
-            | .at span _ => span
-            | _ => target.span
-          let message := (← get).assertionDiagnostics.find? (·.1 == conditionSpan)
+        | .assert condition message => do
           let fields := [("condition", ← emitExpression checked target.id.scope env target.span condition)]
           let fields := match message with
             | none => fields
-            | some (_, value) => fields ++ [("message", toJson value)]
+            | some value => fields ++ [("message", toJson value)]
           pure (node target.span "assert" fields)
         | .return value => pure (node target.span "return" [("value", ← match value with
           | none => pure Json.null
@@ -706,8 +712,7 @@ private def compileScalarWithLimits (limits : Helpers.Limits) (program : Program
 /-- Typed private execution shares helper checking and component disclosure.
 Native circuit binding is supplied only by Witness.compile after actual lowering. -/
 def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
-    (maxPlanBytes : Nat := 1048576)
-    (assertionDiagnostics : List (SourceSpan × String) := []) : Except Diagnostic Json := do
+    (maxPlanBytes : Nat := 1048576) : Except Diagnostic Json := do
   if maxPlanBytes > 1048576 then fail {} "control byte limit exceeds hard policy"
   let program ← Helpers.prepareProgramWithLimits limits program
   let checked ← Helpers.prepareWithLimits limits program
@@ -770,7 +775,7 @@ def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryN
         ("parameters", toJson parameters), ("resultType", toJson resultType), ("body", toJson body)]]
     pure (inputValues, signatures, values)
   let ((inputs, signatures, functions), state) ← emit.run
-    {remaining := limits.maxExecutionSteps, bytes := maxPlanBytes, typed := true, assertionDiagnostics}
+    {remaining := limits.maxExecutionSteps, bytes := maxPlanBytes, typed := true}
   let types ← state.types.mapM fun (id, compiled) => do
     pure (Json.mkObj [("id", toJson id), ("schema", ← liftError entry.span (Types.schemaJson compiled))])
   let plan := Json.mkObj [("schemaVersion", toJson (2 : Nat)), ("kind", toJson ("host-control" : String)),

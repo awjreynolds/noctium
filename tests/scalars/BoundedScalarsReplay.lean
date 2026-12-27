@@ -43,7 +43,7 @@ def sourceSequenceChecks : Bool := Id.run do
     | .ok _ => false
     | .error _ => false
   let noAcceptedSuccessor := match thirdCall with
-    | .error _ => true
+    | .error message => message == "state transition guard failed"
     | .ok _ => false
   return selectedEntrypoint.returns.isEmpty && circuitAcceptsThree &&
     thirdRejectedAtStateGuard && noAcceptedSuccessor &&

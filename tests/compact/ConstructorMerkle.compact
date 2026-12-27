@@ -1,0 +1,19 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+export ledger ordinary: MerkleTree<3, Field>;
+export ledger history: HistoricMerkleTree<3, Uint<8>>;
+
+constructor(position: Uint<64>) {
+  ordinary.insert(7 as Field);
+  ordinary.insertIndex(19 as Field, disclose(position));
+  ordinary.insertHash(default<Bytes<32>>);
+  history.insert(7);
+  history.insertIndex(19, disclose(position));
+  history.insertIndexDefault(1);
+  history.insertHashIndex(default<Bytes<32>>, 3);
+  history.insert(11);
+}
+
+export circuit inspect(): [Boolean, Boolean] {
+  return [ordinary.isFull(), history.isFull()];
+}

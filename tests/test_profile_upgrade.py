@@ -6,23 +6,9 @@ import unittest
 from tests.test_release_manifest import SCOPE, ReleaseCase, git, load, release
 
 upgrade = load("profile_upgrade")
-SWIFT = "sdk/swift/Package.swift"
+NODE = "sdk/node/native.cc"
 WIRE = "runtime/src/composition_wire.rs"
 CLAIM = "operation PrivateClaim.claim"
-K9 = {
-    "operation PrivateClaim.claim",
-    "operation EscrowVault.release",
-    "operation EligibilityRegistry.authorize",
-    "operation ConstructorPreflight.inspect",
-    "operation NoctiumExamples.PrivateStateCounter.advance",
-    "operation TypedWitness.ScalarWitness.claim",
-    "constructor ConstructorPreflight",
-    "composition EscrowVault.release -> EligibilityRegistry.authorize",
-    "host swift PrivateClaim.claim",
-    "host rust PrivateClaim.claim",
-    "host cpp PrivateClaim.claim",
-    "host android PrivateClaim.claim",
-}
 LIFECYCLE = {f"lifecycle {row['subject']}" for row in SCOPE["lifecycle"]}
 
 
@@ -30,7 +16,13 @@ class UpgradeTests(ReleaseCase):
     def setUp(self):
         super().setUp()
         self.before = self.manifest(self.repository.first)
+        self.before["hostArtifacts"] = [self.node_record(self.repository.tree(self.repository.first))]
         self.everything = set(upgrade.cited(self.before))
+
+    def node_record(self, tree):
+        name = "sdk/node/package.json"
+        return {"operation": "PrivateClaim.claim", "file": name, "hosts": {"node": {}},
+                "sha256": release.sha256(tree.read(name)), "replay": "node --test"}
 
     def plan(self):
         """Plan against the repository's current files."""
@@ -84,10 +76,10 @@ class UpgradeTests(ReleaseCase):
                 SCOPE["parameters"][str(SCOPE["operations"][0]["k"])],
                 "0" * 64,
                 "keyParameters",
-                K9,
+                portfolio,
                 {"build", "receipt", "host"},
             ),
-            (SWIFT, None, None, "hostAdapters", {"host swift PrivateClaim.claim"}, {"host"}),
+            (NODE, None, None, "hostAdapters", {"host node PrivateClaim.claim"}, {"host"}),
             (
                 WIRE,
                 None,
@@ -147,23 +139,24 @@ class UpgradeTests(ReleaseCase):
     def accept(self):
         later = self.repository.tree()
         after = release.describe(later, self.measured)
+        after["hostArtifacts"] = [self.node_record(later)]
         return upgrade.accept(
             self.before, after, self.repository.tree(self.repository.first), later
         )
 
     def test_evidence_from_before_the_change_is_refused(self):
-        self.repository.replace(SWIFT, "\n", "\n\n")
-        host = SCOPE["hostArtifacts"][0]["file"]
+        self.repository.replace(NODE, "\n", "\n\n")
+        host = self.before["hostArtifacts"][0]["file"]
         self.refuses(
-            f"evidence predates the change:\n  host swift PrivateClaim.claim cites {host}",
+            f"evidence predates the change:\n  host node PrivateClaim.claim cites {host}",
             self.accept,
         )
-        self.repository.write(host, "/schemaVersion", 99)
-        self.assertEqual(self.accept()["freshRecords"], ["host swift PrivateClaim.claim"])
+        self.repository.write(host, "/version", "2.0.0")
+        self.assertEqual(self.accept()["freshRecords"], ["host node PrivateClaim.claim"])
 
     def test_an_edited_receipt_for_an_old_transaction_is_refused(self):
         claim = SCOPE["operations"][0]["receipts"][0]
-        host = SCOPE["hostArtifacts"][0]
+        host = self.before["hostArtifacts"][0]
         self.measured = copy.deepcopy(self.measured)
         self.measured["operations"]["PrivateClaim.claim"]["artifacts"]["circuit"]["sha256"] = (
             "0" * 64
@@ -174,7 +167,7 @@ class UpgradeTests(ReleaseCase):
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             self.repository.write(claim["file"], linked["digest"], digest)
         self.repository.write(claim["file"], claim["binds"]["circuit"], "0" * 64)
-        self.repository.write(host["file"], host["binds"]["circuit"], "0" * 64)
+        self.repository.write(host["file"], "/version", "2.0.0")
         with self.assertRaises(release.ReleaseError) as caught:
             self.accept()
         self.assertIn(f"{CLAIM} cites transaction ", str(caught.exception))
@@ -217,12 +210,12 @@ class UpgradeTests(ReleaseCase):
         return self.repository.commit()
 
     def test_a_dropped_record_is_refused(self):
-        self.repository.replace(SWIFT, "\n", "\n\n")
+        self.repository.replace(NODE, "\n", "\n\n")
         tree = self.repository.tree()
         after = release.describe(tree, self.measured)
         after["hostArtifacts"] = []
         self.refuses(
-            "dropped affected records: host swift",
+            "dropped affected records: host node",
             upgrade.accept,
             self.before,
             after,

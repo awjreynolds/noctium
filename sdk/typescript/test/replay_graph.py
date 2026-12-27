@@ -27,11 +27,18 @@ LIVE_GRAPH_SDK = {
 def verify_live_graph(build):
     outputs = {name: digest for name, digest in build.items() if name.startswith("web/")}
     installed = build.get("installedFiles")
-    if (outputs != LIVE_GRAPH_OUTPUTS
-            or any(build.get(name) != pin for name, pin in LIVE_GRAPH_SOURCES.items())
-            or not isinstance(installed, dict)
-            or any(installed.get(name) != pin for name, pin in LIVE_GRAPH_SDK.items())):
-        raise ValueError("unexpected live SDK application graph")
+    def require(condition, reason):
+        if not condition:
+            raise ValueError(f"unexpected live SDK application graph: {reason}")
+
+    require(outputs.keys() == LIVE_GRAPH_OUTPUTS.keys(), "output names")
+    for name, pin in LIVE_GRAPH_OUTPUTS.items():
+        require(outputs[name] == pin, name)
+    for name, pin in LIVE_GRAPH_SOURCES.items():
+        require(build.get(name) == pin, name)
+    require(isinstance(installed, dict), "installed files")
+    for name, pin in LIVE_GRAPH_SDK.items():
+        require(installed.get(name) == pin, name)
 
 
 def checked_live_graph(work, build):

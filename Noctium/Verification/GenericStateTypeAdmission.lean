@@ -10,7 +10,7 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
-private theorem acceptedCellStateType (caps : Capabilities) (ty : Ty)
+private theorem acceptedCellOrKeyType (caps : Capabilities) (ty : Ty)
     (accepted : (if ty.isOpaqueString then ty.validate caps else do
       if ty.isOpaqueString then
         throw "OpaqueString is only supported as a root Bytes32 tree Map value"
@@ -22,8 +22,8 @@ private theorem acceptedCellStateType (caps : Capabilities) (ty : Ty)
   cases ty with
   | bytes length =>
       by_cases bound : length ≤ maxByteOperationLength <;>
-        simp_all [Ty.isOpaqueString, bound, Bind.bind, Except.bind]
-  | _ => simp_all [Ty.isOpaqueString, Bind.bind, Except.bind]
+        simp_all [Ty.isOpaqueString, Bind.bind, Except.bind]
+  | _ => simp_all [Ty.isOpaqueString]
 
 private theorem acceptedMapStateType (caps : Capabilities) (ty : Ty)
     (accepted : (if ty.isOpaqueString then
@@ -36,8 +36,8 @@ private theorem acceptedMapStateType (caps : Capabilities) (ty : Ty)
   cases ty with
   | bytes length =>
       by_cases bound : length ≤ maxByteOperationLength <;>
-        simp_all [Ty.isOpaqueString, bound, Bind.bind, Except.bind]
-  | _ => simp_all [Ty.isOpaqueString, Bind.bind, Except.bind]
+        simp_all [Ty.isOpaqueString]
+  | _ => simp_all [Ty.isOpaqueString]
 
 /-- Accepted native lowering validates every cell type and both map types
 through the current source entrypoint prechecks. -/
@@ -87,7 +87,7 @@ theorem validated_state_types (state : List StateDecl) (ep : Entrypoint)
             ty.validate GenericStateEffectValidation.stateEffectCaps) = .ok result at checked
         have typeValid : ty.validate GenericStateEffectValidation.stateEffectCaps = .ok () := by
           cases result
-          exact acceptedCellStateType GenericStateEffectValidation.stateEffectCaps ty checked
+          exact acceptedCellOrKeyType GenericStateEffectValidation.stateEffectCaps ty checked
         cases step <;> simp [Bind.bind, Except.bind, Pure.pure, Except.pure,
           typeValid] at success ⊢
     | map keyTy valueTy =>
@@ -96,16 +96,18 @@ theorem validated_state_types (state : List StateDecl) (ep : Entrypoint)
       split at success
       · cases step <;> simp [Bind.bind, Except.bind, Pure.pure, Except.pure] at success
       · rename_i keyResult keyChecked
-        change (if keyTy.isOpaqueString then
-          Except.error "OpaqueString is only supported as a root Bytes32 tree Map value"
-          else if let .bytes length := keyTy then
-            if length ≤ maxByteOperationLength then
-              keyTy.validate GenericStateEffectValidation.stateEffectCaps
-            else Except.error s!"byte string length exceeds the maximum of {maxByteOperationLength}"
-          else keyTy.validate GenericStateEffectValidation.stateEffectCaps) = .ok keyResult at keyChecked
+        change (if keyTy.isOpaqueString then keyTy.validate
+          GenericStateEffectValidation.stateEffectCaps
+          else do
+            if keyTy.isOpaqueString then
+              throw "OpaqueString is only supported as a root Bytes32 tree Map value"
+            if let .bytes length := keyTy then
+              unless length ≤ maxByteOperationLength do
+                throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+            keyTy.validate GenericStateEffectValidation.stateEffectCaps) = .ok keyResult at keyChecked
         have keyValid : keyTy.validate GenericStateEffectValidation.stateEffectCaps = .ok () := by
           cases keyResult
-          exact acceptedMapStateType GenericStateEffectValidation.stateEffectCaps keyTy keyChecked
+          exact acceptedCellOrKeyType GenericStateEffectValidation.stateEffectCaps keyTy keyChecked
         try simp only [keyValid] at success
         try dsimp at success
         split at success

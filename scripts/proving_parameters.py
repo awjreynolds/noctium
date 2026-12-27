@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import os
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -32,6 +33,15 @@ ZSWAP = {
     "zswap/11/spend.prover": "959548b90ad2002b24b7f0ebff241f4e30b610ae049fdbc03a2beba5a474c71e",
     "zswap/11/spend.verifier": "b2e25574aa0ccd553e0ec54d3b87de7595525ca1c7cb83fc35e154e60766d163",
 }
+
+
+def offline_environment():
+    """Require an explicit parameter directory and disable fallback downloads."""
+    directory = os.environ.get("MIDNIGHT_PP")
+    if not directory or not Path(directory).is_dir():
+        raise ValueError("set MIDNIGHT_PP to the verified proving parameter directory")
+    return {**os.environ, "MIDNIGHT_PP": str(Path(directory).resolve()),
+            "MIDNIGHT_PARAM_SOURCE": "file:///unavailable/"}
 
 
 def key_degree(circuit_degree):

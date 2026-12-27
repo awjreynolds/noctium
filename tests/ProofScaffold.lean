@@ -5,7 +5,7 @@ open Noctium Noctium.Verification
 namespace ProofScaffoldFixture
 
 private def withoutSettlementEffects (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 def runEntry : Entrypoint := {name := "run", circuit := {name := "emptyRelation"}}
 def otherEntry : Entrypoint := {name := "other", circuit := {name := "otherRelation"}}

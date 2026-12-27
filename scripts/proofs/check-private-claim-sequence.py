@@ -28,7 +28,7 @@ APPROVED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 class CheckFailure(Exception):
     def __init__(self, classification: str, boundary: str, step: int = 1, field: str = "check") -> None:
-        super().__init__(classification)
+        super().__init__(f"{classification}: {boundary}: {field}")
         self.classification, self.boundary, self.step, self.field = classification, boundary, step, field
 
 
@@ -175,29 +175,35 @@ def expected_sample(plan: Path, call: Path) -> dict:
 
 
 def check_sample(sample: subprocess.CompletedProcess[str], expected: dict) -> dict:
+    def require(condition, reason):
+        if not condition:
+            raise CheckFailure("infrastructure-failure", "native-sample-report", field=reason)
+
     def unique(pairs):
         obj = dict(pairs)
-        if len(obj) != len(pairs):
-            raise ValueError("duplicate field")
+        require(len(obj) == len(pairs), "duplicate-field")
         return obj
 
-    invalid = CheckFailure("infrastructure-failure", "native-sample-report")
     try:
         report = json.loads(sample.stdout, object_pairs_hook=unique)
-        if sample.returncode == 0 and json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True):
-            return expected
     except (ValueError, RecursionError):
-        raise invalid from None
-    if (sample.returncode != 2 or type(report) is not dict or report.get("status") != "failed"
-            or report.keys() != {"status", "classification", "firstDivergence"}):
-        raise invalid
+        raise CheckFailure("infrastructure-failure", "native-sample-report", field="json") from None
+    require(type(report) is dict, "report-object")
+    if sample.returncode == 0:
+        require(report.keys() == expected.keys(), "success-fields")
+        for key, value in expected.items():
+            require(json.dumps(report[key], sort_keys=True) == json.dumps(value, sort_keys=True), key)
+        return expected
+    require(sample.returncode == 2, "exit-code")
+    require(report.get("status") == "failed", "failure-status")
+    require(report.keys() == {"status", "classification", "firstDivergence"}, "failure-fields")
     kind, detail = report["classification"], report["firstDivergence"]
-    if type(kind) is not str or type(detail) is not dict or detail.keys() != {"boundary", "step", "field"}:
-        raise invalid
+    require(type(kind) is str and kind in FAILURES, "classification")
+    require(type(detail) is dict and detail.keys() == {"boundary", "step", "field"}, "divergence-fields")
     boundary, step, field = detail["boundary"], detail["step"], detail["field"]
-    if (type(step) is not int or not 1 <= step <= 22 or type(boundary) is not str or type(field) is not str
-            or field not in FAILURES.get(kind, {}).get(boundary, set())):
-        raise invalid
+    require(type(step) is int and 1 <= step <= 22, "step")
+    require(type(boundary) is str and boundary in FAILURES[kind], "boundary")
+    require(type(field) is str and field in FAILURES[kind][boundary], "field")
     raise CheckFailure(kind, boundary, step, field)
 
 

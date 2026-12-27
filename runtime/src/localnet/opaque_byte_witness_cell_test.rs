@@ -249,7 +249,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
     let mut rng = StdRng::from_entropy();
     let target = WitnessContractTarget::from_state_config(
         set,
-        br#"{"state":{"bytes":{"kind":"opaqueBytes","values":[42]}}}"#,
+        br#"{"state":{"initial":{"kind":"opaqueBytes","values":[42]}}}"#,
         ttl,
         &mut rng,
     )?;
@@ -329,7 +329,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
                 ensure!(prior == binding.expected_state(), "read changed state");
             }
             if let Some(net) = &live {
-                let (bound, receipt) = net.finalize(proved.native()).await?;
+                let (bound, receipt) = net.finalize(&proved).await?;
                 bound.check_receipt(&receipt)?;
                 ensure!(
                     receipt.chain.genesis == DEVELOPMENT_GENESIS

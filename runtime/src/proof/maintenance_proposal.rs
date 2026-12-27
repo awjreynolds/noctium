@@ -297,14 +297,26 @@ mod tests {
         *altered.last_mut().unwrap() ^= 1;
         let mut trailing = valid.clone();
         trailing.push(0);
-        for (label, refused) in [
-            ("foreign key", signed(&foreign, &message, &mut rng)),
-            ("altered bytes", signed(&owner, &altered, &mut rng)),
-            ("trailing byte", trailing),
-            ("truncated", valid[..valid.len() - 1].to_vec()),
-            ("empty", Vec::new()),
+        for (label, refused, reason) in [
+            (
+                "foreign key",
+                signed(&foreign, &message, &mut rng),
+                "noctium_proof_BindingMismatch",
+            ),
+            (
+                "altered bytes",
+                signed(&owner, &altered, &mut rng),
+                "noctium_proof_BindingMismatch",
+            ),
+            ("trailing byte", trailing, "noctium_proof_InvalidArtifacts"),
+            (
+                "truncated",
+                valid[..valid.len() - 1].to_vec(),
+                "noctium_proof_InvalidArtifacts",
+            ),
+            ("empty", Vec::new(), "noctium_proof_InvalidArtifacts"),
         ] {
-            assert!(proposal.authorize(&refused, &mut rng).is_err(), "{label}");
+            crate::refusal::refused_in(label, proposal.authorize(&refused, &mut rng), reason);
         }
         let (intent, _) = proposal.authorize(&valid, &mut rng).unwrap();
         let Some(ContractAction::Maintain(update)) = intent.actions.iter_deref().next() else {

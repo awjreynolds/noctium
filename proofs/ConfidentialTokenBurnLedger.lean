@@ -180,7 +180,7 @@ theorem burn_tree_update {ctx : EvalContext} {env outputs : EvalEnv}
   subst path
   mint_peel_success balanceRun
   rename_i fields obtained
-  simp only [initial, prior] at balanceRun
+  simp only [initial, LedgerState.resetCallEffects, prior] at balanceRun
   cases balanceRun
   unfold spendableAt at written
   rw [trees] at written ⊢

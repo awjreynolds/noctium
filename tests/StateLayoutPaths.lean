@@ -74,6 +74,9 @@ private def literals (fields : List Impact.Scalar) : List Nat := fields.filterMa
   | .native number | .cast _ (.uint _ number) => some number
   | _ => none
 
+#guard literals Impact.Op.newMap.fields == [0x05]
+#guard literals Impact.Op.member.fields == [0x18]
+
 -- Two fields: open the Map, push its key, insert two levels, then write the root Cell.
 #guard (groups 0).map (·.map literals) == some [
   [0x70] ++ key 0, [0x10, 1] ++ key 3, [0x11, 1, 1, Field.modulus - 2], [0x92],
@@ -103,5 +106,44 @@ private def checkedLayout (count : Nat) (ty : Ty) : Except String Lean.Json := d
   | .error message => message == "a contract storing OpaqueBytes has at most 14 ledger fields"
   | .ok _ => Bool.false
 #guard (checkedLayout 15 .native).isOk
+
+end StateLayoutPaths
+
+namespace StateLayoutPaths
+
+private def nestedGroups (ops : List Impact.Op) : Option (List (List Nat)) := do
+  let plan : Impact.Plan := {operations := ops}
+  let nested ← (plan.nestRoot 226).toOption
+  pure (nested.fieldGroups.map literals)
+
+#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==
+  some [[0x53] ++ key 1 ++ key 14 ++ key 13 ++ [1, 2, 513]]
+
+private def nestedWrite : Impact.Plan := {
+  operations := [.push (Impact.slotKey 224), .push (.field (.native 8)) Bool.true, .insert 1, .checkpoint]
+  activityGuards := [some (.ref "write"), some (.ref "write"), some (.ref "write"), none]}
+
+#guard match nestedWrite.nestRoot 226 with
+  | .ok plan =>
+    plan.fieldGroups.map literals == [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 13,
+      [0x11, 1, 1, Field.modulus - 2, 8], [0x93], [0xff]] &&
+    (plan.activityGuards.map fun guard => match guard with
+      | some (.ref name) => name
+      | none => "-"
+      | _ => "?") == ["write", "write", "write", "write", "-"]
+  | .error _ => Bool.false
+
+private def nestedError (ops : List Impact.Op) : Option String :=
+  match Impact.Plan.nestRoot 226 {operations := ops} with
+  | .error message => some message
+  | .ok _ => none
+
+#guard (nestedError [.indexPath 224 Bool.false (List.replicate 10 (Impact.slotKey 3))]).isNone
+#guard nestedError [.indexPath 224 Bool.false (List.replicate 11 (Impact.slotKey 3))] ==
+  some "a state path in a root with 226 fields has 14 keys; the limit is 13"
+#guard (nestedError [.insert 13]).isNone
+#guard nestedError [.insert 14] ==
+  some "an insertion in a root with 226 fields spans 16 levels; the limit is 15"
+#guard nestedError [.insert 1] == some "a root write does not start with its slot"
 
 end StateLayoutPaths

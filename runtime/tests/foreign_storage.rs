@@ -166,29 +166,39 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
     let point = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Point);
     let zero = field_value(Fr::from(0u64));
     let largest_24_byte_limb = Fr::from_le_bytes(&[0xff; 24]).unwrap();
-    for (name, cell) in [
-        ("kBaseCell", field_value(Fr::from(1u64))),
+    for (name, cell, reason) in [
+        (
+            "kBaseCell",
+            field_value(Fr::from(1u64)),
+            "wrong native field count for Secp256k1Base",
+        ),
         (
             "kBaseCell",
             AlignedValue::concat([zero.clone(), zero].iter()),
+            "state cell alignment or encoding mismatch",
         ),
         (
             "kBaseCell",
             compact_cell(base, &[largest_24_byte_limb, Fr::from(u64::MAX)]),
+            "Secp256k1Base is not in canonical form",
         ),
-        ("kPointCell", compact_cell(point, &[Fr::from(0u64); 5])),
+        (
+            "kPointCell",
+            compact_cell(point, &[Fr::from(0u64); 5]),
+            "] as Secp256k1Point",
+        ),
     ] {
         let malformed = replace_cell(&state, slot(&plan, name), cell);
-        assert!(
+        refusal::refused_in(
+            name,
             prepare(
                 &plan,
                 &inputs(1),
                 &malformed,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err(),
-            "malformed {name}"
+            ),
+            reason,
         );
     }
     let mut wrong_schema: Json = serde_json::from_str(include_str!(
@@ -198,5 +208,14 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
     let state_schema = wrong_schema["state"].as_array_mut().unwrap();
     state_schema[map_slot]["kind"]["map"][0] = json!("JubjubPoint");
     let wrong_schema: Plan = serde_json::from_value(wrong_schema).unwrap();
-    assert!(construct_state(&wrong_schema, &BTreeMap::new()).is_err());
+    refused(
+        prepare(
+            &wrong_schema,
+            &inputs(1),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "typed key alignment mismatch",
+    );
 }

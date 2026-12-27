@@ -136,7 +136,7 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
                 try:
                     review_cli["review"]([claim, apply], "source-v1")
                 except ValueError as error:
-                    if "differs from reviewed evidence" not in str(error):
+                    if str(error) != "Foundation supplement differs from reviewed evidence, repeat the source audit and review":
                         raise
                 else:
                     raise AssertionError("accepted changed Foundation supplement")
@@ -166,7 +166,7 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
                 try:
                     review_cli["review"]([claim, apply], "source-v1")
                 except ValueError as error:
-                    if "differs from reviewed evidence" not in str(error):
+                    if str(error) != "Foundation source bridge differs from reviewed evidence, repeat the source audit and review":
                         raise
                 else:
                     raise AssertionError("accepted a substituted source bridge report")
@@ -182,7 +182,7 @@ def foundation(private, bounded, fresh_strict_stderr, completeness_record=None):
                 try:
                     review_cli["review"]([claim, apply], "source-v1")
                 except ValueError as error:
-                    if "differs from reviewed evidence" not in str(error):
+                    if str(error) != "Foundation source execution differs from reviewed evidence, repeat the source audit and review":
                         raise
                 else:
                     raise AssertionError("accepted a substituted source execution report")

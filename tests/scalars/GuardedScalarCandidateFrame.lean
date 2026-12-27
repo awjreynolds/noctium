@@ -139,8 +139,7 @@ private theorem read_admission :
     (∀ readSpec ∈ reads,
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = _root_.Bool.true ∧
         readSpec.ty.validate
-          {poseidon2 := _root_.Bool.true, stateCells := _root_.Bool.true,
-            stateMaps := _root_.Bool.true} = .ok ()) ∧
+          {poseidon2 := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ()) ∧
     (∀ readSpec ∈ reads,
       readSpec.name ∉ fixtureEntry.circuit.inputs.map (·.name) ++
         fixtureEntry.circuit.outputs.map (·.name)) ∧
@@ -520,7 +519,9 @@ private def rejectsChangedOutputArtifact : _root_.Bool :=
   | .ok json =>
       let changed := changedOutputBytes json
       (ArtifactBytes.parse changed).isOk &&
-        !(GuardedZkirArtifact.check changed json).isOk
+        match GuardedZkirArtifact.check changed json with
+        | .error message => message == "guarded scalar artifact differs from pinned view"
+        | .ok _ => _root_.Bool.false
 
 #guard ImpactPlanStatementAgreement.admitsScalarPlan impactKeyWidth plan
 #guard (ArtifactBytes.parse changedImpactBytes).isOk

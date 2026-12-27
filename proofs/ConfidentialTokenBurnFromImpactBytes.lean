@@ -5,7 +5,7 @@ namespace OpenZeppelinPort.ConfidentialTokenBurnFrom.ImpactBytes
 open Noctium Verification
 open Lean (Json toJson)
 open ConfidentialTokenMintImpactPlan (Term Scheduled Read nativeFields decodeOperation readDecl decodeGuard)
-open NativeRelationJson (arrayField exactFields stringField naturalField ensure)
+open NativeRelationJson (arrayField exactFields stringField ensure)
 
 def operations : List Scheduled :=
   Arguments.schedule ++ (Registration.schedule ++ (EscrowRead.schedule ++
@@ -62,8 +62,7 @@ def decode (raw : Json) : Except String Decoded := do
   let profile ← (← raw.getObjValAs? TargetProfile "targetProfile").validate
   ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name && (← raw.getObjVal? "targetProfile") == toJson profile &&
-    NativeRelationJson.currentLayout raw &&
-    (← naturalField raw "schemaVersion") == 2 &&
+    ConfidentialTokenPlanState.validHeader raw &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "burnFrom" &&
     (← stringField raw "nativeCircuitFile") == "OpenZeppelinPort.ConfidentialToken.burnFrom.zkir")
@@ -111,7 +110,7 @@ theorem sound {bytes : ArtifactBytes.Bytes} (ok : check bytes = Bool.true) :
   unless d.inputs = declarations do throw <| IO.userError "unexpected read schema"
   unless d.conditions = guards do throw <| IO.userError "unexpected guards"
   unless check bytes do throw <| IO.userError "unexpected schedule"
-  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
+  IO.ofExcept (NativeRelationJson.refuseStateChanges (fun changed => (decode changed).isOk) raw)
   let ops ← IO.ofExcept (arrayField raw "operations")
   let conditions ← IO.ofExcept (arrayField raw "guards")
   let inputs ← IO.ofExcept (arrayField raw "reads")

@@ -1,0 +1,11 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger total: Counter;
+export ledger count: Uint<16>;
+export ledger active: Boolean;
+export ledger records: Map<Uint<8>, Uint<16>>;
+
+export circuit readDefaults(): [Uint<64>, Uint<16>, Boolean, Uint<64>] {
+  return [total.read(), count, active, records.size()];
+}

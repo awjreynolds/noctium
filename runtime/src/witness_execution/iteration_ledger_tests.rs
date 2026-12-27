@@ -48,15 +48,23 @@ fn iteration_host_context(control: &Json, attempt: &str) -> Json {
 }
 
 #[test]
-fn map_fold_preserves_capture_sequence_evaluation_and_provider_order() {
-    let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
+fn iteration_return_fields_follow_the_declared_order() {
     let mut reordered: Json = serde_json::from_str(PLAN).unwrap();
+    crate::validate_return_views_json(&reordered).unwrap();
     reordered["returnViews"][0]["fields"]
         .as_array_mut()
         .unwrap()
         .swap(0, 1);
-    assert!(crate::validate_return_views_json(&reordered).is_err());
+    crate::refusal::refused(
+        crate::validate_return_views_json(&reordered),
+        "composite return fields are out of order",
+    );
+}
+
+#[test]
+fn map_fold_preserves_capture_sequence_evaluation_and_provider_order() {
+    let plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
     let control: Json = serde_json::from_slice(CONTROL).unwrap();
     let binding: Json = serde_json::from_slice(BINDING).unwrap();
     let unit = binding["inputBindings"]
@@ -103,8 +111,17 @@ fn map_fold_preserves_capture_sequence_evaluation_and_provider_order() {
             ("offset".into(), json!("2")),
             ("rootUnit".into(), json!({"kind":"unit"})),
         ]);
+        let (mut execution, plan, circuit) = source_execution(
+            PLAN,
+            CIRCUIT,
+            CONTROL,
+            BINDING,
+            inputs.clone(),
+            &initial,
+            context,
+        );
         if enabled && !corrupt {
-            let mut missing = inputs.clone();
+            let mut missing = inputs;
             missing.remove("rootUnit");
             let target = AuthenticatedNativeTarget {
                 context_id: 1,
@@ -115,18 +132,16 @@ fn map_fold_preserves_capture_sequence_evaluation_and_provider_order() {
                 binding_bytes: BINDING.to_vec(),
                 relation: serde_json::from_slice(CIRCUIT).unwrap(),
             };
-            assert!(
+            crate::refusal::refused(
                 control::Session::from_authenticated_native_target(
                     CONTROL,
                     missing,
                     serde_json::from_value(context_json).unwrap(),
                     target,
-                )
-                .is_err()
+                ),
+                "control input schema mismatch",
             );
         }
-        let (mut execution, plan, circuit) =
-            source_execution(PLAN, CIRCUIT, CONTROL, BINDING, inputs, &initial, context);
         if enabled {
             let values = json!({"kind":"tuple","items":[
                 {"kind":"tuple","items":[

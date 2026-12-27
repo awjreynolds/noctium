@@ -284,3 +284,30 @@ private def raisedPolicies : List Limits := [
 #guard errorContains (resolveWithLimits {maxExpandedNodes := 65537} {} 0 "missing" []) "hard policy"
 #guard errorContains (checkDeclarationWithLimits {maxExpandedNodes := 65537} {} {id := ⟨0, 0⟩, name := "empty"}) "hard policy"
 #guard errorContains (traceWithLimits {maxExpandedNodes := 65537} (doubling 0) ctx "doubling" []) "hard policy"
+
+private def lookupFailure (scope : Nat) (name : String) (args : List ResultType) : Option String :=
+  match resolve overloadProgram scope name args with
+  | .error d => some d.message
+  | .ok _ => none
+
+#guard lookupFailure 0 "absent" [.scalar .native] == some "no compatible helper overload 'absent'"
+#guard lookupFailure 0 "f" [.scalar .bool] == some "no compatible helper overload 'f'"
+#guard lookupFailure 0 "f" [] == some "no compatible helper overload 'f'"
+#guard lookupFailure 0 "f" [.scalar .native, .scalar .native] == some "no compatible helper overload 'f'"
+#guard lookupFailure 1 "f" [] ==
+  some "no compatible helper overload 'f' for (); declared candidates: f(Field), f(Bool)"
+
+#guard errorContains (analyze (exported [
+  {id := ⟨0, 0⟩, name := "emptyLoop", declaredPure := true,
+   body := [.forRange "i" 0 0 [.evaluate (.effect .event "unreachable" .unit)]]}]))
+  "declared-pure helper 'emptyLoop' has transitive effects"
+
+#guard errorContains (analyze {noCapture with exports := [
+  {name := "wrongType", target := ⟨0, 0⟩, inputs := [
+    {name := "first", ty := .bool, visibility := .public},
+    {name := "second", ty := .native, visibility := .public}]}]})
+  "helper entrypoint input signature mismatch"
+
+#guard errorContains (trace (exported [
+  {id := ⟨0, 0⟩, name := "failingAssertion", body := [.assert (.bool false)]}]) ctx "main" [])
+  "helper assertion failed"

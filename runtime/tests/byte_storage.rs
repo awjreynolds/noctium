@@ -288,5 +288,10 @@ fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
     );
     let mut wrong_key = plan.clone();
     wrong_key.state[slot(&plan, "values")].kind["map"][0] = json!("JubjubPoint");
-    assert!(construct_state(&wrong_key, &BTreeMap::new()).is_err());
+    assert_prepare_refuses(
+        &wrong_key,
+        &state,
+        &valid_inputs,
+        "typed key alignment mismatch",
+    );
 }

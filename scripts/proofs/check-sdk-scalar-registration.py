@@ -93,8 +93,18 @@ def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
         "diagnosticSha256": hashlib.sha256(DIAGNOSTIC).hexdigest(),
         "proofReportSha256": REPORT,
     }, NAMED["run_identity"](path, receipt, ROOT))
+    def compare(actual, selected, field):
+        if isinstance(selected, dict):
+            if type(actual) is not dict or actual.keys() != selected.keys():
+                raise ValueError(f"registration selected evidence: {field} fields")
+            for key, value in selected.items():
+                compare(actual[key], value, f"{field}.{key}")
+        elif NAMED["render"](actual) != NAMED["render"](selected):
+            raise ValueError(f"registration selected evidence: {field}")
+
+    compare(receipt, json.loads(expected), "receipt")
     if raw != expected:
-        raise ValueError("registration replay receipt does not match the selected evidence")
+        raise ValueError("registration selected evidence: canonical bytes")
     return receipt
 
 

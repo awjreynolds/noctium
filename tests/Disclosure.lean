@@ -80,7 +80,7 @@ private def state : List StateDecl := [
 private def entry (effects : List Effect) : Entrypoint := {
   name := "entry", circuit := {name := "local", inputs := [secret, flag]}, effects,
   span := originSpan, effectSpans := effects.map (fun _ => sinkSpan)}
-private def caps : Capabilities := {stateCells := true, stateMaps := true, poseidon2 := true}
+private def caps : Capabilities := {stateMaps := true, poseidon2 := true}
 
 #guard accepted ((entry [.writeCell "cell" .native (.ref "secret")]).validate caps state)
 #guard match Disclosure.entrypoint (entry [.writeCell "cell" .native (.ref "secret")]) with
@@ -170,3 +170,68 @@ private def rejectsSecret (value : Expr ty) : Bool :=
 #guard match Disclosure.entrypoint (entry [.setInsert "members" [.mk .native (.ref "secret")]]) with
   | .error diagnostic => has diagnostic.message "public set insertion path 'members'"
   | .ok _ => false
+
+private def hiddenBytes : Expr (.bytes 32) := .toBytes32 (.ref "secret" : Expr .native)
+private def zeroBytes : Expr (.bytes 32) := .bytes32Literal (List.replicate 32 0)
+
+#guard rejectsSecret (.bytesAt hiddenBytes 0)
+#guard rejectsSecret (.reverseBytes hiddenBytes)
+#guard rejectsSecret (.concatBytes hiddenBytes zeroBytes)
+#guard rejectsSecret (.concatBytes zeroBytes hiddenBytes)
+#guard rejectsSecret (.sha256 hiddenBytes)
+#guard rejectsSecret (.persistentHash32 hiddenBytes)
+#guard rejectsSecret (.fromBytes32 hiddenBytes : Expr .native)
+#guard rejectsSecret (.inv (.ref "secret" : Expr .native))
+#guard match Disclosure.circuit {relation (.native 0) with constraints := [.ref "unknown"]} with
+  | .error diagnostic => has diagnostic.message "missing disclosure origin rule for reference 'unknown'"
+  | _ => false
+
+private def refusesOperand (effect : Effect) (name := "secret") : Bool :=
+  let input : Input := {name := "amount", ty := .uint (2 ^ 128 - 1), visibility := .«private»}
+  let ep := entry [effect]
+  match Disclosure.entrypoint {ep with circuit := {ep.circuit with inputs := input :: ep.circuit.inputs}} with
+  | .error diagnostic => diagnostic.span == sinkSpan && has diagnostic.message s!"private parameter '{name}'"
+  | .ok _ => false
+
+#guard refusesOperand (.shielded (.output (.ref "flag")) zeroBytes zeroBytes (.uint _ 1) zeroBytes) "flag"
+#guard refusesOperand (.shielded .input hiddenBytes zeroBytes (.uint _ 1) zeroBytes)
+#guard refusesOperand (.shielded .input zeroBytes hiddenBytes (.uint _ 1) zeroBytes)
+#guard refusesOperand (.shielded .input zeroBytes zeroBytes (.ref "amount") zeroBytes) "amount"
+#guard refusesOperand (.shielded .input zeroBytes zeroBytes (.uint _ 1) hiddenBytes)
+#guard refusesOperand (.claimShielded .spend hiddenBytes)
+#guard refusesOperand (.mintShielded hiddenBytes (.uint _ 1))
+#guard refusesOperand (.mintShielded zeroBytes (.cast _ (.ref "amount" : Expr (.uint (2 ^ 128 - 1))))) "amount"
+#guard refusesOperand (.mintUnshielded hiddenBytes (.uint _ 1))
+#guard refusesOperand (.mintUnshielded zeroBytes (.cast _ (.ref "amount" : Expr (.uint (2 ^ 128 - 1))))) "amount"
+#guard refusesOperand (.incUnshieldedInputs hiddenBytes (.uint _ 1) (.bool true))
+#guard refusesOperand (.incUnshieldedInputs zeroBytes (.ref "amount") (.bool true)) "amount"
+#guard refusesOperand (.incUnshieldedOutputs hiddenBytes (.uint _ 1) (.bool true))
+#guard refusesOperand (.incUnshieldedOutputs zeroBytes (.ref "amount") (.bool true)) "amount"
+#guard refusesOperand (.claimUnshieldedCoinSpend hiddenBytes (.uint _ 1) (.bool true) (.bool false) zeroBytes)
+#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.ref "amount") (.bool true) (.bool false) zeroBytes) "amount"
+#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.uint _ 1) (.ref "flag") (.bool false) zeroBytes) "flag"
+#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.uint _ 1) (.bool true) (.ref "flag") zeroBytes) "flag"
+
+private def hiddenPath : List PathKey := [.mk .native (.native 1), .mk .native (.ref "secret")]
+
+#guard refusesOperand (.readPath "m" "v" hiddenPath .native)
+#guard refusesOperand (.memberPath "m" "v" hiddenPath)
+#guard refusesOperand (.mapIsEmpty "m" "v" hiddenPath)
+#guard refusesOperand (.mapSize "m" "v" hiddenPath)
+#guard refusesOperand (.counterRead "m" "v" hiddenPath)
+#guard refusesOperand (.listLength "m" "v" hiddenPath)
+#guard refusesOperand (.merkleTreeIsFullAt "m" hiddenPath "v")
+#guard refusesOperand (.counterBound "m" hiddenPath .raiseTo (.uint _ 1))
+#guard refusesOperand (.counterAdjust "m" hiddenPath false (.uint _ 1))
+#guard refusesOperand (.insertPath "m" hiddenPath .native (.native 1))
+#guard refusesOperand (.writePath "m" hiddenPath .native (.native 1))
+#guard refusesOperand (.counterReset "m" hiddenPath)
+#guard refusesOperand (.listPopFront "m" hiddenPath)
+#guard refusesOperand (.listReset "m" hiddenPath)
+#guard refusesOperand (.merkleTreeResetHistoryAt "m" hiddenPath)
+#guard refusesOperand (.emptyMapPath "m" hiddenPath)
+
+#guard refusesOperand (.claimContractCall hiddenBytes zeroBytes (.native 1))
+#guard refusesOperand (.claimContractCall zeroBytes hiddenBytes (.native 1))
+#guard refusesOperand (.claimContractCall zeroBytes zeroBytes (.ref "secret"))
+#guard refusesOperand (.requireContractCaller hiddenBytes)

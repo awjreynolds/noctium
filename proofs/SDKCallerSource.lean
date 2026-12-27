@@ -86,6 +86,9 @@ def interpret (p : Fragment) (s : Locations) : Option Contract := do
     span := s.entryLoc }
   return { name := p.scope ++ "." ++ p.contractName
            state := [{ name := p.route, kind := .cell (.bytes 32), span := s.route }]
+           «constructor» := some {
+             parameters := [⟨p.route, .scalar (.bytes 32)⟩]
+             initializers := [⟨p.route, .scalar (.bytes 32), .scalar (.ref (ty := .bytes 32) p.route)⟩] }
            entrypoints := [op]
            span := s.contract }
 

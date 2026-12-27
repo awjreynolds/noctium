@@ -34,8 +34,7 @@ theorem source_read_and_return_are_actual :
 theorem source_exact_run (state : LedgerState) (supply : Nat)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint supplyMaximum supply))
     (supplyBound : supply ≤ supplyMaximum)
-    (clean : state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-      state.unshieldedSpendClaims = []) :
+    (clean : state.resetCallEffects = state) :
     sourceEntry.run OpenZeppelinPort.ConfidentialTokenTotalSupply.sourceContext [] state =
       .ok ([ ("supply", .uint supplyMaximum supply) ], state) := by
   exact OpenZeppelinPort.ConfidentialTokenTotalSupply.totalSupply_run
@@ -182,8 +181,7 @@ theorem native_sound_arbitrary (state : LedgerState) (items : List Slot)
       some (.uint supplyMaximum supply))
     (slot6Encoding : items[6]? = some (.cell (sized 16 (scalar supply))))
     (canonicalSupply : supply < Field.modulus)
-    (clean : state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-      state.unshieldedSpendClaims = [])
+    (clean : state.resetCallEffects = state)
     (nativeRead : run (readCellOps 6 (sized 16 (assignment inputName)))
       ⟨[.vector items], []⟩ = some afterVm)
     (sat : CircuitSatisfies (fun _ => zero) supplyProgram streams assignment publicGroups) :
@@ -259,8 +257,7 @@ theorem complete_for_encoded_state (state : LedgerState) (items : List Slot)
     (supply : Nat) (bounded : supply ≤ supplyMaximum)
     (slot6Decodes : state.cells.lookup "totalSupply" = some (.uint supplyMaximum supply))
     (slot6Encoding : items[6]? = some (.cell (sized 16 (scalar supply))))
-    (clean : state.unshieldedInputs = [] ∧ state.unshieldedOutputs = [] ∧
-      state.unshieldedSpendClaims = []) :
+    (clean : state.resetCallEffects = state) :
     CircuitSatisfies (fun _ => zero) supplyProgram
       {publicValues := [scalar supply], privateValues := []}
       (supplyWitness supply) (supplyImpactGroups supply) ∧
@@ -319,9 +316,10 @@ theorem stale_slot_value_rejected (items : List Slot) (stored claimed : Scalar)
     have sameCell := Slot.cell.inj (Option.some.inj (readSlot.symm.trans slot6))
     exact (different (congrArg Cell.value sameCell)).elim
 
+private def retainedDirectory := "runtime/tests/fixtures/confidential-token/321"
+
 #eval show IO Unit from do
-  let fixtureDirectory := (← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR").getD
-    "runtime/tests/fixtures/confidential-token/321"
+  let fixtureDirectory := (← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR").getD retainedDirectory
   let contents ← IO.FS.readFile
     (fixtureDirectory ++ "/OpenZeppelinPort.ConfidentialToken.totalSupply.zkir")
   let json ← match Lean.Json.parse contents with
@@ -334,15 +332,14 @@ theorem stale_slot_value_rejected (items : List Slot) (stored claimed : Scalar)
   else throw (IO.userError "totalSupply ZKIR fixture differs from the checked native program")
 
 #eval show IO Unit from do
-  let fixtureDirectory := (← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR").getD
-    "runtime/tests/fixtures/confidential-token/321"
+  let fixtureDirectory := (← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR").getD retainedDirectory
   let contents ← IO.FS.readFile
     (fixtureDirectory ++ "/OpenZeppelinPort.ConfidentialToken.totalSupply.impact.json")
   let impact ← match Lean.Json.parse contents with
     | .ok json => pure json
     | .error error => throw (IO.userError s!"invalid totalSupply Impact fixture: {error}")
   let retainedContents ← IO.FS.readFile
-    "runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.totalSupply.impact.json"
+    (retainedDirectory ++ "/OpenZeppelinPort.ConfidentialToken.totalSupply.impact.json")
   let retained ← match Lean.Json.parse retainedContents with
     | .ok json => pure json
     | .error error => throw (IO.userError s!"invalid retained totalSupply Impact fixture: {error}")

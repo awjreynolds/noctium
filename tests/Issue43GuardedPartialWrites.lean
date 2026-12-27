@@ -26,10 +26,10 @@ noctium_contract Issue43GuardedPartialWrites where
   entry update uses issue43GuardedPartialWrites where
     when disclose(enabled) write underflowed := disclose(sub(left, right))
     when disclose(enabled) write narrowed := disclose(cast(UInt 3, wide))
-    when disclose(enabled) write asserted := disclose(assertThen(approved, uint(7)))
+    when disclose(enabled) write asserted := disclose(assert(approved, "approved must hold", uint(7)))
     when disclose(enabled) write shadowed := disclose(let enabled := true in sub(left, right))
     when disclose(enabled) write valid := disclose(add(1, 2))
-    when disclose(checkEnabled) require assertThen(approved, true)
+    when disclose(checkEnabled) assert assert(approved, "approved must hold", true), "approval required"
   end
 end
 
@@ -167,8 +167,11 @@ private def checkGuardedRelation (circuitFile : String) (rewrites : Backend.Zkir
   for changed in [dropped, changedHeader] do
     let changedBytes := changed.compress.toUTF8.data.toList
     discard <| IO.ofExcept (Verification.GuardedZkirArtifact.decodeBytes changedBytes)
-    if (Verification.GuardedZkirArtifact.check changedBytes expected).isOk then
-      throw (IO.userError "the guarded ZKIR check accepted a changed assertion or call header")
+    match Verification.GuardedZkirArtifact.check changedBytes expected with
+    | .ok _ => throw (IO.userError "the guarded ZKIR check accepted a changed assertion or call header")
+    | .error message =>
+      unless message == "guarded scalar artifact differs from pinned view" do
+        throw (IO.userError message)
   let changedHeaderBytes := changedHeader.compress.toUTF8.data.toList
   if (Verification.GuardedStatementConsumption.fromArtifact changedHeaderBytes
       (fun _ => Verification.NativeRelation.zero) mixedReadImpactHeader ⟨[], []⟩).isSome then

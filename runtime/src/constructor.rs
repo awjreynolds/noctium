@@ -14,7 +14,7 @@ use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use storage::{arena::Sp, storage::HashMap};
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Constructor {
     pub parameters: Vec<Parameter>,
@@ -180,6 +180,17 @@ pub enum RecordKeyMapValue {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ConstructorAction {
+    Step {
+        effect: ConstructorStep,
+        #[serde(default)]
+        guard: Option<Expr>,
+    },
+    MerkleInsert {
+        state: String,
+        hash: Expr,
+        #[serde(default, deserialize_with = "deserialize_present")]
+        index: Option<Expr>,
+    },
     MapInsert {
         state: String,
         key: Expr,
@@ -317,7 +328,7 @@ pub(crate) fn cell_type(decl: &StateDecl) -> Result<&str> {
     }
 }
 
-fn scalar_zero(ty: &str) -> Result<Json> {
+pub(crate) fn scalar_zero(ty: &str) -> Result<Json> {
     let ty = ScalarType::parse(ty)?;
     crate::validate_storage_scalar_type(&ty)?;
     Ok(match ty {
@@ -411,6 +422,17 @@ type ConstructorMap = HashMap<AlignedValue, StateValue<Db>, Db>;
 
 fn constructor_counter(decl: &StateDecl) -> bool {
     decl.kind == json!({"tree":{"counter":true}})
+}
+
+fn merkle_slot(plan: &Plan, name: &str) -> Result<(usize, u8, bool)> {
+    let (slot, decl) = plan
+        .state
+        .iter()
+        .enumerate()
+        .find(|(_, decl)| decl.name == name)
+        .ok_or_else(|| anyhow!("unknown constructor MerkleTree"))?;
+    let (depth, historic) = crate::checked_merkle_tree_schema(&decl.kind)?;
+    Ok((slot, depth, historic))
 }
 
 fn constructor_counter_slot(plan: &Plan, name: &str) -> Result<usize> {
@@ -805,6 +827,14 @@ fn validate_ordered_action_targets(
 ) -> Result<()> {
     for action in actions {
         match action {
+            ConstructorAction::Step { effect, .. } => {
+                if !matches!(effect, ConstructorStep::Require { .. }) {
+                    effect.target(plan)?;
+                }
+            }
+            ConstructorAction::MerkleInsert { state, .. } => {
+                merkle_slot(plan, state)?;
+            }
             ConstructorAction::MapInsert { state, .. } => {
                 flat_map_slot(plan, state)?;
             }
@@ -902,6 +932,176 @@ fn validate_ordered_action_targets(
     Ok(())
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ConstructorStep {
+    Require {
+        condition: Expr,
+    },
+    Read {
+        state: String,
+        destination: String,
+    },
+    Lookup {
+        state: String,
+        key: Expr,
+        destination: String,
+    },
+    Member {
+        state: String,
+        key: Expr,
+        destination: String,
+    },
+    Insert {
+        state: String,
+        key: Expr,
+    },
+    Remove {
+        state: String,
+        key: Expr,
+    },
+    Reset {
+        state: String,
+    },
+    Decrement {
+        state: String,
+        amount: Expr,
+    },
+}
+
+impl ConstructorStep {
+    fn target(&self, plan: &Plan) -> Result<usize> {
+        let name = match self {
+            Self::Require { .. } => bail!("assertion has no storage"),
+            Self::Read { state, .. }
+            | Self::Lookup { state, .. }
+            | Self::Member { state, .. }
+            | Self::Insert { state, .. }
+            | Self::Remove { state, .. }
+            | Self::Reset { state }
+            | Self::Decrement { state, .. } => state,
+        };
+        let slot = plan
+            .state
+            .iter()
+            .position(|decl| &decl.name == name)
+            .ok_or_else(|| anyhow!("unknown constructor step target"))?;
+        let decl = &plan.state[slot];
+        let valid = match self {
+            Self::Read { .. } => constructor_counter(decl) || cell_type(decl).is_ok(),
+            Self::Lookup { .. } => flat_map_types(decl)?.is_some(),
+            Self::Insert { .. } => root_scalar_set_type(decl)?.is_some(),
+            Self::Remove { .. } | Self::Member { .. } => {
+                root_scalar_set_type(decl)?.is_some() || flat_map_types(decl)?.is_some()
+            }
+            Self::Reset { .. } => {
+                constructor_counter(decl)
+                    || root_scalar_set_type(decl)?.is_some()
+                    || flat_map_types(decl)?.is_some()
+            }
+            Self::Decrement { .. } => constructor_counter(decl),
+            Self::Require { .. } => false,
+        };
+        ensure!(valid, "constructor step target type mismatch");
+        Ok(slot)
+    }
+
+    fn apply(
+        &self,
+        plan: &Plan,
+        slots: &mut [StateValue<Db>],
+        env: &mut BTreeMap<String, Value>,
+    ) -> Result<()> {
+        if let Self::Require { condition } = self {
+            ensure!(
+                matches!(evaluate(condition, env)?, Value::Bool(true)),
+                "constructor assertion failed"
+            );
+            return Ok(());
+        }
+        let slot = self.target(plan)?;
+        let decl = &plan.state[slot];
+        let decode = |cell: &StateValue<Db>, ty: &ScalarType| -> Result<Value> {
+            let StateValue::Cell(value) = cell else {
+                bail!("constructor lookup expected a cell")
+            };
+            crate::decode_state_cell(
+                value,
+                &crate::record_type_name(ty)?,
+                &crate::stored_alignment(ty),
+            )
+        };
+        let (name, result) = match self {
+            Self::Read { destination, .. } => {
+                let ty = if constructor_counter(decl) {
+                    "UIntRange<18446744073709551616>"
+                } else {
+                    cell_type(decl)?
+                };
+                (destination, decode(&slots[slot], &ScalarType::parse(ty)?)?)
+            }
+            Self::Decrement { amount, .. } => {
+                let value = constructor_counter_value(&slots[slot])?
+                    .checked_sub(counter_increment_amount(amount, env)?)
+                    .ok_or_else(|| anyhow!("constructor Counter underflow"))?;
+                slots[slot] = StateValue::Cell(Sp::new(AlignedValue::from(value)));
+                return Ok(());
+            }
+            Self::Reset { .. } => {
+                slots[slot] = if constructor_counter(decl) {
+                    StateValue::Cell(Sp::new(AlignedValue::from(0u64)))
+                } else {
+                    StateValue::Map(HashMap::new())
+                };
+                return Ok(());
+            }
+            Self::Lookup { key, .. }
+            | Self::Member { key, .. }
+            | Self::Insert { key, .. }
+            | Self::Remove { key, .. } => {
+                let key_type = match root_scalar_set_type(decl)? {
+                    Some(ty) => ty,
+                    None => flat_map_slot(plan, &decl.name)?.1,
+                };
+                let key = constructor_nested_key(key, env, key_type)?;
+                let StateValue::Map(map) = &slots[slot] else {
+                    bail!("constructor expected a collection")
+                };
+                match self {
+                    Self::Member { destination, .. } => {
+                        (destination, Value::Bool(map.get(&key).is_some()))
+                    }
+                    Self::Lookup { destination, .. } => {
+                        let value = map
+                            .get(&key)
+                            .ok_or_else(|| anyhow!("constructor lookup missing key"))?;
+                        (
+                            destination,
+                            decode(&value, &flat_map_slot(plan, &decl.name)?.2)?,
+                        )
+                    }
+                    Self::Insert { .. } => {
+                        slots[slot] = StateValue::Map(map.insert(key, StateValue::Null));
+                        return Ok(());
+                    }
+                    Self::Remove { .. } => {
+                        slots[slot] = StateValue::Map(map.remove(&key));
+                        return Ok(());
+                    }
+                    _ => bail!("invalid constructor collection operation"),
+                }
+            }
+            Self::Require { .. } => bail!("invalid constructor action"),
+        };
+        ensure!(
+            !name.is_empty() && !env.contains_key(name),
+            "duplicate constructor read binding"
+        );
+        env.insert(name.clone(), result);
+        Ok(())
+    }
+}
+
 fn apply_ordered_actions(
     plan: &Plan,
     actions: &[ConstructorAction],
@@ -912,8 +1112,62 @@ fn apply_ordered_actions(
         return Ok(state);
     }
     let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
+    let mut bindings = environment.clone();
     for action in actions {
+        let environment = &bindings;
         match action {
+            ConstructorAction::Step { effect, guard } => {
+                if constructor_guard_enabled(guard.as_ref(), environment, "constructor step")? {
+                    effect.apply(plan, &mut slots, &mut bindings)?;
+                }
+            }
+            ConstructorAction::MerkleInsert { state, hash, index } => {
+                let (slot, depth, historic) = merkle_slot(plan, state)?;
+                let (tree, count, history) =
+                    crate::merkle_tree_parts(&slots[slot], depth, historic)?;
+                let position = match index {
+                    None => count,
+                    Some(expr) => {
+                        let Value::UInt { number, maximum } = evaluate(expr, environment)? else {
+                            bail!("MerkleTree insertion index must be UInt64")
+                        };
+                        ensure!(
+                            maximum == u64::MAX.into(),
+                            "MerkleTree insertion index must be UInt64"
+                        );
+                        u64::try_from(number)?
+                    }
+                };
+                ensure!(
+                    position < 1u64 << depth,
+                    "MerkleTree insertion exceeds capacity"
+                );
+                let Value::Bytes(bytes) = evaluate(hash, environment)? else {
+                    bail!("MerkleTree insertion requires Bytes32")
+                };
+                let digest = base_crypto::hash::HashOutput(
+                    bytes
+                        .try_into()
+                        .map_err(|_| anyhow!("MerkleTree insertion requires Bytes32"))?,
+                );
+                let updated = tree
+                    .try_update_hash(position, digest, ())
+                    .map_err(|_| anyhow!("invalid constructor MerkleTree update"))?
+                    .rehash();
+                let root = updated
+                    .root()
+                    .ok_or_else(|| anyhow!("missing MerkleTree root"))?;
+                let mut parts = vec![
+                    StateValue::BoundedMerkleTree(updated),
+                    StateValue::Cell(Sp::new(count.max(position + 1).into())),
+                ];
+                if let Some(roots) = history {
+                    parts.push(StateValue::Map(
+                        roots.insert(crate::field_value(root.0), StateValue::Null),
+                    ));
+                }
+                slots[slot] = StateValue::Array(parts.into());
+            }
             ConstructorAction::MapInsert {
                 state: map_name,
                 key,
@@ -1225,7 +1479,11 @@ fn constructor_list_length(value: &StateValue<Db>) -> Result<u64> {
     u64::try_from(number).map_err(|_| anyhow!("constructor List length exceeds UInt64"))
 }
 
-fn push_list_head(slots: &mut [StateValue<Db>], slot: usize, head: AlignedValue) -> Result<()> {
+pub(crate) fn push_list_head(
+    slots: &mut [StateValue<Db>],
+    slot: usize,
+    head: AlignedValue,
+) -> Result<()> {
     let previous = slots
         .get(slot)
         .ok_or_else(|| anyhow!("constructor List slot is outside state"))?
@@ -1341,10 +1599,8 @@ pub(crate) fn initialize(
     host: Option<ConstructorHost<'_>>,
 ) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
     crate::validate_opaque_bytes_codec(plan)?;
-    let constructor = plan
-        .constructor
-        .as_ref()
-        .ok_or_else(|| anyhow!("artifact has no constructor"))?;
+    let implicit = Constructor::default();
+    let constructor = plan.constructor.as_ref().unwrap_or(&implicit);
     ensure!(
         plan.state.len() <= MAX_FIELDS,
         "contract state has too many fields"
@@ -1380,7 +1636,8 @@ pub(crate) fn initialize(
     let ordered_counter_actions = constructor.actions.iter().any(|action| {
         matches!(
             action,
-            ConstructorAction::CounterIncrement { .. }
+            ConstructorAction::Step { .. }
+                | ConstructorAction::CounterIncrement { .. }
                 | ConstructorAction::InitializeCellFromCounter { .. }
         )
     });
@@ -1480,7 +1737,14 @@ pub(crate) fn initialize(
                 strings.insert(parameter.name.as_str(), text);
             }
             _ => {
-                scalars.insert(parameter.name.clone(), input_value(&parameter.ty, value)?);
+                let scalar = input_value(&parameter.ty, value)?;
+                let scalar = if plan.opaque_bytes_codec.as_deref() == Some(crate::BINARY_KEY_CODEC)
+                {
+                    crate::binary_key_value(scalar)?
+                } else {
+                    scalar
+                };
+                scalars.insert(parameter.name.clone(), scalar);
             }
         }
     }
@@ -1582,17 +1846,12 @@ pub(crate) fn initialize(
     Ok((state, session))
 }
 
-/// Construct deployment state from constructor arguments or explicit state values.
 pub fn deployment_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
     ensure!(
         plan.prior_state.is_none(),
         "a migration changes a deployed contract and cannot be deployed"
     );
-    if plan.constructor.is_some() {
-        construct_state(plan, config)
-    } else {
-        create_state(plan, config)
-    }
+    construct_state(plan, config)
 }
 
 pub(crate) fn check_sealed_state(
@@ -1619,6 +1878,156 @@ pub(crate) fn check_sealed_state(
 #[cfg(test)]
 mod bounded_byte_defaults {
     use super::*;
+
+    #[test]
+    fn ordered_steps_reject_underflow_missing_keys_and_false_assertions() -> Result<()> {
+        let plan: Plan = serde_json::from_value(json!({
+            "schemaVersion": 2, "entrypoint": "inspect",
+            "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
+            "state": [{"name":"count","kind":{"tree":{"counter":true}}},
+                {"name":"slots","kind":{"map":["Native","Native"]}}],
+            "operations": [], "reads": []
+        }))?;
+        let state = create_state(
+            &plan,
+            &BTreeMap::from([("count".into(), json!("0")), ("slots".into(), json!([]))]),
+        )?;
+        let env = BTreeMap::from([
+            (
+                "amount".into(),
+                Value::UInt {
+                    number: 1u32.into(),
+                    maximum: u32::MAX.into(),
+                },
+            ),
+            ("key".into(), input_value("Native", &json!("8"))?),
+            ("bad".into(), Value::Bool(false)),
+        ]);
+        let check = |effect, expected| {
+            crate::refusal::refused(
+                apply_ordered_actions(
+                    &plan,
+                    &[ConstructorAction::Step {
+                        effect,
+                        guard: None,
+                    }],
+                    &env,
+                    state.clone(),
+                ),
+                expected,
+            )
+        };
+        check(
+            ConstructorStep::Decrement {
+                state: "count".into(),
+                amount: Expr::Reference {
+                    name: "amount".into(),
+                },
+            },
+            "constructor Counter underflow",
+        );
+        check(
+            ConstructorStep::Lookup {
+                state: "slots".into(),
+                key: Expr::Reference { name: "key".into() },
+                destination: "n".into(),
+            },
+            "constructor lookup missing key",
+        );
+        check(
+            ConstructorStep::Require {
+                condition: Expr::Reference { name: "bad".into() },
+            },
+            "constructor assertion failed",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn historic_inserts_keep_prior_roots_and_the_highest_cursor() -> Result<()> {
+        let plan: Plan = serde_json::from_value(json!({
+            "schemaVersion": 2, "entrypoint": "inspect",
+            "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
+            "state": [{"name":"history","kind":{"merkleTree":3,"historic":true}}],
+            "operations": [], "reads": []
+        }))?;
+        let state = create_state(&plan, &BTreeMap::from([("history".into(), json!([]))]))?;
+        let insert = |index: Option<&str>| ConstructorAction::MerkleInsert {
+            state: "history".into(),
+            hash: Expr::Reference {
+                name: "hash".into(),
+            },
+            index: index.map(|name| Expr::Reference { name: name.into() }),
+        };
+        let position = |n: u64| Value::UInt {
+            number: n.into(),
+            maximum: u64::MAX.into(),
+        };
+        let mut env = BTreeMap::from([
+            ("hash".into(), Value::Bytes(vec![7; 32])),
+            ("high".into(), position(6)),
+            ("low".into(), position(1)),
+        ]);
+        let actions = [insert(Some("high")), insert(Some("low")), insert(None)];
+        let full = apply_ordered_actions(&plan, &actions, &env, state.clone())?;
+        let slots = split_root(full.get_ref(), 1)?;
+        let (_, count, roots) = crate::merkle_tree_parts(&slots[0], 3, true)?;
+        assert_eq!(count, 8);
+        assert_eq!(roots.unwrap().iter().count(), 4);
+        crate::refusal::refused(
+            apply_ordered_actions(&plan, &[insert(None)], &env, full),
+            "MerkleTree insertion exceeds capacity",
+        );
+        env.insert("hash".into(), Value::Bytes(vec![7; 31]));
+        crate::refusal::refused(
+            apply_ordered_actions(&plan, &actions, &env, state),
+            "MerkleTree insertion requires Bytes32",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn implicit_constructor_rejects_even_a_complete_storage_image() -> Result<()> {
+        let mut plan: Plan =
+            serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json"))?;
+        let values = BTreeMap::from([("total".into(), json!("0"))]);
+        let expected = create_state(&plan, &values)?;
+        for constructor in [None, Some(Default::default())] {
+            plan.constructor = constructor;
+            assert_eq!(deployment_state(&plan, &BTreeMap::new())?, expected);
+            crate::refusal::refused(
+                deployment_state(&plan, &values),
+                "constructor argument schema mismatch",
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn changing_an_eight_byte_cell_requires_an_unsealed_slot() {
+        let mut plan: Plan = serde_json::from_value(json!({
+            "schemaVersion": 2, "entrypoint": "write",
+            "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
+            "state": [{"name": "count", "kind": {"cell": "UIntRange<18446744073709551616>"}}],
+            "operations": [], "reads": []
+        }))
+        .unwrap();
+        let state = |n: u64| {
+            ChargedState::new(join_root(vec![StateValue::Cell(Sp::new(
+                AlignedValue::from(n),
+            ))]))
+        };
+        let (before, after) = (state(1), state(2));
+        check_sealed_state(&plan, &before, &after).unwrap();
+        plan.state[0].sealed = true;
+        check_sealed_state(&plan, &before, &before).unwrap();
+        assert_eq!(
+            check_sealed_state(&plan, &before, &after)
+                .unwrap_err()
+                .to_string(),
+            "entrypoint changed sealed state cell"
+        );
+    }
 
     #[test]
     fn storage_width_precedes_default_and_inactive_read_materialization() {

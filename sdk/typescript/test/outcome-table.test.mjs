@@ -23,6 +23,14 @@ const errors = variants(client, "Error")
 const phases = variants(read("runtime/src/lifecycle.rs"), "Phase")
 const distinct = values => [...new Set(values)].sort()
 
+test("contract recovery exports only the checkpoint-checked call entrypoint", () => {
+  for (const path of ["runtime/include/noctium_native.h", "runtime/src/native_ffi.rs"]) {
+    const source = read(path)
+    assert.doesNotMatch(source, /\bnoctium_native_contract_call_recover\s*\(/)
+    assert.match(source, /\bnoctium_native_contract_call_recover_checked\s*\(/)
+  }
+})
+
 test("the shared table has every error code of the runtime and no other", () => {
   assert.ok(client.includes('write!(f, "noctium_client_{self:?}")'), "the runtime spells its codes in another way")
   assert.deepEqual(distinct(stepErrors.map(({error}) => error).filter(error => error !== "Rejected")),

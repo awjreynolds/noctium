@@ -52,6 +52,7 @@
  "guards": [],
  "entrypoint": "claim",
  "contractName": "TypedWitness.PairWitness",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
  {"sharedBindings": [["$helper9", {"tag": "reference", "name": "$helper7"}]],
   "outputs":

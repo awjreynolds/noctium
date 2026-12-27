@@ -44,7 +44,9 @@ private def artifactBytes (json : Lean.Json) : ArtifactBytes.Bytes :=
     match ScalarCellZkirByteBinding.decodeScalarCallBytes bytes, Native.arrayField json "instructions" with
     | .ok call, .ok rows =>
       (ArtifactBytes.parse bytes).toOption == some json &&
-        !(NativeRelationJson.decode json).isOk &&
+        (match NativeRelationJson.decode json with
+         | .error message => message == "native root input declarations are unsupported"
+         | .ok _ => _root_.Bool.false) &&
         call.arguments == ["%input_delta"] &&
         call.body.instructions.flatMap NativeInputOrdinalTrace.strictInstructionInputDescriptors ==
           [(.public, "%input_enabled"), (.private, "%input_limit"),

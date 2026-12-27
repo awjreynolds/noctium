@@ -56,8 +56,8 @@ private def otherOutputs :=
   ((stepsFuel 128 (burnFromEscrow.outputs[10]'(by decide)).value).drop 32).take 12
 
 private def pointReveals : List Step := [
-  ⟨"$helper51", .native, reveal 488 42 (.jubjubCoordinate (.ref "$helper34") 0)⟩,
-  ⟨"$helper52", .native, reveal 489 42 (.jubjubCoordinate (.ref "$helper34") 1)⟩]
+  ⟨"$helper51", .native, reveal 488 49 (.jubjubCoordinate (.ref "$helper34") 0)⟩,
+  ⟨"$helper52", .native, reveal 489 49 (.jubjubCoordinate (.ref "$helper34") 1)⟩]
 
 private def pointSteps := memoPrefix ++ (otherOutputs ++ pointReveals)
 
@@ -66,7 +66,7 @@ private def masked : Step :=
     (.ref "$helper37")⟩
 
 private def amountSteps := memoPrefix ++ (masked :: ((otherOutputs ++ pointReveals) ++
-  [⟨"$helper53", .native, reveal 490 38 (.ref "$helper38")⟩]))
+  [⟨"$helper53", .native, reveal 490 45 (.ref "$helper38")⟩]))
 
 private def projectedMemo (name slot : String) (steps : List Step) : Output :=
   ⟨name, .native, wrapTrace steps (.ref slot),

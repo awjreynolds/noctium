@@ -1,5 +1,7 @@
 //! Lean port of the pinned OpenZeppelin public-supply accounting blocks.
 
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::json;
@@ -72,6 +74,12 @@ fn source_supply_blocks_preserve_128_bit_accounting() {
     )
     .unwrap();
     let one = BTreeMap::from([("amount".to_owned(), json!("1"))]);
-    assert!(prepare(&add, &one, &full, parameters, address).is_err());
-    assert!(prepare(&sub, &one, &initial, parameters, address).is_err());
+    refusal::refused(
+        prepare(&add, &one, &full, parameters, address),
+        "unsigned value outside declared type",
+    );
+    refusal::refused(
+        prepare(&sub, &one, &initial, parameters, address),
+        "unsigned subtraction underflow",
+    );
 }

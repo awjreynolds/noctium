@@ -723,7 +723,7 @@ fn validate_name(role: Role, name: &str) -> Result<()> {
         Role::Circuit => !name.contains('/') && name.ends_with(".zkir"),
         Role::Plan => !name.contains('/') && name.ends_with(".impact.json"),
         Role::Metadata => name == "noctium.json",
-        Role::Abi => name == "noctium_native.h" || name == "abi.schema.json",
+        Role::Abi => name == "noctium_native.h",
         Role::Profile => name == "target.json",
         Role::ProverKey => name == "entrypoint.prover",
         Role::VerifierKey => name == "entrypoint.verifier",
@@ -942,6 +942,7 @@ fn one(payloads: &Payloads, role: Role) -> Result<(&str, &[u8])> {
 }
 
 const NATIVE_PLAN_FIELDS: &[&str] = &[
+    "continuations",
     "schemaVersion",
     "nativeCircuitFile",
     "contractName",
@@ -965,7 +966,7 @@ const NATIVE_PLAN_FIELDS: &[&str] = &[
 fn validate_plan_profile(plan: &Value) -> Result<()> {
     if let Some(codec) = plan.get("opaqueBytesCodec") {
         require(
-            codec == crate::OPAQUE_BYTES_CODEC,
+            codec == crate::OPAQUE_BYTES_CODEC || codec == crate::BINARY_KEY_CODEC,
             "plan_mismatch",
             "unsupported opaque byte codec",
         )?;
@@ -1173,13 +1174,9 @@ fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
             "native call inputs do not match the selected circuit header",
         )
     })?;
-    let expected_plan_schema = match plan["circuit"].get("sharedBindings") {
-        Some(Value::Array(bindings)) if !bindings.is_empty() => 2,
-        None => 1,
-        _ => return Err(error("plan_mismatch", "invalid shared circuit bindings")),
-    };
     require(
-        plan["schemaVersion"] == expected_plan_schema
+        plan["schemaVersion"] == 2
+            && plan["circuit"]["sharedBindings"].is_array()
             && plan["nativeCircuitFile"] == circuit_name
             && plan["operations"].is_array()
             && plan["reads"].is_array()
@@ -1332,28 +1329,24 @@ fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         )?;
     }
     validate_witness_payloads(payloads, &metadata, &plan, &circuit, circuit_name)?;
-    let (abi_name, abi_bytes) = one(payloads, Role::Abi)?;
-    if abi_name.ends_with(".h") {
-        let header = std::str::from_utf8(abi_bytes)
-            .map_err(|_| error("invalid_abi", "ABI header is not UTF-8"))?;
-        require(
-            header.contains("noctium_native_begin("),
-            "invalid_abi",
-            "unsupported native ABI header",
-        )?;
-        require(
-            header.lines().any(|line| line == NATIVE_ABI_VERSION),
-            "invalid_abi",
-            "native ABI header has no NOCTIUM_NATIVE_ABI_VERSION 1",
-        )?;
-    } else {
-        let abi = json(abi_bytes)?;
-        require(
-            abi["abiVersion"] == 1 && abi["profile"] == crate::profile::ABI,
-            "invalid_abi",
-            "unsupported ABI schema",
-        )?;
-    }
+    let (_, abi_bytes) = one(payloads, Role::Abi)?;
+    let header = std::str::from_utf8(abi_bytes)
+        .map_err(|_| error("invalid_abi", "ABI header is not UTF-8"))?;
+    require(
+        header.contains("noctium_native_begin("),
+        "invalid_abi",
+        "unsupported native ABI header",
+    )?;
+    require(
+        header.lines().any(|line| line == NATIVE_ABI_VERSION),
+        "invalid_abi",
+        "native ABI header has no NOCTIUM_NATIVE_ABI_VERSION 1",
+    )?;
+    require(
+        abi_bytes == include_bytes!("../include/noctium_native.h"),
+        "invalid_abi",
+        "native ABI header differs from this runtime",
+    )?;
     let toolchain = one(payloads, Role::Toolchain)?.1;
     require(
         normalize_toolchain(toolchain)? == toolchain,
@@ -1874,7 +1867,7 @@ fn assemble_selected(
                     "a recipe cannot select a key: the assembler makes both keys from the circuit",
                 ));
             }
-            Role::Abi if selection.name.ends_with(".h") => "h",
+            Role::Abi => "h",
             Role::RustBinding => "rs",
             _ => "json",
         };
@@ -2245,11 +2238,11 @@ mod plan_profile_tests {
 
     fn plan() -> Value {
         json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "target": crate::profile::NAME,
             "targetProfile": crate::profile::target_json(),
             "entrypoint": "call",
-            "circuit": {"inputs": [], "outputs": []},
+            "circuit": {"inputs": [], "outputs": [], "sharedBindings": []},
             "state": [],
             "operations": [],
             "reads": []

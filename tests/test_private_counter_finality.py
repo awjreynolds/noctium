@@ -83,7 +83,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
     def test_retained_run(self):
         raw = REPORT_PATH.read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "3484f606743b8d3f89f25bf1a07dfa07feb72669dfaedf8b596b3853c8c1c0c9")
+                         runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("counters")["private-counter-finality"])
         retained = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         manifest = "91909db66170fff53d23bfa1ec76124f20011a634f1f0bc28088407da13c10a6"
         self.assertEqual(CHECK["validate"](retained, manifest),
@@ -192,7 +192,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
             lambda bad: bad["calls"][1]["receipt"].update(
                 blockHash=bad["deployment"]["finalizedHash"]
             ),
-            "invalid ScalarWitness finality evidence",
+            "invalid ScalarWitness finality evidence: reused block$",
         )
 
     def test_rejects_changed_public_state(self):
@@ -202,7 +202,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
         )
         self.reject(
             lambda bad: bad["calls"][0]["receipt"].update(contractStateSha256=digest(123)),
-            "invalid ScalarWitness finality evidence",
+            "invalid ScalarWitness finality evidence: state digest$",
         )
         self.reject(
             lambda bad: bad["calls"][0]["recovery"].update(journalReloaded=1),
@@ -215,7 +215,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
             last = bad["calls"][1]
             last["receipt"]["transactionId"] = transaction
             last["recovery"].update(submittedSha256=transaction, recoveredSha256=transaction)
-        self.reject(replay, "invalid ScalarWitness finality evidence")
+        self.reject(replay, "invalid ScalarWitness finality evidence: reused transaction$")
 
     def test_checks_node_state_and_extrinsic_at_the_claimed_position(self):
         rows = CHECK["validate"](self.report, self.manifest)

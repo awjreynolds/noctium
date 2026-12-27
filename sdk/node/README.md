@@ -76,14 +76,22 @@ that refuses to close keeps its place.
 
 `nativeAttempt` and `nativeMaintenanceAttempt` compare each funding or signing
 request with the options you pass. Supply `profile`, `attemptId`,
-`contractAddress`, `networkId` and `maxDust`. A call also needs `event: "Call"`
+`contractAddress`, `intentSha256`, `networkId` and `maxDust`. A call also needs `event: "Call"`
 and its `entrypoint`. Take `networkId` and `maxDust` from the policy in the
 client descriptor. `approve` receives a frozen copy of those fields with the
 request ID, operation and capability. `maxDust` is the policy's fee limit, not
 a quote.
 
-The approval request omits call arguments and the initial state of a deployment.
+The approval request omits call arguments and constructor arguments for a deployment.
 Your application must show the user those values from a source it trusts.
+
+For a new client, save `JSON.parse(client.advance()).intentSha256` with
+the inputs before preparation. After `witness.proveResult`, the completed
+witness also returns the digest through `advance()`. The proof host returns
+`Verified.intentSha256`. Pass the saved value to `client.resolve` with
+entropy for funding or approved signing.
+A missing digest gives `missing_intent_sha256`. A malformed or different
+digest gives `intent_sha256_mismatch`. See the [approval rules](../typescript/README.md).
 
 Every call is synchronous. Run proof and network calls on a Node worker thread.
 The caller supplies authenticated artifact and SRS pins, a development wallet,
@@ -106,8 +114,9 @@ const client = await authorizeNativeMaintenance({
   target, state, action: {kind: "lock"}, ttl, profile, contractAddress,
   authorize: proposal => askOwner(proposal), clientDescriptor, setup
 }, signal)
+const {intentSha256} = JSON.parse(client.advance())
 const receipt = await nativeMaintenanceAttempt({
-  client, localnet, profile, attemptId, contractAddress, networkId, maxDust, approve, checkpoint
+  client, localnet, profile, attemptId, contractAddress, networkId, maxDust, intentSha256, approve, checkpoint
 }).submit()
 ```
 

@@ -1,5 +1,7 @@
 # SDK operation coverage
 
+> Current qualification needs evidence from R16-review, R5, R6-i, R6-i4, R8, R9d-Initializer, R9d-Pairs. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -331,7 +333,7 @@ The inspect row supplies the ZKIR identity. This satisfies
 gate stay open.
 
 The [funded replay](sdk-initializer-finality.json) follows the same three
-tagged actions onto one disposable Ledger 9 network. The
+tagged actions onto one disposable Ledger 10 network. The
 [builder](../../scripts/proofs/build-sdk-initializer-finality.sh) regenerates
 the Lean inventory, SDK frames and deploy actions and compares them with the
 retained deployment report. Its SHA-256 binds the public receipts to the
@@ -345,8 +347,8 @@ reference reconstructed from the block must produce the same inclusion
 and state. The [Python replay](../../scripts/proofs/replay-sdk-initializer-finality.py)
 also checks the starting head, canonical block hashes, extrinsic digest
 and position, and the exact state lengths and digests at inclusion and
-finality. Before funding, decoding the pinned deploy actions gave tagged
-state lengths of 1,520, 1,528 and 1,532 bytes in seed order.
+finality. The retained deployment receipts give tagged state lengths of
+1,532, 1,532 and 1,536 bytes in seed order.
 
 The deployment-only replay stops at these three receipts. The separate
 [inspection run](#funded-inspection-after-deployment) includes a call at
@@ -407,7 +409,7 @@ python3 -B scripts/proofs/replay-sdk-initializer-finality.py --inspect
 
 The [Node replay](sdk-generated-inspection-finality.json) runs the
 [generated client driver](../../sdk/typescript/test/generated/inspect-live.mjs)
-against a fresh Ledger 9 node. For seeds 0, 19 and 65535, Rust reconstructs
+against a fresh Ledger 10 node. For seeds 0, 19 and 65535, Rust reconstructs
 the initial state from the generated deployment request and compares the
 result with the tagged action. The generated public arguments drive both
 refusals and the successful inspection. Rust checks the proof, submits

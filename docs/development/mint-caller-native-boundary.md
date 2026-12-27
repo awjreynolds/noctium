@@ -1,5 +1,7 @@
 # Mint caller native boundary
 
+> Current qualification needs evidence from R6-R6d-mint. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The compiler emits the caller's checked `claimContractCall` operation at JSON
 row 3. For an accepted two-call link, the Lean model connects the source
 claim to the mint call's address, entry hash and public commitment.
@@ -59,7 +61,9 @@ failures, proof bytes and other ledger fields.
 
 ## Offline native replay
 
-The generated plan JSON hashes from the successful replay were:
+These generated plan hashes belong to the earlier Ledger 9 / ZKIR 3.2.1 replay. The current retained mint fixture has Impact SHA-256 `d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b`, recorded in [the 26 December mint replay record](mint-replays-2026-12-26.json).
+
+The earlier replay's plan hashes were:
 
 - Caller `OpenZeppelinPort.TokenMinter.claimMint.impact.json`:
   `3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9`

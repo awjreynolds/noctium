@@ -1,4 +1,5 @@
 """Exercise the selection, sharding and result checks of the native check runner."""
+import argparse
 import io
 import json
 from contextlib import redirect_stdout
@@ -66,7 +67,7 @@ class Selection(unittest.TestCase):
     def test_shard_argument(self):
         self.assertEqual(runner["shard"]("2/4"), (2, 4))
         for text in ("0/4", "5/4"):
-            with self.assertRaises(Exception):
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, f"^no shard {text}$"):
                 runner["shard"](text)
 
 
@@ -192,7 +193,7 @@ class Groups(unittest.TestCase):
         return output.getvalue()
 
     @staticmethod
-    def fake_runner(inventory, scratch):
+    def fake_runner(inventory, scratch, selected):
         return SimpleNamespace(inventory=inventory, scratch=scratch, value=lambda value, _: value)
 
     def test_runs_whole_suites_with_their_listed_or_row_inputs(self):
@@ -275,7 +276,7 @@ class Groups(unittest.TestCase):
     def test_missing_input_fails_the_suite(self):
         def value(*_):
             raise SCOPE["replay"]["ReplayError"]("missing pinned input K7_SRS")
-        with patch.object(self, "fake_runner", lambda inventory, scratch: SimpleNamespace(
+        with patch.object(self, "fake_runner", lambda inventory, scratch, selected: SimpleNamespace(
                 inventory=inventory, scratch=scratch, value=value)), \
                 self.assertRaisesRegex(SystemExit, "2 suites failed"):
             self.main("--group", "g")

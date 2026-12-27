@@ -34,16 +34,17 @@ remaining schema, layout, guards and argument order separately. -/
 def expectedPlan (reference : Json) : Json :=
   let operations := (reference.getObjVal? "operations").toOption.getD .null
   json% {
-    "schemaVersion":1, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "schemaVersion":2, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EligibilityRegistry","entrypoint":"authorize",
     "nativeCircuitFile":"EligibilityRegistry.authorize.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
+    "constructor":{"parameters":[],"initializers":[]},
     "callInputs":["beneficiary","tag"],
     "state":[{"kind":{"cell":"Native"},"name":"eligibleBeneficiary"},
              {"kind":{"cell":"Native"},"name":"eligibilityTag"},
              {"kind":{"cell":"Bool"},"name":"used"}],
-    "circuit":{"name":"authorizeEligibility","inputs":[
+    "circuit":{"sharedBindings":[],"name":"authorizeEligibility","inputs":[
       {"name":"beneficiary","type":"Native","visibility":"private"},
       {"name":"tag","type":"Native","visibility":"private"},
       {"name":"credential","type":"Native","visibility":"private"}],

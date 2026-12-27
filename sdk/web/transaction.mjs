@@ -1,5 +1,5 @@
 import { approvals, interruptible, maintenanceProposal, preparationInterrupted, transactions } from "../typescript/dist/transaction.js"
-import { protocolVersions, SdkError } from "../typescript/dist/index.js"
+import { checkedIntentDigests, protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
@@ -14,10 +14,10 @@ function submission(reply) {
 // The worker owns the BrowserClient. The journal stays on the application's origin.
 // Rust decodes and checks each service reply against the pending request.
 function browserDriver({client, profile, attemptId, contractAddress, event, entrypoint = null,
-  networkId, maxDust, approve, checkpoint, journal, provider}) {
-  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust}, approve)
-  function fail(requestId) {
-    client.complete(requestId, encode({kind: "failure"}))
+  networkId, maxDust, intentSha256, approve, checkpoint, journal, provider}) {
+  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust, intentSha256}, approve)
+  function fail(request) {
+    client.complete(request.requestId, encode({kind: "failure"}), request.intentSha256)
     client.poll()
   }
   async function step(command, signal) {
@@ -40,7 +40,7 @@ function browserDriver({client, profile, attemptId, contractAddress, event, entr
           if (!approved) throw new SdkError("signing_refused")
         } catch (error) {
           if (signal?.aborted) throw preparationInterrupted
-          fail(requestId)
+          fail(request)
           throw error
         }
         if (signal?.aborted) throw preparationInterrupted
@@ -73,7 +73,7 @@ function browserDriver({client, profile, attemptId, contractAddress, event, entr
           } catch (error) {
             if (signal?.aborted) throw preparationInterrupted
             if (command !== "prepare") throw error
-            fail(requestId)
+            fail(request)
             throw new SdkError("provider_failed")
           }
           if (signal?.aborted) throw preparationInterrupted
@@ -84,12 +84,12 @@ function browserDriver({client, profile, attemptId, contractAddress, event, entr
         catch (error) {
           if (signal?.aborted) throw preparationInterrupted
           if (command !== "prepare") throw error
-          fail(requestId)
+          fail(request)
           throw new SdkError("provider_failed")
         }
         try {
           if (signal?.aborted) throw preparationInterrupted
-          client.complete(requestId, wire)
+          client.complete(requestId, wire, approval ? intentSha256 : undefined)
         } finally { wire.fill(0) }
       } finally { privateBytes.fill(0) }
     }
@@ -246,7 +246,10 @@ export async function proveTransaction(witness, config, call, signal) {
     try {
       // Proof preparation consumed the witness. A late abort cannot restore its state.
       if (signal?.aborted) throw new SdkError("cancelled")
-      return {proved, result: expectedReturns.size ? provedResult(proved, expectedReturns) : null}
+      const digests = checkedIntentDigests({intentSha256: proved.intentSha256(),
+        deploymentIntentSha256: proved.deploymentIntentSha256()})
+      return {proved, ...digests,
+        result: expectedReturns.size ? provedResult(proved, expectedReturns) : null}
     } catch (error) {
       proved.free()
       throw error
@@ -287,7 +290,7 @@ async function answerWitness(witness, call, signatures, attemptId, namespace, si
   const seen = new Set()
   for (;;) {
     if (signal?.aborted) throw witnessInterrupted
-    const status = decodeWitnessReply(witness.advance())
+    const status = decodeWitnessReply(witness.advanceTransaction())
     if (status?.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
     if (status.status === "completed") {
       if (Object.keys(status).length !== 2) throw new SdkError("invalid_reply")
@@ -309,7 +312,7 @@ async function answerWitness(witness, call, signatures, attemptId, namespace, si
       if (code === "provider_failed") {
         const response = resumeWitness(witness, {...reply, outcome: "error", error: {code}}, signal)
         if (!failedProviderStatus(decodeWitnessReply(response)) ||
-            !failedProviderStatus(decodeWitnessReply(witness.advance())))
+            !failedProviderStatus(decodeWitnessReply(witness.advanceTransaction())))
           throw new SdkError("invalid_reply")
       }
       throw new SdkError(code)

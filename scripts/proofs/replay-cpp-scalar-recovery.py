@@ -64,7 +64,7 @@ def prepare(work, *, bundle, parameter_cache, target_dir):
     target = write(work / "target.json", dict(abiVersion=1, profile=PROFILE,
         bundleDirectory=str(bundle), trustedManifestSha256=MANIFEST,
         proofParametersSha256=DIGEST(srs), k=9, ttl=1))
-    state = write(work / "state.json", {"state": {"total": "0"}})
+    state = write(work / "state.json", {"state": {}})
     client = dict(abiVersion=1, policy=dict(networkId="undeployed", genesis=BOUNDED["GENESIS"],
         specVersion=BOUNDED["CHAIN"]["SPEC_VERSION"], transactionVersion=4, profile=PROFILE,
         maxDust="10000000000000000000000"), capabilities=dict(chain="localnet",

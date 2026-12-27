@@ -452,6 +452,92 @@ fn one_call_cannot_name_a_coin_twice() -> Result<()> {
     Ok(())
 }
 
+fn hashes(entry: &str) -> Result<Vec<Json>> {
+    let circuit: Json = serde_json::from_reader(open(entry, "zkir")?)?;
+    let instructions = circuit["instructions"].as_array().context("instructions")?;
+    let hashes = instructions.iter().filter(|instruction| instruction["op"] == "persistent_hash");
+    Ok(hashes.map(|hash| json!([hash["alignment"], hash["inputs"]])).collect())
+}
+
+#[test]
+#[ignore = "requires fresh CoinClaims artifacts in NOCTIUM_COIN_CLAIMS_DIR"]
+fn a_circuit_hashes_each_coin_once() -> Result<()> {
+    let expected = [
+        ("payAndReceive", 4),
+        ("payBoth", 4),
+        ("spendKept", 4),
+        ("spendPot", 2),
+        ("spendPlaced", 2),
+        ("paySaved", 2),
+        ("payReceived", 3),
+        ("mergeBoth", 3),
+        ("mintTwice", 4),
+        ("splitAndReceive", 4),
+        ("storeTwice", 1),
+        ("keep", 3),
+    ];
+    for (entry, count) in expected {
+        let hashes = hashes(entry)?;
+        assert_eq!(hashes.len(), count, "{entry}");
+        for (at, hash) in hashes.iter().enumerate() {
+            assert!(!hashes[..at].contains(hash), "{entry} repeats the hash {hash}");
+        }
+    }
+    Ok(())
+}
+
+fn positions_of_claims_on(program: &Program, coin: &Info) -> Vec<usize> {
+    let commitment = AlignedValue::from(coin.commitment(&own()).0);
+    let names = |op: &Op<ResultModeVerify, Db>| {
+        let Op::Push { value: StateValue::Cell(cell), .. } = op else {
+            return false;
+        };
+        AlignedValue::from((**cell).clone()) == commitment
+    };
+    (0..program.len()).filter(|at| names(&program[*at])).collect()
+}
+
+#[test]
+#[ignore = "requires fresh CoinClaims artifacts in NOCTIUM_COIN_CLAIMS_DIR"]
+fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
+    let [a, b, other] = [6, 7, 8].map(|nonce| coin(nonce, VALUE));
+    let empty = empty()?;
+    let both = run("store", &offers(&[("a", &a), ("b", &b)]), &empty)?.after.state;
+    let user = Recipient::User(PAYEE);
+    let merged = sent(&a, 2 * VALUE);
+    let calls = [
+        ("payAndReceive", payment(&other, &user), &both, change(&a)),
+        ("mintTwice", mint_twice(6, 7), &empty, minted(6)),
+        ("mintTwice", mint_twice(6, 7), &empty, minted(7)),
+        ("splitAndReceive", split(&other), &both, sent(&a, PAID)),
+        ("splitAndReceive", split(&other), &both, change(&a)),
+        ("mergeBoth", payee(), &both, merged),
+    ];
+    for (entry, inputs, state, own_coin) in calls {
+        let circuit = circuit(entry)?;
+        let honest = run(entry, &inputs, state).context(entry)?;
+        let claims = positions_of_claims_on(&honest.program, &own_coin);
+        assert_eq!(claims.len(), 2, "{entry} pays the coin to itself and receives it");
+        let exchange = CoinExchange::new(OWNER, user.clone(), &[(own_coin, other)]);
+        for claim in claims {
+            let mut program = honest.program.clone();
+            program[claim] = exchange.operation(&program[claim]);
+            let [given, fixed] = [&program, &honest.program].map(|program| program_fields(program));
+            let position = (0..fixed.len()).find(|at| given[*at] != fixed[*at]).context(entry)?;
+            let reason = format!(
+                "Public transcript input mismatch for input {position}; \
+                 expected: {:?}, computed: {:?}",
+                Some(given[position]),
+                Some(fixed[position])
+            );
+            let mut call = honest.preimage.clone();
+            call.public_transcript_inputs = given;
+            refused_in(entry, call.check(&circuit), &reason);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires fresh CoinClaims artifacts in NOCTIUM_COIN_CLAIMS_DIR"]
 fn an_inactive_receive_claims_nothing() -> Result<()> {
@@ -670,6 +756,15 @@ fn a_received_coin_joins_a_stored_coin() -> Result<()> {
     };
     *records = records.insert(key(b"merged"), cell(*merged));
     assert_eq!(slots(&joined.after.state), expected);
+    let merged_offer = offer(&joined, &coins, 3)?.context("missing merge offer")?;
+    assert_eq!(merged_offer.inputs.len(), 1);
+    assert_eq!(merged_offer.transient.len(), 1);
+    let transient = merged_offer.transient.iter_deref().next().unwrap();
+    assert_eq!(
+        transient.nullifier,
+        c.nullifier(&SenderEvidence::Contract(OWNER))
+    );
+    assert_eq!(transient.coin_com, c.commitment(&own()));
     let paid = settle(&joined, &coins, 3)?;
     assert!(paid.coin_coms_set.contains_key(&merged.commitment(&own())));
     Ok(())

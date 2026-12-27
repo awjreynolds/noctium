@@ -1,0 +1,23 @@
+{
+  "archive": "6a55b316120d48d0be2a027f920e9a5c64d208e7dccd5c14f01907722c982ce0",
+  "archiveBytes": 312729600,
+  "archiveReport": "29a98b276474f40d4a8c6fe68bd3ef26efd0f0af02476cd9b0e563bdde07472b",
+  "audit": "29becb92c1c1cd1c3f66b103d0db1021c59808662b377988a14aacc50fb42694",
+  "deployment": "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400",
+  "helper": "02050bebaec76aa8844fcdc179fda0b098d8e02853fed51f593c68a0a39f375a",
+  "helperProvenance": "133ded306960c85ceb1727f190a0581f69a448fcf37b665b7fcc49e291d15adf",
+  "initialState": "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb",
+  "keygenInvocation": "a223dce93f33e232c3c65d439393da4d25cec8b30be5492a7afecd38b29e828c",
+  "materialManifest": "827fc0b7a89a11c0c6a579ce57e26a66430891d6a2a6908595d9bb759a21d9e1",
+  "nativeManifest": "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5",
+  "private-claim-current": "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9",
+  "private-claim-restored": "45839acfa5d4fc589da0e7a7ed24ae73016297b33957ba5cf64f1858194fd95e",
+  "proverKey": "2c0be1e27595ac05cfa9be161926d01196adfe259a7a645a198253bdbeda8438",
+  "reconstructedAudit": "4f6a1cffc1f7426b2cac5b30f5ec8ae0d3b58c3108cc610e238754d0a839247a",
+  "restoredAudit": "75c836577f5c950c895271fe896b008a309f37112735b5dc999cfeabc2ee6908",
+  "runtimeSourceCommit": "f333a23a9815bcf3ab2423a54e0f26038d722f35",
+  "runtimeSourceTree": "3b9bd3164a6e6008718d8c8ec5a82f877abaef03",
+  "sourceProvenance": "68f8b3c58022779bd5ef0928abc8ff844a7e2973a3993b6e0a05f58b03301b47",
+  "specification": "309bd711037b5c801cf9bf9de4d188df7dea23416bb1d147619119e02b8fbba6",
+  "verifierKey": "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84"
+}

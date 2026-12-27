@@ -12,6 +12,9 @@ one calls directly or through a shell script, names its path or module, or when 
 run imports it. A unit test does not count. Run `lake build noctium` first.
 tests/lean-expected-failures.json lists the files that must fail, with their errors. This check
 compiles those as well.
+
+A warning is a wrong result too, in the library and in every compiled file. Exercise starters and
+negative tests must produce exactly their expected open-proof diagnostics.
 """
 
 from __future__ import annotations
@@ -54,11 +57,23 @@ PREPARED = {
 }
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
+OPEN_PROOFS = {
+    "tests/exercises/start/BoothProof.lean": 2,
+    "tests/exercises/start/ClaimProperty.lean": 5,
+    "tests/exercises/start/Joint.lean": 6,
+    "tests/exercises/start/QuotaProof.lean": 2,
+    "tests/exercises/start/RegistryProperty.lean": 4,
+    "tests/exercises/start/VoucherProof.lean": 11,
+    "tests/proof-corpus/negatives/Claim.lean": 1,
+    "tests/Verification.lean": 2,
+}
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
 MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
 IMPORT = re.compile(r"^(?:public )?import ([\w.]+)", re.MULTILINE)
 COMMENT = re.compile(r"^\s*(?:#|//).*$", re.MULTILINE)
 ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
+WARNING = re.compile(r"^\S+:\d+:\d+: warning(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
+OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
 
 
@@ -142,8 +157,12 @@ def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[
     return found
 
 
-def problem(code: int, output: str, errors: list[str]) -> str | None:
+def problem(source: str, code: int, output: str, errors: list[str]) -> str | None:
     """Explain why a result is wrong. The errors must match one for one, in order."""
+    warnings = WARNING.findall(output)
+    expected = OPEN_PROOFS.get(source, 0)
+    if warnings != [OPEN_PROOF] * expected:
+        return f"expected open proofs: {expected}, warnings received: {len(warnings)}\n{output}"
     if not errors:
         return None if code == 0 else f"does not compile\n{output}"
     if code == 0:
@@ -154,12 +173,17 @@ def problem(code: int, output: str, errors: list[str]) -> str | None:
     return f"expected these errors in order: {errors}\n{output}"
 
 
+def project_library(scratch: Path, source: str) -> Path:
+    return scratch / "projects" / Path(source).parent
+
+
 def compile_file(
     lean: list[str], module: str, source: str, scratch: Path
 ) -> tuple[int, str, float]:
     """Compile one source as the given module, which decides its output path."""
     path = module.replace(".", "/")
-    output = scratch / (path + ".olean")
+    local = project_library(scratch, source)
+    output = (local if module == "Contract" else scratch) / (path + ".olean")
     output.parent.mkdir(parents=True, exist_ok=True)
     base = source.removesuffix(path + ".lean") or "."
     command = [*lean, f"--root={base}", "-o", str(output), "-i", str(output.with_suffix(".ilean")),
@@ -168,6 +192,7 @@ def compile_file(
     try:
         result = subprocess.run(
             command,
+            env={**os.environ, "LEAN_PATH": str(local) + os.pathsep + os.environ["LEAN_PATH"]},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -208,7 +233,7 @@ def lean_command(scratch: Path) -> list[str]:
     Without the compiled library, Lean interprets the compiler and large circuits take minutes.
     """
     modules = library_modules(repository_files(ROOT))
-    build = ["lake", "build", "--log-level=error", "Noctium:shared", *modules]
+    build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
     subprocess.run(build, check=True)
 
     def lake(*args: str) -> str:
@@ -255,7 +280,7 @@ def compile_jobs(
             for future in wait(running, return_when=FIRST_COMPLETED).done:
                 job = running.pop(future)
                 code, output, seconds = future.result()
-                wrong = problem(code, output, expected.get(job[1], {}).get("errors", []))
+                wrong = problem(job[1], code, output, expected.get(job[1], {}).get("errors", []))
                 print(f"{'FAIL' if wrong else 'ok'} {seconds:.1f}s {job[1]}", flush=True)
                 if wrong:
                     failures += 1

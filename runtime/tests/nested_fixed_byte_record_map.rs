@@ -189,6 +189,9 @@ fn nested_fixed_byte_record_maps_match_compact_and_isolate_parent_buckets() -> R
     ))?;
     excessive_depth["state"][1]["kind"]["tree"] = wrap_scalar_parents(14);
     let excessive_depth: Plan = serde_json::from_value(excessive_depth)?;
-    assert!(create_state(&excessive_depth, &config).is_err());
+    refused(
+        create_state(&excessive_depth, &config),
+        "record-key Map insertion depth exceeds native insertion depth",
+    );
     Ok(())
 }

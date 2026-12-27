@@ -13,6 +13,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from paused_hosts import paused
+
 OPERATION = "TypedWitness.ScalarWitness.claim"
 FILES = {
     "source": "docs/development/sdk-scalar-policy-review.json",
@@ -23,6 +26,7 @@ RUNS = {
     "native": "docs/development/native-scalar-hosts.json",
     "native-loss": "docs/development/native-scalar-lost-reply.json",
 }
+PAUSED_RUNS = {run for run, name in RUNS.items() if paused(name)}
 PINS = {
     "source": "b69715d1a1925f013ec9c82d6cd0ab003106456a23f06d13a3ea06684b4beb1d",
     "run": "f1b4494fdb216a4667a80732413af3cff9c2b9360b302bee7c5c43c2c226a240",
@@ -210,6 +214,9 @@ def run_states():
     """Name the state of each run that can count as evidence. A changed run raises."""
     states = {}
     for run, name in RUNS.items():
+        if run in PAUSED_RUNS:
+            states[run] = "paused"
+            continue
         try:
             signed_run(run)
             states[run] = "signed"
@@ -228,6 +235,11 @@ def main(arguments):
         sys.exit("The source part is signed. Run without --first-pass, or withdraw the signature first.")
     if not first_pass and state != "signed":
         sys.exit("The source part is not signed. Run with --first-pass to make the report that is reviewed.")
+    if not first_pass:
+        try:
+            reviewed_sources()
+        except ValueError as error:
+            sys.exit(f"The signed source part does not fit this checkout: {error}")
 
 
 if __name__ == "__main__":

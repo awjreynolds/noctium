@@ -65,7 +65,6 @@ private theorem plannedReadNames_fresh_unique
       have chunkNames : plannedReadNames (.readCell name destination ty :: rest) ordinal =
           destination :: plannedReadNames rest (ordinal + 1) := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk]
       rw [chunkNames]
       constructor
@@ -100,7 +99,6 @@ private theorem plannedReadNames_fresh_unique
           (.readMap name destination keyTy valueTy key :: rest) ordinal =
           destination :: plannedReadNames rest (ordinal + 1) := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk]
       rw [chunkNames]
       constructor
@@ -133,7 +131,6 @@ private theorem plannedReadNames_fresh_unique
           (.requireAbsent name keyTy key :: rest) ordinal =
           ScalarReadNames.absenceName ordinal :: plannedReadNames rest (ordinal + 1) := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk, ScalarReadNames.absenceName]
       rw [chunkNames]
       constructor
@@ -167,7 +164,6 @@ private theorem plannedReadNames_fresh_unique
           (.writeMap name keyTy valueTy key value :: rest) ordinal =
           plannedReadNames rest ordinal := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk]
       rw [chunkNames]
       constructor
@@ -184,7 +180,6 @@ private theorem plannedReadNames_fresh_unique
       have chunkNames : plannedReadNames (.require condition :: rest) ordinal =
           plannedReadNames rest ordinal := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk]
       rw [chunkNames]
       constructor
@@ -201,7 +196,6 @@ private theorem plannedReadNames_fresh_unique
       have chunkNames : plannedReadNames (.writeCell name ty value :: rest) ordinal =
           plannedReadNames rest ordinal := by
         simp [plannedReadNames, GenericStateCheckedReadTrace.readChunks,
-          GenericStateCheckedReadTrace.readMetadata,
           GenericStateCheckedReadTrace.effectReadChunk]
       rw [chunkNames]
       constructor

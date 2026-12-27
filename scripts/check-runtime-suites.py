@@ -34,6 +34,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import rust_test_inventory as rust  # noqa: E402
+from code_rules.paused_workflow_gaps import differences, load as load_paused_gaps
+from code_rules.paused_workflow_gaps import paused_file
 
 STARTED_BY = runpy.run_path(str(ROOT / "scripts/started_by.py"))
 REGISTRY = "docs/compatibility/runtime-suites.json"
@@ -131,6 +133,8 @@ def parse_cargo(place, words):
     split = words.index("--") if "--" in words else len(words)
     command = Command(place)
     parse_options(command, iter(words[:split]))
+    if command.manifest == "runtime/web/Cargo.toml":
+        command.suites = ["noctium-witness-web/" + name for name in command.suites]
     if command.manifest in OTHER_CRATES:
         return None
     parse_harness(command, iter(words[split + 1:]))
@@ -433,7 +437,33 @@ def audit(root=ROOT):
     coverage.check_tests()
     coverage.check_started(root)
     coverage.check_groups(groups)
+    coverage.problems.extend(paused_gap_problems(coverage, root))
     return coverage
+
+
+def paused_gap_problems(coverage, root=ROOT):
+    manifest = load_paused_gaps(root)
+    paused_python = set(coverage.registry["groups"]["paused-hosts"].get("python", []))
+    unrun_files = runpy.run_path(str(root / "scripts/list-unrun-tests.py"))["unrun_files"](root)
+    known = json.loads((root / "scripts/code_rules/known-hits.json").read_bytes())
+    actual_files = {name for names in unrun_files.values() for name in names
+                    if paused_file(name, paused_python)
+                    and not known.get(name, {}).get("unrun-test-file", 0)}
+    listed_files = set(manifest["files"])
+    problems = differences("test file", listed_files, actual_files)
+    listed_tests = {
+        f"{row['path']}::{row['suite']}::{row['name']}" for row in manifest["rustTests"]
+    }
+    actual_tests = set()
+    for suite, test in coverage.unrun_tests():
+        paused = any(entry.get("group") == "paused-hosts"
+                     and test.name in coverage.group_tests(suite, entry)
+                     for entry in coverage.entries(suite))
+        if paused:
+            path = str(test.path.resolve().relative_to(root.resolve()))
+            actual_tests.add(f"{path}::{suite}::{test.name}")
+    problems.extend(differences("Rust test", listed_tests, actual_tests))
+    return problems
 
 
 def print_suites(coverage):

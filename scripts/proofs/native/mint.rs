@@ -34,7 +34,7 @@ fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSour
     )?;
     let control: Json = serde_json::from_slice(&checked(
         ".witness.control.json",
-        "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
+        "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5",
     )?)?;
     Ok((plan, circuit, control))
 }

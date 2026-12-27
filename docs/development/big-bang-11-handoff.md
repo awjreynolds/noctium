@@ -1,5 +1,7 @@
 # Big Bang 11 SDK lifecycle and recovery
 
+> Current qualification needs evidence from R11, R4, R6-i, R9d-Initializer, R9d-Pairs, R9d-Staged-upgrade. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
 [an earlier target](../guide/README.md#the-target-profile).
 
@@ -216,7 +218,7 @@ Foreign dispatch, authentication of caller intent and settlement remain
 outside these checks. See the [mutation log](big-bang-11-mutations.md#pair-claims-and-caller-abi).
 
 A separate [funded PairWitness call](sdk-pair-witness-call.json) finalized
-at block 12 after deploying at block 9. The Rust client dropped the
+at block 8 after deployment at block 5 on Ledger 10. The Rust client dropped the
 submission acknowledgement, reopened its journal and recovered the same
 transaction. One broadcast led to one private commit after finality.
 
@@ -580,8 +582,8 @@ All 14 composition tests passed, including recovery after interruption
 between durable rejection records.
 
 The [separate funded replay](sdk-pair-deployment-replay.md#replay-one-funded-call-with-two-private-writers)
-links the private K8 caller to the K7 claim. The [public record](sdk-private-pair-finality.json)
-covers deployment heights 5 and 8 and call height 11. Three fresh
+links the private caller to the claim. The [public record](sdk-private-pair-finality.json)
+records Ledger 10 deployments at heights 4 and 7 and a call at height 10. Three fresh
 processes verified a lost caller reply, recovery of both commits and
 a terminal read with zero exchanges. This schedule injects a store
 error after sync. A [second transaction](sdk-private-pair-interruption.json)

@@ -54,10 +54,13 @@ fn merkle_provider_checks_the_path_identity_and_native_sibling_field() -> anyhow
             "aggregate nominal type mismatch",
         );
 
-        for field in [MODULUS, "017"] {
+        for (field, reason) in [
+            (MODULUS, "aggregate scalar outside declared range"),
+            ("017", "expected canonical aggregate scalar decimal"),
+        ] {
             let mut malformed = value.clone();
             malformed["fields"][1]["value"]["items"][0] = entry(field, true);
-            assert!(registry.validate(token, &malformed).is_err());
+            refused(registry.validate(token, &malformed), reason);
         }
     }
     Ok(())

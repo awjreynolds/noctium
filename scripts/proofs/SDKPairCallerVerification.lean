@@ -38,14 +38,16 @@ private def sourceChecks : Except String Unit := do
       (← evaluate visible left route) != (← evaluate visible right route) do
     throw "unequal digest releases did not distinguish observations"
   for badRoute in [route.tail, 0 :: route, 256 :: route.tail] do
-    if (evaluate shared left badRoute).isOk then throw "accepted malformed route"
+    let .error "state cell type mismatch 'route'" := evaluate shared left badRoute |
+      throw "wrong malformed route refusal"
   let .error "oracle failed" := evaluate (context fun _ => .error "oracle failed") left route |
     throw "lost hash oracle error"
   let .error "transient_hash oracle returned noncanonical value" :=
     evaluate (context fun _ => .ok Field.modulus) right route | throw "accepted noncanonical digest"
   let partialOracle := context fun fields =>
     if fields == left.fields then .ok 42 else .error "excluded failure"
-  unless (evaluate partialOracle left route).isOk && !(evaluate partialOracle right route).isOk do
+  discard (evaluate partialOracle left route)
+  let .error "excluded failure" := evaluate partialOracle right route |
     throw "missing successful versus failed inspection boundary"
 
 private def layout (plan : Json) : Except String Unit := do
@@ -55,8 +57,12 @@ private def layout (plan : Json) : Except String Unit := do
       (← plan.getObjValAs? String "target") == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
       (← plan.getObjVal? "guards") == (json% []) &&
       (← plan.getObjVal? "state") == (json% [{"kind":{"cell":"Bytes<32>"},"name":"route"}]) &&
+      (← plan.getObjVal? "constructor") == (json% {
+        "parameters":[{"name":"route","type":"Bytes<32>"}],
+        "initializers":[{"state":"route","type":"Bytes<32>","value":{
+          "kind":"scalarExpression","expression":{"name":"route","tag":"reference"}}}]}) &&
       (← plan.getObjVal? "circuit") == (json% {
-        "name":"TypedWitness.pairClaimInputs", "constraints":[], "outputs":[],
+        "sharedBindings":[], "name":"TypedWitness.pairClaimInputs", "constraints":[], "outputs":[],
         "inputs":[{"name":"opening","type":"Native","visibility":"private"},
           {"name":"requestAmount","type":"UIntRange<256>","visibility":"private"},
           {"name":"requestOkay","type":"Bool","visibility":"private"},
@@ -74,7 +80,9 @@ def main (args : List String) : IO Unit := do
   let changed := fun xs => plan.setObjVal! "circuit" (circuit.setObjVal! "inputs" (.arr xs))
   for wrong in [plan.setObjVal! "contractName" (json% "TypedWitness.PairCallArguments"),
       plan.setObjVal! "entrypoint" (json% "claim"), plan.setObjVal! "state" (json% []),
-      plan.setObjVal! "guards" (json% [true]), changed (inputs.swapIfInBounds 1 3),
+      plan.setObjVal! "guards" (json% [true]),
+      plan.setObjVal! "constructor" (json% {"parameters":[],"initializers":[]}), changed (inputs.swapIfInBounds 1 3),
       changed (inputs.set! 0 (inputs[0]!.setObjVal! "visibility" (.str "public")))] do
-    if (layout wrong).isOk then throw (IO.userError "accepted changed caller boundary")
-  IO.println "PairCaller.forward checked six source theorems, route and oracle failures, explicit digest release, rejected reference dispatch and six plan mutations."
+    let .error "wrong caller source boundary" := layout wrong |
+      throw (IO.userError "wrong refusal for changed caller boundary")
+  IO.println "PairCaller.forward checked six source theorems, route and oracle failures, explicit digest release, rejected reference dispatch and seven plan mutations."

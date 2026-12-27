@@ -21,6 +21,7 @@ private def loweringRefusal? (program : Json) : Option String := do
     (instruction.getObjValD "op").getStr?.toOption == some "noctium_invalid_lowering"
   (refusal.getObjValD "message").getStr?.toOption
 
+/-- Return the original program only if the producer accepts the supplied expectation. -/
 def validateProduced (span : SourceSpan) (expected : Native.Expected) (program : Json) :
     Except Diagnostic Json :=
   match Native.validate expected program with
@@ -107,7 +108,7 @@ private def checkConstants : Expr ty → Except String Unit
     checkConstants y
   | .boolAnd a b | .boolOr a b | .boolXor a b
   | .add a b | .mul a b | .sub a b | .eq a b
-  | .uadd a b | .usub a b | .umul a b => do checkConstants a; checkConstants b
+  | .ult a b | .uadd a b | .usub a b | .umul a b => do checkConstants a; checkConstants b
   | .cast _ value => checkConstants value
   | .letE _ value body => do checkConstants value; checkConstants body
   | .assertE condition body => do checkConstants condition; checkConstants body
@@ -3474,6 +3475,13 @@ def lowerExpr : Expr ty → LowerM String
   | .toBytes32 _ | .reverseBytes32 _ => do
     rejectLowering "Bytes32 expressions must be consumed with their typed FAB alignment"
     pure "0x00"
+  | .ult (m := m) (n := n) a b => do
+    let left ← lowerExpr a
+    let right ← lowerExpr b
+    let output ← fresh
+    emit "less_than" [("a", toJson left), ("b", toJson right),
+      ("bits", toJson ((max m n).log2 + 1)), ("output", toJson output)]
+    pure output
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf <;> omega
@@ -4661,66 +4669,73 @@ private theorem lowering_preservesOutputCapacityFrame :
   case case77 | case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86 | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 =>
     simp only [lowerExpr]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case97 =>
+  case case97 m n a b leftFrame rightFrame =>
+    simp only [lowerExpr]
+    apply bind_preservesOutputCapacityFrame _ _ leftFrame
+    intro left
+    apply bind_preservesOutputCapacityFrame _ _ rightFrame
+    intro right
+    exact freshLessThan_preservesOutputCapacityFrame left right ((max m n).log2 + 1)
+  case case98 =>
     simp only [lowerFabHashFields]
     exact pure_preservesOutputCapacityFrame _
-  case case99 =>
+  case case100 =>
     simp only [lowerFabHashFields, *]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case110 =>
-    apply lowerBytes_ref_preservesOutputCapacityFrame
   case case111 =>
+    apply lowerBytes_ref_preservesOutputCapacityFrame
+  case case112 =>
     simp only [lowerBytes]
     assumption
-  case case112 =>
-    apply lowerBytes_copyValue_preservesOutputCapacityFrame <;> assumption
   case case113 =>
-    apply lowerBytes_literal32_preservesOutputCapacityFrame
+    apply lowerBytes_copyValue_preservesOutputCapacityFrame <;> assumption
   case case114 =>
-    apply lowerBytes_literal_preservesOutputCapacityFrame
+    apply lowerBytes_literal32_preservesOutputCapacityFrame
   case case115 =>
-    apply lowerBytes_reverse_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_literal_preservesOutputCapacityFrame
   case case116 =>
-    apply lowerBytes_slice_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_reverse_preservesOutputCapacityFrame <;> assumption
   case case117 =>
-    apply lowerBytes_concat_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_slice_preservesOutputCapacityFrame <;> assumption
   case case118 =>
-    apply lowerBytes_sha256_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_concat_preservesOutputCapacityFrame <;> assumption
   case case119 =>
+    apply lowerBytes_sha256_preservesOutputCapacityFrame <;> assumption
+  case case120 =>
     apply lowerBytes_sha512_preservesOutputCapacityFrame <;> assumption
-  case case120 | case123 | case132 | case135 | case145 =>
+  case case121 | case124 | case133 | case136 | case146 =>
     simp only [lowerBytes, *]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case126 =>
-    apply lowerBytes_keccak256_preservesOutputCapacityFrame <;> assumption
   case case127 =>
-    apply lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_keccak256_preservesOutputCapacityFrame <;> assumption
   case case128 =>
+    apply lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame <;> assumption
+  case case129 =>
     apply lowerBytes_persistentHash32_preservesOutputCapacityFrame <;> assumption
-  case case130 =>
+  case case131 =>
     apply lowerBytes_persistentHashNative_preservesOutputCapacityFrame <;> assumption
-  case case138 =>
-    apply lowerBytes_foreignToBytes_preservesOutputCapacityFrame <;> assumption
   case case139 =>
-    apply lowerBytes_toBytes32_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_foreignToBytes_preservesOutputCapacityFrame <;> assumption
   case case140 =>
-    apply lowerBytes_reverse32_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_toBytes32_preservesOutputCapacityFrame <;> assumption
   case case141 =>
-    apply lowerBytes_select_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_reverse32_preservesOutputCapacityFrame <;> assumption
   case case142 =>
-    apply lowerBytes_letE_preservesOutputCapacityFrame <;> assumption
+    apply lowerBytes_select_preservesOutputCapacityFrame <;> assumption
   case case143 =>
+    apply lowerBytes_letE_preservesOutputCapacityFrame <;> assumption
+  case case144 =>
     simp only [lowerBytes, *]
     apply lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame <;> assumption
-  case case144 =>
+  case case145 =>
     apply lowerBytes_assertE_preservesOutputCapacityFrame <;> assumption
-  case case146 =>
+  case case147 =>
     simp only [lowerNativeVectorFields]
     exact pure_preservesOutputCapacityFrame _
-  case case148 =>
+  case case149 =>
     simp only [lowerBytes32VectorFields]
     exact pure_preservesOutputCapacityFrame _
-  case case98 field fields value rest fieldFrame fieldsFrame =>
+  case case99 field fields value rest fieldFrame fieldsFrame =>
     simp only [lowerFabHashFields]
     apply bind_preservesOutputCapacityFrame _ _ fieldFrame
     intro aligned
@@ -4728,7 +4743,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro remaining
     exact pure_preservesOutputCapacityFrame (aligned ++ remaining)
 
-  case case100 layoutLength sourceLength expression bytesFrame =>
+  case case101 layoutLength sourceLength expression bytesFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ bytesFrame
     intro bytes
@@ -4749,20 +4764,20 @@ private theorem lowering_preservesOutputCapacityFrame :
       intro chunks
       exact pure_preservesOutputCapacityFrame chunks.reverse
 
-  case case101 expression expressionFrame =>
-    simp only [lowerFabHashField]
-    exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
   case case102 expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
-  case case103 maximum expressionMaximum expression expressionFrame =>
+  case case103 expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
-  case case104 id maximum tagMaximum padding variants expressionMaximum expression expressionFrame =>
+  case case104 maximum expressionMaximum expression expressionFrame =>
+    simp only [lowerFabHashField]
+    exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
+  case case105 id maximum tagMaximum padding variants expressionMaximum expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
 
-  case case105 expression expressionFrame =>
+  case case106 expression expressionFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ expressionFrame
     intro scalar
@@ -4770,7 +4785,7 @@ private theorem lowering_preservesOutputCapacityFrame :
       (lowerJubjubScalarToNative_preservesOutputCapacityFrame scalar)
     intro encoded
     exact pure_preservesOutputCapacityFrame [encoded]
-  case case106 expression expressionFrame =>
+  case case107 expression expressionFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ expressionFrame
     intro point
@@ -4780,7 +4795,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     rcases coordinates with ⟨x, y⟩
     exact pure_preservesOutputCapacityFrame [x, y]
 
-  case case107 expected actual expression equal expressionFrame =>
+  case case108 expected actual expression equal expressionFrame =>
     simp only [lowerFabHashField, equal]
     change PreservesOutputCapacityFrame (do
       let lowered ← lowerExpr expression
@@ -4789,7 +4804,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro lowered
     exact encodeForeign_preservesOutputCapacityFrame actual lowered
 
-  case case108 expected actual expression notEqual expressionFrame =>
+  case case109 expected actual expression notEqual expressionFrame =>
     simp only [lowerFabHashField, notEqual]
     change PreservesOutputCapacityFrame (do
       rejectLowering "mixed FAB curve type differs from its checked layout"
@@ -4803,7 +4818,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro lowered
     exact encodeForeign_preservesOutputCapacityFrame actual lowered
 
-  case case109 layout value incompatible =>
+  case case110 layout value incompatible =>
     simp only [lowerFabHashField]
     exact rejectThenPure_preservesOutputCapacityFrame
       "mixed FAB field type differs from its checked layout" []
@@ -4871,14 +4886,14 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro payload
     exact hashOperands_preservesOutputCapacityFrame "transient_hash" (loweredOpening :: payload)
       ⟨by decide, by decide, by decide⟩
-  case case121 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+  case case122 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
       ⟨by decide, by decide, by decide⟩
 
-  case case122 environment type values compiled validation message fieldsFailed fieldsIH =>
+  case case123 environment type values compiled validation message fieldsFailed fieldsIH =>
     simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
@@ -4887,14 +4902,14 @@ private theorem lowering_preservesOutputCapacityFrame :
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
       ⟨by decide, by decide, by decide⟩
 
-  case case124 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+  case case125 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
       ⟨by decide, by decide, by decide⟩
 
-  case case125 environment type values compiled validation message fieldsFailed fieldsIH =>
+  case case126 environment type values compiled validation message fieldsFailed fieldsIH =>
     simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
@@ -4903,7 +4918,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
       ⟨by decide, by decide, by decide⟩
 
-  case case133 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+  case case134 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
@@ -4912,7 +4927,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro result
     exact pure_preservesOutputCapacityFrame _
 
-  case case134 environment type values compiled validation message fieldsFailed fieldsIH =>
+  case case135 environment type values compiled validation message fieldsFailed fieldsIH =>
     simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
@@ -4923,13 +4938,13 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro result
     exact pure_preservesOutputCapacityFrame _
 
-  case case136 environment type opening values compiled validation fields fieldsAccepted openingIH fieldsIH =>
+  case case137 environment type opening values compiled validation fields fieldsAccepted openingIH fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply rejectUnless_preservesOutputCapacityFrame
     exact persistentCommitFields_preservesOutputCapacityFrame environment type opening fields values
       openingIH (fieldsIH fields)
 
-  case case137 environment type opening values compiled validation message fieldsFailed openingIH fieldsIH =>
+  case case138 environment type opening values compiled validation message fieldsFailed openingIH fieldsIH =>
     simp only [lowerBytes, validation, fieldsFailed, pure_bind]
     unfold rejectLowering
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
@@ -4938,7 +4953,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     exact persistentCommitFields_preservesOutputCapacityFrame environment type opening [] values
       openingIH (fieldsIH [])
 
-  case case129 values vectorIH =>
+  case case130 values vectorIH =>
     simp only [lowerBytes]
     apply bind_preservesOutputCapacityFrame _ _ vectorIH
     intro operands
@@ -4957,7 +4972,7 @@ private theorem lowering_preservesOutputCapacityFrame :
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
 
-  case case131 values vectorIH =>
+  case case132 values vectorIH =>
     simp only [lowerBytes]
     apply bind_preservesOutputCapacityFrame _ _ vectorIH
     intro operands
@@ -5015,9 +5030,9 @@ private theorem lowering_preservesOutputCapacityFrame :
     simp only [lowerOpaqueBytes, *]
     exact rejectThenPure_preservesOutputCapacityFrame
       "unsupported OpaqueBytes expression in Compress projection" "0x00"
-  case case150 =>
-    simpa only [lowerOpaqueString] using pure_preservesOutputCapacityFrame "0x00"
   case case151 =>
+    simpa only [lowerOpaqueString] using pure_preservesOutputCapacityFrame "0x00"
+  case case152 =>
     simp only [lowerOpaqueString]
     have getFrame : PreservesOutputCapacityFrame
         (get : StateM LowerState LowerState) := by
@@ -5026,15 +5041,15 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ getFrame
     intro state
     exact pure_preservesOutputCapacityFrame _
-  case case152 =>
+  case case153 =>
     simp only [lowerOpaqueString]
     assumption
-  case case153 =>
+  case case154 =>
     simp only [lowerOpaqueString]
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro operand
     exact copyVal_preservesOutputCapacityFrame operand
-  case case154 =>
+  case case155 =>
     simp only [lowerOpaqueString]
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro bit
@@ -5043,15 +5058,15 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro noText
     exact selectOperands_preservesOutputCapacityFrame bit yesText noText
-  case case155 =>
-    simpa only [lowerOpaqueString] using
-      lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
   case case156 =>
     simpa only [lowerOpaqueString] using
       lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
   case case157 =>
-    exact lowerOpaqueString_assertE_preservesOutputCapacityFrame _ _ (by assumption) (by assumption)
+    simpa only [lowerOpaqueString] using
+      lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
   case case158 =>
+    exact lowerOpaqueString_assertE_preservesOutputCapacityFrame _ _ (by assumption) (by assumption)
+  case case159 =>
     simp only [lowerOpaqueString, *]
     exact rejectThenPure_preservesOutputCapacityFrame
       "unsupported OpaqueString expression in Compress projection" "0x00"
@@ -5136,7 +5151,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
       ⟨by decide, by decide, by decide⟩
 
-  case case147 value rest valueFrame restFrame =>
+  case case148 value rest valueFrame restFrame =>
     simp only [lowerNativeVectorFields]
     apply bind_preservesOutputCapacityFrame _ _ valueFrame
     intro first
@@ -5144,7 +5159,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro remaining
     exact pure_preservesOutputCapacityFrame (first :: remaining)
 
-  case case149 value rest valueFrame restFrame =>
+  case case150 value rest valueFrame restFrame =>
     simp only [lowerBytes32VectorFields]
     apply bind_preservesOutputCapacityFrame _ _ valueFrame
     intro operands
@@ -5218,6 +5233,7 @@ theorem lowerPublicForeignInputPrefix_preservesOutputCapacityFrame
     intro outputs
     exact bindPublicInputs_preservesOutputCapacityFrame outputs
 
+/-- Emit an impact row with the given guard expression and ordered input wires. -/
 def bindPublicGuarded (guard : Expr .bool) (values : List String) : LowerM Unit := do
   emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]
 
@@ -5742,6 +5758,7 @@ theorem lowerLedgerReads_preservesOutputCapacityFrame (entry : Entrypoint)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
+/-- Bind each opcode group under its operation guard, defaulting to true. -/
 def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit := do
   -- The ledger consumes one activity entry per VM opcode. Compound Impact
   -- operations split their field vectors at each native opcode.
@@ -5777,6 +5794,7 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
   · intro _
     exact pure_preservesOutputCapacityFrame _
 
+/-- Emit the entry constraints and ledger transcript followed by the public return row. -/
 def lowerEntrypointBody (entry : Entrypoint) (plan : Impact.Plan) : LowerM Unit := do
   lowerEntrypointInputs entry
   lowerConstraints entry.circuit.constraints
@@ -5904,8 +5922,7 @@ def ledgerCallProgram (entry : Entrypoint) (instructions : Array Json) : Json :=
     ("do_communications_commitment", toJson true),
     ("instructions", Json.arr instructions)]
 
-/-- Lower an already-pruned entrypoint and return its plan with the checked
-ledger relation. The producer check still derives its schedule from source. -/
+/-- Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. -/
 def lowerPrunedEntrypoint (state : List StateDecl) (entry : Entrypoint)
     (rewrites : Rewrites := .disabled) : Except Diagnostic (Impact.Plan × Json) := do
   let plan ← Impact.lower state entry

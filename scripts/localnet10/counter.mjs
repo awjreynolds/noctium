@@ -1,10 +1,13 @@
 // Deploy a counter with keys and proofs of the pinned rc.2 crates, refuse two bad proofs, and call it.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ContractState } from '@midnightntwrk/ledger-v10';
 import { checkout, graphql, nodeLog, params, rpc, waitFor } from './stack.mjs';
-import { genesis, open, settled } from './wallet.mjs';
+import { registerDust } from '../preview/wallet-full.mjs';
+import { NIGHT, open, settled } from './wallet.mjs';
 
 const here = `${checkout}/scripts/localnet10`;
 const compactcSha256 = '82966099f0a6f09615636968de80397fb4c5443c91bec0ec05a42a4c7c7c1059';
@@ -60,6 +63,7 @@ async function contract(name, { file: circuit, sha256 }, { program, work, chain,
       return await wallet.submitTransaction(finalized);
     } catch (cause) {
       const reason = await waitFor(async () => (await rejections())[before], 'the reason of the refusal', 10);
+      if (reason.endsWith('Malformed(InvalidProof)')) await wallet.revert(finalized, reason);
       throw new Error(`${name}: the node refused the ${file} transaction: ${reason}`, { cause });
     }
   };
@@ -88,9 +92,16 @@ async function submitAll(work) {
   const chain = `${work}/chain.params`;
   const { block } = await graphql('{block{ledgerParameters}}');
   writeFileSync(chain, Buffer.from(block.ledgerParameters.replace(/^0x/, ''), 'hex'));
-  const { wallet, keystore } = await open(genesis);
+  const { wallet, keystore, address } = await open(randomBytes(32));
   try {
-    await wallet.waitForSyncedState();
+    const empty = await wallet.waitForSyncedState();
+    if (empty.unshielded.balances[NIGHT] || empty.dust.balance(new Date())) throw new Error('Expected an empty wallet');
+    const { stdout } = await promisify(execFile)(process.execPath, [`${here}/wallet.mjs`, 'fund', 'undeployed', address]);
+    const { sent, night } = JSON.parse(stdout);
+    await waitFor(async () => (await wallet.waitForSyncedState()).unshielded.balances[NIGHT] === BigInt(night), 'funding');
+    const registration = await settled(await registerDust(wallet, keystore));
+    const dust = await waitFor(async () => (await wallet.waitForSyncedState()).dust.balance(new Date()), 'DUST');
+    console.log(JSON.stringify({ address, night, funding: sent.block, registration: registration.block, dust: String(dust) }));
     for (const [name, circuit] of Object.entries(circuits)) await contract(name, circuit, { program, work, chain, wallet, keystore });
   } finally { await wallet.stop(); }
 }

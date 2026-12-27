@@ -131,10 +131,11 @@ private def wrongCurveSignature : Crypto.Secp256k1EcdsaSignature := {
     (.bytes32Literal (List.replicate 32 0)) (.foreignScalar .secp256k1 1)
     (.foreignScalar .secp256k1 1) (.ref "key"))}]
 } with
-  | .error _ => Bool.true
+  | .error message => message.message == "undisclosed private parameter 'key' at <typed-ir>:1:1 reaches public output 'valid'; use disclose(...) for the released value"
   | .ok _ => Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Secp256k1Scalar, found Secp256r1Scalar.
+help: Supply a Secp256k1Scalar expression here. -/
 #guard_msgs in
 noctium_circuit mismatchedSignatureCurve where
   private digest : Bytes 32

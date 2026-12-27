@@ -249,7 +249,7 @@ test("browser abort stops authorization before, during and after the owner's dec
 })
 
 const identity = {abiVersion: 1, profile, attemptId, contractAddress, event: "Maintain"}
-const policy = {networkId: "undeployed", maxDust: "1000000"}
+const policy = {intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "1000000"}
 
 // Script the Rust client below the driver, including the host requests it issues.
 function maintenanceClient({funding = {}, error} = {}) {
@@ -281,7 +281,8 @@ function maintenanceClient({funding = {}, error} = {}) {
     request: () => pending() ? encode(pending()) : new Uint8Array(),
     privateRequest() { payloads.push(encode("private")); return payloads.at(-1) },
     transactionRequest: () => pending().operation === "chain.submit.v1" ? encode({transaction: "00"}) : new Uint8Array(),
-    complete(requestId, wire) {
+    complete(requestId, wire, intentSha256) {
+      assert.equal(intentSha256, pending().intentSha256)
       assert.equal(requestId, pending().requestId)
       wires.push(wire)
       const {operation} = pending()

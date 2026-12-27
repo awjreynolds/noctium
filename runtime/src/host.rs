@@ -840,6 +840,12 @@ impl Runtime {
         self.target == target && self.entrypoint == entrypoint
     }
 
+    pub(crate) fn prepared_without_writes(&self) -> bool {
+        self.lifecycle.phase() == Phase::Prepared
+            && self.pending.is_none()
+            && !self.has_staged_writes()
+    }
+
     pub(crate) fn has_staged_writes(&self) -> bool {
         !self.writes.is_empty()
     }

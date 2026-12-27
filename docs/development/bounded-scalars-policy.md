@@ -1,5 +1,9 @@
 # BoundedScalars policy replay
 
+> Current qualification needs evidence from R16-review, R6-a, R6-a4, R6-i3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
+The soundness claim needs evidence that the reader accepts the current compiler output. The statements below describe the result under the certificate premise.
+
 `BoundedScalars.apply` starts with a public `total` cell of zero. The public
 `expected` input and `total` range from 0 to 510, inclusive. The private
 `left` and `right` operands range from 0 to 255, inclusive. An enabled call
@@ -28,6 +32,7 @@ under the same namespace. The [Foundation source profile](../../profiles/foundat
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
 `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b`.
 The registered functional theorem covers canonical source inputs and states.
+No theorem covers the constructor.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
 The public ledger update repeats the sum already supplied as `expected`.
@@ -186,8 +191,9 @@ This comparison exercises one history on the emitted artifacts.
 
 The [Foundation replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 passes the fresh ledger emission to the [history checker](../../scripts/proofs/check-bounded-observed-history.py).
-The checker verifies the manifest, 2,456-byte Impact plan and 3,048-byte
-ZKIR call against their reviewed hashes. A separate executable checks
+The retained operation record lists a 1,832-byte manifest, a 2,531-byte
+Impact plan and a 2,726-byte ZKIR call. The history checker verifies the
+manifest and artifact hashes against its reviewed inputs. A separate executable checks
 production serialization. Lean then decodes the exact plan and call byte
 lists, checks the schedule and circuit, and proves both decision agreement
 and the history shape. The two history theorems assume a modeled history

@@ -27,6 +27,10 @@ NATIVE_BINARIES = {name: sha256(("synthetic " + name).encode()).hexdigest()
                    for name in ("rustTests", "cppRuntime", "cppTests")}
 
 
+def refusal(reason):
+    return f"^{READER['INVALID']}: {reason}$"
+
+
 def token(text):
     return sha256(text.encode()).hexdigest()
 
@@ -58,10 +62,10 @@ class CompilerDigestTest(unittest.TestCase):
         fixture.setUp()
         for value in (token("another compiler"), token("compiler").upper(), None):
             fixture.report["compilerDigest"] = value
-            with self.subTest(value=value), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, refusal("compiler digest" if value == token("another compiler") else "compiler digest format")):
                 fixture.review()
         del fixture.report["compilerDigest"]
-        with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+        with self.assertRaisesRegex(ValueError, refusal("report fields")):
             fixture.review()
 
 
@@ -89,7 +93,7 @@ class ReportTest(unittest.TestCase):
                 pins = result["hosts"][host]["binaries"]
                 raw = json.dumps(result).encode()
                 self.assertEqual(self.review(raw, mode=host, binary_pins=pins)["checkedHosts"], [host])
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("host set")):
                     self.review(raw)
 
     def test_recovery_requires_its_own_rust_report_and_exact_dispatch_count(self):
@@ -99,17 +103,17 @@ class ReportTest(unittest.TestCase):
             return self.review(json.dumps(report).encode(), mode=mode, binary_pins=host["binaries"])
 
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("recovery fields")
         ):
             check("rust-recovery")
         host["recovery"] = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
                             "recoveredSameTransaction": True, "seedless": True}
         self.assertEqual(check("rust-recovery")["checkedRecovery"], host["recovery"])
-        with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+        with self.assertRaisesRegex(ValueError, refusal("host fields")):
             check("rust")
         for count in (2, True, 1.0, "1"):
             host["recovery"]["callSubmitDispatches"] = count
-            with self.subTest(count=count), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, refusal("recovery payload")):
                 check("rust-recovery")
 
     def test_additional_recovery_modes_require_their_own_singleton_report(self):
@@ -124,7 +128,7 @@ class ReportTest(unittest.TestCase):
                     return self.review(json.dumps(report).encode(), mode=selected_mode, binary_pins=pins)
 
                 with self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+                    ValueError, refusal("recovery fields")
                 ):
                     check(mode)
                 row["recovery"] = dict(READER["CALL_RECOVERY"])
@@ -134,11 +138,11 @@ class ReportTest(unittest.TestCase):
                 for wrong_mode in (host, "all", "rust-recovery"):
                     with (
                         self.subTest(mode=wrong_mode),
-                        self.assertRaisesRegex(ValueError, READER["INVALID"]),
+                        self.assertRaisesRegex(ValueError, refusal("host fields" if wrong_mode == host else "binary roles")),
                     ):
                         check(wrong_mode)
                 row["recovery"]["seedless"] = 1
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("recovery payload")):
                     check(mode)
 
     def test_suffix_modes_require_and_return_the_audited_suffix_for_each_host(self):
@@ -153,7 +157,7 @@ class ReportTest(unittest.TestCase):
                     return self.review(json.dumps(report).encode(), mode=mode, binary_pins=row["binaries"])
 
                 self.assertNotIn("publicStatementSuffix", check(legacy_mode))
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("recovery fields")):
                     check(suffix_mode)
 
                 row["publicStatementSuffix"] = dict(HANDOFF.PUBLIC_SUFFIX)
@@ -164,10 +168,10 @@ class ReportTest(unittest.TestCase):
                 self.assertEqual(result["publicStatementSuffix"], HANDOFF.PUBLIC_SUFFIX)
 
                 for downgraded_mode in (legacy_mode, host):
-                    with self.subTest(mode=downgraded_mode), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                    with self.subTest(mode=downgraded_mode), self.assertRaisesRegex(ValueError, refusal("recovery fields" if downgraded_mode == legacy_mode else "host fields")):
                         check(downgraded_mode)
                 del row["recovery"]
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("recovery fields")):
                     check(suffix_mode)
 
     def test_suffix_mode_rejects_changed_evidence_even_with_a_fresh_report_pin(self):
@@ -190,7 +194,7 @@ class ReportTest(unittest.TestCase):
             ("extra raw values", suffix | {"values": ["1", "2"]}),
             ("wrong container", [suffix]),
         ):
-            with self.subTest(label=label), self.assertRaisesRegex(ValueError, READER["INVALID"]):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, refusal("statement suffix")):
                 check(changed)
 
     def test_native_and_four_host_modes(self):
@@ -205,7 +209,7 @@ class ReportTest(unittest.TestCase):
                 result = self.review(raw, mode=mode, binary_pins=pins)
                 self.assertEqual(result["checkedHosts"], sorted(hosts))
                 self.assertEqual(result["checkedReceipts"], 2 * len(hosts))
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("binary roles")):
                     self.review(raw, binary_pins=pins)
 
     def test_four_host_report_rejects_crossed_receipts_and_binary_roles(self):
@@ -213,21 +217,21 @@ class ReportTest(unittest.TestCase):
         pins = BINARIES | NATIVE_BINARIES
         self.assertEqual(self.review(mode="all", binary_pins=pins)["checkedReceipts"], 8)
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("binary roles")
         ):
             self.review(mode="all", binary_pins=BINARIES)
 
         changed = deepcopy(self.report)
         changed["hosts"]["rust"]["binaries"]["rustRuntime"] = token("unrelated proof runtime")
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("binary fields")
         ):
             self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
 
         changed = deepcopy(self.report)
         changed["hosts"]["cpp"]["binaries"]["cppRuntime"] = pins["cppTests"]
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("binary pins")
         ):
             self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
 
@@ -235,73 +239,73 @@ class ReportTest(unittest.TestCase):
         changed["hosts"]["rust"]["receipts"]["deployment"]["transactionId"] = (
             self.report["hosts"]["android"]["receipts"]["call"]["transactionId"])
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("reused transactionId")
         ):
             self.review(json.dumps(changed).encode(), mode="all", binary_pins=pins)
 
     def test_arg_pins_are_mandatory_and_exact(self):
-        for changes in (
-            dict(pin="1" * 64),
-            dict(auditor_pin="1" * 64),
-            dict(binary_pins={}),
-            dict(binary_pins=BINARIES | {"swiftTests": "1" * 64}),
-            dict(binary_pins=BINARIES | {"cppTests": "1" * 64}),
-            dict(mode="android"),
-            dict(mode="either"),
+        for changes, reason in (
+            (dict(pin="1" * 64), "report pin"),
+            (dict(auditor_pin="1" * 64), "auditor pin"),
+            (dict(binary_pins={}), "binary roles"),
+            (dict(binary_pins=BINARIES | {"swiftTests": "1" * 64}), "binary pins"),
+            (dict(binary_pins=BINARIES | {"cppTests": "1" * 64}), "binary roles"),
+            (dict(mode="android"), "binary roles"),
+            (dict(mode="either"), "host mode"),
         ):
             with (
                 self.subTest(changes=changes),
                 self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+                    ValueError, refusal(reason)
                 ),
             ):
                 self.review(**changes)
 
     def test_rejects_invalid_json_and_raw_bytes(self):
         raw = json.dumps(self.report).encode()
-        for content in (b"\xff", raw + b"junk", b" " * 16385, b'{"k": 9, ' + raw[1:],
-                        raw.replace(b'"height": "8"', b'"height": "8", "height": "8"', 1)):
+        for content, reason in zip((b"\xff", raw + b"junk", b" " * 16385, b'{"k": 9, ' + raw[1:],
+                        raw.replace(b'"height": "8"', b'"height": "8", "height": "8"', 1)),
+                                   ("report UTF-8", "report JSON", "report size", "duplicate field", "duplicate field"), strict=True):
             with (
                 self.subTest(size=len(content)),
                 self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+                    ValueError, refusal(reason)
                 ),
             ):
                 self.review(content)
 
     def test_rejects_mutations_even_with_matching_report_pin(self):
         swift = ("hosts", "swift")
-        android = ("hosts", "android")
         call = swift + ("receipts", "call")
         deploy = swift + ("receipts", "deployment")
         deployment = self.report["hosts"]["swift"]["receipts"]["deployment"]
         android_call = self.report["hosts"]["android"]["receipts"]["call"]
         changes = (
-            (("mode",), "offlinePreflight"),
-            (("k",), 9.0),
-            (("operation",), "Other.claim"),
-            (("manifestSha256",), "1" * 64),
-            (("trace",), "extra"),
-            (swift + ("rawOutput",), "extra"),
-            (swift + ("start", "extra"), {}),
-            (swift + ("start", "blockHash"), "1" * 64),
-            (swift + ("start", "blockHash"), "1" * 63),
-            (swift + ("start", "height"), "2"),
-            (swift + ("binaries", "swiftExtra"), "1" * 64),
-            (swift + ("binaries", "swiftTests"), "1" * 64),
-            (call + ("privateWitness",), "extra"),
-            (call + ("contractAddress",), "1" * 64),
-            (call + ("contractStateSha256",), "1" * 64),
-            (call + ("contractStateBytes",), 1874.0),
-            (call + ("height",), "08"),
-            (call + ("finalizedHeight",), "7"),
-            (call + ("finalizedHash",), deployment["blockHash"]),
-            (call + ("extrinsicIndex",), True),
-            (call + ("transactionId",), android_call["transactionId"]),
-            (call + ("intentId",), android_call["intentId"]),
-            (call + ("extrinsicHash",), android_call["extrinsicHash"]),
+            (("mode",), "offlinePreflight", "report mode"),
+            (("k",), 9.0, "k type"),
+            (("operation",), "Other.claim", "operation"),
+            (("manifestSha256",), "1" * 64, "manifest digest"),
+            (("trace",), "extra", "report fields"),
+            (swift + ("rawOutput",), "extra", "host fields"),
+            (swift + ("start", "extra"), {}, "start fields"),
+            (swift + ("start", "blockHash"), "1" * 64, "start genesis"),
+            (swift + ("start", "blockHash"), "1" * 63, "start hash"),
+            (swift + ("start",), {"height": "2", "blockHash": token("late start")}, "deployment before or at start"),
+            (swift + ("binaries", "swiftExtra"), "1" * 64, "binary fields"),
+            (swift + ("binaries", "swiftTests"), "1" * 64, "binary pins"),
+            (call + ("privateWitness",), "extra", "receipt fields"),
+            (call + ("contractAddress",), "1" * 64, "contract address"),
+            (call + ("contractStateSha256",), "1" * 64, "state digest"),
+            (call + ("contractStateBytes",), 1874.0, "state size"),
+            (call + ("height",), "08", "height"),
+            (call + ("finalizedHeight",), "7", "finalized block order"),
+            (call + ("finalizedHash",), deployment["blockHash"], "reused block"),
+            (call + ("extrinsicIndex",), True, "extrinsic index"),
+            (call + ("transactionId",), android_call["transactionId"], "reused transactionId"),
+            (call + ("intentId",), android_call["intentId"], "reused intentId"),
+            (call + ("extrinsicHash",), android_call["extrinsicHash"], "reused extrinsicHash"),
         )
-        for path, new in changes:
+        for path, new, reason in changes:
             with self.subTest(path=path):
                 report = deepcopy(self.report)
                 item = report
@@ -309,7 +313,7 @@ class ReportTest(unittest.TestCase):
                     item = item[part]
                 item[path[-1]] = new
                 with self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+                    ValueError, refusal(reason)
                 ):
                     self.review(json.dumps(report).encode())
         report = deepcopy(self.report)
@@ -319,13 +323,13 @@ class ReportTest(unittest.TestCase):
                 row = row[part]
             row["contractAddress"] = android_call["contractAddress"]
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("reused contractAddress")
         ):
             self.review(json.dumps(report).encode())
         report = deepcopy(self.report)
         del report["hosts"]["android"]["receipts"]["call"]
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+            ValueError, refusal("receipt pair fields")
         ):
             self.review(json.dumps(report).encode())
 

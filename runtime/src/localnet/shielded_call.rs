@@ -32,13 +32,12 @@ pub(super) async fn prove_offers(
     wallet: WalletCoins,
     cache: &ProofCache,
     rng: &mut StdRng,
-) -> Result<ProvedOffers> {
+) -> Result<Option<ProvedOffers>> {
     let offers =
         shielded_offers(calls, &snapshot.state.zswap, wallet, rng).map_err(|_| Error::State)?;
-    check(
-        offers.guaranteed.is_some() || offers.fallible.is_some(),
-        Error::State,
-    )?;
+    if offers.guaranteed.is_none() && offers.fallible.is_none() {
+        return Ok(None);
+    }
     let mut provider = cache.provider.clone();
     provider.expected_data = zswap::ZSWAP_EXPECTED_FILES.to_vec();
     let resolver = ZswapResolver(provider);
@@ -68,10 +67,10 @@ pub(super) async fn prove_offers(
             .map_err(|_| Error::Proof)?;
         *result = Some(offer);
     }
-    Ok(ProvedOffers {
+    Ok(Some(ProvedOffers {
         offers: proved,
         randomness,
-    })
+    }))
 }
 
 impl DevelopmentFunding<'_> {
@@ -127,10 +126,10 @@ impl DevelopmentFunding<'_> {
             .await
             .map_err(|_| Error::Proof)?;
         let binding = proved.contract_binding().ok_or(Error::State)?.clone();
-        self.shielded = Some(shielded);
+        self.shielded = shielded;
         let bound = self
             .prepare_shielded(
-                proved.native(),
+                &proved,
                 &snapshot.state.parameters,
                 &[(address, &binding)],
                 signer,
@@ -172,10 +171,10 @@ impl DevelopmentFunding<'_> {
             .prove_locally(rng.split(), pending())
             .await
             .map_err(|_| Error::Proof)?;
-        self.shielded = Some(shielded);
+        self.shielded = shielded;
         let bound = self
             .prepare_shielded(
-                proved.native(),
+                &proved,
                 &snapshot.state.parameters,
                 &[(addresses[0], &bindings[0]), (addresses[1], &bindings[1])],
                 signer,
@@ -203,19 +202,25 @@ impl DevelopmentFunding<'_> {
 
     async fn prepare_shielded(
         &self,
-        contract: &crate::proof::ProvedNativeIntent,
+        contract: &crate::proof::ProvedIntent,
         chain_parameters: &LedgerParameters,
         bindings: &[(ContractAddress, &ContractStateBinding)],
         signer: &impl SigningAdapter,
     ) -> Result<BoundTransaction> {
+        let Some(shielded) = &self.shielded else {
+            return crate::client::TransactionSource::Call(contract)
+                .bind(self.node.policy.clone(), self.node, self, signer)
+                .await
+                .map_err(|_| Error::State);
+        };
         let mut proved_from = Vec::new();
         for (address, binding) in bindings {
             let state = binding.current_state_bytes().ok_or(Error::State)?;
             proved_from.push((*address, state.to_vec()));
         }
-        let offers = self.shielded.as_ref().ok_or(Error::State)?.offers.clone();
+        let offers = shielded.offers.clone();
         let bound = BoundTransaction::prepare_shielded(
-            contract,
+            contract.native(),
             ShieldedFunding {
                 offers,
                 chain_parameters: chain_parameters.clone(),

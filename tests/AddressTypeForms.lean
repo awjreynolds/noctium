@@ -22,7 +22,7 @@ noctium_contract AddressTypeForms where
     claimUnshieldedCoinSpend(color, 5, true, true, select(pick, me, contractId))
     claimUnshieldedCoinSpend(color, 5, true, true, ite(pick, disclose(me), copyValue(me)))
     claimUnshieldedCoinSpend(color, 5, true, true, let y := me in y)
-    claimUnshieldedCoinSpend(color, 5, true, true, assertThen(pick, me))
+    claimUnshieldedCoinSpend(color, 5, true, true, assert(pick, "pick must hold", me))
     claimUnshieldedCoinSpend(color, 5, true, false, copyValue(userId))
     claimUnshieldedCoinSpend(color, 5, true, false, let y := userId in select(pick, y, userId))
     claimUnshieldedCoinSpend(color, 5, true, true, sliceBytes(serialize(me, 34), 2, 34))
@@ -107,7 +107,7 @@ noctium_contract SelfAssertRefused where
   cell total : Native
   entry spend uses addressFormInputs where
     readSelf as me
-    claimUnshieldedCoinSpend(color, 5, true, false, assertThen(pick, me))
+    claimUnshieldedCoinSpend(color, 5, true, false, assert(pick, "pick must hold", me))
   end
 end
 
@@ -262,7 +262,10 @@ noctium_contract MixedLetRefused where
   end
 end
 
-/-- error: claimUnshieldedCoinSpend cannot determine one address type for this value -/
+/--
+error: Noctium expression type mismatch. Expected Bytes32, found Native.
+help: Supply a Bytes32 value. For a map key, match the type before =>.
+-/
 #guard_msgs in
 noctium_contract ByteOfNumberRefused where
   cell total : Native

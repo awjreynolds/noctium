@@ -100,34 +100,34 @@ theorem approval_coordinates {ctx : EvalContext} {env values finalEnv : EvalEnv}
   obtain ⟨v12, _, h12, rest12, rfl⟩ := head_ok rest11
   obtain ⟨v13, _, h13, _, rfl⟩ := head_ok rest12
   have eq0 : v0 = pk.1 :=
-    projected_coordinate 35 302 32 0 trace h0 pkAt
+    projected_coordinate 35 302 39 0 trace h0 pkAt
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq1 : v1 = pk.2 :=
-    projected_coordinate 36 303 32 1 trace h1 pkAt
+    projected_coordinate 36 303 39 1 trace h1 pkAt
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq6 : v6 = s1.1 :=
-    projected_coordinate 41 308 35 0 trace h6 s1At
+    projected_coordinate 41 308 42 0 trace h6 s1At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq7 : v7 = s1.2 :=
-    projected_coordinate 42 309 35 1 trace h7 s1At
+    projected_coordinate 42 309 42 1 trace h7 s1At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq8 : v8 = s2.1 :=
-    projected_coordinate 43 310 35 0 trace h8 s2At
+    projected_coordinate 43 310 42 0 trace h8 s2At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq9 : v9 = s2.2 :=
-    projected_coordinate 44 311 35 1 trace h9 s2At
+    projected_coordinate 44 311 42 1 trace h9 s2At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq10 : v10 = o1.1 :=
-    projected_coordinate 45 312 33 0 trace h10 o1At
+    projected_coordinate 45 312 40 0 trace h10 o1At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq11 : v11 = o1.2 :=
-    projected_coordinate 46 313 33 1 trace h11 o1At
+    projected_coordinate 46 313 40 1 trace h11 o1At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq12 : v12 = o2.1 :=
-    projected_coordinate 47 314 33 0 trace h12 o2At
+    projected_coordinate 47 314 40 0 trace h12 o2At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have eq13 : v13 = o2.2 :=
-    projected_coordinate 48 315 33 1 trace h13 o2At
+    projected_coordinate 48 315 40 1 trace h13 o2At
       (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   subst v0 v1 v6 v7 v8 v9 v10 v11 v12 v13
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -150,13 +150,13 @@ theorem approval_balance_coordinates {ctx : EvalContext} {env values finalEnv : 
   obtain ⟨y, _, hy, rest3, rfl⟩ := head_ok rest2
   obtain ⟨z, _, hz, rest4, rfl⟩ := head_ok rest3
   obtain ⟨w, _, hw, _, rfl⟩ := head_ok rest4
-  have xEq : x = p.1 := projected_coordinate 37 304 37 0 trace hx pAt
+  have xEq : x = p.1 := projected_coordinate 37 304 44 0 trace hx pAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
-  have yEq : y = p.2 := projected_coordinate 38 305 37 1 trace hy pAt
+  have yEq : y = p.2 := projected_coordinate 38 305 44 1 trace hy pAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
-  have zEq : z = q.1 := projected_coordinate 39 306 37 0 trace hz qAt
+  have zEq : z = q.1 := projected_coordinate 39 306 44 0 trace hz qAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
-  have wEq : w = q.2 := projected_coordinate 40 307 37 1 trace hw qAt
+  have wEq : w = q.2 := projected_coordinate 40 307 44 1 trace hw qAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   subst x y z w
   exact ⟨rfl, rfl, rfl, rfl⟩

@@ -19,7 +19,7 @@
  "state":
  [{"name": "balance", "kind": {"cell": "Native"}},
   {"name": "count", "kind": {"tree": {"counter": true}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Native",
@@ -65,8 +65,10 @@
  "guards": [],
  "entrypoint": "readValues",
  "contractName": "NativeReturns",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "returnInput",
   "inputs":
   [{"visibility": "private", "type": "Native", "name": "amount"},

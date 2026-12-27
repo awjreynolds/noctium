@@ -1,5 +1,7 @@
 # Big Bang 10 handoff, 18 December 2026
 
+> Current qualification needs evidence from R6-i. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
 [an earlier target](../guide/README.md#the-target-profile).
 

@@ -474,7 +474,7 @@ pub fn one_intent(
     })
 }
 
-fn caller_signature_fee_candidate(
+pub(crate) fn caller_signature_fee_candidate(
     transaction: &UnsealedTransaction,
 ) -> Result<UnsealedTransaction> {
     let mut candidate = transaction.clone();

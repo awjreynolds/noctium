@@ -18,7 +18,7 @@ const receipt = {
   finalizedHash: "d".repeat(64), contractStateSha256: "e".repeat(64)
 }
 const subject = {profile, attemptId, contractAddress, event, entrypoint: "claim",
-  networkId: "undeployed", maxDust: "1000000"}
+  intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "1000000"}
 function driver(overrides = {}) {
   const calls = []
   return {
@@ -44,7 +44,7 @@ test("approval binds one Rust request and rejects replay or crossed profile", as
   let count = 0
   const approve = approvals(subject, async request => {
     assert.deepEqual(Object.keys(request).sort(), ["attemptId", "capability", "contractAddress",
-      "entrypoint", "event", "maxDust", "networkId", "operation", "profile", "requestId"])
+      "entrypoint", "event", "intentSha256", "maxDust", "networkId", "operation", "profile", "requestId"])
     count++
     return true
   })
@@ -67,6 +67,8 @@ test("funding and signing require the pending Rust attempt, address and event be
         return true
       })
       const pending = {...action, operation, requestId: "1", capability: "wallet"}
+      await assert.rejects(decide({...pending, intentSha256: undefined}), {code: "missing_intent_sha256"})
+      await assert.rejects(decide({...pending, intentSha256: transactionId}), {code: "intent_sha256_mismatch"})
       for (const changed of [{attemptId: transactionId}, {contractAddress: transactionId},
         {event: expected === "Call" ? "Deploy" : "Call"}, {attemptId: undefined},
         {contractAddress: undefined}, {event: undefined}]) {

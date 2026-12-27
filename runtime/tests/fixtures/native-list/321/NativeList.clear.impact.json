@@ -56,7 +56,7 @@
               "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}}]},
            "counts":
            {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}}}}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "enabled"},
   {"type": "UIntRange<18446744073709551616>", "name": "inboxLengthAfterClear"},
@@ -111,8 +111,10 @@
    "left": {"tag": "reference", "name": "memoLengthAfterClear"}}],
  "entrypoint": "clear",
  "contractName": "NativeList",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "memoInput",
   "inputs":
   [{"visibility": "private", "type": "Bytes<32>", "name": "owner"},

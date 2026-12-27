@@ -5,7 +5,7 @@ open Noctium Noctium.Verification
 namespace ProofDiagnosticsFixture
 
 private def withoutSettlementEffects (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 def contract : Contract := {
   name := "DiagnosticContract"

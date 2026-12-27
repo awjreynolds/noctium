@@ -48,8 +48,12 @@ def currentLayout (plan : Json) : Bool :=
   | .ok layout => sameJson 4 layout checkedLayout
   | .error _ => false
 
+def currentHeader (plan : Json) : Bool :=
+  sameJson 1 (plan.getObjValD "schemaVersion") (toJson (2 : Nat)) &&
+    currentLayout plan && ((plan.getObjValD "circuit").getObjValD "sharedBindings").getArr?.isOk
+
 def currentPlan (plan : Json) (optional : List String) : Bool :=
-  currentLayout plan && (exactFields plan (PlanFields.always ++ optional)).isOk
+  currentHeader plan && (exactFields plan (PlanFields.always ++ optional)).isOk
 
 def refuseLayouts (accepts : Json → _root_.Bool) (plan : Json) : Except String Unit := do
   ensure (accepts plan) "refused the emitted plan"
@@ -69,6 +73,24 @@ def stringField (value : Json) (name : String) : Except String String := do
 
 def arrayField (value : Json) (name : String) : Except String (Array Json) := do
   (← value.getObjVal? name).getArr?
+
+def refuseStateChanges (acceptPlan : Json → _root_.Bool) (plan : Json) : Except String Unit := do
+  refuseLayouts acceptPlan plan
+  for version in [1, 3] do
+    ensure (!acceptPlan (plan.setObjVal! "schemaVersion" (toJson version)))
+      s!"accepted plan version {version}"
+  let circuit ← plan.getObjVal? "circuit"
+  let missing := Json.obj ((← circuit.getObj?).erase "sharedBindings")
+  ensure (!acceptPlan (plan.setObjVal! "circuit" missing)) "accepted missing shared bindings"
+  let slots ← arrayField plan "state"
+  let some i := slots.findIdx? (fun slot => ((slot.getObjValD "kind").getObjVal? "cell").isOk)
+    | throw "missing cell"
+  let changed := slots[i]!.setObjVal! "kind" (json% {"cell":"Native"})
+  for (fault, altered) in [("changed cell type", slots.set! i changed),
+      ("missing slot", slots.eraseIdx! i), ("extra slot", slots.push slots[i]!),
+      ("swapped slots", slots.swapIfInBounds 0 1)] do
+    if altered != slots && acceptPlan (plan.setObjVal! "state" (.arr altered)) then
+      throw s!"accepted {fault}"
 
 def naturalField (value : Json) (name : String) : Except String Nat := do
   let item ← value.getObjVal? name

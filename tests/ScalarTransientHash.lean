@@ -44,7 +44,7 @@ end
 
 noctium_circuit transientHashRetainsPartialOperand where
   private enabled : Bool
-  let unused : Native := transientHashValue(assertThen(enabled, 7))
+  let unused : Native := transientHashValue(assert(enabled, "enabled must hold", 7))
   output result : Native := 1
 end
 

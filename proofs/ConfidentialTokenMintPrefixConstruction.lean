@@ -53,7 +53,7 @@ private theorem activeStep_same (ctx : EvalContext)
   cases effect <;> simp only [accounted, _root_.Bool.false_eq_true] at supported
   all_goals
     mint_unfold_semantics runGuardedActiveEffect
-    simp [runEffectsWithEnv, runEffectWithEnv,
+    simp [runEffectWithEnv,
       Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 private theorem guardedStep_same (ctx : EvalContext)
@@ -98,7 +98,7 @@ private theorem guardedStep_same (ctx : EvalContext)
               Pure.pure, Except.pure]
     | _ =>
       have impossible : False := by
-        simpa [supportedGuardShape, resetGuardEffect] using shape
+        simp [supportedGuardShape, resetGuardEffect] at shape
       exact False.elim impossible
 
 private theorem guardedSourceStep_same (ctx : EvalContext)

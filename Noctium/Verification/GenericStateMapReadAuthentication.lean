@@ -134,7 +134,7 @@ theorem readMap_decoded_source_step (ctx : EvalContext)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (decoded : decodeReads (plan.reads.drop before.reads.length) witness = .ok decodedReads)
     (fresh : baseEnv.lookup destination = none)
-    (typed : valueTy.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : valueTy.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum valueTy)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM

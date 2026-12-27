@@ -41,7 +41,7 @@ theorem lowerEntrypoint_checked_guarded_state
     (readAdmitted : ∀ readSpec ∈ plan.reads.drop
       (Impact.publicInputReadCount sourceEntry.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = Bool.true ∧
-        readSpec.ty.validate {poseidon2 := Bool.true, stateCells := Bool.true, stateMaps := Bool.true} = .ok ())
+        readSpec.ty.validate {poseidon2 := Bool.true, stateMaps := Bool.true} = .ok ())
     (readFresh : ∀ readSpec ∈ plan.reads.drop
       (Impact.publicInputReadCount sourceEntry.circuit.inputs),
       base.lookup readSpec.name = none ∧

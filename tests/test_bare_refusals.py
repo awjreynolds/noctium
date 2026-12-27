@@ -49,13 +49,37 @@ class BareRefusals(unittest.TestCase):
     def test_a_comparison_of_is_ok_with_false_is_counted(self):
         for source in ("assert_eq!(call().is_ok(), false);",
                        'assert_eq!(\n    call(1, 2)\n        .is_ok(),\n    false,\n    "x"\n);',
+                       "assert_eq!(call().is_ok() /* result */, false);",
                        "assert_eq!(false, call().is_ok());"):
             with self.subTest(source=source):
                 self.assertEqual(bare_refusals(source), 1)
         for source in ("assert_eq!(call().is_ok(), true);", "assert_eq!(ready, false);",
+                       "assert_eq!(true /* accepted */, call().is_ok());",
                        "assert_eq!(call().unwrap_err(), Error::Receipt);"):
             with self.subTest(source=source):
                 self.assertEqual(bare_refusals(source), 0)
+
+    def test_conditional_success_needs_a_reason_on_the_refused_branch(self):
+        for source in ("assert_eq!(call(1, 2).is_ok(), valid);",
+                       'assert_eq!(phase == before, check(a, b).is_ok(), "case");',
+                       "assert_eq!(\n    check().is_ok(),\n    after == Some((phase, n))\n);"):
+            with self.subTest(source=source):
+                self.assertEqual(CHECK["rust_bare_refusals"]("/*a\nb*/\n" + source), [3])
+        for source in ("assert_eq!(true, call(1, 2).is_ok());",
+                       'assert_eq!(left, right, "{}", call().is_ok());'):
+            self.assertEqual(bare_refusals(source), 0)
+
+    def test_rust_record_requires_a_nonempty_reason(self):
+        check = CHECK["check_rust"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "case.rs").write_text("assert!(call().is_err());")
+            record = root / "record.json"
+            record.write_text(json.dumps({"case.rs": {"count": 1, "reason": " "}}))
+            with patch.dict(check.__globals__, ROOT=root, RECORD=record,
+                            tracked=lambda pattern: ["case.rs"]):
+                with self.assertRaisesRegex(SystemExit, "Each recorded Rust file needs a reason"):
+                    check()
 
     def test_an_error_that_is_taken_and_not_used_is_counted(self):
         for source in ("call().unwrap_err();", "let _ = call().unwrap_err();",
@@ -110,6 +134,15 @@ def python(body):
 class PythonBareRefusals(unittest.TestCase):
     def lines(self, body):
         return CHECK["python_bare_refusals"](python(body))
+
+    def test_record_checks_name_distinct_reasons(self):
+        check = CHECK["python_bare_refusals"]
+        helper = "def require(condition, reason): pass\n"
+        first = 'require(row.valid, "validity")'
+        for second in ('require(row.ready)', 'require(row.ready, "")', 'require(row.ready, "validity")'):
+            with self.subTest(second=second):
+                self.assertEqual(check(helper + python(first + "\n" + second)), [4])
+        self.assertEqual(check(helper + python(first + '\nrequire(row.ready, reason="readiness")')), [])
 
     def test_a_refusal_without_a_text_is_listed(self):
         for body in ("with self.assertRaises(ValueError):\n    call()",

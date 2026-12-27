@@ -31,7 +31,7 @@
   {"name": "keccak33Last", "kind": {"cell": "UIntRange<256>"}},
   {"name": "shaWindowFirst", "kind": {"cell": "UIntRange<256>"}},
   {"name": "shaWindowLast", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Bytes<64>",
@@ -255,8 +255,10 @@
  "guards": [],
  "entrypoint": "inspect",
  "contractName": "ByteHashes",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<256>",
     "name": "sha31First",

@@ -169,11 +169,17 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
         "Failed direct assertion",
     );
     execution.preimage.private_transcript[82] = Fr::from(1u64);
-    for (index, flag) in [
-        "guardInv",
-        "guardIdentityX",
-        "guardCoordinates",
-        "guardDecode",
+    for (index, (flag, reason)) in [
+        ("guardInv", "cannot invert zero of type Secp256k1Base"),
+        (
+            "guardIdentityX",
+            "Cannot extract coordinates of the Secp256k1 identity",
+        ),
+        (
+            "guardCoordinates",
+            "Cannot build a Secp256k1Point point from",
+        ),
+        ("guardDecode", "Invalid Secp256k1Point encoding"),
     ]
     .into_iter()
     .enumerate()
@@ -187,6 +193,6 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
         execution.preimage.private_transcript[83 + index] = Fr::from(0u64);
         let mut rejected = inputs.clone();
         rejected.insert(flag.into(), json!(true));
-        assert!(execute(&rejected).is_err(), "host {flag}");
+        refused_in(format_args!("host {flag}"), execute(&rejected), reason);
     }
 }

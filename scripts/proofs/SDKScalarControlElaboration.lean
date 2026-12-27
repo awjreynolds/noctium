@@ -37,7 +37,8 @@ private def exercise (control : Json) (x seed : Fin 256) (mask : Nat) : Except S
         outcome == .completed trace expected x && entry.isOk do
       throw "source stages, erased result or completed journal differed"
   else
-    unless source.isNone && erased.isNone && !entry.isOk do throw "accepted altered reply"
+    unless source.isNone && erased.isNone do throw "accepted altered reply"
+    let .error "helper assertion failed" := entry | throw "wrong entry refusal for altered reply"
     let pending := if mask.testBit 0 then 1 else if mask.testBit 1 then 2 else
       if mask.testBit 3 then 4 else 0
     if pending != 0 then

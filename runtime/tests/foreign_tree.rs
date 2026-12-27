@@ -383,29 +383,29 @@ fn foreign_tree_leaves_roundtrip_on_nested_native_maps() {
         &domain_a_key,
         field_value(Fr::from(1u64)),
     );
-    assert!(
+    refused(
         prepare(
             &plan,
             &inputs(&domain_a, &third_values),
             &malformed,
             params,
             address,
-        )
-        .is_err()
+        ),
+        "wrong native field count for Curve25519Scalar",
     );
 
     let mut wrong_role = plan.clone();
     wrong_role.state[scalar_slot].kind["tree"]["map"][1]["map"][1]["scalar"] =
         json!("Curve25519Base");
-    assert!(
+    refused(
         prepare(
             &wrong_role,
             &inputs(&domain_a, &third_values),
             &state_a,
             params,
             address,
-        )
-        .is_err()
+        ),
+        "typed ledger type differs from state schema",
     );
 
     let mut foreign_key = plan;

@@ -40,6 +40,9 @@ private def spendKey : SpendClaimKey := {
 }
 
 private def replayBefore : LedgerState := {
+  shieldedClaims := [(.receive, List.range 32)],
+  shieldedMints := [(List.range 32, 1)],
+  unshieldedMints := [(List.range 32, 2)],
   unshieldedInputs := [(transactionKey, 2)],
   unshieldedOutputs := [(transactionKey, 3)],
   unshieldedSpendClaims := [(spendKey, 4)]

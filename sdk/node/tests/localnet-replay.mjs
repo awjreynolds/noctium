@@ -246,6 +246,7 @@ function stagedCancellationProbe({signal, localnet, namespace, statePath, target
 function developmentAttempt(client, localnet, attemptId, contractAddress, event, scratch, options = {}) {
   return nativeAttempt({
     client, localnet, profile: PROFILE, attemptId, contractAddress, event,
+    intentSha256: readJson(client.advance()).intentSha256,
     entrypoint: event === 'Call' ? 'claim' : null, networkId: NETWORK_ID, maxDust: MAX_DUST,
     approve: async request => {
       assert.equal(request.attemptId, attemptId);
@@ -290,6 +291,7 @@ async function checkSigningRefusal(client, localnet, attemptId, contractAddress,
   const beforeSigning = ['chain.snapshot.v1', 'funding.native.v1'];
   let resolved = 0, refusedRequestId, failureReported = false;
   const guarded = {
+    advance: () => client.advance(),
     command(name) {
       assert.ok(name === 'prepare' || name === 'cancel');
       return client.command(name);
@@ -394,10 +396,12 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
     const setup = {hostContext: hostContext(namespace, id, false), stages: []};
     target.checkKeys(keyCheck, srs);
     client = target.startDeployment(Buffer.from('claim'), clientDescriptorBytes, jsonBytes(setup));
-    const identity = {attemptId: id, contractAddress, event: 'Deploy'};
+    const identity = {attemptId: id, contractAddress, event: 'Deploy',
+      intentSha256: readJson(client.advance()).intentSha256};
     const commands = [], approvals = [], resolved = [], refused = new Set();
     let checkpoints = 0;
     const guarded = {
+      advance: () => client.advance(),
       command(name) {
         commands.push(name);
         assert.ok(name === 'prepare' || name === 'cancel');
@@ -407,7 +411,7 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
         const {operation} = readJson(pending);
         resolved.push(operation);
         // A crossed identity may reach the read-only snapshot only.
-        if (refused.size < 3) assert.equal(operation, 'chain.snapshot.v1');
+        if (refused.size < 5) assert.equal(operation, 'chain.snapshot.v1');
         assert.ok(['chain.snapshot.v1', 'funding.native.v1', 'approval.sign.v1', 'journal.persist.v1']
           .includes(operation));
         return client.resolve(pending, host, options);
@@ -434,18 +438,21 @@ async function checkPreSubmit({Target, Localnet, targetDescriptor, stateConfigur
     // original funding request and consumes the failure on each retry.
     const different = hex => (hex[0] === '0' ? '1' : '0') + hex.slice(1);
     for (const crossed of [{attemptId: different(id)}, {event: 'Call'},
-      {contractAddress: different(contractAddress)}]) {
-      await assert.rejects(attempt(crossed).submit(), {code: 'invalid_reply'});
+      {contractAddress: different(contractAddress)}, {intentSha256: undefined},
+      {intentSha256: different(identity.intentSha256)}]) {
+      const code = !('intentSha256' in crossed) ? 'invalid_reply' :
+        crossed.intentSha256 ? 'intent_sha256_mismatch' : 'missing_intent_sha256';
+      await assert.rejects(attempt(crossed).submit(), {code});
       const failed = readJson(client.advance());
       assert.ok(failed.status === 'step_error' && failed.error === 'noctium_client_Funding' &&
         !failed.transactionId && refused.size === commands.length && approvals.length === 0 && checkpoints === 0);
       await assert.rejects(readFile(statePath), {code: 'ENOENT'});
     }
-    assert.equal(refused.size, 3);
-    assert.deepEqual(resolved, Array(3).fill('chain.snapshot.v1'));
+    assert.equal(refused.size, 5);
+    assert.deepEqual(resolved, Array(5).fill('chain.snapshot.v1'));
     resolved.length = 0;
     const prepared = await progress.interrupted(attempt(identity).submit(progress.options));
-    assert.deepEqual(commands, ['prepare', 'prepare', 'prepare', 'prepare', 'cancel']);
+    assert.deepEqual(commands, [...Array(6).fill('prepare'), 'cancel']);
     assert.deepEqual(approvals, ['funding.native.v1', 'approval.sign.v1']);
     assert.deepEqual(resolved, ['chain.snapshot.v1', ...approvals, 'journal.persist.v1']);
     assert.equal(checkpoints, 0);
@@ -525,6 +532,7 @@ function lostAcknowledgements(client, addonPath, journalDirectory, namespace, at
   }
   return {
     client: {
+      advance: () => client.advance(),
       command: name => client.command(name),
       recoveryContext: () => client.recoveryContext(),
       reportServiceFailure: pending => client.reportServiceFailure(pending),
@@ -1276,7 +1284,7 @@ function deploymentCheckpoint(Target, localnetConfig, descriptorBytes, publicInf
   function restoreDeployment(fields) {
     const entropy = randomBytes(32);
     try {
-      return Target.restore(jsonBytes({...checkpoint, ...fields}), jsonBytes({state: {total: '0'}}),
+      return Target.restore(jsonBytes({...checkpoint, ...fields}), jsonBytes({state: {}}),
         entropy, Buffer.from(publicInfo.deploymentAttemptId));
     } finally {
       zero(entropy);
@@ -1739,7 +1747,7 @@ async function runQualification() {
     assert.equal(startContext.profile, PROFILE);
     assert.equal(startContext.genesis, GENESIS);
     const ttl = Number(BigInt(startContext.blockTime) + 1800n);
-    const stateConfiguration = Buffer.from('{"state":{"total":"0"}}');
+    const stateConfiguration = Buffer.from('{"state":{}}');
     const targetDescriptor = {
       abiVersion: 1,
       profile: PROFILE,

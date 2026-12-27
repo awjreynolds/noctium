@@ -56,7 +56,7 @@ theorem checked_inactive_read (state : List StateDecl) [FlatRoot state] (entry :
     (guarded : read.guard = some guard)
     (admission : ScalarExpression guard)
     (fresh : base.lookup read.name = none)
-    (typed : read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty)
     (inactive : guard.eval ctx (base ++ decoded) = .ok false)
     (assertions : ∀ term ∈ expected.assertions, interpret hash witness term = some one) :
@@ -110,7 +110,7 @@ theorem lowerEntrypoint_guardedPlanRequirements
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (readFresh : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       base.lookup read.name = none ∧
         (GenericStateEffectValidation.initialEffectTypeEnv
@@ -129,7 +129,7 @@ theorem lowerEntrypoint_guardedPlanRequirements
       (∀ effect ∈ entry.effects, match effect with
         | .readCell _ destination ty | .readMap _ destination _ ty _ =>
           base.lookup destination = none ∧
-          ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
+          ty.validate {poseidon2 := true, stateMaps := true} = .ok () ∧
           (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty
         | _ => True) ∧
       (∀ expression ∈ plan.guards, expression.eval ctx (base ++ values) = .ok true) ∧
@@ -212,7 +212,7 @@ theorem lowerEntrypoint_guardedArtifactRequirements
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (readFresh : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       base.lookup read.name = none ∧
         (GenericStateEffectValidation.initialEffectTypeEnv
@@ -233,7 +233,7 @@ theorem lowerEntrypoint_guardedArtifactRequirements
       (∀ effect ∈ entry.effects, match effect with
         | .readCell _ destination ty | .readMap _ destination _ ty _ =>
           base.lookup destination = none ∧
-          ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
+          ty.validate {poseidon2 := true, stateMaps := true} = .ok () ∧
           (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty
         | _ => True) ∧
       (∀ expression ∈ plan.guards, expression.eval ctx (base ++ values) = .ok true) ∧

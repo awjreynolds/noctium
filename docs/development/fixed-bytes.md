@@ -1,5 +1,7 @@
 # Fixed byte values
 
+> Current qualification needs evidence from R4, R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Use `Bytes n` for a byte string with a compile-time length. The packed public
 ABI accepts widths from 0 through 4,096, using at most 133 fields at 31 bytes
 per field. The existing expanded-leaf budget sets the 4,096-byte limit.
@@ -79,7 +81,9 @@ still rejects a false private assertion.
 These are source and native-checker results on the earlier 3.2.1 profile. No new
 keys, proofs or deployment were created for this feature. [Byte ledger cells,
 map values and nested leaves](byte-storage.md) have separate scoped checks.
-Non-Bytes32 byte keys remain gated. Other native byte operations and full
+The `FixedByteCollectionKeys` source fixture declares Bytes 0, Bytes 1 and
+Bytes 33 Map keys, plus a nested Set with Bytes 1 elements. [Byte storage](byte-storage.md) describes the
+supported width range through Bytes 1024. Other native byte operations and full
 overload, proof and SDK qualification remain part of the wider capability goal.
 
 ## Public byte arguments

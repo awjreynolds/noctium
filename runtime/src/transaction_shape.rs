@@ -324,17 +324,13 @@ mod tests {
             &include_bytes!("../tests/fixtures/user-caller/NativeUserCaller.observe.zkir")[..],
         )
         .unwrap();
-        let state = BTreeMap::from([(
-            "observedUser".into(),
-            json!({"kind": "bytes", "values": vec![0u8; 32]}),
-        )]);
         let operation = ContractOperation::new(None, None);
         let ttl = 2_000_000_000;
         let mut rng = StdRng::seed_from_u64(5);
         let target = prepare_operation_map_deployment_target(
             &plan,
             "NativeUserCaller",
-            &state,
+            &BTreeMap::new(),
             &["observe".into()],
             vec![("observe".into(), operation.clone())],
             ttl,
@@ -342,7 +338,7 @@ mod tests {
         )
         .unwrap();
         let ready = target.ready_state().unwrap();
-        let config = serde_json::from_value(json!({"inputs": {}, "state": state})).unwrap();
+        let config = serde_json::from_value(json!({"inputs": {}, "state": {}})).unwrap();
         let (intent, _, execution) = prepare_call_for_ready_state(
             &plan,
             "NativeUserCaller",

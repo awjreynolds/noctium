@@ -14,9 +14,9 @@ noctium_circuit scalarByteValues where
   output decodedScalar64 : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar, wide64)))
   output decodedNative1024 : Native := disclose(reduceBytes(Native, maximum1024))
   output decodedScalar1024 : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar, maximum1024)))
-  output decodedEmptyNative : Native := disclose(reduceBytes(Native, assertThen(nativeEnabled, empty0)))
+  output decodedEmptyNative : Native := disclose(reduceBytes(Native, assert(nativeEnabled, "nativeEnabled must hold", empty0)))
   output decodedEmptyScalar : Native := disclose(jubjubScalarToNative(reduceBytes(JubjubScalar,
-    assertThen(scalarEnabled, empty0))))
+    assert(scalarEnabled, "scalarEnabled must hold", empty0))))
 end
 
 noctium_contract ScalarFromBytes where

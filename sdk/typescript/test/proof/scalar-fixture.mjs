@@ -5,7 +5,7 @@ const lookup = "noctium.lookup.v1"
 export const scalarFixture = {
   trustedManifestSha256: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
   proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-  k: 9, ttl: 2000000000, state: {total: "0"},
+  k: 9, ttl: 2000000000, state: {},
   hostContext: {
     protocolVersion: 1, namespace, baseRevision: "r0",
     capabilities: [

@@ -29,7 +29,7 @@
   {"name": "rBaseMap", "kind": {"map": ["Bytes<32>", "Secp256r1Base"]}},
   {"name": "rScalarMap", "kind": {"map": ["Bytes<32>", "Secp256r1Scalar"]}},
   {"name": "rPointMap", "kind": {"map": ["Bytes<32>", "Secp256r1Point"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Secp256k1Base",
@@ -1488,7 +1488,8 @@
     "type": "Secp256r1Point",
     "state": "rPointCell"}]},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "foreignStorageValues",
   "inputs":
   [{"visibility": "private", "type": "Secp256k1Base", "name": "kBase"},

@@ -29,15 +29,15 @@ root = Path(sys.argv[1])
 source = Path('examples/PrivateClaim.lean').read_text()
 changes = {
     'missing-root-guard': (
-        '    require eq(storedRoot, root)\n', '', 'wrong_root_effects_rejected'),
+        '    assert eq(storedRoot, root), "claim root changed"\n', '', 'wrong_root_effects_rejected'),
     'missing-campaign-guard': (
-        '    require eq(storedCampaign, campaign)\n', '', 'wrong_campaign_effects_rejected'),
+        '    assert eq(storedCampaign, campaign), "campaign changed"\n', '', 'wrong_campaign_effects_rejected'),
     'wrong-nullifier-domain': (
         'poseidon2(3, secret, campaign)', 'poseidon2(1, secret, campaign)', 'source_constraints'),
     'missing-nullifier-record': (
         '    insert spent[nullifier] := true\n', '', 'effects_accept_unspent'),
     'missing-absence-check': (
-        '    absent spent[nullifier]\n', '', 'effects_reject_recorded'),
+        '    assert missing(spent[nullifier]), "nullifier already spent"\n', '', 'effects_reject_recorded'),
     'swapped-first-path-direction': (
         '  let left0 : Native := select(direction0, sibling0, leaf)\n'
         '  let right0 : Native := select(direction0, leaf, sibling0)\n',

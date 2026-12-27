@@ -181,40 +181,10 @@ theorem supply_lookup (a : Assignment) (results : EvalEnv) :
     (environment a results).lookup "value" = some (.uint uint128Max (a "%input_value").val) :=
   ⟨rfl, rfl⟩
 
-/-- Independent encoding of the state shapes used by ConfidentialToken.
-Compile source record layouts, including all counts and fingerprints. Refuse
-unsupported declarations rather than substituting an empty schema. -/
-private def composite (env : Types.CompositeEnv) (ty : Types.CompositeType) : Except String Json := do
-  let checked ← (Types.compileType env ty).mapError (·.message)
-  return Json.mkObj [("composite", ← Types.schemaJson checked)]
-
-private def treeKind : LedgerValueType → Except String Json
-  | .map (.bytes 32) value => do
-    return Json.mkObj [("map", toJson [Json.str "Bytes<32>", ← treeKind value])]
-  | .list env ty => do return Json.mkObj [("list", ← composite env ty)]
-  | .composite env ty => composite env ty
-  | .counter => pure (Json.mkObj [("counter", .bool Bool.true)])
-  | _ => throw "unexpected ConfidentialToken tree"
-
-def declaration (slot : StateDecl) : Except String Json := do
-  let kind ← match slot.kind with
-    | .tree value => do pure (Json.mkObj [("tree", ← treeKind value)])
-    | .cell .bool => pure (Json.mkObj [("cell", .str "Bool")])
-    | .cell (.uint max) => pure (Json.mkObj [("cell", .str s!"UIntRange<{max + 1}>")])
-    | .opaqueString => pure (Json.mkObj [("opaqueString", .bool Bool.true)])
-    | _ => throw "unexpected ConfidentialToken state declaration"
-  return Json.mkObj ([("name", .str slot.name), ("kind", kind)] ++
-    if slot.sealed then [("sealed", .bool Bool.true)] else [])
-
-def stateMatches (raw : Json) : _root_.Bool :=
-  match ConfidentialToken.state.mapM declaration, raw.getObjVal? "state" with
-  | .ok slots, .ok actual => actual == toJson slots
-  | _, _ => Bool.false
-
 def check (zkir impact : ArtifactBytes.Bytes) : _root_.Bool :=
   ConfidentialTokenMintNativeMeaning.check zkir &&
     ConfidentialTokenMintImpactPlan.check impact &&
-    stateMatches (ArtifactBytes.tree impact) &&
+    ConfidentialTokenPlanState.stateMatches (ArtifactBytes.tree impact) &&
     match ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir) with
     | .ok program => decide (Covers program)
     | .error _ => Bool.false
@@ -223,7 +193,7 @@ theorem check_sound {zkir impact : ArtifactBytes.Bytes} (checked : check zkir im
     ArtifactBytes.parse zkir = .ok (ArtifactBytes.tree zkir) ∧
     ArtifactBytes.parse impact = .ok (ArtifactBytes.tree impact) ∧
     ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree impact) = .ok expected ∧
-    stateMatches (ArtifactBytes.tree impact) = Bool.true ∧
+    ConfidentialTokenPlanState.stateMatches (ArtifactBytes.tree impact) = Bool.true ∧
     ∃ program, ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir) = .ok program ∧
       program.arguments = supplyCall.arguments ∧ Layout program ∧ Covers program := by
   simp only [check, Bool.and_eq_true_iff] at checked
@@ -270,13 +240,22 @@ def run (zkirPath impactPath : System.FilePath) : IO Unit := do
   let slots ← IO.ofExcept (NativeRelationJson.arrayField raw "state")
   let swapped ← replace raw "state" (.arr (slots.swapIfInBounds 0 2))
   let swappedBytes := swapped.compress.toUTF8.data.toList
-  unless ConfidentialTokenMintImpactPlan.check swappedBytes && !(check zkir swappedBytes) do
+  let declared ← IO.ofExcept (ConfidentialToken.state.mapM ConfidentialTokenPlanState.declaration)
+  let observed ← IO.ofExcept (NativeRelationJson.arrayField swapped "state")
+  let changedSlots := (observed.toList.zip declared).zipIdx.filterMap fun ((a, b), i) =>
+    if a == b then none else some i
+  unless changedSlots == [0, 2] do throw (IO.userError "expected only mint state slots 0 and 2 to differ")
+  unless !(ConfidentialTokenMintImpactPlan.check swappedBytes) && !(check zkir swappedBytes) do
     throw (IO.userError "mint state slot order control failed")
   let native ← IO.ofExcept (ArtifactBytes.parse zkir)
   let rows ← IO.ofExcept (NativeRelationJson.arrayField native "instructions")
   let wider ← replace rows[204]! "bits" (toJson (65 : Nat))
   let changed ← replace native "instructions" (.arr (rows.set! 204 wider))
   let changedBytes := changed.compress.toUTF8.data.toList
+  let changedProgram ← IO.ofExcept (ConfidentialTokenMintRelation.decode changed)
+  let missing := required.filter fun row => decide (row ∉ changedProgram.rows)
+  unless missing = [.scalar (.bits (.reference "%input_actualEpoch") 64)] do
+    throw (IO.userError "expected only the missing 64-bit actualEpoch bound")
   unless ConfidentialTokenMintNativeMeaning.check changedBytes && !(check changedBytes impact) do
     throw (IO.userError "mint actualEpoch width control failed")
   let inputs := fields plan.reads

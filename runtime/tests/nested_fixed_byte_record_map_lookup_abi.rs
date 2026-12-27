@@ -71,7 +71,7 @@ fn lookup(
 #[test]
 fn selected_fixed_byte_record_map_lookup_matches_compact() -> Result<()> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap");
+        .join("tests/fixtures/snapshots/NestedFixedByteRecordMap");
     let plan = fs::read(fixture.join("plan.impact.json"))?;
     let populated = fs::read(fixture.join("populated.state"))?;
     let empty = fs::read(fixture.join("empty.state"))?;

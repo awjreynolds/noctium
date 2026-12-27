@@ -15,7 +15,7 @@ noctium_contract ByteTotal where
 
   entry total uses totalInputs where
     read layout as version
-    require eq(version, uint(513))
+    assert eq(version, uint(513)), "check failed: eq(version, uint(513))"
     read sum as current
     return value : UInt 16 := current
   end

@@ -370,7 +370,7 @@ private theorem run_withoutEffectGuards (ctx : EvalContext) (sourceEntry : Entry
   have execute (runCtx : EvalContext) (env : EvalEnv) (state : LedgerState) :
       runEffectsWithGuardsAndEnv runCtx sourceEntry.effects [] env state =
         runEffectsWithGuardsAndEnv runCtx sourceEntry.effects sourceEntry.effectGuards env state := by
-    simp [runEffectsWithGuardsAndEnv, guards.1, guards.2, noGuard]
+    simp [runEffectsWithGuardsAndEnv, guards.1, guards.2]
   unfold Entrypoint.run
   rw [disclosure_withoutEffectGuards sourceEntry guards]
   simp only [withoutEffectGuards, execute]
@@ -431,7 +431,7 @@ theorem lowerEntrypoint_checked_artifact_execution
       sourceReadInputs ctx
         ep.effects (Impact.publicInputReadCount ep.circuit.inputs)
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       CircuitSatisfies hash call.body
         ⟨ScalarValidatedProgram.inputValues expected .public

@@ -23,7 +23,7 @@
   {"name": "jubjubPoint", "kind": {"cell": "JubjubPoint"}},
   {"name": "secp256k1Base", "kind": {"cell": "Secp256k1Base"}},
   {"name": "registry", "kind": {"map": ["Bytes<32>", "Bytes<33>"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>", "name": "registryKey"},
   {"type": "Bytes<33>",
@@ -1036,8 +1036,10 @@
     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxx"}}}],
  "entrypoint": "update",
  "contractName": "StructuredTypedCells",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "StructuredTypedCells.update.circuit",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

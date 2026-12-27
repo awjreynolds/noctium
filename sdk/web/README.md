@@ -25,6 +25,26 @@ supports proof-only witness entrypoints without ledger returns. Signing,
 funding, submission, transaction recovery and durable commits require
 separate host services.
 
+## Choose a witness operation
+
+Use `AuthenticatedWitness.advanceTransaction()` for every step before
+`prepareProof()`, including retries. Rust returns only `abiVersion` and
+`status` on completion. The proof uses the source result inside WASM.
+A proved call with declared returns exposes those values separately through
+`privateCallResult()`. Keep those bytes and `privateRequest()` in the trusted
+host and clear the buffers after use.
+
+Use `advance()` only to evaluate a fresh witness and read its private result.
+The first step fixes the choice for the invocation. Evaluation refuses
+proof preparation. Retained calls always use `advanceTransaction()`.
+
+The [fresh transaction check](tests/fresh-transaction.mjs) runs as a module
+page beside the browser replay assets, with the development ledger parameters
+served as `chain.params`. Serve the directory on loopback with a POST endpoint
+at `/result`. The check starts deployment up to the snapshot request, stops
+the worker after a test checkpoint write and verifies the digest in a new
+worker. A ledger run must still confirm submission and finality.
+
 ## Propose maintenance for an outside owner
 
 `authorizeBrowserMaintenance` in the [transaction adapter](transaction.mjs)
@@ -41,8 +61,9 @@ const client = await authorizeBrowserMaintenance({
   target, state, action: {kind: "lock"}, ttl, profile, contractAddress,
   authorize: proposal => askOwner(proposal), clientDescriptor, setup
 }, signal)
+const {intentSha256} = JSON.parse(new TextDecoder().decode(client.status()))
 const receipt = await browserMaintenanceAttempt({
-  client, profile, attemptId, contractAddress, networkId, maxDust, approve, checkpoint, journal, provider
+  client, profile, attemptId, contractAddress, networkId, maxDust, intentSha256, approve, checkpoint, journal, provider
 }).submit()
 ```
 
@@ -88,13 +109,21 @@ describes the Chrome check. It needs new evidence on Ledger 10.
 ## What the provider is trusted for
 
 `browserAttempt` compares each funding or signing request with the options you
-pass. Supply `profile`, `attemptId`, `contractAddress`, `networkId` and
+pass. Supply `profile`, `attemptId`, `contractAddress`, `intentSha256`, `networkId` and
 `maxDust`. A call also needs `event: "Call"` and its `entrypoint`. `approve`
 receives a frozen copy of those fields with the request ID, operation and
 capability. `maxDust` is the policy's fee limit in atomic DUST, not a quote.
 
-The approval request omits call arguments and the initial state of a deployment.
+The approval request omits call arguments and constructor arguments for a deployment.
 Your application must show the user those values from a source it trusts.
+
+Save `proveTransaction`’s `intentSha256` with the inputs shown to the owner.
+The WASM proof exposes `intentSha256()` and `deploymentIntentSha256()`.
+For a standalone deployment or maintenance client, read `intentSha256`
+from the initial `status()` JSON. Pass the matching digest as the third
+argument of `client.complete` for both wallet replies.
+A missing digest gives `missing_intent_sha256`. A malformed or different
+digest gives `intent_sha256_mismatch`. See the [approval rules](../typescript/README.md).
 
 Rust in the browser has no connection to a node. It believes the application's
 `provider` for the statements below. The [reply table](../typescript/README.md#who-checks-each-host-reply)

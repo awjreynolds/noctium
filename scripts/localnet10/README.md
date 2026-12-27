@@ -36,6 +36,20 @@ chain. It reads the result from the indexer and the node. The wallet is the one 
 [Preview scripts](../preview/README.md), on this network. The seed of the genesis wallet is public.
 Never use it on a public network.
 
+## Fund a local wallet
+
+With the disposable stack running, pass the receiver's unshielded address as one argument.
+
+```sh
+node scripts/localnet10/wallet.mjs fund undeployed "$ADDRESS"
+node --test scripts/preview/funding.test.mjs
+```
+
+The command checks the network ID, the full Bech32m address and the node's development genesis hash.
+The genesis wallet sends 1,000,000,000,000 base units of unshielded NIGHT. The receipt shows the
+finalized transfer. The receiver must register the new NIGHT outputs for DUST generation and wait for
+enough DUST to pay fees. The transfer sends no DUST. Stopping the disposable stack discards the funds.
+
 Midnight's toolkit 3.0.0-beta.1 can talk to the running stack from its network:
 
 ```sh
@@ -56,7 +70,7 @@ node must refuse a changed proof (error 115), a changed commitment (123) and ano
 call survives a lost acknowledgement and a restart, and the finalized state equals the predicted state.
 The last output is the record of the run, with the commit, the compiler digest and the SHA-256 of source and circuit.
 
-`prepare DIRECTORY` does only the builds. `submit DIRECTORY` does only the part on a running stack.
+`prepare DIRECTORY` does only the builds. `submit DIRECTORY RUNTIME_TEST_BINARY` does only the part on a running stack.
 
 ## Coins through our own runtime
 
@@ -73,12 +87,12 @@ the node. It also sends calls that the node must refuse. It refuses to start wit
 The circuits need the public parameters up to k = 16. If the run reports that k = 16 is not in the cache,
 your folder is from an older `params`: run `node scripts/localnet10/stack.mjs params` again.
 
-At the end it writes `docs/development/coin-claims-localnet-receipt.json`. The record names the commit, the
+A fresh run writes `docs/development/coin-claims-localnet-receipt-v2.json`. A matching sealed run keeps its original receipt and compiler. The earlier file stays as history. The record names the commit, the
 target, the compiler, the contracts, each finalized call with its block, the circuit digests, and each
 refused call with the answer and the logged reason of the node. It also names the ledger release of the node,
 10.1.0.0-rc.0, and of our runtime, 10.1.0.0-rc.2. The script finds the reason by the transaction. It
 writes no record if a reason is missing or is not the expected one, or if the number of finalized or
-refused calls is not the number in the script. `submit DIRECTORY` does only the part on a running stack.
+refused calls is not the number in the script. `submit DIRECTORY RUNTIME_TEST_BINARY` does only the part on a running stack.
 
 ## Raw claims through our own runtime
 
@@ -111,6 +125,10 @@ also names the compiler digest, every claim, and who refused each call.
 ```sh
 node scripts/localnet10/counter.mjs
 ```
+
+The test creates a fresh wallet in memory, funds its address through the command above, registers
+NIGHT for DUST and pays for deployment and calls from this wallet. After each invalid proof rejection,
+the test releases the wallet's DUST reservation for the refused transaction.
 
 This compiles `examples/midnight/Counter.lean` with our compiler, builds `counter/` and runs two counters on
 a new stack: ours, and `counter/counter.compact` as compactc 0.38.0 compiled it

@@ -114,10 +114,24 @@ def differences(pinned, built):
     return lines
 
 
+def unresolved(lines, waiting):
+    remaining = []
+    for line in lines:
+        module = line.split(".", 1)[0]
+        path = f"sdk/typescript/test/{module}.py"
+        item = waiting.get(path)
+        if item and item["step"] == "R5" and line in item["reason"].splitlines():
+            print(f"{path}: needs evidence from R5: {line}")
+        else:
+            remaining.append(line)
+    return remaining
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--compile", action="store_true",
                         help="emit the client binding with the compiler of this checkout")
+    parser.add_argument("--report-pending", action="store_true")
     args = parser.parse_args(argv)
     if not (TOOLS / "esbuild").exists():
         raise SystemExit("run `npm ci --prefix sdk/typescript --ignore-scripts` first")
@@ -127,6 +141,14 @@ def main(argv=None):
         work = Path(directory)
         binding = compile_binding(work) if args.compile else SDK / "test/generated" / BINDING
         lines = differences(pins(), build(work, binding))
+    if args.report_pending:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import pending_evidence
+        outstanding = unresolved(lines, pending_evidence.check(ROOT))
+        if lines and not outstanding:
+            print(f"{len(lines)} differences need evidence. No SDK replay credit.")
+            return
+        lines = outstanding
     if lines:
         print("\n".join(lines), file=sys.stderr)
         raise SystemExit(f"{len(lines)} SDK bundle pins are stale")

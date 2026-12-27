@@ -163,8 +163,16 @@ fn synthetic_key_state(id_width: usize) -> Vec<u8> {
 
 #[test]
 fn swift_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages() -> Result<()> {
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap");
+    check_fixture("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap")
+}
+
+#[test]
+fn runtime_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages() -> Result<()> {
+    check_fixture("tests/fixtures/snapshots/NestedFixedByteRecordMap")
+}
+
+fn check_fixture(directory: &str) -> Result<()> {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
     let oracle_bytes = std::fs::read(fixture.join("compact.json"))?;
     let oracle: Value = serde_json::from_slice(&oracle_bytes)?;
     assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");

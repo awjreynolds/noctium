@@ -1,0 +1,14 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger total: Field;
+export ledger previous: Field;
+constructor() { total = 10 as Field; }
+export circuit applyDelta(delta: Field): [Field, Field, Field] {
+  const before = total;
+  const updated = before + disclose(delta);
+  total = updated;
+  const saved = before;
+  previous = saved;
+  return [saved, total, updated];
+}

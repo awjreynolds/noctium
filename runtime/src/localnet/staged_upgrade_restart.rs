@@ -153,9 +153,9 @@ fn same_maintenance_inclusion(first: &FinalizedReceipt, replay: &FinalizedReceip
             || replay.finalized_hash == first.finalized_hash)
 }
 
-async fn prepare_staged_transaction(
+async fn prepare_staged_transaction<'a>(
     funded: &FundedLedgerTest,
-    intent: &ProvedNativeIntent,
+    intent: impl Into<crate::client::TransactionSource<'a>>,
 ) -> anyhow::Result<BoundTransaction> {
     let policy = &funded.node.policy;
     let funding = DevelopmentFunding::new(
@@ -173,8 +173,10 @@ async fn prepare_staged_transaction(
         |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy,
         StdRng::from_entropy(),
     );
-    let bound =
-        BoundTransaction::prepare(intent, policy.clone(), &funded.node, &funding, &signer).await?;
+    let bound = intent
+        .into()
+        .bind(policy.clone(), &funded.node, &funding, &signer)
+        .await?;
     Ok(bound)
 }
 
@@ -396,7 +398,7 @@ async fn finalize_maintenance_with_restart(
     ensure!(
         RecoveryScope::maintenance(&wrong_id)?.validate_transaction(&recovered_transaction)
             == Err(ClientError::Identity)
-            && RecoveryScope::call(Some(bound.transaction_id()))?
+            && RecoveryScope::call(bound.transaction_id())?
                 .validate_transaction(&recovered_transaction)
                 == Err(ClientError::Identity),
         "maintenance recovery accepted a different transaction or event"

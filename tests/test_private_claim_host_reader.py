@@ -84,30 +84,42 @@ def controls(raw, **options):
     data = json.loads(raw)
     count = 0
 
-    def refuse(candidate, **overrides):
+    def refuse(candidate, reason, **overrides):
         nonlocal count
         try:
             CHECK(candidate, **(options | overrides))
-        except (KeyError, ValueError, TypeError, IndexError, RecursionError):
+        except ValueError as error:
+            if str(error) != "invalid PrivateClaim host evidence: " + reason:
+                raise AssertionError(f"expected {reason}, got {error}") from error
             count += 1
             return
         raise AssertionError("reader accepted a mutation")
 
     for path, field in fields(data):
+        label = ".".join(("report", *map(str, path)))
         if path:
-            refuse(encode(replace(data, path, None, drop=True)))
+            missing = label.rsplit(".", 1)[0] + " fields"
+            if path == ("hosts",):
+                missing = "report.hosts fields"
+            elif path[-1] == "binaries":
+                missing = label + " fields"
+            elif path == ("stateReplay",) or path[-1] in ("checkerSha256", "publicIntentSha256"):
+                missing = label
+            elif type(path[-1]) is int:
+                missing = "report.stateReplay.negativeCases"
+            refuse(encode(replace(data, path, None, drop=True)), missing)
         if type(field) is dict:
             crossed = field | {"private-sentinel": "unexpected"}
-            refuse(encode(replace(data, path, crossed) if path else crossed))
+            refuse(encode(replace(data, path, crossed) if path else crossed), label + " fields")
             first = next(iter(field))
             prefix = json.dumps(first).encode() + b": "
             body = encode(data)
             whole = encode(field)
             duplicate = b"{" + prefix + encode(field[first]) + b", " + whole[1:]
-            refuse(body.replace(whole, duplicate, 1))
+            refuse(body.replace(whole, duplicate, 1), "duplicate key")
         elif type(field) is list:
-            refuse(encode(replace(data, path, list(reversed(field)))))
-            refuse(encode(replace(data, path, [field[0]] * len(field))))
+            refuse(encode(replace(data, path, list(reversed(field)))), label)
+            refuse(encode(replace(data, path, [field[0]] * len(field))), label)
         else:
             if type(field) is bool:
                 changed = [int(field), not field, str(field)]
@@ -120,31 +132,39 @@ def controls(raw, **options):
             else:
                 changed = ["crossed", False]
             for alt in changed:
-                refuse(encode(replace(data, path, alt)))
+                reason = label
+                if type(alt) is float:
+                    reason = "noninteger number"
+                elif type(path[-1]) is int:
+                    reason = "report.stateReplay.negativeCases"
+                refuse(encode(replace(data, path, alt)), reason)
     hosts = data["hosts"]
     if "android" in hosts:
-        refuse(raw, mode="swift")
-        refuse(raw, android_aar_sha256="9" * 64)
-        refuse(raw, android_aar_sha256=None if options.get("android_aar_sha256") else AAR)
+        refuse(raw, "Android mode" if options.get("android_aar_sha256") else
+               "C++ mode" if options.get("cpp_library_sha256") else "report.hosts fields", mode="swift")
+        refuse(raw, "Android AAR pin", android_aar_sha256="9" * 64)
+        refuse(raw, "report.hosts.android.aarSource", android_aar_sha256=None if options.get("android_aar_sha256") else AAR)
     if len(hosts) > 1:
         x, y = list(hosts)[:2]
-        refuse(encode(replace(data, ("hosts", x, "publicIntentSha256"), hosts[y]["publicIntentSha256"])))
-        refuse(encode(replace(data, ("hosts", x), hosts[y])))
-    refuse(raw, cpp_library_sha256="d" * 64)
+        refuse(encode(replace(data, ("hosts", x, "publicIntentSha256"), hosts[y]["publicIntentSha256"])), "reused intent")
+        refuse(encode(replace(data, ("hosts", x), hosts[y])), f"report.hosts.{x}.binaries fields")
+    refuse(raw, "C++ library pin" if "cpp" in hosts else "C++ mode", cpp_library_sha256="d" * 64)
     for name, host in hosts.items():
         x, y = host["binaries"].keys()
-        refuse(encode(replace(data, ("hosts", name, "binaries", x), host["binaries"][y])))
+        refuse(encode(replace(data, ("hosts", name, "binaries", x), host["binaries"][y])), "reused binary")
     test_host, row = next(iter(hosts.items()))
     test_binary = next(iter(row["binaries"]))
     # Retained byte checking must catch well-formed substitutions of otherwise fresh values.
     for path in (("hosts", test_host, "publicIntentSha256"), ("hosts", test_host, "binaries", test_binary),
                  ("stateReplay", "checkerSha256")):
         changed = encode(replace(data, path, "f" * 64))
-        refuse(changed, report_sha256=pin)
-    refuse(raw + b"\n", report_sha256=pin)
-    refuse(raw, report_sha256="1" * 64)
-    for broken in (b"", b"null", b"NaN", b"Infinity", b"[]", raw + b"{}", b"\xff", b"[" * 2048):
-        refuse(broken)
+        refuse(changed, "report pin", report_sha256=pin)
+    refuse(raw + b"\n", "report pin", report_sha256=pin)
+    refuse(raw, "report pin", report_sha256="1" * 64)
+    for broken, reason in ((b"", "JSON"), (b"null", "report type"), (b"NaN", "noninteger number"),
+                           (b"Infinity", "noninteger number"), (b"[]", "report type"), (raw + b"{}", "JSON"),
+                           (b"\xff", "UTF-8"), (b"[" * 2048, "JSON")):
+        refuse(broken, reason)
     return count
 
 

@@ -59,8 +59,12 @@ private def publicAddress (name : String) (tag leftByte rightByte : Nat) : List 
 #guard (echo.run context (publicAddress "address" 0 1 2)).toOption == some (publicAddress "result" 0 1 2)
 #guard (asContract.run context (addressBytes "address" 1)).toOption == some (publicAddress "result" 1 1 0)
 #guard (asUser.run context (addressBytes "address" 2)).toOption == some (publicAddress "result" 0 0 2)
-#guard !(echo.run context (publicAddress "address" 2 1 2)).isOk
-#guard !(echo.run context (publicAddress "address" 1 256 2)).isOk
+#guard match (echo.run context (publicAddress "address" 2 1 2)) with
+  | .error message => message == "scalar conversion exceeds unsigned bound"
+  | .ok _ => _root_.Bool.false
+#guard match (echo.run context (publicAddress "address" 1 256 2)) with
+  | .error message => message == "scalar conversion exceeds unsigned bound"
+  | .ok _ => _root_.Bool.false
 
 noctium_contract Transport where
   entry echo uses echo arguments [address] where

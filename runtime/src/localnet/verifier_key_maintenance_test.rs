@@ -60,7 +60,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
             ContractBundleSet::new(vec![next, load("sibling")?]).map_err(anyhow::Error::from)
         };
         let new_bundles = load_target(load("replacement")?)?;
-        let state_config = br#"{"state":{"saved":"0"}}"#;
+        let state_config = br#"{"state":{}}"#;
         prior.check_keys(&crate::circuit_keys::local_parameters()?)?;
         let target = WitnessContractTarget::from_staged_verifier_replacement_config(
             new_bundles,
@@ -353,7 +353,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
                 pending(),
             )
             .await?;
-        let (_, called) = funded.finalize(call.native()).await?;
+        let (_, called) = funded.finalize(&call).await?;
         ensure!(
             called.event == ContractEvent::Call,
             "missing replacement CALL receipt"
@@ -524,7 +524,7 @@ fn finalizes_two_authority_rotations_after_a_key_replacement() -> anyhow::Result
         let target = WitnessContractTarget::from_staged_verifier_replacement_config(
             ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
             &prior,
-            br#"{"state":{"saved":"0"}}"#,
+            br#"{"state":{}}"#,
             first.verifying_key(),
             ttl,
             &mut rng,

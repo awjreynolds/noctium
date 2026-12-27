@@ -1,5 +1,7 @@
 # Swift and Rust proof replay on macOS ARM64
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 Run from the repository root on an Apple silicon Mac with Xcode selected.
 
 ```sh

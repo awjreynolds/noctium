@@ -36,7 +36,7 @@
        "name": "value",
        "expression": {"tag": "reference", "name": "request"}}],
      "nativePlanSha256":
-     "b0814286c5fb29cb7a26bbd802b24dd0ee7409433385380af55d25a60c568e9d",
+     "3fd63c46c0c8b471735e4a7ec5991bfb4004d85317bfaed2d4d015f34a36b58f",
      "nativePlanFile": "ArtifactManifestInterface.readAmount.impact.json",
      "nativeCircuitSha256":
      "186f5ccff3a6d5419ccb3d0770660b51d79ecec882371eae7a9153cbbb347e26",
@@ -51,7 +51,7 @@
        "name": "value",
        "expression": {"tag": "reference", "name": "flag"}}],
      "nativePlanSha256":
-     "9bd6cc3da2ba310e970c89df8297169ce6bc183405819b641eb2da03fe772876",
+     "0ff5380bce28e5311f1bf4ed1410b7b2e3f890a509cbf2edef21cd7d0dfdf262",
      "nativePlanFile": "ArtifactManifestInterface.readFlag.impact.json",
      "nativeCircuitSha256":
      "749759f9a1bf2e5a58c5f7ec0ced4c99d0c887f3f3b69817be3b7fddf326850c",
@@ -59,15 +59,18 @@
      "nativeCircuitFile": "ArtifactManifestInterface.readFlag.zkir",
      "name": "readFlag",
      "effects": [],
-     "circuit": "manifestFlagInputs"}]}],
+     "circuit": "manifestFlagInputs"}],
+   "constructor": {"parameters": [], "initializers": []}}],
  "circuits":
- [{"outputs": [],
+ [{"sharedBindings": [],
+   "outputs": [],
    "name": "manifestAmountInputs",
    "inputs":
    [{"visibility": "public", "type": "UIntRange<256>", "name": "request"}],
    "file": "manifestAmountInputs.zkir",
    "constraints": []},
-  {"outputs": [],
+  {"sharedBindings": [],
+   "outputs": [],
    "name": "manifestFlagInputs",
    "inputs": [{"visibility": "public", "type": "Bool", "name": "flag"}],
    "file": "manifestFlagInputs.zkir",

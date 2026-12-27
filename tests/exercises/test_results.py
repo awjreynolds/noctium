@@ -9,7 +9,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 RESULTS = runpy.run_path(str(HERE / "results.py"))
-TEMPLATE = HERE.parents[1] / "docs/guide/exercises/results-template.json"
+TEMPLATE = HERE.parents[1] / "tests/exercises/results-template.json"
 DIGEST = "0" * 64
 
 

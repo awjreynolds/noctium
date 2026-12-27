@@ -197,7 +197,8 @@ def check_ledger(artifacts: Path, profile: Path) -> None:
     assert set(inventory) == set(ARTIFACTS[1:3]), "ledger_inventory_mismatch"
     assert len(manifest["contracts"]) == 1 and manifest["circuits"] == [], "unexpected_ledger_declaration"
     contract = manifest["contracts"][0]
-    assert "constructor" not in contract and len(contract["entrypoints"]) == 1, "unexpected_ledger_operation"
+    assert (contract.get("constructor") == BIND["FOUNDATION_CONSTRUCTORS"]["PrivateClaim.claim"]
+            and len(contract["entrypoints"]) == 1), "unexpected_ledger_operation"
     assert bound["operation"]["circuit"] == "claimRelation", "unexpected_claim_circuit"
     assert "file" not in json_file(artifacts / ARTIFACTS[1])["circuit"], "standalone_reference_in_ledger_plan"
 
@@ -655,7 +656,7 @@ def regress(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
     cases = [
         ("whitespace-bytes", bundle / "artifacts/PrivateClaim.claim.zkir", lambda b: b + b"\n", "artifact_file_mismatch"),
         ("semantic-bytes", bundle / "artifacts/PrivateClaim.claim.zkir", missing_root_assertion, "artifact_file_mismatch"),
-        ("source-definition", bundle / "source/examples/PrivateClaim.lean", lambda b: b.replace(b"    require eq(storedRoot, root)\n", b"", 1), "source_file_mismatch"),
+        ("source-definition", bundle / "source/examples/PrivateClaim.lean", lambda b: b.replace(b'    assert eq(storedRoot, root), "claim root changed"\n', b"", 1), "source_file_mismatch"),
         ("specification", bundle / "source/proofs/PrivateClaimVerification.lean", lambda b: b.replace(b'outputs = [("nullifier", .native input.nullifier)]', b'outputs = []', 1), "source_file_mismatch"),
         ("theorem-body", bundle / "source/proofs/PrivateClaimNativePrivacy.lean", lambda b: b.replace("⟨rfl, bound_native_privacy⟩".encode(), "by exact ⟨rfl, bound_native_privacy⟩".encode(), 1), "source_file_mismatch"),
         ("imported-product", bundle / "products" / authority["record"]["imports"][0][0], lambda b: b + b"\x00", "import_product_mismatch"),

@@ -40,7 +40,7 @@ export function pairConfig(pin) {
     proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     k: 9,
     ttl: Math.floor(Date.now() / 1000) + 1800,
-    state: {total: "0"},
+    state: {},
     hostContext: pairHostContext()
   }
 }

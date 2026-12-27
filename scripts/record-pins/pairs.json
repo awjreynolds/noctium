@@ -1,0 +1,9 @@
+{
+  "docs/development/sdk-pair-callee-interruption.json": "cba6615b8329ad54af915d9410b5b6c47641025f9143914aa2d9fae41069e46a",
+  "docs/development/sdk-pair-callee-recovery.json": "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6",
+  "docs/development/sdk-pair-finality.json": "fa5b4bd52b34e49e2c2508093657df0e251540d028adecc0832b1b60df8c412e",
+  "docs/development/sdk-pair-witness-audit.json": "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3",
+  "docs/development/sdk-pair-witness-call.json": "59a561d3dbf8ab44e97371bd5800d771bf7980473ca3ebe119033c2c059a5642",
+  "docs/development/sdk-private-pair-finality.json": "5e70aa90b3e9dd3780a64897a972f1ebef0d51ff852d9e12c51ebae2a63ade29",
+  "docs/development/sdk-private-pair-interruption.json": "edec538cb61a2b69826099ba6f0c8a26a8f0e2dee95d996e9d0ad32aa685ceb7"
+}

@@ -425,7 +425,7 @@ theorem sender_key_from_source (ctx : EvalContext) (env outputs : EvalEnv)
     (by simpa [preEnv] using expectedY)
   subst a b
   exact ⟨senderSecret, senderKey, entries, oracle, outputX, outputY,
-    by simpa [transferInitial, ConfidentialTokenMintSupply.mintInitial] using root,
+    by simpa [transferInitial, ConfidentialTokenMintSupply.mintInitial, LedgerState.resetCallEffects] using root,
     selected⟩
 
 end OpenZeppelinPort.ConfidentialTokenTransferGuards

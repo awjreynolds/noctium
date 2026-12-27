@@ -94,6 +94,13 @@ noctium_witness_circuit requiresDeclaredCodec using aliasLimitsWire where
 end
 
 /-- error: witness callback aggregate argument must use the declared Payload codec -/
+#guard_msgs in
+noctium_witness_circuit rejectsScalarPayload using limitsWire where
+  public amount : UInt 8
+  output accepted : Bool := disclose(witness inspect(amount, amount))
+end
+
+/-- error: witness callback aggregate argument must use the declared Payload codec -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where
   public payload : Payload otherWire

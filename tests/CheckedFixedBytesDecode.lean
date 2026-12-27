@@ -91,7 +91,7 @@ noctium_contract UsedNotes where
   end
   entry pay uses noteInputs where
     member spent[note] as used
-    require eq(used, false)
+    assert eq(used, false), "used must be false"
     insert spent[note]
     read credits[account] as amount
     return paid : UInt 64 := disclose(amount)

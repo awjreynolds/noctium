@@ -156,7 +156,7 @@ async function propose(config, journal) {
     const requests = []
     try {
       await refused(() => browserMaintenanceAttempt({client: probe, profile, attemptId: id, contractAddress,
-        networkId, maxDust, approve, checkpoint: forbidden("checkpoint"), ...services(journal, requests)}).submit(), sdkError(code))
+        networkId, maxDust, intentSha256: decode(probe.status()).intentSha256, approve, checkpoint: forbidden("checkpoint"), ...services(journal, requests)}).submit(), sdkError(code))
       if (nativeError) check(decode(probe.poll()).error === nativeError, "refused for another reason")
       check(!requests.includes(SUBMIT) && !requests.includes(CAS), "refused attempt changed the ledger or state")
       for (const key of ["attempt/" + id, "state/maintenance-" + id])
@@ -207,7 +207,7 @@ async function propose(config, journal) {
   const {journal: store, provider} = services(journal, requests)
   let checkpoint
   stage = "submit"
-  await browserMaintenanceAttempt({client, profile, attemptId, contractAddress, networkId, maxDust, journal: store,
+  await browserMaintenanceAttempt({client, profile, attemptId, contractAddress, networkId, maxDust, intentSha256: decode(client.status()).intentSha256, journal: store,
     async provider(operation, ...rest) {
       const reply = await provider(operation, ...rest)
       if (operation !== SUBMIT) return reply

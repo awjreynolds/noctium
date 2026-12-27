@@ -16,7 +16,7 @@ mod observe;
 
 const TTL: u64 = 1800;
 const K9: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const START: &[u8] = br#"{"state":{"low":"0","high":"0"}}"#;
+const START: &[u8] = br#"{"state":{}}"#;
 
 fn bundles(names: &[&str]) -> ContractBundleSet {
     let root = PathBuf::from(env::var_os("NOCTIUM_LAYOUT_MIGRATION_BUNDLES").unwrap());
@@ -47,8 +47,7 @@ fn versions(owner: VerifyingKey, rng: &mut StdRng) -> LayoutMigration {
 
 fn badge(owner: VerifyingKey, rng: &mut StdRng) -> LayoutMigration {
     let config = serde_json::json!({"state": {
-        "count": "0", "active": false, "level": "0", "owner": "0", "label": bytes("bytes", &[0; 32]),
-        "note": bytes("opaqueBytes", b"note"), "title": title()
+        "memo": bytes("opaqueBytes", b"note")
     }});
     LayoutMigration::new(
         bundles(&["kinds-prior-store"]),
@@ -63,15 +62,11 @@ fn badge(owner: VerifyingKey, rng: &mut StdRng) -> LayoutMigration {
 }
 
 fn wide(owner: VerifyingKey, rng: &mut StdRng) -> LayoutMigration {
-    let zeros: BTreeMap<_, _> = (0..16)
-        .map(|index| (format!("c{index}"), "0"))
-        .chain([("layout".into(), "0")])
-        .collect();
     LayoutMigration::new(
         bundles(&["wide-prior-store"]),
         bundles(&["wide-migration-migrate"]),
         bundles(&["wide-next-cells"]),
-        &serde_json::to_vec(&serde_json::json!({"state": zeros})).unwrap(),
+        START,
         owner,
         TTL,
         rng,
@@ -111,6 +106,8 @@ fn title() -> Json {
 
 fn copied(current: &CurrentStateContext) -> CurrentStateContext {
     CurrentStateContext {
+        #[cfg(feature = "localnet")]
+        inclusion: current.inclusion.clone(),
         chain_identity: current.chain_identity.clone(),
         contract_set_identity: current.contract_set_identity.clone(),
         deployment_identity: current.deployment_identity.clone(),

@@ -70,4 +70,4 @@ private def collidingFixture : Contract :=
 
 #guard match check collidingFixture "directSupply" "totalSupply" "direct" with
   | .ok _ => _root_.Bool.false
-  | .error _ => _root_.Bool.true
+  | .error message => message == "state read shadows 'direct'"

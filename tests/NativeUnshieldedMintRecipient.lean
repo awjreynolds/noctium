@@ -1,4 +1,5 @@
 import Noctium.Frontend
+import Noctium.EntryPointHash
 
 open scoped Noctium
 
@@ -76,22 +77,57 @@ noctium_contract MintDomainOutputHidesCondition where
   end
 end
 
-open Noctium in
+noctium_witness_circuit guardedMintDomainOutput where
+  public flag : Bool
+  public small : UInt 8
+  public amount : UInt 64
+  public recipient : Bytes32
+  output domain : Bytes32 := if flag then
+    let flag := false in toBytes(sub(small, 1), 32) else bytes32("")
+  output minted : UInt 64 := amount
+end
+
+noctium_contract GuardedMintDomainOutputHidesCondition where
+  cell color : Bytes32
+  entry mint uses guardedMintDomainOutput where
+    when flag mintUnshieldedTo(domain, minted, false, recipient) as result
+    write color := result
+  end
+end
+
+open Noctium
+
+private def digest (bytes : List Nat) : List Nat :=
+  (EntryPointHash.sha256Bytes ⟨(bytes.map UInt8.ofNat).toArray⟩).map UInt8.toNat
+
 private def storedColor (contract : Contract) (flag : _root_.Bool) (small : Nat) :
-    Option (List Nat) := do
-  let form ← contract.entrypoints.head?
-  let effect ← form.effects.getLast?
-  let .writeCell _ (.bytes 32) color := effect | none
-  -- The hash input is a prefix, the domain and the address. This stand-in returns the domain.
+    Except String (List Nat) := do
+  let some form := contract.entrypoints.head? | throw "missing mint"
   let context : EvalContext := {
     modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "not used"
-    persistentHash32 := fun bytes => .ok ((bytes.drop 32).take 32)}
-  (color.eval context [("flag", .bool flag), ("small", .uint 255 small), ("amount", .uint 0 0),
-    ("noctium_mint_self_0", .bytes 32 (List.replicate 32 5))]).toOption
+    ownContractAddress := some (List.replicate 32 5)
+    persistentHash32 := fun bytes => .ok (digest bytes)}
+  let inputs : EvalEnv := [("flag", .bool flag), ("small", .uint 255 small),
+    ("amount", .uint (2 ^ 64 - 1) 1), ("recipient", .bytes 32 (List.replicate 32 7))]
+  let (_, state) ← form.run context inputs {cells := [("color", .bytes 32 (List.replicate 32 9))]}
+  let some (.bytes 32 color) := state.cells.lookup "color" | throw "missing stored color"
+  let domain := (small - 1) :: List.replicate 31 0
+  unless state.unshieldedMints == (if flag then [(domain, 1)] else []) do throw "wrong mint"
+  return color
 
-private def expectedColor (first : Nat) : Option (List Nat) := some (first :: List.replicate 31 0)
+private def activeColor := digest ("midnight:derive_token".toList.map Char.toNat ++
+  List.replicate 11 0 ++ [3] ++ List.replicate 31 0 ++ List.replicate 32 5)
 
-#guard [MintDomainHidesCondition, MintDomainOutputHidesCondition].all fun contract =>
-  storedColor contract .true 4 == expectedColor 3 && storedColor contract .true 0 == none &&
-    storedColor contract .false 4 == expectedColor 0 &&
-    storedColor contract .false 0 == expectedColor 0
+private def underflow : Except String (List Nat) → _root_.Bool
+  | .error message => message == "unsigned subtraction underflow"
+  | .ok _ => Bool.false
+
+#guard [MintDomainHidesCondition, MintDomainOutputHidesCondition, GuardedMintDomainOutputHidesCondition].all fun contract =>
+  (storedColor contract .true 4).toOption == some activeColor &&
+    underflow (storedColor contract .true 0) &&
+    (storedColor contract .false 4).toOption == some (List.replicate 32 0)
+
+#guard (storedColor MintDomainHidesCondition .false 0).toOption == some (List.replicate 32 0)
+#guard underflow (storedColor MintDomainOutputHidesCondition .false 0)
+#guard (storedColor GuardedMintDomainOutputHidesCondition .false 0).toOption ==
+  some (List.replicate 32 0)

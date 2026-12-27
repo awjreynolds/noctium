@@ -9,7 +9,7 @@ noctium_circuit authorizeEligibility where
   private beneficiary : Native
   private tag : Native
   private credential : Native
-  assert eq(poseidon2(17, credential, beneficiary), tag)
+  assert eq(poseidon2(17, credential, beneficiary), tag), "credential does not match the beneficiary"
 end
 
 noctium_contract EligibilityRegistry where
@@ -18,11 +18,11 @@ noctium_contract EligibilityRegistry where
   cell used : Bool
   entry authorize uses authorizeEligibility arguments [beneficiary, tag] where
     read eligibleBeneficiary as registeredBeneficiary
-    require eq(registeredBeneficiary, beneficiary)
+    assert eq(registeredBeneficiary, beneficiary), "registeredBeneficiary does not match beneficiary"
     read eligibilityTag as registeredTag
-    require eq(registeredTag, tag)
+    assert eq(registeredTag, tag), "registeredTag does not match tag"
     read used as spent
-    require eq(spent, false)
+    assert eq(spent, false), "claim already spent"
     write used := true
   end
 end
@@ -44,9 +44,9 @@ noctium_contract EscrowVault where
       disclose(callCommitment(EligibilityRegistry, "authorize", opening,
         [beneficiary, tag], [])))
     read locked as funded
-    require eq(eq(funded, 0), false)
+    assert eq(eq(funded, 0), false), "escrow has no funds"
     read credited as previousCredit
-    require eq(previousCredit, 0)
+    assert eq(previousCredit, 0), "beneficiary already credited"
     write locked := 0
     write credited := funded
     write payee := disclose(beneficiary)

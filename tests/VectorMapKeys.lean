@@ -106,9 +106,7 @@ noctium_contract VectorMapWrongWidth where
   end
 end
 
-/-- root Map vector keys require Native elements -/
-#guard_msgs (substring := true) in
-noctium_contract VectorMapWrongElement where
+noctium_contract VectorMapBooleanElements where
   map vectorValues : Vector(2, Bool) => Native
 end
 

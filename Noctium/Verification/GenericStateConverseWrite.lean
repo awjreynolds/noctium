@@ -223,7 +223,7 @@ theorem source_writeMap_native (ctx : EvalContext)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
     (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (modulus : ctx.modulus = Field.modulus) :
-    ∃ (slot : Nat) (key : keyTy.Denote) (value : valueTy.Denote)
+    ∃ (slot : Nat) (_ : keyTy.Denote) (_ : valueTy.Denote)
       (nextSlots : List Slot) (segment : List NativeState.Op) (nextReads : List Cell),
       state.findIdx? (·.name == name) = some slot ∧
       (plan.operations.drop before.operations.length).mapM

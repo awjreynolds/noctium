@@ -104,6 +104,7 @@ def interpret (p : Fragment) (s : Locations) : Option Contract := do
     effectSpans := [s.writeLoc] }
   return { name := p.scope ++ "." ++ p.contractName
            state := [{name := p.cellName, kind := .cell ty, span := s.cellLoc}]
+           «constructor» := some {}
            entrypoints := [op]
            span := s.contract }
 

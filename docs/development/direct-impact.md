@@ -1,5 +1,7 @@
 # Direct ledger transcript conformance
 
+> Current qualification needs evidence from R16-review, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.
@@ -295,7 +297,7 @@ The two-append history-only clear has a separate funded replay. The pinned
 Compact oracle now checks the same two-write state before its wider
 four-write sequence: `appendHash([1; 32])`, `appendField(256)`, then
 `clearHistory`. The clear retains the second root and cursor 2 and removes
-the initial and first roots. On the isolated Ledger 9.1.0.1 development
+the initial and first roots. On the isolated Ledger 10 development
 node, the native clear finalized. Two later read-only calls
 returned true for the current root and false for the first root. Both left
 the exact finalized state bytes unchanged. The native relation rejected
@@ -372,7 +374,7 @@ sparse insertion, replacement at capacity, root membership and both resets.
 The native fixture checks exact roots, cursors and retained history. It also
 checks a missing parent, an invalid index and a tampered read result.
 
-The Ledger 9 localnet finalized deployment and the combined
+The Ledger 10 localnet finalized deployment and the combined
 setup and append of both trees. Both receipts matched the
-predicted state bytes. The relation used k=13 and 2621 rows.
+predicted state bytes. The relation used k=13 and 2,378 rows.
 [Localnet receipt](nested-merkle-localnet-receipt.json)

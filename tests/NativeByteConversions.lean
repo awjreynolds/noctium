@@ -10,9 +10,9 @@ noctium_circuit byteConversions where
   private nativeRaw : Bytes32
   private scalarRaw : Bytes32
   private pointRaw : Bytes32
-  assert eq(fromBytes(Native, toBytes32(native)), native)
-  assert eq(fromBytes(JubjubScalar, toBytes32(scalar)), scalar)
-  assert eq(fromBytes(JubjubPoint, toBytes32(point)), point)
+  assert eq(fromBytes(Native, toBytes32(native)), native), "check failed: eq(fromBytes(Native, toBytes32(native)), native)"
+  assert eq(fromBytes(JubjubScalar, toBytes32(scalar)), scalar), "check failed: eq(fromBytes(JubjubScalar, toBytes32(scalar)), scalar)"
+  assert eq(fromBytes(JubjubPoint, toBytes32(point)), point), "check failed: eq(fromBytes(JubjubPoint, toBytes32(point)), point)"
   output nativeValue : Native := disclose(fromBytes(Native, nativeRaw))
   output scalarValue : Native := disclose(jubjubScalarToNative(fromBytes(JubjubScalar, scalarRaw)))
   output x : Native := disclose(jubjubX(fromBytes(JubjubPoint, pointRaw)))

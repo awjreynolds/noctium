@@ -48,7 +48,7 @@ private theorem bind_ok {α β : Type} {e : Except String α} {f : α → Except
   | ok x => exact ⟨x, rfl, h⟩
 
 private def initial (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 theorem vault_cannot_run_alone (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (result : EvalEnv × LedgerState) : vault.run ctx env state ≠ .ok result := by

@@ -11,7 +11,7 @@ const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const artifact = suffix => readFileSync(new URL(
   "../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim." + suffix, import.meta.url))
 const config = {
-  chainParameters: Uint8Array.of(1), srs: Uint8Array.of(2), state: {total: "0"},
+  chainParameters: Uint8Array.of(1), srs: Uint8Array.of(2), state: {},
   manifest: encode({entries: [{role: "plan"}, {role: "witnessControl"}]}),
   payloads: [artifact("impact.json"), artifact("witness.control.json")],
   binding: {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
@@ -54,7 +54,7 @@ test("browser proof callback requires the authenticated signature and one public
       if (refusal) throw refusal
       return self.runtime
     }, runtime: {
-      advance() { return encode({abiVersion: 1, status: "need_host", request: {...request, ...publicChange}}) },
+      advanceTransaction() { return encode({abiVersion: 1, status: "need_host", request: {...request, ...publicChange}}) },
       privateRequest() { effects.push("private"); return bytes },
       resume() { effects.push("resume") },
       free() { effects.push("free") }
@@ -104,9 +104,9 @@ test("browser proof callback requires the authenticated signature and one public
   assert.deepEqual(messages[1], error)
   assert.deepEqual(effects, ["private", "free", "close"])
 
-  for (const abiVersion of [undefined, 2]) {
+  for (const fields of [{}, {abiVersion: 2}, {abiVersion: 1, result: "14"}]) {
     const run = await start()
-    self.runtime.advance = () => encode({abiVersion, status: "completed"})
+    self.runtime.advanceTransaction = () => encode({...fields, status: "completed"})
     await self.onmessage({data: {kind: "reply", requestId, attemptId, value: "14"}})
     assert.deepEqual(run.messages, [messages[0], error])
     assert.deepEqual(run.effects, ["private", "resume", "free", "close"])
@@ -119,9 +119,9 @@ test("browser proof callback requires the authenticated signature and one public
     raw = bytes
     reply = JSON.parse(new TextDecoder().decode(bytes))
   }
-  self.runtime.advance = () => encode({abiVersion: 1, status: "completed"})
+  self.runtime.advanceTransaction = () => encode({abiVersion: 1, status: "completed"})
   self.runtime.prepareProof = () => ({
-    proveLocally: async () => ({publicIntent: () => Uint8Array.of(9), free() {}}),
+    proveLocally: async () => ({intentSha256: () => "9".repeat(64), deploymentIntentSha256: () => other, publicIntent: () => Uint8Array.of(9), free() {}}),
     free() {}
   })
   await self.onmessage({data: {kind: "reply", requestId, attemptId, value: "14"}})
@@ -129,6 +129,8 @@ test("browser proof callback requires the authenticated signature and one public
     protocolVersion: 2, outcome: "value", value: "14"})
   assert.ok(raw.every(byte => byte === 0))
   assert.deepEqual(valid.messages.map(message => message.kind), ["witness", "proving", "verified"])
+  assert.equal(valid.messages.at(-1).deploymentIntentSha256, other)
+  assert.equal(valid.messages.at(-1).intentSha256, "9".repeat(64))
   assert.deepEqual(valid.effects, ["private", "free", "close"])
 
   for (const [status, code] of [[8, "invalid_value"], [1, "artifact_mismatch"]])
@@ -137,6 +139,7 @@ test("browser proof callback requires the authenticated signature and one public
 
 test("the browser host asks for the chain parameters once in every proof", async t => {
   const workers = []
+  let intentSha256 = "9".repeat(64)
   globalThis.Worker = class {
     constructor(url) {
       assert.equal(url.href, worker.href)
@@ -145,7 +148,7 @@ test("the browser host asks for the chain parameters once in every proof", async
     }
     postMessage(message) {
       this.messages.push(message)
-      this.onmessage({data: {kind: "verified", publicIntent: Uint8Array.of(9)}})
+      this.onmessage({data: {kind: "verified", intentSha256, deploymentIntentSha256: other, publicIntent: Uint8Array.of(9)}})
     }
     terminate() { this.terminated = true }
   }
@@ -167,10 +170,15 @@ test("the browser host asks for the chain parameters once in every proof", async
   for (const [index, [, code]] of answers.entries()) {
     const proving = transport.prove({public: {}, private: {}, respond: () => assert.fail("no witness")})
     if (code) await assert.rejects(proving, error => error.code === code && error.message === code && !("cause" in error))
-    else assert.deepEqual(await proving, {publicIntent: Uint8Array.of(9), result: null})
+    else assert.deepEqual(await proving, {deploymentIntentSha256: other, intentSha256: "9".repeat(64), publicIntent: Uint8Array.of(9), result: null})
     const sent = workers[index].messages.map(message => message.config.chainParameters)
     assert.deepEqual(sent, code ? [] : [Uint8Array.of(index - 5)])
     assert.equal(reads, index + 1)
     assert.ok(workers[index].terminated)
+  }
+  const host = openProofHost({...options, chainParameters: () => Uint8Array.of(1)})
+  for (const [digest, code] of [[undefined, "missing_intent_sha256"], ["A".repeat(64), "intent_sha256_mismatch"]]) {
+    intentSha256 = digest
+    await assert.rejects(host.transport.prove({public: {}, private: {}}), {code, message: code})
   }
 })

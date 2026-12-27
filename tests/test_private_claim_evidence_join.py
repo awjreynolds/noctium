@@ -19,6 +19,23 @@ RECEIPT = runpy.run_path(str(ROOT / "tests/test_private_claim_receipt_report.py"
 PROOF = runpy.run_path(str(ROOT / "tests/test_private_claim_host_reader.py"))
 
 
+def refusal(reason):
+    return f"^{READER['INVALID']}: {reason}$"
+
+
+class InputPinsTest(unittest.TestCase):
+    def test_checks_each_input_before_parsing(self):
+        inputs = (b"receipts", b"proofs", (ROOT / "tests/private-claim-current.json").read_bytes())
+        pins = [sha256(raw).hexdigest() for raw in inputs]
+        check = READER["check_inputs"]
+        check(*inputs, *pins)
+        for index, reason in enumerate(("report pin", "proof pin", "deployment pin")):
+            changed = list(inputs)
+            changed[index] += b" "
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, refusal(reason)):
+                check(*changed, *pins)
+
+
 class EvidenceJoinTest(unittest.TestCase):
     def setUp(self):
         fixture = RECEIPT["ReportTest"]()
@@ -75,7 +92,7 @@ class EvidenceJoinTest(unittest.TestCase):
             with (
                 self.subTest(field=field),
                 self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                    ValueError, refusal({"receipt_pin": "report pin", "proof_pin": "proof pin", "deployment_pin": "deployment pin"}[field])
                 ),
             ):
                 self.compare(**{field: sha256(field.encode()).hexdigest()})
@@ -92,7 +109,7 @@ class EvidenceJoinTest(unittest.TestCase):
                 else:
                     pair["call"][field] = archive["observations"][1][field]
                 with self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                    ValueError, refusal(f"archived {field}")
                 ):
                     self.compare(receipts=report)
 
@@ -108,7 +125,7 @@ class EvidenceJoinTest(unittest.TestCase):
                     single = report | {"hosts": {host: row}}
                     reviewed = self.compare(receipts=single, receipt_mode=host, binary_pins=row["binaries"])
                     self.assertEqual(reviewed["checkedReceipts"], 2)
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal(f"reused {field}")):
                     self.compare(receipts=report)
 
     def test_rejects_nonoverlap_and_crossed_evidence_scope(self):
@@ -119,7 +136,7 @@ class EvidenceJoinTest(unittest.TestCase):
         self.compare(receipts=receipts, receipt_mode="android",
                      binary_pins=receipts["hosts"]["android"]["binaries"])
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+            ValueError, refusal("host overlap")
         ):
             self.compare(receipts=receipts, proofs=offline, receipt_mode="android", proof_mode="swift",
                          binary_pins=receipts["hosts"]["android"]["binaries"], proof_android_pin=None)
@@ -129,13 +146,13 @@ class EvidenceJoinTest(unittest.TestCase):
                 changed = deepcopy(self.proofs)
                 changed[field] = value
                 with self.assertRaisesRegex(
-                    ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+                    ValueError, refusal("offline proof report")
                 ):
                     self.compare(proofs=changed)
         changed = deepcopy(self.deployment)
         changed["audit"]["consensusLightClient"] = True
         with self.assertRaisesRegex(
-            ValueError, "invalid retained PrivateClaim K9 evidence comparison"
+            ValueError, refusal("deployment pin")
         ):
             self.compare(deployment=json.dumps(changed).encode())
 
@@ -176,7 +193,7 @@ class EvidenceJoinTest(unittest.TestCase):
                     self.assertNotEqual(crossed["hosts"][host]["publicIntentSha256"], receipt_intent)
                     crossed["hosts"][host]["publicIntentSha256"] = receipt_intent
                 crossed_raw = json.dumps(crossed).encode()
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("proof pin")):
                     join(crossed_raw, proof_pin)
 
                 # A candidate pin validates the candidate's bytes. Equal digest text
@@ -188,7 +205,7 @@ class EvidenceJoinTest(unittest.TestCase):
 
                 crossed["statementEquivalenceChecked"] = True
                 claimed_raw = json.dumps(crossed).encode()
-                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
+                with self.assertRaisesRegex(ValueError, refusal("offline proof report")):
                     join(claimed_raw, sha256(claimed_raw).hexdigest())
 
 

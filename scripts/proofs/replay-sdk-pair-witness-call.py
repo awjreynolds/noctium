@@ -151,8 +151,9 @@ def run(work, bundle, registry, env, *, preflight=False):
             "schemaVersion": 1, "releaseCredit": False}
 
 
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 RETAINED = "docs/development/sdk-pair-witness-call.json"
-REPORT_PIN = "59a561d3dbf8ab44e97371bd5800d771bf7980473ca3ebe119033c2c059a5642"
+REPORT_PIN = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("pairs")["sdk-pair-witness-call"]
 
 
 def check_retained(source, *, root=ROOT):
@@ -164,8 +165,9 @@ def check_retained(source, *, root=ROOT):
             "wrong retained PairWitness scope")
     start = report.pop("start")
     files = source["files"]
+    IDENTITY["check_compiler"](report)
     validate_report(report, {
-        "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+        "compilerDigest": report["compilerDigest"],
         "source": source["sourceSha256"], "metadata": source["manifestSha256"],
         "plan": files[OPERATION + ".impact.json"], "circuit": files[OPERATION + ".zkir"],
         "witnessBinding": files[OPERATION + ".witness.json"],

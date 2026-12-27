@@ -210,7 +210,7 @@ theorem applicable_state {state : List StateDecl} (accepted : stateApplicable st
   have shape : initialShapeValid state (emptyLedger state) = true := by
     simp only [initialShapeValid, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
       List.all_eq_true]
-    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨bound, cells⟩, maps⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, unique⟩,
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨bound, cells⟩, maps⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, unique⟩,
       cellUnique⟩, mapUnique⟩, supported⟩
   rw [encodeInitialState, ite_eq_left shape, encoded]
 

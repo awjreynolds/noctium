@@ -1,0 +1,18 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger total: Field;
+
+export circuit applyBatch(amounts: Vector<3, Field>): Field {
+  for (const index of 1..4) {
+    const prior = total;
+    const updated = prior + (index as Field);
+    total = updated;
+  }
+  for (const amount of amounts) {
+    const prior = total;
+    const updated = prior * (10 as Field) + disclose(amount);
+    total = updated;
+  }
+  return total;
+}

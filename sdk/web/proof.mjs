@@ -1,4 +1,4 @@
-import { protocolVersions, SdkError } from "@noctium/sdk"
+import { checkedIntentDigests, protocolVersions, SdkError } from "@noctium/sdk"
 
 async function readParameters(read) {
   let bytes
@@ -43,7 +43,8 @@ export function openProofHost(options) {
           if (data.kind === "error") return finish(new SdkError(data.code))
           onProgress?.({kind: data.kind})
           if (!active.has(abort)) return
-          if (data.kind === "verified") return finish(null, {publicIntent: data.publicIntent, result: null})
+          if (data.kind === "verified") return finish(null, {...checkedIntentDigests(data),
+            publicIntent: data.publicIntent, result: null})
           if (data.kind === "witness") {
             const {request, name, args} = data
             const {requestId} = request

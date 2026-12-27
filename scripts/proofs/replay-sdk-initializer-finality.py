@@ -79,7 +79,7 @@ def transcript_digest(entry):
 
 
 def validate(report, *, inspect=False, generated=False):
-    require(type(report) is dict, "identity")
+    require(type(report) is dict, "report object")
     IDENTITY["check_compiler"](report)
     return validate_finality({key: value for key, value in report.items() if key != "compilerDigest"},
                              inspect=inspect, generated=generated)
@@ -90,10 +90,11 @@ def validate_finality(report, *, inspect=False, generated=False):
     fields = {"operation", "deploymentEvidenceSha256", "genesis", "releaseCredit", "start", "deployments"}
     if generated:
         fields.add("generatedClientSha256")
-    require(type(report) is dict and set(report) == fields
-            and report["operation"] == operation(inspect)
-            and report["deploymentEvidenceSha256"] == DEPLOYMENT_PIN
-            and report["genesis"] == AUDIT["GENESIS"] and report["releaseCredit"] is False, "identity")
+    require(type(report) is dict and set(report) == fields, "identity fields")
+    require(report["operation"] == operation(inspect), "identity operation")
+    require(report["deploymentEvidenceSha256"] == DEPLOYMENT_PIN, "identity deploymentEvidenceSha256")
+    require(report["genesis"] == AUDIT["GENESIS"], "identity genesis")
+    require(report["releaseCredit"] is False, "identity releaseCredit")
     if generated:
         require(report["generatedClientSha256"] == GENERATED_PINS, "report generated client hashes")
     start = report["start"]
@@ -101,6 +102,7 @@ def validate_finality(report, *, inspect=False, generated=False):
     entries = report["deployments"]
     cases = pinned_actions()["cases"]
     require(type(entries) is list, "deployment list")
+    require(len(entries) == len(cases), "deployment count")
     rows = []
     events = {"receipt": ("Deploy", STATES)}
     if inspect:
@@ -109,18 +111,18 @@ def validate_finality(report, *, inspect=False, generated=False):
     if generated:
         entry_fields.add("transcriptSha256")
     for entry, case in zip(entries, cases, strict=True):
-        require(type(entry) is dict and set(entry) == entry_fields
-                and entry["seedValue"] == case["seedValue"], "seed")
+        require(type(entry) is dict and set(entry) == entry_fields, "seed fields")
+        require(entry["seedValue"] == case["seedValue"], "seed value")
         for field, (event, pins) in events.items():
             row = entry[field]
-            require(type(row) is dict and set(row) == AUDIT["FIELDS"] | {"contractStateBytes"}
-                    and row["contractAddress"] == case["contractAddress"], "contract")
+            require(type(row) is dict and set(row) == AUDIT["FIELDS"] | {"contractStateBytes"}, "contract fields")
+            require(row["contractAddress"] == case["contractAddress"], "contract address")
             size, state = pins[case["seedValue"]]
             require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == size, "state size")
             AUDIT["validate_row"]({key: row[key] for key in AUDIT["FIELDS"]}, event, state)
-            require(previous < int(row["height"]) and
-                    {start["blockHash"], AUDIT["GENESIS"]}.isdisjoint({row["blockHash"], row["finalizedHash"]}),
-                    "transaction order")
+            require(previous < int(row["height"]), "transaction order")
+            require({start["blockHash"], AUDIT["GENESIS"]}.isdisjoint({row["blockHash"], row["finalizedHash"]}),
+                    "start block reuse")
             previous = int(row["finalizedHeight"])
             rows.append(row)
         if generated:

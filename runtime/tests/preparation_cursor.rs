@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Instruction, Plan, PreparationCursor, PreparationStep, Value, check, create_state,
     field_decimal, zkir::IrSource,
@@ -129,6 +131,8 @@ fn preparation_cursor_rejects_incomplete_and_non_atomic_input_batches() {
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
     let public = input(10);
+    let mut incomplete =
+        PreparationCursor::new(&plan, &public, &initial, params, address).expect("cursor starts");
     let mut invalid_schema = plan.clone();
     invalid_schema
         .circuit
@@ -137,9 +141,10 @@ fn preparation_cursor_rejects_incomplete_and_non_atomic_input_batches() {
         .find(|input| input.name == "delta")
         .unwrap()
         .ty = "Unknown".into();
-    assert!(PreparationCursor::new(&invalid_schema, &public, &initial, params, address).is_err());
-    let mut incomplete =
-        PreparationCursor::new(&plan, &public, &initial, params, address).expect("cursor starts");
+    refusal::refused(
+        PreparationCursor::new(&invalid_schema, &public, &initial, params, address),
+        "unsupported scalar type",
+    );
     let mut saw_before_balance = false;
     loop {
         match incomplete.step().expect("cursor reaches pending input") {
@@ -152,7 +157,7 @@ fn preparation_cursor_rejects_incomplete_and_non_atomic_input_batches() {
             PreparationStep::PendingInputs(missing) => {
                 assert!(saw_before_balance);
                 assert_eq!(missing.len(), 1);
-                assert!(incomplete.finish().is_err());
+                refusal::refused(incomplete.finish(), "preparation cursor is not complete");
                 break;
             }
             PreparationStep::Operation { .. } => {}
@@ -181,26 +186,23 @@ fn preparation_cursor_rejects_incomplete_and_non_atomic_input_batches() {
         }
     }
 
-    assert!(
-        cursor
-            .supply_inputs(&BTreeMap::from([
-                ("delta".into(), json!("7")),
-                ("unexpected".into(), json!("1")),
-            ]))
-            .is_err()
+    refusal::refused(
+        cursor.supply_inputs(&BTreeMap::from([
+            ("delta".into(), json!("7")),
+            ("unexpected".into(), json!("1")),
+        ])),
+        "input schema mismatch (missing or unknown input)",
     );
-    assert!(
-        cursor
-            .supply_inputs(&BTreeMap::from([("delta".into(), json!(true))]))
-            .is_err()
+    refusal::refused(
+        cursor.supply_inputs(&BTreeMap::from([("delta".into(), json!(true))])),
+        "invalid input 'delta': Native input requires decimal string",
     );
-    assert!(
-        cursor
-            .supply_inputs(&BTreeMap::from([
-                ("delta".into(), json!("7")),
-                ("expected".into(), json!("11")),
-            ]))
-            .is_err()
+    refusal::refused(
+        cursor.supply_inputs(&BTreeMap::from([
+            ("delta".into(), json!("7")),
+            ("expected".into(), json!("11")),
+        ])),
+        "input 'expected' was already supplied",
     );
     assert!(
         cursor
@@ -212,13 +214,15 @@ fn preparation_cursor_rejects_incomplete_and_non_atomic_input_batches() {
     invalid_plan.operations[0] = Instruction::Insert { n: 0 };
     let mut invalid = PreparationCursor::new(&invalid_plan, &public, &initial, params, address)
         .expect("cursor binds inputs before evaluating the malformed operation");
-    assert!(
-        invalid.step().is_err(),
-        "invalid native insertion depth rejects"
+    refusal::refused_in(
+        "invalid native insertion depth rejects",
+        invalid.step(),
+        "unsupported insertion depth",
     );
-    assert!(
-        invalid.step().is_err(),
-        "a failed preparation cursor stays poisoned"
+    refusal::refused_in(
+        "a failed preparation cursor stays poisoned",
+        invalid.step(),
+        "preparation cursor is poisoned",
     );
-    assert!(invalid.finish().is_err());
+    refusal::refused(invalid.finish(), "preparation cursor is poisoned");
 }

@@ -89,7 +89,7 @@ end
 noctium_witness_circuit emptyMapTupleEquality using emptyTupleIterationWire where
   public chooseItem : Bool
   let mapped := map([witness iterationEmptyTuple()], fun item => do
-    prove witness iterationEmptyMapVisit()
+    assert witness iterationEmptyMapVisit(), "check failed: witness iterationEmptyMapVisit()"
     return if chooseItem then item else item
   end)
   output result : Bool := disclose(eq(mapped, tuple()))
@@ -108,7 +108,7 @@ noctium_witness_circuit rejectsEmptyTupleShapeEscape using emptyTupleIterationWi
   public chooseItem : Bool
   let mapped := map([witness iterationEmptyTuple()], fun item =>
     if chooseItem then item else item)
-  prove eq(mapped, tuple())
+  assert eq(mapped, tuple()), "check failed: eq(mapped, tuple())"
   let forwarded := slice(mapped, 0, 0)
   output result : Native := disclose(witness acceptEmptyNativeVector(forwarded))
 end
@@ -134,7 +134,7 @@ noctium_witness_circuit emptyNativeMapBranch using emptyTupleIterationWire,
     let mapped := map([witness iterationEmptyTuple()], fun item => item)
     let forwarded := mapped
     let received := witness acceptEmptyNativeVector(forwarded)
-    prove eq(received, 41)
+    assert eq(received, 41), "received must be 41"
   end
   output result : Native := 0
 end
@@ -222,12 +222,12 @@ noctium_witness_circuit blockIteration using bytePair where
   let mapped := map([items], fun item => do
     let widened := cast(Native, item)
     let adjusted := add(widened, offset)
-    prove boolNot(eq(adjusted, 999))
+    assert boolNot(eq(adjusted, 999)), "check failed: boolNot(eq(adjusted, 999))"
     return adjusted
   end)
   let sum : Native := fold(cast(Native, 0), [mapped], fun acc value => do
     let next := add(acc, value)
-    prove boolNot(eq(next, 85))
+    assert boolNot(eq(next, 85)), "check failed: boolNot(eq(next, 85))"
     return next
   end)
   output first : Native := disclose(elementAt(mapped, 0))
@@ -247,7 +247,20 @@ end
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNonBooleanStep where
   output mapped := map([vector(1)], fun item => do
-    prove item
+    assert item, "item must hold"
     return item
   end)
+end
+
+noctium_witness visitFlag(flag : Bool) : Native
+
+/-- error: empty tuple item 'item' has multiple inferred types. Use a typed binding -/
+#guard_msgs in
+noctium_witness_circuit conflictingEmptyViews using emptyTupleIterationWire where
+  let mapped := map([witness iterationEmptyTuple()], fun item => do
+    let first := witness iterationVisit(item)
+    let second := witness visitFlag(item)
+    return add(item, item)
+  end)
+  output result : Bool := eq(mapped, tuple())
 end

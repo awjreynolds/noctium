@@ -139,7 +139,7 @@ private def hugeMetadata := String.ofList (List.replicate 1025 'x')
   {id := ⟨0, 18446744073709551616⟩, name := "main"}]} "main") "identity metadata"
 #guard match Control.compile {program [] .unit with declarations := [
   {id := ⟨0, 0⟩, name := "main", span := {file := hugeMetadata}}]} "main" with
-  | .error diagnostic => diagnostic.span.file.isEmpty && diagnostic.message.length < 128
+  | .error diagnostic => diagnostic.span.file.isEmpty && diagnostic.message == "helper resource limit exceeded: source-span metadata"
   | _ => false
 -- Empty unit plan: two 512-byte records plus escaped-name allowance 6*(4+4).
 #guard accepted (Control.compileWithLimits {} (program [] .unit) "main" 1072)

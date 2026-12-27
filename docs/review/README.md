@@ -1,6 +1,10 @@
 # Review pack
 
+> Current qualification needs evidence from R6-i4, R8. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Start here for an outside security or specification review of Noctium. The pack supports issues [#23](https://github.com/awjreynolds/noctium/issues/23), [#102](https://github.com/awjreynolds/noctium/issues/102) and [#104](https://github.com/awjreynolds/noctium/issues/104). It prepares a review. No independent review has taken place, and nothing here approves a release or authorizes a public network deployment.
+
+For a source walkthrough on the current tree, [follow a balance write](reading-path.md) and [inspect the measured review surface](registration-review.md). These pages do not refresh the evidence below.
 
 The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Some later results are also described, each marked with its own commit:
 
@@ -23,7 +27,7 @@ The [bundle review command](runbook.md#6-review-one-operation-from-a-bundle) and
 
 ## Known gaps
 
-- **No independent review.** The retained [SDK policy reviews](../development/sdk-policy-reviews.json) were performed by coding agents working on the project. The [scalar policy review](../development/sdk-scalar-policy-review.json) is not signed for Ledger 10. Both records set `releaseApproved` to false.
+- **No independent review.** The retained [SDK policy reviews](../development/sdk-policy-reviews.json) were performed by coding agents working on the project. The [scalar policy review](../development/sdk-scalar-policy-review.json) is signed for its Ledger 10 development scope. The separate scalar run review is not signed. Both records set `releaseApproved` to false.
 - **24 strict SDK findings.** Policy review, processor, host and deployment are open for each of the six [SDK operations](scope.md#operations-with-evidence). The report adds one finding for each part or run of the [ScalarWitness review](../development/sdk-operation-coverage.md#the-two-parts-of-the-scalarwitness-review) that is not signed.
 - **18 strict Foundation findings.** `PrivateClaim.claim` and `BoundedScalars.apply` each have nine. The [runbook](runbook.md#strict-policy-reports) lists the categories.
 - **No independent second builder.** A macOS machine and a hosted Linux runner [agree on one SDK operation](../development/sdk-scalar-builders.md), after the pack commit. Both ran on Ledger 9, and Ledger 10 needs new evidence. One owner ran both. The [cold replay](../development/bounded-scalars-cold-proof-replay.md) used two operating systems on one physical host.

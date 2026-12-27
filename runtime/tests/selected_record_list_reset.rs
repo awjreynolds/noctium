@@ -116,7 +116,7 @@ fn size(plan: &[u8], snapshot: &[u8], owner: u8) -> std::result::Result<Json, i3
     Ok(serde_json::from_slice(&output).unwrap())
 }
 
-fn malformed_record_field(state: &ChargedState<Db>) -> ChargedState<Db> {
+fn with_first_active(state: &ChargedState<Db>, active: u8) -> ChargedState<Db> {
     let StateValue::Array(root) = state.get_ref() else {
         panic!("expected root state array");
     };
@@ -132,13 +132,13 @@ fn malformed_record_field(state: &ChargedState<Db>) -> ChargedState<Db> {
         panic!("expected selected List count Cell");
     };
     assert_eq!(**count, AlignedValue::from(2u64));
-    let invalid_active = AlignedValue::concat(&[
+    let first = AlignedValue::concat(&[
         AlignedValue::from(u16::MAX),
-        AlignedValue::from(2u8),
+        AlignedValue::from(active),
         field_value(Fr::from(23u64)),
     ]);
     let mut list_node: Vec<_> = node.iter().map(|value| (*value).clone()).collect();
-    list_node[0] = StateValue::Cell(Sp::new(invalid_active));
+    list_node[0] = StateValue::Cell(Sp::new(first));
     let mut slots: Vec<_> = root.iter().map(|value| (*value).clone()).collect();
     slots[0] = StateValue::Map(
         records
@@ -225,20 +225,26 @@ fn selected_record_list_reset_matches_compact_and_rejects_missing_owner() -> Res
     assert_eq!(skipped.after.state, reset_result.after.state);
     assert_eq!(tagged(&skipped.after.state), after_snapshot);
     assert_eq!(size(&read_plan, &after_snapshot, 3), Err(INVALID_ARGUMENT));
-    assert!(
+    refused(
         prepare(
             &missing.0,
             &inputs(1, 2, 3, false),
             &skipped.after.state,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "missing map path key",
     );
 
-    let malformed = tagged(&malformed_record_field(&seeded.after.state));
-    assert_ne!(malformed, before_snapshot);
-    assert_eq!(size(&read_plan, &malformed, 1), Err(INVALID_ARGUMENT));
+    for (active, expected) in [
+        (0, size(&read_plan, &before_snapshot, 1)),
+        (1, size(&read_plan, &before_snapshot, 1)),
+        (2, Err(INVALID_ARGUMENT)),
+    ] {
+        let changed = tagged(&with_first_active(&seeded.after.state, active));
+        assert_eq!(changed == before_snapshot, active == 0);
+        assert_eq!(size(&read_plan, &changed, 1), expected, "active = {active}");
+    }
 
     let mut altered_count = before.preimage.clone();
     assert!(altered_count.public_transcript_outputs.len() > 7);

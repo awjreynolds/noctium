@@ -43,7 +43,7 @@ noctium_witness_circuit forward using vectorWire, tupleWire, wideTuple where
   public right : Payload tupleWire
   let pair : Payload wideTuple := left
   let items : Payload vectorWire := right
-  prove eq(pair, items)
+  assert eq(pair, items), "pair does not match items"
   output okTuple : Bool := disclose(witness asTuple(left))
   output okVector : Bool := disclose(witness asVector(right))
 end

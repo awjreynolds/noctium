@@ -1,5 +1,7 @@
 # Typed source witnesses
 
+> Current qualification needs evidence from R16-review, R4, R9b, R9d-Counters. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
@@ -14,8 +16,8 @@ Witness providers supply untrusted values through explicit operation and capabil
 For straight-line scalar contracts, start with [the private state counter](../../examples/PrivateStateCounter.lean).
 `noctium_private_state` declares wallet-owned typed cells. `noctium_witness` declares
 an untrusted callback. A `noctium_witness_circuit ... where` body reads private
-cells, states acceptance conditions with `prove`, and stages updates through the
-same Rust execution plan described below. `prove` creates circuit constraints,
+cells, states acceptance conditions with `assert`, and stages updates through the
+same Rust execution plan described below. `assert` creates circuit constraints,
 not Lean theorems. A private read or calculation needs no `disclose`. A public
 result derived from either needs explicit release.
 
@@ -25,10 +27,9 @@ and `JubjubPoint`. The `.observations.json` records authored proof conditions
 separately from generated validity checks for source review. Composite curve
 schemas and structured source branches remain separate work.
 
-Use `assertUnit(condition, "message")` to attach a static message to a readable
+Use `assert condition, "message"` to attach a static message to a readable
 assertion. The message appears in the failed result from the local portable
-`Session` witness runner, which helps distinguish assertion sites. The one-argument
-form keeps its generic failure. These messages stay in the portable control plan;
+`Session` witness runner, which helps distinguish assertion sites. These messages stay in the portable control plan;
 they do not enter ZKIR or change the circuit relation. Native checking still
 rejects a false assertion through the circuit constraints.
 
@@ -54,7 +55,7 @@ an altered receipt or inconsistent scalar and point.
 [Mixed-cell example](../../tests/PrivateStateMixed.lean)
 
 The Compact reference and the mixed-cell native check match the tentative
-record read within one invocation. The isolated Ledger 9 fixture adds the host
+record read within one invocation. The isolated Ledger 10 fixture adds the host
 boundary: a persisted `amount = 19` seed, a completed source invocation that
 is cancelled before submission, a changed native transcript rejected before
 submission, and one funded accepted call. The host keeps all six proposed
@@ -679,8 +680,11 @@ authenticated current-state checkpoint. `WitnessExecution::begin_contract_operat
 borrows a target and `&mut Option<CurrentStateContext>` and only takes the token
 after source-session construction succeeds. `cancel_contract_operation` clears
 the tentative session and returns that token. Successful preparation consumes
-ownership. This path has one focused lifecycle test, with full multi-operation
-ledger integration and process recovery still in issue 67.
+ownership. The [private-counter-finality record](private-counter-finality.json)
+contains two finalized calls at heights 7 and 10. Each call records one
+broadcast and recovery at `clientDroppedBeforeSubmitAck`. This supports the
+private counter flow described in that record. It does not qualify every
+multi-operation contract or host.
 
 ## Assurance scope
 

@@ -22,6 +22,7 @@ private const val BRIDGE_MINIMUM = 774
 class DevelopmentSmoke : WitnessSmoke() {
     private enum class Submit { FORBID, ACKNOWLEDGE, DROP }
     private var dropSubmit = false
+    private lateinit var provedIntents: JSONObject
     private lateinit var policy: JSONObject
     private var callSubmitDispatches = 0
     private var submitReplyDiscarded = false
@@ -64,7 +65,7 @@ class DevelopmentSmoke : WitnessSmoke() {
             }
             val begin = beginEnvelope(attempt, namespace, "r0").bytes()
             prepareProof(directory, begin, attempt, current, ttl).use { proof ->
-                prove(proof)
+                provedIntents = prove(proof)
                 val deployment = proof.startDevelopmentDeployment(descriptor, emptySetup("$namespace-deployment"))
                 val receipt = deployment.use {
                     val request = it.send(Command.PREPARE)
@@ -169,7 +170,7 @@ class DevelopmentSmoke : WitnessSmoke() {
         val attempt = attemptId()
         val begin = beginEnvelope(attempt, "android-refused-${attempt.take(16)}", "r0").bytes()
         return prepareProof(directory, begin, attempt, chainParameters, ttl).use { proof ->
-            prove(proof)
+            provedIntents = prove(proof)
             proof.startDevelopmentCall(client).use { call ->
                 val snapshot = call.send(Command.PREPARE)
                 check(snapshot.json().getString("operation") == "chain.snapshot.v1")
@@ -200,7 +201,7 @@ class DevelopmentSmoke : WitnessSmoke() {
             expectStatus(1) { NativeProof.open(descriptor, altered.bytes(), chain, srs).close() }
             val namespace = "android-claim-${attemptId().take(16)}"
             NativeProof.open(descriptor, config, chain, srs).use { proof ->
-                prove(proof)
+                provedIntents = prove(proof)
                 val deployed = proof.startDevelopmentDeployment(client, emptySetup("$namespace-deploy")).use {
                     finalize(it, localnet).also { receipt -> check(receipt.getString("event") == "Deploy") }
                 }
@@ -360,7 +361,8 @@ class DevelopmentSmoke : WitnessSmoke() {
         val event = step.getString("event")
         val subject = ApprovalSubject(policy.getString("profile"), step.getString("attemptId"),
             step.getString("contractAddress"), event, if (event == "Call") "claim" else null,
-            policy.getString("networkId"), policy.getString("maxDust"))
+            policy.getString("networkId"), policy.getString("maxDust"),
+            provedIntents.getString(if (event == "Call") "intentSha256" else "deploymentIntentSha256"))
         return checkNotNull(transaction.approvalRequest(pending, subject))
     }
 

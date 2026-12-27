@@ -113,7 +113,7 @@ private theorem effects_success (ctx : EvalContext) (env env' : EvalEnv)
   exact result
 
 def initial (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 theorem run_steps (ctx : EvalContext) (env outputs : EvalEnv) (state next : LedgerState)
     (success : burnEntry.run ctx env state = .ok (outputs, next)) :

@@ -225,7 +225,7 @@ private def returns (value : Helpers.Term) (role : Option Bytes32Role)
     (before : List Helpers.Statement := []) : _root_.Bool :=
   match programOf (before ++ [.return (some value)]) with
   | .ok program =>
-    (Bytes32Role.ofOutputs program "main" [("r", .bytes 32)]).lookup "r" == role
+    (((LeafTrace.ofOutputs program "main" ["r"]).lookup "r").map (·.role)).filter (· != .raw) == role
   | .error _ => _root_.Bool.false
 
 private def evaluation : EvalContext := {
@@ -345,7 +345,7 @@ private def readForeign (value : Helpers.Term) (index : Nat) : Helpers.Term :=
 #guard returns (rebuilt encoded (readWith (.decode .jubjubScalar 32) 32)) isUndetermined
 #guard returns (rebuilt (.ref "plain") (readWith (.decode (.uint 255) 4) 4)) none
 #guard returns (rebuilt (.ref "plain") (readWith (.reduceBytes .native 32) 32)) none
-#guard returns (rebuilt encoded readTwo) none
+#guard returns (rebuilt encoded readTwo) isUndetermined
 #guard returns (rebuilt encoded readTruth) none
 #guard keepsBytes (rebuilt (.ref "address") readNominalUInt)
 #guard keepsBytes (rebuilt (.ref "address") readNominalField)
@@ -375,3 +375,12 @@ private def readForeign (value : Helpers.Term) (index : Nat) : Helpers.Term :=
 #guard keepsAddress (.ref "value")
   [.bind "value" bytes32 encoded,
     .branch (.ref "pick") [.bind "value" bytes32 (.ref "plain")] []]
+
+#guard match programOf [.bind "recipient" bytes32 encoded, .bind "raw" bytes32 (.ref "plain"),
+    .return (some encoded)] with
+  | .ok program =>
+    (LeafTrace.ofOutputs program "main" ["destination", "payload"]
+      [{name := "destination", binding? := some "recipient"},
+        {name := "payload", binding? := some "raw"}]).map (fun (name, trace) => (name, trace.role)) ==
+          [("destination", .nominal .contractAddress)]
+  | .error _ => Bool.false

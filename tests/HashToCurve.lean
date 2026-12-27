@@ -11,7 +11,7 @@ noctium_circuit hashCurveInputs where
   private left : Native
   private right : Native
   private enabled : Bool
-  let emptyComputed : JubjubPoint := assertThen(enabled, hashToCurve([]))
+  let emptyComputed : JubjubPoint := assert(enabled, "enabled must hold", hashToCurve([]))
   let oneComputed : JubjubPoint := hashToCurve([left])
   let domainComputed : JubjubPoint := hashToCurve([17, left, right])
   let scalarComputed : JubjubScalar := reduceToJubjubScalar(right)
@@ -93,7 +93,7 @@ private def unavailableHashToCurveContext : EvalContext := {
 #guard match (Expr.hashToCurve
     (List.replicate (Types.maxCryptoOperands + 1) (.native 0))).validate
     Capabilities.source [] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "hash_to_curve input count exceeds the maximum of 1024"
   | .ok _ => _root_.Bool.false
 
 #guard match Disclosure.circuit {
@@ -101,10 +101,11 @@ private def unavailableHashToCurveContext : EvalContext := {
   inputs := [{name := "secret", ty := .native, visibility := .private}]
   outputs := [{name := "point", ty := .jubjubPoint, value := (Expr.hashToCurve [Expr.ref "secret"])}]
 } with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'point'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Native, found Bool.
+help: Supply a Native expression here. -/
 #guard_msgs in
 noctium_circuit invalidHashToCurveInput where
   private enabled : Bool
@@ -134,14 +135,26 @@ private def hashToCurveProducerFact (names : List String)
 #guard hashToCurveProducerState ["%left"] [.native] |>.isOk
 #guard hashToCurveProducerState ["%domain", "%left", "%right"]
   [.native, .native, .native] |>.isOk
-#guard !(hashToCurveProducerState ["%bool"] [.bool] |>.isOk)
-#guard !(hashToCurveProducerState ["%bytes"] [.bytes32] |>.isOk)
-#guard !(hashToCurveProducerState ["%scalar"] [.jubjubScalar] |>.isOk)
-#guard !(hashToCurveProducerState ["%point"] [.jubjubPoint] |>.isOk)
-#guard !(hashToCurveProducerState ["%left"] [.native] [("extra", toJson Bool.true)] |>.isOk)
-#guard !(hashToCurveProducerState
+#guard match hashToCurveProducerState ["%bool"] [.bool] with
+  | .error e => e == "native instruction operand must have Native type"
+  | .ok _ => _root_.Bool.false
+#guard match hashToCurveProducerState ["%bytes"] [.bytes32] with
+  | .error e => e == "native instruction operand must have Native type"
+  | .ok _ => _root_.Bool.false
+#guard match hashToCurveProducerState ["%scalar"] [.jubjubScalar] with
+  | .error e => e == "native instruction operand must have Native type"
+  | .ok _ => _root_.Bool.false
+#guard match hashToCurveProducerState ["%point"] [.jubjubPoint] with
+  | .error e => e == "native instruction operand must have Native type"
+  | .ok _ => _root_.Bool.false
+#guard match hashToCurveProducerState ["%left"] [.native] [("extra", toJson Bool.true)] with
+  | .error e => e == "missing, unknown or mismatched native instruction fields"
+  | .ok _ => _root_.Bool.false
+#guard match hashToCurveProducerState
   ((List.range (Types.maxCryptoOperands + 1)).map fun index => s!"%field{index}")
-  (List.replicate (Types.maxCryptoOperands + 1) .native) |>.isOk)
+  (List.replicate (Types.maxCryptoOperands + 1) .native) with
+  | .error e => e == "hash_to_curve exceeds the source field-vector bound"
+  | .ok _ => _root_.Bool.false
 #guard match hashToCurveProducerFact ["%left", "%right"] [.native, .native] with
   | some fact => fact.valueType == .jubjubPoint && fact.term == hashToCurveTerm [
       .input "%left", .input "%right"]

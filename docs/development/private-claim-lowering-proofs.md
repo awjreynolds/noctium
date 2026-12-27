@@ -1,5 +1,7 @@
 # Private-claim native relation proofs
 
+> Current qualification needs evidence from R6-a3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The actual private-claim circuit now has kernel-checked soundness and completeness against an independently defined native scalar/Boolean/hash relation. Soundness covers every satisfying internal SSA assignment, including assignments never produced by the evaluator. Completeness covers arbitrary canonical eligible source inputs and, separately, any successful source execution with correct native Boolean encodings.
 
 The separate [native state/transcript package](private-claim-native-state-proofs.md) now proves the actual ledger call's formal state preservation and decoded plan/call binding.
@@ -59,7 +61,7 @@ The certificate covers the quoted JSON tree. Correspondence between original UTF
 
 Two valid native tree mutations must fail their checked certificate: swapping the first selector's arms and removing the root assertion. Module/import errors do not count. The regression requires an error at the actual kernel equality check. It exports the relevant proof/certificate closure, inspects actual exported axiom declarations and safe-definition flags, then replays the closure using `leanchecker --from-export`.
 
-The [qualification summary](../../tests/private-claim-lowering-evidence.json) records the theorem and certificate checks and the native fixture results. The source SHA-256 is `060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201`. The standalone artifact SHA-256 is `b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb`. The 57,344,602-byte proof export has SHA-256 `357e5781a2066f2b56adac446409804f7c710259d9ec731ed914e6d65e8ca56f`. The dependencies use only `propext`, `Classical.choice` and `Quot.sound`. The check does not prove ledger-state preservation or certify a release.
+The [qualification summary](../../tests/private-claim-lowering-evidence.json) records the theorem and certificate checks and the native fixture results for source SHA-256 `060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201`. The current `examples/PrivateClaim.lean` hashes to `4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2`, so the retained checks describe an earlier source. The summary records standalone artifact SHA-256 `b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb` and a 57,344,602-byte proof export with SHA-256 `357e5781a2066f2b56adac446409804f7c710259d9ec731ed914e6d65e8ca56f`. The dependencies use only `propext`, `Classical.choice` and `Quot.sound`. The check does not prove ledger-state preservation or certify a release.
 
 ## Native model qualification
 
@@ -70,7 +72,7 @@ node tests/private-claim-lowering-checker.mjs \
   .noctium/audits/private-claim-lowering/emitted/claimRelation.zkir
 ```
 
-An optional second argument points to the matching native CLI. It generates fresh keys and requests a standalone proof from the loopback proof server named by `NOCTIUM_PROOF_SERVER`, by default `http://127.0.0.1:26300`. The server verifies the proof with the verifier key that it gets. The program fails unless the server refuses the same witness with the verifier key of the swapped-selector mutant. This submits no ledger transaction.
+For the optional proof, set `MIDNIGHT_PP` to the verified parameter directory and pass the matching native CLI as the second argument. For example, run `export MIDNIGHT_PP="$PWD/build/verified-params"` first. The key compiler uses only local parameters. It generates fresh keys and requests a standalone proof from the loopback proof server named by `NOCTIUM_PROOF_SERVER`, by default `http://127.0.0.1:26300`. The server verifies the proof with the verifier key that it gets. The program fails unless the server refuses the same witness with the verifier key of the swapped-selector mutant. This submits no ledger transaction.
 
 Nine measured checker vectors cover a valid claim, changed direction, non-Boolean direction, wrong root, wrong nullifier, wrong final public Impact, and the two structural mutants. The missing-root-assert mutant accepts an incorrect root. The swapped-selector mutant rejects the original relation's witness and accepts a witness for its changed relation. Those observations demonstrate real semantic sensitivity rather than malformed-input rejection.
 

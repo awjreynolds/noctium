@@ -50,8 +50,13 @@ def referencePlan : Json :=
     {"op":"push","alignment":"field","expression":$(reference "result"),"storage":true},
     {"op":"insert","n":1}]}
 
+def planHeader (raw : Json) : _root_.Bool :=
+  NativeRelationJson.currentPlan raw ["constructor", "returns"] &&
+    NativeRelationJson.sameJson 3 (raw.getObjValD "constructor")
+      (json% {"parameters":[],"initializers":[]})
+
 def Matches (raw : Json) : Prop :=
-  NativeRelationJson.currentPlan raw ["returns"] = Bool.true ∧
+  planHeader raw = Bool.true ∧
     ImpactScheduleComparison.«matches» 4 raw referencePlan = Bool.true
 
 private def schedule : List ScheduledOperation :=

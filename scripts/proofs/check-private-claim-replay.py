@@ -121,7 +121,7 @@ def check(scratch):
     for name, before, after in (
         ("baseline", None, None),
         ("symmetric-root", b"eq(storedRoot, root)", b"eq(root, storedRoot)"),
-        ("missing-absence-check", b"    absent spent[nullifier]\n", b""),
+        ("missing-absence-check", b'    assert missing(spent[nullifier]), "nullifier already spent"\n', b""),
     ):
         if before and source.count(before) != 1:
             raise Failure("infrastructure", name, field="mutation-site")

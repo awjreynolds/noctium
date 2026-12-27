@@ -107,7 +107,11 @@ def review(raw, run, identity):
         record = json.loads(raw.decode("utf-8"), object_pairs_hook=FINALITY["unique"])
         checked = pairs(record, run, identity)
         distinct(checked.values())
-    except (TypeError, KeyError, IndexError, AttributeError, RecursionError, UnicodeDecodeError) as error:
+    except json.JSONDecodeError:
+        raise ValueError("invalid native ScalarWitness audit: report JSON") from None
+    except UnicodeDecodeError:
+        raise ValueError("invalid native ScalarWitness audit: report UTF-8") from None
+    except (TypeError, KeyError, IndexError, AttributeError, RecursionError) as error:
         raise ValueError("invalid native ScalarWitness audit: malformed record") from error
     return checked
 

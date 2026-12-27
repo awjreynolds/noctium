@@ -70,7 +70,7 @@ fn prove_result(bundle_name: &str, expected: Json) {
     let parameters = TrustedParameters::from_bytes(&srs, 9, &digest).unwrap();
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle]).unwrap(),
-        br#"{"state":{"total":"0"}}"#,
+        br#"{"state":{}}"#,
         TTL,
         &mut OsRng,
     )

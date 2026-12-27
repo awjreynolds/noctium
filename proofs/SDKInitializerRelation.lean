@@ -40,13 +40,12 @@ def decode (raw : Json) : Except String Plan := do
   exactFields raw ["circuit", "constructor", "contractName", "entrypoint", "guards",
     "nativeCircuitFile", "operations", "reads", "returns", "schemaVersion", "state",
     "stateLayout", "target", "targetProfile"]
-  ensure ((← naturalField raw "schemaVersion") == 1 &&
+  ensure (NativeRelationJson.currentHeader raw &&
     (← stringField raw "contractName") == "ConstructorPreflight" &&
     (← stringField raw "entrypoint") == "inspect" &&
     (← stringField raw "nativeCircuitFile") == "ConstructorPreflight.inspect.zkir" &&
     (← stringField raw "target") == TargetProfile.current.name &&
-    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current &&
-    NativeRelationJson.currentLayout raw) "initializer carrier"
+    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current) "initializer carrier"
   let #[amount, spent] ← arrayField raw "state" | throw "initializer state layout"
   slot amount "initialAmount" "UIntRange<65536>" Bool.true
   slot spent "spent" "Bool" Bool.false

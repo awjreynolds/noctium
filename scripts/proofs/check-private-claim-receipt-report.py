@@ -33,13 +33,19 @@ INVALID = "invalid retained PrivateClaim K9 SDK receipt report"
 MAX_REPORT = 16 * 1024
 
 
-def require(ok):
+class ReportError(ValueError):
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(f"{INVALID}: {reason}")
+
+
+def require(ok, reason):
     if not ok:
-        raise ValueError(INVALID)
+        raise ReportError(reason)
 
 
-def exact_keys(value, fields):
-    require(type(value) is dict and value.keys() == fields)
+def exact_keys(value, fields, reason):
+    require(type(value) is dict and value.keys() == fields, reason)
 
 
 def supported_binaries(hosts):
@@ -49,49 +55,62 @@ def supported_binaries(hosts):
 def review_with_pairs(raw, pin, *, mode, auditor_pin, binary_pins):
     """Bind a report to reviewed digests and return its summary and validated receipt pairs."""
     try:
-        require(type(raw) is bytes and len(raw) <= MAX_REPORT)
-        require(handoff.digest(pin) and sha256(raw).hexdigest() == pin and handoff.digest(auditor_pin))
+        require(type(raw) is bytes, "report bytes")
+        require(len(raw) <= MAX_REPORT, "report size")
+        require(handoff.digest(pin), "report pin format")
+        require(sha256(raw).hexdigest() == pin, "report pin")
+        require(handoff.digest(auditor_pin), "auditor pin format")
+        require(mode in HOSTS, "host mode")
         hosts = HOSTS[mode]
         recovery = mode in RECOVERY_MODES
-        exact_keys(binary_pins, supported_binaries(hosts))
-        require(all(handoff.digest(value) for value in binary_pins.values()))
+        exact_keys(binary_pins, supported_binaries(hosts), "binary roles")
+        require(all(handoff.digest(value) for value in binary_pins.values()), "binary pin format")
         report = json.loads(raw.decode("utf-8"), object_pairs_hook=handoff.K7["unique"])
-        exact_keys(report, REPORT_FIELDS)
-        exact_keys(report["hosts"], hosts)
+        exact_keys(report, REPORT_FIELDS, "report fields")
+        exact_keys(report["hosts"], hosts, "host set")
 
         reference = handoff.reviewed_record()
-        require(report["mode"] == "disposableDevelopmentReplay"
-                and report["operation"] == reference["operation"] == "PrivateClaim.claim"
-                and type(report["k"]) is int and report["k"] == 9
-                and report["manifestSha256"] == reference["material"]["manifestSha256"]
-                and report["auditorSha256"] == auditor_pin
-                and handoff.digest(report["compilerDigest"])
-                and report["compilerDigest"] == reference["specification"]["compilerDigest"]
-                and reference["specification"]["policy"]["genesis"] == handoff.K7["GENESIS"])
+        require(report["mode"] == "disposableDevelopmentReplay", "report mode")
+        require(report["operation"] == reference["operation"] == "PrivateClaim.claim", "operation")
+        require(type(report["k"]) is int, "k type")
+        require(report["k"] == 9, "k value")
+        require(report["manifestSha256"] == reference["material"]["manifestSha256"], "manifest digest")
+        require(report["auditorSha256"] == auditor_pin, "auditor pin")
+        require(handoff.digest(report["compilerDigest"]), "compiler digest format")
+        require(report["compilerDigest"] == reference["specification"]["compilerDigest"], "compiler digest")
+        require(reference["specification"]["policy"]["genesis"] == handoff.K7["GENESIS"], "genesis")
         states = {row["event"]: row["contractStateSha256"] for row in reference["audit"]["observations"]}
 
         pairs = []
         for host, result in report["hosts"].items():
             if recovery:
                 extra = {"publicStatementSuffix"} if mode in SUFFIX_MODES else set()
-                exact_keys(result, HOST_FIELDS | {"recovery"} | extra)
+                exact_keys(result, HOST_FIELDS | {"recovery"} | extra, "recovery fields")
                 if mode in SUFFIX_MODES:
-                    require(handoff.encode(result["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX))
-                require(handoff.encode(result["recovery"]) == handoff.encode(CALL_RECOVERY))
+                    require(handoff.encode(result["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX), "statement suffix")
+                require(handoff.encode(result["recovery"]) == handoff.encode(CALL_RECOVERY), "recovery payload")
             else:
-                exact_keys(result, HOST_FIELDS)
+                exact_keys(result, HOST_FIELDS, "host fields")
             fields = RECEIPT_BINARIES[host]
-            exact_keys(result["binaries"], fields)
-            require(result["binaries"] == {name: binary_pins[name] for name in fields})
+            exact_keys(result["binaries"], fields, "binary fields")
+            require(result["binaries"] == {name: binary_pins[name] for name in fields}, "binary pins")
             pair = handoff.project(result["receipts"], result["start"])
-            require(handoff.digest(result["start"]["blockHash"]))
-            require(all(row["contractStateSha256"] == states[row["event"]] for row in pair.values()))
+            require(handoff.digest(result["start"]["blockHash"]), "start digest")
+            require(all(row["contractStateSha256"] == states[row["event"]] for row in pair.values()), "reviewed state")
             pairs.append(pair)
-        require(len({pair["call"]["contractAddress"] for pair in pairs}) == len(pairs))
+        require(len({pair["call"]["contractAddress"] for pair in pairs}) == len(pairs), "reused contractAddress")
         for name in ("transactionId", "extrinsicHash", "intentId"):
-            require(len({row[name] for pair in pairs for row in pair.values()}) == 2 * len(pairs))
+            require(len({row[name] for pair in pairs for row in pair.values()}) == 2 * len(pairs), f"reused {name}")
+    except ReportError:
+        raise
+    except (handoff.HandoffError, handoff.K7["FinalityError"]) as error:
+        raise ReportError(error.reason) from None
+    except UnicodeDecodeError:
+        raise ReportError("report UTF-8") from None
+    except json.JSONDecodeError:
+        raise ReportError("report JSON") from None
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
-        raise ValueError(INVALID) from None
+        raise ReportError("reviewed record") from None
     summary = {"reportSha256": pin, "checkedHosts": sorted(hosts), "checkedReceipts": 2 * len(pairs)}
     if recovery:
         summary["checkedRecovery"] = dict(CALL_RECOVERY)
@@ -118,9 +137,10 @@ def main():
         binary_pins = {}
         for item in args.binary_sha256:
             name, separator, value = item.partition("=")
-            require(separator and name not in binary_pins)
+            require(separator, "binary argument")
+            require(name not in binary_pins, "duplicate binary")
             binary_pins[name] = value
-        require(args.report.is_file())
+        require(args.report.is_file(), "report file")
         with args.report.open("rb") as stream:
             raw = stream.read(MAX_REPORT + 1)
         result = review(raw, args.sha256, mode=args.mode, auditor_pin=args.auditor_sha256, binary_pins=binary_pins)

@@ -24,7 +24,7 @@ EXTENSIONS = ROOT / "scripts/proofs/native"
 PINS = {
     "confidential_token": {
         "confidential_token.rs":
-            "c5a770780b94f538e4dc253d8319dede5560a90e2042251fa43d8978abd452ec",
+            "48771becb32c2490b167ff31f3c6b8e58c7f270396e02bd459582edffd80e597",
         "common/refusal.rs":
             "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
     },

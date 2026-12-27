@@ -14,9 +14,9 @@ noctium_circuit scalarCircuitWitnessExample where
   private amount : UIntRange 201
   private left : Native
   private right : Native
-  assert eq(enabled, copyValue(true))
+  assert eq(enabled, copyValue(true)), "check failed: eq(enabled, copyValue(true))"
   output total : Native := disclose(copyValue(add(add(0, left), right)))
-  output amountPlus : UIntRange 202 := disclose(assertThen(enabled, add(amount, uint(1))))
+  output amountPlus : UIntRange 202 := disclose(assert(enabled, "enabled must hold", add(amount, uint(1))))
 end
 
 end Source
@@ -31,7 +31,9 @@ private def runExample (enabled : _root_.Bool) :=
   | .ok values => values.map Prod.snd == [.native 42, .uint 201 201]
   | .error _ => Bool.false
 
-#guard !(runExample Bool.false).isOk
+#guard match (runExample Bool.false) with
+  | .error e => e == "circuit constraint failed"
+  | .ok _ => _root_.Bool.false
 
 #guard match Zkir.lowerCircuit scalarCircuitWitnessExample with
   | .ok json =>
@@ -42,10 +44,12 @@ private def runExample (enabled : _root_.Bool) :=
     | .error _ => Bool.false
   | .error _ => Bool.false
 
-#guard !(decodeInstruction (Json.mkObj [
+#guard match (decodeInstruction (Json.mkObj [
   ("op", toJson ("copy" : String)),
   ("val", toJson ("0x01" : String)),
-  ("output", toJson ("0x02" : String))])).isOk
+  ("output", toJson ("0x02" : String))])) with
+  | .error e => e == "invalid native SSA definition"
+  | .ok _ => _root_.Bool.false
 
 private theorem exampleAdmission : ScalarCircuitAdmission scalarCircuitWitnessExample := by
   constructor

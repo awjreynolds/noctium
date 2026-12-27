@@ -29,7 +29,7 @@
    "kind":
    {"tree":
     {"map": ["Bytes<32>", {"map": ["Native", {"scalar": "JubjubPoint"}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "JubjubScalar",
@@ -958,7 +958,8 @@
     "type": "JubjubPoint",
     "state": "pointCell"}]},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "jubjubStorageValues",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "owner"},

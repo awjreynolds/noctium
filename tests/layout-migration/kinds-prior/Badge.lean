@@ -18,6 +18,10 @@ noctium_contract Badge where
   cell label : Bytes 32
   cell note : OpaqueBytes
   cell title : OpaqueString
+  constructor(memo : OpaqueBytes) where
+    initialize note := memo
+    initialize title := "title"
+  end
 
   entry store uses storeInputs where
     write count := newCount

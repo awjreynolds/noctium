@@ -135,30 +135,59 @@ fn typed_foreign_inputs_constants_selection_and_results_match_native() {
     ] {
         // Disable the private arm so the equality assertion cannot mask an
         // admission failure for invalid, nonzero inputs.
-        let reject = |role: &str, invalid: Json| {
+        let reject = |role: &str, invalid: Json, reason: &str| {
             let (mut changed, _) = inputs_and_results(false);
             changed.insert(format!("actual{suffix}{role}"), invalid.clone());
-            assert!(run(&changed).is_err(), "{family}{role} accepted {invalid}");
+            refusal::refused_in(
+                format_args!("{family}{role} {invalid}"),
+                run(&changed),
+                &format!("invalid input 'actual{suffix}{role}': {reason}"),
+            );
         };
         for (role, wrong) in [("Base", "Scalar"), ("Scalar", "Base")] {
             let ty = format!("{family}{role}");
             reject(
                 role,
                 value(&ty, field_boundary(&format!("{role}<{family}>"), "modulus")),
+                "foreign bytes are not canonical",
             );
-            reject(role, value(&ty, vec![0; 31]));
-            reject(role, value(&format!("{family}{wrong}"), vec![0; 32]));
-            reject(role, value(&format!("{other}{role}"), vec![0; 32]));
+            reject(
+                role,
+                value(&ty, vec![0; 31]),
+                "foreign byte length mismatch",
+            );
+            reject(
+                role,
+                value(&format!("{family}{wrong}"), vec![0; 32]),
+                "invalid foreign value object",
+            );
+            reject(
+                role,
+                value(&format!("{other}{role}"), vec![0; 32]),
+                "invalid foreign value object",
+            );
         }
         let ty = format!("{family}Point");
-        reject("Point", value(&format!("{other}Point"), vec![0; 33]));
+        reject(
+            "Point",
+            value(&format!("{other}Point"), vec![0; 33]),
+            "invalid foreign value object",
+        );
         let mut invalid = vec![0; 33];
         invalid[0] = 4;
-        reject("Point", value(&ty, invalid));
+        reject(
+            "Point",
+            value(&ty, invalid),
+            &format!("Invalid {ty} encoding"),
+        );
         // Both x values are canonical, but x^3 + ax + b is a nonsquare.
         let mut off_curve = vec![0; 33];
         off_curve[0] = 2;
         off_curve[32] = off_curve_x;
-        reject("Point", value(&ty, off_curve));
+        reject(
+            "Point",
+            value(&ty, off_curve),
+            &format!("Invalid {ty} encoding"),
+        );
     }
 }

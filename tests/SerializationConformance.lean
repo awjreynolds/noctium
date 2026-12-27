@@ -1,4 +1,5 @@
 import Noctium.Authoring
+import Noctium.Backend.NativeProducer
 import Noctium.Backend.Zkir
 
 open scoped Noctium
@@ -382,7 +383,53 @@ noctium_witness_circuit structMaybeBoolean using structMaybeBooleanWire where
   output encoded : Bytes 4 := disclose(serialize(encode(structMaybeBooleanWire, decoded), 4))
 end
 
+noctium_witness_circuit booleanPadded where
+  private frame : Bytes 4
+  output value : Bool := disclose(deserialize(Bool, frame))
+end
+
+private def paddedWire : Wire.Codec := {
+  payload := .tuple [.scalar .bool]
+  frameBytes := 2
+}
+
+noctium_witness_circuit structPadded using paddedWire where
+  private frame : Bytes 4
+  output value := disclose(decode(paddedWire, deserialize(Bytes 2, frame)))
+end
+
+private def nestedWire : Wire.Codec :=
+  Wire.either "SerializationConformance.Choice"
+    (Wire.maybe "SerializationConformance.OptionalScalar"
+      {payload := .tuple [.vector 1 (.scalar (.foreign (.scalar .secp256r1)))], frameBytes := 32})
+    {payload := .scalar .bool, frameBytes := 1}
+
+noctium_witness_circuit structChoice using nestedWire where
+  private frame : Bytes 37
+  output value := disclose(decode(nestedWire, deserialize(Bytes 35, frame)))
+end
+
+private def emptyPaddedWire : Wire.Codec := {tuple0Wire with frameBytes := 2}
+
+noctium_witness_circuit structEmptyPadded using emptyPaddedWire where
+  private frame : Bytes 4
+  let decoded := decode(emptyPaddedWire, deserialize(Bytes 2, frame))
+  output encoded : Bytes 4 := disclose(serialize(encode(emptyPaddedWire, decoded), 4))
+end
+
 noctium_contract Codec where
+  entry structEmptyPadded uses structEmptyPadded where
+    return encoding : Bytes 4 := encoded
+  end
+  entry structChoice uses structChoice where
+    return value
+  end
+  entry booleanPadded uses booleanPadded where
+    return result : Bool := value
+  end
+  entry structPadded uses structPadded where
+    return value
+  end
   entry boolean uses boolean where
     return result : Bool := value
     return encoding : Bytes 3 := encoded
@@ -525,5 +572,28 @@ end
   match Backend.Zkir.lowerEntrypoint Codec.state entrypoint with
   | .ok _ => Bool.true
   | .error _ => Bool.false
+
+private def strictCases : Except String (List String) := do
+  let published ← (← Lean.Json.parse (include_str "compact/serialization-v0.json")).getObjVal? "cases" >>= Lean.Json.getArr?
+  let cases ← (← Lean.Json.parse (include_str "strict-deserialize.json")).getArr?
+  let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
+  let mut accepted := []
+  for row in cases do
+    let id ← row.getObjValAs? String "id"
+    let name ← row.getObjValAs? String "entry"
+    let some form := Codec.entrypoints.find? (·.name == name) | throw name
+    let source := (published.find? fun c => (c.getObjValAs? String "id").toOption == some id).getD row
+    let some bytes := Backend.Native.hexBytes (← source.getObjValAs? String "bytes").toList | throw id
+    let run := fun frame => form.circuit.run ctx [("frame", .bytes bytes.length frame)]
+    unless (run (List.replicate bytes.length 0)).isOk do throw s!"{id}: valid control refused"
+    if (run bytes).isOk then accepted := id :: accepted
+  unless cases.size == 21 do throw "wrong refusal count"
+  return accepted
+
+#eval show IO Unit from do
+  match strictCases with
+  | .ok [] => IO.println "17 published refusals, 3 padding refusals and 1 nested foreign refusal"
+  | .ok names => throw (IO.userError s!"accepted {names}")
+  | .error message => throw (IO.userError message)
 
 end SerializationConformance

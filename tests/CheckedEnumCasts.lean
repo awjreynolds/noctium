@@ -75,12 +75,12 @@ private def enumCastEvalContext : EvalContext := {
 
 #guard match convert.run enumCastEvalContext [
     ("fieldOrdinal", .native 3), ("uintOrdinal", .uint 3 0)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
 
 #guard match convert.run enumCastEvalContext [
     ("fieldOrdinal", .native 0), ("uintOrdinal", .uint 3 3)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
 
 #guard match extract.run enumCastEvalContext [("choice.$tag", .native 2)] with
@@ -90,7 +90,7 @@ private def enumCastEvalContext : EvalContext := {
   | .error _ => Bool.false
 
 #guard match narrow.run enumCastEvalContext [("choice.$tag", .native 2)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
 
 #guard match stagedNarrow.run enumCastEvalContext [("fieldOrdinal", .native 0)] with

@@ -8,8 +8,6 @@ open Noctium
 private def hostPlan : Except Diagnostic Lean.Json :=
   Control.compileTypedWithLimits {} SelectedRecordAssertion.compare.__program
     "noctium.witness-circuit.SelectedRecordAssertion.compare.v1"
-    (assertionDiagnostics := SelectedRecordAssertion.compare.__observation.assertionDiagnostics.map
-      fun diagnostic => (diagnostic.span, diagnostic.message))
 
 def main (args : List String) : IO Unit := do
   let [directory] := args

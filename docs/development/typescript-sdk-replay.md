@@ -1,5 +1,7 @@
 # TypeScript SDK replay
 
+> Current qualification needs evidence from R16-review, R4, R5, R6-i, R8, R9d-Bounded, R9d-Pairs, R9d-ScalarWitness. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This development check covers the ScalarWitness.claim fixture. Issue
 [#95](https://github.com/awjreynolds/noctium/issues/95) still governs release
 assurance, and [#2673](https://github.com/awjreynolds/noctium/issues/2673)
@@ -16,12 +18,13 @@ qualify the generated client for live transactions on Node or Chrome.
 
 ## Runs not repeated on the current build
 
-The project now targets Ledger 10 and ZKIR 4. Every funded run described on this page
-was made on Ledger 9, and its record is deleted. Each run needs new evidence on Ledger 10.
-Until then the descriptions say what a run checks. They are not evidence and close no gate.
-There is no Ledger 10 run yet of the pair and named calls from the TypeScript client on Node and
-Chrome, of the Chrome interruptions or of the inspection from the installed bundle.
-No Chrome run has used the parameters of a live chain yet.
+The funded map-counter run later on this page has Ledger 10 evidence for its
+Node and WebAssembly state lookups, recorded in
+[typed-witnesses.md](typed-witnesses.md#recovering-a-map-on-two-hosts). The
+other Ledger 9 runs on this page remain historical. Pair and named calls from
+the TypeScript client on Node and Chrome, Chrome interruptions, and inspection
+from an installed bundle still need Ledger 10 evidence. No Chrome run here
+uses live-chain parameters.
 
 A Node host can today complete a client attempt only on the local development net, with a
 library built with the `localnet` feature. Every Node run on this page uses that adapter.
@@ -40,26 +43,23 @@ Rust responses. Receipt metadata is synthetic. This test does not submit
 a transaction or establish network finality.
 
 A [funded map counter](typed-witnesses.md#recovering-a-map-on-two-hosts)
-exercises the Node and WebAssembly lookup against finalized receipts. It needs
-[new evidence on Ledger 10](#runs-not-repeated-on-the-current-build).
+exercises the Node and WebAssembly lookup against finalized Ledger 10 receipts.
 The counter uses a typed wallet witness. PrivateClaim uses a different
 circuit and has no such witness.
 
 ## Reading cells from plans with shared bindings
 
 Node and Web pass the plan and tagged snapshot to the same native
-[Cell getter](../../runtime/src/collection_ffi.rs). A version 2 Impact
-plan with shared circuit bindings now passes through the runtime
-environment validator for root Cell reads. The request ABI stays at
-version 1. The getter checks the target profile, both digests, declared
-cell type and stored encoding. A version 1 plan with shared bindings
-fails. The map getter also admits a version 2 root map with Native keys, Bool
-values and no parent keys. Other collection reads still require version 1
-plans.
+[Cell getter](../../runtime/src/collection_ffi.rs). All Impact plans use schema 2 and carry a `sharedBindings` array.
+The request ABI stays at version 1. The getter checks the target profile,
+both digests, declared cell type, stored encoding and circuit environment.
+An empty binding array supports the full set of collection reads.
+With shared bindings, reads support root cells and root maps with Native
+keys, Bool values and no parent keys.
 
 The [pair cell tests](../../runtime/tests/sdk_pair_cell.rs) exercise both
 generated pair contracts at 0 and 255. They reject 256, mismatched
-digests, malformed bindings, schema changes and version 2 map size.
+digests, malformed bindings, schema changes and map size with shared bindings.
 These tests exercise the native interface directly. They give no
 evidence of deployment, settlement or a browser session.
 

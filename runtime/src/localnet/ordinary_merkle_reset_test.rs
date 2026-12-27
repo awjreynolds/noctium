@@ -107,7 +107,7 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
         let mut rng = StdRng::from_entropy();
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(bundles)?,
-            br#"{"state":{"claims":[]}}"#,
+            br#"{"state":{}}"#,
             ttl,
             &mut rng,
         )?;
@@ -224,14 +224,14 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             )
             .await?;
         let wrong_state_error = funded
-            .finalize(stale_proved.native())
+            .finalize(&stale_proved)
             .await
             .err()
             .context("stale empty-state reset was accepted on populated contract")?;
         ensure!(
             matches!(
                 wrong_state_error.downcast_ref::<crate::client::Error>(),
-                Some(crate::client::Error::InvalidTransaction)
+                Some(crate::client::Error::StaleState)
             ),
             "stale reset failed at an unexpected boundary: {wrong_state_error:?}"
         );

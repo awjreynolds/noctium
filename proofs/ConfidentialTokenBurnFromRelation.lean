@@ -91,14 +91,15 @@ def sharedRows (steps : List Step) : List Row :=
 def decodeBytes (bytes : ArtifactBytes.Bytes) : Except String (List Step) :=
   (ArtifactBytes.parseWithLimit (96 * 1024) bytes).bind decode
 
-private def reject (json : Json) (i : Nat) (key : String) (replacement : Json) : IO Unit := do
+private def reject (expected : String) (json : Json) (i : Nat) (key : String) (replacement : Json) : IO Unit := do
   let fields ← IO.ofExcept json.getObj?
   let body ← IO.ofExcept (arrayField json "instructions")
   let some row := body[i]? | throw <| IO.userError "missing mutation target"
   let obj ← IO.ofExcept row.getObj?
   let changed := body.set! i (.obj (obj.insert key replacement))
-  let .error _ := decode (.obj (fields.insert "instructions" (.arr changed)))
+  let .error message := decode (.obj (fields.insert "instructions" (.arr changed)))
     | throw <| IO.userError s!"accepted burnFrom mutation at {i}.{key}"
+  unless message == expected do throw (IO.userError message)
 
 #eval show IO Unit from do
   let some dir ← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR" | throw <| IO.userError "missing fixture"
@@ -109,14 +110,14 @@ private def reject (json : Json) (i : Nat) (key : String) (replacement : Json) :
   let .error "duplicate JSON object key" :=
     ArtifactBytes.parseWithLimit (96 * 1024) ("{\"k\":1,\"k\":1}".toUTF8.data.toList)
     | throw <| IO.userError "duplicate key check failed"
-  reject json 369 "a" (.str "%v155")
-  reject json 373 "b" (.str "%input_value")
-  reject json 376 "output" (.str "%v148")
-  reject json 381 "input" (.str "%v148")
-  reject json 381 "extra" .null
-  reject json 668 "vals" (.arr (caller.reverse.map Json.str).toArray)
+  reject "wrong or unknown mint wire '%v155'" json 369 "a" (.str "%v155")
+  reject "wrong or unknown mint wire '%input_value'" json 373 "b" (.str "%input_value")
+  reject "invalid or repeated wire '%v148'" json 376 "output" (.str "%v148")
+  reject "wrong or unknown mint wire '%v148'" json 381 "input" (.str "%v148")
+  reject "missing, unknown or mismatched native JSON fields" json 381 "extra" .null
+  reject "unexpected burn return" json 668 "vals" (.arr (caller.reverse.map Json.str).toArray)
   let fields ← IO.ofExcept json.getObj?
-  let .error _ := decode (.obj (fields.insert "do_communications_commitment" (.bool Bool.false)))
+  let .error "wrong burn header" := decode (.obj (fields.insert "do_communications_commitment" (.bool Bool.false)))
     | throw <| IO.userError "accepted disabled commitment"
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.Relation

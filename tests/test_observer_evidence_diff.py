@@ -55,10 +55,11 @@ class ObserverDiffTests(unittest.TestCase):
     def test_refuse_ambiguous_or_malformed_input(self):
         data = json.loads(RAW)
         data["evidence"].append(data["evidence"][0])
-        for raw in (json.dumps(data).encode(), b'{"evidence":[],' + RAW[1:],
+        for raw, reason in zip((json.dumps(data).encode(), b'{"evidence":[],' + RAW[1:],
                     RAW.replace(b'"schemaVersion":1', b'"schemaVersion":true'),
-                    RAW.replace(b'"axioms":[', b'"axioms":[1,', 1)):
-            with self.assertRaisesRegex(ValueError, "invalid channel evidence"):
+                    RAW.replace(b'"axioms":[', b'"axioms":[1,', 1)),
+                               ("duplicate declaration", "duplicate field", "schema version", "axiom names"), strict=True):
+            with self.assertRaisesRegex(ValueError, f"^invalid channel evidence: {reason}$"):
                 DIFF["compare"](PROFILE, raw)
 
     def test_cli_status_and_invalid_input_redaction(self):

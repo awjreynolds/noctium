@@ -1,0 +1,115 @@
+# Test a sequence of claims
+
+Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base = 300 exceeds limit 255`, followed by `claim(account=7)`. Range errors print the invalid value even for a private input. Keep real secrets out of tests.
+
+Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
+
+- `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
+- A `Snapshot` holds the current test state. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
+- `do` runs steps in order. `let a ← call ...` expects success and names the resulting state `a`. `refuse` checks the exact refusal text and returns the unchanged state for the next step.
+- `Option Nat` distinguishes a stored number such as `some 0` from a missing key, `none`.
+- `Check Unit` describes a check with no useful return value on success. `unless` runs the following action only when the condition fails. `throw` ends the test with your message.
+
+```lean
+import Contract
+import Noctium.Testing
+
+open Noctium.Testing
+test_interface Token
+
+private def claim (account base bonus : Nat) :=
+  Token.claim (account := account) (base := base) (bonus := bonus)
+
+private def balances (s : Snapshot) (left : Nat) (eight : Option Nat) : Check Unit := do
+  unless Token.reserve s == some left do throw "wrong reserve"
+  unless Token.balances s 7 == some 12 do throw "wrong balance for 7"
+  unless Token.balances s 8 == eight do throw "wrong balance for 8"
+  unless Token.balances s 9 == none do throw "unexpected account 9"
+
+def tests : List Test := [
+  unit "six claims" do
+    let a ← call (← Token.deploy) (claim 7 9 3)
+    balances a 88 none
+    unless Token.claim.amount a == some 12 do throw "wrong payout"
+    let b ← refuse a "already claimed" (claim 7 4 1)
+    balances b 88 none
+    let c ← refuse b "empty claim" (claim 8 0 0)
+    balances c 88 none
+    let d ← refuse c "reserve too low" (claim 8 88 1)
+    balances d 88 none
+    let e ← call d (claim 8 80 8)
+    balances e 0 (some 88)
+    let f ← refuse e "reserve too low" (claim 9 1 0)
+    balances f 0 (some 88)
+]
+```
+
+```sh
+noctium test
+```
+
+Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+
+| Account | Base + bonus | Expected result | Reserve | Balances after the call |
+| --- | --- | --- | --- | --- |
+| 7 | 9 + 3 | Accept | 88 | 7 holds 12 |
+| 7 | 4 + 1 | already claimed | 88 | 7 holds 12 |
+| 8 | 0 + 0 | empty claim | 88 | 8 absent |
+| 8 | 88 + 1 | reserve too low | 88 | 8 absent |
+| 8 | 80 + 8 | Accept | 0 | 7 holds 12, 8 holds 88 |
+| 9 | 1 + 0 | reserve too low | 0 | 9 absent |
+
+Check both balances and the reserve after a refusal. The retry for 8 catches a failed call leaving a key behind. The exact payout catches a strict less-than check.
+
+## Values that a dishonest prover changes
+
+The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit must refuse each change, or give a result that `Contract.lean` allows. The real ledger code judges each changed public statement.
+
+The test output names each change that passes, with a count. Most lines are harmless.
+
+| Line | Meaning |
+| --- | --- |
+| another call that the source accepts | The change gives a different, valid call. |
+| accepted by the source with the same public result | The value has no public effect in this call. Check whether you expected a rule for it. |
+| accepted by the circuit, refused by the ledger | The proof would pass, but the ledger holds a different value. |
+| no statement that the ledger can read | The number does not fit the stored type. |
+| skipped ledger read with no public effect | The call skips this read. |
+| not part of the circuit | The compiler removed an unused value. |
+| NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
+
+`FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A pass is a sample. It does not prove that a circuit is fully constrained.
+
+## Add a second test and watch one failure
+
+Insert these lines immediately after `def tests : List Test := [`, before `unit "six claims"`. Keep the final comma to separate the tests. The expected reserve is deliberately wrong.
+
+```lean insert
+  unit "last token" do
+    let a ← call (← Token.deploy) (claim 7 99 0)
+    unless Token.reserve a == some 0 do throw "expected an empty reserve",
+```
+
+```sh reject
+noctium test
+```
+
+Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 failed`. The final “source tests failed” and Lean exit messages report the same failure. A failed source test stops replay. The first claim spent 99, leaving 1. Replace the inserted lines with these. Spend the last token and check the new balance too.
+
+```lean replace
+  unit "last token" do
+    let a ← call (← Token.deploy) (claim 7 99 0)
+    unless Token.reserve a == some 1 do throw "expected one token"
+    let b ← call a (claim 8 1 0)
+    unless Token.reserve b == some 0 do throw "expected an empty reserve"
+    unless Token.balances b 8 == some 1 do throw "missing final token",
+```
+
+```sh
+noctium test
+```
+
+Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
+
+Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
+
+[Next, prove the source rule](proof.md)

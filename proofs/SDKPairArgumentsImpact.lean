@@ -25,7 +25,11 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "entrypoint").toOption == some "claim" &&
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "TypedWitness.PairCallArguments.claim.zkir" &&
   (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
-  NativeRelationJson.currentPlan raw ["callInputs", "returns"] &&
+  NativeRelationJson.currentPlan raw ["constructor", "callInputs", "returns"] &&
+  NativeRelationJson.sameJson 3 (raw.getObjValD "constructor")
+    (json% {"parameters":[],"initializers":[]}) &&
+  NativeRelationJson.sameJson 5 (raw.getObjValD "state")
+    (json% [{"name":"total","kind":{"cell":"UIntRange<256>"}}]) &&
   (raw.getObjValAs? (List String) "callInputs").toOption == some ["request.amount", "request.okay"] &&
   (returnExpression raw).any (fun expr => ImpactExpressionComparison.«matches» 3 expr amount)
 
@@ -41,8 +45,9 @@ private def sibling : Json :=
   json% {"contractName":"TypedWitness.PairWitness","entrypoint":"claim",
     "nativeCircuitFile":"TypedWitness.PairWitness.claim.zkir",
     "target":"midnight-ledger-10-zkir-4.0.0-rc.2","stateLayout":$(NativeRelationJson.checkedLayout),
-    "operations":$(referencePlan.getObjValD "operations"),"schemaVersion":null,
-    "targetProfile":null,"state":null,"circuit":null,"reads":null,"guards":null}
+    "operations":$(referencePlan.getObjValD "operations"),"schemaVersion":2,
+    "constructor":{"parameters":[],"initializers":[]},
+    "targetProfile":null,"state":[{"name":"total","kind":{"cell":"UIntRange<256>"}}],"circuit":{"sharedBindings":[]},"reads":null,"guards":null}
 
 private theorem siblingMatched : SDKPairWitnessImpact.Matches sibling := by
   constructor <;> with_unfolding_all rfl

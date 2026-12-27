@@ -230,4 +230,14 @@ noctium_migration DropsTheLastOpaqueBytes where
   next note : Bool := true
 end
 
+#guard Value.ofStoredNumber? (.bytes 1) 256 == none
+#guard Value.ofStoredNumber? (.bytes 1) 255 == some (.bytes 1 [255])
+#guard Value.ofStoredNumber? (.bytes 2) 513 == some (.bytes 2 [1, 2])
+#guard !Migration.marks {name := "bit", ty := .bool}
+  {name := "version", ty := .uint 255, value := .uint 255 1}
+#guard match Widen.entrypoint.effects with
+  | [.readCell "count" .., .readCell "active" .., .readCell "owner" .., .readCell "label" ..,
+     .writeCell "count" .., .writeCell "flags" .., .writeCell "owner" .., .writeCell "label" ..] => Bool.true
+  | _ => Bool.false
+
 end MigrationDeclaration

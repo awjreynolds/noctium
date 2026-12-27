@@ -181,7 +181,7 @@ async function replay(scratch) {
           attemptId: deployId,
           transaction: nativeAttempt({
             client, localnet, profile, attemptId: deployId, contractAddress, event: 'Deploy',
-            networkId, maxDust, approve: approves, checkpoint: () => {},
+            networkId, maxDust, intentSha256: parse(client.advance()).intentSha256, approve: approves, checkpoint: () => {},
           }),
           close() {
             try {
@@ -235,7 +235,7 @@ async function replay(scratch) {
             target, state, callDescriptor, json({...input.public, ...input.private}),
             json(hostContext), currentParameters(), srs, entropy));
           state = undefined;
-          let client, result;
+          let client, result, intentSha256;
           try {
             await driveNativeWitness(witness, hostContext, {
               respond(name, args, request) {
@@ -245,6 +245,7 @@ async function replay(scratch) {
             const privateResult = withEntropy(entropy => witness.proveResult(entropy));
             result = readPrivate(privateResult);
             assert.deepEqual(result, {amount: '14'});
+            intentSha256 = parse(witness.advance()).intentSha256;
             client = withEntropy(entropy => witness.startClient(descriptorBytes, entropy));
           } finally { witness.close(); }
           const guarded = {
@@ -264,7 +265,7 @@ async function replay(scratch) {
             attemptId: id, result,
             transaction: nativeAttempt({
               client: guarded, localnet, profile, attemptId: id, contractAddress, event: 'Call',
-              entrypoint, networkId, maxDust, approve: approves,
+              entrypoint, networkId, maxDust, intentSha256, approve: approves,
               async checkpoint({context: bytes, transactionId: submitted}) {
                 assert.equal(transactionId, undefined);
                 await writeFile(checkpoint, bytes, {flag: 'wx', mode: 0o600});

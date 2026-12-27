@@ -44,7 +44,7 @@ export function counterConfig(trustedManifestSha256, contextOptions) {
     proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     k: 9,
     ttl: Math.floor(Date.now() / 1000) + 1800,
-    state: {count: "0"},
+    state: {},
     hostContext: counterHostContext(contextOptions)
   }
 }

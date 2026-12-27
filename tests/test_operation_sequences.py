@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN = runpy.run_path(str(ROOT / "tests/operation-sequences/sequences.py"))
@@ -29,6 +30,20 @@ def traced(accepted=True, **fields):
     refused = {} if accepted else {"refusedBy": "circuit"}
     row = {"call": "PrivateClaim.claim", "accepted": accepted, "refusedBy": None, "at": None}
     return {**row, "groups": [["16", "1"], ["145"]], **refused, **fields}
+
+
+class SourcePins(unittest.TestCase):
+    def test_stale_last_source_stops_before_any_replay(self):
+        fixture = copy.deepcopy(FIXTURE)
+        fixture["operations"]["mint"]["record"] = fixture["operations"]["claim"]["record"]
+        scope = RUN["main"].__globals__
+        with patch.dict(scope, load=lambda *_: fixture, Runner=self.fail_if_started):
+            with patch("sys.argv", ["sequences.py", "claim", "mint"]):
+                with self.assertRaisesRegex(ValueError, "source_pin: mint"):
+                    RUN["main"]()
+
+    def fail_if_started(self, *_):
+        self.fail("started replay before checking every selected source")
 
 
 class Traces(unittest.TestCase):

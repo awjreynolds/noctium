@@ -1,6 +1,6 @@
 import proofs.EligibilityRegistryPrivacy
 
-/- Engineer B. The page docs/guide/exercises/registry-property.md states the task.
+/- Engineer B. The page docs/development/exercises/registry-property.md states the task.
 Replace the body of `postcondition` and every `sorry`. Keep the rest. -/
 namespace RegistryProperty
 open Noctium Verification EligibilityRegistryVerification

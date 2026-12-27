@@ -50,4 +50,6 @@ private def undisclosedUpdate : Program := {
       .return (some (.ref "before"))]}]
 }
 
-#guard !(Witness.compileLedger undisclosedUpdate "advance" StructuredLedgerWitness.state).isOk
+#guard match (Witness.compileLedger undisclosedUpdate "advance" StructuredLedgerWitness.state) with
+  | .error message => message.message == "undisclosed private provider result '$helper6' at <typed-ir>:1:1 reaches public cell write 'balance'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false

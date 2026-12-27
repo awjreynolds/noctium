@@ -40,6 +40,7 @@ def expressionNames : Expr ty → List String
   | .mul left right => expressionNames left ++ expressionNames right
   | .sub left right => expressionNames left ++ expressionNames right
   | .uadd left right => expressionNames left ++ expressionNames right
+  | .ult left right => expressionNames left ++ expressionNames right
   | .usub left right => expressionNames left ++ expressionNames right
   | .umul left right => expressionNames left ++ expressionNames right
   | .inv value => expressionNames value

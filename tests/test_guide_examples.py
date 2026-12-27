@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the examples in docs/guide and compare the quoted rejections.
+"""Run the token guide in order, then check the retained language regression cases.
 
 Build the compiler first with `lake build`. A `lean` block must pass `noctium
 check`. A `lean reject` block must fail, and its output must
@@ -9,8 +9,10 @@ quoted text, and each other line must succeed. On the first proof page, both
 files are written where the page says and every `sh` block runs as written.
 """
 
+import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -18,14 +20,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ROOT / "docs/guide"
+CASES = ROOT / "tests/guide-cases"
 NOCTIUM = ROOT / ".lake/build/bin/noctium"
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 
 
 def blocks():
     """Yield the page name, line number, info string and body of each fence."""
-    for page in sorted(GUIDE.glob("*.md")):
+    for page in sorted(CASES.glob("*.md")):
         text = page.read_text()
         for match in FENCE.finditer(text):
             line = text.count("\n", 0, match.start()) + 1
@@ -39,14 +41,15 @@ def noctium(*arguments):
     )
 
 
-def check(source):
+def check(source, command="check"):
     """Check source as Example.lean and return the exit status and output."""
     scratch = ROOT / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="guide-", dir=scratch) as work:
         path = Path(work, "Example.lean").relative_to(ROOT)
         (ROOT / path).write_text(source)
-        result = noctium("check", str(path))
+        extra = ["--output", str(path.parent / "out")] if command == "compile" else []
+        result = noctium(command, str(path), *extra)
     output = (result.stdout + result.stderr).replace(str(path), "Example.lean")
     module = f"build.experiments.«{path.parent.name}».Example"
     return result.returncode, output.replace(module, "Example")
@@ -64,12 +67,37 @@ def linked_repository(prefix, *left_out):
         yield Path(work)
 
 
-def shell(commands, work):
+def shell(commands, work, home=None):
     """Run shell lines in the scratch folder with the built compiler as `noctium`."""
     environment = {key: value for key, value in os.environ.items() if key != "LEAN_PATH"}
     environment["PATH"] = f"{NOCTIUM.parent}:{environment['PATH']}"
+    prefix = []
+    if home:
+        temporary = home / "linked-temp"
+        if not temporary.is_symlink():
+            (home / "temporary").mkdir(exist_ok=True)
+            temporary.symlink_to(home / "temporary", target_is_directory=True)
+        environment = {"HOME": str(home), "PATH": f"{home}/noctium-macos-arm64/bin:/usr/bin:/bin", "TMPDIR": str(temporary)}
+        common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                         cwd=ROOT, text=True).strip()
+        policy = (f'(version 1)(allow default)(deny file-read* file-write* (subpath "{ROOT}") '
+                  f'(subpath "{Path(common).parent}"))(deny process-exec (regex #"/python[0-9.]*$"))')
+        prefix = ["/usr/bin/sandbox-exec", "-p", policy]
+        if os.environ.get("NOCTIUM_TRIAL"):
+            environment["PATH"] += ":/usr/local/bin"
+            if "LEDGER_PORT" in os.environ:
+                environment["LEDGER_PORT"] = os.environ["LEDGER_PORT"]
+            commands = r'''noctium() {
+  echo "STEP $*"
+  TIMEFORMAT='seconds %3R'
+  local status=0
+  { time command noctium "$@"; } 2>&1 || status=$?
+  du -sk .
+  return "$status"
+}
+''' + commands
     return subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", commands],
+        [*prefix, "bash", "-euo", "pipefail", "-c", commands],
         cwd=work,
         env=environment,
         capture_output=True,
@@ -98,6 +126,248 @@ def transcript(body):
     return [(lines[0], lines[1:]) for lines in map(str.splitlines, entries)]
 
 
+class InstalledScratch(unittest.TestCase):
+    def test_installed_host_resolves_linked_tmpdir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "actual"
+            folder.mkdir()
+            link = root / "linked"
+            link.symlink_to(folder, target_is_directory=True)
+            node = root / "libexec/node"
+            node.parent.mkdir()
+            shutil.copy2(shutil.which("node"), node)
+            (root / "SHA256SUMS").write_text("")
+            script = root / "scripts/project-host.ts"
+            script.parent.mkdir()
+            shutil.copy2(ROOT / "scripts/project-host.ts", script)
+            result = subprocess.check_output(
+                [node, "--input-type=module", "-e",
+                 'import {scratch, release} from "./scripts/project-host.ts"; console.log(release, scratch)'],
+                cwd=root, env={**os.environ, "TMPDIR": str(link)}, text=True)
+            self.assertEqual(result.strip(), f"true {folder}")
+
+
+class TokenGuide(unittest.TestCase):
+    pages = {
+        "README": ["sh"],
+        "first": ["lean", "sh"],
+        "state": ["lean", "sh"],
+        "privacy": ["lean", "sh"],
+        "checks": ["lean", "sh", "sh"],
+        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
+        "proof": ["lean import", "lean append", "sh"],
+        "calls": ["lean", "sh"],
+        "localnet": ["sh"],
+        "audit": ["json", "sh"],
+        "cheat-sheet": [],
+        "from-solidity": [],
+        "from-compact": [],
+    }
+
+    def test_walkthrough(self):
+        guide = ROOT / "docs/guide"
+        self.assertEqual({p.stem for p in guide.rglob("*.md")}, set(self.pages))
+        release = os.environ.get("NOCTIUM_RELEASE")
+        trial = os.environ.get("NOCTIUM_TRIAL")
+        if trial:
+            self.assertTrue(release)
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            work = home / "work"
+            work.mkdir()
+            if release:
+                installed = home / "noctium-macos-arm64"
+                if trial:
+                    subprocess.run(["cp", "-cR", str(Path(release).resolve()), installed], check=True)
+                    subprocess.run(["du", "-sk", installed], check=True)
+                else:
+                    installed.symlink_to(Path(release).resolve())
+                if trial:
+                    for cmd in (f"cat {ROOT}/lean-toolchain", "/usr/bin/python3 -V"):
+                        denied = shell(cmd, work, home)
+                        self.assertNotEqual(denied.returncode, 0)
+                        self.assertIn("Operation not permitted", denied.stderr)
+                    print("PASS denied checkout and Python", flush=True)
+            else:
+                subprocess.run(["lake", "build", "Noctium.Verification.Payout"], cwd=ROOT, check=True)
+                for item in (".lake", "examples", "scripts", "runtime", "lean-toolchain", "lakefile.lean",
+                             "lake-manifest.json", "Noctium", "Noctium.lean", "NoctiumMain.lean", "profiles"):
+                    (work / item).symlink_to(ROOT / item)
+            for name, expected in self.pages.items():
+                page = (guide / f"{name}.md").read_text()
+                fences = FENCE.findall(page)
+                self.assertEqual([kind for kind, _ in fences], expected, name)
+                self.assertEqual(page.count("```"), 2 * len(fences), name)
+                self.assertNotRegex(page, r"(?m)^\s*~~~")
+                for link in re.findall(r"\]\(([^)#]+)", page):
+                    if not link.startswith("https://"):
+                        self.assertTrue((guide / link).is_file(), link)
+                path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
+                for index, (kind, body) in enumerate(fences):
+                    if name in ("localnet", "audit") and not trial:
+                        continue
+                    if kind == "json":
+                        (work / "Brief.json").write_text(body)
+                    elif kind == "lean":
+                        path.write_text(body)
+                        if name == "first":
+                            first = body.splitlines()[3:]
+                    elif kind in ("lean insert", "lean replace"):
+                        anchor = "def tests : List Test := [\n"
+                        previous = anchor if kind == "lean insert" else anchor + fences[2][1]
+                        self.assertEqual(path.read_text().count(previous), 1)
+                        path.write_text(path.read_text().replace(previous, anchor + body))
+                    elif kind == "lean import":
+                        path.write_text(body + path.read_text())
+                    elif kind == "lean append":
+                        path.write_text(path.read_text() + "\n" + body)
+                    else:
+                        result = shell(body, work, home if release else None)
+                        output = result.stdout + result.stderr
+                        if trial:
+                            print(output, flush=True)
+                        if kind == "sh reject":
+                            self.assertNotEqual(result.returncode, 0, output)
+                            self.assertIn("FAIL unit last token: expected an empty reserve", result.stdout + result.stderr)
+                            self.assertIn("1 passed, 1 failed", output)
+                            self.assertNotIn("PASS compiled circuit replay", output)
+                            continue
+                        self.assertEqual(result.returncode, 0, f"{name}: {body}\n{output}")
+                        if "noctium check" in body:
+                            count = 2 if name == "calls" else 1
+                            self.assertIn(f"checked {count} circuit(s), {count} contract(s)", output)
+                        if name == "testing" and index == 1:
+                            self.assertIn("PASS unit six claims", result.stdout + result.stderr)
+                            self.assertIn("PASS compiled circuit replay (6 calls)", output)
+                            self.assertIn("Token.claim compiled replay: 2 accepted, 4 refused", output)
+                        if name == "proof":
+                            self.assertNotIn("warning:", output)
+                if name == "README":
+                    self.assertIn("3 passed, 0 failed", output)
+                    self.assertIn("PASS compiled circuit replay (21 calls)", output)
+                    if not release:
+                        for item in work.iterdir():
+                            if item.is_symlink():
+                                (work / "Faucet" / item.name).symlink_to(item.resolve())
+                    work = work / "Faucet"
+                if name == "checks":
+                    self.assertTrue((work / "build/token-guide/noctium.json").is_file())
+                    self.assertEqual((work / "TokenForReview.lean").read_text(), path.read_text())
+                if name == "testing":
+                    rows = re.findall(r"^\| (\d+) \| (\d+) \+ (\d+) \| ([^|]+) \| (\d+) \|", page, re.M)
+                    steps = re.findall(r'← (call|refuse) .*?(?:"([^"]+)" )?\(claim (\d+) (\d+) (\d+)\)\n    balances \w (\d+)', fences[0][1])
+                    self.assertEqual(len(rows), 6)
+                    self.assertEqual(rows, [(key, base, bonus, "Accept" if op == "call" else message, reserve)
+                                            for op, message, key, base, bonus, reserve in steps])
+                    self.assertIn("PASS unit six claims", result.stdout + result.stderr)
+                    self.assertIn("PASS unit last token", output)
+                    self.assertIn("2 passed, 0 failed", output)
+                    self.assertIn("PASS compiled circuit replay (8 calls)", output)
+                if trial and name == "localnet":
+                    self.assertEqual(output.count("Call finalized"), 2)
+                    self.assertEqual(output.count("refused locally before submission"), 4)
+                    self.assertIn("ledger step 6", output)
+                    self.assertIn("Recovered lost reply", output)
+                if trial and name == "audit":
+                    self.assertIn("Verification report matches local evidence.", output)
+                    report = json.loads((work / "report.json").read_text())
+                    self.assertEqual(report["operations"]["Token.claim"]["compiled"], {"accepted": 4, "refused": 4})
+                    self.assertEqual(report["operations"]["Token.claim"]["sourceRules"], ["payout for Token.claim.policy"])
+                    self.assertIn("Token.claim source rule proved: payout for Token.claim.policy", output)
+                    self.assertIn("Contract.allClaims", report["theoremAxioms"])
+                    self.assertEqual(report["changedValues"]["notChecked"], [])
+                    sample = report["changedValues"]["checked"]["Token.claim"]
+                    self.assertEqual(sample["calls"], 4)
+                    self.assertGreater(sample["refused"], 0)
+                    self.assertIn(f'{sample["tried"]} changes to 4 accepted calls, {sample["refused"]} refused', output)
+                    self.assertEqual(len(report["localnetReceipt"]["additionalCalls"]), 1)
+                    self.assertEqual(report["maintenanceAuthority"]["choice"], "locked")
+                    self.assertIn("releaseSha256", report["packages"]["noctium"])
+                if name.startswith("from-"):
+                    column = re.findall(r"^\|[^|]*\| `([^`]+)` \|$", page, re.M)
+                    self.assertEqual(column, [line for line in first if line], name)
+
+
+class NewcomerMessages(unittest.TestCase):
+    contract = FENCE.findall((ROOT / "docs/guide/checks.md").read_text())[0][1]
+
+    def test_first_message(self):
+        cases = [
+            ("output amount : UInt 16", "output amount : UInt 8", "Expected UInt 8, found UIntRange 511", "cast(UInt 8, value)"),
+            ("reserve := 100", "reserve := true", "Expected UInt 16, found Bool", "Supply a UInt 16"),
+            ("account : UInt 8", "account : UInt 16", "Expected UInt 8, found UInt 16", "cast(UInt 8, value)"),
+            ("disclose(add(base, bonus))", "add(base, bonus)", "undisclosed private parameter 'base'", "use disclose(...)"),
+            ("amount > 0", "amout > 0", "unknown Noctium value 'amout'", "Did you mean 'amount'?"),
+            ("insert balances", "insert balnces", "'balnces'", "Did you mean 'balances'?"),
+            ("reserve : UInt 16", "reserve : Uint 16", "Unknown sized type 'Uint 16'", "Did you mean 'UInt 16'?"),
+            ("reserve := 100", "reserve := 70000", "unsigned constant exceeds its type", "widen its type"),
+            ("  end\nend\n", "  end\n", "Unclosed block.", "Add 'end'"),
+            ("  end\n  entry", "  entry", "Unclosed constructor.", "Add 'end'"),
+            ("sub(left, amount)", "left - amount", "unexpected token '-'", "Use sub(a, b)"),
+            ("eq(claimed, false)", "claimed == false", "Unexpected '=='", "Use eq(a, b)"),
+            ('assert amount <= left, "reserve too low"', 'require(amount <= 50, "too much")',
+             "Unexpected 'require'", 'Use assert condition, "message"'),
+            ("open scoped Noctium", "", "unexpected identifier", "open scoped Noctium"),
+        ]
+        for original, mistake, message, help_text in cases:
+            with self.subTest(mistake=mistake):
+                self.assertEqual(self.contract.count(original), 1)
+                status, output = check(self.contract.replace(original, mistake))
+                self.assertEqual(status, 1, output)
+                lines = output.splitlines()
+                self.assertIn(message, lines[0], output)
+                self.assertIn(help_text, "\n".join(lines[:2]), output)
+                self.assertEqual(output.count(": error:"), 1, output)
+                self.assertNotIn("checked ", output)
+
+    def test_words_in_assertion_text_are_data(self):
+        status, output = check(self.contract.replace("empty claim", "require(x == Uint 16)"))
+        self.assertEqual(status, 0, output)
+        self.assertIn("checked 1 circuit(s), 1 contract(s)", output)
+
+    def test_failed_contract_has_no_compile_summary(self):
+        source = self.contract.replace("reserve := 100", "reserve := true")
+        status, output = check(source, "compile")
+        self.assertEqual(status, 1, output)
+        self.assertIn("Expected UInt 16, found Bool", output.splitlines()[0])
+        self.assertEqual(output.count(": error:"), 1, output)
+        self.assertNotIn("emitted ", output)
+
+    def test_declared_name(self):
+        source = self.contract.replace("noctium_circuit", "noctium_uint_type Coins := UInt 8\nnoctium_circuit")
+        status, output = check(source.replace("base : UInt 8", "base : Cois"))
+        self.assertEqual(status, 1, output)
+        self.assertIn("unknown nominal UInt type 'Cois'", output.splitlines()[0])
+        self.assertEqual(output.splitlines()[1:], ["help: Did you mean 'Coins'?"])
+
+    def test_unguarded_subtraction(self):
+        tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
+        with linked_repository("underflow-") as work:
+            (work / "Contract.lean").write_text(self.contract.replace("when amount <= left write", "write"))
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("PASS unit six claims", result.stdout + result.stderr)
+            message = "call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`."
+            self.assertIn(message, output)
+            self.assertIn(message, (ROOT / "docs/guide/checks.md").read_text())
+
+    def test_oversized_private_input(self):
+        tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
+        with linked_repository("oversized-") as work:
+            (work / "Contract.lean").write_text(self.contract)
+            (work / "Tests.lean").write_text(tests.replace("claim 7 9 3", "claim 7 300 3"))
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("FAIL ", result.stdout + result.stderr)
+            failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
+            self.assertEqual(failures, ["FAIL unit six claims: input base = 300 exceeds limit 255"], output)
+            self.assertIn("claim(account=7)", output)
+
+
 class GuideExamples(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -109,7 +379,7 @@ class GuideExamples(unittest.TestCase):
         kinds = [info for _, _, info, _ in self.blocks if info.startswith("lean")]
         self.assertLessEqual(set(kinds), {"lean", "lean reject", "lean proof"})
         self.assertGreaterEqual(kinds.count("lean"), 9)
-        self.assertGreaterEqual(kinds.count("lean reject"), 17)
+        self.assertGreaterEqual(kinds.count("lean reject"), 21)
 
     def test_accepted_examples_check(self):
         for page, line, info, body in self.blocks:
@@ -132,6 +402,10 @@ class GuideExamples(unittest.TestCase):
                 status, output = check(body)
                 self.assertEqual(status, 1, output)
                 self.assertEqual(output.splitlines()[: len(expected)], expected)
+                if "Unclosed block." in expected[0]:
+                    status, output = check(body, "compile")
+                    self.assertEqual(status, 1, output)
+                    self.assertEqual(output.splitlines()[0], expected[0])
 
     def test_first_proof_page_runs_as_written(self):
         page = [block[2:] for block in self.blocks if block[0] == "first-proof.md"]
@@ -150,7 +424,7 @@ class GuideExamples(unittest.TestCase):
         )
 
         # The page says that removing the rule breaks an example and `effects_result`.
-        rule = "    require eq(current, seen)\n"
+        rule = '    assert eq(current, seen), "counter changed"\n'
         self.assertEqual(contract.count(rule), 1)
         broken = prove(contract.replace(rule, ""), proof, commands)
         self.assertNotEqual(broken.returncode, 0)

@@ -168,10 +168,21 @@ private def mutants (input : FileBytes) : Except String (List FileBytes) := do
   let altered := Json.obj ((← writeRow.getObj?).insert "inputs"
     (.arr (payload.set! 4 (.str "%input_old"))))
   let encodeRows := fun rs => fileBytes (Json.obj (fields.insert "instructions" (.arr rs))).pretty
-  let bad := [encodeRows (rows.eraseIdx! 19), encodeRows (rows.set! 32 altered)]
-  for variant in bad do
-    discard (decodeScalarCallBytes variant)
-  pure bad
+  let original ← decodeScalarCallBytes input
+  let removed := encodeRows (rows.eraseIdx! 19)
+  let rebound := encodeRows (rows.set! 32 altered)
+  let diagnose : ScalarCall → Except String Unit := fun (changed : ScalarCall) => do
+    let before := original.body.instructions
+    let after := changed.body.instructions
+    if after = before.eraseIdx 19 then throw "missing sum assertion"
+    if after[32]? ≠ before[32]? && after.eraseIdx 32 = before.eraseIdx 32 then
+      throw "changed storage binding"
+    pure ()
+  for (variant, reason) in [(removed, "missing sum assertion"), (rebound, "changed storage binding")] do
+    let changed ← decodeScalarCallBytes variant
+    let .error message := diagnose changed | throw "unchanged scalar relation"
+    unless message == reason do throw message
+  pure [removed, rebound]
 
 def replay (before after : System.FilePath) : IO Unit := do
   let bytes := fun (dir : System.FilePath) (suffix : String) => do

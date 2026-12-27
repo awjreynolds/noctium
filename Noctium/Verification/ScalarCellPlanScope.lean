@@ -227,6 +227,7 @@ theorem lower_guards_empty (state : List StateDecl) (entry : Entrypoint)
       Impact.publicInputScalarCompatible input)
     (cellEffects : ScalarCellSourceReads.ScalarCellEffects state entry.effects) :
     plan.guards = [] := by
+  have _ := compatible
   obtain ⟨boundaries, inputPlan, _, prefixAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
   have prefixGuards : inputPlan.guards = [] := by

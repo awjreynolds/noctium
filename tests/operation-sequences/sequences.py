@@ -112,9 +112,9 @@ MINT_ENTRY = EDITS["MINT_ENTRY"]
 
 def drop_single_use_checks(text):
     for line in (
-        "    require eq(spent, false)\n",
-        "    require eq(eq(funded, 0), false)\n",
-        "    require eq(previousCredit, 0)\n",
+        '    assert eq(spent, false), "claim already spent"\n',
+        '    assert eq(eq(funded, 0), false), "escrow has no funds"\n',
+        '    assert eq(previousCredit, 0), "beneficiary already credited"\n',
     ):
         text = replace(line, "")(text)
     return text
@@ -771,6 +771,12 @@ def main():
     args = parser.parse_args()
     names = args.operation or list(TRACED)
     fixture = load(SEQUENCES.read_bytes(), SEQUENCES_SHA256)
+    for name in names:
+        if name in OPERATIONS:
+            source = OPERATIONS[name]["source"]
+            record = ROOT / fixture["operations"][name]["record"]
+            pins = CORPUS["strict_json"](record.read_bytes(), "record")["sourceSha256"]
+            require(sha((ROOT / source).read_bytes()) == pins.get(source), f"source_pin: {name}")
     base = ROOT / "build/experiments"
     base.mkdir(parents=True, exist_ok=True)
     failures, traces = {}, {}

@@ -51,6 +51,14 @@ class Receipts(unittest.TestCase):
     def compare(self, value, emitted, name="tests/x-receipt.json"):
         return receipts.compare(name, value, emitted)
 
+    def test_client_circuit_is_an_artifact_but_the_tool_is_not(self):
+        for key in ("clientCircuit", "acyclic", "scriptedClient", "toolbox"):
+            with self.subTest(key=key):
+                receipt = {key: {"circuitSha256": PLAN}, "circuitToolSha256": PLAN,
+                           "circuitCliSha256": PLAN, "impactPlanSha256": CIRCUIT}
+                self.assertEqual(self.compare(receipt, {CIRCUIT: ["a", "b"]})["unmatched"],
+                                 [key + ".circuitSha256"])
+
     def test_identical_needs_every_artifact(self):
         both = {CIRCUIT: ["x.lean", "x.zkir"], PLAN: ["x.lean", "x.impact.json"]}
         self.assertEqual(self.compare(receipt(), both)["state"], "identical")
@@ -146,6 +154,19 @@ class States(unittest.TestCase):
             self.assertEqual(row["status"], "accepted" if bound else "needs evidence")
             self.assertEqual(row["result"] != old, bound)
 
+    def test_a_reader_replaces_an_older_outcome_with_its_review_and_resolution(self):
+        line = {"commit": "new", "reader": "a reader", "requiredWork": "shown by b"}
+        old = {"revision": "old", "files": {"lean-toolchain": "old"}, "positive": "p", "negative": "n",
+               "review": "earlier", "resolution": "earlier"}
+        for negative, text in (("n", ("earlier", "earlier")), ("m", ("Read by a reader.", "shown by b"))):
+            row = review(result=copy.deepcopy(old))
+            outcome = {"positive": "p", "negative": negative}
+            replay["bind_row"](row, {"state": receipts.REPLAYED}, "new", {}, line, outcome)
+            result = row["result"]
+            self.assertEqual((result["positive"], result["negative"]), ("p", negative))
+            self.assertEqual((result["review"], result["resolution"]), text)
+            self.assertEqual(result["acceptance"], line)
+
     def test_the_replay_lists_the_test_files_of_a_row(self):
         cited, unread = "runtime/tests/opaque_cells.rs", "runtime/tests/flat_record_cell.rs"
         row = review(evidence=[cited], result={
@@ -209,18 +230,69 @@ class States(unittest.TestCase):
                                     (state / "rebind/two", [])])
             self.assertFalse((state / "rebind/one").exists())
 
+    def test_rebind_summary_uses_the_written_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "docs/compatibility/native-220.md"
+            path.parent.mkdir(parents=True)
+            old = "The table currently lists 1 accepted row, 2 open rows and 0 paused rows."
+            path.write_text(f"{old}\n\n{old}\n")
+            with patch.dict(replay["write_table_summary"].__globals__, ROOT=root):
+                replay["write_table_summary"]([
+                    {"status": "needs evidence"}, {"status": "needs evidence"},
+                    {"status": "paused"}])
+            self.assertEqual(path.read_text().count(
+                "The table currently lists 0 accepted rows, 2 open rows and 1 paused row."), 2)
+
+    def test_a_correction_expires_only_with_a_fresh_reading(self):
+        row = json.loads(gate["TABLE"].read_bytes())["rows"][0]
+        key = row["id"]
+        manifest = {"rows": {}, "corrections": {key: {}}}
+        clear = replay["clear_completed_withdrawals"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "withdrawals.json"
+            path.write_text(json.dumps(manifest))
+            clear([{**row, "status": "needs evidence"}], "new", path)
+            self.assertEqual(json.loads(path.read_bytes()), manifest)
+            row["status"] = "accepted"
+            row["result"].update(revision="new", subjectSha256=gate["subject"](row))
+            for review in [{}, {"commit": "old", "reader": "reader"}, {"commit": "new", "reader": ""}]:
+                row["result"]["acceptance"] = review
+                with self.assertRaisesRegex(replay["ReplayError"], "needs a new reader"):
+                    clear([row], "new", path)
+                self.assertEqual(json.loads(path.read_bytes()), manifest)
+            row["result"]["acceptance"] = {"commit": "new", "reader": "reader"}
+            clear([row], "new", path)
+            self.assertEqual(json.loads(path.read_bytes())["corrections"], {})
+
+    def test_rebind_clears_only_freshly_accepted_withdrawals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "withdrawals.json"
+            path.write_text(json.dumps({"version": 1, "baseRevision": "e" * 40,
+                                        "rows": {"C-ADT-CELL-READ": {}, "C-ADT-CELL-WRITE": {}}}))
+            native = json.loads(gate["TABLE"].read_bytes())["rows"]
+            accepted = dict(native[0], status="accepted")
+            accepted["result"] = dict(accepted["result"], revision="a" * 40)
+            open_row = dict(native[1], status="needs evidence")
+            replay["clear_completed_withdrawals"]([accepted, open_row], "a" * 40, path)
+            self.assertEqual(json.loads(path.read_text())["rows"], {"C-ADT-CELL-WRITE": {}})
+            self.assertEqual(json.loads(path.read_text())["resolved"], {"C-ADT-CELL-READ": {}})
+
     def test_a_rebind_with_a_failed_row_records_it_and_fails(self):
         rebind = replay["rebind"]
-        inventory = SimpleNamespace(records={}, rows={}, table={}, recipes={"receiptChecks": {}})
+        table = {"rows": [{"id": "C-ADT-CELL-READ", "status": "needs evidence"}]}
+        inventory = SimpleNamespace(records={}, rows={}, table=table, recipes={"receiptChecks": {}})
         for result in (0, 1):
-            written = []
+            written, summaries = [], []
             with patch.dict(rebind.__globals__, committed_revision=lambda: "one",
                             fresh_state=lambda _: None, run=lambda _, r=result: r,
                             Inventory=lambda: inventory, all_states=lambda *_: ({}, {}),
-                            write_json=lambda path, _: written.append(path)), \
+                            write_json=lambda path, _: written.append(path),
+                            write_table_summary=lambda rows: summaries.append(rows)), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(rebind(SimpleNamespace(reviews=None)), result)
             self.assertEqual(written, [replay["TABLE"], replay["STATUS"]])
+            self.assertEqual(summaries, [table["rows"]])
 
     def test_rejected_program_needs_its_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory, \
@@ -290,12 +362,15 @@ class Rebind(unittest.TestCase):
             (self.root / name).write_text(json.dumps(value))
 
     def row(self, key):
-        return review(id=key, path=self.SOURCE, evidence=[self.SOURCE], result={
+        row = review(id=key, path=self.SOURCE, evidence=[self.SOURCE], result={
             "revision": "0" * 40, "subjectSha256": "1" * 64, "positive": "yes",
             "negative": "no", "review": "read",
             "record": self.RECORD, "resolution": "none", "files": {
                 self.SOURCE: "3" * 64, self.RECORD: "3" * 64,
                 "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "4" * 64}})
+
+        row["result"]["subjectSha256"] = gate["subject"](row)
+        return row
 
     def patched(self, **changes):
         names = {"ROOT": self.root, "TABLE": self.root / "table.json",
@@ -314,6 +389,13 @@ class Rebind(unittest.TestCase):
         self.printed = printed.getvalue()
         rows = json.loads((self.root / "table.json").read_text())["rows"]
         return {row["id"]: row for row in rows}, json.loads((self.root / self.RECORD).read_text())
+
+    def test_rebind_only_clears_withdrawals_under_its_root(self):
+        path = self.root / replay["WITHDRAWALS"]
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"rows": {self.GOOD: {}, self.BAD: {}}}))
+        self.rebind()
+        self.assertEqual(json.loads(path.read_bytes())["rows"], {self.BAD: {}})
 
     def test_the_checker_accepts_a_rebound_row(self):
         rows, _ = self.rebind()
@@ -339,7 +421,7 @@ class Rebind(unittest.TestCase):
         row = self.table["rows"][0]
         row["evidence"], row["path"] = [self.SOURCE, added], f"{self.SOURCE} -> {produced}"
         (self.root / "table.json").write_text(json.dumps(self.table))
-        rows, _ = self.rebind()
+        rows, _ = self.rebind(self.reviews(self.line(self.GOOD)))
         files = rows[self.GOOD]["result"]["files"]
         self.assertEqual({name: files.get(name) for name in (added, produced)},
                          {name: replay["digest_path"](self.root / name)
@@ -416,11 +498,26 @@ class Rebind(unittest.TestCase):
         self.outcomes[self.BAD] = outcome()
         self.table["rows"][1]["dependencies"] = [self.GOOD]
         self.open_row(self.GOOD)
-        rows, record = self.rebind()
+        rows, record = self.rebind(self.reviews(self.line(self.BAD)))
         self.assertEqual(rows[self.BAD]["status"], "needs evidence")
         self.assertEqual(self.state(self.BAD)["blockedBy"], [self.GOOD])
         self.assertNotIn("awaitsReader", self.state(self.BAD))
         self.assertIs(record["observations"][self.BAD]["passed"], False)
+
+    def test_a_changed_accepted_criterion_needs_a_reader_at_this_commit(self):
+        row = self.table["rows"][0]
+        row["success"] = "changed criterion"
+        table = self.root / "table.json"
+        table.write_text(json.dumps(self.table))
+        rows, _ = self.rebind()
+        self.assertEqual(rows[self.GOOD]["status"], "needs evidence")
+        self.assertTrue(self.state(self.GOOD)["awaitsReader"])
+        table.write_text(json.dumps(self.table))
+        with self.assertRaisesRegex(replay["ReplayError"], "was read at"):
+            self.rebind(self.reviews(self.line(self.GOOD, commit="b" * 40)))
+        rows, _ = self.rebind(self.reviews(self.line(self.GOOD)))
+        self.assertEqual(rows[self.GOOD]["status"], "accepted")
+        self.assertEqual(rows[self.GOOD]["result"]["acceptance"]["commit"], self.COMMIT)
 
     def test_a_line_of_a_reader_accepts_an_open_row_that_passes(self):
         self.open_row(self.GOOD)
@@ -805,6 +902,22 @@ class ExternalInputs(unittest.TestCase):
             good.with_name("compactc.bin").write_bytes(b"another")
             self.assertEqual(find(runner), {})
 
+    def test_missing_parameters_stop_before_the_first_build(self):
+        runner = replay["Runner"]
+        external = {f"K{k}_SRS": {"path": f"verified-params/bls_midnight_2p{k}", "sha256": "x"}
+                    for k in (9, 13, 17)}
+        inventory = SimpleNamespace(recipes={"external": external})
+        for recipe, degree in (({"assemble": "A.go"}, 9), ({"keys": {}}, 9),
+                               ({"external": "K13_SRS"}, 13), ("${K17_SRS:?}", 17)):
+            with self.subTest(recipe=recipe), patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.directory)), \
+                    patch.dict(runner.__init__.__globals__, ROOT=self.directory, DOWNLOADS=self.directory,
+                               runtime_digest=lambda: self.fail("runtime build inputs read before preflight")):
+                with self.assertRaisesRegex(replay["ReplayError"], f"missing pinned parameters K{degree}_SRS") as error:
+                    runner(inventory, self.directory, [recipe])
+                self.assertIn(str(self.directory / "build" / external[f"K{degree}_SRS"]["path"]), str(error.exception))
+                replay["require_parameters"]([recipe], external, {f"K{degree}_SRS": "verified"})
+        replay["require_parameters"]([{"emit": "A.lean"}], external, {})
+
     def test_only_the_published_zkir_program_makes_keys(self):
         def published_program(path):
             if path.read_bytes() != b"published":
@@ -937,11 +1050,11 @@ class Commands(unittest.TestCase):
         inventory = replay["Inventory"]()
         key, name = "C-ADT-LIST-ITERATOR", "packaged_swift_snapshot_pages"
         self.assertNotIn(name, inventory.rows[key]["observation"]["checks"])
-        self.assertEqual(inventory.checks(key).count(name), 1)
+        self.assertNotIn(name, inventory.checks(key))
         self.assertIn("deep_opaque_bytes_list", inventory.programs(key))
-        self.assertIn(name, inventory.recipes_for(key)["scripts"])
+        self.assertNotIn(name, inventory.recipes_for(key)["scripts"])
         page_test = "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift"
-        self.assertIn(page_test, replay["row_reads"](inventory, key))
+        self.assertNotIn(page_test, replay["row_reads"](inventory, key))
         self.assertIn(ROOT / page_test,
                       replay["script_reads"](inventory.recipes["scripts"][name]))
         self.assertIn(ROOT / "tests/swift-snapshot-pages.sh",
@@ -971,7 +1084,8 @@ class Commands(unittest.TestCase):
                 ("program", "scripts/check-native-220.py", "docs/compatibility/native-220.json")):
             with self.subTest(how):
                 self.assertIn(ROOT / file, reads(f"run {script} {{output}}"))
-        self.assertEqual([p for p in reads("bash tests/disclosure-cli.sh") if ".lake" in p.parts], [])
+        inputs = reads("bash tests/disclosure-cli.sh")
+        self.assertEqual([p for p in inputs if ".lake" in p.relative_to(ROOT).parts], [])
 
     def failures(self, step, folder, passes=True):
         """Replay a row that has one command and one named check."""
@@ -1274,6 +1388,40 @@ class Commands(unittest.TestCase):
                         self.assertTrue(not inputs or any(f"{n}=" in variables for n in inputs),
                                         f"sets none of {sorted(inputs)}")
 
+    def test_replay_includes_new_lean_evidence_and_retained_programs_once(self):
+        inventory = replay["Inventory"]()
+        key = "C-LANG-TUPLE"
+        row = inventory.rows[key]["row"]
+        valid = "tests/OrdinaryTupleInputs.lean"
+        invalid = "tests/OrdinaryTupleInputsInvalid.lean"
+        retained = "tests/Disclosure.lean"
+        row["result"]["files"] = {valid: "old", retained: "old"}
+        row["evidence"] = [valid, invalid, "runtime/tests/native_counter.rs"]
+        self.assertEqual(inventory.lean_sources(key), sorted([valid, invalid, retained]))
+        self.assertEqual(inventory.rejections[invalid]["errors"], ["tuple index 2 is out of bounds"])
+
+    def test_open_rows_select_current_checks_without_editing_archived_outcomes(self):
+        inventory = replay["Inventory"]()
+        replacements = {
+            "C-ADT-MAP-INSERTCOIN": "binary_keys_use_the_exact_compact_atom",
+            "C-STDLIB-SERIALIZE": "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+            "C-STDLIB-DESERIALIZE": "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+        }
+        self.assertEqual(set(inventory.recipes["replayChecks"]), set(replacements))
+        for key, current in replacements.items():
+            entry = inventory.rows[key]
+            archived = json.loads((ROOT / entry["record"]).read_bytes())["observations"][key]
+            self.assertEqual(inventory.records[entry["record"]]["observations"][key], archived)
+            self.assertIn(current, inventory.checks(key))
+            old = ("a_contract_with_an_opaque_byte_key_is_not_deployed" if key.startswith("C-ADT-")
+                   else "p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs")
+            expected = [current if check == old else check for check in archived["checks"]]
+            if key == "C-ADT-MAP-INSERTCOIN":
+                needed = "typed_coin_keys_require_an_existing_parent_and_an_unused_leaf"
+                if needed not in expected:
+                    expected.append(needed)
+            self.assertEqual(entry["observation"]["checks"], expected)
+
     def test_every_recorded_check_has_a_recipe(self):
         inventory = replay["Inventory"]()
         recipes = inventory.recipes
@@ -1411,17 +1559,33 @@ class CommittedArtifacts(unittest.TestCase):
     def test_an_artifact_must_equal_the_current_output(self):
         origin = {"source": "tests/C.lean", "roles": ["ledger"]}
         self.assertEqual(self.compare(origin),
-                         (1, [("tests/C.lean", ["ledger"])]))
+                         (1, [("tests/C.lean", ["ledger"], None)]))
         with self.assertRaisesRegex(replay["ReplayError"],
                                     "check reads files that differ .* output: C.go.zkir"):
             self.compare(origin, b"older")
+
+    def test_generated_bindings_are_checked_at_their_emitted_paths(self):
+        origins = replay["committed_origins"](json.loads(replay["RECIPES"].read_bytes())["committed"])
+        bindings = [path for path in replay["fixture_files"]() if path.suffix in (".rs", ".ts")]
+        self.assertEqual(len(bindings), 3)
+        for path in bindings:
+            language = "rust" if path.suffix == ".rs" else "typescript"
+            name = f"bindings/{language}/{path.name}"
+            calls = []
+            def generate(source, roles, arguments):
+                calls.append(arguments)
+                return {"ok": True, "files": {name: replay["digest_path"](path)}}, ROOT
+
+            with self.subTest(path=path), patch.dict(replay["emit"].__globals__, emission=generate):
+                self.assertEqual(replay["compare_artifacts"]({path: origins[path]}), (1, {}))
+                self.assertEqual(calls[0][-3:], ["--bindings", language, "--output"])
 
     def test_a_renamed_artifact_is_compared(self):
         origin = {"source": "tests/C.lean", "roles": []}
         with self.assertRaisesRegex(replay["ReplayError"], "circuit.zkir"):
             self.compare(origin, name="circuit.zkir")
         self.assertEqual(self.compare(origin | {"as": "C.go.zkir"}, name="circuit.zkir"),
-                         (1, [("tests/C.lean", [])]))
+                         (1, [("tests/C.lean", [], None)]))
 
     def test_an_exception_must_keep_its_digest(self):
         origin = {"reason": "written by hand", "sha256": replay["sha256"](b"current")}

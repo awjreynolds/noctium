@@ -1,3 +1,5 @@
+import Noctium.Backend.KeyGeneration
+import Noctium.Backend.Zkir
 import Noctium.Frontend
 
 open scoped Noctium
@@ -32,6 +34,16 @@ end
 
 noctium_implements WidthImplementation implements NarrowWidth
 noctium_implements WidthImplementation implements WideWidth
+
+def interface_methods_have_proof_circuits : _root_.Bool :=
+  ["update", "extra"].all fun required =>
+    WidthImplementation.entrypoints.any fun method =>
+      method.name == required &&
+      match Backend.Zkir.lowerEntrypoint WidthImplementation.state method with
+      | .ok relation => (Backend.KeyGeneration.refusalReason? relation).isNone
+      | .error _ => _root_.Bool.false
+
+#guard interface_methods_have_proof_circuits
 
 noctium_circuit narrowWidthInput where
   private target : ContractRef NarrowWidth

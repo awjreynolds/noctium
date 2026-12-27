@@ -167,7 +167,7 @@ private def malformedMerklePathShape : AggregateValue :=
 #guard match Types.compileType merklePathEnvironment merklePathType with
   | .ok compiled =>
       match Types.checkValue compiled malformedMerklePathBool with
-      | .error _ => Bool.true
+      | .error message => message == "aggregate scalar is outside its type"
       | .ok _ => Bool.false
   | .error _ => Bool.false
 
@@ -204,9 +204,9 @@ noctium_contract SpentLeafSource where
 
   entry spend uses spendInputs where
     checkRoot entries against candidateRoot as known
-    require eq(known, true)
+    assert eq(known, true), "known must be true"
     member spent[spentLeaf] as used
-    require eq(used, false)
+    assert eq(used, false), "used must be false"
     insert spent[spentLeaf]
   end
 end

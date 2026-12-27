@@ -355,7 +355,8 @@ private def replayCounterSource : IO Unit := do
   let run (next : Nat) := counterAdvance.source.run (context fun _ => scalar 0)
     [("expected", .uint 255 next), ("$helper1", .uint 255 7), ("$helper4", .uint 255 next)]
     {cells := [("count", .uint 255 7)]}
-  unless (run 8).isOk && !(run 9).isOk do
+  unless (run 8).isOk do throw (IO.userError "PrivateStateCounter.advance: valid increment failed")
+  let .error "helper assertion failed" := run 9 |
     throw (IO.userError "PrivateStateCounter.advance: unexpected source result")
 
 private def replayUnguarded (directory : System.FilePath) : IO Unit := do

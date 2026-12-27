@@ -14,7 +14,7 @@ noctium_contract BalanceReceiveSameCall where
     tokenBalance(color, true) as starting
     when enabled receiveUnshielded(color, 7)
     tokenBalance(color, true) as afterReceive
-    require eq(afterReceive, expected)
+    assert eq(afterReceive, expected), "afterReceive does not match expected"
     return before : UInt 128 := starting
     return after : UInt 128 := afterReceive
   end

@@ -56,6 +56,7 @@
     {"tag": "assert",
      "span":
      {"line": 17, "file": "examples/PrivateStateCounter.lean", "column": 1},
+     "message": "private counter must increase by one",
      "condition":
      {"tag": "eq",
       "span":
@@ -89,6 +90,7 @@
     {"tag": "assert",
      "span":
      {"line": 17, "file": "examples/PrivateStateCounter.lean", "column": 1},
+     "message": "next does not match expected",
      "condition":
      {"tag": "eq",
       "span":

@@ -1,4 +1,4 @@
-import { protocolVersions, bytes, connect, SdkError, uint } from "./index.js"
+import { checkedIntentDigests, protocolVersions, bytes, connect, SdkError, uint } from "./index.js"
 import type { Binding, Capability, Client, Connected, HostInfo, Invocation, Operations, Options, Receipt, Request, Witness } from "./index.js"
 
 export interface Codec<T> {
@@ -213,7 +213,8 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
       },
       async prove(input, options) {
         const verified = await raw.prove!(prepare(schema, input), options)
-        return {publicIntent: verified.publicIntent, result: decode<R>(result, verified.result)}
+        return {...checkedIntentDigests(verified), publicIntent: verified.publicIntent,
+          result: decode<R>(result, verified.result)}
       },
       deploy(input, options) { return raw.deploy!(schema.constructor.encode(input), options) },
       async submit(input, options) {

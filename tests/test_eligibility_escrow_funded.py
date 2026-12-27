@@ -102,9 +102,12 @@ class ReceiptTests(unittest.TestCase):
         self.receipt.write_bytes(b"prior success")
         fixture = ROOT / "docs/development/eligibility-escrow-funded-receipt.json"
         self.report = json.loads(fixture.read_text())
+        revision = COMPILER_IDENTITY["git"](ROOT, "rev-parse", "HEAD").decode().strip()
+        compiler = COMPILER_IDENTITY["compiler_digest"](ROOT, revision)
         bundle_root = root / "bundles"
         self.bundles = {}
         for role, pins in self.report["bundles"].items():
+            pins.update(compilerRevision=revision, compilerDigest=compiler)
             bundle = bundle_root / role
             bundle.mkdir(parents=True)
             (bundle / "manifest.json").write_text(json.dumps({

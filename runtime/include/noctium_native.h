@@ -39,7 +39,10 @@ extern "C" {
    Wrong/stale/crossed replies reject and retain pending state. Successful resume
    verifies the frozen statement/proof with the retained VK/SRS, attaches native
    ledger V4 proof, rechecks binding and roundtrips serialization inside Rust. Exactly
-   one response completes a session. Result JSON contains publicIntentHex and
+   one response completes a session. Save intentSha256 with the displayed call
+   inputs and deploymentIntentSha256 with the deployment inputs (null when
+   absent). Each digest covers the tagged unsealed proved intent, including
+   its binding randomness. Result JSON also contains publicIntentHex and
    publicIntentSha256, with intentEncoding=public-pedersen-commitment, funded=false
    and submitted=false. This public native intent projection contains the binding
    commitment, never its private randomness. It is not a funded/sealed transaction.
@@ -61,6 +64,11 @@ extern "C" {
    Cancellation discards their late completion but does not hard-stop CPU work.
    Hard stop/deadline enforcement requires a host worker policy. In-flight work
    still occupies its resource slot after cancel/free, until its call returns.
+
+   prepare_call opens a session whose advance returns the height, block and call count.
+   Its private_request returns the values that the call returns, as a JSON object or
+   null. They may be secret. The arguments are private too. Free the session, or take
+   it from Rust, to revoke the private tokens. A prepared call cannot be resumed.
 
    Limits: 8 combined proof sessions, witness target contexts, client sessions and
    composition owner contexts,
@@ -84,7 +92,9 @@ enum { NOCTIUM_NATIVE_OK=0, NOCTIUM_NATIVE_INVALID_ARGUMENT=1,
   NOCTIUM_NATIVE_INVALID_HANDLE=2, NOCTIUM_NATIVE_INVALID_STATE=3,
   NOCTIUM_NATIVE_INVALID_RESPONSE=4, NOCTIUM_NATIVE_LIMIT=5,
   NOCTIUM_NATIVE_INTERNAL=6, NOCTIUM_NATIVE_BUFFER_TOO_SMALL=7,
-  NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS=8 };
+  NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS=8,
+  NOCTIUM_NATIVE_MISSING_INTENT_SHA256=9,
+  NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH=10 };
 /* chain_parameters in this file is the chain's current LedgerParameters, in
    tagged Ledger 10 encoding. Read it from the node or indexer that serves the chain on
    which the call will run. The proof fixes the call's gas, so parameters of another
@@ -99,6 +109,15 @@ enum { NOCTIUM_NATIVE_OK=0, NOCTIUM_NATIVE_INVALID_ARGUMENT=1,
    in a call that cannot be proved. */
 int32_t noctium_native_check_chain_parameters(
   const uint8_t *chain_parameters,size_t chain_parameters_len);
+/** Immediately after a failed begin, witness_target_begin or begin_from_witness on this
+    thread, copy the public bundle code without a terminator. Returns its byte count,
+    or zero for no bundle error, a null destination or insufficient capacity. */
+size_t noctium_native_bundle_reason(uint8_t *out,size_t capacity);
+int32_t noctium_native_prepare_call(
+  const uint8_t *descriptor,size_t descriptor_len,
+  const uint8_t *arguments,size_t arguments_len,
+  const uint8_t *caller_srs,size_t caller_len,
+  const uint8_t *callee_srs,size_t callee_len,uint64_t *out_session);
 int32_t noctium_native_begin(
   const uint8_t *descriptor,size_t descriptor_len,
   const uint8_t *configuration,size_t configuration_len,
@@ -409,8 +428,8 @@ int32_t noctium_native_begin_from_witness(
 
    target_restore takes the same descriptor, state and entropy, plus the exact
    durable deployment attempt ID. It restores the original address from the
-   host-authorized DirectoryJournal before registering the target. For checked
-   restore, wrap the target descriptor as {"target":<target descriptor>,
+   host-authorized DirectoryJournal before registering the target.
+   Wrap the target descriptor as {"target":<target descriptor>,
    "client":<client descriptor>,"transactionId":"<deployment transaction ID>",
    "contractAddress":"<deployment address>"}. Rust checks the full client policy,
    transaction ID and address against the same record before registration.
@@ -418,8 +437,8 @@ int32_t noctium_native_begin_from_witness(
      "prior":{"bundleDirectory":"<explicit directory>",
        "trustedManifestSha256":"<independent lowercase SHA-256>"},
      "bootstrapKeyHex":"<canonical lowercase hex tagged Schnorr verifying key>"}.
-   call_recover
-   takes that restored target, a separate interrupted call attempt ID, an SDK60
+   call_recover_checked takes the restored target, a separate interrupted call
+   attempt ID, its expected transaction ID, an SDK60
    client descriptor and its private hostContext JSON. It recovers through the
    same journal and revalidates that attempt ID against the context.
 
@@ -523,6 +542,7 @@ int32_t noctium_native_contract_witness_resume(
   uint64_t *out_result);
 /* Prove a completed witness and return its declared call outputs as a private
    application JSON token. Fresh 32-byte entropy is required for the first proof.
+   After proof, witness_advance returns intentSha256 alongside completed.
    Repeated reads return separate owned tokens without reproving. Tokens are
    revoked by witness_start or witness_free. This does not submit the call. */
 int32_t noctium_native_contract_witness_prove_result(
@@ -541,11 +561,6 @@ int32_t noctium_client_contract_call_start(
   const uint8_t *coins,size_t coins_len,
   const uint8_t *client_descriptor,size_t client_descriptor_len,
   const uint8_t *setup,size_t setup_len,uint64_t *out_client);
-int32_t noctium_native_contract_call_recover(
-  uint64_t target,
-  const uint8_t *call_attempt_id,size_t call_attempt_id_len,
-  const uint8_t *client_descriptor,size_t client_descriptor_len,
-  const uint8_t *host_context,size_t host_context_len,uint64_t *out_client);
 
 /* Bind recovery to the checkpoint's 64-byte lowercase hex Call transaction ID. */
 int32_t noctium_native_contract_call_recover_checked(
@@ -640,12 +655,21 @@ int32_t noctium_client_contract_maintenance_start(
    the unchanged contract intent, native proof, fees, sealed transaction, applied
    state, receipt and journal correlation inside the library. Funding and signing
    requests carry the public fields entrypoint (string or null), networkId (string)
-   and maxDust (canonical decimal string) for the approval. The fee budget and the
-   current ledger rules are checked before the signing request is made. A call
+   and maxDust (canonical decimal string). Both require intentSha256, the
+   64 lowercase hex digits from the matching proof result. For a standalone
+   client, save intentSha256 from the ready result before prepare. Compare
+   before calling noctium_localnet_resolve. Include intentSha256 in the
+   correlation JSON for noctium_client_resume, even on service failure.
+   Missing or null returns NOCTIUM_NATIVE_MISSING_INTENT_SHA256 (9).
+   A different value returns NOCTIUM_NATIVE_INTENT_SHA256_MISMATCH (10).
+   Both leave the reply and pending request live for retry.
+   Rust checks the fee budget and current ledger rules before signing. A call
    proved on a contract state that has changed since fails with
    noctium_client_StaleState before any funding or signing request. Load the state
    again and prove a new call. A call proved with other chain parameters than the
    snapshot holds fails with noctium_client_ChainParametersChanged at the same point.
+   noctium_client_OutsideTimeToDismiss means work before fee collection exceeds the
+   ledger time limit for this transaction size. Split the call into smaller calls.
    noctium_client_start and noctium_client_start_from_witness compare the chain with the initial state of the
    session's own deployment, so they also refuse a contract that is not deployed.
    They cannot succeed after any change. Use noctium_client_contract_call_start or
@@ -743,7 +767,10 @@ int32_t noctium_client_recover_checked(
        private store held another revision. Never repeat the call. privateCommitted
        is false. Keep the journal record, because it holds the staged private values.
        Read the contract state and reconcile the private state yourself.
-     Rejected: The attempt can never land. Prove a new call if it is still needed.
+     Rejected: The attempt can never land. After submit, the chain adapter reported that
+       no node can have taken the first broadcast. After observe, its time to live
+       passed and a complete scan of the finalized chain did not find it. Prove a new
+       call if it is still needed.
      Cancelled: The attempt was cancelled before it was sent. It is over.
      Failed: The client could not read its own attempt. Treat it as Uncertain and
        reload it.

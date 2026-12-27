@@ -103,9 +103,7 @@ pub(crate) fn chain_parameters(bytes: &Uint8Array) -> Result<LedgerParameters, J
     decode_chain_parameters(&input(bytes, MAX_BYTES)?).map_err(|_| refused())
 }
 
-// The witness result feeds the circuit. A contract call reports only completion,
-// matching the native contract witness ABI even for a scalar source result.
-fn contract_completion(status: &Value) -> Option<Value> {
+fn transaction_completion(status: &Value) -> Option<Value> {
     let fields = status.as_object()?;
     if fields.len() != 3
         || status["abiVersion"].as_u64() != Some(1)
@@ -122,7 +120,14 @@ enum ProofTarget {
     Contract,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum WitnessMode {
+    Transaction,
+    Evaluation,
+}
+
 struct Invocation {
+    mode: Option<WitnessMode>,
     target: ProofTarget,
     execution: WitnessExecution,
     parameters: TrustedParameters,
@@ -170,6 +175,7 @@ impl AuthenticatedWitness {
         )
         .map_err(execution_failure)?;
         Ok(Self(Some(Invocation {
+            mode: None,
             target: ProofTarget::Fresh {
                 bundle,
                 ttl: target.ttl,
@@ -180,15 +186,12 @@ impl AuthenticatedWitness {
     }
 
     pub fn advance(&mut self) -> Result<Uint8Array, JsValue> {
-        let active = self.active()?;
-        let result = active.execution.advance().map_err(execution_failure)?;
-        let status = result.as_json();
-        if matches!(active.target, ProofTarget::Contract) && status["status"] == "completed" {
-            let completion =
-                contract_completion(status).ok_or_else(|| JsValue::from(ffi::INVALID_STATE))?;
-            return encode(&completion);
-        }
-        encode(status)
+        self.step(WitnessMode::Evaluation)
+    }
+
+    #[wasm_bindgen(js_name = advanceTransaction)]
+    pub fn advance_transaction(&mut self) -> Result<Uint8Array, JsValue> {
+        self.step(WitnessMode::Transaction)
     }
 
     #[wasm_bindgen(js_name = privateRequest)]
@@ -239,6 +242,9 @@ impl AuthenticatedWitness {
     #[wasm_bindgen(js_name = prepareProof)]
     pub fn prepare_proof(&mut self) -> Result<BrowserProof, JsValue> {
         let invocation = self.active()?;
+        if invocation.mode != Some(WitnessMode::Transaction) {
+            return Err(JsValue::from(ffi::INVALID_STATE));
+        }
         let mut rng = fresh_rng()?;
         let proof = match &invocation.target {
             ProofTarget::Fresh { bundle, ttl } => {
@@ -264,10 +270,30 @@ impl AuthenticatedWitness {
         parameters: TrustedParameters,
     ) -> Self {
         Self(Some(Invocation {
+            mode: Some(WitnessMode::Transaction),
             target: ProofTarget::Contract,
             execution,
             parameters,
         }))
+    }
+
+    fn step(&mut self, mode: WitnessMode) -> Result<Uint8Array, JsValue> {
+        let active = self.active()?;
+        if *active.mode.get_or_insert(mode) != mode {
+            return Err(JsValue::from(ffi::INVALID_STATE));
+        }
+        let result = active.execution.advance().map_err(execution_failure)?;
+        let status = result.as_json();
+        if mode == WitnessMode::Evaluation {
+            return encode(status);
+        }
+        match status["status"].as_str() {
+            Some("completed") => encode(
+                &transaction_completion(status).ok_or_else(|| JsValue::from(ffi::INVALID_STATE))?,
+            ),
+            Some("need_host" | "failed") if status.get("result").is_none() => encode(status),
+            _ => Err(JsValue::from(ffi::INVALID_STATE)),
+        }
     }
 
     fn active(&mut self) -> Result<&mut Invocation, JsValue> {
@@ -337,6 +363,16 @@ impl BrowserProvedCall {
         Ok(Uint8Array::from(bytes.as_slice()))
     }
 
+    #[wasm_bindgen(js_name = intentSha256)]
+    pub fn intent_sha256(&self) -> String {
+        self.0.intent_sha256()
+    }
+
+    #[wasm_bindgen(js_name = deploymentIntentSha256)]
+    pub fn deployment_intent_sha256(&self) -> Result<Option<String>, JsValue> {
+        self.0.deployment_intent_sha256().map_err(execution_failure)
+    }
+
     /// Public projection of an unsealed call. The source Runtime and opening stay in WASM.
     #[wasm_bindgen(js_name = publicIntent)]
     pub fn public_intent(&self) -> Result<Uint8Array, JsValue> {
@@ -350,15 +386,15 @@ impl BrowserProvedCall {
 
 #[cfg(test)]
 mod tests {
-    use super::contract_completion;
+    use super::transaction_completion;
     use serde_json::json;
 
     #[test]
-    fn contract_completion_keeps_the_scalar_witness_result_inside_wasm() {
+    fn transaction_completion_keeps_the_scalar_witness_result_inside_wasm() {
         let completed = json!({"abiVersion":1,"status":"completed","result":"14"});
         let public = json!({"abiVersion":1,"status":"completed"});
-        assert_eq!(contract_completion(&completed), Some(public.clone()));
-        assert_eq!(contract_completion(&public), None);
+        assert_eq!(transaction_completion(&completed), Some(public.clone()));
+        assert_eq!(transaction_completion(&public), None);
         for (field, value) in [
             ("abiVersion", json!(2)),
             ("status", json!("failed")),
@@ -366,7 +402,7 @@ mod tests {
         ] {
             let mut malformed = completed.clone();
             malformed[field] = value;
-            assert_eq!(contract_completion(&malformed), None);
+            assert_eq!(transaction_completion(&malformed), None);
         }
     }
 }

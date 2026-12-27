@@ -84,6 +84,15 @@ private def rangeRow (operand : String) (width : Nat) : Json :=
     run #[wide, narrow] == #[wide, narrow] &&
     run #[narrow, rangeRow "%y" 16] == #[narrow, rangeRow "%y" 16]
 
+theorem guarded_range_retained (prior : Array Json) (operand condition : String) (width : Nat) :
+    let guarded := Json.mkObj [
+      ("op", toJson "constrain_bits"), ("val", toJson operand), ("bits", toJson width),
+      ("guard", toJson condition)]
+    run (prior.push guarded) = (run prior).push guarded := by
+  intro guarded
+  have unrecognized : key? guarded = none := by rfl
+  simp [run, rd% step.eq_def, unrecognized]
+
 #guard
   let guarded := Json.mkObj [
     ("op", toJson "constrain_bits"), ("val", toJson "%x"), ("bits", toJson (8 : Nat)),
@@ -96,3 +105,4 @@ private def rangeRow (operand : String) (width : Nat) : Json :=
 end Noctium.Verification.RangeDedupDecision
 
 #print axioms Noctium.Verification.RangeDedupDecision.run_push_drops_iff
+#print axioms Noctium.Verification.RangeDedupDecision.guarded_range_retained

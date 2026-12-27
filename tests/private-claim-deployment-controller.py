@@ -190,18 +190,44 @@ class PinRaces(unittest.TestCase):
                 expected,
             )
         self.assertEqual(sorted(p.name for p in work.iterdir()), ["native.json"])
-        for key in ("compilerDigest", "deploymentRecordSha256"):
-            changed_result = json.loads(json.dumps(expected))
-            changed_result["audit"][key] = "0" * 64
-            with self.assertRaisesRegex(AssertionError, "unexpected native audit fields"):
+        controller.validate_execution(expected, record)
+        for field, value, reason in (
+            ("currentFinalizedHeight", True, "finalized height"),
+            ("currentFinalizedHash", "x", "finalized hash"),
+            ("observations", [], "observation count"),
+            ("publicOnly", 1, "audit publicOnly"),
+            ("private", True, "audit fields"),
+            ("compilerDigest", "0" * 64, "audit fields"),
+            ("deploymentRecordSha256", "0" * 64, "audit fields"),
+        ):
+            changed_result = expected | {"audit": audit | {field: value}}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 controller.validate_execution(changed_result, record)
-        for key, reason in (
-            ("transactionId", "native observation differs from receipt"),
-            ("contractStateSha256", "native state digest differs from receipt"),
+        for field, value, reason in (
+            ("status", "failed", "execution status"),
+            ("address", "x", "execution address"),
+            ("address", "0" * 64, "deployment address"),
+            ("deploymentRecordSha256", None, "record digest"),
+            ("private", True, "execution fields"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"^{reason}$"):
+                controller.validate_execution(expected | {field: value}, record)
+        for field, value, reason in (
+            ("event", "Deploy", "observation event"),
+            ("height", False, "observation height"),
+            ("extrinsicIndex", -1, "extrinsic index"),
+            ("private", True, "observation fields"),
+            ("transactionId", "x", "observation transactionId"),
         ):
             changed_result = json.loads(json.dumps(expected))
+            changed_result["audit"]["observations"][1][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"^{reason}$"):
+                controller.validate_execution(changed_result, record)
+        for key, reason in (("transactionId", "Call receipt differs at transactionId"),
+                            ("contractStateSha256", "Call state digest differs")):
+            changed_result = json.loads(json.dumps(expected))
             changed_result["audit"]["observations"][1][key] = "0" * 64
-            with self.assertRaisesRegex(AssertionError, reason):
+            with self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 controller.validate_execution(changed_result, record)
 
     def test_private_helper_diagnostics_stay_out_of_public_output(self):
@@ -310,6 +336,7 @@ class PinRaces(unittest.TestCase):
             output = Path(request["nativeBundle"]).parent
             self.assertEqual(work, args.output)
             self.assertEqual(request["mode"], "prepare")
+            self.assertEqual(Path(request["abi"]), ROOT / "runtime/include/noctium_native.h")
             self.assertTrue(
                 {"endpoint", "privateConfig", "journalDirectory"}.isdisjoint(request)
             )

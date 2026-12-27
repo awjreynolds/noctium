@@ -55,4 +55,6 @@ private def narrowResultProgram : Program :=
         wrapper :: {helper with result := .scalar (.uint 254)} :: rest}
   | _ => asymmetricProgram
 
-#guard !(Helpers.compile narrowResultProgram "subtractAsymmetric").isOk
+#guard match (Helpers.compile narrowResultProgram "subtractAsymmetric") with
+  | .error message => message.message == "helper return type mismatch"
+  | .ok _ => _root_.Bool.false

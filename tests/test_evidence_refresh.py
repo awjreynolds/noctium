@@ -1,0 +1,411 @@
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+RUN = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
+SCOPE = RUN["schedule"].__globals__
+
+
+def node(*after, **options):
+    return {"after": list(after), "outputs": []} | options
+
+
+class EvidenceRefresh(unittest.TestCase):
+    def test_a_replay_with_differences_never_counts_as_equal(self):
+        step = RUN["DRIVER"].read_text().split("  R1)")[1].split(";;")[0]
+        pattern = re.search(r"measure '([^']+)' replay committed", step)[1]
+        for differed, failed, code in ((0, 0, 0), (10, 0, 1), (0, 10, 1), (3, 0, 1)):
+            line = f"9 committed files compared, 1 exceptions checked by digest, {differed} differed, {failed} to correct\n"
+            with self.subTest(line=line):
+                found = subprocess.run(["grep", "-Eq", pattern], input=line, text=True)
+                self.assertEqual(found.returncode, code)
+
+    def test_graph_drivers_and_coverage(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        shell = RUN["DRIVER"].read_text()
+        drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
+        order = RUN["validate"](graph, set(drivers))
+        self.assertEqual(len(order), len(drivers))
+        self.assertEqual(len(order), 72)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 671)
+        self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
+        for name, step in graph.items():
+            for parent in step["after"]:
+                self.assertLess(order.index(parent), order.index(name))
+        self.assertEqual(graph["R5"]["after"], ["R4"])
+        self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
+        for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
+                     "tests/project-dishonest.py", "tests/test_guide_examples.py"):
+            self.assertIn(name, shell.split("  R4)")[1].split("  R5)")[0])
+        self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
+        self.assertLess(order.index("R12-list"), order.index("R12"))
+        self.assertLess(order.index("R15"), order.index("R12"))
+        self.assertEqual(graph["R9c-local"]["products"], ["raw-claims-localnet-receipt.json"])
+        self.assertIn("R9c-local", graph["R11"]["after"])
+        for script in ("raw-claims", "counter", "runtime"):
+            self.assertIn(f"node scripts/localnet10/{script}.mjs", shell)
+        self.assertEqual(graph["R9c"]["port"], 29944)
+        self.assertEqual(graph["R9b"]["port"], 41944)
+        self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
+        subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
+
+    def test_k9_comparison_uses_the_staged_bundle_and_srs(self):
+        step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
+        stage = 'proof stage_scalar_fixture "$NOCTIUM_REPLAY_FIXTURE" "$work/k9"'
+        compare = next(line for line in step.splitlines() if "proof replay-typescript-rust-k7" in line)
+        self.assertLess(step.index(stage), step.index(compare))
+        self.assertTrue(compare.endswith(' "$work/k9"'))
+
+    def test_staged_node_replay_has_both_native_libraries(self):
+        name = "R9d-Staged-upgrade"
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = RUN["DRIVER"].read_text().split(f"  {name})")[1].split(";;")[0]
+        setup = step.split("    stage sdk-staged-upgrade --live")[0]
+        for key in ("SDK_RUNTIME", "SDK_RUNTIME_SHA256"):
+            self.assertIn(key, graph[name]["requires"])
+        self.assertIn('"$SDK_RUNTIME_SHA256" "$SDK_RUNTIME" | shasum -a 256 --check', setup)
+        self.assertIn('export NOCTIUM_REPLAY_RUNTIME="$SDK_RUNTIME"', setup)
+        self.assertIn('export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"', setup)
+        self.assertIn('bash sdk/node/build.sh "$NOCTIUM_REPLAY_ADDON"', setup)
+
+    def test_every_sdk_consumer_checks_the_archive_before_use(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        shell = RUN["DRIVER"].read_text()
+        check = shell.split('case "$step" in')[1]
+        consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
+                     "R9d-All", "R13a", "R13c", "R14"}
+        self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
+        for name in consumers:
+            self.assertTrue({"SDK_ARCHIVE", "SDK_ARCHIVE_SHA256"} <= set(graph[name]["requires"]))
+        self.assertIn('"$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check', check)
+        self.assertIn('proof replay-sdk-hosts --host rust --host node --archive "$SDK_ARCHIVE"', shell)
+        self.assertIn("archive/node_modules/@noctium/sdk/web", graph["R13a"]["products"])
+        self.assertIn('cmp "$SDK_ARCHIVE" "$work/../R13a.current/archive/sdk.tgz"', shell)
+
+    def test_r13c_refreshes_both_helper_proofs_with_another_verifier(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
+        self.assertIn("NOCTIUM_PROOF_SERVER", graph["R13c"]["requires"])
+        self.assertEqual(graph["R13c"]["outputs"], ["tests/helpers/helper-prove-evidence.json"])
+        ordered = ['require_input NOCTIUM_PROOF_SERVER', 'compile tests/HelperSource.lean',
+                   'for name in helperDirect helperComposed', 'build/zkir/bin/zkir compile',
+                   'node tests/helpers/qualify.mjs "$work/helpers" prove "$NOCTIUM_TYPED_WITNESS_BUNDLE/keys/entrypoint.verifier"',
+                   'cp "$work/helpers/helper-prove-evidence.json" "$1"']
+        positions = [step.index(item) for item in ordered]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_a_review_never_credits_a_pending_record(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        review = {"records": {"fresh": [], "waiting": [], "without-build": []},
+                  "open": {"records": {"without-build": "R10"}}, "pending": {"waiting": {"step": "R5"}}}
+        self.assertEqual(gate["credited"](review), {"fresh"})
+
+    def test_all_retained_records_have_owners_and_an_exact_review(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        groups = json.loads(gate["KEEP"].read_bytes())
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owners = gate["assignments"](groups, graph)
+        self.assertEqual(len(owners), 1335)
+        self.assertEqual(len(groups["port"]), 652)
+        for name in ("R16-quick", "R16-review"):
+            self.assertEqual(graph[name]["after"], ["R13"])
+        self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])
+        self.assertIn("scripts/check-live-record-runs.py", RUN["DRIVER"].read_text())
+        self.assertIn("scripts/rehearse-quick.py", RUN["DRIVER"].read_text())
+        graph["R1"]["outputs"].pop()
+        with self.assertRaisesRegex(ValueError, "missing refresh owner"):
+            gate["assignments"](groups, graph)
+        expected = {"revision": "one", "records": {"a": ["input", "R16-review", "hash"]}}
+        review = dict(expected, reviewer="reader", decision="approved")
+        gate["verify"](expected, review)
+        for change in (dict(revision="two"), dict(records={}), dict(reviewer=" "), dict(decision="pending")):
+            with self.assertRaisesRegex(ValueError, "review must approve"):
+                gate["verify"](expected, review | change)
+
+    def test_quick_rehearsal_includes_each_workflow_command(self):
+        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
+        steps = quick["quick_steps"](ROOT)
+        self.assertEqual(len(steps), 20)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text().split("  review-workflow:")[0]
+        self.assertEqual(len(steps), workflow.count("        run:"))
+        for step in steps:
+            command = quick["offline"](step["run"])
+            self.assertNotIn("git fetch", command)
+            self.assertNotIn("pipx install", command)
+            self.assertNotIn("rustup toolchain install", command)
+            subprocess.run(["bash", "-n", "-c", command], check=True)
+
+    def test_unknown_cycles_overlaps_and_paused_inputs(self):
+        validate = RUN["validate"]
+        for graph, reason in zip(({"R1": node("R2")}, {"R1": node("R1")},
+                      {"R1": node(outputs=["README.md", "README.md"])},
+                      {"R1": node(outputs=["sdk/swift/Package.swift"])},
+                      {"R1": node(outputs=["../README.md"])}),
+                                 ["invalid dependency", "cycle", "duplicate output", "paused", "unsafe"], strict=True):
+            with self.subTest(graph=graph), self.assertRaisesRegex(ValueError, reason):
+                validate(graph, set(graph))
+        with self.assertRaisesRegex(ValueError, "unmatched steps"):
+            validate({"R1": node()}, set())
+
+    def test_a_step_that_is_not_run_orders_its_dependents_and_keeps_them_open(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        self.assertEqual({k for k, v in graph.items() if "not_run" in v}, {"R10", "R13"})
+        for name in ("R10", "R13"):
+            reason = graph[name]["not_run"]
+            self.assertEqual(reason, "no second builder; short GitHub runs only")
+            trial = {name: node(not_run=reason), "R1": node(name), "R2": node("R1"), "R3": node()}
+            with tempfile.TemporaryDirectory() as tmp:
+                calls, progress = [], Path(tmp) / "progress"
+
+                def run(step, *args):
+                    calls.append(step)
+                    return "PASS", "log", 1
+
+                with patch.dict(SCOPE, STATE=Path(tmp), changed=set, run_step=run), \
+                        patch.dict("os.environ", NOCTIUM_REFRESH_PROGRESS=str(progress)), \
+                        redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(RUN["schedule"](trial, trial, "a", Path(tmp), False), 1)
+                self.assertEqual(set(calls), {"R1", "R2", "R3"})
+                self.assertIn(name + "\tNOT_RUN", out.getvalue())
+                for step in ("R1", "R2"):
+                    self.assertRegex(out.getvalue(), rf"{step}\tPASS\t1\tlog; stays open: {name}\n")
+                    self.assertRegex(progress.read_text(), rf" {step} PASS 1 open:{name}\n")
+                self.assertRegex(out.getvalue(), r"R3\tPASS\t1\tlog\n")
+                self.assertFalse((Path(tmp) / f"{name}.json").exists())
+
+    def test_a_step_that_is_not_run_cannot_be_recorded_as_passed(self):
+        step = node(not_run="no builder")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(SCOPE, STATE=Path(tmp), changed=set):
+            with self.assertRaisesRegex(ValueError, "cannot pass"):
+                RUN["run_step"]("R10", step, Path(tmp), "key")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            (Path(tmp) / "R10.json").write_text("{}")
+            graph = {"R10": step, "R1": node("R10")}
+            with patch.dict(SCOPE, run_step=lambda *args: self.fail("ran after a false pass")), \
+                    redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(RUN["schedule"](graph, graph, "a", Path(tmp), False), 1)
+            self.assertIn("R10\tFAILED", out.getvalue())
+            self.assertIn("R1\tBLOCKED", out.getvalue())
+        with self.assertRaisesRegex(ValueError, "needs a reason"):
+            RUN["validate"]({"R10": node(not_run=" ")}, {"R10"})
+
+    def test_a_checkpoint_names_the_checks_that_stay_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("echo completed R1\n")
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                self.assertEqual(RUN["run_step"]("R1", node(light=True), folder, "a", ["R10"])[0], "PASS")
+            self.assertEqual(json.loads((folder / "R1.json").read_bytes())["open"], ["R10"])
+
+    def test_a_review_cannot_accept_a_record_of_a_step_that_is_not_run(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owners = gate["assignments"](json.loads(gate["KEEP"].read_bytes()), graph)
+        still_open = gate["open_evidence"](owners, graph)
+        self.assertEqual(set(still_open["records"]),
+                         {*graph["R10"]["outputs"], *graph["R13"]["outputs"]})
+        self.assertEqual(still_open["steps"]["R12"], ["R10"])
+        self.assertEqual(still_open["steps"]["R16-review"], ["R10", "R13"])
+        with patch.dict(gate["inventory"].__globals__, assignments=lambda *args: owners):
+            listed = gate["inventory"](ROOT, {}, graph, "one")
+        self.assertEqual(listed["open"], still_open)
+        expected = {"revision": "one", "records": {}, "open": still_open}
+        review = dict(expected, reviewer="reader", decision="approved")
+        gate["verify"](expected, review)
+        without = {k: v for k, v in review.items() if k != "open"}
+        for change in (without, dict(review, open={}),
+                       dict(review, open=dict(still_open, records={})),
+                       dict(review, open=dict(still_open, steps={}))):
+            with self.assertRaisesRegex(ValueError, "open check"):
+                gate["verify"](expected, change)
+
+    def test_fresh_runs_do_not_reuse(self):
+        driver = RUN["DRIVER"].read_text()
+        coins = (ROOT / "scripts/localnet10/coins.mjs").read_text()
+        self.assertIn("mode === 'fresh' ? { reason: 'fresh run required' } : readiness('inspect'", coins)
+        self.assertNotIn("--reuse", driver)
+        self.assertNotIn("run reused", driver)
+        self.assertIn("node scripts/localnet10/coins.mjs fresh", driver)
+
+    def test_snapshot_producer_owns_its_compiled_inputs_before_the_global_comparison(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        export = runpy.run_path(str(ROOT / "scripts/regenerate-snapshot-fixtures.py"))
+        self.assertIn("R2", graph["R1"]["after"])
+        self.assertIn("lake build noctium", RUN["DRIVER"].read_text().split("  R2)")[1].split("  R3)")[0])
+        for path in export["compiler_origins"]():
+            self.assertIn(str(path.relative_to(ROOT)), graph["R2"]["outputs"])
+
+    def test_each_step_builds_the_examples_it_starts(self):
+        for step in re.split(r"^  (?=R[\w-]+\)$)", RUN["DRIVER"].read_text(), flags=re.M)[1:]:
+            for example in re.findall(r"debug/examples/(\w+)", step):
+                with self.subTest(step=step.splitlines()[0], example=example):
+                    self.assertRegex(step.split("debug/examples/")[0], rf"cargo .* --example {example}\n")
+
+    def test_the_guarded_bundle_gets_its_zkir_build(self):
+        driver = RUN["DRIVER"].read_text()
+        self.assertLess(driver.index('export NOCTIUM_ZKIR_BUILD_DIR="$PWD/build/zkir"'), driver.index('case "$step" in'))
+
+    def test_a_step_owns_the_pins_of_its_records(self):
+        pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owner = {output: step for step, node in graph.items() for output in node["outputs"]}
+        files = {str(path.relative_to(ROOT)) for path in (ROOT / pins["PINS"]).iterdir()}
+        self.assertEqual(files, {name for name in owner if name.startswith(pins["PINS"])})
+        for name, records in pins["OWNERS"].items():
+            step = owner[f"{pins['PINS']}/{name}.json"]
+            self.assertEqual({owner[record] for record in records}, {step})
+            self.assertRegex(RUN["DRIVER"].read_text(), rf'record_pins write {name}\b|    pinned="?{name}"?\n')
+
+    def test_a_step_compares_no_new_record_with_the_pin_of_the_last_run(self):
+        driver = RUN["DRIVER"].read_text()
+        for write, *checks in (("record_pins write ticket-pair", "replay-ticket-pair --check", "replay-ticket-pair --audit"),
+                               ("record_pins write layout-migration", "replay-layout-migration --check"),
+                               ("record-claim-pins", 'current.py --raw "$work/run"', 'restored.py --raw "$work/run"')):
+            for check in checks:
+                self.assertLess(driver.index(write), driver.index(check))
+        self.assertIn('--call "$work/sdk-pair-witness-call.json"', driver)
+
+    def test_builder_decisions_keep_the_real_dependents_open(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
+        self.assertEqual({k: v for k, v in waiting.items() if v}, {
+            "R12-list": ["R10"], "R15": ["R10"], "R12": ["R10"], "R13": ["R10"],
+            "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
+
+    def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
+        with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):
+            earlier = RUN["fingerprint"](node(), "same", {})
+        with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="second"):
+            self.assertNotEqual(earlier, RUN["fingerprint"](node(), "same", {}))
+
+    def test_plan_has_no_side_effects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "unused"
+            with patch.dict(SCOPE, STATE=state), patch.object(sys, "argv", ["refresh", "--plan"]), \
+                    patch.dict(SCOPE, run_step=lambda *args: self.fail("ran a producer")), \
+                    redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(RUN["main"](), 0)
+            self.assertFalse(state.exists())
+            self.assertIn("R9b\tPLAN\t5117", output.getvalue())
+            self.assertIn("review required", output.getvalue())
+            self.assertIn("no completed check", output.getvalue())
+
+    def test_checkpoint_refuses_changed_log_output_or_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            file = directory / "R1.json"
+            check = RUN["reason"]
+            self.assertTrue(check(file, "input", "out"))
+            file.write_text("{")
+            self.assertTrue(check(file, "input", "out"))
+            work = directory / "attempt"
+            work.mkdir()
+            (directory / "R1.current").symlink_to(work.name)
+            log = work / "step.log"
+            log.write_text("completed R1")
+            RUN["save"](file, dict(inputs="input", outputs="out", log="attempt/step.log",
+                                   sha256=RUN["sha"](log.read_bytes())))
+            self.assertFalse(check(file, "input", "out"))
+            self.assertTrue(check(file, "changed", "out"))
+            self.assertTrue(check(file, "input", "changed"))
+            log.write_text("other")
+            self.assertTrue(check(file, "input", "out"))
+            log.unlink()
+            self.assertTrue(check(file, "input", "out"))
+
+    def test_rejects_undeclared_intermediate_writes(self):
+        with self.assertRaisesRegex(ValueError, "unapproved preparation"):
+            RUN["validate"]({"R1": node(prepare=["README.md"])}, {"R1"})
+
+    def test_resume_requires_the_same_compiler_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("echo binary > compiler\necho completed R1\n")
+            step = node(light=True, tools=["compiler"])
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, changed=set, git=lambda *a: "head"):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), (), step["tools"])
+                self.assertFalse(RUN["reason"](*args))
+                (folder / "compiler").write_text("changed")
+                self.assertTrue(RUN["reason"](*args))
+                (folder / "compiler").unlink()
+                self.assertTrue(RUN["reason"](*args))
+
+    def test_products_are_rechecked_on_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text('echo bytes > "$2/report"\necho completed R1\n')
+            step = node(light=True, products=["report"])
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), step["products"])
+                self.assertFalse(RUN["reason"](*args))
+                report = folder / "R1.current/report"
+                report.write_text("tampered")
+                self.assertTrue(RUN["reason"](*args))
+                report.unlink()
+                self.assertTrue(RUN["reason"](*args))
+
+    def test_failed_output_is_quarantined_without_touching_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=folder, text=True).strip()
+            git("init", "-q")
+            (folder / "record").write_text("baseline")
+            git("add", "record")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "test")
+            driver = folder / "task.sh"
+            driver.write_text("echo partial > record\necho keep > unrelated\nexit 1\n")
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, git=git):
+                step = node(light=True, outputs=["record"])
+                status, log, _ = RUN["run_step"]("R1", step, folder, "a")
+                self.assertEqual(status, "FAILED")
+                self.assertEqual((folder / "record").read_text(), "baseline")
+                self.assertEqual((folder / "unrelated").read_text(), "keep\n")
+                self.assertEqual((Path(log).parent / "partial/record").read_text(), "partial\n")
+
+    def test_failure_blocks_descendants_but_not_other_work(self):
+        graph = {"R1": node(light=True), "R2": node("R1"), "R3": node(light=True)}
+        calls = []
+
+        def run(name, *args):
+            calls.append(name)
+            return ("FAILED" if name == "R1" else "PASS", "log", 1)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                SCOPE, STATE=Path(tmp), changed=set, run_step=run), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(RUN["schedule"](graph, graph, "a", Path(tmp), False), 1)
+        self.assertEqual(set(calls), {"R1", "R3"})
+        self.assertIn("R2\tBLOCKED", out.getvalue())
+
+    def test_gates_require_a_named_completion_and_protect_interrupted_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("exit 0\n")
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                execute = RUN["run_step"]
+                self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "FAILED")
+                driver.write_text("echo completed R1\n")
+                self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "PASS")
+                self.assertFalse(RUN["reason"](folder/"R1.json", "a", RUN["digest"]([])))
+                (folder / "R2.pending").write_text("in progress")
+                self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")
+
+
+if __name__ == "__main__":
+    unittest.main()

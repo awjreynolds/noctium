@@ -340,7 +340,7 @@ fn rejected_assertion_produces_no_call_intent_or_state_files() -> Result<()> {
     let digest = env::var("NOCTIUM_EVENT_ROLLBACK_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(&root()?.join("bundle"), Some(&digest))?;
     let config = |allowed: bool| {
-        serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{"count":"0"}}))
+        serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{}}))
     };
     let parameters = noctium_runtime::circuit_keys::local_parameters()?;
     let mut chain_parameters = Vec::new();

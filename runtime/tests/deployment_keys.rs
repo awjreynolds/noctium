@@ -40,7 +40,7 @@ impl Contracts {
         .unwrap();
         let config = json!({
             "inputs": {"left": left, "right": "255", "expected": "510"},
-            "state": {"total": "0"}
+            "state":{}
         });
         assemble(
             Inputs {
@@ -72,7 +72,7 @@ impl Contracts {
         check_submitted_files(
             &plan,
             &circuit,
-            &BTreeMap::from([("total".into(), json!("0"))]),
+            &BTreeMap::new(),
             summary["address"].as_str().unwrap(),
             &TestParameters,
             read,

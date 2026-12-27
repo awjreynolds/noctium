@@ -14,6 +14,14 @@
    "refused": {
     "a reduction of a Counter that does not exist": "missing map path key"
    }
+  },
+  "rows": {
+   "C-ADT-COUNTER-DECREMENT": [
+    "reduce"
+   ],
+   "C-ADT-COUNTER-INCREMENT": [
+    "apply"
+   ]
   }
  },
  "docs/development/native-counter-read-reset-localnet-receipt.json": {
@@ -38,6 +46,14 @@
     "a read of a Counter that does not exist": "missing map path key",
     "a reset below a parent that does not exist": "native state prefix rejected"
    }
+  },
+  "rows": {
+   "C-ADT-COUNTER-READ": [
+    "readCounters"
+   ],
+   "C-ADT-COUNTER-RESETTODEFAULT": [
+    "resetCounters"
+   ]
   }
  },
  "docs/development/native-counter-compare-localnet-receipt.json": {
@@ -57,6 +73,11 @@
    "refused": {
     "a comparison of a Counter that does not exist": "missing map path key"
    }
+  },
+  "rows": {
+   "C-ADT-COUNTER-LESSTHAN": [
+    "inspect"
+   ]
   }
  },
  "docs/development/native-cell-reset-localnet-receipt.json": {
@@ -72,6 +93,11 @@
   "expect": {
    "inactiveClearPreservedExactState": true,
    "resetCellsMatchedCanonicalFabDefaults": true
+  },
+  "rows": {
+   "C-ADT-CELL-RESETTODEFAULT": [
+    "clear"
+   ]
   }
  },
  "docs/development/native-map-reset-localnet-receipt.json": {
@@ -87,6 +113,11 @@
   "expect": {
    "exactEmptyStateAccepted": true,
    "finalEntries": 0
+  },
+  "rows": {
+   "C-ADT-MAP-RESETTODEFAULT": [
+    "clearMap"
+   ]
   }
  },
  "docs/development/nested-map-reset-localnet-receipt.json": {
@@ -103,6 +134,11 @@
    "inactiveMissingParentWasNoOp": true,
    "activeMissingParentInitializedEmptyMap": true,
    "selectedInnerMapResetAndSiblingPreserved": true
+  },
+  "rows": {
+   "C-ADT-MAP-RESETTODEFAULT": [
+    "clearInner"
+   ]
   }
  },
  "docs/development/nested-map-remove-localnet-receipt.json": {
@@ -122,6 +158,11 @@
    "refused": {
     "a removal below a parent that does not exist": "native state transcript rejected (spent nullifier or state mismatch)"
    }
+  },
+  "rows": {
+   "C-ADT-MAP-REMOVE": [
+    "remove"
+   ]
   }
  },
  "docs/development/native-map-default-localnet-receipt.json": {
@@ -145,6 +186,11 @@
    "missingKeyInsertedAsZero": true,
    "nonzeroKeyReplacedWithZero": true,
    "siblingValuesPreserved": true
+  },
+  "rows": {
+   "C-ADT-MAP-INSERTDEFAULT": [
+    "defaultValue"
+   ]
   }
  },
  "docs/development/native-block-time-localnet-receipt.json": {
@@ -158,6 +204,26 @@
   },
   "expect": {
    "operation": "checkTime"
+  },
+  "rows": {
+   "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN": [
+    "checkTime"
+   ],
+   "C-ADT-KERNEL-BLOCKTIMELESSTHAN": [
+    "checkTime"
+   ],
+   "C-STDLIB-BLOCKTIMELT": [
+    "checkTime"
+   ],
+   "C-STDLIB-BLOCKTIMEGTE": [
+    "checkTime"
+   ],
+   "C-STDLIB-BLOCKTIMEGT": [
+    "checkTime"
+   ],
+   "C-STDLIB-BLOCKTIMELTE": [
+    "checkTime"
+   ]
   }
  },
  "docs/development/opaque-cells-localnet-receipt.json": {
@@ -173,6 +239,17 @@
   },
   "expect": {
    "readStateBytesUnchanged": true
+  },
+  "rows": {
+   "C-ADT-CELL-READ": [
+    "readText-bundle"
+   ],
+   "C-ADT-CELL-WRITE": [
+    "store-bundle"
+   ],
+   "C-LANG-OPAQUE": [
+    "store-bundle"
+   ]
   }
  },
  "docs/development/opaque-cell-reset-localnet-receipt.json": {
@@ -189,6 +266,11 @@
    "inactivePreservedExactSeededState": true,
    "activeRestoredExactEmptyState": true,
    "bothReturnsBoundPerGuard": true
+  },
+  "rows": {
+   "C-ADT-CELL-RESETTODEFAULT": [
+    "clear-bundle"
+   ]
   }
  },
  "docs/development/native-set-funded-operations-receipt.json": {
@@ -207,6 +289,26 @@
    "refused": {
     "an inspection of a bucket that does not exist": "missing map path key"
    }
+  },
+  "rows": {
+   "C-ADT-SET-INSERT": [
+    "update"
+   ],
+   "C-ADT-SET-ISEMPTY": [
+    "inspect"
+   ],
+   "C-ADT-SET-MEMBER": [
+    "update"
+   ],
+   "C-ADT-SET-REMOVE": [
+    "update"
+   ],
+   "C-ADT-SET-RESETTODEFAULT": [
+    "update"
+   ],
+   "C-ADT-SET-SIZE": [
+    "update"
+   ]
   }
  },
  "docs/development/native-contract-address-localnet-receipt.json": {
@@ -226,6 +328,11 @@
   "expect": {
    "activeStateBindsTargetAddress": true,
    "inactiveStateUnchanged": true
+  },
+  "rows": {
+   "C-ADT-KERNEL-SELF": [
+    "identify"
+   ]
   }
  },
  "docs/development/native-user-caller-localnet-receipt.json": {
@@ -250,6 +357,11 @@
     "a return that is larger than the spent NIGHT": "InvalidOffer",
     "a second use of the spent NIGHT": "SpendNotInSnapshot"
    }
+  },
+  "rows": {
+   "C-ADT-KERNEL-CALLER": [
+    "observe"
+   ]
   }
  },
  "docs/development/failed-user-call-localnet-receipt.json": {
@@ -275,7 +387,8 @@
    "nightBalanceUnchanged": true,
    "spentNightCameBackAsNewCoin": true
   },
-  "partial": 1
+  "partial": 1,
+  "rows": {}
  },
  "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json": {
   "test": "root_fixed_byte_record_valued_map_finalizes_on_funded_ledger",
@@ -299,6 +412,20 @@
   },
   "asserted": {
    "finalizedStateMatchesPreparation": "finalized state differs from preparation"
+  },
+  "rows": {
+   "C-ADT-MAP-INSERT": [
+    "update"
+   ],
+   "C-ADT-MAP-LOOKUP": [
+    "update"
+   ],
+   "C-ADT-MAP-MEMBER": [
+    "update"
+   ],
+   "C-ADT-MAP-REMOVE": [
+    "update"
+   ]
   }
  },
  "docs/development/native-typed-caller-localnet-receipt.json": {
@@ -324,7 +451,12 @@
     "a caller that expects another parent": "contract claim has no matching later call in this intent"
    }
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {
+   "C-ADT-KERNEL-CALLER": [
+    "callee-bundle"
+   ]
+  }
  },
  "docs/development/named-interface-stateful-composition-receipt.json": {
   "test": "interface_selected_aggregate_call_observes_both_states_and_rejects_mismatch",
@@ -351,7 +483,8 @@
     "a caller that claims another result": "contract claim has no matching later call in this intent"
    }
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {}
  },
  "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json": {
   "test": "funded_mint_to_second_contract_settles_both_balances",
@@ -373,6 +506,14 @@
   "expect": {
    "mismatchedDestinationRejected": true,
    "issuerBalance": "0"
+  },
+  "rows": {
+   "C-ADT-KERNEL-MINTUNSHIELDED": [
+    "mint"
+   ],
+   "C-STDLIB-MINTUNSHIELDEDTOKEN": [
+    "mint"
+   ]
   }
  },
  "docs/development/private-record-stage-localnet-receipt.json": {
@@ -401,7 +542,12 @@
     "a changed stored value in the private transcript": "Failed direct assertion"
    }
   },
-  "program": "private_record_stage_localnet"
+  "program": "private_record_stage_localnet",
+  "rows": {
+   "C-PRIVATE-STATE": [
+    "advance"
+   ]
+  }
  },
  "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json": {
   "test": "writable_nested_bytes40_lifecycle_finalizes",
@@ -431,7 +577,18 @@
    }
   },
   "program": "nested_fixed_bytes_cell_localnet",
-  "nest": "report"
+  "nest": "report",
+  "rows": {
+   "C-ADT-CELL-READ": [
+    "inspect"
+   ],
+   "C-ADT-CELL-RESETTODEFAULT": [
+    "clearRecord"
+   ],
+   "C-ADT-CELL-WRITE": [
+    "writeRecord"
+   ]
+  }
  },
  "docs/development/sealed-nested-bytes40-localnet-receipt.json": {
   "program": "sealed_nested_bytes40_localnet",
@@ -456,7 +613,8 @@
     "a payload of 39 bytes instead of 40": "byte input length mismatch"
    }
   },
-  "nest": "report"
+  "nest": "report",
+  "rows": {}
  },
  "tests/standard-event-catalog-localnet-evidence.json": {
   "test": "standard_event_catalog_finalizes_all_logs",
@@ -473,7 +631,45 @@
    "allElevenFinalizedLogsMatchPinnedCompact": true,
    "stateUnchanged": true
   },
-  "nest": "report"
+  "nest": "report",
+  "rows": {
+   "C-EVENT-EMIT": [
+    "logCatalog"
+   ],
+   "C-STDLIB-SHIELDEDSPEND": [
+    "logCatalog"
+   ],
+   "C-STDLIB-SHIELDEDRECEIVE": [
+    "logCatalog"
+   ],
+   "C-STDLIB-SHIELDEDMINT": [
+    "logCatalog"
+   ],
+   "C-STDLIB-SHIELDEDBURN": [
+    "logCatalog"
+   ],
+   "C-STDLIB-UNSHIELDEDSPEND": [
+    "logCatalog"
+   ],
+   "C-STDLIB-UNSHIELDEDRECEIVE": [
+    "logCatalog"
+   ],
+   "C-STDLIB-UNSHIELDEDMINT": [
+    "logCatalog"
+   ],
+   "C-STDLIB-UNSHIELDEDBURN": [
+    "logCatalog"
+   ],
+   "C-STDLIB-PAUSED": [
+    "logCatalog"
+   ],
+   "C-STDLIB-UNPAUSED": [
+    "logCatalog"
+   ],
+   "C-STDLIB-MISC": [
+    "logCatalog"
+   ]
+  }
  },
  "tests/standard-event-flag-branches-localnet-evidence.json": {
   "test": "standard_event_flag_branches_finalize_on_localnet",
@@ -492,7 +688,27 @@
   "expect": {
    "stateUnchanged": true
   },
-  "nest": "report"
+  "nest": "report",
+  "rows": {
+   "C-STDLIB-SHIELDEDRECEIVE": [
+    "emitFlagBranches"
+   ],
+   "C-STDLIB-SHIELDEDMINT": [
+    "emitFlagBranches"
+   ],
+   "C-STDLIB-SHIELDEDBURN": [
+    "emitFlagBranches"
+   ],
+   "C-STDLIB-UNSHIELDEDSPEND": [
+    "emitFlagBranches"
+   ],
+   "C-STDLIB-UNSHIELDEDRECEIVE": [
+    "emitFlagBranches"
+   ],
+   "C-STDLIB-UNSHIELDEDBURN": [
+    "emitFlagBranches"
+   ]
+  }
  },
  "tests/standard-helper-event-localnet-evidence.json": {
   "test": "standard_event_helper_finalizes_logs",
@@ -508,7 +724,21 @@
   "expect": {
    "exactFinalizedEventBytesChecked": true
   },
-  "nest": "receipts"
+  "nest": "receipts",
+  "rows": {
+   "C-EVENT-EMIT": [
+    "logHelperSpend"
+   ],
+   "C-STDLIB-SHIELDEDSPEND": [
+    "logHelperSpend"
+   ],
+   "C-STDLIB-PAUSED": [
+    "logHelperSpend"
+   ],
+   "C-STDLIB-UNPAUSED": [
+    "logHelperSpend"
+   ]
+  }
  },
  "docs/development/native-tagged-settlement-localnet-receipt.json": {
   "test": "native_client",
@@ -560,7 +790,18 @@
    },
    "state": {}
   },
-  "expect": {}
+  "expect": {},
+  "rows": {
+   "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": [
+    "call"
+   ],
+   "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": [
+    "call"
+   ],
+   "C-ADT-KERNEL-INCUNSHIELDEDOUTPUTS": [
+    "call"
+   ]
+  }
  },
  "docs/development/nested-merkle-localnet-receipt.json": {
   "test": "native_client",
@@ -649,12 +890,14 @@
     },
     "leaf": "9"
    },
-   "state": {
-    "ordinary": [],
-    "archives": []
-   }
+   "state": {}
   },
-  "expect": {}
+  "expect": {},
+  "rows": {
+   "C-STATE-NESTED": [
+    "call"
+   ]
+  }
  },
  "docs/development/native-set-localnet-receipt.json": {
   "test": "native_client",
@@ -708,12 +951,14 @@
     "removing": false,
     "clearing": false
    },
-   "state": {
-    "registered": [],
-    "groups": []
-   }
+   "state": {}
   },
-  "expect": {}
+  "expect": {},
+  "rows": {
+   "C-ADT-SET-INSERT": [
+    "call"
+   ]
+  }
  },
  "tests/standard-helper-event-indexer-evidence.json": {
   "test": "standard_event_helper_finalizes_logs",
@@ -730,7 +975,12 @@
    "exactFinalizedEventBytesChecked": true
   },
   "nest": "receipts",
-  "indexer": true
+  "indexer": true,
+  "rows": {
+   "C-EVENT-EMIT": [
+    "logHelperSpend"
+   ]
+  }
  },
  "docs/development/nested-record-map-localnet-receipt.json": {
   "test": "nested_record_map_finalizes_and_preserves_outer_and_inner_siblings",
@@ -755,6 +1005,20 @@
   },
   "env": {
    "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "rows": {
+   "C-ADT-MAP-INSERT": [
+    "upsert"
+   ],
+   "C-ADT-MAP-LOOKUP": [
+    "lookup"
+   ],
+   "C-ADT-MAP-MEMBER": [
+    "lookup"
+   ],
+   "C-ADT-MAP-REMOVE": [
+    "removeMemo"
+   ]
   }
  },
  "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json": {
@@ -776,7 +1040,12 @@
   "env": {
    "NOCTIUM_LOCALNET_RPC": "{node}"
   },
-  "nest": "report"
+  "nest": "report",
+  "rows": {
+   "C-ADT-MERKLETREE-CHECKROOT": [
+    "checkCurrent"
+   ]
+  }
  },
  "docs/development/ordinary-merkle-reset-localnet-receipt.json": {
   "test": "populated_root_merkle_reset_finalizes_exact_empty_state",
@@ -800,6 +1069,17 @@
   },
   "env": {
    "NOCTIUM_LOCALNET_RPC": "{node}"
+  },
+  "rows": {
+   "C-ADT-MERKLETREE-INSERTHASH": [
+    "append"
+   ],
+   "C-ADT-MERKLETREE-ISFULL": [
+    "append"
+   ],
+   "C-ADT-MERKLETREE-RESETTODEFAULT": [
+    "resetAndCheck"
+   ]
   }
  },
  "docs/development/historic-merkle-clear-localnet-receipt.json": {
@@ -845,6 +1125,20 @@
     "a changed answer for the prior root": "Public transcript input mismatch for input 18; expected: Some(-), computed: Some(01)",
     "a fifth append to the full tree": "MerkleTree is full"
    }
+  },
+  "rows": {
+   "C-ADT-HISTORICMERKLETREE-CHECKROOT": [
+    "checkRootOnly"
+   ],
+   "C-ADT-HISTORICMERKLETREE-INSERT": [
+    "appendField"
+   ],
+   "C-ADT-HISTORICMERKLETREE-INSERTHASH": [
+    "appendHash"
+   ],
+   "C-ADT-HISTORICMERKLETREE-RESETHISTORY": [
+    "clearHistory"
+   ]
   }
  },
  "tests/native-verifier-key-replacement-localnet-evidence.json": {
@@ -873,7 +1167,8 @@
    "{bundle.replacement}/keys/entrypoint.verifier",
    "{bundle.sibling}/keys/entrypoint.verifier"
   ],
-  "nest": "result"
+  "nest": "result",
+  "rows": {}
  },
  "tests/native-ir-maintenance-localnet-evidence.json": {
   "test": "finalizes_ir_insert_and_remove",
@@ -900,7 +1195,8 @@
    "{log}",
    "{log}"
   ],
-  "nest": "result"
+  "nest": "result",
+  "rows": {}
  },
  "docs/development/independent-composition-receipt.json": {
   "test": "independent_processes_compose_on_localnet",
@@ -931,6 +1227,11 @@
   "program": "native_composition",
   "asserted": {
    "wrongOwnerSlotRefused": "a proof for the slot of the other owner"
+  },
+  "rows": {
+   "C-CONTRACT-CALL": [
+    "caller-bundle"
+   ]
   }
  },
  "docs/development/composition-cpp-localnet-receipt.json": {
@@ -977,7 +1278,8 @@
     },
     "select": "host"
    }
-  }
+  },
+  "rows": {}
  },
  "docs/development/native-composition-receipt.json": {
   "test": "composed_intent_finalizes_both_contract_states_on_localnet",
@@ -1000,7 +1302,8 @@
   "expect": {
    "balance": "13"
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {}
  },
  "docs/development/native-registry-receipt.json": {
   "test": "registry_rotation_routes_two_finalized_calls_without_redeploying",
@@ -1033,7 +1336,8 @@
     "a stale registry route": "contract claim has no matching later call in this intent"
    }
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {}
  },
  "docs/development/native-caller-receipt.json": {
   "test": "composed_call_finalizes_with_a_ledger_authenticated_parent",
@@ -1056,7 +1360,8 @@
   "expect": {
    "balance": "13"
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {}
  },
  "docs/development/typed-reference-record-key-localnet-receipt.json": {
   "test": "stored_typed_contract_reference_finalizes_record_key_route",
@@ -1099,7 +1404,8 @@
      }
     }
    }
-  }
+  },
+  "rows": {}
  },
  "docs/development/native-aggregate-composition-receipt.json": {
   "test": "composed_call_finalizes_with_named_aggregate_results",
@@ -1123,7 +1429,8 @@
   "expect": {
    "independentProvers": false
   },
-  "program": "native_composition"
+  "program": "native_composition",
+  "rows": {}
  },
  "docs/development/directed-disclosure-receipt.json": {
   "test": "directed_disclosure_on_localnet",
@@ -1147,7 +1454,8 @@
     "a zero nonce": "noctium_proof_InvalidPrivateInput"
    }
   },
-  "program": "directed_disclosure"
+  "program": "directed_disclosure",
+  "rows": {}
  },
  "docs/development/guarded-ledger-localnet-receipts.json": {
   "test": "nested_guarded_witness_finalizes_on_localnet",
@@ -1172,7 +1480,8 @@
     "a changed public transcript": "Public transcript input mismatch for input 0; expected: Some(11), computed: Some(10)"
    }
   },
-  "program": "guarded_ledger_localnet"
+  "program": "guarded_ledger_localnet",
+  "rows": {}
  },
  "docs/development/native-checkpoint-partial-localnet-receipt.json": {
   "test": "checkpoint_prefix_finalizes_as_partial_and_recovers_with_private_writes_staged",
@@ -1196,7 +1505,8 @@
    "feeSpentInFinalizedState": true
   },
   "program": "native_checkpoint_partial",
-  "partial": 1
+  "partial": 1,
+  "rows": {}
  },
  "docs/development/native-checkpoint-localnet-receipt.json": {
   "test": "native_client",
@@ -1211,10 +1521,15 @@
    "inputs": {
     "enabled": true
    },
-   "state": {
-    "firstMark": "0",
-    "secondMark": "0"
-   }
+   "state": {}
+  },
+  "rows": {
+   "C-ARTIFACT-LEDGER": [
+    "apply"
+   ],
+   "C-ADT-KERNEL-CHECKPOINT": [
+    "apply"
+   ]
   }
  },
  "tests/native-second-authority-rotation-state-fixture.json": {
@@ -1240,7 +1555,8 @@
     3
    ]
   },
-  "nest": "authorityStateFixture"
+  "nest": "authorityStateFixture",
+  "rows": {}
  },
  "docs/development/private-claim-deployment-audit-receipt.json": {
   "test": "actual_public_identity_join_rejects_refreshed_manifests_and_revision_mutants",
@@ -1264,7 +1580,8 @@
    "currentOperationRevisionMatched": true,
    "publicOnly": true
   },
-  "program": "deployment_audit"
+  "program": "deployment_audit",
+  "rows": {}
  },
  "tests/fixtures/caller-artifact/finalized-receipt.json": {
   "test": "caller_bundle_binds_absent_context_and_finalized_state",
@@ -1288,6 +1605,17 @@
    "wrongCallerRejected": true,
    "alteredPinRejected": true,
    "changedStatementRejected": true
+  },
+  "rows": {
+   "C-ARTIFACT-ZKIR": [
+    "lookup"
+   ],
+   "C-ARTIFACT-LEDGER": [
+    "lookup"
+   ],
+   "C-ADT-KERNEL-CALLER": [
+    "lookup"
+   ]
   }
  },
  "docs/development/native-token-balance-transition-localnet-receipt.json": {
@@ -1314,6 +1642,17 @@
    "staleExactRejectedAtNativeQuery": true,
    "flippedPredicateRejectedAtNativeQuery": true,
    "unchangedPredicateAcceptedAtNativeQuery": true
+  },
+  "rows": {
+   "C-ADT-KERNEL-BALANCE": [
+    "inspect"
+   ],
+   "C-ADT-KERNEL-BALANCEGREATERTHAN": [
+    "inspect"
+   ],
+   "C-ADT-KERNEL-BALANCELESSTHAN": [
+    "inspect"
+   ]
   }
  },
  "docs/development/native-tagged-accumulation-localnet-receipt.json": {
@@ -1346,7 +1685,8 @@
     "shielded": "23"
    },
    "wrongAmountRejectedAt": "bound-transaction-funding"
-  }
+  },
+  "rows": {}
  },
  "docs/development/tagged-recipient-collision-localnet-receipt.json": {
   "test": "funded_tagged_recipient_collision_preserves_spends",
@@ -1368,7 +1708,8 @@
    "sameBytesUserClaim": "3",
    "userOutputConfirmed": true,
    "taggedClaims": 4
-  }
+  },
+  "rows": {}
  },
  "docs/development/native-unshielded-recipient-mint-localnet-receipt.json": {
   "test": "funded_recipient_mint_distinguishes_contract_and_user_with_same_address_bytes",
@@ -1387,7 +1728,8 @@
     "index": 0,
     "value": "7"
    }
-  }
+  },
+  "rows": {}
  },
  "docs/development/generic-jubjub-point-cell-localnet-receipt.json": {
   "test": "generic_jubjub_point_cell_finalizes_funded_update",
@@ -1409,7 +1751,8 @@
   "expect": {
    "readCircuitChecked": true,
    "readMatchesUpdatedPoint": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/list-isempty-localnet-receipt.json": {
   "test": "list_is_empty_finalizes_zero_width_and_nested_record_reads",
@@ -1435,6 +1778,17 @@
     "missingRecordListResult": false
    },
    "activeAbsentPathRejectedBeforeSubmission": true
+  },
+  "rows": {
+   "C-ADT-LIST-ISEMPTY": [
+    "inspect"
+   ],
+   "C-ADT-LIST-PUSHFRONT": [
+    "seed"
+   ],
+   "C-ADT-LIST-RESETTODEFAULT": [
+    "seed"
+   ]
   }
  },
  "docs/development/guarded-two-checkpoints-localnet-receipt.json": {
@@ -1456,7 +1810,8 @@
    "changedMarkerRejectedBeforeSigning": true,
    "changedReturnRejectedBeforeSigning": true,
    "deployedVerifierMatchesBundle": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/sealed-map-localnet-receipt.json": {
   "test": "sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get",
@@ -1472,7 +1827,8 @@
    "deploymentMatchedExactConstructState": true,
    "getFinalizedStateMatchedExactConstructState": true,
    "neighboringEmptySealedMapPreserved": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/sealed-set-localnet-receipt.json": {
   "test": "sealed_root_set_constructor_finalizes_exact_immutable_state",
@@ -1491,7 +1847,8 @@
   "expect": {
    "constructStateMatchedDeployment": true,
    "inspectPreservedExactStateBytes": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/sealed-counter-list-localnet-receipt.json": {
   "test": "sealed_counter_list_constructor_finalizes_exact_immutable_state",
@@ -1510,6 +1867,20 @@
   "expect": {
    "constructStateMatchedDeployment": true,
    "inspectPreservedExactStateBytes": true
+  },
+  "rows": {
+   "C-STATE-CONSTRUCTOR": [
+    "inspect"
+   ],
+   "C-STATE-SEALED": [
+    "inspect"
+   ],
+   "C-ADT-LIST-HEAD": [
+    "inspect"
+   ],
+   "C-ADT-LIST-LENGTH": [
+    "inspect"
+   ]
   }
  },
  "docs/development/record-constructor-localnet-receipt.json": {
@@ -1536,7 +1907,8 @@
     "mapActive": true
    },
    "stateUnchanged": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/root-fixed-byte-record-set-localnet-receipt.json": {
   "test": "root_fixed_byte_record_set_finalizes_on_funded_ledger",
@@ -1562,7 +1934,8 @@
    },
    "exactLateByteMember": true,
    "wrongWidthRejectedBeforeSubmission": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/nominal-field-record-set-localnet-receipt.json": {
   "test": "nominal_field_record_set_finalizes_mutations_on_funded_ledger",
@@ -1581,7 +1954,8 @@
   "expect": {
    "exactAlignedFieldMemberAfterInsert": true,
    "exactAlignedFieldMemberAbsentAfterRemove": true
-  }
+  },
+  "rows": {}
  },
  "docs/development/two-parent-record-map-funded-localnet-receipt.json": {
   "test": "two_parent_record_defaults_finalize_without_changing_siblings",
@@ -1617,7 +1991,8 @@
     "upsert below a missing group": "native map membership query rejected",
     "an altered typed code": "Public transcript input mismatch for input 70; expected: Some(29), computed: Some(2a)"
    }
-  }
+  },
+  "rows": {}
  },
  "docs/development/record-map-collections-localnet-receipt.json": {
   "test": "record_map_collections_finalize_distinct_keys_noop_and_reset",
@@ -1637,6 +2012,14 @@
    "distinctKeysDifferByActiveBool": true,
    "inactiveUpdatePreservedExactFinalizedBytes": true,
    "resetFinalizedBothMapsEmpty": true
+  },
+  "rows": {
+   "C-ADT-MAP-ISEMPTY": [
+    "update"
+   ],
+   "C-ADT-MAP-SIZE": [
+    "update"
+   ]
   }
  },
  "tests/fixtures/checkpoint-artifact/finalized-receipt.json": {
@@ -1658,6 +2041,11 @@
    "otherOperationKeyRejected": true,
    "wrongProfileRejected": true,
    "changedStatementRejected": true
+  },
+  "rows": {
+   "C-ARTIFACT-ZKIR": [
+    "apply"
+   ]
   }
  },
  "docs/development/mixed-record-cell-reset-localnet-receipt.json": {
@@ -1673,6 +2061,11 @@
   "expect": {
    "disabledCallsKeptTheState": true,
    "enabledCallsStoredBothFields": true
+  },
+  "rows": {
+   "C-ADT-CELL-WRITE": [
+    "writeMemo"
+   ]
   }
  },
  "docs/development/shielded-mint-totals-localnet-receipt.json": {
@@ -1693,6 +2086,11 @@
    "stateUnchanged": true,
    "otherDomainTotal": "3",
    "settlementOutputs": 0
+  },
+  "rows": {
+   "C-ADT-KERNEL-MINTSHIELDED": [
+    "accumulate"
+   ]
   }
  },
  "docs/development/merkle-writes-localnet-receipt.json": {
@@ -1713,6 +2111,23 @@
     "append to a full tree": "MerkleTree is full",
     "an index at the capacity": "MerkleTree insertion index exceeds its capacity"
    }
+  },
+  "rows": {
+   "C-ADT-MERKLETREE-INSERT": [
+    "append"
+   ],
+   "C-ADT-MERKLETREE-INSERTHASHINDEX": [
+    "setHash"
+   ],
+   "C-ADT-MERKLETREE-INSERTINDEX": [
+    "setIndex"
+   ],
+   "C-ADT-MERKLETREE-INSERTINDEXDEFAULT": [
+    "setDefault"
+   ],
+   "C-ADT-HISTORICMERKLETREE-INSERTINDEXDEFAULT": [
+    "setDefault"
+   ]
   }
  },
  "docs/development/typed-witness-block-time-localnet-receipt.json": {
@@ -1737,6 +2152,7 @@
     "a proof without the finalized block": "noctium_proof_InvalidPrivateInput"
    }
   },
-  "program": "typed_witness_localnet"
+  "program": "typed_witness_localnet",
+  "rows": {}
  }
 }

@@ -330,10 +330,10 @@ fn computed_circuit_output_binds_the_write_and_later_read() {
 /// `--emit ledger` leaves out the name of the standalone relation file.
 #[test]
 fn ledger_only_plans_execute_like_plans_that_name_a_relation_file() {
-    let named = source_json();
-    let mut ledger_only = named.clone();
-    let circuit_fields = ledger_only["circuit"].as_object_mut().unwrap();
-    assert!(circuit_fields.remove("file").is_some());
+    let ledger_only = source_json();
+    assert!(ledger_only["circuit"].get("file").is_none());
+    let mut named = ledger_only.clone();
+    named["circuit"]["file"] = json!("Issue66MixedState.apply.zkir");
     let run = |source: &Json, quota: &str| {
         let plan: Plan = serde_json::from_value(source.clone()).unwrap();
         let initial = create_state(
@@ -365,12 +365,20 @@ fn ledger_only_plans_execute_like_plans_that_name_a_relation_file() {
     };
     for (quota, accepted) in [("3", true), ("2", false)] {
         let outcome = run(&named, quota);
-        assert_eq!(
-            outcome.0.is_ok(),
-            accepted,
-            "quota {quota}: {:?}",
-            outcome.0
-        );
+        if accepted {
+            outcome.0.as_ref().unwrap();
+        } else {
+            refused_in(
+                quota,
+                outcome.2.check(&circuit()),
+                "Failed direct assertion",
+            );
+            refused_in(
+                quota,
+                outcome.0.as_ref(),
+                "native circuit assertion or preimage check failed",
+            );
+        }
         assert_eq!(
             format!("{outcome:?}"),
             format!("{:?}", run(&ledger_only, quota))

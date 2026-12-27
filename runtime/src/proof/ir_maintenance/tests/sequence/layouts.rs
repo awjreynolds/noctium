@@ -66,7 +66,11 @@ impl Upgrade {
     fn deployed(bundles: &Fixture, plan: &Plan, parameters: TrustedParameters) -> Self {
         let mut rng = StdRng::seed_from_u64(2701);
         let owner = SigningKey::sample(&mut rng);
-        let config = serde_json::json!({"state": values(plan, "0")});
+        let arguments = match values(plan, "0").remove("note") {
+            Some(note) => serde_json::json!({"memo":note}),
+            None => serde_json::json!({}),
+        };
+        let config = serde_json::json!({"state": arguments});
         let prior = bundles.verified("prior");
         prior.check_keys(&parameters).unwrap();
         let target = WitnessContractTarget::from_staged_verifier_replacement_config(

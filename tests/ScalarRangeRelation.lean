@@ -35,13 +35,13 @@ private def rangeFixture : Json := root [
 
 #guard match Noctium.Verification.NativeRelationJson.decode (root [
     instruction "constrain_bits" [("val", toJson ("%v0" : String)), ("bits", toJson (0 : Nat))]]) with
-  | .error _ => true
+  | .error message => message == "unsupported native bit width"
   | .ok _ => false
 
 #guard match Noctium.Verification.NativeRelationJson.decode (root [
     instruction "less_than" [("a", toJson ("%a" : String)), ("b", toJson ("%b" : String)),
       ("bits", toJson (Noctium.ScalarPolicy.maxBits + 1)), ("output", toJson ("%v0" : String))]]) with
-  | .error _ => true
+  | .error message => message == "unsupported native bit width"
   | .ok _ => false
 
 example (hash : Hash) (witness : Assignment) (value : Operand) (width : Nat)

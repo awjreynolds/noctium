@@ -17,10 +17,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from code_rules.cargo import feature_hits
+from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
 from code_rules.lean import all_file_hits
+from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
@@ -31,9 +32,12 @@ CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
 SHOWN = 12
 RULES = {
+    "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
+    "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
-    "private-doc": "Documentation is for a public API. On a private item it is a comment.",
+    "private-doc": "Only the listed core promise belongs above this function.",
     "excuse": "Repair the gap, or make it a failing check or an issue.",
+    "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
     "outside-kernel": "No theorem can say what this code does. Write a total definition.",
     "proof-budget": "Thousands of heartbeats. Split the proof instead of raising the limit.",
@@ -48,7 +52,10 @@ RULES = {
                   "name the program that starts it on a node.",
     "either-outcome": "This test passes when the call fails and when it works. Say which must be.",
     "ledger-name": "This test has no real ledger or node. Say in the name that the chain is fake.",
+    "plan-input-codec": "Decode initial and deferred inputs with plan_input_value.",
+    "stale-impact-plan": "Use Impact schema 2 and supply circuit.sharedBindings.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
+    "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
     "vague-refusal": "Any error passes this test. Name the expected error.",
     "stand-in": "A simulator or mock is no evidence. Use real keys, proofs and a real ledger.",
     "finality-height": "Pair the finalized head hash with its own height.",
@@ -74,12 +81,19 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
         return [name for name in files if name.endswith(suffixes)]
 
     refuse_unread(root, files)
-    found = list(all_file_hits(root, ending(".lean")))
+    found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
     found += syntax_hits(root, files)
+    if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
+        try:
+            allowed = promises(root)
+        except (OSError, ValueError) as error:
+            raise ToolError(str(error)) from error
+        found = [hit for hit in found if hit.rule != "private-doc" or (hit.path, hit.line) not in allowed]
     found += ruff_hits(root, ending(".py"))
     found += shell_hits(root, ending(".sh"))
     found += feature_hits(root, files)
+    found += toolchain_hits(root, files)
     found += finality_hits(root, ending(".rs"))
     found += record_hits(root, ending(".json"))
     return [*found, *unmarked_hits(root, files), *comparison_hits(root, files)]
@@ -187,7 +201,12 @@ def raised(root: Path, base: str) -> list[str]:
     before = listed(output(["git", "show", f"{start}:{KNOWN}"], root, (0,)))
     old_check = output(["git", "show", f"{start}:{CHECK}"], root, (0,))
     now = listed((root / KNOWN).read_text())
-    return [
+    if not (root / LIST).exists():
+        problems = []
+    else:
+        diff = output(["git", "diff", "--unified=0", "--no-color", start, "--", "Noctium/*.lean", "runtime/src/*.rs"], root, (0,))
+        problems = [f"{file}:{line}: unlisted core documentation" for file, line in new_docs(diff, promises(root))]
+    return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)
         if now[rule] > before[rule] and f'"{rule}":' in old_check

@@ -115,7 +115,7 @@ private def seededState : LedgerState := {
        | .error _ => Bool.false)
   | .error _ => Bool.false
 #guard match (selectedEntry "recover").run selectedContext (selectedInputs 3) seededState with
-  | .error _ => Bool.true
+  | .error message => message == "missing or non-list state value"
   | .ok _ => Bool.false
 #guard match (selectedEntry "push").run selectedContext (selectedInputs) seededState with
   | .ok (_, state) =>

@@ -15,6 +15,7 @@ POLICY = "Noctium.BoundedScalarsVerification.policy"
 def manifest():
     return {
         "contracts": [{"name": "BoundedScalars",
+                       "constructor": {"parameters": [], "initializers": []},
                        "entrypoints": [{"name": "apply", "circuit": "boundedRelation"}]}],
         "circuits": [],
         "artifacts": [{"file": OPERATION + suffix, "role": "ledger"}
@@ -115,7 +116,18 @@ class BoundedScalarsRegistrationTests(unittest.TestCase):
                 lambda m, c, e: m["contracts"].append({"name": "Other", "entrypoints": []}),
                 r"contract_registry_mismatch:\['BoundedScalars', 'Other'\]",
             ),
-            ("constructor", lambda m, c, e: c.update(constructor={}), "unenrolled_constructor"),
+            ("absent constructor", lambda m, c, e: c.pop("constructor"), "unenrolled_constructor"),
+            ("malformed constructor", lambda m, c, e: c.update(constructor={}), "unenrolled_constructor"),
+            (
+                "constructor input",
+                lambda m, c, e: c["constructor"]["parameters"].append({"name": "owner"}),
+                "unenrolled_constructor",
+            ),
+            (
+                "constructor effect",
+                lambda m, c, e: c["constructor"].update(mapInserts=[{}]),
+                "unenrolled_constructor",
+            ),
             (
                 "other relation",
                 lambda m, c, e: e.update(circuit="claimRelation"),

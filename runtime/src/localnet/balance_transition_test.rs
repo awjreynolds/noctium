@@ -60,7 +60,7 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
                     load("mint", &mint_pin)?, load("acceptMint", &receive_pin)?,
                     load("inspect", &inspect_pin)?,
                 ])?,
-                br#"{"state":{"recorded":"99"}}"#, ttl, &mut rng,
+                br#"{"state":{"initial":"99"}}"#, ttl, &mut rng,
             )?)
         };
         let issuer = target()?;
@@ -125,7 +125,7 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
             ];
             let proved = PreparedComposition::from_intent(intent, &snapshot.state, &selections)?
                 .prove_locally(StdRng::from_entropy(), pending()).await?;
-            let (bound, receipt) = funded.finalize(proved.native()).await?;
+            let (bound, receipt) = funded.finalize(&proved).await?;
             bound.check_receipt(&receipt)?;
             let after: ContractState<Db> = native_decode(receipt.secondary_states
                 .get(recipient.contract_address()).context("recipient receipt state")?)?;
@@ -204,7 +204,7 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
         }];
         let proved = PreparedComposition::from_intent(intent, &snapshot.state, &selection)?
             .prove_locally(StdRng::from_entropy(), pending()).await?;
-        let (bound, receipt) = funded.finalize(proved.native()).await?;
+        let (bound, receipt) = funded.finalize(&proved).await?;
         bound.check_receipt(&receipt)?;
         let finalized: ContractState<Db> = native_decode(&receipt.contract_state)?;
         ensure!(finalized.data == fresh.after.state

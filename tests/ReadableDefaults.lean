@@ -30,34 +30,34 @@ end
 
 noctium_witness_circuit curveDefaults where
   let jubjubScalarValue : JubjubScalar := default(JubjubScalar)
-  prove eq(jubjubScalarToNative(jubjubScalarValue),
-    jubjubScalarToNative(reduceToJubjubScalar(0)))
+  assert eq(jubjubScalarToNative(jubjubScalarValue),
+    jubjubScalarToNative(reduceToJubjubScalar(0))), "check failed: eq(jubjubScalarToNative(jubjubScalarValue), jubjubScalarToNative(reduceToJubjubScalar(0)))"
   let jubjubPointValue : JubjubPoint := default(JubjubPoint)
   let jubjubIdentity := jubjubFromCoordinates(0, 1)
-  prove boolAnd(
+  assert boolAnd(
     eq(jubjubX(jubjubPointValue), jubjubX(jubjubIdentity)),
-    eq(jubjubY(jubjubPointValue), jubjubY(jubjubIdentity)))
+    eq(jubjubY(jubjubPointValue), jubjubY(jubjubIdentity))), "check failed: boolAnd( eq(jubjubX(jubjubPointValue), jubjubX(jubjubIdentity)), eq(jubjubY(jubjubPointValue), jubjubY(jubjubIdentity)))"
 
   let secp256k1BaseValue : Secp256k1Base := default(Secp256k1Base)
-  prove eq(secp256k1BaseValue, secp256k1Base(0))
+  assert eq(secp256k1BaseValue, secp256k1Base(0)), "check failed: eq(secp256k1BaseValue, secp256k1Base(0))"
   let secp256k1ScalarValue : Secp256k1Scalar := default(Secp256k1Scalar)
-  prove eq(secp256k1ScalarValue, secp256k1Scalar(0))
+  assert eq(secp256k1ScalarValue, secp256k1Scalar(0)), "check failed: eq(secp256k1ScalarValue, secp256k1Scalar(0))"
   let secp256k1PointValue : Secp256k1Point := default(Secp256k1Point)
-  prove eq(secp256k1PointValue, secp256k1Identity())
+  assert eq(secp256k1PointValue, secp256k1Identity()), "check failed: eq(secp256k1PointValue, secp256k1Identity())"
 
   let secp256r1BaseValue : Secp256r1Base := default(Secp256r1Base)
-  prove eq(secp256r1BaseValue, secp256r1Base(0))
+  assert eq(secp256r1BaseValue, secp256r1Base(0)), "check failed: eq(secp256r1BaseValue, secp256r1Base(0))"
   let secp256r1ScalarValue : Secp256r1Scalar := default(Secp256r1Scalar)
-  prove eq(secp256r1ScalarValue, secp256r1Scalar(0))
+  assert eq(secp256r1ScalarValue, secp256r1Scalar(0)), "check failed: eq(secp256r1ScalarValue, secp256r1Scalar(0))"
   let secp256r1PointValue : Secp256r1Point := default(Secp256r1Point)
-  prove eq(secp256r1PointValue, secp256r1Identity())
+  assert eq(secp256r1PointValue, secp256r1Identity()), "check failed: eq(secp256r1PointValue, secp256r1Identity())"
 
   let curve25519BaseValue : Curve25519Base := default(Curve25519Base)
-  prove eq(curve25519BaseValue, curve25519Base(0))
+  assert eq(curve25519BaseValue, curve25519Base(0)), "check failed: eq(curve25519BaseValue, curve25519Base(0))"
   let curve25519ScalarValue : Curve25519Scalar := default(Curve25519Scalar)
-  prove eq(curve25519ScalarValue, curve25519Scalar(0))
+  assert eq(curve25519ScalarValue, curve25519Scalar(0)), "check failed: eq(curve25519ScalarValue, curve25519Scalar(0))"
   let curve25519PointValue : Curve25519Point := default(Curve25519Point)
-  prove eq(curve25519PointValue, curve25519Identity())
+  assert eq(curve25519PointValue, curve25519Identity()), "check failed: eq(curve25519PointValue, curve25519Identity())"
 
   output verified : Bool := disclose(true)
 end
@@ -115,4 +115,6 @@ end
 #guard match GuardedExpression.zeroValue (.bytes 16777216) with
   | .bytesLiteral _ values => values.isEmpty
   | _ => Bool.false
-#guard !((GuardedExpression.zeroValue (.bytes 16777216)).validate Capabilities.source []).isOk
+#guard match ((GuardedExpression.zeroValue (.bytes 16777216)).validate Capabilities.source []) with
+  | .error message => message == "byte literal exceeds the materialization budget"
+  | .ok _ => _root_.Bool.false

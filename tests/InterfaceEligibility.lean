@@ -83,7 +83,7 @@ end
 
 noctium_witness_circuit vaultMethod where
   read private Vault.active as wasActive
-  prove wasActive
+  assert wasActive, "wasActive must hold"
   stage Vault.active := false
 end
 

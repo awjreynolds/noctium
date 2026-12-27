@@ -174,15 +174,14 @@ fn path_payload(direction: Option<Json>, depth: usize) -> Json {
     leaf_payload(&stored_leaf(&(1u8..=32).collect::<Vec<_>>()), entries)
 }
 
-fn reject_provider_payload(control: &Json, value: Json) {
+fn reject_provider_payload(control: &Json, value: Json, reason: &str) {
     let attempt_id = "b".repeat(64);
     let mut session = session(control, &attempt_id);
     let pending = session.advance().unwrap();
     assert_eq!(pending["status"], "need_host");
-    assert!(
-        session
-            .resume_typed(reply(&pending["request"], &attempt_id, value))
-            .is_err()
+    refused(
+        session.resume_typed(reply(&pending["request"], &attempt_id, value)),
+        reason,
     );
 }
 
@@ -239,21 +238,46 @@ fn nested_merkle_path_preserves_entry_order_and_checks_provider_shape() -> anyho
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
+    let (execution, relation) =
+        check_path_execution(&directory, stem, &control, path_payload(None, 2))?;
+    assert_eq!(execution.returns_json()["root"], digest(EXPECTED_ROOT));
+    let mut reversed = execution.preimage;
+    assert_eq!(reversed.private_transcript[2], Fr::from(1u64));
+    reversed.private_transcript[2] = Fr::from(0u64);
+    let (changed, _) = check_path_execution(
+        &directory,
+        stem,
+        &control,
+        path_payload(Some(json!(false)), 2),
+    )?;
     assert_eq!(
-        check_path_root(&directory, stem, &control, path_payload(None, 2))?,
-        digest(EXPECTED_ROOT)
+        reversed.private_transcript,
+        changed.preimage.private_transcript
+    );
+    assert_ne!(changed.returns_json()["root"], digest(EXPECTED_ROOT));
+    refused(
+        reversed.check(&relation),
+        "Communications commitment mismatch",
     );
 
-    reject_provider_payload(&control, path_payload(Some(json!(2)), 2));
-    reject_provider_payload(&control, path_payload(None, 1));
+    reject_provider_payload(
+        &control,
+        path_payload(Some(json!(2)), 2),
+        "aggregate Boolean is not a JSON boolean",
+    );
+    reject_provider_payload(
+        &control,
+        path_payload(None, 1),
+        "aggregate vector length mismatch",
+    );
 
     let mut wrong_entry_id = path_payload(None, 2);
     wrong_entry_id["fields"][1]["value"]["items"][0]["id"] = json!("WrongPathEntry");
-    reject_provider_payload(&control, wrong_entry_id);
+    reject_provider_payload(&control, wrong_entry_id, "aggregate nominal type mismatch");
     let mut wrong_digest_id = path_payload(None, 2);
     wrong_digest_id["fields"][1]["value"]["items"][0]["fields"][0]["value"]["id"] =
         json!("WrongMerkleDigest");
-    reject_provider_payload(&control, wrong_digest_id);
+    reject_provider_payload(&control, wrong_digest_id, "aggregate nominal type mismatch");
     Ok(())
 }
 
@@ -338,9 +362,9 @@ fn a_leaf_is_spent_once_for_every_encoding() -> anyhow::Result<()> {
     };
     let leaf = stored_leaf(&hash);
     let spent = spend(&leaf, &added.after.state)?.after.state;
-    assert!(
-        spend(&leaf, &spent).is_err(),
-        "the same leaf is spent twice"
+    refused(
+        spend(&leaf, &spent),
+        "native circuit assertion or preimage check failed",
     );
 
     // The dropped byte does not reach the leaf, so no choice of it gives a second marker.
@@ -352,11 +376,22 @@ fn a_leaf_is_spent_once_for_every_encoding() -> anyhow::Result<()> {
     // A second name of the same field element is refused before it reaches the circuit.
     let unreduced = num_bigint::BigUint::parse_bytes(leaf.as_bytes(), 10).unwrap()
         + num_bigint::BigUint::parse_bytes(MODULUS.as_bytes(), 10).unwrap();
-    reject_provider_payload(&control, payload(&unreduced.to_string()));
-    reject_provider_payload(&control, payload(&format!("0{leaf}")));
+    reject_provider_payload(
+        &control,
+        payload(&unreduced.to_string()),
+        "aggregate scalar outside declared range",
+    );
+    reject_provider_payload(
+        &control,
+        payload(&format!("0{leaf}")),
+        "expected canonical aggregate scalar decimal",
+    );
     // Any other field element has a root that the tree never had.
     let next = field_decimal(canonical_field(&leaf)? + Fr::from(1u64));
-    assert!(spend(&next, &spent).is_err(), "an unknown leaf is spent");
+    refused(
+        spend(&next, &spent),
+        "native circuit assertion or preimage check failed",
+    );
     Ok(())
 }
 
@@ -475,7 +510,7 @@ fn typed_merkle_path_hashes_the_canonical_leaf_and_matches_compact() -> anyhow::
 
     let mut wrong_leaf = payload;
     wrong_leaf["fields"][0]["value"]["id"] = json!("WrongLeaf");
-    reject_provider_payload(&control, wrong_leaf);
+    reject_provider_payload(&control, wrong_leaf, "aggregate nominal type mismatch");
     Ok(())
 }
 
@@ -543,11 +578,11 @@ fn fixed_byte_merkle_path_matches_compact_in_both_directions() -> anyhow::Result
 
     let mut short_leaf = payload(true);
     short_leaf["fields"][0]["value"]["values"] = json!([1, 128, 0]);
-    reject_provider_payload(&control, short_leaf);
+    reject_provider_payload(&control, short_leaf, "aggregate byte length mismatch");
 
     let mut short_path = payload(true);
     short_path["fields"][1]["value"]["items"] = json!([path_entry("17", json!(true))]);
-    reject_provider_payload(&control, short_path);
+    reject_provider_payload(&control, short_path, "aggregate vector length mismatch");
     Ok(())
 }
 
@@ -593,9 +628,13 @@ fn typed_fixed_byte_leaf_hashes_once_at_depth_zero() -> anyhow::Result<()> {
         "Communications commitment mismatch",
     );
 
-    reject_provider_payload(&control, payload(vec![1, 128, 0]));
+    reject_provider_payload(
+        &control,
+        payload(vec![1, 128, 0]),
+        "aggregate byte length mismatch",
+    );
     let mut nonempty_path = payload(vec![1, 128, 0, 255]);
     nonempty_path["fields"][1]["value"]["items"] = json!([path_entry("17", json!(true))]);
-    reject_provider_payload(&control, nonempty_path);
+    reject_provider_payload(&control, nonempty_path, "aggregate vector length mismatch");
     Ok(())
 }

@@ -1,5 +1,7 @@
 # Wire codecs in helpers
 
+> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -37,9 +39,9 @@ A circuit-level `let` binds the record once. `field` selects a record field. `el
 noctium_witness_circuit authorize using paymentWire where
   private frame : Bytes 10
   let payment := decode(paymentWire, frame)
-  prove elementAt(field(payment, info), 1)
-  prove elementAt(field(payment, flags), 1)
-  prove eq(enumTag(field(payment, side)), 0)
+  assert elementAt(field(payment, info), 1), "payment is inactive"
+  assert elementAt(field(payment, flags), 1), "payment flag is unset"
+  assert eq(enumTag(field(payment, side)), 0), "unexpected payment side"
   output code : UInt 8 := disclose(elementAt(field(payment, memo), 1))
 end
 ```

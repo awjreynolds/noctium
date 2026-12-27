@@ -31,7 +31,7 @@ private theorem cell_effects_scalar_state_effects (state : List StateDecl) :
 
 private theorem scalar_cell_type_validate {ty : Ty}
     (scalar : GenericStateCellAdmission.ScalarCellType ty) :
-    ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () := by
+    ty.validate {poseidon2 := true, stateMaps := true} = .ok () := by
   cases scalar with
   | native => simp [Ty.validate, Ty.scalarKind, ScalarPolicy.validate, pure, Except.pure]
   | bool => simp [Ty.validate, Ty.scalarKind, ScalarPolicy.validate, pure, Except.pure]
@@ -92,7 +92,7 @@ theorem lowerEntrypoint_premises (state : List StateDecl) (entry : Entrypoint)
       (∀ effect ∈ entry.effects, GenericStateEffectStep.ScalarOperands effect) ∧
       (∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
         read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-          read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ()) := by
+          read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ()) := by
   have effectScope := cell_effects_scalar_state_effects state cellEffects
   have operandScope : ∀ effect ∈ entry.effects,
       GenericStateEffectStep.ScalarOperands effect := by
@@ -146,7 +146,7 @@ theorem lowerEntrypoint_premises (state : List StateDecl) (entry : Entrypoint)
   have scalarSupport : scalarType? read.ty = some scalarType :=
     scalarType?_supported scalarType
   have typed : read.ty.validate
-      {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () := by
+      {poseidon2 := true, stateMaps := true} = .ok () := by
     rw [readType]
     obtain ⟨cellType⟩ := support
     exact scalar_cell_type_validate cellType

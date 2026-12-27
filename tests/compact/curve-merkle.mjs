@@ -18,7 +18,7 @@ assert.equal(runtimePackage.version, '0.23.0');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = join(root, 'runtime/tests/fixtures/merkle-curve-leaves/compact-0.38.0.json');
 const swiftFixture = join(root,
-  'sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json');
+  'runtime/tests/fixtures/snapshots/ForeignPointMerklePath/compact.json');
 const experiments = join(root, 'build/experiments');
 const wallet = '00'.repeat(32);
 const edwardsIdentity = { x: 0n, y: 1n };

@@ -16,7 +16,7 @@ import zipfile
 K7 = runpy.run_path(str(Path(__file__).with_name("native_k7_android.py")))
 ROOT, SDK, PROOF = K7["ROOT"], K7["SDK"], K7["PROOF"]
 command = K7["command"]
-MANIFEST = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
+MANIFEST = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"]()["nativeManifest"]
 VERIFIER = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84"
 HOST_PLAN = "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675"
 PACKAGE = K7["PACKAGE"]
@@ -47,8 +47,9 @@ def instrumentation(output):
                  wrongSecretRejected=True, funded=False, submitted=False)
     controls = dict(wrongVerifierRejected=True, wrongPlanRejected=True, verifierSha256=VERIFIER,
                     planSha256=PROOF["CLAIM_PLAN"], syntheticInputsSha256=PROOF["CLAIM_INPUTS"])
-    require(row.keys() == fixed.keys() | controls.keys() | {"publicIntentHex", "publicIntentSha256"} and
-            all(type(row[k]) is type(v) and row[k] == v for k, v in (fixed | controls).items()), "proof fields")
+    require(row.keys() == fixed.keys() | controls.keys() | {"publicIntentHex", "publicIntentSha256"}, "proof fields")
+    for name, value in (fixed | controls).items():
+        require(type(row[name]) is type(value) and row[name] == value, f"proof {name}")
     raw = row["publicIntentHex"]
     require(type(raw) is str and len(raw) % 2 == 0 and re.fullmatch("[a-f0-9]+", raw), "intent encoding")
     digest = sha256(bytes.fromhex(raw)).hexdigest()

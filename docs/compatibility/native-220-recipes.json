@@ -1,5 +1,34 @@
 {
   "version": 1,
+  "replayChecks": {
+    "C-ADT-MAP-INSERTCOIN": [
+      "every_collection_takes_every_amount",
+      "compact_makes_the_same_calls",
+      "a_used_key_keeps_its_coin",
+      "one_call_receives_and_pays",
+      "a_map_keeps_a_coin_under_each_kind_of_key",
+      "binary_keys_use_the_exact_compact_atom",
+      "a_key_outside_its_type_is_refused",
+      "a_coin_below_thirteen_parents_changes_only_its_path",
+      "typed_coin_keys_require_an_existing_parent_and_an_unused_leaf"
+    ],
+    "C-STDLIB-SERIALIZE": [
+      "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+      "framed_record_vector_matches_compact_and_rejects_changed_binding",
+      "scalar_serialization_matches_pinned_reference_and_native_checks",
+      "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+      "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire",
+      "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs"
+    ],
+    "C-STDLIB-DESERIALIZE": [
+      "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+      "framed_record_vector_matches_compact_and_rejects_changed_binding",
+      "scalar_serialization_matches_pinned_reference_and_native_checks",
+      "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+      "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+      "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire"
+    ]
+  },
   "receiptSources": {
     "docs/development/k7-host-recovery-receipt.json": [
       "tests/WitnessSource.lean"
@@ -282,7 +311,7 @@
         }
       },
       "reads": [
-        "sdk/swift/Tests/NoctiumTests/Fixtures/*/*",
+        "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/*",
         "tests/compact/NestedFixedByteRecordMap.compact",
         "tests/compact/swift-nested-fixed-byte-record-map.mjs"
       ]
@@ -3866,6 +3895,57 @@
           }
         }
       }
+    },
+    "finite_range_shadow_replay": {
+      "env": {
+        "NOCTIUM_FINITE_RANGE_SHADOW_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/FiniteRangeShadowReplay.lean",
+              "roles": [
+                "ledger",
+                "witness"
+              ]
+            }
+          }
+        },
+        "NOCTIUM_FINITE_RANGE_SHADOW_COMPACT": {
+          "tree": {
+            "compact.json": {
+              "compact": "finite-range-shadow-replay.mjs"
+            }
+          },
+          "select": "compact.json"
+        }
+      }
+    },
+    "guarded_nested_record_set_member": {
+      "env": {
+        "NOCTIUM_GUARDED_RECORD_SET_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/GuardedNestedRecordSetMember.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "map_keys": {
+      "env": {
+        "NOCTIUM_MAP_KEYS_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/OpaqueMapKeys.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      }
     }
   },
   "tests": {
@@ -4510,6 +4590,50 @@
     }
   },
   "committed": {
+    "runtime/tests/fixtures/skipped-opaque-reads/321": {
+      "source": "tests/SkippedOpaqueReads.lean",
+      "roles": [],
+      "files": [
+        "SkippedOpaqueReads.inspect.impact.json",
+        "SkippedOpaqueReads.inspect.zkir"
+      ]
+    },
+    "runtime/tests/fixtures/skipped-reads/321": {
+      "source": "tests/SkippedReads.lean",
+      "roles": [],
+      "files": [
+        "SkippedReads.inspect.impact.json",
+        "SkippedReads.inspect.zkir"
+      ]
+    },
+    "sdk/typescript/test/generated/TypedWitness.ScalarWitness.claim.ts": {
+      "source": "tests/WitnessSource.lean",
+      "roles": [
+        "ledger",
+        "witness",
+        "control"
+      ],
+      "bindings": "typescript",
+      "as": "bindings/typescript/TypedWitness.ScalarWitness.claim.ts"
+    },
+    "runtime/tests/fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs": {
+      "source": "examples/PrivateStateCounter.lean",
+      "roles": [
+        "ledger",
+        "witness"
+      ],
+      "bindings": "rust",
+      "as": "bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"
+    },
+    "runtime/tests/fixtures/composite-witness-arguments/bindings/rust/CompositeWitnessArguments.inspectLimits.rs": {
+      "source": "tests/CompositeWitnessArguments.lean",
+      "roles": [
+        "ledger",
+        "witness"
+      ],
+      "bindings": "rust",
+      "as": "bindings/rust/CompositeWitnessArguments.inspectLimits.rs"
+    },
     "runtime/tests/fixtures/boolean-gates/321": {
       "source": "tests/BooleanGates.lean",
       "roles": [],
@@ -4754,7 +4878,7 @@
     },
     "runtime/tests/fixtures/generic-state/321/Issue66MixedState.apply.impact.json": {
       "source": "tests/Issue66GenericState.lean",
-      "roles": []
+      "roles": ["ledger"]
     },
     "runtime/tests/fixtures/generic-state/321/Issue66MixedState.apply.zkir": {
       "source": "tests/Issue66GenericState.lean",
@@ -5451,91 +5575,91 @@
       "as": "increment.zkir",
       "sha256": "82966099f0a6f09615636968de80397fb4c5443c91bec0ec05a42a4c7c7c1059"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json": {
       "source": "tests/FixedByteCollectionKeys.lean",
       "roles": [
         "ledger"
       ],
       "as": "FixedByteGenericCollectionKeys.putWide.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/CounterSnapshot/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/CounterSnapshot/plan.impact.json": {
       "source": "tests/NativeCounter.lean",
       "roles": [
         "ledger"
       ],
       "as": "NativeCounter.readCounters.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/DeepOpaqueBytesList/plan.impact.json": {
       "source": "tests/DeepOpaqueBytesList.lean",
       "roles": [
         "ledger"
       ],
       "as": "DeepOpaqueBytesList.inspect.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/FixedByteRecordSet/plan.impact.json": {
       "source": "tests/FixedByteRecordSet.lean",
       "roles": [
         "ledger"
       ],
       "as": "FixedByteRecordSet.update.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/FixedRecordMap/plan.impact.json": {
       "source": "tests/RootFixedByteRecordMap.lean",
       "roles": [
         "ledger"
       ],
       "as": "RootFixedByteRecordMap.insertPair.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/ForeignPointMerklePath/plan.impact.json": {
       "source": "tests/ForeignMerkleLeaves.lean",
       "roles": [
         "ledger"
       ],
       "as": "ForeignMerkleLeaves.append.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/GenericRecordMap/plan.impact.json": {
       "source": "tests/modules/GenericRecordMap.lean",
       "roles": [
         "ledger"
       ],
       "as": "GenericRecordMap.put.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/GuardedNestedHistory/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/GuardedNestedHistory/plan.impact.json": {
       "source": "tests/GuardedNestedHistory.lean",
       "roles": [
         "ledger"
       ],
       "as": "GuardedNestedHistory.setup.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/NestedFieldBoolMap/plan.impact.json": {
       "reason": "A test in collection_reads.rs builds this plan, which has no operations, and compares it.",
-      "sha256": "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d"
+      "sha256": "e038b815582b75b8a7853e4cb2974a931fad22fc2a6ac712db9f3b535a68055c"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/plan.impact.json": {
       "source": "tests/NestedFixedByteRecordMap.lean",
       "roles": [
         "ledger"
       ],
       "as": "NestedFixedByteRecordMap.exercise.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedRecordMerklePath/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/NestedRecordMerklePath/plan.impact.json": {
       "source": "tests/NestedRecordMerkleLeaves.lean",
       "roles": [
         "ledger"
       ],
       "as": "NativeNestedRecordMerkleLeaves.append.impact.json"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/NestedSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "07ff346efba7e8e091ac923145ceae7c836cb644c97fa8df39d0b998c072afd4"
+      "sha256": "31a30ce2ef0af8d84d62d11b890ef10162448a71d325b695ad76ea1eb2387965"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordList/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/RecordList/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "be4785aac72b66bae7f6ed542e62e35a112ddea2516a49126c671d20e5185bfd"
+      "sha256": "ad9f3307b5b075f705a0a86d3cd657310274c102a284ea42a3878ae362e5ff34"
     },
-    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/plan.impact.json": {
+    "runtime/tests/fixtures/snapshots/RecordSet/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. A test in collection_reads.rs builds it and compares every byte.",
-      "sha256": "44bc0da19a2c97c42aea65199a76a0a4dbd829f3f6e636fbbcfa11691e89938e"
+      "sha256": "3be0c59c8bf3347b6a1ba00491fc796a61f2be2b7515b37dcb24057bee53eef7"
     },
     "sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json": {
       "program": "tests/SelectedRecordAssertionHostPlan.lean"
@@ -5566,22 +5690,22 @@
     },
     "tests/fixtures/native-collection-pages/plan.impact.json": {
       "reason": "A plan without operations for reading a snapshot. collection_reads.rs compares its state layout with the plan it builds.",
-      "sha256": "1ad5cffe1b26e68c1627a83dfb1262657ff944ba70ad45f200c973aa6c56fbcb"
+      "sha256": "2462c2332abd6c8e3bcf6b3542d1f7e94e767a8f95134d71c32d13e3b171eee9"
     },
     "tests/fixtures/range-dedup/deduplicated.impact.json": {
-      "source": "tests/RangeDedupKernelArtifacts.lean",
+      "source": "tests/RangeDedupPilot.lean",
       "roles": [
         "ledger"
       ],
       "as": "RangeDedupArtifactPilot.echo.impact.json"
     },
     "tests/fixtures/range-dedup/deduplicated.zkir": {
-      "source": "tests/RangeDedupKernelArtifacts.lean",
+      "source": "tests/RangeDedupPilot.lean",
       "roles": [],
       "as": "RangeDedupArtifactPilot.echo.zkir"
     },
     "tests/fixtures/range-dedup/default.impact.json": {
-      "source": "tests/RangeDedupKernelArtifacts.lean",
+      "source": "tests/RangeDedupPilot.lean",
       "roles": [
         "ledger"
       ],
@@ -5650,7 +5774,7 @@
     "C-ADT-LIST-PUSHFRONTCOIN": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/coins.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/Coins.lean --emit ledger --output \"$d/Coins\" && NOCTIUM_COINS_DIR=\"$d/Coins\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test coins -- --ignored --exact every_collection_takes_every_amount compact_makes_the_same_calls one_call_receives_and_pays containers_of_other_owners_do_not_change a_coin_below_thirteen_parents_changes_only_its_path)",
     "C-ADT-LIST-RESETTODEFAULT": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/NativeScalarList.lean --emit ledger --output \"$d\" && NOCTIUM_NATIVE_SCALAR_LIST_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test native_scalar_list native_scalar_lists_round_trip_defaults_pops_resets_and_alignment -- --ignored --exact)",
     "C-ADT-MAP-INSERT": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/TwoParentRecordMap.lean --emit ledger --output \"$d\" && NOCTIUM_TWO_PARENT_RECORD_MAP_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test two_parent_record_map two_parent_record_default_overwrite_and_read_match_compact -- --ignored --exact)",
-    "C-ADT-MAP-INSERTCOIN": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/coins.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/Coins.lean --emit ledger --output \"$d/Coins\" && NOCTIUM_COINS_DIR=\"$d/Coins\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test coins -- --ignored --exact every_collection_takes_every_amount compact_makes_the_same_calls a_used_key_keeps_its_coin one_call_receives_and_pays a_map_keeps_a_coin_under_each_kind_of_key a_contract_with_an_opaque_byte_key_is_not_deployed a_key_outside_its_type_is_refused a_coin_below_thirteen_parents_changes_only_its_path)",
+    "C-ADT-MAP-INSERTCOIN": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/coins.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/Coins.lean --emit ledger --output \"$d/Coins\" && NOCTIUM_COINS_DIR=\"$d/Coins\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test coins -- --ignored --exact every_collection_takes_every_amount compact_makes_the_same_calls a_used_key_keeps_its_coin one_call_receives_and_pays a_map_keeps_a_coin_under_each_kind_of_key binary_keys_use_the_exact_compact_atom a_key_outside_its_type_is_refused a_coin_below_thirteen_parents_changes_only_its_path)",
     "C-ADT-MAP-INSERTDEFAULT": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/NativeMapDefault.lean --emit ledger --output \"$d\" && NOCTIUM_NATIVE_MAP_DEFAULT_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test native_map_default native_map_default_inserts_replaces_and_initializes_typed_values -- --ignored --exact)",
     "C-ADT-MAP-ISEMPTY": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/RecordMapCollections.lean --emit ledger --output \"$d\" && NOCTIUM_RECORD_MAP_COLLECTIONS_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test structured_maps record_key_maps_report_size_and_reset_to_constructor_state -- --ignored --exact)",
     "C-ADT-MAP-ITERATOR": "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test collection_reads map_and_set_pages_are_typed_stable_and_bounded -- --exact",

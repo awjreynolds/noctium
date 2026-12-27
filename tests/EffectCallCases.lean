@@ -37,7 +37,7 @@ noctium_contract EffectCallCases where
 
   entry transferOwner uses ownerChange where
     read owner as current
-    require eq(caller, current)
+    assert eq(caller, current), "caller does not match current"
     write owner := disclose(next)
     emitEvent(ShieldedSpend, nullifier := current)
     return previous : Bytes32 := current
@@ -45,7 +45,7 @@ noctium_contract EffectCallCases where
 
   entry copyShare uses entryLookup where
     member shares[group] as known
-    require known
+    assert known, "known must hold"
     member shares[group][account] as present
     read shares[group][account] as share
     when update insert limits[account] := share

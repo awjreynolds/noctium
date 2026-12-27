@@ -1,5 +1,7 @@
 # Constructors and sealed deployment cells
 
+> Current qualification needs evidence from R12, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 A contract may declare public constructor arguments and typed cell initializers:
 
 ```lean
@@ -17,11 +19,32 @@ initializer. Constructor parameters and cell types must match. Missing, extra,
 out-of-range or incorrectly typed arguments reject.
 
 `construct_state(plan, arguments)` evaluates the compiler-emitted constructor.
-The native deployment assembler uses this path when the artifact declares a
-constructor. Its deployment `state` argument then contains constructor arguments.
-A contract with no constructor and no sealed state still takes explicit state
-values. `create_state` remains the low-level explicit state
-constructor/hydrator. It requires one value for every declared state slot.
+Deployment always starts from typed defaults. The CLI, assembly and SDKs pass
+only constructor arguments in the deployment `state` map. Use `{"state":{}}`
+when the contract omits the constructor. For the example above, pass
+`{"state":{"name_":"Token","decimals_":"6"}}`. The two initializers say which
+cells store those arguments. A storage snapshot belongs to `create_state`,
+which requires one value per slot and does not deploy a contract.
+
+## Run ordered constructor steps
+
+[ConstructorLoops](../../tests/ConstructorLoops.lean) seeds a Map with squares,
+calls a local ledger function and checks intermediate values before deployment.
+A bounded range expands in order. Each iteration gets fresh local names.
+Both branches count toward the 64 collection actions. Only the selected branch
+runs. The compiler checks the body of an empty range too.
+
+Initialize scalar Cells before reading them. Scalar initializers run before
+the ordered actions, so the compiler refuses `initialize` of a scalar Cell that
+a step above it reads. Use reads in later actions, such as a Counter increment
+or a Map insert. A missing Map key, a Counter underflow or a false assertion
+stops deployment. A constructor has no deployed address, events, checkpoint,
+external contract calls, token minting or block time.
+
+[ConstructorMerkle](../../tests/ConstructorMerkle.lean) appends typed leaves,
+fields and hashes to ordinary and historic root trees. Indexed writes advance
+the cursor to the greater of the old cursor and one past the index. Each
+historic insert records its root. Conditional tree inserts are unsupported.
 
 ## Sealed cells without an initializer
 
@@ -43,8 +66,8 @@ change it. The compiler accepts this and gives no warning.
 | ContractRef | 32 zero bytes |
 | Record | The default of each field |
 
-If a contract declares sealed state and no constructor, the compiler adds an
-empty constructor. Every sealed cell then takes its default. Deploy with no
+If a contract omits the constructor, the compiler adds an empty one.
+Every cell then takes its default. Deploy with no
 arguments. Explicit state values are read as constructor arguments and reject
 with `constructor argument schema mismatch`.
 
@@ -258,7 +281,7 @@ also rejects a changed packed write input.
 [Lean fixture](../../tests/NestedFixedBytesRecordCell.lean) · [Compact replay](../../tests/compact/nested-fixed-bytes-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
 
 The same writable nested Cell finalized a deployment, write, read-only inspect,
-and reset on the isolated Ledger 9 development node. The typed 40-byte payload
+and reset on the isolated Ledger 10 development node on 2026-12-26. The typed 40-byte payload
 kept its five trailing zeros and the sibling marker and counter matched the
 checked native state after each call. Inspect preserved the exact written state
 bytes. Reset restored the deployment state bytes. The test rejected a 39-byte

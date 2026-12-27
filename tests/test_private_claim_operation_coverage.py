@@ -45,6 +45,11 @@ class PrivateClaimOperationCoverageTests(unittest.TestCase):
             result = dict(axioms=["propext"], roleRecords=[record])
             args = (result, f"{proof!r} depends on axioms: [propext]", [(role, obligation, proof)])
             AUDIT.validate_role_records(*args)
+            for field in ("role", "obligationDeclaration", "policyDeclaration", "proofDeclaration", "proposition"):
+                result["roleRecords"] = [{**record, field: "Other.decl"}]
+                with self.subTest(role=role, field=field), self.assertRaisesRegex(AssertionError, "invalid .* role record"):
+                    AUDIT.validate_role_records(*args)
+            result["roleRecords"] = [record]
             record["policyNormalizedProposition"] = f"True ∨ {policy}.subject = {policy}.subject"
             with self.assertRaisesRegex(AssertionError, "invalid .* role record"):
                 AUDIT.validate_role_records(*args)
@@ -97,6 +102,10 @@ class PrivateClaimOperationCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"extra=\['other'\]"):
             AUDIT.validate_source_coverage(self.operations, [report([row("claim", 0), row("other", 1)])])
 
+    def test_rejects_duplicate_contract_reports(self):
+        with self.assertRaisesRegex(ValueError, "duplicate_source_proof_coverage_report"):
+            AUDIT.validate_source_coverage(self.operations, self.coverage * 2)
+
     def test_rejects_duplicate_entrypoint_rows(self):
         rows = [row("claim", 0), row("verify", 1), row("verify", 1)]
         with self.assertRaisesRegex(ValueError, "duplicate_source_proof_entrypoint"):
@@ -132,6 +141,11 @@ class PrivateClaimOperationCoverageTests(unittest.TestCase):
         registration = "invalid_source_registration"
         AUDIT.validate_source_coverage(self.operations, self.coverage)
         cases = [
+            ("kind", lambda c, r, f: c.update(kind="other"), report),
+            ("status", lambda c, r, f: c.update(status="missing"), report),
+            ("numeric recheck", lambda c, r, f: c.update(sourceProofsRechecked=1), report),
+            ("numeric native", lambda c, r, f: c.update(nativeVerification=0), report),
+            ("pairing", lambda c, r, f: r.update(policyPairing="unmatched"), incomplete),
             ("schema", lambda c, r, f: c.update(schemaVersion=True), report),
             ("float schema", lambda c, r, f: c.update(schemaVersion=1.0), report),
             ("index", lambda c, r, f: r.update(index=False), index),

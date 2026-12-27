@@ -416,6 +416,8 @@ fn recovers_through_the_journal_service(
 
 fn copied(current: &CurrentStateContext) -> CurrentStateContext {
     CurrentStateContext {
+        #[cfg(feature = "localnet")]
+        inclusion: current.inclusion.clone(),
         chain_identity: current.chain_identity.clone(),
         contract_set_identity: current.contract_set_identity.clone(),
         deployment_identity: current.deployment_identity.clone(),
@@ -535,7 +537,7 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
     let target = WitnessContractTarget::from_staged_verifier_replacement_config(
         ContractBundleSet::new(vec![load("replacement"), load("sibling")]).unwrap(),
         &prior,
-        br#"{"state":{"saved":"0"}}"#,
+        br#"{"state":{}}"#,
         a.verifying_key(),
         TTL,
         &mut rng,
@@ -760,7 +762,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
     let target = WitnessContractTarget::from_staged_verifier_replacement_config(
         ContractBundleSet::new(vec![load("replacement"), load("sibling")]).unwrap(),
         &prior,
-        br#"{"state":{"saved":"0"}}"#,
+        br#"{"state":{}}"#,
         owner.verifying_key(),
         TTL,
         &mut rng,

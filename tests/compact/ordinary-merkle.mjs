@@ -51,4 +51,11 @@ state = inserted.context.callContext.currentQueryContext.state;
 assert.equal((await invoke('checkCurrent', true, {field: BigInt(roots[1])})).result, true);
 assert.equal((await invoke('checkCurrent', true, {field: 0n})).result, false);
 assert.equal((await invoke('checkCurrent', false, {field: BigInt(roots[1])})).result, false);
+assert.deepEqual(roots, [
+  '0',
+  '17029979906787068148615464077443109129720490673751283300379954364685288014954',
+  '45137749480565895385758122683212244915529195091359138341472597836969923504049',
+  '25117124299835895250907896203532552792670032528542297288772531067357116679580',
+  '47912772248769352372635417155431636398353714911972954164866311838310133535619',
+]);
 console.log(JSON.stringify(roots));

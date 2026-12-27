@@ -240,9 +240,20 @@ fn assert_rejects_map_key(plan: &Plan, name: &str, key_type: &str) {
     let mut invalid = plan.clone();
     let slot = slot(plan, name);
     invalid.state[slot].kind["map"][0] = json!(key_type);
-    assert!(
-        construct_state(&invalid, &BTreeMap::new()).is_err(),
-        "{name} key"
+    refusal::refused_in(
+        format_args!("{name} key"),
+        prepare(
+            &invalid,
+            &inputs(7, &[3; 32], &values(1, identity())),
+            &construct_state(plan, &BTreeMap::new()).unwrap(),
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        if key_type == "JubjubScalar" {
+            "scalar key differs from its indexed path"
+        } else {
+            "typed key alignment mismatch"
+        },
     );
 }
 
@@ -256,9 +267,20 @@ fn assert_rejects_tree_key(plan: &Plan, name: &str, outer: bool, key_type: &str)
     } else {
         tree[key_index]["map"][0] = json!(key_type);
     }
-    assert!(
-        construct_state(&invalid, &BTreeMap::new()).is_err(),
-        "{name} key"
+    refusal::refused_in(
+        format_args!("{name} key"),
+        prepare(
+            &invalid,
+            &inputs(7, &[3; 32], &values(1, identity())),
+            &construct_state(plan, &BTreeMap::new()).unwrap(),
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        if key_type == "JubjubScalar" {
+            "scalar key differs from its indexed path"
+        } else {
+            "typed key alignment mismatch"
+        },
     );
 }
 

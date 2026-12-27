@@ -1,5 +1,6 @@
 """Interrupt an owned Chrome process and recover from its disposable profile."""
 
+import queue
 import re
 import secrets
 import signal
@@ -19,12 +20,24 @@ def launch(chrome, origin, profile, phase, run_id):
     )
 
 
+class ReportError(ValueError):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise ReportError(reason)
+
+
 def receive(process, results, phase):
-    if process.poll() is not None:
-        raise ValueError
-    reported_phase, report = results.get(timeout=REPORT_TIMEOUT)
-    if reported_phase != phase or not isinstance(report, dict) or process.poll() is not None:
-        raise ValueError
+    require(process.poll() is None, "exited before report")
+    try:
+        reported_phase, report = results.get(timeout=REPORT_TIMEOUT)
+    except queue.Empty:
+        raise ReportError("timeout") from None
+    require(reported_phase == phase, "phase")
+    require(isinstance(report, dict), "report object")
+    require(process.poll() is None, "exited after report")
     return report
 
 
@@ -53,9 +66,9 @@ def drive(chrome, origin, profile, results, transition):
         stage = "browser writer report rejected"
         marker = receive(writer, results, "write")
         transaction_id = marker.get("transactionId")
-        if (marker.keys() != {"stage", "transactionId"} or marker["stage"] != "durableUncertain"
-                or not isinstance(transaction_id, str) or not re.fullmatch(r"[0-9a-f]{64}", transaction_id)):
-            raise ValueError
+        require(marker.keys() == {"stage", "transactionId"}, "marker fields")
+        require(marker["stage"] == "durableUncertain", "marker stage")
+        require(isinstance(transaction_id, str) and re.fullmatch(r"[0-9a-f]{64}", transaction_id), "transaction id")
 
         stage = "browser writer kill failed"
         writer_pid = writer.pid
@@ -74,10 +87,14 @@ def drive(chrome, origin, profile, results, transition):
 
         stage = "browser recovery report rejected"
         report = receive(recovered, results, "recover")
-        if (any(report.get(flag) is not True for flag in ("passed", "workerRestarted", "writerLockAvailableOnRestart"))
-                or report["finality"]["call"]["transactionId"] != transaction_id):
-            raise ValueError
+        for flag in ("passed", "workerRestarted", "writerLockAvailableOnRestart"):
+            require(report.get(flag) is True, flag)
+        finality = report.get("finality")
+        require(type(finality) is dict and type(finality.get("call")) is dict, "call receipt")
+        require(finality["call"].get("transactionId") == transaction_id, "call transaction")
         return {**report, "browserMainProcessKilled": True, "freshBrowserProcess": True}
+    except ReportError as error:
+        raise RuntimeError(f"{stage}: {error}") from None
     except Exception:
         raise RuntimeError(stage) from None
     finally:

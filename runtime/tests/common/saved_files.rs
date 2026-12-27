@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 pub fn swift_fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures")
+        .join("tests/fixtures/snapshots")
         .join(name)
 }
 

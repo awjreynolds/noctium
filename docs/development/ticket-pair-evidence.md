@@ -1,6 +1,8 @@
 # The ticket pair: one theorem, one ledger receipt
 
-The [exercise for issue 105](../guide/exercises/composition.md) certifies a booth
+> Current qualification needs evidence from R9d-Ticket-pair. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
+The [exercise for issue 105](../development/exercises/composition.md) certifies a booth
 and a quota separately and proves a joint invariant for them. This page records
 what happened when that exact pair ran on a development ledger. It keeps three
 things apart: the theorem, the link from the theorem to the deployed bytes, and

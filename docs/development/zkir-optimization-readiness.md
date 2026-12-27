@@ -1,5 +1,7 @@
 # ZKIR optimization readiness
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This record lists each circuit rewrite, when it runs and which theorem covers
 it. It records no circuit sizes or key digests. The replays below print them for
 the `midnight-ledger-10-zkir-4.0.0-rc.2` target. A rewrite without a covering
@@ -102,7 +104,8 @@ emits, after the range and assertion passes.
 They leave these things open:
 
 - the pinned executor and its circuits. That they meet `Rules`, `Lawful` and
-  `RangeRule` is a trusted premise. No theorem here shows it. They do not meet
+  `RangeRule` is a trusted premise. No theorem here shows it. `Lawful` includes the
+  assumption that an accepted `less_than` row gives zero or one. They do not meet
   `Lengths` as it stands. The trusted premise there is for the executor restricted
   as described under Chunks
 - byte strings converted from a foreign value, including the round trip inside a

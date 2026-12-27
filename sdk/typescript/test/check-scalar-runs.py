@@ -32,14 +32,14 @@ def host_chains(summary):
             for scenario, hosts in summary["publicReceipts"].items() for host, pair in hosts.items()]
 
 
-def compare(directory, identity, read):
+def compare(directory, identity, read, packages):
     """Check all runs against one program, then against each other."""
     hosts = json.loads(read("hosts"), object_pairs_hook=NATIVE["FINALITY"]["unique"])
     PUBLICATION["check_publication"](directory, hosts)
     require(all(identity[name] == hosts["operationProfile"][field] for name, field in SHARED.items()),
             "the SDK and native runs used different programs")
     chains = host_chains(hosts)
-    for run in NATIVE["PACKAGES"]:
+    for run in packages:
         chains += NATIVE["review"](read(run), run, identity).values()
     return NATIVE["distinct"](chains)
 
@@ -51,7 +51,8 @@ def main():
     args = parser.parse_args()
     try:
         counts = compare(args.directory, NATIVE["current_subject"](),
-                         candidate if args.candidate else scalar_review.signed_run)
+                         candidate if args.candidate else scalar_review.signed_run,
+                         NATIVE["PACKAGES"].keys() - scalar_review.PAUSED_RUNS)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"ScalarWitness runs refused: {error}")
     print(json.dumps(dict(counts, runs=scalar_review.run_states(), releaseApproved=False), sort_keys=True))

@@ -91,7 +91,11 @@ def main() -> int:
         else:
             retained_manifests.append((path, stat.st_size, stat.st_mtime_ns))
             # Parse every retained manifest before allowing any deletion.
-            protected.update(artifact_references(json.loads(path.read_text()), blobs.keys()))
+            try:
+                manifest = json.loads(path.read_text())
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                raise ValueError("invalid retained Lake manifest JSON") from None
+            protected.update(artifact_references(manifest, blobs.keys()))
 
     old_blobs: list[tuple[Path, int, int]] = []
     for name, path in blobs.items():

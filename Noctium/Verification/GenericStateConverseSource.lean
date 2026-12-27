@@ -184,7 +184,7 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
       sourceReadValuesCanonical ctx
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) := by
+          initial.resetCallEffects) := by
   intro outputs source
   obtain ⟨actual, finalEnv, _, circuit, folded, _, _⟩ :=
     ScalarSourceReadWitness.accepted_entrypoint_source_fold state entry plan ctx values result
@@ -220,7 +220,7 @@ theorem source_assignment_of_entry_run (ctx : EvalContext) (state : List StateDe
         ctx
         entry.effectGuards entry.effects.zipIdx cutoff
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (records, (finalEnv, next)) ∧
       reads.map readMetadata = (records.map Prod.fst).map readMetadata ∧
       (∀ input ∈ entry.circuit.inputs,

@@ -1,0 +1,30 @@
+# Deploy the faucet on a disposable node
+
+Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, so this test gives no qualification for an rc.2 network.
+
+Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. The release includes the faucet’s proving parameters. A missing parameter prints its byte count and download command. The next run checks the digest. Leave `LEDGER_PORT` unset for a free loopback port.
+
+```sh
+noctium authority . locked
+noctium localnet . --save-evidence
+```
+
+Choose `locked` once. Nobody will be able to replace the verifier on this deployment. The command refuses a missing choice or a signer committee. For a repeat run, omit the authority command and `--save-evidence`. Each run creates a new chain.
+
+Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
+
+Private reads use the test wallet. The client stages writes and commits them after full acceptance. A refusal leaves both the wallet and ledger unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
+
+Compare the ledger lines with [the six claims](testing.md). Deployment starts at 100 with no balances. Claim 1 leaves 88 and stores 12 for account 7. The client discards the submission reply, reopens the journal and waits for the same transaction. Claims 2, 3 and 4 fail locally before submission. Claim 5 spends the last 88 on account 8. Claim 6 fails locally. Account 9 stays absent. Only claims 1 and 5 get proofs and reach the ledger.
+
+One run printed `call 1 claim provingMs=50 rows=124 k=9 fee=190442762077534 peakRssBytes=124813312`. The time covers the operation proof in milliseconds. Rows and k describe the circuit. The fee counts DUST paid by the signed transaction in base units. Memory reports the highest resident byte count sampled for the native client during this proof. Sampling every five milliseconds might miss shorter peaks. Your timings, memory and fees will vary.
+
+A local refusal prints the message that the test expects, for example `call 2 refused locally before submission, expected refusal: "already claimed"`. The client only observes that it could not prepare the call. `noctium test` checks the message itself before the node starts. There is no proof or fee for a refused call.
+
+Keep the address, heights, transaction IDs and public values from `localnet.txt` with `keys/Token.claim.verifier`. For several operations, look for one verifier per operation in `keys/`. Saving requires a fresh directory and transcript. The command removes its node, journal and proving key. The text alone proves no finality to a reviewer.
+
+To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same two commands. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
+
+For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
+
+[Next, hand over the contract](audit.md)

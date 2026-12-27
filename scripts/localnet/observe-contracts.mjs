@@ -1,3 +1,4 @@
+import { callEntries } from './call-entries.mjs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -50,6 +51,7 @@ async function transactionsAt(height) {
     if (outcomes.length !== 1) throw new Error(`Block ${height} has no single outcome`);
     const transactionId = plain(fields.txHash ?? fields.tx_hash);
     const target = address || partialAddress(block.extrinsics[extrinsicIndex], transactionId);
+    const applied = record.event.method === 'ContractCall' && outcomes[0].event.method === 'TxApplied';
     found.push({
       event: record.event.method,
       outcome: outcomes[0].event.method,
@@ -58,6 +60,8 @@ async function transactionsAt(height) {
       extrinsicIndex,
       extrinsicHash: plain(block.extrinsics[extrinsicIndex].hash.toHex()),
       transactionId,
+      ...applied && { entryPoints: callEntries(require('@midnightntwrk/ledger-v10'),
+        block.extrinsics[extrinsicIndex].toHex(), transactionId, address) },
       ...await contractState(target, blockHash),
     });
   }

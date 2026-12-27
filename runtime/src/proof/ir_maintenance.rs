@@ -331,7 +331,7 @@ pub(super) mod tests {
             &changed_sibling,
             authorized
         ));
-        assert!(
+        crate::refusal::refused(
             build_ir_update(
                 &ready,
                 &ready,
@@ -342,10 +342,10 @@ pub(super) mod tests {
                 IrMaintenanceAction::Insert,
                 1_800,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "noctium_proof_BindingMismatch",
         );
-        assert!(
+        crate::refusal::refused(
             build_ir_update(
                 &ready,
                 &ready,
@@ -356,10 +356,10 @@ pub(super) mod tests {
                 IrMaintenanceAction::Insert,
                 1_800,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "noctium_proof_BindingMismatch",
         );
-        assert!(
+        crate::refusal::refused(
             build_ir_update(
                 &ready,
                 &inserted,
@@ -370,10 +370,10 @@ pub(super) mod tests {
                 IrMaintenanceAction::Insert,
                 1_800,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "noctium_proof_BindingMismatch",
         );
-        assert!(
+        crate::refusal::refused(
             build_ir_update(
                 &ready,
                 &ready,
@@ -384,8 +384,8 @@ pub(super) mod tests {
                 IrMaintenanceAction::Remove,
                 1_800,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "noctium_proof_BindingMismatch",
         );
 
         let insert_transaction = transaction(insert.clone());
@@ -507,7 +507,7 @@ pub(super) mod tests {
         let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
         let target = WitnessContractTarget::from_state_config(
             bundles,
-            br#"{"state":{"total":"0"}}"#,
+            br#"{"state":{}}"#,
             2_000_000_000,
             &mut rng,
         )

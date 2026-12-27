@@ -106,20 +106,17 @@ def declaredReturns (returns : List Output) : Option (List Json) :=
       ("visibility", .str "public"), ("expression", ← returnedJson out.value)]
 
 /-- Check the plan's identity and its declared returns, then decode every operand. A plan
-without returns omits the field. Schema 2 differs only in the shared bindings that the
-plan's copy of the circuit may have. -/
+without returns omits the field. Check every state slot against the source. -/
 def decodePlan (call : Entrypoint) (raw : Json) : Except String Plan := do
   exactFields raw (["schemaVersion", "target", "targetProfile", "contractName", "entrypoint",
     "nativeCircuitFile", "reads", "guards", "operations", "stateLayout", "state", "constructor",
     "circuit"] ++
     if call.returns.isEmpty then [] else ["returns"])
   let profile ← (← raw.getObjValAs? TargetProfile "targetProfile").validate
-  let shared := ((← raw.getObjVal? "circuit").getObjVal? "sharedBindings").isOk
   ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name &&
     (← raw.getObjVal? "targetProfile") == toJson profile &&
-    NativeRelationJson.currentLayout raw &&
-    (← naturalField raw "schemaVersion") == (if shared then 2 else 1) &&
+    ConfidentialTokenPlanState.validHeader raw &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == call.name &&
     (← stringField raw "nativeCircuitFile") ==

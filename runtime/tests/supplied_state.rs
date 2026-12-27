@@ -108,12 +108,66 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
     assert!(rejected.status.success());
     let result: Json = serde_json::from_slice(&rejected.stdout).unwrap();
     assert_eq!(result["rejected"], json!(true));
+    assert_eq!(
+        result["reason"],
+        "native circuit assertion or preimage check failed"
+    );
     assert_eq!(result["stateUnchangedOnRejection"], json!(true));
     for state in ["supplied-initial.bin", "missing.bin"] {
         let output = run(&root.0, state);
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
     }
+    let good_config = fs::read(root.0.join("runtime-config.json")).unwrap();
+    write(
+        &root.0,
+        "runtime-config.json",
+        &serde_json::to_vec(&json!({
+            "inputs":inputs, "state":{}, "replayReason":"state_transcript"
+        }))
+        .unwrap(),
+    );
+    let wrong = run(&root.0, "supplied-after.bin");
+    assert!(!wrong.status.success() && wrong.stdout.is_empty());
+    assert!(
+        String::from_utf8(wrong.stderr)
+            .unwrap()
+            .contains("unexpected refusal")
+    );
+    write(&root.0, "initial-state.bin", &encoded(&initial));
+    write(&root.0, "predicted-state.bin", &encoded(&predicted));
+    let check_cases =
+        |negative: &str, replay: &str| {
+            write(&root.0, "runtime-config.json", &serde_json::to_vec(&json!({
+            "inputs":inputs, "state":{}, "replayReason":replay,
+            "negativeCases":[{"name":"wrong sum","inputs":{"expected":"509"},"reason":negative}]
+        })).unwrap());
+            Command::new(env!("CARGO_BIN_EXE_noctium-runtime"))
+                .arg(&root.0)
+                .output()
+                .unwrap()
+        };
+    let checked = check_cases("circuit", "circuit");
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let checked: Json = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(checked["negativeChecks"][0]["reason"], result["reason"]);
+    assert_eq!(checked["replayReason"], result["reason"]);
+    for wrong in [
+        check_cases("state_transcript", "circuit"),
+        check_cases("circuit", "state_transcript"),
+    ] {
+        assert!(!wrong.status.success() && wrong.stdout.is_empty());
+        assert!(
+            String::from_utf8(wrong.stderr)
+                .unwrap()
+                .contains("unexpected refusal")
+        );
+    }
+    write(&root.0, "runtime-config.json", &good_config);
     let mut weaker = circuit.clone();
     let steps = weaker["instructions"].as_array_mut().unwrap();
     let last = steps
@@ -178,16 +232,15 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
 #[test]
 fn private_claim_spent_retries_have_the_same_public_refusal() {
     let root = fixture();
-    let plan_json = common::plan_json(
-        serde_json::from_str(include_str!(
-            "fixtures/issue65/PrivateClaim.claim-321.impact.json"
-        ))
-        .unwrap(),
-    );
+    let plan_json: Json = serde_json::from_str(include_str!(
+        "fixtures/issue65/PrivateClaim.claim-321.impact.json"
+    ))
+    .unwrap();
     let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
-    let mut circuit_json: Json =
-        serde_json::from_str(include_str!("fixtures/issue65/PrivateClaim.claim.zkir")).unwrap();
-    circuit_json["version"] = noctium_runtime::profile::zkir_version();
+    let circuit_json: Json = serde_json::from_str(include_str!(
+        "fixtures/issue65/PrivateClaim.claim.zkir"
+    ))
+    .unwrap();
     let circuit_text = circuit_json.to_string();
     let circuit = IrSource::load(circuit_text.as_bytes()).unwrap();
     let poseidon2 = |domain: &str, left: &str, right: &str| {
@@ -262,11 +315,56 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
         "native-contract.json",
         &serde_json::to_vec(&json!({"address":"00".repeat(32)})).unwrap(),
     );
+    let mut initial_contract = ContractState::<Db>::default();
+    initial_contract.data = initial;
+    write(&root.0, "initial-state.bin", &encoded(&initial_contract));
+    write(&root.0, "predicted-state.bin", &spent_bytes);
+    let config = json!({
+        "inputs":inputs, "state":{"root":accepted_root,"campaign":campaign},
+        "replayReason":"state_transcript",
+        "negativeCases":[
+            {"name":"secret","inputs":{"secret":"0"}},
+            {"name":"path","inputs":{"sibling0":"8"}},
+            {"name":"direction","inputs":{"direction0":true}},
+            {"name":"root","inputs":{"root":"0"}},
+            {"name":"nullifier","inputs":{"suppliedNullifier":"0"}}
+        ]
+    });
+    write(
+        &root.0,
+        "runtime-config.json",
+        &serde_json::to_vec(&config).unwrap(),
+    );
+    let checked = Command::new(env!("CARGO_BIN_EXE_noctium-runtime"))
+        .arg(&root.0)
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let report: Json = serde_json::from_slice(&checked.stdout).unwrap();
+    let cases = report["negativeChecks"].as_array().unwrap();
+    assert_eq!(cases.len(), 5);
+    for case in cases {
+        assert_eq!(
+            case["reason"],
+            "native circuit assertion or preimage check failed"
+        );
+    }
+    assert_eq!(
+        report["replayReason"],
+        "native state transcript rejected (spent nullifier or state mismatch)"
+    );
     let replay = |inputs| {
         write(
             &root.0,
             "runtime-config.json",
-            &serde_json::to_vec(&json!({"inputs":inputs, "state":{}})).unwrap(),
+            &serde_json::to_vec(
+                &json!({"inputs":inputs, "state":{}, "replayReason":"state_transcript"}),
+            )
+            .unwrap(),
         );
         let output = run(&root.0, "spent.bin");
         assert!(
@@ -289,6 +387,7 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
                 "runtime":"native Rust",
                 "nodeInvoked":false,
                 "rejected":true,
+                "reason":"native state transcript rejected (spent nullifier or state mismatch)",
                 "scope":"execution and official circuit checking against supplied state",
                 "stateSha256":hex::encode(Sha256::digest(&spent_bytes)),
                 "stateUnchangedOnRejection":true,

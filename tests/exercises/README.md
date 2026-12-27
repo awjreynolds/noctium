@@ -1,7 +1,7 @@
 # Exercises: organiser notes
 
 Participants should not read this directory. The exercises are described in the
-[participant pages](../../docs/guide/exercises/README.md). No session has taken
+[participant pages](../../docs/development/exercises/README.md). No session has taken
 place.
 
 | Path | Holds |

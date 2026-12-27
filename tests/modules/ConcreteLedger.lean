@@ -42,6 +42,7 @@ def different : Entrypoint := {
 
 def concrete : Contract := {
   name := "ModuleLedger"
+  constructor := some {}
   state := [{name := shared, kind := .cell .native}, {name := other, kind := .cell (.uint 255)}]
   entrypoints := [reader, update "againUpdate", different, update "firstUpdate"]
 }

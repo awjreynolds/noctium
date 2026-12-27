@@ -16,49 +16,51 @@ FIELDS = ("channel", "proposition", "axioms")
 LIMIT = 2 * 1024 * 1024
 
 
-def require(valid):
+def require(valid, reason):
     if not valid:
-        raise ValueError("invalid channel evidence")
+        raise ValueError(f"invalid channel evidence: {reason}")
 
 
 def unique(items):
     result = dict(items)
-    require(len(items) == len(result))
+    require(len(items) == len(result), "duplicate field")
     return result
 
 
 def rows(raw):
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
-    require(type(data) is dict and data.keys() == {"schemaVersion", "evidence"})
-    require(type(data["schemaVersion"]) is int and data["schemaVersion"] == 1)
-    require(type(data["evidence"]) is list and data["evidence"])
+    require(type(data) is dict and data.keys() == {"schemaVersion", "evidence"}, "document fields")
+    require(type(data["schemaVersion"]) is int and data["schemaVersion"] == 1, "schema version")
+    require(type(data["evidence"]) is list and data["evidence"], "evidence rows")
     indexed = {}
     for row in data["evidence"]:
-        require(type(row) is dict and row.keys() == {"declaration", *FIELDS})
+        require(type(row) is dict and row.keys() == {"declaration", *FIELDS}, "row fields")
         for key in ("declaration", "channel", "proposition"):
-            require(type(row[key]) is str and row[key].strip())
+            require(type(row[key]) is str and row[key].strip(), f"row {key}")
         axioms = row["axioms"]
-        require(type(axioms) is list and all(type(a) is str and a.strip() for a in axioms))
-        require(len(axioms) == len(set(axioms)))
+        require(type(axioms) is list and all(type(a) is str and a.strip() for a in axioms), "axiom names")
+        require(len(axioms) == len(set(axioms)), "duplicate axiom")
         name = row["declaration"]
-        require(name not in indexed)
+        require(name not in indexed, "duplicate declaration")
         indexed[name] = row
     return indexed
 
 
 def read(path):
-    require(path.is_file() and not path.is_symlink())
+    require(path.is_file(), "channel file")
+    require(not path.is_symlink(), "channel link")
     with path.open("rb") as stream:
         raw = stream.read(LIMIT + 1)
-    require(len(raw) <= LIMIT)
+    require(len(raw) <= LIMIT, "file size")
     return raw
 
 
 def compare(profile, candidate):
-    require(profile in PROFILES and len(candidate) <= LIMIT)
+    require(profile in PROFILES, "profile")
+    require(len(candidate) <= LIMIT, "candidate size")
     baseline = read(RECORDS / (profile + ".json"))
     pin = runpy.run_path(str(HERE / f"check-{profile}.py"))["REPORT"]
-    require(sha256(baseline).hexdigest() == pin)
+    require(sha256(baseline).hexdigest() == pin, "baseline digest")
     before, after = rows(baseline), rows(candidate)
     changes = []
     for name in sorted(before.keys() | after.keys()):

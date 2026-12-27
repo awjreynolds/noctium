@@ -545,13 +545,14 @@ SCALAR_FINALIZED = runpy.run_path(str(HERE / "check-sdk-scalar-deployed-identity
 PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
 PAIR_AUDIT = runpy.run_path(str(HERE / "audit-sdk-pair-witness.py"))
 PAIR_FUNDED = PAIR_AUDIT["REPLAY"]
+PAIR_PINS = runpy.run_path(str(HERE.parent / "record_pins.py"))["pins_of"]("pairs")
 PAIR_AUDIT_PATH = "docs/development/sdk-pair-witness-audit.json"
-PAIR_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
+PAIR_AUDIT_PIN = PAIR_PINS["sdk-pair-witness-audit"]
 RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
-RECOVERY_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
+RECOVERY_PIN = PAIR_PINS["sdk-pair-callee-recovery"]
 INTERRUPT_PATH = "docs/development/sdk-pair-callee-interruption.json"
-INTERRUPT_PIN = "cba6615b8329ad54af915d9410b5b6c47641025f9143914aa2d9fae41069e46a"
-PAIR_FINALITY_PIN = "fa5b4bd52b34e49e2c2508093657df0e251540d028adecc0832b1b60df8c412e"
+INTERRUPT_PIN = PAIR_PINS["sdk-pair-callee-interruption"]
+PAIR_FINALITY_PIN = PAIR_PINS["sdk-pair-finality"]
 
 
 def retained_pair_identities(index, target, registry, root):
@@ -660,7 +661,7 @@ def apply_scalar_finality(index, target, reviews):
     """Credit the ScalarWitness deployment only when the review signs its host and native runs."""
     if any(reviews["runs"][run] != "signed" for run in ("hosts", "native")):
         role, = (item for item in index[OP]["roles"] if item["role"] == "deployed-identity")
-        role["repairAction"] = "Run the Node, Chrome and native hosts, then sign those runs in the ScalarWitness review."
+        role["repairAction"] = "Cross-host deployment credit is paused. Review the Node and Chrome runs separately."
         return
     apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
 
@@ -817,7 +818,7 @@ def gaps(result):
     if reviews["parts"]["source"] != "signed":
         yield reviews["operation"], "review/source", "Review the program and its proofs, then sign the source part."
     for run, state in reviews["runs"].items():
-        if state != "signed":
+        if state not in {"signed", "paused"}:
             yield reviews["operation"], f"review/run/{run}", f"{state}: {scalar_review.RUNS[run]}"
     for op in REPORT_DIRS:
         report = result["reports"][op]["evidence"]

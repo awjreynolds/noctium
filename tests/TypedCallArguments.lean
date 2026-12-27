@@ -21,10 +21,10 @@ noctium_circuit typedCallInput where
   private scalar : JubjubScalar
   private field : Secp256k1Base
   private empty : Bytes 0
-  assert eq(aux, 7)
-  assert eq(jubjubX(point), 0)
-  assert eq(jubjubScalarToNative(scalar), 1)
-  assert eq(field, secp256k1Base(9))
+  assert eq(aux, 7), "aux must be 7"
+  assert eq(jubjubX(point), 0), "check failed: eq(jubjubX(point), 0)"
+  assert eq(jubjubScalarToNative(scalar), 1), "check failed: eq(jubjubScalarToNative(scalar), 1)"
+  assert eq(field, secp256k1Base(9)), "check failed: eq(field, secp256k1Base(9))"
 end
 
 noctium_contract TypedCallArguments where
@@ -66,12 +66,12 @@ noctium_contract TypedCaller where
     read route as target
     claimContractCall(target,
       disclose(callCommitment(TypedCallArguments, "store", opening,
-        [flag, payload, score, point, scalar, field, assertThen(emptyAccepted, empty)],
+        [flag, payload, score, point, scalar, field, assert(emptyAccepted, "emptyAccepted must hold", empty)],
         [expectedTail, expectedScore, expectedApproval])))
   end
   entry rotateRoute uses rotateRouteInput where
     read adminCommitment as admin
-    require eq(transientHashNativeVector([authority]), admin)
+    assert eq(transientHashNativeVector([authority]), admin), "check failed: eq(transientHashNativeVector([authority]), admin)"
     write route := newTarget
   end
 end
@@ -92,7 +92,8 @@ noctium_circuit wrongCallArity where
   output commitment : Native := callCommitment(TypedCallArguments, "store", 1, [], [])
 end
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Bool, found UInt 1.
+help: Use a Bool condition, for example eq(value, 0) for a number. -/
 #guard_msgs in
 noctium_circuit wrongCallType where
   output commitment : Native := callCommitment(TypedCallArguments, "store", 1,
@@ -105,8 +106,12 @@ private def firstCall : Noctium.Entrypoint :=
   | found :: _ => found
   | [] => {name := "missing", circuit := {name := "missing"}}
 
-#guard !(Noctium.Disclosure.entrypoint
-  {firstCall with returns := [{name := "secret", ty := .bool, value := .ref "flag"}]}).isOk
+#guard match (Noctium.Disclosure.entrypoint
+  {firstCall with returns := [{name := "secret", ty := .bool, value := .ref "flag"}]}) with
+  | .error diagnostic =>
+    diagnostic.message.startsWith "undisclosed private parameter 'flag' at tests/TypedCallArguments.lean:" &&
+    diagnostic.message.endsWith " reaches public entrypoint return 'secret'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false
 
 private def argumentFieldsOverflow : Noctium.Entrypoint :=
   let names := (List.range 8).map fun i => s!"blob{i}"
@@ -114,7 +119,9 @@ private def argumentFieldsOverflow : Noctium.Entrypoint :=
     {name, ty := .bytes 1024, visibility := .private}
   {firstCall with circuit := {name := "overBudget", inputs}, callInputs := names, effects := [], effectSpans := [], effectGuards := [], returns := []}
 
-#guard !(argumentFieldsOverflow.validate Noctium.Capabilities.crypto []).isOk
+#guard match (argumentFieldsOverflow.validate Noctium.Capabilities.crypto []) with
+  | .error message => message.message == "too many native call argument fields"
+  | .ok _ => _root_.Bool.false
 
 
 private def wideBindingSequence : Noctium.Expr .native :=
@@ -134,8 +141,8 @@ noctium_witness_circuit hostedCallInput where
   private emptyPayload : Bytes 0
   private salt : Native
   let approved := witness approvePayload(payload, amount)
-  prove eq(approved, eq(byteAt(payload, 32), amount))
-  prove eq(salt, 7)
+  assert eq(approved, eq(byteAt(payload, 32), amount)), "check failed: eq(approved, eq(byteAt(payload, 32), amount))"
+  assert eq(salt, 7), "salt must be 7"
   output result : Bool := disclose(approved)
 end
 

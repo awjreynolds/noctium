@@ -31,7 +31,7 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "01ff20b9197d388c4fb8bf9ddeeed0d95de14a62cfbf097bd0b27a02fcf902de"
+        "a268b2fbc0d2b372671c99b9add769ceaa198d58e4862e9e47f9406d8a95210a"
     );
     assert_eq!(
         artifacts::digest(CIRCUIT),

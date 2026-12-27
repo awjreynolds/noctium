@@ -11,3 +11,7 @@ lean_lib Noctium
 lean_exe noctium where
   root := `NoctiumMain
   needs := #[`@/Noctium:shared]
+
+lean_exe noctiumInstalled where
+  srcDir := "build/install"
+  root := `InstalledMain

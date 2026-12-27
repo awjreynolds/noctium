@@ -71,7 +71,7 @@ theorem appendDecodedReads (reads : List Backend.Impact.Read)
       types.lookup read.name = none)
     (distinct : reads.Pairwise (fun left right => left.name ≠ right.name))
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ sourceMaximum read.ty) :
     TypedEnvironment hash witness (aliases ++ readAliases reads)
@@ -113,7 +113,7 @@ theorem appendDecodedReads (reads : List Backend.Impact.Read)
         lookup_snoc_none values item.name read.name _ base.2.1 different,
         lookup_snoc_none types item.name read.name _ base.2.2 different⟩
     have restTyped : ∀ item ∈ rest,
-        item.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () := by
+        item.ty.validate {poseidon2 := true, stateMaps := true} = .ok () := by
       intro item member
       exact typed item (by simp [member])
     have restBounded : ∀ item ∈ rest,
@@ -139,7 +139,7 @@ theorem appendDecodedReads_existing (reads : List Backend.Impact.Read)
     (existing : ∀ read ∈ reads,
       aliases.lookup read.name = some (.input ("%input_" ++ read.name)))
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ sourceMaximum read.ty) :
     TypedEnvironment hash witness aliases
@@ -195,7 +195,7 @@ theorem read_candidate_from_decoded_reads (base : EvalEnv)
     (read : Backend.Impact.Read) (member : read ∈ reads)
     (fresh : base.lookup read.name = none)
     (typed : read.ty.validate
-      {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ read.name)).val ≤
       Backend.Native.sourceMaximum read.ty) :
     ∃ candidate : read.ty.Denote,

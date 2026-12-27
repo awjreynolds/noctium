@@ -17,54 +17,68 @@ LIMIT = RECEIPT["MAX_REPORT"]
 INVALID = "invalid retained PrivateClaim K9 evidence comparison"
 
 
-def require(condition):
+class ComparisonError(ValueError):
+    pass
+
+
+def require(condition, reason):
     if not condition:
-        raise ValueError(INVALID)
+        raise ComparisonError(f"{INVALID}: {reason}")
+
+
+def check_inputs(receipt_raw, proof_raw, deployment_raw, receipt_pin, proof_pin, deployment_pin):
+    require(all(type(raw) is bytes and len(raw) <= LIMIT for raw in (receipt_raw, proof_raw, deployment_raw)), "input bytes")
+    require(all(handoff.digest(pin) for pin in (receipt_pin, proof_pin, deployment_pin)), "pin format")
+    require(sha256(deployment_raw).hexdigest() == deployment_pin == handoff.K9["RECORD"], "deployment pin")
+    require(sha256(proof_raw).hexdigest() == proof_pin, "proof pin")
+    require(sha256(receipt_raw).hexdigest() == receipt_pin, "report pin")
 
 
 def join(receipt_raw, proof_raw, deployment_raw, *, receipt_pin, proof_pin, deployment_pin,
          receipt_mode, proof_mode, auditor_pin, binary_pins, proof_android_pin=None, proof_cpp_pin=None):
     try:
-        require(all(type(raw) is bytes and len(raw) <= LIMIT for raw in (receipt_raw, proof_raw, deployment_raw)))
-        require(all(handoff.digest(pin) for pin in (receipt_pin, proof_pin, deployment_pin)))
-        require(sha256(deployment_raw).hexdigest() == deployment_pin == handoff.K9["RECORD"])
+        check_inputs(receipt_raw, proof_raw, deployment_raw, receipt_pin, proof_pin, deployment_pin)
         deployment = PROOF["parse"](deployment_raw)
         AUDIT["check"](deployment, AUDIT["read"](AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]))
         reviewed = RECEIPT["review"](receipt_raw, receipt_pin, mode=receipt_mode,
                                      auditor_pin=auditor_pin, binary_pins=binary_pins)
-        PROOF["check"](proof_raw, mode=proof_mode, report_sha256=proof_pin,
-                       android_aar_sha256=proof_android_pin, cpp_library_sha256=proof_cpp_pin)
+        try:
+            PROOF["check"](proof_raw, mode=proof_mode, report_sha256=proof_pin,
+                           android_aar_sha256=proof_android_pin, cpp_library_sha256=proof_cpp_pin)
+        except ValueError:
+            raise ComparisonError(f"{INVALID}: offline proof report") from None
         receipts = PROOF["parse"](receipt_raw)
         proofs = PROOF["parse"](proof_raw)
-        require(set(receipts["hosts"]) <= set(proofs["hosts"]))
+        require(set(receipts["hosts"]) <= set(proofs["hosts"]), "host overlap")
 
         material = deployment["material"]
         policy = deployment["specification"]["policy"]
         archived = deployment["audit"]
         state = {row["event"]: row["contractStateSha256"] for row in archived["observations"]}
-        require(deployment["operation"] == receipts["operation"] == proofs["operation"]
-                and receipts["k"] == proofs["k"] == 9
-                and proofs["profile"] == policy["profile"] == handoff.K9["PROFILE"]
-                and receipts["manifestSha256"] == proofs["nativeManifestSha256"] == material["manifestSha256"]
-                and proofs["reviewedRecordSha256"] == deployment_pin
-                and proofs["deploymentSha256"] == deployment["deploymentSha256"]
-                and proofs["auditedSourceCommit"] == archived["sourceAudit"]["sourceCommit"]
-                and proofs["stateReplay"]["initialStateSha256"] == state["Deploy"]
-                and proofs["stateReplay"]["finalStateSha256"] == state["Call"])
+        require(deployment["operation"] == receipts["operation"] == proofs["operation"], "operation")
+        require(receipts["k"] == proofs["k"] == 9, "k value")
+        require(proofs["profile"] == policy["profile"] == handoff.K9["PROFILE"], "profile")
+        require(receipts["manifestSha256"] == proofs["nativeManifestSha256"] == material["manifestSha256"], "manifest")
+        require(proofs["reviewedRecordSha256"] == deployment_pin, "reviewed record")
+        require(proofs["deploymentSha256"] == deployment["deploymentSha256"], "deployment digest")
+        require(proofs["auditedSourceCommit"] == archived["sourceAudit"]["sourceCommit"], "source commit")
+        require(proofs["stateReplay"]["initialStateSha256"] == state["Deploy"], "initial state")
+        require(proofs["stateReplay"]["finalStateSha256"] == state["Call"], "final state")
         archive_transactions = {row["transactionId"] for row in archived["observations"]}
         archive_extrinsics = {row["extrinsicHash"] for row in archived["observations"]}
         compared = {}
         for host, item in receipts["hosts"].items():
             proof = proofs["hosts"][host]
-            require(proof["operation"] == deployment["operation"] and proof["k"] == receipts["k"]
-                    and proof["profile"] == policy["profile"]
-                    and proof["manifestSha256"] == material["manifestSha256"]
-                    and proof["proofParametersSha256"] == material["srsSha256"])
+            require(proof["operation"] == deployment["operation"], "host operation")
+            require(proof["k"] == receipts["k"], "host k")
+            require(proof["profile"] == policy["profile"], "host profile")
+            require(proof["manifestSha256"] == material["manifestSha256"], "host manifest")
+            require(proof["proofParametersSha256"] == material["srsSha256"], "host parameters")
             for row in item["receipts"].values():
-                require(row["contractStateSha256"] == state[row["event"]]
-                        and row["contractAddress"] != archived["address"]
-                        and row["transactionId"] not in archive_transactions
-                        and row["extrinsicHash"] not in archive_extrinsics)
+                require(row["contractStateSha256"] == state[row["event"]], "receipt state")
+                require(row["contractAddress"] != archived["address"], "archived contractAddress")
+                require(row["transactionId"] not in archive_transactions, "archived transactionId")
+                require(row["extrinsicHash"] not in archive_extrinsics, "archived extrinsicHash")
             compared[host] = {
                 "platform": proof["platform"],
                 "offlineProof": {key: proof[key] for key in
@@ -72,8 +86,12 @@ def join(receipt_raw, proof_raw, deployment_raw, *, receipt_pin, proof_pin, depl
                 "receiptRun": {"mode": receipts["mode"], "binaries": item["binaries"],
                                "receiptCount": len(item["receipts"])},
             }
+    except ComparisonError:
+        raise
+    except RECEIPT["ReportError"] as error:
+        raise ComparisonError(f"{INVALID}: {error.reason}") from None
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
-        raise ValueError(INVALID) from None
+        raise ComparisonError(f"{INVALID}: evidence inputs") from None
     return {
         "scope": "retained K9 public identity and state comparison",
         "operation": deployment["operation"], "profile": policy["profile"], "k": 9,
@@ -93,7 +111,8 @@ def join(receipt_raw, proof_raw, deployment_raw, *, receipt_pin, proof_pin, depl
 
 
 def read_public(path):
-    require(path.is_file() and not path.is_symlink())
+    require(path.is_file(), "evidence file")
+    require(not path.is_symlink(), "evidence link")
     with path.open("rb") as stream:
         return stream.read(LIMIT + 1)
 
@@ -117,7 +136,8 @@ def main():
         binary = {}
         for item in args.binary_sha256:
             name, separator, value = item.partition("=")
-            require(separator and name not in binary)
+            require(separator, "binary argument")
+            require(name not in binary, "duplicate binary")
             binary[name] = value
         result = join(
             read_public(args.receipts), read_public(args.offline_proofs), read_public(args.deployment_evidence),

@@ -174,9 +174,9 @@ function openWitness({parameters = chainParameters, srs = readFileSync(join(fixt
       hostContext: {...hostContext, attemptId: "a".repeat(64)}}))
 }
 
-function answer(witness, values) {
-  let step = decode(witness.advance())
-  for (; step.status === "need_host"; step = decode(witness.advance())) {
+function answer(witness, values, stepWitness = () => witness.advanceTransaction()) {
+  let step = decode(stepWitness())
+  for (; step.status === "need_host"; step = decode(stepWitness())) {
     const {name, attemptId, requestId, operation, capability, schema} = step.request
     witness.privateRequest().fill(0)
     witness.resume(encode({protocolVersion: 2, attemptId, requestId, operation, capability, schema,
@@ -196,7 +196,8 @@ test("WASM proves the authenticated witness and verifies its public intent", asy
   const witness = openWitness()
   let proof
   try {
-    assert.equal(answer(witness, {cache: "1", lookup: "14"}).status, "completed")
+    assert.deepEqual(answer(witness, {cache: "1", lookup: "14"}), {abiVersion: 1, status: "completed"})
+    assert.throws(() => witness.advance(), invalidState)
     proof = witness.prepareProof()
     const proved = await proof.proveLocally()
     try { assert.ok(proved.publicIntent().length > 0) } finally { proved.free() }
@@ -211,6 +212,16 @@ test("WASM refuses a witness reply that breaks the contract assertion", () => {
   try {
     assert.deepEqual(answer(witness, {cache: "1", lookup: "13"}),
       {abiVersion: 1, status: "failed", error: {code: "execution_rejected"}})
+    assert.throws(() => witness.prepareProof(), invalidState)
+  } finally { witness.free() }
+})
+
+test("WASM evaluation returns its source value and cannot become a transaction", () => {
+  const witness = openWitness()
+  try {
+    assert.deepEqual(answer(witness, {cache: "1", lookup: "14"}, () => witness.advance()),
+      {abiVersion: 1, status: "completed", result: "14"})
+    assert.throws(() => witness.advanceTransaction(), invalidState)
     assert.throws(() => witness.prepareProof(), invalidState)
   } finally { witness.free() }
 })

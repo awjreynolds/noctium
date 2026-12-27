@@ -145,10 +145,13 @@ class ReceiptReferenceTests(unittest.TestCase):
     def test_altered_and_truncated_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / PATH.name
+            path.write_bytes(PATH.read_bytes())
+            CHECK(path, self.registry, self.vault)
             self.receipt["postFinalReplay"]["vaultStateUnchanged"] = False
-            for raw in (json.dumps(self.receipt).encode(), PATH.read_bytes()[:100]):
+            for raw, reason in ((json.dumps(self.receipt).encode(), "funded_receipt_mismatch"),
+                                (PATH.read_bytes()[:100], "invalid_json:reference")):
                 path.write_bytes(raw)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, f"^{reason}$"):
                     CHECK(path, self.registry, self.vault)
 
     def test_different_emission(self):

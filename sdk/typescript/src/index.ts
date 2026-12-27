@@ -6,12 +6,14 @@ export const protocolVersions = Object.freeze({sdkVersion, abiVersion: 1, witnes
 export type ErrorCode =
   | "unsupported_version" | "unavailable_capability" | "invalid_value"
   | "artifact_mismatch" | "invalid_reply" | "provider_failed" | "cancelled"
-  | "proof_failed" | "signing_refused" | "uncertain" | "transaction_busy"
+  | "missing_intent_sha256" | "intent_sha256_mismatch" | "proof_failed" | "signing_refused" | "uncertain" | "transaction_busy"
+  | "outside_time_to_dismiss"
   /** The call was accepted and took effect, but the private store held another revision, so none of the call's
    * private writes was applied. Never repeat the call. Read the contract state and reconcile the private state. */
   | "conflicted"
-  /** Final. The attempt can never land: its time to live passed, and this host's own complete scan of finalized
-   * blocks did not find it. Prove a new call if it is still needed. */
+  /** Final. The attempt can never land. Either the chain adapter reported from the first submission that no node can
+   * have taken it, or its time to live passed and this host's own complete scan of finalized blocks did not
+   * find it. Prove a new call if it is still needed. */
   | "rejected"
   /** Not final. The application's own relay reports that the attempt expired, and the browser cannot check that.
    * The transaction may still land, so a replacement can take effect twice. Recover the attempt again. */
@@ -117,6 +119,7 @@ export interface ApprovalRequest extends Request {
   readonly networkId: string
   /** The policy's decimal limit on DUST spent by this transaction. It is not a fee quote. */
   readonly maxDust: string
+  readonly intentSha256: string
 }
 
 export interface HostProviders {
@@ -153,7 +156,23 @@ export interface Options {
   readonly onProgress?: (event: Progress) => void
 }
 
+function checkedIntentSha256(value: unknown): string {
+  if (value == null) throw new SdkError("missing_intent_sha256")
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) throw new SdkError("intent_sha256_mismatch")
+  return value
+}
+
+export function checkedIntentDigests({intentSha256, deploymentIntentSha256}: {
+  intentSha256: unknown, deploymentIntentSha256?: unknown
+}) {
+  const call = {intentSha256: checkedIntentSha256(intentSha256)}
+  return deploymentIntentSha256 == null ? call :
+    {...call, deploymentIntentSha256: checkedIntentSha256(deploymentIntentSha256)}
+}
+
 export interface Verified<Result> {
+  readonly intentSha256: string
+  readonly deploymentIntentSha256?: string
   readonly result: Result
   readonly publicIntent: Uint8Array
 }

@@ -67,8 +67,11 @@ def check_publication(directory, summary, *, terminated=False):
     require(sha((directory / "sdk-supplement.json").read_bytes()) == supplement, "changed SDK supplement")
     expected.update(fields, finalizedHeads=summary["finalizedHeads"], buildSha256=build,
                     sdkSupplementSha256=supplement, **{control + "OnBothHosts": True for control in CONTROLS})
-    require(json.dumps(summary, sort_keys=True) == json.dumps(expected, sort_keys=True),
-            "unexpected live SDK summary")
+    require(summary.keys() <= expected.keys(), "unexpected live SDK summary: extra fields")
+    for name, value in expected.items():
+        require(name in summary, f"unexpected live SDK summary: missing {name}")
+        require(json.dumps(summary[name], sort_keys=True) == json.dumps(value, sort_keys=True),
+                f"unexpected live SDK summary: {name}")
     return rows
 
 

@@ -13,7 +13,7 @@ noctium_contract VerifierMaintenance where
   cell saved : UInt 8
 
   entry updateValue uses writeInputs where
-    require eq(value, uint(15))
+    assert eq(value, uint(15)), "check failed: eq(value, uint(15))"
     write saved := value
   end
 

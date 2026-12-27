@@ -26,7 +26,7 @@ fn exact_impact_plans_decode_and_retain_operation_order() {
 
     let default = plan(DEFAULT_IMPACT);
     let deduplicated = plan(DEDUPLICATED_IMPACT);
-    assert_eq!(default.schema_version, 1);
+    assert_eq!(default.schema_version, 2);
     assert_eq!(default.entrypoint, "echo");
     assert_eq!(
         operation_order(&default),

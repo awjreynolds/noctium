@@ -22,7 +22,7 @@
   {"name": "asserted", "kind": {"cell": "UIntRange<8>"}},
   {"name": "shadowed", "kind": {"cell": "UIntRange<256>"}},
   {"name": "valid", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [],
  "operations":
  [{"operation":
@@ -218,8 +218,10 @@
     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxxx"}}}],
  "entrypoint": "update",
  "contractName": "Issue43GuardedPartialWrites",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue43GuardedPartialWrites",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

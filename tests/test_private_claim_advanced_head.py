@@ -102,7 +102,7 @@ class HeadAdvanceTest(unittest.TestCase):
                 for output in (later, altered):
                     with (
                         patch.object(replay.subprocess, "run", side_effect=audit_result(output)),
-                        self.assertRaisesRegex(ValueError, "K9 development handoff rejected"),
+                        self.assertRaisesRegex(ValueError, "^K9 development handoff rejected: audited receipts$"),
                     ):
                         replay.audit(*args)
                 failure = subprocess.CalledProcessError(1, [auditor], stderr=b"synthetic rejected status")

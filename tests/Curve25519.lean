@@ -25,17 +25,17 @@ noctium_circuit curve25519Operations where
   let identityY : Curve25519Base := curveY(curve25519Identity())
   let rawBase : Curve25519Base := reduceBytes(Curve25519Base, rawBytes)
   let rawScalar : Curve25519Scalar := reduceBytes(Curve25519Scalar, rawBytes)
-  assert eq(baseResult, expectedBase)
-  assert eq(rawScalar, expectedRawScalar)
-  assert eq(pointResult, expectedPoint)
-  assert eq(foreignAdd(point, foreignNeg(point)), curve25519Identity())
-  assert eq(foreignSub(pointResult, curveMulGenerator(scalar)), curveMul(point, scalar))
-  assert eq(curveFromCoordinates(curveX(point), curveY(point)), point)
-  assert eq(curveFromCoordinates(curve25519Base(0), curve25519Base(1)), curve25519Identity())
-  assert eq(identityX, curve25519Base(0))
-  assert eq(identityY, curve25519Base(1))
-  assert eq(fromBytes(Curve25519Point, pointBytes), pointResult)
-  assert eq(fromBytes(Curve25519Base, baseBytes), base)
+  assert eq(baseResult, expectedBase), "baseResult does not match expectedBase"
+  assert eq(rawScalar, expectedRawScalar), "rawScalar does not match expectedRawScalar"
+  assert eq(pointResult, expectedPoint), "pointResult does not match expectedPoint"
+  assert eq(foreignAdd(point, foreignNeg(point)), curve25519Identity()), "check failed: eq(foreignAdd(point, foreignNeg(point)), curve25519Identity())"
+  assert eq(foreignSub(pointResult, curveMulGenerator(scalar)), curveMul(point, scalar)), "check failed: eq(foreignSub(pointResult, curveMulGenerator(scalar)), curveMul(point, scalar))"
+  assert eq(curveFromCoordinates(curveX(point), curveY(point)), point), "check failed: eq(curveFromCoordinates(curveX(point), curveY(point)), point)"
+  assert eq(curveFromCoordinates(curve25519Base(0), curve25519Base(1)), curve25519Identity()), "check failed: eq(curveFromCoordinates(curve25519Base(0), curve25519Base(1)), curve25519Identity())"
+  assert eq(identityX, curve25519Base(0)), "check failed: eq(identityX, curve25519Base(0))"
+  assert eq(identityY, curve25519Base(1)), "check failed: eq(identityY, curve25519Base(1))"
+  assert eq(fromBytes(Curve25519Point, pointBytes), pointResult), "check failed: eq(fromBytes(Curve25519Point, pointBytes), pointResult)"
+  assert eq(fromBytes(Curve25519Base, baseBytes), base), "check failed: eq(fromBytes(Curve25519Base, baseBytes), base)"
   output baseResultValue : Curve25519Base := disclose(baseResult)
   output scalarResultValue : Curve25519Scalar := disclose(scalarResult)
   output pointResultValue : Curve25519Point := disclose(pointResult)

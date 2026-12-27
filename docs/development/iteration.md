@@ -1,5 +1,7 @@
 # Anonymous operators, map and fold
 
+> Current qualification needs evidence from R16-review, R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -34,7 +36,7 @@ still require `disclose` when they depend on private values.
 let adjusted := map([values], fun value => do
   let widened := cast(Native, value)
   let result := add(widened, offset)
-  prove boolNot(eq(result, 999))
+  assert boolNot(eq(result, 999)), "reserved result"
   return result
 end)
 ```
@@ -134,7 +136,7 @@ The [native case](../../runtime/src/witness_execution/iteration_ledger_tests.rs)
 
 Each mapped record contains an enum amount and a nested two-element metadata vector. The middle input produces the empty amount variant. The other two contain amounts 6 and 10. Fold reads each enum tag and conditionally projects the active payload alongside byte fees `[1,2,3]`. The two-sequence fold sums the amounts and fees to 22. The source asserts the expected result, explicitly discloses the public cell write and stages private value 22. The entrypoint returns an `Iteration.Receipt` record containing the total, a Bool vector, an enum claim, bytes, nested Unit and an explicitly released private offset. Eight Native return fields form one committed SDK result. The inactive branch makes no provider calls and returns total 0 with the empty claim variant. The offset release remains explicit on both paths. A wrong provider value rejects before the write and private stage. Completed paths run through the native checker. Source rejections remove the write disclosure or the returned offset disclosure and check the private value is rejected at each public sink. Reordered return-view fields also reject.
 
-This example uses staged Lean source construction with explicit Helpers statements. Generic operator preservation remains open under [issue 48](https://github.com/awjreynolds/noctium/issues/48). Source and native checker cases do not establish full Compact equivalence or whole-compiler preservation. A conservative closure pass omits unused bindings only when their value and creation guard are total in the checked Native context. Partial and unknown expressions retain their order and guard totalization. At the [record-only checkpoint](https://github.com/awjreynolds/noctium/commit/02beefa6f7a2352b00387f04fc6ed931b34f3b86), the Impact plan fell from 25,167,866 to 3,309,220 bytes and ZKIR occupied 15,583 bytes. The current example also exercises Unit arguments, captures and a logical Unit root input. The native test rejects omission of that root input and checks its empty native binding list. The current nested-enum export occupies 231,506 bytes for Impact and 27,386 bytes for ZKIR. The native case passes in 0.06 seconds, excluding compilation. The workload now includes a committed composite receipt and nested tuple inputs with explicit structural widening, so these sizes do not form a matched optimisation comparison. Redundant total-value forcing is omitted, while explicit constraints and partial checks remain. Raw composite witness field bounds are unconditional circuit input requirements, including inactive defaults. These are artifact sizes, without a proof-time or K claim. Broader expression sharing stays in [optimisation issue 85](https://github.com/awjreynolds/noctium/issues/85). No keys, proofs, deployments or new K benchmark accompany this extension.
+This example uses staged Lean source construction with explicit Helpers statements. Source and native checker cases do not establish full Compact equivalence or whole-compiler preservation. A conservative closure pass omits unused bindings only when their value and creation guard are total in the checked Native context. Partial and unknown expressions retain their order and guard totalization. At the [record-only checkpoint](https://github.com/awjreynolds/noctium/commit/02beefa6f7a2352b00387f04fc6ed931b34f3b86), the Impact plan fell from 25,167,866 to 3,309,220 bytes and ZKIR occupied 15,583 bytes. The current example also exercises Unit arguments, captures and a logical Unit root input. The native test rejects omission of that root input and checks its empty native binding list. The retained Ledger 10 nested-enum export occupies 133,249 bytes for Impact and 24,537 bytes for ZKIR. The workload now includes a committed composite receipt and nested tuple inputs with explicit structural widening, so these sizes do not form a matched optimisation comparison. Redundant total-value forcing is omitted, while explicit constraints and partial checks remain. Raw composite witness field bounds are unconditional circuit input requirements, including inactive defaults. These are artifact sizes, without a proof-time or K claim. Broader expression sharing stays in [optimisation issue 85](https://github.com/awjreynolds/noctium/issues/85). No keys, proofs, deployments or new K benchmark accompany this extension.
 
 ### Empty tuple inputs
 

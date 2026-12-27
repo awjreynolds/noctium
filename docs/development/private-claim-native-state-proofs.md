@@ -1,8 +1,10 @@
 # PrivateClaim native state and public transcript proofs
 
+> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The actual `examples/PrivateClaim.lean` claim now has kernel-checked state preservation against an independent native stack machine. The security direction quantifies over arbitrary satisfying assignments for the actual 55-instruction call and arbitrary checked VM traces for the actual 21-operation plan. The VM does not invoke source `run`, compiler lowering, runtime `prepare`, or an assumed honest read provider.
 
-This package closes the claim-specific formal state/transcript link. Exact UTF-8 byte parsing and authenticated compiler/import builds remain issue 56. Key/deployment identity remains issue 57. `compiledContractVerified` stays false. Source assurance 21 requires every remaining link before reporting a compiled-contract guarantee.
+This package closes the claim-specific formal state/transcript link. Exact artifact byte binding is stated in [PrivateClaimArtifacts.lean](../../proofs/PrivateClaimArtifacts.lean). [The deployment audit](private-claim-deployment-audit.md) covers authenticated key generation and the observed network, address, entrypoint and verification operation. `compiledContractVerified` stays false. Source assurance 21 requires every remaining link before reporting a compiled-contract guarantee.
 
 ## Independent native model
 

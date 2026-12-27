@@ -276,6 +276,7 @@
      {"line": 326,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "spenderId does not match derivedSpenderId",
      "condition":
      {"tag": "eq",
       "span":
@@ -351,6 +352,7 @@
      {"line": 326,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "encrypted balance does not match the opening",
      "condition":
      {"tag": "eq",
       "span":
@@ -1742,6 +1744,7 @@
      {"line": 326,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "spendRecovered does not match remainingPoint",
      "condition":
      {"tag": "eq",
       "span":

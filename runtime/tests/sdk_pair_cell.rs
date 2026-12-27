@@ -185,7 +185,7 @@ fn map_size(plan: &[u8], state: &[u8]) -> anyhow::Result<i32> {
 
 #[test]
 #[ignore = "requires emitted pair plans in NOCTIUM_PAIR_ARTIFACT_DIR"]
-fn rejects_schema_two_collection_size() -> anyhow::Result<()> {
+fn collection_size_requires_schema_two_without_shared_bindings() -> anyhow::Result<()> {
     let _guard = FFI.lock().unwrap_or_else(|error| error.into_inner());
     let mut claim = Claim::load("PairWitness")?;
     claim.json["state"] =
@@ -196,9 +196,12 @@ fn rejects_schema_two_collection_size() -> anyhow::Result<()> {
     let snapshot = Snapshot::new(v2.clone(), state);
     assert_eq!(map_size(&v2, &snapshot.state)?, INVALID_ARGUMENT);
 
-    claim.json["schemaVersion"] = json!(1);
     claim.json["circuit"]["sharedBindings"] = json!([]);
+    claim.json["circuit"]["outputs"] = json!([]);
+    let unshared = serde_json::to_vec(&claim.json)?;
+    assert_eq!(map_size(&unshared, &snapshot.state)?, OK);
+    claim.json["schemaVersion"] = json!(1);
     let v1 = serde_json::to_vec(&claim.json)?;
-    assert_eq!(map_size(&v1, &snapshot.state)?, OK);
+    assert_eq!(map_size(&v1, &snapshot.state)?, INVALID_ARGUMENT);
     Ok(())
 }

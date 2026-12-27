@@ -46,7 +46,7 @@ theorem readCell_candidate (state : List StateDecl) (entry : Entrypoint)
     (distinct : (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).Pairwise
       (fun left right => left.name ≠ right.name))
     (fresh : base.lookup destination = none)
-    (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty) :
     ∃ candidate : ty.Denote,
       (base ++ decodedValues).lookup destination = some (Value.pack ty candidate) ∧
@@ -81,7 +81,7 @@ theorem readMap_candidate (state : List StateDecl) (entry : Entrypoint)
     (distinct : (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).Pairwise
       (fun left right => left.name ≠ right.name))
     (fresh : base.lookup destination = none)
-    (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty) :
     ∃ candidate : ty.Denote,
       (base ++ decodedValues).lookup destination = some (Value.pack ty candidate) ∧

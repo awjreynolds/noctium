@@ -17,12 +17,12 @@ def burnSteps : List Step :=
   stepsFuel 128 (debitBalance.constraints[3]'debit_constraint_exists)
 
 private def projectionSteps : List Step := [
-  ⟨"$helper31", .native, reveal 233 27 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
-  ⟨"$helper32", .native, reveal 234 27 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
-  ⟨"$helper33", .native, reveal 235 30 (.jubjubCoordinate (.ref "$helper27") 0)⟩,
-  ⟨"$helper34", .native, reveal 236 30 (.jubjubCoordinate (.ref "$helper27") 1)⟩,
-  ⟨"$helper35", .native, reveal 237 30 (.jubjubCoordinate (.ref "$helper28") 0)⟩,
-  ⟨"$helper36", .native, reveal 238 30 (.jubjubCoordinate (.ref "$helper28") 1)⟩]
+  ⟨"$helper31", .native, reveal 233 34 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
+  ⟨"$helper32", .native, reveal 234 34 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
+  ⟨"$helper33", .native, reveal 235 37 (.jubjubCoordinate (.ref "$helper27") 0)⟩,
+  ⟨"$helper34", .native, reveal 236 37 (.jubjubCoordinate (.ref "$helper27") 1)⟩,
+  ⟨"$helper35", .native, reveal 237 37 (.jubjubCoordinate (.ref "$helper28") 0)⟩,
+  ⟨"$helper36", .native, reveal 238 37 (.jubjubCoordinate (.ref "$helper28") 1)⟩]
 
 private def projected (name slot : String) : Output :=
   ⟨name, .native, wrapTrace (burnSteps ++ projectionSteps) (.ref slot),

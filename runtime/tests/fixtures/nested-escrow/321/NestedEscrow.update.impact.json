@@ -56,7 +56,7 @@
              "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}}]},
           "counts":
           {"leaves": 11, "layoutNodes": 12, "expandedNodes": 12}}}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "ownerPresent"},
   {"type": "Bool", "name": "recordPresent"},
@@ -630,8 +630,10 @@
    "left": {"tag": "reference", "name": "observed_memoAmount"}}],
  "entrypoint": "update",
  "contractName": "NestedEscrow",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "nestedEscrowUpdate",
   "inputs":
   [{"visibility": "private", "type": "Bytes<32>", "name": "owner"},

@@ -1,5 +1,7 @@
 # Confidential-token integration
 
+> Current qualification needs evidence from R6-R6d-mint, R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.
@@ -193,8 +195,8 @@ checks the selected target, contract, entrypoint, circuit filename, caller
 return, ten ordered read declarations, eight guards and 34 operations. The
 replay rejects ten changes across those fields. Given both checked artifacts,
 the machine theorem uses reconstructed operands and requires matching
-entering records. The decoder leaves the constructor, state declarations
-and embedded circuit body uninterpreted. The machine theorem starts with
+entering records. The decoder checks all 12 state slots against the source and leaves the
+constructor and embedded circuit body uninterpreted. The machine theorem starts with
 a satisfying assignment. The source theorem below supplies one.
 
 The [source encoder](../../proofs/ConfidentialTokenBurnSourceState.lean)
@@ -1065,7 +1067,7 @@ The [full successor theorem](../../proofs/ConfidentialTokenBurnFromFullSuccessor
 starts from checked Impact and ZKIR bytes. The [Impact decoder](../../proofs/ConfidentialTokenBurnFromImpactBytes.lean)
 checks the target, entrypoint, 25 read declarations, 18 guards, 93 operations
 and public caller reference. Ten altered files fail this check. The decoder
-does not interpret the constructor, state metadata or embedded circuit.
+checks all 12 state slots against the source. It skips the constructor and embedded circuit.
 
 Given a successful source call, encoded state, checked arguments, the production
 field modulus and successful witness preparation, Lean derives all 11 escrow
@@ -1463,10 +1465,10 @@ rows already make. The removal test skips them.
 
 `check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
 It compares the plan's `returns` section with the source declaration but does not
-evaluate it. The plan's `state`, `constructor` and `circuit` sections are not decoded.
+evaluate it. The decoder compares the ordered `state` declarations with the source and skips `constructor` and `circuit`.
 The Impact machine is a model without gas, caching or serialization. The check refuses a
-circuit above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and
-146,740 bytes, so its circuit is within 1,192 bytes of the limit.
+circuit above 96 KiB and a plan above 160 KiB. The retained `transferFrom` circuit occupies 95,158 bytes,
+3,146 below the limit. The Impact plan occupies 146,838 bytes.
 
 These theorems relate two executions. They do not state that a call preserves amounts or
 hides values.
@@ -1571,8 +1573,8 @@ metadata omits. The proof checks the exact operation sequence, read type,
 return binding, and target identity in both forms.
 
 All sixteen reference circuit entrypoints and the constructor metadata path
-are present. Nominal result layouts and composition remain open. The completed
-localnet scenario now exercises every entrypoint with native proofs and receipts. Constructor execution is off chain,
+are present. Nominal result layouts and composition remain open. A complete set of Ledger 10
+receipts for the sixteen entrypoints still needs evidence. Constructor execution is off chain,
 without a constructor proof on the ledger. Mint is the ungated public-supply
 benchmark operation, not a production issuance policy. The default replay
 uses the native checker. Neither replay deploys a contract.

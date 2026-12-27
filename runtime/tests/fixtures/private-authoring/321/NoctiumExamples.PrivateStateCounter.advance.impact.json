@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "count", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "UIntRange<256>", "name": "expected"},
   {"type": "UIntRange<256>", "name": "current"}],
@@ -69,8 +69,10 @@
     "left": {"tag": "reference", "name": "current"}}}],
  "entrypoint": "advance",
  "contractName": "NoctiumExamples.PrivateStateCounter",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<256>",
     "name": "nextCount",

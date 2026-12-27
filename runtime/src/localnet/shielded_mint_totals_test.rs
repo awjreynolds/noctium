@@ -85,7 +85,7 @@ fn funded_two_domain_shielded_mints_match_control() -> anyhow::Result<()> {
                 "mint transcript has unexpected settlement effects");
 
             let binding = proved.contract_binding().context("missing checked contract binding")?;
-            let (bound, receipt) = funded.finalize(proved.native()).await?;
+            let (bound, receipt) = funded.finalize(&proved).await?;
             ensure!(receipt.event == ContractEvent::Call
                 && receipt.contract_address == target.contract_address(),
                 "mint receipt has the wrong event or contract");

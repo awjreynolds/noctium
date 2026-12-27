@@ -18,9 +18,9 @@ MAX_REQUEST = 12 * 1024 * 1024
 MAX_REPLY = 65 * 1024 * 1024
 
 
-def require(condition):
+def require(condition, reason):
     if not condition:
-        raise ValueError("invalid browser process schedule")
+        raise ValueError(f"invalid browser process schedule: {reason}")
 
 
 class Schedule:
@@ -36,45 +36,54 @@ class Schedule:
         self.results = queue.Queue(maxsize=1)
 
     def request(self, request):
-        require(not self.reported and not self.failed)
+        require(not self.reported, "request after report")
+        require(not self.failed, "request after failure")
         operation = request["operation"]
         if operation not in ("chain.submit.v1", "chain.observe.v1"):
             return None
         digest = hashlib.sha256(bytes.fromhex(request["transaction"]["transaction"])).hexdigest()
         if operation == "chain.submit.v1":
-            require(digest not in self.sent)
+            require(digest not in self.sent, "duplicate submission")
             if self.phase == "write":
-                require(len(self.sent) < 2)
+                require(len(self.sent) < 2, "write submission count")
             else:
-                require(len(self.sent) == 2 and self.sent[1] in self.observed)
+                require(len(self.sent) == 2, "recovery submission count")
+                require(self.sent[1] in self.observed, "missing fresh observation")
             self.sent.append(digest)
         return digest
 
     def response(self, operation, digest, reply):
         if operation == "chain.submit.v1":
-            require(reply == {"kind": "submitted", "status": "broadcast"})
+            require(reply == {"kind": "submitted", "status": "broadcast"}, "broadcast reply")
         elif operation == "chain.observe.v1" and reply.get("status") == "finalized":
-            require(reply["kind"] == "observed" and reply["receipt"]["transactionId"] == digest)
+            require(reply["kind"] == "observed", "observation kind")
+            require(reply["receipt"]["transactionId"] == digest, "observed transaction")
             self.observed.add(digest)
 
     def result(self, body):
-        require(not self.reported and not self.failed)
+        require(not self.reported, "duplicate report")
+        require(not self.failed, "report after failure")
         if self.phase == "write":
-            require(len(self.sent) == 2 and body.get("transactionId") == self.sent[1])
+            require(len(self.sent) == 2, "write report count")
+            require(body.get("transactionId") == self.sent[1], "write transaction")
         self.reported = True
         self.results.put_nowait((self.phase, body))
 
     def transition(self):
         with self.lock:
-            require(self.phase == "write" and self.reported and not self.failed)
+            require(self.phase == "write", "transition phase")
+            require(self.reported, "missing write report")
+            require(not self.failed, "failed write")
             self.phase = "recover"
             self.observed.clear()
             self.reported = False
 
     def verify(self, rows):
-        require(self.phase == "recover" and self.reported and not self.failed)
-        require(self.sent == [rows[key]["transactionId"] for key in ("deployment", "call", "secondCall")])
-        require(set(self.sent[1:]) <= self.observed)
+        require(self.phase == "recover", "verification phase")
+        require(self.reported, "missing recovery report")
+        require(not self.failed, "failed recovery")
+        require(self.sent == [rows[key]["transactionId"] for key in ("deployment", "call", "secondCall")], "receipt order")
+        require(set(self.sent[1:]) <= self.observed, "missing finality")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -90,11 +99,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         schedule = self.server.schedule
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            require(0 < length <= (MAX_REQUEST - 1 if self.path == "/provider" else 16384))
+            require(0 < length <= (MAX_REQUEST - 1 if self.path == "/provider" else 16384), "request size")
             body = self.rfile.read(length)
-            require(len(body) == length and b"\n" not in body and b"\r" not in body)
+            require(len(body) == length, "request length")
+            require(b"\n" not in body, "request newline")
+            require(b"\r" not in body, "request carriage return")
             data = json.loads(body, object_pairs_hook=unique)
-            require(type(data) is dict)
+            require(type(data) is dict, "request object")
             with schedule.lock:
                 if self.path == "/result":
                     schedule.result(data)
@@ -105,7 +116,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     provider.stdin.write(body + b"\n")
                     provider.stdin.flush()
                     reply = provider.stdout.readline(MAX_REPLY + 1)
-                    require(reply.endswith(b"\n") and len(reply) <= MAX_REPLY)
+                    require(reply.endswith(b"\n"), "reply terminator")
+                    require(len(reply) <= MAX_REPLY, "reply size")
                     if digest is not None:
                         schedule.response(data["operation"], digest, json.loads(reply, object_pairs_hook=unique))
         except (ValueError, KeyError, AttributeError, OSError, RecursionError, TypeError, queue.Full):

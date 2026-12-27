@@ -19,6 +19,18 @@ pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
 // FAB serializes one atom length in 19 bits. The suffix is part of the atom.
 pub(crate) const MAX_FAB_ATOM_LENGTH: usize = (1 << 19) - 1;
 
+pub(crate) fn binary_key_atom(bytes: &[u8]) -> Result<ValueAtom> {
+    ensure!(
+        bytes.len() <= MAX_FAB_ATOM_LENGTH,
+        "binary key exceeds ledger limit"
+    );
+    ensure!(
+        bytes.last() != Some(&0),
+        "binary key has trailing zero bytes"
+    );
+    Ok(ValueAtom(bytes.to_vec()))
+}
+
 pub(crate) fn opaque_bytes_atom(bytes: &[u8]) -> Result<ValueAtom> {
     ensure!(
         bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
@@ -215,7 +227,7 @@ impl Value {
             Self::UInt { maximum, .. } => ScalarType::UInt(maximum.clone()),
             Self::Bytes(bytes) if bytes.len() == 32 => ScalarType::Bytes32,
             Self::Bytes(bytes) => ScalarType::Bytes(bytes.len()),
-            Self::OpaqueBytes(_) => ScalarType::OpaqueBytes,
+            Self::OpaqueBytes(_) | Self::BinaryKey(_) => ScalarType::OpaqueBytes,
             Self::OpaqueString(_) => ScalarType::OpaqueString,
             Self::JubjubScalar(_) => ScalarType::JubjubScalar,
             Self::JubjubPoint(_) => ScalarType::JubjubPoint,
@@ -226,6 +238,9 @@ impl Value {
         self.scalar_type().validate()?;
         if let Self::UInt { number, maximum } = self {
             ensure!(number <= maximum, "unsigned value outside declared type");
+        }
+        if let Self::BinaryKey(bytes) = self {
+            binary_key_atom(bytes)?;
         }
         if let Self::OpaqueBytes(bytes) = self {
             ensure!(
@@ -243,7 +258,7 @@ impl Value {
             Self::Native(n) => BigUint::from_bytes_le(&n.as_le_bytes()),
             Self::Bool(b) => BigUint::from(u8::from(*b)),
             Self::UInt { number, .. } => number.clone(),
-            Self::Bytes(_) | Self::OpaqueBytes(_) | Self::OpaqueString(_) => {
+            Self::Bytes(_) | Self::OpaqueBytes(_) | Self::BinaryKey(_) | Self::OpaqueString(_) => {
                 bail!("bytes have no numeric scalar encoding")
             }
             Self::JubjubScalar(_) | Self::JubjubPoint(_) => {
@@ -258,6 +273,7 @@ impl Value {
         let opaque = match self {
             Self::Bytes(_)
             | Self::OpaqueBytes(_)
+            | Self::BinaryKey(_)
             | Self::OpaqueString(_)
             | Self::JubjubScalar(_)
             | Self::JubjubPoint(_) => true,
@@ -303,7 +319,7 @@ impl Value {
             Self::Bool(b) => serde_json::Value::Bool(*b),
             Self::UInt { number, .. } => serde_json::Value::String(number.to_str_radix(10)),
             Self::Bytes(bytes) => serde_json::json!({"kind":"bytes","values":bytes}),
-            Self::OpaqueBytes(bytes) => {
+            Self::OpaqueBytes(bytes) | Self::BinaryKey(bytes) => {
                 serde_json::json!({"kind":"opaqueBytes","values":bytes})
             }
             Self::OpaqueString(text) => {
@@ -346,7 +362,11 @@ mod opaque_codec_tests {
         assert!(atom.is_in_normal_form());
         assert_eq!(decode_opaque_bytes_atom(&atom).unwrap(), raw);
         for bad in [vec![1], vec![0], vec![0, 255, 0], vec![0, 255, 2]] {
-            assert!(decode_opaque_bytes_atom(&ValueAtom(bad)).is_err());
+            crate::refusal::refused_in(
+                format_args!("{bad:?}"),
+                decode_opaque_bytes_atom(&ValueAtom(bad.clone())),
+                "invalid opaque byte codec atom",
+            );
         }
     }
 
@@ -359,8 +379,14 @@ mod opaque_codec_tests {
                 .len(),
             MAX_FAB_ATOM_LENGTH
         );
-        assert!(opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH]).is_err());
-        assert!(decode_opaque_bytes_atom(&ValueAtom(vec![1; MAX_FAB_ATOM_LENGTH + 1])).is_err());
+        crate::refusal::refused(
+            opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH]),
+            "opaque byte atom exceeds ledger limit",
+        );
+        crate::refusal::refused(
+            decode_opaque_bytes_atom(&ValueAtom(vec![1; MAX_FAB_ATOM_LENGTH + 1])),
+            "opaque byte atom exceeds ledger limit",
+        );
     }
 }
 pub(crate) fn unsigned_literal(bound: &str, value: &str) -> Result<Value> {

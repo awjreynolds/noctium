@@ -22,6 +22,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import shlex
 import subprocess
 import sys
@@ -121,8 +122,8 @@ def changed(root, record):
         if not (root / name).is_file() or not DIGEST.search((root / name).read_text()):
             yield f"{name}: the file has no digest, remove it from the list"
         elif name == "tests/deployment57-public/deployment.json":
-            pins = digests(root / "tests/check-private-claim-current.py")
-            if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins.get("DEPLOYMENT_PIN"):
+            pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"](root)
+            if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins["deployment"]:
                 yield f"{name}: the deployment differs from its reviewed digest"
 
 

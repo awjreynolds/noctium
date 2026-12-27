@@ -47,7 +47,9 @@ private def withoutSource : Json :=
   | .error _ => .null
 
 #guard (withoutSource.getObjVal? "name").isOk
-#guard !(TargetProfile.parse withoutSource.compress).isOk
+#guard match (TargetProfile.parse withoutSource.compress) with
+  | .error message => message == "Noctium.TargetProfile.nativeSource: Noctium.NativeSourcePin.repository: String expected"
+  | .ok _ => _root_.Bool.false
 
 private def defaultTarget : String := ({input := ""} : Cli.Options).target
 

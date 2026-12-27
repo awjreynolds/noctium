@@ -1,5 +1,7 @@
 # Lean module identity and views
 
+> Current qualification needs evidence from R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `Noctium.Modules` provides the bounded compile-time core for Noctium module
 composition. Registration receives the full Lean `Name` for each source
 module. A user-facing alias or import path does not replace that identity.
@@ -44,10 +46,12 @@ program, attaches the compiled circuits, and validates an ordinary
 
 State schemas support fixed scalar types, type parameters that specialize to a
 scalar, and unsigned bounds supplied by natural parameters. Expansion resolves
-the schema for each exact module key before checking effects. Aggregate state
-types fail with a source diagnostic. `writeCellOutput` takes its type from the
-resolved cell and names a circuit output; ordinary contract validation checks
-that output's type against the selected circuit.
+the schema for each exact module key before checking effects. Generic type
+parameters used as scalar values must resolve to supported scalar types.
+Specialized record Cells and Maps are supported by the checked aggregate state
+paths documented below. `writeCellOutput` takes its type from the resolved cell
+and names a circuit output; ordinary contract validation checks that output's
+type against the selected circuit.
 
 The expansion checks module arity and argument kinds, unknown modules and
 exports, private-member exports, duplicate source identities, import cycles,

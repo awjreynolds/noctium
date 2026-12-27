@@ -27,6 +27,7 @@
   ],
   "stepErrors": [
     {"command": "prepare", "error": "noctium_client_StaleState", "refusal": "stale_state"},
+    {"command": "prepare", "error": "noctium_client_OutsideTimeToDismiss", "refusal": "outside_time_to_dismiss"},
     {"command": "prepare", "error": "noctium_client_ChainParametersChanged", "refusal": "chain_parameters_changed"},
     {"command": "restore", "error": "noctium_client_NoRecord", "refusal": "no_record"},
     {"command": "observe", "error": "noctium_client_IncludedElsewhere", "refusal": "included_elsewhere"},
@@ -55,6 +56,10 @@
     {"command": "observe", "error": "noctium_client_CancellationAfterBroadcast", "refusal": null},
     {"command": "restore", "error": "noctium_client_StorageConflict", "refusal": null},
     {"command": "observe", "error": "Rejected", "refusal": null}
+  ],
+  "submittedPhases": [
+    {"phase": "Rejected", "durableAcknowledged": true, "refusal": "rejected"},
+    {"phase": "Rejected", "durableAcknowledged": false, "refusal": null}
   ],
   "observedPhases": [
     {"phase": "Rejected", "durableAcknowledged": true, "refusal": "rejected"},

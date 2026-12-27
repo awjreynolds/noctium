@@ -87,7 +87,7 @@ theorem finish (modulus : ctx.modulus = Field.modulus) (addr : List Nat)
   have small := Nat.lt_of_le_of_lt bound uint128_model_bounds.2.2
   have readOk : runEffectWithEnv ctx mintSupplyRead pre (initial state) =
       .ok (e,initial state) := by
-    simp [runEffectWithEnv, mintSupplyRead, initial, total, Value.as,
+    simp [runEffectWithEnv, mintSupplyRead, initial, LedgerState.resetCallEffects, total, Value.as,
       canonical_eq, modulus, bound, uint128_model_bounds.1, small, e]
     rfl
   have store := store_ok (env := e) (state := initial state) (es := src)

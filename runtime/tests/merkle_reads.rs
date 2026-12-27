@@ -172,12 +172,16 @@ impl<'a> Snapshot<'a> {
 
 fn plan(state: Vec<Value>) -> Vec<u8> {
     serde_json::to_vec(&json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
+        "entrypoint": "read",
+        "circuit": {"inputs": [], "outputs": [], "sharedBindings": []},
+        "reads": [],
         "target": noctium_runtime::profile::NAME,
         "targetProfile": noctium_runtime::profile::target_json(),
         "stateLayout": noctium_runtime::state_layout::supported_json(),
         "state": state,
-        "operations": [{"op":"merkleTreeInsertHash"}],
+        "operations": [{"op":"merkleTreeInsertHash","slot":0,"depth":8,
+            "hash":{"tag":"constant","value":"0"}}],
     }))
     .unwrap()
 }

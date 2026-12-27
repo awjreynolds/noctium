@@ -46,7 +46,7 @@ fn check_mint_bit_widths() -> anyhow::Result<()> {
         preimage.public_transcript_outputs = vec![high];
         assert!(preimage.check(&range)?.is_empty());
         preimage.public_transcript_outputs = vec![limit];
-        assert!(preimage.check(&range).is_err(), "range overflow at width {width}");
+        refused_in(width, preimage.check(&range), "Bit bound failed:");
 
         let comparison = mint_vm_load(json!([
             mint_vm_input("%a"), mint_vm_input("%b"),
@@ -66,13 +66,13 @@ fn check_mint_bit_widths() -> anyhow::Result<()> {
             preimage.public_transcript_inputs = vec![expected];
             assert_eq!(preimage.check(&comparison)?, [None]);
             preimage.public_transcript_inputs = vec![one - expected];
-            assert!(preimage.check(&comparison).is_err(), "wrong comparison at width {width}");
+            refused_in(width, preimage.check(&comparison), "Public transcript input mismatch for input");
         }
         for operands in [[limit, zero], [zero, limit]] {
             preimage.public_transcript_outputs = operands.to_vec();
             for guess in [zero, one] {
                 preimage.public_transcript_inputs = vec![guess];
-                assert!(preimage.check(&comparison).is_err(), "comparison overflow at width {width}");
+                refused_in(width, preimage.check(&comparison), "Bit bound failed:");
             }
         }
     }
@@ -97,7 +97,7 @@ fn check_mint_scalar_controls() -> anyhow::Result<()> {
         preimage.public_transcript_inputs = vec![correct];
         assert_eq!(preimage.check(ir)?, [None]);
         preimage.public_transcript_inputs = vec![wrong];
-        assert!(preimage.check(ir).is_err(), "accepted an incorrect scalar Impact field");
+        refused(preimage.check(ir), "Public transcript input mismatch for input");
         Ok(())
     };
     // Independent constants distinguish addition from multiplication. The
@@ -136,15 +136,27 @@ fn check_mint_scalar_controls() -> anyhow::Result<()> {
     let assertion = mint_vm_load(json!([mint_vm_input("%a"), {"op":"assert","cond":"%a"}, end]))?;
     for bit in [zero, one, two] {
         preimage.public_transcript_outputs = vec![bit, two, three];
-        assert_eq!(preimage.check(&selector).is_ok(), bit != two, "cond_select");
+        if bit != two {
+            preimage.check(&selector)?;
+        } else {
+            refused(preimage.check(&selector), "Expected boolean, found: 02");
+        }
         preimage.public_transcript_outputs = vec![bit];
-        assert_eq!(preimage.check(&boolean).is_ok(), bit != two, "constrain_to_boolean");
-        assert_eq!(preimage.check(&assertion).is_ok(), bit == one, "assert");
+        if bit != two {
+            preimage.check(&boolean)?;
+        } else {
+            refused(preimage.check(&boolean), "Expected boolean, found: 02");
+        }
+        if bit == one {
+            preimage.check(&assertion)?;
+        } else {
+            refused(preimage.check(&assertion), if bit == zero { "Failed direct assertion" } else { "Expected boolean, found: 02" });
+        }
     }
     preimage.public_transcript_outputs = vec![high, high];
     assert!(preimage.check(&equal)?.is_empty());
     preimage.public_transcript_outputs = vec![high, zero];
-    assert!(preimage.check(&equal).is_err());
+    refused(preimage.check(&equal), "Equality constraint failed:");
     println!("Rust scalar controls: 7 opcodes, field wrap, invalid selectors and wrong Impact fields checked");
     Ok(())
 }
@@ -190,7 +202,7 @@ fn check_mint_conversion_controls() -> anyhow::Result<()> {
         assert_eq!(preimage.check(&ir)?, [None]);
         // Try the unreduced input whenever it differs from the required residue.
         preimage.public_transcript_inputs = vec![if input == expected { input + one } else { input }];
-        assert!(preimage.check(&ir).is_err(), "wrong scalar encoding for {}", field_decimal(input));
+        refused_in(field_decimal(input), preimage.check(&ir), "Public transcript input mismatch for input");
         Ok(())
     };
     check_value(zero, zero)?;
@@ -241,7 +253,7 @@ fn check_mint_digest_controls() -> anyhow::Result<()> {
         assert_eq!(preimage.check(ir)?, [None]);
         for wrong in [[hi, lo], [lo + one, hi], [lo, hi + one]] {
             preimage.public_transcript_inputs = wrong.to_vec();
-            assert!(preimage.check(ir).is_err(), "accepted wrong digest for {}", hex::encode(raw));
+            refused_in(hex::encode(raw), preimage.check(ir), "Public transcript input mismatch for input");
         }
         Ok(())
     };
@@ -278,7 +290,7 @@ fn check_mint_digest_controls() -> anyhow::Result<()> {
     assert!(preimage.check(&raw)?.is_empty());
     for invalid in [[max_high + one, zero], [zero, max_low + one], [zero - one, zero], [zero, zero - one]] {
         preimage.public_transcript_outputs = invalid.to_vec();
-        assert!(preimage.check(&raw).is_err(), "accepted out-of-range Bytes32 chunks");
+        refused(preimage.check(&raw), "Inputs did not match alignment");
     }
     println!("Rust digest controls: SHA-256 field and byte layouts, digest chunks and FAB limits checked");
     Ok(())
@@ -350,7 +362,7 @@ fn check_mint_point_controls() -> anyhow::Result<()> {
         assert_eq!(preimage.check(&ir)?, [None]);
         for i in 0..expected.len() {
             preimage.public_transcript_inputs[i] = expected[i] + one;
-            assert!(preimage.check(&ir).is_err(), "accepted changed point coordinate {i}");
+            refused_in(i, preimage.check(&ir), "Public transcript input mismatch for input");
             preimage.public_transcript_inputs[i] = expected[i];
         }
     }
@@ -367,7 +379,7 @@ fn check_mint_point_controls() -> anyhow::Result<()> {
     }
     for invalid in [[zero, zero], [zero, zero - one]] {
         preimage.public_transcript_outputs = invalid.to_vec();
-        assert!(preimage.check(&admission).is_err(), "accepted invalid Jubjub point {invalid:?}");
+        refused_in(format!("{invalid:?}"), preimage.check(&admission), "Cannot build a Jubjub point from");
     }
     println!("Rust point controls: Jubjub coordinates, products, addition, identity and torsion checked");
     Ok(())

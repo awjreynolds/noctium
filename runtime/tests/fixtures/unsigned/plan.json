@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "total", "kind": {"cell": "UIntRange<511>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "UIntRange<511>", "name": "expected"},
   {"type": "UIntRange<511>", "name": "old"}],
@@ -62,8 +62,10 @@
    "left": {"tag": "reference", "name": "old"}}],
  "entrypoint": "apply",
  "contractName": "BoundedScalars",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<511>",
     "name": "result",

@@ -7,14 +7,14 @@ noctium_circuit independentCallerInputs where
   public commitment : Native
   public credential : Native
   private secret : Native
-  assert eq(transientHashNativeVector([secret]), credential)
+  assert eq(transientHashNativeVector([secret]), credential), "check failed: eq(transientHashNativeVector([secret]), credential)"
 end
 
 noctium_contract IndependentCaller where
   cell acceptedCredential : Native
   entry claim uses independentCallerInputs where
     read acceptedCredential as expected
-    require eq(expected, credential)
+    assert eq(expected, credential), "expected does not match credential"
     claimContractCall(target, entryHash, commitment)
   end
 end
@@ -23,7 +23,7 @@ noctium_circuit independentCalleeInputs where
   public credential : Native
   private secret : Native
   private amount : Native
-  assert eq(transientHashNativeVector([secret]), credential)
+  assert eq(transientHashNativeVector([secret]), credential), "check failed: eq(transientHashNativeVector([secret]), credential)"
 end
 
 noctium_contract IndependentCallee where
@@ -32,7 +32,7 @@ noctium_contract IndependentCallee where
   counter count
   entry advance uses independentCalleeInputs arguments [amount] where
     read acceptedCredential as expected
-    require eq(expected, credential)
+    assert eq(expected, credential), "expected does not match credential"
     read balance as beforeBalance
     write balance := disclose(add(beforeBalance, amount))
     increment count by 1

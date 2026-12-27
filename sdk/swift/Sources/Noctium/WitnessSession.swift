@@ -6,6 +6,8 @@ import Foundation
 public final class WitnessSession {
     public enum Failure: Error, Equatable {
         case nativeStatus(Int32)
+        case bundle(status: Int32, reason: String)
+        case bundlePath
         case invalidResult
         case entropyUnavailable(Int32)
     }

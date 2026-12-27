@@ -1,5 +1,7 @@
 # Release manifest and profile upgrades
 
+> Current qualification needs evidence from R13. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 [Issue #101](https://github.com/awjreynolds/noctium/issues/101) asks for a
 reviewable release record and for upgrades that name what they invalidate. The
 [manifest](release-manifest/manifest.json) covers one constructor, six operations and one

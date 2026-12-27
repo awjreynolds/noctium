@@ -107,12 +107,18 @@ fn full_public_bytes32_keys_stay_distinct_and_altered_forms_are_refused() {
 
     let mut malformed = inputs(&zero);
     malformed.insert("probe".into(), json!({"kind":"bytes","values":vec![0; 31]}));
-    assert!(prepare(&plan, &malformed, &state, parameters, address).is_err());
+    refused(
+        prepare(&plan, &malformed, &state, parameters, address),
+        "invalid input 'probe': byte input length mismatch",
+    );
     malformed.insert(
         "probe".into(),
         json!({"kind":"bytes","values":vec![256; 32]}),
     );
-    assert!(prepare(&plan, &malformed, &state, parameters, address).is_err());
+    refused(
+        prepare(&plan, &malformed, &state, parameters, address),
+        "invalid input 'probe': expected canonical byte integer",
+    );
 
     refused(
         evaluate(

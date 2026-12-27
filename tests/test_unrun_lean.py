@@ -115,6 +115,14 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertEqual(graph["tests/modules/User.lean"], {"Library": library})
         self.assertIn(("Library", library), check.jobs_for(sources, graph))
 
+    def test_project_libraries_are_local(self):
+        libraries = set()
+        for parent in ("tests/ReplayPrivate", "tests/ReplayCollections", "examples/Token"):
+            library = check.project_library(self.root, parent + "/Contract.lean")
+            self.assertEqual(library, check.project_library(self.root, parent + "/Tests.lean"))
+            self.assertNotIn(library, libraries)
+            libraries.add(library)
+
     def test_every_library_module_is_built(self):
         files = ["Noctium.lean", "Noctium/A.lean", "Noctium/Deep/B.lean", "Noctium/notes.md"]
         self.assertEqual(check.library_modules(files), ["Noctium.A", "Noctium.Deep.B"])
@@ -179,10 +187,10 @@ class UnrunLeanTests(unittest.TestCase):
                 self.assertEqual(set(check.PREPARED) & set(listed.split()), set())
 
     def test_expected_errors_must_match_one_for_one(self):
-        one = "tests/A.lean:1:0: error: first\n  detail\ntests/A.lean:2:0: warning: other\n"
+        one = "tests/A.lean:1:0: error: first\n  detail\n"
         two = one + "tests/A.lean:3:0: error(lean.unknown): second\n"
-        self.assertIsNone(check.problem(0, "", []))
-        self.assertIsNone(check.problem(1, two, ["first", "second"]))
+        self.assertIsNone(check.problem("tests/A.lean", 0, "", []))
+        self.assertIsNone(check.problem("tests/A.lean", 1, two, ["first", "second"]))
         for code, output, errors in [
             (1, one, []),
             (124, "no result", []),
@@ -194,7 +202,31 @@ class UnrunLeanTests(unittest.TestCase):
             (124, "no result", ["first"]),
         ]:
             with self.subTest(code=code, errors=errors):
-                self.assertIsNotNone(check.problem(code, output, errors))
+                self.assertIsNotNone(check.problem("tests/A.lean", code, output, errors))
+
+    def test_a_warning_is_a_wrong_result(self):
+        unused = "tests/A.lean:4:2: warning: This simp argument is unused:\n  foo\n"
+        named = "tests/A.lean:4:2: warning(lean.unusedName): unused\n"
+        for output in (unused, named, "info: x\n" + unused):
+            for source in ("tests/A.lean", "tests/Verification.lean", "tests/proof-corpus/negatives/Claim.lean"):
+                with self.subTest(source=source, output=output):
+                    self.assertIsNotNone(check.problem(source, 0, output, []))
+
+    def test_expected_failure_still_rejects_warnings(self):
+        output = "tests/A.lean:1:0: error: first\ntests/A.lean:2:0: warning: other\n"
+        self.assertIsNotNone(check.problem("tests/A.lean", 1, output, ["first"]))
+
+    def test_only_unfinished_files_may_leave_a_proof_open(self):
+        output = f"tests/A.lean:4:2: warning: {check.OPEN_PROOF}\n"
+        self.assertIsNotNone(check.problem("proofs/A.lean", 0, output, []))
+        self.assertIsNotNone(check.problem("tests/exercises/start/New.lean", 0, output, []))
+        for name, count in check.OPEN_PROOFS.items():
+            self.assertTrue((check.ROOT / name).is_file())
+            self.assertIsNone(check.problem(name, 0, output * count, []))
+            for wrong in (output * (count - 1), output * (count + 1),
+                          output * count + "tests/A.lean:5:2: warning: unused\n"):
+                with self.subTest(name=name, wrong=wrong):
+                    self.assertIsNotNone(check.problem(name, 0, wrong, []))
 
 
 if __name__ == "__main__":

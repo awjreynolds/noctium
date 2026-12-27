@@ -18,14 +18,14 @@ Different instruction sequences and constraint counts are acceptable.
 | Needed capability | Immediate use | Current boundary |
 | --- | --- | --- |
 | Dynamic map-value and membership reads | Balances, registered keys and allowances | Scalar value reads use native two-part index paths. Membership binds a Bool from the native VM, including after writes. Focused 3.2.1 cases pass and reject forged reads. Missing value keys fail; membership returns false. |
-| Multi-entrypoint calls on current state | Registration, transfer and supply calls on one deployed contract | Bundle collection, retained deployment and source/proof/client handoff are implemented. Scalar-only operations also prepare calls without a witness-control sidecar. A focused add/subtract test covers K9 parameters and client startup after one real proof. Integrated multi-operation ledger execution remains open in issue 67. |
+| Multi-entrypoint calls on current state | Registration, transfer and supply calls on one deployed contract | Bundle collection, retained deployment and source/proof/client handoff are implemented. Scalar-only operations also prepare calls without a witness-control sidecar. A focused add/subtract test covers K9 parameters and client startup after one real proof. The token's integrated multi-operation ledger scenario still needs evidence. Separately, `private-counter-finality.json` records two finalized calls through `begin_contract_operation`. |
 | Ledger-backed getter returns | totalSupply, balanceOf and isRegistered | Scalar, Bytes32 and Jubjub entrypoint results now resolve after ledger effects and bind to Midnight’s native communication output commitment. Rust and the C runtime expose named, typed results. Composite returns and the cross-contract claim protocol remain in [issue 50](https://github.com/awjreynolds/noctium/issues/50). |
 | Guarded native execution | Missing accounts, balance checks and conditional updates | Scalar reads/writes/require and nested effect-block branches support guarded activity and safe inactive values. ZKIR 3.2.1 native checks pass; separate write fixtures have real proof/attachment evidence with native Noop/gas agreement. General helper/witness branches and aggregate reads remain open in issue 43. |
 | Composite ledger values and byte keys | Account identifiers, encrypted balances and escrow records | Ledger 3.2.1 examples cover Bytes32 keys, nested scalar maps, and guarded record reads and writes with per-field disclosure. Record cells and memo Lists preserve Native, Bytes32 and JubjubPoint types in one aligned payload. Native Counter reads, adjustments, reset and strict less-than comparison use the ledger Bytes8 codec. [Ledger record and List example](native-lists.md). |
 | Jubjub and cryptographic source operations | ElGamal balances, key registration, memos and account identifiers | Typed curve operations, byte-derived keys/randomness, affine point hashing, ElGamal binding and ECDH memo recovery have source/native examples. Bytes32 equality checks both field chunks. Typed scalar and point callbacks now use the existing private host protocol. Curve helper calculations now run through the same private host protocol. Curve ledger schemas and further helper byte operations remain open in [issue 70](https://github.com/awjreynolds/noctium/issues/70). |
 | Lean port integration | Register, mint, transfer, approve, transferFrom and burn | A localnet scenario makes seventeen calls to all sixteen source entrypoints. A finished run on Ledger 10 needs evidence. Nominal return layouts and composition remain open. |
 
-The complete 47-instruction, 15-type native inventory remains the wider target.
+The current native inventory lists 51 instructions and 16 value types.
 The token workload does not exercise every native instruction.
 
 The account-ID slice has a source-derived ZKIR 3.2.1 native test in
@@ -224,8 +224,8 @@ and [ElGamal helpers](https://github.com/OpenZeppelin/compact-contracts/blob/f85
 They describe port requirements, not implemented capabilities.
 
 Native memo Lists now have a [source/native storage example](native-lists.md).
-They preserve prepend order and nested owner/spender paths. Empty head and pop
-reject, and pop includes a ledger-enforced nonempty check. Token memo encryption
+They preserve prepend order and nested owner/spender paths. Empty head rejects.
+Popping an empty List leaves it unchanged. Token memo encryption
 and transaction policy integration remain separate.
 
 Primitive getters now have [committed results](committed-returns.md), including

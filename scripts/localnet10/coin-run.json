@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "source": "tests/CoinClaims.lean",
+  "test": "localnet::tests::coin_claims::a_node_settles_the_coins_of_each_part_once",
+  "calls": 31,
+  "refusals": 17,
+  "partialCalls": [
+    "CoinClaims.twoParts",
+    "CoinClaims.readBack"
+  ],
+  "contracts": {
+    "CoinClaims": [
+      "credit",
+      "store",
+      "storeTwice",
+      "payBoth",
+      "mergeBoth",
+      "mergeReceived",
+      "payAndReceive",
+      "splitAndReceive",
+      "mintTwice",
+      "twoParts",
+      "readBack",
+      "through",
+      "mintOut"
+    ],
+    "CoinPlaces": [
+      "keep",
+      "resetPot",
+      "spendPot",
+      "spendKept",
+      "spendPlaced"
+    ],
+    "CoinConditions": [
+      "save",
+      "paySaved",
+      "payReceived"
+    ],
+    "CoinRelay": [
+      "passOn",
+      "receiveEach"
+    ],
+    "CoinInbox": [
+      "take"
+    ]
+  },
+  "rows": {
+    "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": [
+      "credit",
+      "store"
+    ],
+    "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND": [
+      "payAndReceive",
+      "passOn"
+    ],
+    "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER": [
+      "payAndReceive",
+      "mergeBoth"
+    ],
+    "C-ADT-KERNEL-MINTSHIELDED": [
+      "credit"
+    ],
+    "C-ADT-CELL-RESETTODEFAULT": [
+      "resetPot"
+    ],
+    "C-ADT-CELL-WRITECOIN": [
+      "keep"
+    ],
+    "C-ADT-SET-INSERTCOIN": [
+      "keep"
+    ],
+    "C-ADT-MAP-INSERTCOIN": [
+      "store",
+      "keep"
+    ],
+    "C-ADT-LIST-PUSHFRONTCOIN": [
+      "keep"
+    ],
+    "C-ADT-LIST-HEAD": [
+      "spendKept"
+    ],
+    "C-ADT-LIST-POPFRONT": [
+      "spendKept"
+    ],
+    "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": [
+      "payAndReceive",
+      "spendKept",
+      "spendPlaced"
+    ],
+    "C-STDLIB-SHIELDEDSENDRESULT": [
+      "payAndReceive",
+      "spendKept"
+    ],
+    "C-STDLIB-MINTSHIELDEDTOKEN": [
+      "mintOut"
+    ],
+    "C-STDLIB-RECEIVESHIELDED": [
+      "credit",
+      "store",
+      "take"
+    ],
+    "C-STDLIB-SENDSHIELDED": [
+      "payAndReceive",
+      "spendKept",
+      "spendPlaced"
+    ],
+    "C-STDLIB-SENDIMMEDIATESHIELDED": [
+      "through",
+      "passOn"
+    ],
+    "C-STDLIB-MERGECOIN": [
+      "mergeBoth"
+    ],
+    "C-STDLIB-MERGECOINIMMEDIATE": [
+      "mergeReceived"
+    ],
+    "C-STDLIB-CREATEZSWAPINPUT": [
+      "payAndReceive",
+      "through"
+    ]
+  },
+  "qualifyingRows": [
+    "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE",
+    "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND",
+    "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER",
+    "C-ADT-KERNEL-MINTSHIELDED",
+    "C-ADT-CELL-WRITECOIN",
+    "C-ADT-SET-INSERTCOIN",
+    "C-ADT-MAP-INSERTCOIN",
+    "C-ADT-LIST-HEAD",
+    "C-ADT-LIST-POPFRONT",
+    "C-ADT-LIST-PUSHFRONTCOIN",
+    "C-STDLIB-QUALIFIEDSHIELDEDCOININFO",
+    "C-STDLIB-MINTSHIELDEDTOKEN",
+    "C-STDLIB-RECEIVESHIELDED",
+    "C-STDLIB-SENDSHIELDED",
+    "C-STDLIB-SENDIMMEDIATESHIELDED",
+    "C-STDLIB-MERGECOIN",
+    "C-STDLIB-MERGECOINIMMEDIATE",
+    "C-STDLIB-CREATEZSWAPINPUT"
+  ]
+}

@@ -136,8 +136,7 @@ theorem shipped_entrypoint_run_complete (state : List StateDecl)
       ScalarSourceReadTape.sourceReadInputs ctx
         ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
-        (outputs ++ values, {initial with
-          unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
           .ok (records, (finalEnv, next)) ∧
       InputFrame (seedReadValues inputs records) assignment ∧
       CanonicalInputs sourceEntry.circuit values assignment ∧

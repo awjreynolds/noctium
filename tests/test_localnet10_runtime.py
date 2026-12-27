@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +55,10 @@ elif "assemble" in words:
     bundle.mkdir()
     (bundle / "manifest.json").write_bytes(manifest)
     print(json.dumps({{"manifestSha256": digest(manifest)}}))
+elif "--no-run" in words:
+    print(json.dumps({{"reason": "compiler-artifact", "target": {{"name": "noctium_runtime"}},
+                      "profile": {{"test": True}},
+                      "executable": os.environ.get("CASE_TEST_BINARY", "/tmp/noctium-runtime-tests")}}))
 elif "--ignored" in words:
     call["private"] = json.loads(pathlib.Path(call["NOCTIUM_TEST_PRIVATE_CONFIG"]).read_text())
     call["manifest"] = digest(
@@ -75,7 +78,7 @@ const [, , output] = process.argv;
 FILES = {
     "scripts/localnet10/stack.mjs": STACK,
     "scripts/compiler_identity.py":
-        "import json, sys\nprint(json.dumps({'compilerDigest': ' '.join(sys.argv[1:])}))\n",
+        "import json, sys\nprint('a' * 64 if sys.argv[1:2] == ['bundled'] else json.dumps({'compilerDigest': ' '.join(sys.argv[1:])}))\n",
     "scripts/zkir/bootstrap-native.mjs":
         SCRIPT + "mkdirSync(output); writeFileSync(`${output}/build-manifest.json`, 'zkir');\n",
     "scripts/zkir/claim-config.mjs": SCRIPT + "writeFileSync(output, '{\"secret\": \"claim\"}');\n",
@@ -89,6 +92,15 @@ FILES = {
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+class CostTables(unittest.TestCase):
+    def test_localnet_executions_use_chain_parameters(self):
+        suites = sorted((ROOT / "runtime/tests").glob("*_localnet.rs"))
+        self.assertIn(ROOT / "runtime/tests/private_record_stage_localnet.rs", suites)
+        for suite in suites:
+            with self.subTest(suite=suite.name):
+                self.assertNotRegex(suite.read_text(), r"\bINITIAL_PARAMETERS\b")
 
 
 class Runtime(unittest.TestCase):
@@ -136,9 +148,9 @@ class Runtime(unittest.TestCase):
     def test_a_run_records_the_commit_the_source_and_the_circuit_of_the_compiler(self):
         for words, source, entry, private in (
                 ([], "examples/midnight/Counter.lean", "Counter.increment",
-                 {"inputs": {}, "state": {"round": "0"}}),
+                 {"inputs": {}, "state": {}}),
                 (["counter"], "examples/midnight/Counter.lean", "Counter.increment",
-                 {"inputs": {}, "state": {"round": "0"}}),
+                 {"inputs": {}, "state": {}}),
                 (["claim"], "examples/PrivateClaim.lean", "PrivateClaim.claim",
                  {"secret": "claim"})):
             with self.subTest(words=words):
@@ -247,26 +259,55 @@ export const endpoints = { node: 'node' };
 export const nodeLog = async () => '';
 export const rpc = async (method) => method;
 """
-COIN_TEST = """#!/bin/sh
-touch "$CASE_LOG"
-cat "$CASE_REPORT"
+class NodeReasons(unittest.TestCase):
+    def test_wait_for_all_reasons_and_still_reject_conflicts(self):
+        script = """
+import assert from 'node:assert/strict';
+import { addNodeReasons } from './scripts/localnet10/node-reasons.mjs';
+const refused = 'Rejected transaction abc from mempool: invalid';
+const partial = 'Non guaranteed part of the transaction failed tx_hash = [Ok([10])], segments = [failed]';
+const report = () => ({calls: [{operation: 'send', identifiers: ['0a'], expectedReason: 'failed'}],
+                       refusals: [{case: 'duplicate', refusedTransaction: 'abc', expectedReason: 'invalid'}]});
+for (const first of [partial, refused]) {
+  const run = report();
+  let reads = 0;
+  await addNodeReasons(run, async () => ++reads === 1 ? first : [partial, refused].join('\\n'));
+  assert.equal(reads, 2);
+  assert.equal(run.calls[0].nodeReason, 'failed');
+  assert.equal(run.refusals[0].nodeReason, 'invalid');
+}
+for (const [lines, reason] of [
+  [[partial], /duplicate: the node logged no reason/],
+  [[refused], /send: the node logged no reason/],
+  [[partial, refused + ' extra'], /duplicate: the node logged.*extra/s],
+  [[partial, refused, refused + ' extra'], /more than one reason/],
+  [[partial, refused, refused.replace('abc', 'xyz')], /also refused xyz/],
+]) {
+  await assert.rejects(addNodeReasons(report(), async () => lines.join('\\n'), 0.1), reason);
+}
 """
+        subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
 class Coins(unittest.TestCase):
-    """The record of the coin run names the compiler of the bundles that it proved with."""
-
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         folder = Path(directory.name).resolve()
         self.root, self.work, self.log = folder / "root", folder / "work", folder / "log"
-        program = (ROOT / COINS).read_text()
-        contracts, rows = (dict(re.findall(r"^  '?([\w-]+)'?: \[([^\]]*)\]", block, re.M))
-                           for block in (program.split(f"const {name} = {{")[1].split("\n};")[0]
-                                         for name in ("contracts", "rows")))
-        for name in (COINS, NODE_REASONS, BUNDLER, IDENTITY, PROFILE):
+        self.test_binary = folder / "tools/coin-test"
+        self.args = folder / "args"
+        self.config = json.loads((ROOT / "scripts/localnet10/coin-run.json").read_bytes())
+        for name in (COINS, "scripts/localnet10/coin-receipt.mjs", NODE_REASONS, BUNDLER, IDENTITY,
+                     "scripts/localnet10/coin-run.json", "scripts/localnet10/service-release.mjs",
+                     "midnight-releases.json"):
             self.write(self.root / name, (ROOT / name).read_text())
+        self.write(self.root / PROFILE, json.dumps({
+            "name": "midnight-ledger-10-zkir-4.0.0-rc.2-target",
+            "ledger": "midnight-ledger-10-zkir-4.0.0-rc.2",
+        }))
+        self.write(self.root / "scripts/localnet10/coin_readiness.py",
+                   "import json\nprint(json.dumps({'status': 'sealed', 'artifacts': 24}))\n")
         self.write(self.root / "scripts/localnet10/stack.mjs", COIN_STACK)
         self.write(self.root / "tests/CoinClaims.lean", "coin source")
         self.write(self.root / "docs/development/kept", "")
@@ -280,20 +321,80 @@ class Coins(unittest.TestCase):
         self.compiler = subprocess.run([sys.executable, "-B", IDENTITY, "at", "HEAD"],
                                        cwd=self.root, check=True, capture_output=True,
                                        text=True).stdout.strip()
-        self.write(self.work / "manifests.json", "{}")
-        for contract, entries in contracts.items():
-            for entry in re.findall(r"\w+", entries):
-                self.write(self.work / f"compiled/{contract}.{entry}.zkir", entry)
-                self.name_compiler(entry, self.compiler)
-        applied = sorted({entry for row in rows.values() for entry in re.findall(r"\w+", row)})
-        calls = [{"operation": entry, "result": "applied"} for entry in applied]
-        calls += calls[:1] * (31 - len(calls))
-        self.write(folder / "report", json.dumps({"calls": calls, "refusals": [{}] * 17}) + "\n")
-        self.write(folder / "tools/cargo", COIN_TEST)
+        self.work.mkdir(parents=True)
+        self.write(self.work / "compiled/noctium.json", "metadata")
+        manifests = {}
+        for contract, entries in self.config["contracts"].items():
+            for entry in entries:
+                label = f"{contract}.{entry}"
+                bundle = self.work / f"bundles/{entry}"
+                payloads = []
+                for role in ("source", "profile", "metadata", "abi", "toolchain", "circuit", "plan",
+                             "proverKey", "verifierKey"):
+                    suffix = ".zkir" if role == "circuit" else ".impact.json" if role == "plan" else ""
+                    name = f"{label}{suffix}" if suffix else {
+                        "source": self.config["source"], "profile": "target.json", "metadata": "noctium.json",
+                        "abi": "noctium_native.h", "toolchain": "native-zkir.json",
+                        "proverKey": "prover.key", "verifierKey": "verifier.key",
+                    }[role]
+                    data = name.encode()
+                    path = f"{role}.bin"
+                    self.write(bundle / path, data.decode())
+                    if role in {"circuit", "plan"}:
+                        self.write(self.work / f"compiled/{name}", data.decode())
+                    payloads.append({"role": role, "name": name, "path": path, "size": len(data),
+                                     "sha256": hashlib.sha256(data).hexdigest()})
+                manifest = json.dumps({
+                    "schemaVersion": 2,
+                    "kind": "noctium-public-entrypoint-bundle",
+                    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2-target",
+                    "ledgerRevision": "ledger",
+                    "zkirRevision": "zkir",
+                    "compiler": {"sourceDigest": self.compiler, "implementation": "i", "toolchain": "t"},
+                    "stages": [],
+                    "entries": payloads,
+                })
+                self.write(bundle / "manifest.json", manifest)
+                manifests[entry] = hashlib.sha256(manifest.encode()).hexdigest()
+        self.write(self.work / "manifests.json", json.dumps(manifests))
+        by_name = {f"{contract}.{entry}": (contract, entry)
+                   for contract, entries in self.config["contracts"].items() for entry in entries}
+        partials = set(self.config["partialCalls"])
+        applied = [label for label in by_name if label not in partials]
+        take = applied.pop(applied.index("CoinInbox.take"))
+        applied.insert(applied.index("CoinRelay.passOn") + 1, take)
+        applied.extend(applied[:7])
+        pair_id = f"{10_000:064x}"
+        pair_hash = f"{20_000:064x}"
+        height = 0
+        calls = []
+        for label in applied + list(self.config["partialCalls"]):
+            contract, entry = by_name[label]
+            if label in {"CoinRelay.passOn", "CoinInbox.take"}:
+                txid, block_hash, block_height = pair_id, pair_hash, 10_000
+            else:
+                height += 1
+                txid, block_hash, block_height = f"{height:064x}", f"{height + 100:064x}", height
+            calls.append({
+                "contract": contract,
+                "operation": entry,
+                "result": "applied before the checkpoint only" if label in partials else "applied",
+                "state": "as expected",
+                "finality": {"transactionId": txid, "blockHash": block_hash, "blockHeight": block_height,
+                             "finalizedHash": block_hash},
+            })
+        refusals = [{"refusedTransaction": f"{index:064x}", "answer": {"message": "Invalid Transaction"},
+                     "contractStateAndCoins": "unchanged", "nodeReason": "refused"}
+                    for index in range(1, self.config["refusals"] + 1)]
+        self.write(folder / "report", json.dumps({"calls": calls, "refusals": refusals}) + "\n")
+        self.write(folder / "tools/cargo", TOOL.format(python=sys.executable))
         (folder / "tools/cargo").chmod(0o755)
+        self.write(self.test_binary, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CASE_ARGS\"\ncat \"$CASE_REPORT\"\n")
+        self.test_binary.chmod(0o755)
         self.environment = {**os.environ, "PATH": f"{folder / 'tools'}:{os.environ['PATH']}",
                             "CASE_CHECKOUT": str(self.root), "CASE_LOG": str(self.log),
-                            "CASE_REPORT": str(folder / "report")}
+                            "CASE_REPORT": str(folder / "report"), "CASE_TEST_BINARY": str(self.test_binary),
+                            "CASE_ARGS": str(self.args)}
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -302,40 +403,58 @@ class Coins(unittest.TestCase):
     def git(self, *words):
         subprocess.run(["git", *words], cwd=self.root, check=True, capture_output=True)
 
-    def name_compiler(self, entry, digest):
-        self.write(self.work / f"bundles/{entry}/manifest.json",
-                   json.dumps({"compiler": {"sourceDigest": digest} if digest else {}}))
+    def test_changed_manifest_or_artifact_cannot_enter_the_receipt(self):
+        for file, reason in (("bundles/credit/manifest.json", "Changed manifest for CoinClaims.credit"),
+                             ("compiled/CoinClaims.credit.zkir", "Wrong circuit for CoinClaims.credit"),
+                             ("compiled/CoinClaims.credit.impact.json", "Wrong plan for CoinClaims.credit")):
+            path = self.work / file
+            with self.subTest(file=file):
+                original = path.read_text()
+                self.write(path, original + " ")
+                try:
+                    result = self.submit()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stderr)
+                    self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
+                finally:
+                    self.write(path, original)
 
     def submit(self):
-        return subprocess.run(["node", str(self.root / COINS), "submit", str(self.work)],
+        return subprocess.run(["node", str(self.root / COINS), "submit", str(self.work), str(self.test_binary)],
                               env=self.environment, capture_output=True, text=True, check=False,
                               timeout=60)
 
-    def test_the_record_names_the_compiler_of_its_bundles(self):
+    def test_submit_runs_the_exact_prepared_test_binary(self):
         result = self.submit()
         self.assertEqual(result.returncode, 0, result.stderr)
-        record = self.root / "docs/development/coin-claims-localnet-receipt.json"
-        self.assertEqual(json.loads(record.read_text())["compilerDigest"], self.compiler)
+        self.assertEqual(self.args.read_text().splitlines(), [
+            self.config["test"], "--ignored", "--exact", "--nocapture",
+        ])
+        record = json.loads((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").read_bytes())
+        self.assertEqual(record["compilerDigest"], self.compiler)
+        self.assertEqual(len(record["calls"]), self.config["calls"])
+        self.assertEqual(len(record["refusals"]), self.config["refusals"])
 
-    def test_a_bundle_without_or_of_another_compiler_stops_before_the_live_test(self):
-        other = "0" * 64
-        bundles = f"{self.work}/bundles"
-        for digest, reason in ((None, f"{bundles}/take names no compiler digest"),
-                               (other, f"{bundles}/take and {bundles}/credit name different compilers")):
-            with self.subTest(digest=digest):
-                self.name_compiler("take", digest)
-                result = self.submit()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(reason, result.stderr)
-                self.assertFalse(self.log.exists())
-
-    def test_bundles_of_an_older_compiler_stop_before_the_live_test(self):
-        for bundle in (self.work / "bundles").iterdir():
-            self.name_compiler(bundle.name, "0" * 64)
+    def test_a_failed_test_binary_does_not_write_a_record(self):
+        self.write(self.test_binary, "#!/bin/sh\nexit 4\n")
+        self.test_binary.chmod(0o755)
         result = self.submit()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn(f"the bundles name compiler {'0' * 64}, but commit ", result.stderr)
-        self.assertFalse(self.log.exists())
+        self.assertIn("coin test binary exited with 4", result.stderr)
+        self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
+
+    def test_the_record_uses_the_node_ledger_from_the_release_list(self):
+        path = self.root / "midnight-releases.json"
+        data = json.loads(path.read_bytes())
+        node = next(item for item in data["releases"] if item["name"] == "node")
+        node["ledger"] = "changed"
+        self.write(path, json.dumps(data))
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                 "commit.gpgsign=false", "commit", "-am", "change ledger", "--quiet", "--no-verify")
+        result = self.submit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = self.root / "docs/development/coin-claims-localnet-receipt-v2.json"
+        self.assertEqual(json.loads(record.read_bytes())["node"]["ledger"], "changed")
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ theorem add_native_ok {ctx : EvalContext} {env : EvalEnv} {a b : Expr .native} {
 disclosures and binds its own disclosure after them. -/
 private def amountSteps : List Step := approvalSteps.take 35 ++
   (⟨"$helper43", .native, .add (.ref "$helper23") (.ref "$helper42")⟩ ::
-   (approvalSteps.drop 35 ++ [⟨"$helper60", .native, reveal 318 38 (.ref "$helper43")⟩]))
+   (approvalSteps.drop 35 ++ [⟨"$helper60", .native, reveal 318 45 (.ref "$helper43")⟩]))
 
 private def amountOutput : Output :=
   ⟨"result.ownerMemoAmount", .native, wrapTrace amountSteps (.ref "$helper60"),
@@ -99,9 +99,9 @@ theorem approval_memo_outputs (ctx : EvalContext) (env values finalEnv : EvalEnv
   obtain ⟨x, _, hx, rest14, rfl⟩ := head_ok rest13
   obtain ⟨y, _, hy, rest15, rfl⟩ := head_ok rest14
   obtain ⟨amount, _, ha, _, rfl⟩ := head_ok rest15
-  have xEq : x = ephemeral.1 := projected_coordinate 49 316 42 0 trace hx pointAt
+  have xEq : x = ephemeral.1 := projected_coordinate 49 316 49 0 trace hx pointAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
-  have yEq : y = ephemeral.2 := projected_coordinate 50 317 42 1 trace hy pointAt
+  have yEq : y = ephemeral.2 := projected_coordinate 50 317 49 1 trace hy pointAt
     (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
   have amountEq := approval_memo_amount ha trace valueAt maskAt
   subst x y amount

@@ -1,6 +1,7 @@
 """Exercise the shareable projection against a freshly checked operation."""
 import hashlib
 import json
+import re
 import runpy
 import subprocess
 import tempfile
@@ -166,6 +167,12 @@ class Projection(unittest.TestCase):
             "acknowledgedHead": "8", "observedHead": "10", "finalizedHeight": "8",
         }
 
+    def mismatch(self, name, field):
+        return self.assertRaisesRegex(ValueError, f"^{name} recovery or finality mismatch: {re.escape(field)}$")
+
+    def missing(self, name, field):
+        return self.assertRaisesRegex(ValueError, f"^malformed host recovery report: {name} missing {field}$")
+
     def project(self, profile=None):
         return evidence(raw if profile is None else profile, self.node, self.browser, False)
 
@@ -204,7 +211,16 @@ class Projection(unittest.TestCase):
                                                 (host, "stagedWitnessCancelled", 1), (host, "recoveredTargetReused", 1)]:
                 with self.subTest(host=name, field=key):
                     saved, obj[key] = obj[key], value
-                    with self.assertRaises(ValueError):
+                    if key == "finality":
+                        refusal = self.assertRaisesRegex(ValueError, f"^malformed {name} finality report$")
+                    elif key == "privateRevision":
+                        refusal = self.mismatch(name, "retryCommit.privateRevision")
+                    elif key in ("privateCommits", "committedProgressInterrupted", "stagedWitnessCancelled",
+                                 "recoveredTargetReused"):
+                        refusal = self.mismatch(name, key)
+                    else:
+                        refusal = self.assertRaisesRegex(ValueError, f"^inconsistent {name} receipt or build projection: {key}$")
+                    with refusal:
                         check_live_host(raw, name, host, False, pins, validate)
                     obj[key] = saved
 
@@ -244,13 +260,14 @@ class Projection(unittest.TestCase):
         self.assertNotIn("wallet", expected)
 
     def test_staged_witness_refusal_required_on_both_hosts(self):
-        for host in (self.node, self.browser):
+        self.project()
+        for name, host in (("node", self.node), ("browser", self.browser)):
             original = host.pop("stagedWitnessRefused")
-            with self.assertRaises(ValueError):
+            with self.missing(name, "stagedWitnessRefused"):
                 self.project()
             for bad in (False, 0, "true", None, {}):
                 host["stagedWitnessRefused"] = bad
-                with self.subTest(value=bad), self.assertRaises(ValueError):
+                with self.subTest(value=bad), self.mismatch(name, "stagedWitnessRefused"):
                     self.project()
             host["stagedWitnessRefused"] = original
 
@@ -258,20 +275,22 @@ class Projection(unittest.TestCase):
         for drop in (False, True):
             if drop:
                 self.dropped()
+            evidence(raw, self.node, self.browser, drop)
             for name, host in (("node", self.node), ("browser", self.browser)):
                 for key in ("stagedWitnessCancelled", "recoveredTargetReused", "followupCommitted", *REFUSALS):
                     with self.subTest(drop=drop, host=name, missing=key):
                         host.pop(key)
-                        with self.assertRaises(ValueError):
+                        with self.missing(name, key):
                             evidence(raw, self.node, self.browser, drop)
                     for bad in (False, 1, "true", None):
                         with self.subTest(drop=drop, host=name, field=key, value=bad):
                             host[key] = bad
-                            with self.assertRaises(ValueError):
+                            with self.mismatch(name, key):
                                 evidence(raw, self.node, self.browser, drop)
                     host[key] = True
 
     def test_modified_profile(self):
+        self.project()
         for field in ("scope", "operation", "excludedOperations", "private", "registrySha256",
                       "declaration", "entrypointIndex", "sourceSha256", "targetSha256"):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "unexpected development"):
@@ -279,6 +298,7 @@ class Projection(unittest.TestCase):
                                         separators=(",", ":")).encode())
 
     def test_heights(self):
+        self.project()
         for host in (self.node["callReceipt"], self.browser):
             original = host["finalizedHeight"]
             for bad in ("private-marker", 7, "0", "01", "1\n", "２", str(2**64), {"key": "value"}):
@@ -288,23 +308,26 @@ class Projection(unittest.TestCase):
             host["finalizedHeight"] = original
 
     def test_approval_controls(self):
-        for host in (self.node, self.browser):
+        self.project()
+        for name, host in (("node", self.node), ("browser", self.browser)):
             for key in ("crossedApprovalsRefused", "preparedCancellationDurable",
                         "preparedProgressInterrupted", "committedProgressInterrupted"):
                 host.pop(key)
-                with self.assertRaises(ValueError):
+                refusal = self.missing(name, key) if key == "committedProgressInterrupted" else self.mismatch(name, key)
+                with refusal:
                     self.project()
                 for bad in (False, 1, "true", None):
                     host[key] = bad
-                    with self.assertRaises(ValueError):
+                    with self.mismatch(name, key):
                         self.project()
                 host[key] = True
 
     def test_normal_run_does_not_claim_a_delayed_write(self):
-        for host in (self.node, self.browser):
+        self.project()
+        for name, host in (("node", self.node), ("browser", self.browser)):
             for bad in (True, 0, "false", None):
                 host["staleJournalRevisionRejected"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "staleJournalRevisionRejected"):
                     self.project()
             host["staleJournalRevisionRejected"] = False
 
@@ -314,17 +337,18 @@ class Projection(unittest.TestCase):
             check_node_interruption(self.node, drop, "0")
         check_node_interruption(self.node, False, "1")
         self.dropped()
-        with self.assertRaises(ValueError):
-            check_node_interruption(self.node, True, "1")
-        for bad in (False, 1, "true", None):
-            with self.assertRaises(ValueError):
-                check_node_interruption({**self.node, key: bad}, True, "1")
         killed = {**self.node, key: True}
         check_node_interruption(killed, True, "1")
+        with self.assertRaisesRegex(ValueError, "^missing Node process termination$"):
+            check_node_interruption(self.node, True, "1")
+        for bad in (False, 1, "true", None):
+            with self.assertRaisesRegex(ValueError, "^missing Node process termination$"):
+                check_node_interruption({**self.node, key: bad}, True, "1")
         for drop, mode in ((False, "0"), (False, "1"), (True, "0"), (True, "yes")):
-            with self.assertRaises(ValueError):
+            reason = "invalid Node interruption mode" if mode == "yes" else "unexpected Node process termination"
+            with self.assertRaisesRegex(ValueError, f"^{reason}$"):
                 check_node_interruption(killed, drop, mode)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^missing Node process termination$"):
             check_node_interruption({**killed, "followupPrivateCommitInterrupted": False}, True, "1")
 
     def test_followup_interruption_is_bound_to_the_dropped_scenario(self):
@@ -335,11 +359,11 @@ class Projection(unittest.TestCase):
             evidence(raw, self.node, self.browser, drop)
             for name, host in (("node", self.node), ("browser", self.browser)):
                 host.pop(key)
-                with self.subTest(drop=drop, host=name, missing=key), self.assertRaises(ValueError):
+                with self.subTest(drop=drop, host=name, missing=key), self.missing(name, key):
                     evidence(raw, self.node, self.browser, drop)
                 for bad in (not drop, int(drop), str(drop), None):
                     host[key] = bad
-                    with self.subTest(drop=drop, host=name, bad=bad), self.assertRaises(ValueError):
+                    with self.subTest(drop=drop, host=name, bad=bad), self.mismatch(name, key):
                         evidence(raw, self.node, self.browser, drop)
                 host[key] = drop
 
@@ -371,8 +395,8 @@ class Projection(unittest.TestCase):
         self.assertEqual(normal.keys() & dropped.keys(), {reuse_claim, followup_claim, *refusals})
         controls = runpy.run_path(str(Path(__file__).with_name("check-scalar-profile.py")))["CONTROLS"]
         self.assertEqual(normal | dropped, {control + "OnBothHosts": True for control in controls})
-        for host in (self.node, self.browser):
-            with self.subTest(dropped="staged refusal"), self.assertRaises(ValueError):
+        for name, host in (("node", self.node), ("browser", self.browser)):
+            with self.subTest(dropped="staged refusal"), self.mismatch(name, "stagedWitnessRefused"):
                 host["stagedWitnessRefused"] = False
                 corpus.live_scenario(raw, self.node, self.browser, True, pins)
             host["stagedWitnessRefused"] = True
@@ -386,52 +410,53 @@ class Projection(unittest.TestCase):
                     corpus.verify_terminal_workers(changed)
                 with self.assertRaisesRegex(ValueError, "unreviewed SDK terminal"):
                     corpus.live_scenario(raw, self.node, self.browser, True, changed)
-        for host in (self.node, self.browser):
+        for name, host in (("node", self.node), ("browser", self.browser)):
             key = "lostPrivateCommitAcknowledgementRecovered"
             del host[key]
-            with self.assertRaises(ValueError):
+            with self.missing(name, key):
                 corpus.live_scenario(raw, self.node, self.browser, True, pins)
             host[key] = True
 
     def test_stale_revision_on_both_hosts(self):
         self.dropped()
         evidence(raw, self.node, self.browser, True)
-        for host in (self.node, self.browser):
+        for name, host in (("node", self.node), ("browser", self.browser)):
             host["preparedProgressInterrupted"] = True
-            with self.assertRaises(ValueError):
+            with self.mismatch(name, "preparedProgressInterrupted"):
                 evidence(raw, self.node, self.browser, True)
             del host["preparedProgressInterrupted"]
             for bad in (False, 1, "true", None):
                 host["committedProgressInterrupted"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "committedProgressInterrupted"):
                     evidence(raw, self.node, self.browser, True)
             host["committedProgressInterrupted"] = True
             for bad in (False, 1, "true", None):
                 host["stalePrivateRevisionRejected"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "stalePrivateRevisionRejected"):
                     evidence(raw, self.node, self.browser, True)
             host["stalePrivateRevisionRejected"] = True
             del host["staleJournalRevisionRejected"]
-            with self.assertRaises(ValueError):
+            with self.missing(name, "staleJournalRevisionRejected"):
                 evidence(raw, self.node, self.browser, True)
             for bad in (False, 1, "true", None):
                 host["staleJournalRevisionRejected"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "staleJournalRevisionRejected"):
                     evidence(raw, self.node, self.browser, True)
             host["staleJournalRevisionRejected"] = True
             for bad in (False, 1, "true", None):
                 host["lostInitialPersistAcknowledgementRecovered"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "lostInitialPersistAcknowledgementRecovered"):
                     evidence(raw, self.node, self.browser, True)
             host["lostInitialPersistAcknowledgementRecovered"] = True
 
             for bad in (False, 1, "true", None):
                 host["lostPrivateCommitAcknowledgementRecovered"] = bad
-                with self.assertRaises(ValueError):
+                with self.mismatch(name, "lostPrivateCommitAcknowledgementRecovered"):
                     evidence(raw, self.node, self.browser, True)
             host["lostPrivateCommitAcknowledgementRecovered"] = True
 
     def test_incomplete_or_crossed(self):
+        self.project()
         for obj, field, bad in (
             (self.node["callReceipt"], "height", "8"),
             (self.node["callReceipt"], "finalizedHeight", "7"),
@@ -449,13 +474,20 @@ class Projection(unittest.TestCase):
             (self.browser, "privateCommits", 2),
             (self.browser, "digest", "wrong"),
         ):
+            name = "browser" if obj is self.browser else "node"
+            if field in ("height", "finalizedHeight", "observedHead", "acknowledgedHead"):
+                reason = "finalized heads"
+            elif obj is self.node["retryCommit"]:
+                reason = "retryCommit." + field
+            else:
+                reason = field
             original = obj[field]
             obj[field] = bad
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with self.subTest(field=field), self.mismatch(name, reason):
                 self.project()
             obj[field] = original
         del self.node["retryCommit"]
-        with self.assertRaisesRegex(ValueError, "^malformed host recovery report$"):
+        with self.missing("node", "retryCommit"):
             self.project()
 
 

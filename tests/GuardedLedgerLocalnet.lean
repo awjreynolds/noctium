@@ -41,5 +41,6 @@ def guardedLedgerProgram : Program := {
 noctium_contract GuardedLedgerLocalnet where
   cell balance : Native
   cell mark : Native
+  constructor(initial : Native) where initialize balance := initial end
   entry advance from guardedLedgerProgram entry "advance" end
 end

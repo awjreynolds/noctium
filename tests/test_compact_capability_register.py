@@ -1,6 +1,8 @@
 """CLI mutation checks for the Compact capability register."""
 
 from copy import deepcopy
+from contextlib import redirect_stdout
+from io import StringIO
 import importlib.util
 import json
 from pathlib import Path
@@ -27,6 +29,8 @@ def load_register():
 
 
 class CompactCapabilityRegisterTests(unittest.TestCase):
+    FEATURE = "C-ADT-MAP-INSERTCOIN"
+
     @classmethod
     def setUpClass(cls):
         cls.original = json.loads(MATRIX.read_text())
@@ -48,6 +52,35 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
     def test_default_matrix_passes(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_program_calls_are_lowered_and_named_only_for_cited_programs(self):
+        register = load_register()
+        features = self.original["features"]
+        cited = [feature for feature in features
+                 if feature["compared"].get("ledgerCall") == "cited-program"]
+        self.assertEqual(len(cited), 82)
+        for feature in cited:
+            compared = feature["compared"]
+            files = register.evidence_files(feature, set(self.original["evidenceKinds"]))
+            proof_test = register.names_proof_test(compared, files, feature["id"])
+            self.assertTrue(register.current_cited_program_call(files), feature["id"])
+            self.assertNotEqual(compared["noctium"], "ledger", feature["id"])
+            self.assertEqual(compared["ledgerTargets"], [], feature["id"])
+            self.assertNotIn("LEDGER", feature["observedEvidence"], feature["id"])
+            self.assertEqual(
+                compared["noctium"],
+                register.strongest_noctium_level(files, False, proof_test),
+                feature["id"])
+
+    def test_retired_comparison_studies_leave_the_artifact_ledger_row(self):
+        feature = next(row for row in self.original["features"]
+                       if row["id"] == "C-ARTIFACT-LEDGER")
+        retired = {"docs/development/oz-total-supply-comparison.json",
+                   "docs/development/oz-sweep-comparison.json",
+                   "docs/development/oz-transfer-comparison.json"}
+        self.assertTrue(retired.isdisjoint(feature["observedEvidence"]))
+        self.assertFalse(any(text in feature["notes"] for text in
+                             ("confidential-token transfer replay", "state preservation on overspend")))
 
     def test_changed_compact_version_pin_is_rejected(self):
         matrix = deepcopy(self.original)
@@ -137,9 +170,21 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(message, result.stderr)
 
+    def test_old_targets_fail_for_distinct_reasons_on_features_and_cited_programs(self):
+        register = load_register()
+        kinds = set(self.original["evidenceKinds"])
+        for name, reason in ((self.FEATURE, "ledger target without a finalized record"),
+                             ("C-ADT-KERNEL-SELF", "ledger targets invalid")):
+            with self.subTest(row=name):
+                row = deepcopy(next(row for row in self.original["features"] if row["id"] == name))
+                register.validate_comparison(row, kinds)
+                row["compared"]["ledgerTargets"] = ["midnight-ledger-9-zkir-3.2.1"]
+                with self.assertRaisesRegex(ValueError, f"{reason} for {name}"):
+                    register.validate_comparison(row, kinds)
+
     def test_a_ledger_9_record_is_no_ledger_evidence(self):
         old = "midnight-ledger-9-zkir-3.2.1"
-        self.refuse("C-ADT-KERNEL-SELF", "ledger target without a finalized record for C-ADT-KERNEL-SELF",
+        self.refuse(self.FEATURE, f"ledger target without a finalized record for {self.FEATURE}",
                     compared=lambda now: {**now, "ledgerTargets": [old]})
         self.refuse("C-SDK-INTEGRATION",
                     "Noctium level stronger than the evidence for C-SDK-INTEGRATION: ledger",
@@ -199,8 +244,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
             with self.subTest(row=row["id"]):
                 files = register.evidence_files(row, kinds)
                 shown = register.current_ledger_call(files, row["id"])
-                self.assertIsNotNone(shown)
-                self.assertEqual(shown, row["compared"]["ledgerCall"])
+                self.assertTrue(shown)
 
     def test_a_row_must_say_how_its_compact_side_ran(self):
         self.refuse("C-LANG-BOOL", "Compact run missing or invalid for C-LANG-BOOL", compactRun={})
@@ -310,8 +354,7 @@ class StrongWords(unittest.TestCase):
             "observedEvidence": ["tests/compact/a.mjs", "runtime/tests/a.rs", "tests/A.lean",
                                  "record.json"],
             "compared": {"compact": "generated-javascript", "noctium": "ledger",
-                         "proofTest": "runtime/tests/a.rs::a", "ledgerTargets": [self.TARGET],
-                         "ledgerCall": "program-only"},
+                         "proofTest": "runtime/tests/a.rs::a", "ledgerTargets": [self.TARGET], "ledgerCall": "feature"},
         }
 
     def write(self, name, text):
@@ -321,9 +364,12 @@ class StrongWords(unittest.TestCase):
 
     def write_record(self, **changes):
         """Write the record of a finalized call of a program that the row cites."""
-        record = {"target": self.TARGET, "source": ["tests/A.lean"],
+        record = {"target": self.TARGET, "source": ["tests/A.lean"], "rows": {"C-A": ["keep"]},
+                  "artifacts": {"keep": {"entrypoint": "A.keep"}},
                   "transactions": [{"event": "ContractDeploy", **BLOCK},
-                                   {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}]}
+                                   {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}]}
+        if "calls" in changes:
+            del record["transactions"], record["artifacts"]
         self.write("record.json", json.dumps({**record, **changes}))
 
     def refuse_records(self, *changes):
@@ -387,7 +433,7 @@ class StrongWords(unittest.TestCase):
             {"exactPredictedStateAccepted": False})
 
     def test_only_a_finalized_call_counts(self):
-        call = {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}
+        call = {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}
         self.refuse_records(
             {"transactions": []},
             {"transactions": [], "acceptedCall": BLOCK},
@@ -404,9 +450,44 @@ class StrongWords(unittest.TestCase):
             {"transactions": [{**call, "height": 0}]},
             {"transactions": [{key: call[key] for key in call if key != "height"}]})
 
+    def test_a_cited_program_call_is_separate_from_a_feature_call(self):
+        files = self.register.evidence_files(self.row, set())
+        self.assertTrue(self.register.current_cited_program_call(files))
+        self.row["noctiumStatus"] = "same-results"
+        self.row["equivalence"] = "unverified"
+        self.row["compared"].update(noctium="proof", ledgerTargets=[], ledgerCall="cited-program")
+        self.register.validate_comparison(self.row, set())
+        self.row["compared"].pop("ledgerCall")
+        self.refused("ledger call of C-A is None and must be cited-program")
+
+    def test_summary_separates_program_calls_from_feature_calls(self):
+        feature = {"id": "C-A", "layer": "language", "noctiumStatus": "subset",
+                   "equivalence": "unverified", "requiredEvidence": ["LEDGER"],
+                   "compared": {"compact": "none", "noctium": "proof", "ledgerTargets": [],
+                                "ledgerCall": "cited-program"},
+                   "compactRun": {"result": "none"}}
+        output = StringIO()
+        with redirect_stdout(output):
+            self.register.summarize([feature])
+        self.assertIn("Rows with a finalized call for the feature", output.getvalue())
+        self.assertIn("Rows with a finalized call of a cited program on", output.getvalue())
+
+    def test_a_cited_program_call_requires_cited_source_and_applied_finality(self):
+        files = self.register.evidence_files(self.row, set())
+        for changes in (
+                {"source": ["tests/Other.lean"]},
+                {"target": "midnight-ledger-9-zkir-3.2.1"},
+                {"transactions": [{"event": "ContractCall", "outcome": "TxPartialSuccess", **BLOCK}]},
+                {"transactions": [{"event": "ContractDeploy", "outcome": "TxApplied", **BLOCK}]},
+                {"transactions": [{"event": "ContractCall", "outcome": "TxApplied"}]},
+                {"status": "needs evidence"}):
+            with self.subTest(changes=changes):
+                self.write_record(**changes)
+                self.assertFalse(self.register.current_cited_program_call(files))
+
     def test_a_withdrawn_record_does_not_count(self):
         withdrawn = {"status": "needs evidence"}
-        call = {"event": "ContractCall", "outcome": "TxApplied", **BLOCK}
+        call = {"event": "ContractCall", "entryPoints": ["keep"], "outcome": "TxApplied", **BLOCK}
         self.refuse_records(withdrawn, {"transactions": [{**call, **withdrawn}]},
                             {"result": {"cases": [withdrawn]}})
 
@@ -421,19 +502,26 @@ class StrongWords(unittest.TestCase):
                             {"source": ["tests/A.lean", "tests/B.lean"]},
                             {"source": ["tests/B.lean"], "compared": {"source": ["tests/A.lean"]}})
 
+    def test_a_program_call_without_the_named_feature_never_counts(self):
+        self.refuse_records({"rows": None}, {"rows": {}}, {"rows": {"C-A": ["other"]}},
+                            {"transactions": [{"event": "ContractCall", "outcome": "TxApplied",
+                                               **BLOCK}]})
+
     def test_the_row_must_say_what_its_ledger_call_shows(self):
-        for written in ("feature", "ledger", None):
+        for written in ("program-only", "ledger", None):
             with self.subTest(written=written):
                 self.row["compared"]["ledgerCall"] = written
-                self.refused(f"ledger call of C-A is {written} and must be program-only")
+                self.refused(f"ledger call of C-A is {written} and must be feature")
         del self.row["compared"]["ledgerCall"]
-        self.refused("ledger call of C-A is None and must be program-only")
+        self.refused("ledger call of C-A is None and must be feature")
         self.row.update(noctiumStatus="same-results", equivalence="unverified")
         self.row["compared"].update(noctium="proof", ledgerTargets=[], ledgerCall="program-only")
-        self.refused("ledger call of C-A is program-only and must be None")
+        self.refused("ledger call of C-A is program-only and must be cited-program")
 
     def test_a_record_of_the_feature_outweighs_one_of_the_program(self):
         call = {"operation": "keep", "result": "applied", "state": "as expected", "finality": BLOCK}
+        self.write_record(rows={})
+        self.row["compared"]["ledgerCall"] = "program-only"
         self.write("feature.json", json.dumps({"target": self.TARGET, "calls": [call],
                                                "rows": {"C-A": ["keep"]}}))
         self.row["observedEvidence"].append("feature.json")
@@ -443,7 +531,7 @@ class StrongWords(unittest.TestCase):
 
     def write_register(self, end="\n"):
         """Write one row with a wrong ledger call and one that may not have any."""
-        rows = [("C-A", {**self.row["compared"], "ledgerCall": "feature"}),
+        rows = [("C-A", {**self.row["compared"], "ledgerCall": "program-only"}),
                 ("C-B", {"compact": "none", "noctium": "proof", "ledgerTargets": [],
                          "ledgerCall": "feature"})]
         text = ",".join(f'{{"id": "{name}", "compared": {json.dumps(compared)}{end}, '
@@ -457,8 +545,8 @@ class StrongWords(unittest.TestCase):
         before = json.loads(path.read_text())
         self.register.write_ledger_calls(path)
         after = json.loads(path.read_text())
-        self.assertEqual(after["features"][0]["compared"]["ledgerCall"], "program-only")
-        self.assertNotIn("ledgerCall", after["features"][1]["compared"])
+        self.assertEqual(after["features"][0]["compared"]["ledgerCall"], "feature")
+        self.assertEqual(after["features"][1]["compared"]["ledgerCall"], "cited-program")
         for matrix in (before, after):
             for row in matrix["features"]:
                 row["compared"].pop("ledgerCall", None)
@@ -473,14 +561,12 @@ class StrongWords(unittest.TestCase):
 
     def test_a_record_with_rows_must_name_the_row_and_finalize_its_operations(self):
         call = {"operation": "keep", "result": "applied", "state": "as expected", "finality": BLOCK}
-        good = {"transactions": [], "rows": {"C-A": ["keep"]}, "calls": [call]}
+        good = {"rows": {"C-A": ["keep"]}, "calls": [call]}
         for record in (good, {**good, "rows": {"C-A": "keep"}},
                        {**good, "calls": [{**call, "operation": "both", "claims": [call]}]}):
             with self.subTest(record=record):
                 self.write_record(**record)
-                self.row["compared"]["ledgerCall"] = "feature"
                 self.register.validate_comparison(self.row, set())
-        self.row["compared"]["ledgerCall"] = "program-only"
         self.refuse_records(
             {**good, "rows": {"C-B": ["keep"]}}, {**good, "rows": {"C-A": []}},
             {**good, "rows": {"C-A": ["keep", "spend"]}},
@@ -500,6 +586,18 @@ class StrongWords(unittest.TestCase):
         self.refused("proof test of C-A is missing or makes no proof")
         del self.row["compared"]["proofTest"]
         self.refused("word stronger than the evidence for C-A")
+
+    def test_each_overload_needs_its_own_valid_proof_test(self):
+        self.write("runtime/tests/a.rs",
+                   "#[test]\nfn a() { circuit.prove(key); }\n#[test]\nfn b() { circuit.prove(key); }")
+        names = ["runtime/tests/a.rs::a", "runtime/tests/a.rs::b"]
+        self.row["compared"]["proofTest"] = names
+        self.register.validate_comparison(self.row, set())
+        names[1] = "runtime/tests/a.rs::absent"
+        self.refused("makes no proof: runtime/tests/a.rs::absent")
+        for invalid in ([], [names[0], names[0]], [None]):
+            self.row["compared"]["proofTest"] = invalid
+            self.refused("proof test invalid for C-A")
 
     def test_a_proof_through_a_function_counts_and_a_function_is_no_test(self):
         self.write("runtime/tests/a.rs",

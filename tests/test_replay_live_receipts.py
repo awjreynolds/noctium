@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -24,6 +25,21 @@ CALL, OTHER, STATE = "a" * 64, "b" * 64, "c" * 64
 BUILT = SimpleNamespace(compiler="compiler", runtime="runtime")
 KEY_RECEIPT = "tests/native-verifier-key-replacement-localnet-evidence.json"
 CIRCUIT, PLAN, MANIFEST = "d" * 64, "e" * 64, "f" * 64
+RECEIPT = "record.json"
+FRESH_RECIPE = {"test": "test", "rows": {}, "entries": {"op": "file#op"}}
+FRESH = {"test": "test", "rows": {}, "artifacts": {"op": {
+    "source": "file", "entrypoint": "op", "compilerDigest": OTHER, "manifestSha256": MANIFEST,
+    **dict.fromkeys(("circuitSha256", "impactPlanSha256", "profileSha256", "proverKeySha256",
+                     "verifierKeySha256"), OTHER)}}}
+
+
+def execution_inputs(binary):
+    execution = live["live_execution"]
+    identity = execution["reusable_run"].__globals__
+    return {**dict.fromkeys(identity["FIELDS"], OTHER), "runtimeBinary": binary,
+            "bundles": {"op": dict.fromkeys(identity["PAYLOAD"], OTHER)},
+            "receiptPath": execution["digest"](RECEIPT),
+            "recipe": execution["recipe_digest"](FRESH_RECIPE, {"op": MANIFEST})}
 
 
 def observed(*transactions):
@@ -36,6 +52,27 @@ def observed(*transactions):
 class Settings(unittest.TestCase):
     names = {"node": "http://n", "cache": "/c", "bundles": "/b", "pins": '{"tip": "1"}',
              "pin.tip": "1", "bundle.tip": "/b/tip"}
+
+    def test_standalone_recipes_supply_constructor_arguments_only(self):
+        for recipe in RECIPES.values():
+            if recipe["test"] != "native_client":
+                continue
+            source, entry = next(iter(recipe["entries"].values())).split("#")
+            if "constructor(" not in (ROOT / source).read_text():
+                self.assertEqual(recipe["client"]["state"], {}, entry)
+
+    def test_standalone_proves_before_submission_without_sequence_decoding(self):
+        source = (ROOT / "runtime/examples/native_client.rs").read_text()
+        before_sequence, sequence = source.split("let Sequence {", 1)
+        for operation in ("ContractBundleSet::new", "ledger_fields(", "finalized_data("):
+            self.assertNotIn(operation, before_sequence)
+            self.assertIn(operation, sequence)
+        standalone = before_sequence.split("if !configuration.sequence {", 1)[1]
+        prepare = standalone.index("PreparedProof::from_config_in_block(")
+        prove = standalone.index("prove_call(&prepared, &call_srs).await?")
+        self.assertLess(prepare, prove)
+        self.assertLess(prove, standalone.index("submit("))
+        self.assertIn("return Ok(());", standalone)
 
     def test_prefix_and_explicit_settings(self):
         expand = live["environment"]
@@ -56,7 +93,8 @@ class Settings(unittest.TestCase):
                          {"A": "/x/a.json"})
 
     def test_unknown_marker_is_an_error(self):
-        with self.assertRaises(KeyError):
+        self.assertEqual(live["fill"]("{pin.tip}", self.names), "1")
+        with self.assertRaisesRegex(live["ReplayError"], "^unknown live receipt marker$"):
             live["fill"]("{pin.spend}", self.names)
 
     def test_reports_ignore_log_text(self):
@@ -231,6 +269,24 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(ReplayError, "outcome TxFailed"):
             self.check(seen=seen)
 
+    def test_only_applied_named_entries_support_live_rows(self):
+        row = "C-ADT-COUNTER-INCREMENT"
+        recipe = {**self.recipe, "entries": {"bundle": "tests/A.lean#A.apply"},
+                  "rows": {row: ["bundle"]}}
+        seen = observed(CALL)
+        step = seen["transactions"][0]
+        step.update(event="ContractCall", entryPoints=["apply"])
+        live["check_report"](recipe, self.report, seen)
+        for change, fields in [
+                ({"rows": {"C-UNKNOWN": ["bundle"]}}, {}),
+                ({"rows": {row: ["missing"]}}, {}),
+                ({"entries": {"bundle": "A#A.apply", "second": "B#B.apply"}}, {}),
+                ({}, {"event": "ContractDeploy"}), ({}, {"entryPoints": ["reduce"]}),
+                ({"partial": 1}, {"outcome": "TxPartialSuccess"})]:
+            with self.subTest(change=change, fields=fields), self.assertRaisesRegex(ReplayError, "row"):
+                live["check_report"]({**recipe, **change}, self.report,
+                                     {**seen, "transactions": [{**step, **fields}]})
+
     def test_a_missing_block_reader_is_named_before_any_work(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(
                 SCOPE, OBSERVER_PACKAGES=Path(folder),
@@ -324,8 +380,10 @@ class Bundles(unittest.TestCase):
         artifacts = {"tip": {"source": source, "manifestSha256": MANIFEST,
                              "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN}}
         with patch.dict(SCOPE, program_record=lambda _: {"path": "p"}):
-            value = live["receipt"]({"test": "t"}, "0" * 40, SimpleNamespace(runtime=OTHER),
+            rows = {"C-ADT-COUNTER-INCREMENT": ["tip"]}
+            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(runtime=OTHER),
                                     artifacts, observed(CALL), {"transactionId": CALL})
+        self.assertEqual(value["rows"], rows)
         emitted = {CIRCUIT: [source, "A.tip.zkir"], PLAN: [source, "A.tip.impact.json"]}
         found = receipts.compare("docs/x-localnet-receipt.json", value, emitted)
         self.assertEqual((found["state"], found["unmatched"], found["live"]),
@@ -722,7 +780,7 @@ class Processes(unittest.TestCase):
         written = []
         tools = {**live["replay"], "STATE": checkout / "scratch", "Inventory": lambda: None,
                  "Runner": lambda _, scratch: SimpleNamespace(scratch=scratch, runtime=OTHER),
-                 "write_json": lambda path, value: written.append(value)}
+                 "digest_path": lambda path: OTHER, "write_json": lambda path, value: written.append(path.name)}
         recipe = {"test": "t", "entries": {}, "expect": {}, "prefix": "X", "indexer": True}
         options = SimpleNamespace(draft=False, prepare=False, prepared=False, port=1,
                                   cache=checkout / "scratch")
@@ -734,9 +792,10 @@ class Processes(unittest.TestCase):
                            run_test=lambda *_: edit("test") or {"transactionId": CALL},
                            check_indexer=lambda *_: edit("indexer"),
                            observe=lambda *_: observed(CALL)), \
+                patch.dict(live["live_execution"], subject_for=lambda *_: {"fresh": True}), \
                 redirect_stdout(io.StringIO()) as printed:
             failed = live["run"](options, {"a": recipe})
-        return failed, len(written), printed.getvalue()
+        return failed, written.count("a"), printed.getvalue()
 
     def test_a_source_edited_after_the_build_refuses_the_receipt(self):
         for moment, count in ((None, 1), ("test", 0), ("indexer", 0)):
@@ -744,6 +803,72 @@ class Processes(unittest.TestCase):
                 failed, written, printed = self.record(Path(folder), moment)
                 self.assertEqual((failed, written), ([] if count else ["a"], count))
                 self.assertEqual("local changes" in printed, not count)
+
+    def fresh(self, root, subjects, record=True):
+        """Record one receipt with these execution inputs before and after the run."""
+        def repeat(*_):
+            if not record:
+                raise ReplayError("refused")
+            (root / RECEIPT).write_text(json.dumps({**FRESH, "program": {"path": "test", "sha256": self.binary}}))
+        tools = {**live["replay"], "STATE": root / "scratch", "committed_revision": lambda _: "0" * 40,
+                 "Inventory": lambda: None, "Runner": lambda *_: SimpleNamespace(runtime=OTHER)}
+        options = SimpleNamespace(draft=False, prepare=False, prepared=False, port=1, cache="/c")
+        subjects = iter(subjects)
+        with patch.dict(SCOPE, replay=tools, ROOT=root, prepare=lambda *_: None, clean_runtime=lambda: None,
+                        compiled_in=set, bundle=lambda *_: None, repeat=repeat,
+                        disposable_ledger=lambda *_: nullcontext(("http://n", "n"))), \
+                patch.dict(live["live_execution"], subject_for=lambda *inputs: next(subjects)
+                           if inputs[-1] == live["live_execution"]["SHARED_LEDGER"] else None), \
+                redirect_stdout(io.StringIO()) as printed:
+            return live["run"](options, {RECEIPT: FRESH_RECIPE}), printed.getvalue()
+
+    def accepted(self, root, runtime=OTHER):
+        with patch.dict(receipts.LIVE_RECIPES, {RECEIPT: FRESH_RECIPE}), \
+                patch.object(receipts, "compiler_digest", return_value=OTHER):
+            return receipts.holds(receipts.check_execution(
+                root, RECEIPT, {"state": "identical", "live": True}, runtime=runtime))
+
+    def test_a_fresh_run_gives_the_line_of_the_step_and_an_accepted_authorization(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            program = root / "build/native-220/target/test"
+            program.parent.mkdir(parents=True)
+            program.write_bytes(b"program")
+            self.binary = hashlib.sha256(b"program").hexdigest()
+            inputs = execution_inputs(self.binary)
+            step = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R9b)\n")[1].split(";;")[0]
+            pattern = re.search(r'grep (-\w+) "([^"]*)" "\$work/live"', step)
+            self.assertFalse(self.accepted(root))
+            failed, printed = self.fresh(root, [inputs, inputs])
+            self.assertEqual(failed, [])
+            found = subprocess.run(["grep", pattern[1], pattern[2].replace("$path", RECEIPT)],
+                                   input=printed, text=True, capture_output=True)
+            self.assertEqual(found.returncode, 0, printed)
+            self.assertTrue(self.accepted(root))
+            self.assertFalse(self.accepted(root, "e" * 64))
+
+            for subjects, record, reason in (
+                    ([inputs, inputs | {"runtimeBinary": "e" * 64}], True, "inputs changed during the run"),
+                    ([inputs], False, "refused"), ([None], True, "are not known")):
+                with self.subTest(reason=reason):
+                    self.fresh(root, [inputs, inputs])
+                    failed, printed = self.fresh(root, subjects, record)
+                    self.assertEqual(failed, [RECEIPT])
+                    self.assertIn(reason, printed)
+                    self.assertNotIn(f"recorded {RECEIPT}", printed)
+                    self.assertFalse(self.accepted(root))
+
+    def test_a_run_on_the_shared_ledger_never_counts_as_a_run_on_its_own(self):
+        states = live["live_execution"]
+        replay = {"committed_compiler": lambda _: SimpleNamespace(digest=OTHER), "PROFILE": "profile",
+                  "digest_files": lambda paths: OTHER, "digest_path": lambda path: OTHER}
+        scope = {"replay": replay, "ROOT": ROOT, "CHAIN": live["CHAIN"], "PROFILE": live["PROFILE"],
+                 "BUILD_OPTIONS": live["BUILD_OPTIONS"], "given_inputs": lambda *_: {},
+                 "program_record": lambda _: {"sha256": OTHER}}
+        recipe = {"test": "t", "entries": {}, "expect": {}, "rows": {}, "roles": {}}
+        own, shared = (states["subject_for"]("a", recipe, {}, "/c", BUILT, scope, states[ledger])
+                       for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
+        self.assertEqual({key for key in own if own[key] != shared[key]}, {"initialState"})
 
     def test_a_client_run_starts_the_built_program(self):
         with tempfile.TemporaryDirectory() as folder, \
@@ -884,6 +1009,14 @@ class Ledger(unittest.TestCase):
 
 
 class Recipes(unittest.TestCase):
+    def test_every_recipe_names_only_unambiguous_entries_of_known_rows(self):
+        for name, recipe in RECIPES.items():
+            with self.subTest(name=name):
+                self.assertIsInstance(recipe["rows"], dict)
+                names = [entry.rsplit(".", 1)[-1] for entry in recipe["entries"].values()]
+                live["check_rows"](recipe, [{"event": "ContractCall", "outcome": "TxApplied",
+                                             "entryPoints": names}])
+
     def test_each_live_selector_names_one_source_in_its_program(self):
         locations = live["replay"]["test_locations"]()
         for path, recipe in RECIPES.items():

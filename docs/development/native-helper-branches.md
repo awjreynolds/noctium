@@ -29,7 +29,7 @@ Ordinary helper compilation retains its guarded-witness gate. The separate [type
 
 The circuit model has no shared temporary across separate outputs and constraints. Pure condition computations therefore repeat in host evaluation across those expressions. Native instruction sharing follows the existing compiler cache. Effectful condition evaluation is outside this slice.
 
-Nested map and aggregate helper effects, integrated private-state/witness scheduling and complete prover/ledger requirements stay under [issue 43](https://github.com/awjreynolds/noctium/issues/43). This prerequisite slice is tracked in [issue 83](https://github.com/awjreynolds/noctium/issues/83). Finite iteration remains downstream in [issue 48](https://github.com/awjreynolds/noctium/issues/48).
+This page covers witness-free branching. The separate [structured state entry](structured-cells.md) and [typed witness route](guarded-witnesses.md) document state and provider integration. Nested or aggregate helper state, portable bindings and general preservation remain outside these examples. Finite iteration is implemented in `Noctium.Helpers.Iteration`; [the focused tests](../../tests/ReadableFiniteRange.lean) cover its source behavior.
 
 ## Focused evidence
 

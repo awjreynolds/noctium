@@ -626,6 +626,9 @@ fn pinned_ledger_empty_pop_writes_null_and_preserves_siblings() {
         Key::Value(expect_checked(AlignedValue::from(1u8))),
         Key::Value(expect_checked(missing_owner)),
     ]);
-    assert!(missing_context.query(&missing_program, None, cost).is_err());
+    refused(
+        missing_context.query(&missing_program, None, cost),
+        "invalid operation for type: tried to idx, only map, array, and bmt are supported",
+    );
     assert_eq!(missing_context.state, nested_context.state);
 }

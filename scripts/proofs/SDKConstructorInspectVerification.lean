@@ -38,13 +38,20 @@ private def checkSource : Except String Unit := do
         throw "false allowCall did not fail before the spent check"
   let env := inputs Bool.true
   let start := ledger 19 Bool.false
-  for invalid in [[], env ++ env, [("allowCall", .uint 1 1)]] do
-    if (inspect invalid start).isOk then throw "accepted invalid inspection input"
-  for cells in [[("spent", .bool Bool.false)], [("initialAmount", .uint 65535 19)],
-      [("spent", .bool Bool.false), ("initialAmount", .uint 65535 65536)],
-      [("spent", .uint 1 0), ("initialAmount", .uint 65535 19)],
-      [("spent", .bool Bool.false), ("initialAmount", .native 19)]] do
-    if (inspect env {cells}).isOk then throw "accepted missing, mistyped or out-of-range state"
+  for (invalid, reason) in [([], "missing input 'allowCall'"), (env ++ env, "duplicate input value"),
+      ([("allowCall", .uint 1 1)], "input type mismatch for 'allowCall'")] do
+    match inspect invalid start with
+    | .ok _ => throw "accepted invalid inspection input"
+    | .error message => unless message == reason do throw message
+  for (cells, reason) in [
+      ([("spent", .bool Bool.false)], "missing state cell 'initialAmount'"),
+      ([("initialAmount", .uint 65535 19)], "missing state cell 'spent'"),
+      ([("spent", .bool Bool.false), ("initialAmount", .uint 65535 65536)], "noncanonical state cell 'initialAmount'"),
+      ([("spent", .uint 1 0), ("initialAmount", .uint 65535 19)], "state cell type mismatch 'spent'"),
+      ([("spent", .bool Bool.false), ("initialAmount", .native 19)], "state cell type mismatch 'initialAmount'")] do
+    match inspect env {cells} with
+    | .ok _ => throw "accepted missing, mistyped or out-of-range state"
+    | .error message => unless message == reason do throw message
 
 /-- Check the generated source interface, including constructor metadata.
 The decoded native operation and deployment have separate obligations. -/
@@ -60,7 +67,7 @@ private def layout (plan : Json) : Except String Unit := do
         "kind":"scalarExpression","expression":{"name":"seedValue","tag":"reference"}}},
         {"state":"spent","type":"Bool","value":{
         "kind":"scalarExpression","expression":{"tag":"bool","value":false}}}]},
-    "circuit":{"name":"constructorPreflightInputs","inputs":[
+    "circuit":{"sharedBindings":[],"name":"constructorPreflightInputs","inputs":[
       {"name":"allowCall","type":"Bool","visibility":"public"}],"outputs":[],
       "constraints":[{"tag":"eq","left":{"name":"allowCall","tag":"reference"},
         "right":{"tag":"bool","value":true}}]},
@@ -92,6 +99,12 @@ def main (args : List String) : IO Unit := do
     plan.setObjVal! "constructor" (ctor.setObjVal! "initializers" (.arr (init.set! 1 spent))),
     plan.setObjVal! "callInputs" (json% ["allowCall"]),
     plan.setObjVal! "guards" (json% []), plan.setObjVal! "returns" (json% [])]
-  for changed in wrong do
-    if (layout changed).isOk then throw (IO.userError "accepted a changed inspect interface")
+  let reasons := ["unexpected inspect interface field entrypoint", "unexpected inspect interface field state",
+    "unexpected inspect interface field state", "unexpected inspect interface field constructor",
+    "unexpected inspect arguments", "unexpected inspect interface field guards", "unexpected inspect interface field returns"]
+  unless wrong.length == reasons.length do throw (IO.userError "missing inspect refusal")
+  for changed in wrong, reason in reasons do
+    match layout changed with
+    | .ok _ => throw (IO.userError "accepted a changed inspect interface")
+    | .error message => unless message == reason do throw (IO.userError message)
   IO.println s!"ConstructorPreflight.inspect checked 7 source theorems, seeds 0, 19 and 65535 and {wrong.length} interface mutations."

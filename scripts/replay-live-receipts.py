@@ -23,9 +23,11 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 sys.path.insert(0, str(ROOT / "scripts"))
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
 
+live_execution = runpy.run_path(str(ROOT / "scripts/live_execution.py"))
 replay = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
 ReplayError = replay["ReplayError"]
 RECIPES = ROOT / "docs/compatibility/native-live-recipes.json"
@@ -197,7 +199,12 @@ def given_inputs(runner, recipe):
 
 def fill(template, names):
     """Replace {name} markers. Other braces belong to JSON settings."""
-    return re.sub(r"\{([\w.-]+)\}", lambda found: names[found[1]], template)
+    def substitute(found):
+        if found[1] not in names:
+            raise ReplayError("unknown live receipt marker")
+        return names[found[1]]
+
+    return re.sub(r"\{([\w.-]+)\}", substitute, template)
 
 
 def environment(recipe, names):
@@ -511,6 +518,18 @@ def check_transactions(report, observed):
     visit(report)
 
 
+def check_rows(recipe, transactions):
+    rows = recipe.get("rows", {})
+    if not rows:
+        return
+    matrix = json.loads((ROOT / "docs/compatibility/compact-feature-matrix.json").read_bytes())
+    known = {feature["id"] for feature in matrix["features"]}
+    applied = applied_labels(recipe["entries"], transactions)
+    for row, operations in rows.items():
+        if row not in known or not isinstance(operations, list) or not operations or not set(operations) <= applied:
+            raise ReplayError(f"unknown row or missing applied entry for row {row}: {operations}")
+
+
 def check_report(recipe, report, observed):
     """Compare what the test reported with the recipe and with the finalized blocks."""
     for key, expected in recipe["expect"].items():
@@ -526,6 +545,7 @@ def check_report(recipe, report, observed):
                 row["outcome"] == "TxPartialSuccess" and row["transactionId"] == report.get("transactionId")
                 and row.get("stateSha256") == digest for row in observed["transactions"]):
             raise ReplayError("partial checkpoint state differs from the finalized block")
+    check_rows(recipe, observed["transactions"])
     outcomes = [item["outcome"] for item in observed["transactions"]]
     if unknown := set(outcomes) - {"TxApplied", "TxPartialSuccess"}:
         raise ReplayError(f"a transaction has the outcome {', '.join(sorted(unknown))}")
@@ -572,7 +592,7 @@ def receipt(recipe, revision, runner, artifacts, observed, report):
         "recordedOn": datetime.date.today().isoformat(), "test": recipe["test"],
         "target": PROFILE, "nodeImage": NODE_IMAGE,
         "network": {k: observed[k] for k in ("genesis", "specVersion", "transactionVersion")},
-        "artifacts": artifacts, "transactions": observed["transactions"]}
+        "artifacts": artifacts, "rows": recipe.get("rows", {}), "transactions": observed["transactions"]}
     if "nest" in recipe:
         report = {recipe["nest"]: report}
     if clash := [k for k in described.keys() & report.keys() if described[k] != report[k]]:
@@ -603,13 +623,14 @@ def bundle_names(label, path, digests, cache):
             f"srs.{label}": replay["digest_path"](parameters)}
 
 
-def repeat(runner, name, recipe, ledger, cache, unchanged):
+def repeat(runner, name, recipe, ledger, cache, unchanged, built=None):
     """Repeat one recorded run and write its receipt.
 
     `unchanged` returns the revision of the checkout, or raises when it changed since the build.
     """
     endpoint, container = ledger
-    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+    if built is None:
+        built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
     folder = Path(tempfile.mkdtemp(dir=runner.scratch, prefix="bundles-"))
     names = {"node": endpoint, "cache": str(cache), "bundles": str(folder),
              # Some tests keep an entrypoint's files in "<entrypoint>-bundle".
@@ -643,6 +664,69 @@ def repeat(runner, name, recipe, ledger, cache, unchanged):
     check_manifests(folder, value["artifacts"])
     unchanged()  # The receipt also holds digests that were read after the first check.
     replay["write_json"](ROOT / name, value)
+
+
+def checked_file(name):
+    return ROOT / "build/evidence-refresh/checked" / live_execution["digest"](name)
+
+
+def record_shared(runner, name, recipe, ledger, arguments, unchanged):
+    """Record a new run on the ledger of the batch and bind the inputs that it ran with.
+
+    The native rows accept a live receipt only with these inputs. No earlier run is read.
+    """
+    checked_file(name).unlink(missing_ok=True)
+    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+
+    def subject():
+        try:
+            return live_execution["subject_for"](name, recipe, built, arguments.cache, runner, globals(),
+                                                 live_execution["SHARED_LEDGER"])
+        except (ValueError, KeyError) as error:
+            raise ReplayError(f"{name}: execution inputs cannot be bound: {error}") from error
+    before = subject()
+    if before is None:
+        raise ReplayError(f"{name}: the execution inputs of this recipe are not known")
+    repeat(runner, name, recipe, ledger, arguments.cache, unchanged, built)
+    if subject() != before:
+        raise ReplayError(f"{name}: execution inputs changed during the run")
+    recorded = {"inputs": before, "receipt": replay["digest_path"](ROOT / name)}
+    replay["write_json"](checked_file(name), {"recorded": recorded, "current": before})
+
+
+def refresh_one(runner, name, recipe, arguments, unchanged):
+    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+    identity = live_execution["subject_for"]
+    subject = identity(name, recipe, built, arguments.cache, runner, globals())
+    checkpoint = ROOT / "build/evidence-refresh/live" / live_execution["digest"](name)
+    checked = checked_file(name)
+    checked.unlink(missing_ok=True)
+    path = ROOT / name
+    unchanged()
+    if subject and not live_execution["extra_inputs"](recipe) and checkpoint.is_file() and path.is_file():
+        try:
+            stored = json.loads(checkpoint.read_bytes(), object_pairs_hook=live_execution["unique"])
+            raw = path.read_bytes()
+            message = live_execution["decision"](stored, subject, recipe, raw)
+            value = json.loads(raw)
+            if message and not receipts.invalid_run(name, value, True):
+                check_rows(recipe, value["transactions"])
+                unchanged()
+                replay["write_json"](checked, {"recorded": stored, "current": subject})
+                print(f"{name}: {message}", flush=True)
+                return
+        except (ValueError, KeyError, TypeError, AttributeError, ReplayError):
+            print(f"{name}: incomplete execution evidence", flush=True)
+    with disposable_ledger(arguments.port, recipe.get("indexer", False)) as ledger:
+        repeat(runner, name, recipe, ledger, arguments.cache, unchanged, built)
+    if subject:
+        if identity(name, recipe, built, arguments.cache, runner, globals()) != subject:
+            raise ReplayError(f"{name}: execution inputs changed during the run")
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        stored = {"inputs": subject, "receipt": replay["digest_path"](path)}
+        replay["write_json"](checkpoint, stored)
+        replay["write_json"](checked, {"recorded": stored, "current": subject})
+    print(f"recorded {name}", flush=True)
 
 
 def prepare(runner, recipes):
@@ -739,13 +823,23 @@ def run(arguments, recipes):
         if arguments.prepare:
             write_prepared(runner, recipes, revision, included)
             return failed
+        if getattr(arguments, "reuse", False):
+            if arguments.draft:
+                raise ReplayError("draft receipts cannot establish reuse")
+            for name in sorted(recipes, key=lambda name: name in included):
+                refresh_one(runner, name, recipes[name], arguments, unchanged)
+            return failed
         indexer = any(recipe.get("indexer") for recipe in recipes.values())
         with disposable_ledger(arguments.port, indexer) as ledger:
             for name in sorted(recipes, key=lambda name: name in included):
                 started = time.monotonic()
                 try:
-                    repeat(runner, name, recipes[name], ledger, arguments.cache, unchanged)
-                    print(f"recorded {name} in {time.monotonic() - started:.0f}s", flush=True)
+                    if arguments.draft:
+                        repeat(runner, name, recipes[name], ledger, arguments.cache, unchanged)
+                    else:
+                        record_shared(runner, name, recipes[name], ledger, arguments, unchanged)
+                    print(f"{name} took {time.monotonic() - started:.0f}s", flush=True)
+                    print(f"recorded {name}", flush=True)
                 except (ReplayError, subprocess.TimeoutExpired) as error:
                     failed.append(name)
                     print(f"FAILED {name}: {error}", flush=True)
@@ -771,6 +865,8 @@ def main():
                        help="build the bundles and the programs, and stop before the node")
     phase.add_argument("--prepared", action="store_true",
                        help="run what --prepare built, if the checkout is still the same")
+    parser.add_argument("--reuse", action="store_true",
+                        help="compare authenticated run inputs before starting a fresh isolated ledger")
     parser.add_argument("--draft", action="store_true",
                         help="allow local changes, to try a recipe before committing it")
     arguments = parser.parse_args()

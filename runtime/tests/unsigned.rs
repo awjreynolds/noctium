@@ -21,8 +21,8 @@ fn cast(ty: &str, value: Json) -> Json {
 }
 fn plan(ty: &str) -> Plan {
     let value = serde_json::from_value(json!({
-        "schemaVersion":1,"entrypoint":"unsigned",
-        "circuit":{"inputs":[{"name":"value","type":ty,"visibility":"private"}],"outputs":[]},
+        "schemaVersion":2,"entrypoint":"unsigned",
+        "circuit":{"sharedBindings":[],"inputs":[{"name":"value","type":ty,"visibility":"private"}],"outputs":[]},
         "state":[],"operations":[],"reads":[]
     }))
     .unwrap();
@@ -298,7 +298,7 @@ fn bounded_uint_addition_crosses_the_checked_helper_boundary() -> anyhow::Result
 fn a_plan_with_an_invalid_schema_is_refused() {
     let plan = |changes: Json| {
         let mut value = json!({
-            "schemaVersion":1,"entrypoint":"invalid","circuit":{"inputs":[],"outputs":[]},
+            "schemaVersion":2,"entrypoint":"invalid","circuit":{"sharedBindings":[],"inputs":[],"outputs":[]},
             "state":[],"operations":[],"reads":[]
         });
         for (name, change) in changes.as_object().unwrap() {

@@ -44,10 +44,11 @@ def pair(mapped=False):
 
 
 class SdkCounterFinalityTest(unittest.TestCase):
-    def assert_rejected(self, mutate, browser=False):
+    def assert_rejected(self, reason, mutate, browser=False):
         report = sample(browser)
+        CHECK["validate"](report, browser=browser)
         mutate(report)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, f"^{reason}$"):
             CHECK["validate"](report, browser=browser)
 
     def test_only_the_requested_output_roles_differ(self):
@@ -71,7 +72,9 @@ class SdkCounterFinalityTest(unittest.TestCase):
             root = Path(tmp)
             source = root / "tests/MapCounter.lean"
             source.parent.mkdir()
-            source.write_bytes((ROOT / "tests/MapCounter.lean").read_bytes())
+            original = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["test_input"]
+            source.write_bytes(original("scripts/proofs/replay-sdk-counter-finality.py",
+                                        "tests/MapCounter.lean", fixture["sourceSha256"]))
             compiled = root / "counter-compiled"
             plan = compiled / (CHECK["COUNTER"]["PINS"]["entrypoint"] + ".impact.json")
             plan_digest = fixture["planSha256"]
@@ -84,7 +87,7 @@ class SdkCounterFinalityTest(unittest.TestCase):
             with patch.dict(validate.__globals__, ROOT=root, digest=digest):
                 validate(build, compiled)
                 for field in build:
-                    with self.subTest(field=field), self.assertRaises(ValueError):
+                    with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^unexpected counter map proof inputs$"):
                         validate({**build, field: 7 if field == "k" else "0" * 64}, compiled)
                 with self.assertRaisesRegex(ValueError, "map proof inputs"):
                     validate({**build, "k": float(build["k"])}, compiled)
@@ -93,16 +96,16 @@ class SdkCounterFinalityTest(unittest.TestCase):
                     validate(build, compiled)
                 plan_digest = fixture["planSha256"]
                 source.write_bytes(b"other counter")
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "^unexpected counter map proof inputs$"):
                     validate(build, compiled)
 
     def test_accepts_a_pair_only_with_its_own_map_fixture(self):
         report, mapped = pair(), pair(mapped=True)
         CHECK["validate_pair"](report)
         CHECK["validate_pair"](mapped, mapped=True)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^unexpected counter map fixture$"):
             CHECK["validate_pair"](report, mapped=True)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^unexpected counter replay identity$"):
             CHECK["validate_pair"](mapped)
         k = CHECK["MAP_FIXTURE"]["k"]
         for change in ({"releaseCredit": 0}, {"k": k - 1}, {"k": float(k)}, {"planSha256": "0" * 64},
@@ -115,6 +118,7 @@ class SdkCounterFinalityTest(unittest.TestCase):
 
     def test_a_pair_names_every_build_digest(self):
         report = pair()
+        CHECK["validate_pair"](report)
         for name in PINS:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "replay identity"):
                 CHECK["validate_pair"]({**report, name: "short"})
@@ -128,24 +132,28 @@ class SdkCounterFinalityTest(unittest.TestCase):
             for row, (pin, length) in zip(rows, CHECK["MAP_STATES"], strict=True):
                 row.update(contractStateSha256=pin, contractStateBytes=length)
             self.assertEqual(CHECK["validate"](report, browser, mapped=True), rows)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "^unexpected counter length$"):
                 CHECK["validate"](report, browser)
             for i, row in enumerate(rows):
                 for key in ("contractStateSha256", "contractStateBytes"):
+                    reason = ("unexpected counter length" if key == "contractStateBytes"
+                              else "invalid ScalarWitness finality evidence: state digest")
                     saved = row[key]
                     row[key] = rows[i - 1][key]
-                    with self.subTest(i=i, key=key), self.assertRaises(ValueError):
+                    with self.subTest(i=i, key=key), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                         CHECK["validate"](report, browser, mapped=True)
                     row[key] = saved
                 size = row.pop("contractStateBytes")
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "^unexpected counter missing map state length$"):
                     CHECK["validate"](report, browser, mapped=True)
                 row["contractStateBytes"] = size
 
     def test_rejects_reused_deployment_or_transaction_across_hosts(self):
         for key in ("contractAddress", "transactionId", "extrinsicHash"):
             report = pair()
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            CHECK["validate_pair"](report)
+            reason = "shared deployment" if key == "contractAddress" else f"reused {key}"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"^unexpected counter {reason}$"):
                 browser = report["browser"]
                 rows = [browser["deployment"], *browser["calls"]]
                 for row in rows if key == "contractAddress" else rows[:1]:
@@ -207,36 +215,37 @@ class SdkCounterFinalityTest(unittest.TestCase):
         for row in [report["deployment"], *report["calls"]]:
             row.pop("contractStateBytes")
         self.assertEqual(CHECK["validate"](report), [report["deployment"], *report["calls"]])
-        with self.assertRaises(ValueError):
+        CHECK["validate"](sample(True), browser=True)
+        with self.assertRaisesRegex(ValueError, "^unexpected counter host fields$"):
             CHECK["validate"](sample(), browser=True)
 
     def test_rejects_wrong_counts_and_boolean_counts(self):
         for key, value in (("broadcasts", 1), ("recoveries", 1),
                            ("broadcasts", True), ("recoveries", False)):
-            self.assert_rejected(lambda report, key=key, value=value: report.__setitem__(key, value))
+            self.assert_rejected(f"unexpected counter {key}", lambda report, key=key, value=value: report.__setitem__(key, value))
 
     def test_rejects_receipt_order_identity_and_state_changes(self):
-        self.assert_rejected(lambda report: report["calls"].reverse())
-        self.assert_rejected(lambda report: report["calls"][1].__setitem__("contractAddress", "f" * 64))
-        self.assert_rejected(lambda report: report["calls"][1].__setitem__(
+        self.assert_rejected("invalid ScalarWitness finality evidence: state digest", lambda report: report["calls"].reverse())
+        self.assert_rejected("unexpected counter call order", lambda report: report["calls"][1].__setitem__("contractAddress", "f" * 64))
+        self.assert_rejected("invalid ScalarWitness finality evidence: reused transaction", lambda report: report["calls"][1].__setitem__(
             "transactionId", report["calls"][0]["transactionId"]))
-        self.assert_rejected(lambda report: report["calls"][1].__setitem__(
+        self.assert_rejected("invalid ScalarWitness finality evidence: state digest", lambda report: report["calls"][1].__setitem__(
             "contractStateSha256", report["calls"][0]["contractStateSha256"]))
-        self.assert_rejected(lambda report: report["calls"][1].__setitem__("height", "5"))
+        self.assert_rejected("unexpected counter call order", lambda report: report["calls"][1].__setitem__("height", "5"))
 
     def test_rejects_malformed_receipt_shapes_and_counts(self):
-        self.assert_rejected(lambda report: report["calls"][0].update(witness="secret"))
-        self.assert_rejected(lambda report: report["calls"][0].pop("transactionId"))
-        self.assert_rejected(lambda report: report["calls"][0].__setitem__("contractStateBytes", 1483))
-        self.assert_rejected(lambda report: report["calls"][0].__setitem__("extrinsicIndex", True))
-        self.assert_rejected(lambda report: report.__setitem__("privateJournal", {"secret": 1}))
+        self.assert_rejected("unexpected counter receipt fields", lambda report: report["calls"][0].update(witness="secret"))
+        self.assert_rejected("unexpected counter receipt fields", lambda report: report["calls"][0].pop("transactionId"))
+        self.assert_rejected("unexpected counter length", lambda report: report["calls"][0].__setitem__("contractStateBytes", 1483))
+        self.assert_rejected("invalid ScalarWitness finality evidence: extrinsic index", lambda report: report["calls"][0].__setitem__("extrinsicIndex", True))
+        self.assert_rejected("unexpected counter host fields", lambda report: report.__setitem__("privateJournal", {"secret": 1}))
 
     def test_rejects_extra_fields_and_invalid_browser_flags(self):
-        self.assert_rejected(lambda report: report.__setitem__("entrypoint", "Other.advance"))
-        self.assert_rejected(lambda report: report.__setitem__("manifestSha256", "0" * 64))
-        self.assert_rejected(lambda report: report.update(passed=False), browser=True)
-        self.assert_rejected(lambda report: report.update(workerRestarted=1), browser=True)
-        self.assert_rejected(lambda report: report.update(callbacks=[]), browser=True)
+        self.assert_rejected("unexpected counter host fields", lambda report: report.__setitem__("entrypoint", "Other.advance"))
+        self.assert_rejected("unexpected counter host fields", lambda report: report.__setitem__("manifestSha256", "0" * 64))
+        self.assert_rejected("unexpected counter worker restart", lambda report: report.update(passed=False), browser=True)
+        self.assert_rejected("unexpected counter worker restart", lambda report: report.update(workerRestarted=1), browser=True)
+        self.assert_rejected("unexpected counter host fields", lambda report: report.update(callbacks=[]), browser=True)
 
 
 if __name__ == "__main__":

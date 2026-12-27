@@ -160,7 +160,7 @@ theorem Sym.upper_sound (model : Model) (value : Sym) : value.denote model ≤ v
     | .natural .sub =>
       simp only [denote, upper, Op.apply]
       omega
-    | .eq | .le | .and | .or | .xor => simpa [denote, upper, Op.apply] using bit_le _
+    | .eq | .le | .lt | .and | .or | .xor => simpa [denote, upper, Op.apply] using bit_le _
   | .hash true _ _ _ | .cell true _ _ _ | .map true _ _ _ _ _ | .member true _ _ _ _ _ =>
     simpa [denote, upper] using probe_true_le _
   | .cellWritable .. | .mapWritable .. => simpa [denote, upper] using bit_le _

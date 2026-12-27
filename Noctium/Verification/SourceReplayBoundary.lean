@@ -14,12 +14,9 @@ private theorem map_ok {α β : Type} (f : α → β) (value : α) :
 attribute [local simp] bind_ok map_ok
 
 /-- Entrypoint execution always starts ledger effects after clearing the
-transaction-local input, output, and spend-claim accumulators. -/
+call-local token totals and claims. -/
 def resetTransactionLists (state : LedgerState) : LedgerState :=
-  {state with
-    unshieldedInputs := [],
-    unshieldedOutputs := [],
-    unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 @[simp] theorem resetTransactionLists_idempotent (state : LedgerState) :
     resetTransactionLists (resetTransactionLists state) = resetTransactionLists state := by
@@ -32,7 +29,7 @@ theorem entrypoint_run_reset_invariant (ctx : EvalContext) (entry : Entrypoint)
     (env : EvalEnv) (left right : LedgerState)
     (samePersistentState : resetTransactionLists left = resetTransactionLists right) :
     entry.run ctx env left = entry.run ctx env right := by
-  simpa only [Entrypoint.run, resetTransactionLists] using
+  simpa only [Entrypoint.run, resetTransactionLists, LedgerState.resetCallEffects] using
     congrArg (fun source : LedgerState => entry.run ctx env source) samePersistentState
 
 private theorem guard_at {guards : List (Option (Expr .bool))}
@@ -58,16 +55,10 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     (allGuardsNone : entry.effectGuards.all Option.isNone = true)
     (orderedFold : Noctium.Verification.SourceEffects.fold ctx entry.effects
       (outputs ++ env,
-        {state with
-          unshieldedInputs := [],
-          unshieldedOutputs := [],
-          unshieldedSpendClaims := []}) = .ok (orderedEnv, next)) :
+        state.resetCallEffects) = .ok (orderedEnv, next)) :
     entry.run ctx env state = .ok (outputs, next) := by
   have orderedEffects : runEffectsWithEnv ctx entry.effects (outputs ++ env)
-      {state with
-        unshieldedInputs := [],
-        unshieldedOutputs := [],
-        unshieldedSpendClaims := []} = .ok (orderedEnv, next) := by
+      state.resetCallEffects = .ok (orderedEnv, next) := by
     rw [Noctium.Verification.SourceEffects.runEffectsWithEnv_eq_fold]
     exact orderedFold
   have guardLength : entry.effectGuards.isEmpty ||
@@ -78,11 +69,8 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
   have guardsNone : entry.effectGuards.all Option.isNone := allGuardsNone
   have effectsResult : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
       (outputs ++ env)
-      {state with
-        unshieldedInputs := [],
-        unshieldedOutputs := [],
-        unshieldedSpendClaims := []} = .ok (orderedEnv, next) := by
-    simp [runEffectsWithGuardsAndEnv, guardLength, guardsNone, guard_at allGuardsNone,
+      state.resetCallEffects = .ok (orderedEnv, next) := by
+    simp [runEffectsWithGuardsAndEnv, guardLength, guardsNone,
       orderedEffects]
   simp [Entrypoint.run, Entrypoint.evalReturns, disclosure, circuitRun, noReturns,
     effectsResult, bind_ok]

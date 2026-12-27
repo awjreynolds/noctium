@@ -379,8 +379,9 @@ fn funded(inspect: bool, generated: Option<channel::Host>) -> Result<()> {
                         driver::inputs(&mut client, true)?,
                     )
                     .await?;
-                let call = BoundTransaction::prepare(
+                let call = BoundTransaction::prepare_proved_call(
                     &proved,
+                    noctium_runtime::client::CallOrigin::from_snapshot(&proved, &before.state)?,
                     policy.clone(),
                     &node,
                     &funding(),

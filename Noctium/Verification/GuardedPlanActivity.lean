@@ -268,7 +268,7 @@ theorem lower_field_guards (state : List StateDecl) (entry : Entrypoint) (plan :
   rw [activity]
   have publicGuards : GenericStateCircuitParts.activityGuardSources inputPlan =
       List.replicate inputPlan.fieldGroups.length none := by
-    simp only [GenericStateCircuitParts.activityGuardSources, empty, List.isEmpty_nil, if_true,
+    simp only [GenericStateCircuitParts.activityGuardSources, empty, List.isEmpty_nil, ite_true,
       Impact.Plan.fieldGroups]
     exact fieldGuardsFor_replicate inputPlan.operations none
   rw [publicGuards]

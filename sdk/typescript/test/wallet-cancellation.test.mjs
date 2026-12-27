@@ -10,7 +10,7 @@ import {approvals} from "../dist/transaction.js"
 
 const identity = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", event: "Call",
   attemptId: "a".repeat(64), contractAddress: "b".repeat(64),
-  entrypoint: "claim", networkId: "undeployed", maxDust: "1000000"}
+  entrypoint: "claim", intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "1000000"}
 const operations = ["funding.native.v1", "approval.sign.v1"]
 const refusedReplies = new Map([
   ["refuse", false], ["text", "true"], ["number", 1], ["object", {approved: true}],

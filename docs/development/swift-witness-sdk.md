@@ -1,6 +1,6 @@
 # Swift witness SDK
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -173,7 +173,14 @@ bash sdk/swift/package.sh --localnet build/noctium-swift-localnet \
 
 Open `DevelopmentLocalnet` with the localnet configuration and a funded public development seed. Use the completed `NativeProof` to start the retained deployment or the matching witness call. A call takes ownership of the source invocation's staged private writes.
 
-- Send `.prepare` and resolve each returned `need_host` request. Use the exact returned bytes for `resolve`. Funding and signing need a decision from the wallet owner. Call `approvalRequest(_:expecting:)` with the action you started. It returns a copy of the contract, event, entrypoint, network, fee limit and request ID, or throws when Rust asks for any other action. Show that value, then pass it to `resolve(_:using:approving:)`. An unapproved funding request throws. An unapproved signing request records a refusal. No other request accepts an approval.
+Save the proof result with the inputs shown to the owner. Set
+`ApprovalSubject.intentSha256` from `intentSha256` for a call or
+`deploymentIntentSha256` for deployment. Both funding and signing must
+match this value. A missing digest gives native status 9. A malformed or
+different digest gives status 10. Never copy the expected digest from
+the pending request or hash the public projection.
+
+- Send `.prepare` and resolve each returned `need_host` request. Use the exact returned bytes for `resolve`. Funding and signing need a decision from the wallet owner. Call `approvalRequest(_:expecting:)` with the action you started. It returns a copy of the contract, event, entrypoint, intent digest, network, fee limit and request ID, or throws when Rust asks for any other action. Show that value, then pass it to `resolve(_:using:approving:)`. An unapproved funding request throws. An unapproved signing request records a refusal. No other request accepts an approval.
 - Save the result of `recoveryContext()` privately before submission. Then send `.submit`. The Rust client journals the sealed transaction before broadcast. If a service cannot return a trustworthy result, use `reportServiceFailure` to leave the correct reconciliation state.
 - Drive `.observe` until the client verifies a finalized receipt. Use `.commit` to apply staged private writes and record the acknowledgement. Call `close()` once the runtime accepts detach. A refused `close()` throws and keeps the handle. `close(using:)` fails any pending request, reloads the journal record and tries again. It never funds, signs or broadcasts. If you release a transaction object that Rust still refuses to detach, `DevelopmentTransaction.takeUnreleased()` returns it.
 
@@ -184,12 +191,13 @@ To resume, reopen the same journal, call `DevelopmentTransaction.recover` with t
 Pass a returned step to `DevelopmentTransaction.Refusal(step:)` to find an outcome that needs its own response. It returns nil for any other step.
 
 - `staleState`: the contract state changed after the call was proved. The wallet was not asked. A witness or proof handle always starts from the initial state of its own deployment, so no call from this handle can succeed after any change. A call on a later state needs `noctium_client_contract_call_start` or `noctium_client_contract_witness_start` from the [C ABI](native-client-abi.md). This package does not wrap them yet.
+- `outsideTimeToDismiss`: The work before fee collection exceeds the ledger time limit for this transaction size. Split the call into smaller calls.
 - `chainParametersChanged`: the chain's ledger parameters differ from the ones that the call was proved with. A difference in the fee prices alone is accepted. The wallet was not asked. Read the parameters from the chain again and prove a new call.
 - `noRecord`: the journal holds no such attempt. Do not wait for it. This says nothing about the chain. If the journal was lost, the call may have landed, so read the contract state first.
 - `includedElsewhere`: another finalized transaction carried this attempt, so it can never land again. The call may have failed there, and no private write was committed. Read the contract state before deciding what to do.
 - `stateSuperseded`: the call is finalized and took effect. Another transaction also changed the contract after the call was prepared. No private write was committed. Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile them.
 - `failedInPart`: the call is finalized, but it failed in part. The fee was taken. `guaranteedPartApplied` is true when the part before the checkpoint, or token movements, also took effect. No private write was committed. Read the contract state and the balances. Never repeat the call blindly.
-- `rejected`: final. The attempt can never land, because its time to live passed and Rust's own complete scan of finalized blocks did not find it. Prove a new call if it is still needed. Rust reports this one as a finished step with phase `Rejected`, without an error.
+- `rejected`: final. The attempt can never land. Either the chain adapter reported from the first submission that no node can have taken it, or its time to live passed and Rust's own complete scan of finalized blocks did not find it. Prove a new call if it is still needed. Rust reports this one as a finished step with phase `Rejected`, without an error.
 - `conflicted`: the call was accepted and took effect, but the private store held another revision than the call was prepared on, so none of its private writes was applied. Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile the private state. Rust reports this one after a commit, or on recovery, as a finished step with phase `Conflicted`, without an error. Treat it as an accepted call, not as a failed one.
 - `reportedExpired`: not final. A relay reported the expiry, and Rust could not check it. The transaction may still land, so a replacement can take effect twice. `DevelopmentLocalnet` reads the chain itself and never reports this one.
 

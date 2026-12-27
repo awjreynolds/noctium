@@ -53,6 +53,7 @@ def interpret (p : Fragment) : Option Contract := do
     effectGuards := [none] }
   return { name := p.scope ++ "." ++ p.contractName
            state := [{ name := p.cellName, kind := .cell ty }]
+           «constructor» := some {}
            entrypoints := [op] }
 
 /-- Only the wrapper's diagnostic locations differ. Keep the complete circuit. -/

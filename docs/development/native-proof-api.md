@@ -1,5 +1,7 @@
 # Native proof construction and verification
 
+> Current qualification needs evidence from R9d-Counters. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -37,19 +39,20 @@ takes the chain's ledger parameters, borrows the operation target and a mutable
 then `prepare_contract_proof` retains the same invocation runtime for proof and client
 handoff. Later calls use current state at the original address.
 
-This path has a ZKIR 3.2.1/localnet-feature build and a focused
-operation/successor binding test. It has not yet completed the multi-operation
-localnet demonstration in issue 67. Recovery-loaded clients do not restore state
+The [private counter test](../../runtime/tests/typed_witness_localnet/counter.rs)
+uses `begin_contract_operation`. Its [record](private-counter-finality.json)
+shows two finalized calls at heights 7 and 10.
+
+Recovery-loaded clients do not restore state
 tokens and fail closed. The token identifies a validated checkpoint, without a
-new latest-state RPC check. The single conditional-write proof case below does
-not establish a complete multi-operation lifecycle.
+new latest-state RPC check.
 Rejected construction leaves the token in the caller's `Option`. Successful
 construction takes it. Before proof preparation,
 `cancel_contract_operation` clears and drops the source session and returns the
 same token for a corrected retry. Generic `cancel` rejects this mode to prevent
 accidental token loss. Proof preparation consumes the token, so later
 cancellation cannot return a second owner. Process recovery and post-preparation
-restoration remain separate work in issue 67.
+restoration are separate from this in-process preparation path.
 
 One focused ZKIR 3.2.1 lifecycle test covers rejected input, cancellation
 after source failure, corrected retry and token consumption at preparation. It
@@ -75,8 +78,9 @@ after the driver has verified the finalized receipt.
 The focused PublicSupply test uses authenticated add/subtract bundles with K9
 parameters. It checks state transitions 0→5→3, parameter and foreign-state
 rejection, and client startup after one real addSupply proof. Its state-token
-admission is test-only. It does not establish finalized ledger execution or
-complete issue 67's multi-operation localnet lifecycle.
+admission is test-only. This focused test does not establish finalized ledger
+execution. The separate [private counter record](private-counter-finality.json)
+documents two finalized calls at heights 7 and 10.
 
 ## Native phase and statement
 

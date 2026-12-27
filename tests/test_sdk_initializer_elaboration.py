@@ -12,8 +12,17 @@ RETAINED = ROOT / "docs/development/sdk-initializer-elaboration.json"
 
 
 class InitializerElaboration(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        original = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["test_input"]
+        for name, pin in CHECK["PINS"].items():
+            path = self.base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(original("scripts/proofs/check-sdk-initializer-elaboration.py", name, pin))
+        self.enterContext(patch.dict(CHECK["replay"].__globals__, ROOT=self.base))
+
     def test_exact_roots(self):
-        CHECK["check_inputs"](ROOT)
+        CHECK["check_inputs"](self.base)
         rows = json.loads(RETAINED.read_bytes())["evidence"]
         roots = ("run_iff", "rejection_iff", "frame_iff", "shadowing", "unrelated", "missing", "host_iff")
         self.assertEqual([row["declaration"] for row in rows],
@@ -35,7 +44,7 @@ class InitializerElaboration(unittest.TestCase):
             for name in CHECK["PINS"]:
                 target = base / name
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((ROOT / name).read_bytes())
+                target.write_bytes((self.base / name).read_bytes())
             CHECK["check_inputs"](base)
             for name in CHECK["PINS"]:
                 target = base / name
@@ -49,7 +58,7 @@ class InitializerElaboration(unittest.TestCase):
             CHECK["check_inputs"](base)
 
     def test_missing_theorem_rejected_before_export(self):
-        CHECK["check_inputs"](ROOT)
+        CHECK["check_inputs"](self.base)
         with tempfile.TemporaryDirectory() as directory:
             report = json.loads(RETAINED.read_bytes())
             report["evidence"].pop()

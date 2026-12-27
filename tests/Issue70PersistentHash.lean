@@ -16,7 +16,7 @@ noctium_contract Issue70PersistentHash where
   entry register uses issue70PersistentHash where
     insert registered[disclose(persistentHash32(secret))] := true
     member registered[expected] as found
-    require eq(found, true)
+    assert eq(found, true), "found must be true"
   end
 end
 

@@ -242,7 +242,7 @@ private theorem store (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus
   unfold Entrypoint.run
   rw [disclosed, show (operation c).circuit = c from rfl, result]
   simp only [Except.pure, Except.bind, Bind.bind, Pure.pure, List.cons_append, List.nil_append]
-  simp only [operation, ledger] at effect ⊢
+  simp only [operation, ledger, LedgerState.resetCallEffects] at effect ⊢
   rw [effect]
   rfl
 

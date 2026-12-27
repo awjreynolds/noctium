@@ -1,11 +1,9 @@
 # Native client C ABI
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
-
-**A C or C++ host can today complete a client attempt only on the local development net, with a library built with the `localnet` feature.** The ABI has no function that takes a host's own snapshot, funding, signature, submission, observation or journal reply, so a C host cannot keep the private journal in its own store. Without the feature, the only reply is a service failure, so a new attempt and a recovery both end at their first request. Proofs and source witnesses work without it. The [Rust client](native-client.md) takes its services from the application.
 
 The native C ABI lets a C or C++ host drive Noctium's Rust proof and transaction client. The ABI uses explicit request and reply calls. Rust owns asynchronous work and its typed request mailboxes, then delegates to the same `BoundTransaction` and `SubmissionAttempt` state machine used by the Rust SDK. No foreign callback, borrowed buffer, or foreign stack frame survives a call.
 
@@ -18,6 +16,7 @@ These step results need a specific host response:
 | Error | Meaning | Response |
 | --- | --- | --- |
 | `noctium_client_StaleState` | The contract state changed after the call was proved, or the chain does not hold the contract. The wallet was not asked. | Load the state again and prove a new call. `noctium_client_start` and `noctium_client_start_from_witness` always prove against the initial state of their session, so they cannot succeed after any change. Use `noctium_client_contract_call_start` or `noctium_client_contract_witness_start` with a current state token. |
+| `noctium_client_OutsideTimeToDismiss` | The work before fee collection exceeds the ledger time limit for this transaction size. | Split the call into smaller calls. |
 | `noctium_client_ChainParametersChanged` | The chain's ledger parameters differ from the ones that the call was proved with. A difference in the fee prices alone is accepted. The wallet was not asked. | Read the parameters from the chain again and prove a new call. |
 | `noctium_client_NoRecord` | The journal was read and holds no such attempt. | Do not wait for this attempt. |
 | `noctium_client_IncludedElsewhere` | Another finalized transaction carried this intent, so this attempt can never land again. The call may have failed there. No private write was committed. | Read the contract state before deciding what to do. Do not repeat the call blindly. |
@@ -112,12 +111,11 @@ Use this path for entrypoints without a witness-control sidecar.
 
 For development recovery, use the same explicitly authorized journal with
 `noctium_native_contract_target_restore` and
-`noctium_native_contract_call_recover_checked`. Pass the deployment attempt ID to
-restore the original target. Pass the selected call attempt ID, the transaction
-ID that you saved outside the journal and the matching host context to recover
-the client. `noctium_native_contract_call_recover` takes no transaction ID, so it
-cannot notice that the journal record of this attempt holds a different call to
-the same contract from the one you submitted. Reobserve the finalized receipt and
+`noctium_native_contract_call_recover_checked`. Supply the deployment attempt ID and a
+restore descriptor with `target`, `client`, `transactionId` and `contractAddress`.
+Use the deployment transaction ID and address saved outside the journal.
+For call recovery, supply the call attempt ID, its independently saved transaction
+ID and the matching host context. Reobserve the finalized receipt and
 complete the private commit before requesting the next state token.
 
 Use the linked C++ test with the four authenticated

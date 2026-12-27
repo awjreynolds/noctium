@@ -19,7 +19,7 @@
  "state":
  [{"name": "route", "kind": {"cell": "Bytes<32>"}},
   {"name": "adminCommitment", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>",
    "projections":
@@ -131,8 +131,10 @@
  "guards": [],
  "entrypoint": "claim",
  "contractName": "TypedCaller",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "typedCallerInput",
   "inputs":
   [{"visibility": "private", "type": "Native", "name": "opening"},

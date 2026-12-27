@@ -246,6 +246,10 @@ instance : Probe String where
     | constructor, binder => .error s!"no representative name for {constructor}.{binder}"
 
 instance : Probe (List LedgerFieldExpr) where args slot := .ok [ledgerFields slot]
+instance : Probe PathKey where
+  args slot := .ok (tyGrid.map fun ty =>
+    let key := operand slot.binder ty
+    {value := .mk ty key.value, inputs := key.inputs, labels := [s!"key={tyLabel ty}"], types := [ty]})
 instance : Probe (List PathKey) where args slot := .ok (paths slot)
 instance : Probe (List (String × Ty)) where
   args slot := constant ((if slot.coin then coinTypes else recordTypes).map fun (name, ty) =>
@@ -261,6 +265,7 @@ def nested (probes : Slot → Except String (List (Built α))) (slot : Slot) :
     value := built.value, inputs := built.inputs, types := built.types, path := built.path
     labels := [String.intercalate " " (built.op :: built.labels)]}
 
+instance : Probe Noctium.CounterBound where args := nested (probes% Noctium.CounterBound id)
 instance : Probe Noctium.EventKind where args := nested (probes% Noctium.EventKind id)
 instance : Probe Noctium.ShieldedClaimKind where
   args := nested (probes% Noctium.ShieldedClaimKind id)
@@ -676,6 +681,7 @@ def termOperand (binder : String) (ty : Ty) : Arg Term :=
 instance : Probe Term where
   args slot := .ok [{termOperand slot.binder slot.operand with
     labels := [s!"{slot.binder}={tyLabel slot.operand}"]}]
+instance : Probe (Option String) where args _ := constant none
 instance : Probe (Option Term) where args _ := constant none
 instance : Probe (List Term) where args _ := constant []
 instance : Probe (List Statement) where args _ := constant [.evaluate .unit]

@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "stored", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "UIntRange<256>",
@@ -100,8 +100,10 @@
  "guards": [],
  "entrypoint": "store",
  "contractName": "TypedCallArguments",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "typedCallInput",
   "inputs":
   [{"visibility": "private", "type": "UIntRange<256>", "name": "score"},

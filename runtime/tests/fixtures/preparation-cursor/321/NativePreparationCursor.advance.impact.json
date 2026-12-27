@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "balance", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Native",
@@ -64,8 +64,10 @@
    "left": {"tag": "reference", "name": "afterBalance"}}],
  "entrypoint": "advance",
  "contractName": "NativePreparationCursor",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "cursorInputs",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "expected"},

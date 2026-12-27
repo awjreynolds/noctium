@@ -463,7 +463,8 @@ for (const scenario of ['isolates the follow-up checkpoint', 'cancelled probe ch
               }
               return json(status);
             },
-            advance: () => json(fault === 'undurable Accepted' && status.phase === 'AwaitingCas'
+            advance: () => json(!status ? {status: 'ready', intentSha256: '9'.repeat(64)}
+              : fault === 'undurable Accepted' && status.phase === 'AwaitingCas'
               ? {...status, durableAcknowledged: false}
               : status),
             receiptCell: () => json({abiVersion: 1, kind: 'cell', value: fault === 'finalized total differed' ? '14' : '18'}),
@@ -818,7 +819,10 @@ test('Node cancels native preparation during the signing probe without approving
         return json({abiVersion: 1, profile, contractAddress, status: 'cancelled',
           phase: 'Cancelled', busy: false});
       },
-      advance: () => assert.fail('cancelled probe continued checking signing refusal'),
+      advance() {
+        assert.equal(commands.length, 0, 'cancelled probe continued checking signing refusal');
+        return json({status: 'ready', intentSha256: '9'.repeat(64)});
+      },
       resolve: () => assert.fail('cancelled probe reached a host request'),
       reportServiceFailure: () => assert.fail('cancellation was delivered as a refusal'),
     };

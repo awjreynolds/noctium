@@ -1,6 +1,6 @@
 # Host capabilities and private-state lifecycle
 
-Status: bounded native runtime protocol implemented for ticket 36. Rust tests exercise the scalar-provider, journal and host-CAS cases without Node. General source witness functions, composite values, durable storage adapters and native ledger-receipt validation remain separate work.
+Status: bounded native runtime protocol implemented for ticket 36. Rust tests exercise scalar-provider, journal and host-CAS cases without Node. The development-network client has a [`DirectoryJournal`](../../runtime/src/localnet_store.rs) adapter with synced writes on Unix. General source witness functions, composite values, production storage adapters and native ledger-receipt validation remain separate work.
 
 ## Ownership and trust boundary
 
@@ -114,13 +114,13 @@ This is a response shape, not a runnable identifier example. A conflict response
 
 Concurrent attempts based on the same revision receive at most one successful durable CAS under the host's storage contract. A retry of the identical attempt and journal returns its existing receipt without applying twice. Reusing an attempt/transaction identity with different updates must reject or conflict. The test store and the development journal bind receipts to the private journal digest.
 
-An absent, lost or uncertain CAS response leaves the runtime awaiting its existing request. The host retries using the same idempotency identity and queries durable receipts. It must not guess whether an update applied. Ledger uncertainty also never authorizes CAS. Later matching accepted host evidence or definitive rejection resolves a submitted uncertainty. Re-execution after a process restart must retain the same immutable identities/payload for an already persisted attempt. This package tests replay against an honest host store but does not supply a crash-durable storage adapter or serialize native session recovery state.
+An absent, lost or uncertain CAS response leaves the runtime awaiting its existing request. The host retries using the same idempotency identity and queries durable receipts. It must not guess whether an update applied. Ledger uncertainty also never authorizes CAS. Later matching accepted host evidence or definitive rejection resolves a submitted uncertainty. Re-execution after a process restart must retain the same immutable identities/payload for an already persisted attempt. The [development journal](../../runtime/src/localnet_store.rs) supplies synced directory storage on Unix. The replay test assumes an honest host store. The protocol does not serialize native session recovery state.
 
 The core cannot roll back arbitrary network, key or callback side effects. A host must stage reversible storage updates and avoid unsafe irreversible effects in a provider advertised as a read. Neither a host claim nor these invariants prove the truth of a ledger receipt or an external database transaction.
 
 ## Limits, wiping and qualification
 
-The opt-in context limits descriptors, capabilities and bindings to 32 each, typed arguments to 8 per operation, proposed writes to 64 and private buffers to 64 KiB. The default request budget is 64. The scalar protocol permits up to 257 requests. A typed context can opt in to 1,026 requests for larger callback sequences. The budget includes provider requests and one reserved CAS request. Begin rejects a budget too small for the declared private inputs. Key and identifier lengths are bounded. The registry permits 64 live private buffers independently of the public result limit. Quota errors do not consume pending responses or authorize state changes.
+The opt-in context limits descriptors, capabilities and bindings to 32 each, typed arguments to 8 per operation, proposed writes to 64 and private buffers to 64 KiB. The default request budget is 64. The scalar protocol permits up to 257 requests. A typed context can opt in to 1,201 requests for larger callback sequences. The budget includes provider requests and one reserved CAS request. Begin rejects a budget too small for the declared private inputs. Key and identifier lengths are bounded. The registry permits 64 live private buffers independently of the public result limit. Quota errors do not consume pending responses or authorize state changes.
 
 Retained private result bytes are wiped on explicit free. Retained journal values and key strings are wiped best effort on commit acknowledgement, conflict, rejection, failure, cancellation and session release. Temporary parser/serializer/arithmetic copies and caller-owned copies have no complete erasure guarantee. Hosts must protect pending journals and callback arguments as private execution material.
 

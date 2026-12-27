@@ -23,7 +23,7 @@ theorem accepted_entrypoint_source_fold (state : List StateDecl) (entry : Entryp
       GuardedSourceEffects.fold ctx
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (finalEnv, next) ∧
       entry.evalReturns ctx finalEnv =
         .ok returned ∧ result = outputs ++ returned := by
@@ -39,7 +39,7 @@ theorem accepted_entrypoint_source_fold (state : List StateDecl) (entry : Entryp
     simpa [ep, Passes.pruneEntrypoint] using scope
   let frame : SourceEffects.Frame :=
     (outputs ++ values,
-      {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})
+      initial.resetCallEffects)
   have exactFold := GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold
     ctx ep.effects ep.effectGuards frame
     (by simpa using guardMetadata) scope
@@ -120,7 +120,7 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
         ctx
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})) :
+          initial.resetCallEffects)) :
     let cutoff := Impact.publicInputReadCount entry.circuit.inputs
     let reads := plan.reads.drop cutoff
     ∃ outputs finalEnv returned records readValues,
@@ -129,7 +129,7 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
         .ok returned ∧ result = outputs ++ returned ∧
       ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards entry.effects.zipIdx cutoff
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (records, (finalEnv, next)) ∧
       reads.map readMetadata = (records.map Prod.fst).map readMetadata ∧
       (∀ input ∈ entry.circuit.inputs,
@@ -142,7 +142,7 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
   let ep := Passes.pruneEntrypoint entry
   let frame : SourceEffects.Frame :=
     (outputs ++ values,
-      {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})
+      initial.resetCallEffects)
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan lowered effects
   have reached := canonicalReads outputs circuit

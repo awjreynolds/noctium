@@ -179,3 +179,13 @@ test("a recovery refused before dispatch supersedes an older pending success", a
     await succeed()
   }
 })
+
+test("the first recovered height must be a positive uint64", async () => {
+  for (const finalizedHeight of [0n, 1n << 64n]) {
+    const {start, checkReads} = fixture()
+    const call = start()
+    call.resolve({...receipt, finalizedHeight})
+    await assert.rejects(call.result, {code: "invalid_reply"})
+    await checkReads(false)
+  }
+})

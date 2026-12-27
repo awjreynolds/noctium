@@ -1,5 +1,7 @@
 # Archived Compact parity plan
 
+> Current qualification needs evidence from R11. See the [pending records](pending-evidence.json) before using the historical results.
+
 This plan records the earlier pinned comparison strategy. Compact-only delivery work was retired on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) owns current priorities and release gates. On 2026-12-24 all work moved to Ledger 10 and ZKIR 4.0.0-rc.2. The current [Compact reference](GOAL.md#compact-reference) is Compact 0.38.0 with `--feature-ledger-10`, and Noctium follows it unless a stated reason says otherwise. The versions and counts below belong to the retired plan.
 
 The former plan compared each supported Compact capability with Noctium's observable behavior. The [Compact register](compact-feature-matrix.json) retains case IDs, source references and recorded evidence. The instructions below document that retired method. They do not define current acceptance or ready work.
@@ -49,26 +51,17 @@ Extend that case-to-row mapping by workstream. Each case records its admitted do
 | Noctium | `source` | Only the source was checked or evaluated. |
 | Noctium | `checker` | The native checker accepted or refused the emitted circuit, without a proof. |
 | Noctium | `proof` | `proofTest` names a test that calls the prover. That does not say that the test passed on Ledger 10. |
-| Noctium | `ledger` | A record shows a finalized call on the current target, which `ledgerTargets` names. `ledgerCall` says whether the call was for the feature, or only of a program that the row cites. |
+| Noctium | `ledger` | A record names the feature and shows a finalized call for each operation on the current target in `ledgerTargets`. |
 
 `proof` says that such a test exists. It does not say that the test passed on Ledger 10. `proofTest` names
-the file and the test, and the checker looks for it and for the call of a prover, in the test or in a
-function of the same file that it calls. A cited source file alone gives no more than `checker`.
+one file and test or a nonempty list of distinct file and test pairs. The checker requires each
+test to call a prover directly or through a function in the same file. A cited source file alone gives no more than `checker`.
 
-Read `ledger` together with `ledgerCall`, because the level covers two different facts:
-
-| `ledgerCall` | What the record shows |
-| --- | --- |
-| `feature` | A finalized call for this feature. The record has a `rows` map, which names the row and its operations. Each of them has an applied, finalized call. |
-| `program-only` | A finalized call of a program that the row cites. The record has no `rows` map, so it does not show that the call used the feature. |
-
-The checker works out `ledgerCall` from the records and refuses another value. `--update` writes it into the
-register. A record counts only if its `target` is the current target, it names no other target, and nothing in it
-has the status `needs evidence`. A `rows` map names operations, not contracts, so an operation name must belong
-to one contract of the record. The checker does not test that. A record without a `rows` map must have the form
-that `replay-live-receipts.py` writes, with a `ContractCall` whose outcome is `TxApplied`. The checker tests the
-form, not who wrote it. The row must cite every Lean program that the record names as its `source`, because the
-record does not say which of them a call ran. A refused call, a deployment and a maintenance update do not count.
+The record must name only the current target. Its `rows` map links each feature ID to operations.
+The live reader decodes calls from finalized extrinsics and checks their transaction hashes and addresses.
+Only an unambiguous entry name in an applied call counts. The row must cite each source program in the
+live record. Coin receipts name the applied operations and claims in their calls. A deployment,
+a maintenance update, a partial transaction or a record marked `needs evidence` earns no credit.
 
 `same-results` means that both sides gave the same results in the compared cases, and nothing more.
 A row may say `equivalent` or `verified` only when it cites a proof test and a finalized record on the

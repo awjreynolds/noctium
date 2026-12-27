@@ -119,8 +119,10 @@ private def swapped : Noctium.Expr .native := .transientHash ([
     .jubjubCoordinate (.ref "key") 0, .jubjubCoordinate (.ref "r") 1] ++
     List.replicate 1021 (.native 0))
 
-#guard (swapped.validate Capabilities.crypto
-  [("r", .jubjubPoint), ("key", .jubjubPoint)]).isOk == Bool.false
+#guard match (swapped.validate Capabilities.crypto
+  [("r", .jubjubPoint), ("key", .jubjubPoint)]) with
+  | .error e => e == "transient_hash input count exceeds the maximum of 1024"
+  | .ok _ => _root_.Bool.false
 
 private def singleHashShape (entrypoint : String) : Option (String × List Nat) := do
   let operation ← SignatureBounds.entrypoints.find? (·.name == entrypoint)

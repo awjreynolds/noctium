@@ -1,5 +1,6 @@
 {
   "run": [
+    "aggregate-state.mjs",
     "aligned-byte-concat.mjs",
     "application-interface.mjs",
     "assert-before-subtract.mjs",
@@ -21,10 +22,14 @@
     "computed-byte-window.mjs",
     "conditional-sealed-map-insert.mjs",
     "constructor-byte-bundle.mjs",
+    "constructor-loops.mjs",
+    "constructor-merkle.mjs",
     "constructor-record-list.mjs",
     "constructor-refusals.mjs",
     "contract-interface-width.mjs",
     "counter-compare.mjs",
+    "counter-lower-to.mjs",
+    "counter-raise-to.mjs",
     "counter-reset-increment.mjs",
     "crossed-tuple-uint-equality.mjs",
     "curve-merkle.mjs",
@@ -35,6 +40,7 @@
     "deep-opaque-bytes-list-snapshot-size.mjs",
     "deep-opaque-bytes-list.mjs",
     "deep-opaque-bytes-trailing-zero.mjs",
+    "default-state.mjs",
     "direct-fieldless-enum-codec.mjs",
     "discarded-witness-order.mjs",
     "distinct-caller-self.mjs",
@@ -76,6 +82,7 @@
     "generic-record-map.mjs",
     "generic-scalar-cell-constructor.mjs",
     "grouped-record-tuple-input.mjs",
+    "guarded-call.mjs",
     "guarded-constructor-list-counter.mjs",
     "guarded-constructor-set.mjs",
     "guarded-nested-history.mjs",
@@ -167,6 +174,7 @@
     "nominal-uint-maybe.mjs",
     "nominal-uint.mjs",
     "nonbinary-uint-conditional.mjs",
+    "numbered-members.mjs",
     "numeric-literals.mjs",
     "opaque-bytes.mjs",
     "opaque-cells.mjs",
@@ -383,13 +391,6 @@
         "caller-artifact.mjs",
         "checkpoint-artifact.mjs",
         "curve25519-typed-admission.mjs"
-      ]
-    },
-    {
-      "reason": "Needs a checkout of the OpenZeppelin contracts for Compact.",
-      "programs": [
-        "confidential-token-sweep.mjs",
-        "confidential-token-total-supply.mjs"
       ]
     }
   ]

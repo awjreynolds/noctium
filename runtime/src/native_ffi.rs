@@ -40,6 +40,8 @@ pub const INTERNAL: i32 = 6;
 pub const BUFFER_TOO_SMALL: i32 = 7;
 /// The bytes given as the chain's current ledger parameters are empty or malformed.
 pub const INVALID_CHAIN_PARAMETERS: i32 = 8;
+pub const MISSING_INTENT_SHA256: i32 = 9;
+pub const INTENT_SHA256_MISMATCH: i32 = 10;
 // Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
 pub const MAX_BYTES: usize = 1_048_576;
 /// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
@@ -218,7 +220,11 @@ struct Private {
     bytes: Zeroizing<Vec<u8>>,
     owner: u64,
 }
+mod typed_call;
+pub use typed_call::{PendingCall, noctium_native_prepare_call, take_prepared_call};
+
 struct Registry {
+    typed_calls: BTreeMap<u64, PendingCall>,
     next: u64,
     sessions: BTreeMap<u64, Session>,
     targets: BTreeMap<u64, TargetContext>,
@@ -238,6 +244,7 @@ impl Default for Registry {
     fn default() -> Self {
         Self {
             next: 1 << 62,
+            typed_calls: BTreeMap::new(),
             sessions: BTreeMap::new(),
             targets: BTreeMap::new(),
             composition_owners: BTreeMap::new(),
@@ -290,6 +297,7 @@ impl Registry {
     }
     fn live_contexts(&self) -> usize {
         self.sessions.len()
+            + self.typed_calls.len()
             + self.clients.len()
             + self.targets.len()
             + self.composition_owners.len()
@@ -419,6 +427,23 @@ pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng
     seed.zeroize();
     Ok(rng)
 }
+fn proof_result(
+    proved: &crate::proof::ProvedIntent,
+    deployment: Option<&crate::proof::ProvedNativeIntent>,
+) -> Result<Vec<u8>, i32> {
+    let public = proved.public_serialized().map_err(|_| INTERNAL)?;
+    let deployment_digest = deployment
+        .map(crate::native_client::intent_sha256)
+        .transpose()
+        .map_err(|_| INTERNAL)?;
+    encoded(json!({
+        "abiVersion":1,"status":"proved","profile":crate::profile::NAME,
+        "intentSha256":artifacts::digest(proved.serialized()),"deploymentIntentSha256":deployment_digest,
+        "publicIntentHex":hex::encode(&public),"publicIntentSha256":artifacts::digest(&public),
+        "intentEncoding":"public-pedersen-commitment","funded":false,"submitted":false
+    }))
+}
+
 fn encoded(value: serde_json::Value) -> Result<Vec<u8>, i32> {
     serde_json::to_vec(&value).map_err(|_| INTERNAL)
 }
@@ -1165,7 +1190,7 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
     out_context: *mut u64,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    guard_open(|| {
         unsafe {
             output(out_context)?;
             output(out_result)?;
@@ -1264,7 +1289,34 @@ fn limit_or_invalid(limit: bool) -> i32 {
     if limit { LIMIT } else { INVALID_ARGUMENT }
 }
 
+thread_local! {
+    static BUNDLE_REASON: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_bundle_reason(out: *mut u8, capacity: usize) -> usize {
+    let code = BUNDLE_REASON.get().as_bytes();
+    if out.is_null() || capacity < code.len() {
+        return 0;
+    }
+    unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), out, code.len()) };
+    code.len()
+}
+
+fn guard_open(operation: impl FnOnce() -> Result<(), i32>) -> i32 {
+    let mut reason = "";
+    let status = guard(|| {
+        BUNDLE_REASON.set("");
+        let result = operation();
+        reason = BUNDLE_REASON.get();
+        result
+    });
+    BUNDLE_REASON.set(reason);
+    status
+}
+
 fn bundle_status(error: artifacts::BundleError) -> i32 {
+    BUNDLE_REASON.set(error.code);
     limit_or_invalid(error.is_limit())
 }
 
@@ -1299,7 +1351,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
     coins_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    guard_open(|| {
         unsafe { output(out_session)? };
         let begin: WitnessProofBegin =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
@@ -1489,7 +1541,7 @@ pub unsafe extern "C" fn noctium_native_begin(
     coins_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    guard_open(|| {
         unsafe {
             output(out_session)?;
         }
@@ -1592,6 +1644,11 @@ pub unsafe extern "C" fn noctium_native_advance(session: u64, out_result: *mut u
             output(out_result)?;
         }
         registry(|r| {
+            if let Some(call) = r.typed_calls.get(&session) {
+                let result = r.result(call.summary.clone())?;
+                unsafe { out_result.write(result) };
+                return Ok(());
+            }
             let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
             let bytes = match &s.phase {
                 Phase::Pending => encoded(
@@ -1627,13 +1684,16 @@ pub unsafe extern "C" fn noctium_native_private_request(
             if r.private.len() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
-            let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
-            pending(s)?;
+            let source = if let Some(call) = r.typed_calls.get(&session) {
+                &call.outputs
+            } else {
+                let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+                pending(s)?;
+                &s.payload
+            };
             let mut bytes = Zeroizing::new(Vec::new());
-            bytes
-                .try_reserve_exact(s.payload.len())
-                .map_err(|_| LIMIT)?;
-            bytes.extend_from_slice(&s.payload);
+            bytes.try_reserve_exact(source.len()).map_err(|_| LIMIT)?;
+            bytes.extend_from_slice(source);
             let token = r.token()?;
             r.private.insert(
                 token,
@@ -1668,7 +1728,7 @@ pub unsafe extern "C" fn noctium_native_resume(
             serde_json::from_slice(unsafe { input(metadata, metadata_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_RESPONSE)?;
         let _work = Work::reserve()?;
-        let (prepared, params, max) = registry(|r| {
+        let (prepared, params, max, deployment) = registry(|r| {
             if r.results.len() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
@@ -1686,17 +1746,13 @@ pub unsafe extern "C" fn noctium_native_resume(
                 s.prepared.as_ref().ok_or(INTERNAL)?.clone(),
                 s.parameters.as_ref().ok_or(INTERNAL)?.clone(),
                 s.max_response,
+                s.deployment.clone(),
             ))
         })?;
         let response = unsafe { input(response, response_len, max)? };
         let proved = block_on(prepared.attach_response(&params, response, max))
             .map_err(|_| INVALID_RESPONSE)?;
-        let public = proved.public_serialized().map_err(|_| INTERNAL)?;
-        let bytes = encoded(
-            json!({"abiVersion":1,"status":"proved","profile":crate::profile::NAME,
-            "publicIntentHex":hex::encode(&public),"publicIntentSha256":artifacts::digest(&public),
-            "intentEncoding":"public-pedersen-commitment","funded":false,"submitted":false}),
-        )?;
+        let bytes = proof_result(&proved, deployment.as_ref())?;
         registry(|r| {
             let s = r.sessions.get(&session).ok_or(INVALID_STATE)?;
             pending(s)?;
@@ -1789,6 +1845,10 @@ pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
 pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     guard(|| {
         release(|r| {
+            if r.typed_calls.remove(&session).is_some() {
+                r.revoke_private(session);
+                return Ok(());
+            }
             r.sessions.remove(&session).ok_or(INVALID_HANDLE)?;
             r.revoke_private(session);
             Ok(())
@@ -1906,6 +1966,56 @@ mod witness_status_tests;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn bundle_reason_is_thread_local_and_cleared_before_parsing_the_next_descriptor() {
+        let _turn = turn_with_the_work_slots();
+        let reason = || {
+            let mut bytes = [0; 64];
+            let length = unsafe { noctium_native_bundle_reason(bytes.as_mut_ptr(), bytes.len()) };
+            bytes[..length].to_vec()
+        };
+        let error = artifacts::BundleError {
+            code: "invalid_abi",
+            message: "internal details".into(),
+        };
+        assert_eq!(guard_open(|| Err(bundle_status(error))), INVALID_ARGUMENT);
+        assert_eq!(reason(), b"invalid_abi");
+        assert!(std::thread::spawn(reason).join().unwrap().is_empty());
+        let mut byte = 42;
+        assert_eq!(unsafe { noctium_native_bundle_reason(&mut byte, 1) }, 0);
+        assert_eq!(byte, 42);
+        let descriptor = serde_json::to_vec(&json!({
+            "abiVersion": 1, "profile": crate::profile::NAME,
+            "bundleDirectory": "absent-noctium-test-bundle",
+            "trustedManifestSha256": "0".repeat(64), "proofParametersSha256": "0".repeat(64),
+            "k": 9, "ttl": 1,
+        }))
+        .unwrap();
+        let mut target = 0;
+        let mut result = 0;
+        let open = |data: &[u8], target: &mut u64, result: &mut u64| unsafe {
+            noctium_native_witness_target_begin(
+                data.as_ptr(),
+                data.len(),
+                data.as_ptr(),
+                data.len(),
+                data.as_ptr(),
+                data.len(),
+                data.as_ptr(),
+                data.len(),
+                target,
+                result,
+            )
+        };
+        assert_eq!(
+            open(&descriptor, &mut target, &mut result),
+            INVALID_ARGUMENT
+        );
+        assert_eq!(reason(), b"io_error");
+        assert_eq!(open(b"{}", &mut target, &mut result), INVALID_ARGUMENT);
+        assert!(reason().is_empty());
+    }
 
     #[test]
     fn maintenance_submit_prepared_checked_clears_output_on_error() {
@@ -2026,6 +2136,7 @@ pub(crate) mod tests {
         assert_eq!(MAX_CONTRACT_STATE_BYTES, 2_097_152);
 
         let accepted_state = vec![0; MAX_BYTES + 1];
+        assert!(unsafe { input(accepted_state.as_ptr(), MAX_BYTES, MAX_BYTES) }.is_ok());
         assert!(matches!(
             unsafe { input(accepted_state.as_ptr(), accepted_state.len(), MAX_BYTES) },
             Err(LIMIT)
@@ -2086,6 +2197,13 @@ pub(crate) mod tests {
         assert_eq!(before["status"], "ready");
         let mut result = u64::MAX;
         let held = hold_every_work_slot();
+        assert_eq!(
+            unsafe { noctium_client_advance(client, &mut result) },
+            LIMIT
+        );
+        assert_eq!(result, 0);
+        assert_eq!(current().0, before);
+        result = u64::MAX;
         assert_eq!(submit(&mut result), LIMIT);
         assert_eq!(result, 0);
         assert_eq!(current().0, before);
@@ -2375,6 +2493,75 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn wallet_requests_bind_the_proof_result_and_refuse_crossed_replies_before_consumption() {
+        let _turn = turn_with_the_work_slots();
+        let session = completed_session(false);
+        let proof: Json = registry(|r| {
+            let s = &r.sessions[&session.source];
+            let bytes = proof_result(s.proved.as_ref().unwrap(), s.deployment.as_ref())?;
+            Ok(serde_json::from_slice(&bytes).unwrap())
+        })
+        .unwrap();
+        let mut deployment = Vec::new();
+        tagged_serialize(&session.deployment, &mut deployment).unwrap();
+        assert_eq!(
+            proof["deploymentIntentSha256"],
+            artifacts::digest(&deployment)
+        );
+        assert_ne!(proof["intentSha256"], proof["deploymentIntentSha256"]);
+        assert_ne!(proof["intentSha256"], proof["publicIntentSha256"]);
+        let mut client = 0;
+        assert_eq!(session.start_client(&session.descriptor, &mut client), OK);
+        let mut result = 0;
+        assert_eq!(
+            unsafe { noctium_client_command(client, b"prepare".as_ptr(), 7, &mut result) },
+            OK
+        );
+        assert_eq!(noctium_native_result_free(result), OK);
+        let mut metadata = registry(|r| {
+            let driver = r.clients.get_mut(&client).unwrap().as_mut().unwrap();
+            assert_eq!(
+                driver.answer_snapshot(&session.deployment, false),
+                Some("funding.native.v1")
+            );
+            Ok(driver.status())
+        })
+        .unwrap();
+        session.remove();
+        assert_eq!(metadata["intentSha256"], proof["intentSha256"]);
+        metadata.as_object_mut().unwrap().retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "abiVersion" | "requestId" | "operation" | "capability" | "schema" | "profile"
+            )
+        });
+        let mut request = 0;
+        assert_eq!(unsafe { noctium_client_request(client, &mut request) }, OK);
+        let mut reply = 0;
+        assert_eq!(
+            unsafe { noctium_client_service_failure(request, &mut reply) },
+            OK
+        );
+        for expected in [MISSING_INTENT_SHA256, INTENT_SHA256_MISMATCH, OK] {
+            if expected == INTENT_SHA256_MISMATCH {
+                metadata["intentSha256"] = proof["deploymentIntentSha256"].clone();
+            } else if expected == OK {
+                metadata["intentSha256"] = proof["intentSha256"].clone();
+            }
+            let bytes = serde_json::to_vec(&metadata).unwrap();
+            assert_eq!(
+                unsafe {
+                    noctium_client_resume(client, bytes.as_ptr(), bytes.len(), reply, &mut result)
+                },
+                expected
+            );
+            assert_eq!(result != 0, expected == OK);
+        }
+        assert_eq!(noctium_native_result_free(result), OK);
+        assert_eq!(noctium_client_detach(client), OK);
+    }
+
+    #[test]
     fn a_session_call_on_a_replaced_state_never_asks_the_wallet() {
         let _turn = turn_with_the_work_slots();
         for (from_witness, changed) in [(false, true), (false, false), (true, true), (true, false)]
@@ -2465,12 +2652,22 @@ const MAX_SERVICES: usize = 16;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ClientReply {
+    #[serde(default)]
+    intent_sha256: Json,
     abi_version: u32,
     request_id: String,
     operation: String,
     capability: String,
     schema: String,
     profile: String,
+}
+fn check_approval_digest(expected: Option<&str>, supplied: &Json) -> Result<(), i32> {
+    match expected {
+        Some(_) if supplied.is_null() => Err(MISSING_INTENT_SHA256),
+        Some(expected) if supplied.as_str() != Some(expected) => Err(INTENT_SHA256_MISMATCH),
+        None if !supplied.is_null() => Err(INVALID_RESPONSE),
+        _ => Ok(()),
+    }
 }
 fn client_revoke(r: &mut Registry, owner: u64) {
     r.requests.retain(|_, q| q.owner != owner);
@@ -2934,6 +3131,7 @@ pub unsafe extern "C" fn noctium_client_resume(
             {
                 return Err(INVALID_RESPONSE);
             }
+            check_approval_digest(q.approval_digest(), &m.intent_sha256)?;
             if let Err(code) = &call {
                 if *code == LIMIT {
                     response.retry = true;
@@ -3296,6 +3494,33 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
     })
 }
 
+#[cfg(feature = "localnet")]
+fn check_deployment_checkpoint(
+    transaction: &crate::client::BoundTransaction,
+    policy: &crate::client::NetworkPolicy,
+    transaction_id: &str,
+    address: &str,
+) -> Result<(), i32> {
+    if transaction.event() != crate::client::ContractEvent::Deploy
+        || transaction.policy() != policy
+        || transaction.transaction_id() != transaction_id
+        || transaction.contract_address() != address
+    {
+        return Err(INVALID_RESPONSE);
+    }
+    Ok(())
+}
+
+#[cfg(all(test, feature = "localnet"))]
+#[test]
+fn deployment_recovery_requires_the_checkpoint_transaction() {
+    let (attempt, _) = crate::client::tests::prepared_driver_fixture();
+    let tx = attempt.transaction();
+    let check = |id| check_deployment_checkpoint(&tx, tx.policy(), id, tx.contract_address());
+    assert_eq!(check(tx.transaction_id()), Ok(()));
+    assert_eq!(check(&"f".repeat(64)), Err(INVALID_RESPONSE));
+}
+
 /// Restore a journaled deployment. A checked descriptor may supply the prior verifier bundle
 /// and canonical lowercase hex of the tagged Schnorr public key used at staged deployment.
 ///
@@ -3330,36 +3555,18 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             contract_address: String,
             staged_verifier: Option<StagedVerifierRestore>,
         }
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Restore {
-            Checked(CheckedRestore),
-            ByAttempt(ContractTargetBegin),
-        }
-        let restore: Restore =
+        let checked: CheckedRestore =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_ARGUMENT)?;
-        let (begin, checkpoint, staged_verifier) = match restore {
-            Restore::Checked(checked) => {
-                crate::native_client::Driver::validate_descriptor(&checked.client)
-                    .map_err(|_| INVALID_ARGUMENT)?;
-                if !crate::client::canonical_hash(&checked.transaction_id)
-                    || !crate::client::canonical_hash(&checked.contract_address)
-                {
-                    return Err(INVALID_ARGUMENT);
-                }
-                (
-                    checked.target,
-                    Some((
-                        checked.client.policy,
-                        checked.transaction_id,
-                        checked.contract_address,
-                    )),
-                    checked.staged_verifier,
-                )
-            }
-            Restore::ByAttempt(begin) => (begin, None, None),
-        };
+        crate::native_client::Driver::validate_descriptor(&checked.client)
+            .map_err(|_| INVALID_ARGUMENT)?;
+        if !crate::client::canonical_hash(&checked.transaction_id)
+            || !crate::client::canonical_hash(&checked.contract_address)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        let begin = checked.target;
+        let staged_verifier = checked.staged_verifier;
         validate_contract_target_begin(&begin)?;
         let attempt_id = std::str::from_utf8(unsafe {
             input(deployment_attempt_id, deployment_attempt_id_len, 256)?
@@ -3400,15 +3607,12 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             &store, attempt_id,
         ))
         .map_err(|_| INVALID_RESPONSE)?;
-        if let Some((policy, transaction_id, address)) = checkpoint {
-            let transaction = attempt.transaction();
-            if transaction.policy() != &policy
-                || transaction.transaction_id() != transaction_id
-                || transaction.contract_address() != address
-            {
-                return Err(INVALID_RESPONSE);
-            }
-        }
+        check_deployment_checkpoint(
+            &attempt.transaction(),
+            &checked.client.policy,
+            &checked.transaction_id,
+            &checked.contract_address,
+        )?;
         let target = target
             .restore_deployment(&attempt, begin.ttl, &mut rng)
             .map_err(|_| INVALID_RESPONSE)?;
@@ -3832,7 +4036,9 @@ pub unsafe extern "C" fn noctium_native_contract_witness_advance(
             if let Some(execution) = owner.execution.as_mut() {
                 let result = execution.advance().map_err(contract_witness_error)?;
                 contract_witness_status(result.as_json())
-            } else if owner.proof.is_some() || owner.proved_call.is_some() {
+            } else if let Some(proved) = &owner.proved_call {
+                json!({"abiVersion":1,"status":"completed","intentSha256":proved.intent_sha256()})
+            } else if owner.proof.is_some() {
                 contract_witness_status(&json!({"status":"completed"}))
             } else {
                 return Err(INVALID_STATE);
@@ -4122,7 +4328,7 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
 
 #[cfg(feature = "localnet")]
 enum ContractJournalAction {
-    RecoverCall(Option<(*const u8, usize)>),
+    RecoverCall(*const u8, usize),
     RecoverMaintenance(*const u8, usize),
     SubmitPreparedMaintenance(*const u8, usize),
 }
@@ -4143,19 +4349,16 @@ unsafe fn register_contract_client_from_journal(
     unsafe { output(out_client)? };
     let attempt_id = std::str::from_utf8(unsafe { input(attempt_id, attempt_id_len, 256)? })
         .map_err(|_| INVALID_ARGUMENT)?;
-    let expected_transaction = match action {
-        ContractJournalAction::RecoverCall(expected) => expected,
-        ContractJournalAction::RecoverMaintenance(bytes, len)
-        | ContractJournalAction::SubmitPreparedMaintenance(bytes, len) => Some((bytes, len)),
+    let (bytes, len) = match action {
+        ContractJournalAction::RecoverCall(bytes, len)
+        | ContractJournalAction::RecoverMaintenance(bytes, len)
+        | ContractJournalAction::SubmitPreparedMaintenance(bytes, len) => (bytes, len),
     };
-    let expected_transaction = expected_transaction
-        .map(|(bytes, len)| {
-            if len != 64 {
-                return Err(INVALID_ARGUMENT);
-            }
-            std::str::from_utf8(unsafe { input(bytes, len, 64)? }).map_err(|_| INVALID_ARGUMENT)
-        })
-        .transpose()?;
+    if len != 64 {
+        return Err(INVALID_ARGUMENT);
+    }
+    let expected_transaction =
+        std::str::from_utf8(unsafe { input(bytes, len, 64)? }).map_err(|_| INVALID_ARGUMENT)?;
     let descriptor = unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
     let context = unsafe { input(host_context, host_context_len, MAX_RECOVERY_CONTEXT)? };
     let _work = Work::reserve()?;
@@ -4167,7 +4370,7 @@ unsafe fn register_contract_client_from_journal(
     )
     .map_err(|_| INVALID_ARGUMENT)?;
     let client = match action {
-        ContractJournalAction::RecoverCall(_) => {
+        ContractJournalAction::RecoverCall(_, _) => {
             block_on(target_reservation.target.recover_call_client(
                 &store,
                 attempt_id,
@@ -4180,7 +4383,7 @@ unsafe fn register_contract_client_from_journal(
             block_on(target_reservation.target.recover_maintenance_client(
                 &store,
                 attempt_id,
-                expected_transaction.ok_or(INTERNAL)?,
+                expected_transaction,
                 descriptor,
                 context,
             ))
@@ -4191,7 +4394,7 @@ unsafe fn register_contract_client_from_journal(
                 .submit_prepared_maintenance_client(
                     &store,
                     attempt_id,
-                    expected_transaction.ok_or(INTERNAL)?,
+                    expected_transaction,
                     descriptor,
                     context,
                 ),
@@ -4206,53 +4409,6 @@ unsafe fn register_contract_client_from_journal(
     )?;
     unsafe { out_client.write(token) };
     Ok(())
-}
-
-/// # Safety
-/// Caller buffers and the output pointer must remain valid until return.
-#[cfg(feature = "localnet")]
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_native_contract_call_recover(
-    target: u64,
-    call_attempt_id: *const u8,
-    call_attempt_id_len: usize,
-    client_descriptor: *const u8,
-    client_descriptor_len: usize,
-    host_context: *const u8,
-    host_context_len: usize,
-    out_client: *mut u64,
-) -> i32 {
-    guard(|| unsafe {
-        register_contract_client_from_journal(
-            target,
-            call_attempt_id,
-            call_attempt_id_len,
-            ContractJournalAction::RecoverCall(None),
-            client_descriptor,
-            client_descriptor_len,
-            host_context,
-            host_context_len,
-            out_client,
-        )
-    })
-}
-
-#[cfg(not(feature = "localnet"))]
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_native_contract_call_recover(
-    _target: u64,
-    _call_attempt_id: *const u8,
-    _call_attempt_id_len: usize,
-    _client_descriptor: *const u8,
-    _client_descriptor_len: usize,
-    _host_context: *const u8,
-    _host_context_len: usize,
-    out_client: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { output(out_client)? };
-        Err(INVALID_STATE)
-    })
 }
 
 /// Recover the call named by a trusted checkpoint transaction ID.
@@ -4278,7 +4434,7 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
             target,
             call_attempt_id,
             call_attempt_id_len,
-            ContractJournalAction::RecoverCall(Some((transaction_id, transaction_id_len))),
+            ContractJournalAction::RecoverCall(transaction_id, transaction_id_len),
             client_descriptor,
             client_descriptor_len,
             host_context,

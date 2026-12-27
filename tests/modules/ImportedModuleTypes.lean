@@ -219,7 +219,9 @@ private def nestedKeySetUpdate (amount : Nat) (adding removing : _root_.Bool) (s
     ("owner", .bytes 32 nestedKeySetOwner), ("amount", .native amount),
     ("adding", .bool adding), ("removing", .bool removing)] state
 
-#guard !(nestedKeySetUpdate 17 _root_.Bool.true _root_.Bool.false nestedKeySetInitial).isOk
+#guard match (nestedKeySetUpdate 17 _root_.Bool.true _root_.Bool.false nestedKeySetInitial) with
+  | .error message => message == "missing record Set parent 'buckets'"
+  | .ok _ => _root_.Bool.false
 
 #guard match nestedKeySetInitialize nestedKeySetInitial with
   | .ok (_, state) =>
@@ -374,3 +376,21 @@ noctium_contract ImportedModuleTypes where
     return result : LocalCount := echoed
   end
 end
+
+noctium_enum ImportedPhase where draft live end
+
+/-- error: duplicate imported type name 'ImportedPhase' -/
+#guard_msgs in
+noctium_module_type ImportedPhase from importedModuleTypesRequest with "selected", "LocalFlag"
+
+/-- error: duplicate Noctium source type 'LocalFlag' -/
+#guard_msgs in
+noctium_field_type LocalFlag := Field
+
+/-- error: duplicate Noctium source type 'LocalPacket' -/
+#guard_msgs in
+noctium_uint_type LocalPacket := UInt 8
+
+/-- error: duplicate Noctium source type 'LocalKey' -/
+#guard_msgs in
+noctium_enum LocalKey where first second end

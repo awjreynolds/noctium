@@ -9,8 +9,8 @@ noctium_circuit copyInput where
   public enabled : Bool
   public expected : Native
   let copied : Native := copyValue(amount)
-  assert eq(copied, expected)
-  assert eq(copyValue(secp256k1Base(2)), secp256k1Base(2))
+  assert eq(copied, expected), "copied does not match expected"
+  assert eq(copyValue(secp256k1Base(2)), secp256k1Base(2)), "check failed: eq(copyValue(secp256k1Base(2)), secp256k1Base(2))"
   output released : Native := disclose(copied)
 end
 
@@ -29,8 +29,10 @@ example (ctx : Noctium.EvalContext) (env : Noctium.EvalEnv) (value : Noctium.Exp
     (Noctium.Expr.copyValue value).eval ctx env = value.eval ctx env := by
   simp only [Noctium.Expr.eval]
 
-#guard !(Noctium.Disclosure.circuit {
+#guard match (Noctium.Disclosure.circuit {
   name := "undisclosedCopy"
   inputs := [{name := "secret", ty := .native, visibility := .private}]
   outputs := [{name := "result", ty := .native, value := .copyValue (.ref "secret")}]
-}).isOk
+}) with
+  | .error e => e.message == "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'result'; use disclose(...) for the released value"
+  | .ok _ => _root_.Bool.false

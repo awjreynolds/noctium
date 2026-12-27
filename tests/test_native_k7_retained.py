@@ -136,15 +136,16 @@ class NativeAudit(unittest.TestCase):
         raw = encoded(self.data)
         duplicate = raw.replace(b'"event": "Call"', b'"event":"Call","event":"Call"', 1)
         self.assertNotEqual(duplicate, raw)
-        self.refuse(duplicate)
+        with self.assertRaisesRegex(ValueError, "duplicate field$"):
+            CHECK["review"](duplicate, "native", IDENTITY)
         finality = "invalid ScalarWitness finality evidence"
         for path, text in (
             ((), "audit: fields"),
             (("binaries",), "audit: binaries"),
-            (("starts", "cpp"), finality),
+            (("starts", "cpp"), finality + ": start fields$"),
             (("recovery", "android"), "audit: android recovery"),
-            (("receipts", "swift"), finality),
-            (("receipts", "rust", "deployment"), finality),
+            (("receipts", "swift"), finality + ": pair fields$"),
+            (("receipts", "rust", "deployment"), finality + ": receipt fields$"),
         ):
             data = deepcopy(self.data)
             row = data
@@ -156,10 +157,10 @@ class NativeAudit(unittest.TestCase):
             self.assertNotIn("private-sentinel", str(refused.exception))
         for bad, text in (
             (b"[]", "invalid native ScalarWitness audit: fields"),
-            (b"\xff", "invalid native ScalarWitness audit: malformed record"),
+            (b"\xff", "^invalid native ScalarWitness audit: report UTF-8$"),
             (
                 b"{",
-                r"Expecting property name enclosed in double quotes: line 1 column 2 \(char 1\)",
+                "^invalid native ScalarWitness audit: report JSON$",
             ),
         ):
             with self.assertRaisesRegex(ValueError, text):

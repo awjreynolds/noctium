@@ -12,22 +12,22 @@ noctium_circuit issue70DerivedCrypto where
   public account : Bytes32
   public pk : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
-  assert eq(account, persistentHash32(accountSecret))
+  assert eq(account, persistentHash32(accountSecret)), "check failed: eq(account, persistentHash32(accountSecret))"
   let keyScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
-  assert eq(pk, jubjubMulGenerator(keyScalar))
-  assert eq(eq(pk, identity), false)
+  assert eq(pk, jubjubMulGenerator(keyScalar)), "check failed: eq(pk, jubjubMulGenerator(keyScalar))"
+  assert eq(eq(pk, identity), false), "pk is the identity"
   let balanceR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:balance")])) )
   let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:memo")])) )
-  assert eq(eq(jubjubScalarToNative(balanceR), 0), false)
-  assert eq(eq(jubjubScalarToNative(memoR), 0), false)
+  assert eq(eq(jubjubScalarToNative(balanceR), 0), false), "balanceR must be nonzero"
+  assert eq(eq(jubjubScalarToNative(memoR), 0), false), "memoR must be nonzero"
   let value : Native := cast(Native, amount)
   let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(value))
   let c1 : JubjubPoint := jubjubMulGenerator(balanceR)
   let c2 : JubjubPoint := jubjubAdd(valuePoint, jubjubMul(pk, balanceR))
-  assert eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, keyScalar))), valuePoint)
+  assert eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, keyScalar))), valuePoint), "encrypted balance does not match the opening"
   let ephemeral : JubjubPoint := jubjubMulGenerator(memoR)
   let shared : JubjubPoint := jubjubMul(pk, memoR)
   let recoveredShared : JubjubPoint := jubjubMul(ephemeral, keyScalar)
@@ -38,7 +38,7 @@ noctium_circuit issue70DerivedCrypto where
   let recoveredMask : Native := degradeToNative(persistentHashVector32([
     recoveredDigest, bytes32("Noctium:memo:amount")]))
   let memoValue : Native := add(value, mask)
-  assert eq(sub(memoValue, recoveredMask), value)
+  assert eq(sub(memoValue, recoveredMask), value), "check failed: eq(sub(memoValue, recoveredMask), value)"
   output c1x : Native := disclose(jubjubX(c1))
   output c1y : Native := disclose(jubjubY(c1))
   output c2x : Native := disclose(jubjubX(c2))
@@ -103,5 +103,5 @@ end
     outputs := [{name := "digest", ty := .bytes 32, value := .persistentHashNativeVector [
       .jubjubCoordinate (.ref "point") 0, .jubjubCoordinate (.ref "point") 1]}]
   } with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'point' at <typed-ir>:1:1 reaches public output 'digest'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false

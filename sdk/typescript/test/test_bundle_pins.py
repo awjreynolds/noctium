@@ -35,6 +35,13 @@ class BundlePins(unittest.TestCase):
         self.assertIn("replay_corpus.REPLAY_WASM", lines[0])
         self.assertIn("replay_graph.LIVE_GRAPH_NEW[x]", lines[1])
 
+    def test_only_the_exact_pending_difference_is_reported(self):
+        line = "replay_graph.LIVE_GRAPH_SDK[binding]: pinned a, built b"
+        changed = line + "c"
+        waiting = {"sdk/typescript/test/replay_graph.py": {"step": "R5", "reason": line}}
+        self.assertEqual(CHECK["unresolved"]([line, changed], waiting), [changed])
+        self.assertEqual(CHECK["unresolved"]([line], {}), [line])
+
     def test_the_current_pins_are_read(self):
         current = CHECK["pins"]()
         self.assertIn(("replay_corpus", "REPLAY_BROWSER_ADAPTER"), current)

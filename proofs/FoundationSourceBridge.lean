@@ -22,6 +22,7 @@ private def ty : TypeSyntax → Option Ty
 private def field : StateField → Option StateDecl
   | .cell name type => do return { name := ← ident name, kind := .cell (← ty type) }
   | .map name key value => do return { name := ← ident name, kind := .map (← ty key) (← ty value) }
+  | .claimConstructor => none
 
 private abbrev Locals := List (Lean.Name × Expr .native)
 
@@ -86,11 +87,18 @@ private def ledger (fields : List StateDecl) : LedgerEffect → Option Effect
 
 def interpret (p : Program) : Option Contract := do
   guard (p.entryCircuit == p.circuitName)
-  let state ← p.fields.mapM field
+  let (declarations, ctor) : List StateField × Constructor := match p.fields.reverse with
+    | .claimConstructor :: rest => (rest.reverse, {
+        parameters := [⟨"root", .scalar .native⟩, ⟨"campaign", .scalar .native⟩]
+        initializers := [
+          ⟨"acceptedRoot", .scalar .native, .scalar (.ref (ty := .native) "root")⟩,
+          ⟨"campaignId", .scalar .native, .scalar (.ref (ty := .native) "campaign")⟩] })
+    | _ => (p.fields, {})
+  let state ← declarations.mapM field
   let b ← p.statements.foldlM append { circuit := { name := ← ident p.circuitName } }
   let effects ← p.effects.mapM (ledger state)
   let op : Entrypoint := { name := ← ident p.entryName, circuit := b.circuit, effects, effectGuards := List.replicate effects.length none }
-  return { name := ← ident p.contractName, state, entrypoints := [op] }
+  return { name := ← ident p.contractName, state, «constructor» := some ctor, entrypoints := [op] }
 
 set_option maxRecDepth 8192 in
 theorem bounded : interpret boundedScalars = some (BoundedScalarsElaboration.eraseLocations BoundedScalars) := by

@@ -363,9 +363,18 @@ fn guarded_partial_scalar_expressions_are_safe_and_keep_active_semantics() {
         [Some(5), Some(5), Some(1)].repeat(5)
     );
 
-    assert!(prepare_case(&plan, &initial, inputs(true, false, 1, 2, 3, true)).is_err());
-    assert!(prepare_case(&plan, &initial, inputs(true, false, 3, 2, 8, true)).is_err());
-    assert!(prepare_case(&plan, &initial, inputs(true, false, 3, 2, 3, false)).is_err());
+    crate::refusal::refused(
+        prepare_case(&plan, &initial, inputs(true, false, 1, 2, 3, true)),
+        "unsigned subtraction underflow",
+    );
+    crate::refusal::refused(
+        prepare_case(&plan, &initial, inputs(true, false, 3, 2, 8, true)),
+        "unsigned value outside declared type",
+    );
+    crate::refusal::refused(
+        prepare_case(&plan, &initial, inputs(true, false, 3, 2, 3, false)),
+        "helper assertion failed",
+    );
 
     let active_require = prepare_case(&plan, &initial, inputs(false, true, 1, 2, 8, false))
         .expect("prepare skips inactive writes and defers the relation requirement to ZKIR");

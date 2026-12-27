@@ -1,5 +1,7 @@
 # Reproduce the ScalarWitness SDK build
 
+> Current qualification needs evidence from R8, R8-rebuild. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This local check for #101 compares a clean build with the reviewed development
 edition of `TypedWitness.ScalarWitness.claim`. The compiler emits both SDK
 fixtures. Fresh Lean kernels check four roles for the scalar claim. The

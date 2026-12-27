@@ -1,5 +1,7 @@
 # Structured host control
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
@@ -53,10 +55,10 @@ Use a statement block for branch-local bindings, assertions and witnesses.
 ```lean
 if choice then
   let selected := witness loadLeft()
-  prove eq(field(selected, amount), expected)
+  assert eq(field(selected, amount), expected), "selected amount mismatch"
 else
   let selected := witness loadRight()
-  prove eq(field(selected, amount), expected)
+  assert eq(field(selected, amount), expected), "selected amount mismatch"
 end
 witness afterChoice(expected)
 ```
@@ -131,8 +133,8 @@ lake env lean --run tests/Issue43GuardedReads.lean \
   /path/to/guarded-read-statement.json
 ```
 
-Guarded writes and `require` also support partial scalar expressions. Inactive
-unsigned subtraction, narrowing casts and inline `assertThen` use safe native
+Guarded writes and `assert` also support partial scalar expressions. Inactive
+unsigned subtraction, narrowing casts and inline `assert(condition, "message", value)` use safe native
 defaults. Active expressions retain their original rejection behavior. The
 compiler captures activity under a fresh name before transforming nested
 `let` expressions, so local shadowing preserves the original guard. Disclosure
@@ -140,7 +142,7 @@ checks still run on the original source value and control.
 
 ```lean
 when disclose(enabled) write quota := disclose(sub(left, right))
-when disclose(enabled) require assertThen(approved, true)
+when disclose(enabled) assert assert(approved, "approved must hold", true), "approval required"
 ```
 
 One focused native test covers inactive failures, corresponding active
@@ -177,12 +179,13 @@ if disclose(enabled) then {
 
 Both arms are checked. Read locals stay inside their branch, and both arms may
 reuse the same source name. Nested conditions are totalized under their parent
-guard, so an inactive narrowing cast or assertion does not execute. `absent`
+guard, so an inactive narrowing cast or assertion does not execute. `assert missing(map[key]), "message"`
 queries inside blocks remain unsupported. This package has one ZKIR 4
 native checker test in `tests/Issue43EffectBlocks.lean` and
-`runtime/tests/effect_blocks.rs`. General `Helpers.Statement.branch` and witness
-integration still need their own native path. These checks do not add ledger
-deployment evidence.
+`runtime/tests/effect_blocks.rs`. Structured helper branches also have a native typed-witness path.
+`tests/StructuredLedgerWitness.lean`, `runtime/tests/structured_cells.rs` and
+the finalized calls recorded in `structured-cells.md` cover that integration.
+These checks do not establish general compiler preservation.
 
 ## Authoring and compilation
 

@@ -49,7 +49,7 @@ def emitted (mode : Zkir.Rewrites) : Option Files := do
   let impact ← (Compiler.nativePlanJsonChecked profile `GuardedWitness GuardedWitness.state
     GuardedWitness.constructor ep plan Bool.false).toOption
   let compiled ← (Witness.compile guardedWitnessProgram "claim" "guardedWitnessValues"
-    "" mode []).toOption
+    "" mode).toOption
   let bound ← (Witness.bindEntrypoint compiled relation "GuardedWitness" ep.name
     "GuardedWitness.claim.zkir" profile.name
     ((plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).flatMap (·.bindings))
@@ -64,7 +64,7 @@ private def parse (raw : Array UInt8) : Except String Json := do
 def operation (files : Files) : _root_.Bool :=
   match parse files.impact, parse files.relation, parse files.control with
   | .ok raw, .ok call, .ok control =>
-      Verification.NativeRelationJson.currentPlan raw ["returns"] &&
+      GuardedWitnessImpact.planHeader raw &&
       Verification.ImpactScheduleComparison.«matches» 4 raw GuardedWitnessImpact.referencePlan &&
       GuardedWitnessRelation.checked call && GuardedWitnessControl.checked control
   | _, _, _ => Bool.false
@@ -72,6 +72,10 @@ def operation (files : Files) : _root_.Bool :=
 def check (baseline optimized : Files) : _root_.Bool :=
   operation baseline && decide (emitted .rangeAndAssertions = some baseline ∧
     emitted .includingComparisons = some optimized ∧ baseline = optimized)
+
+#guard match emitted .rangeAndAssertions, emitted .includingComparisons with
+  | some baseline, some optimized => check baseline optimized
+  | _, _ => Bool.false
 
 theorem check_sound {baseline optimized : Files} (ok : check baseline optimized = Bool.true) :
     emitted .rangeAndAssertions = some baseline ∧
@@ -118,6 +122,12 @@ private def replace (obj : Json) (key : String) (value : Json) : Except String J
   discard (obj.getObjVal? key)
   pure (.obj ((← obj.getObj?).insert key value))
 
+private def checkSchedule (raw : Json) : Except String Unit := do
+  unless GuardedWitnessImpact.planHeader raw do
+    throw "unexpected guarded plan fields"
+  unless Verification.ImpactScheduleComparison.«matches» 4 raw GuardedWitnessImpact.referencePlan do
+    throw "guarded witness schedule differs from reference"
+
 /-- Keep both copies of the witness binding synchronized, including its
 embedded relation. The two source-bound builds must reject a shared edit. -/
 private def controls (files : Files) : Except String (List (String × Files)) := do
@@ -160,12 +170,16 @@ private def controls (files : Files) : Except String (List (String × Files)) :=
     throw "unexpected storage operand"
   let zero ← replace push "expression" (json% {"tag":"constant","value":"0"})
   let changed ← replace impact "operations" (.arr (ops.set! 3 zero))
-  if operation {files with impact := bytes changed.compress} then
+  let .error "guarded witness schedule differs from reference" := checkSchedule changed |
+    throw "wrong schedule refusal"
+  unless !(operation {files with impact := bytes changed.compress}) do
     throw "schedule checker accepted a changed storage operand"
   let some input := ops[0]? | throw "missing public input"
   let crossed ← replace input "expression" (json% {"tag":"reference","name":"result"})
   let switched ← replace impact "operations" (.arr (ops.set! 0 crossed))
-  if operation {files with impact := bytes switched.compress} then
+  let .error "guarded witness schedule differs from reference" := checkSchedule switched |
+    throw "wrong schedule refusal"
+  unless !(operation {files with impact := bytes switched.compress}) do
     throw "schedule checker accepted a crossed public input"
   Verification.NativeRelationJson.refuseLayouts
     (fun plan => operation {files with impact := bytes plan.compress}) impact
@@ -186,6 +200,12 @@ private def checkRelation (files : Files) : Except String Unit := do
     let some row := rows[i]? | throw "missing guarded instruction"
     let changed ← replace row key value
     let mutant ← replace relation "instructions" (.arr (rows.set! i changed))
+    match GuardedWitnessRelation.decode mutant with
+    | .error message =>
+      unless i != 40 && message == s!"unexpected Bool instruction {i}" do throw message
+    | .ok program =>
+      unless i == 40 && decide (program ≠ GuardedWitnessRelation.program) do
+        throw s!"wrong decoded relation at row {i}"
     if GuardedWitnessRelation.checked mutant then throw s!"accepted changed row {i}"
 
 def replay (root : System.FilePath) : IO Unit := do

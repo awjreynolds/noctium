@@ -131,7 +131,7 @@
       {"map": ["Bytes<32>", {"scalar": "UIntRange<18446744073709551616>"}]}]}}},
   {"name": "queue", "kind": {"tree": {"list": {"scalar": "Native"}}}},
   {"name": "total", "kind": {"tree": {"counter": true}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "enabled"}, {"type": "Bytes<32>", "name": "owner"}],
  "operations":
@@ -702,7 +702,8 @@
  "contractName": "FlatCollections",
  "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "collectionClear",
   "inputs":
   [{"visibility": "public", "type": "Bool", "name": "enabled"},

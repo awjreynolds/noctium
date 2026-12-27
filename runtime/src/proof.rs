@@ -73,7 +73,7 @@ mod guarded_partials;
 #[cfg(test)]
 mod guarded_reads;
 #[cfg(test)]
-mod key_check_tests;
+pub(crate) mod key_check_tests;
 
 const MAX_RESPONSE: usize = 1_048_576;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
@@ -206,22 +206,22 @@ fn preview_call_activity<P: ProofKind<Db>>(
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StateOnly {
-    state: BTreeMap<String, Json>,
+struct DeploymentArguments {
+    #[serde(
+        rename = "state",
+        deserialize_with = "crate::deserialize_unique_config_map"
+    )]
+    arguments: BTreeMap<String, Json>,
 }
-impl Drop for StateOnly {
+impl Drop for DeploymentArguments {
     fn drop(&mut self) {
-        for value in self.state.values_mut() {
+        for value in self.arguments.values_mut() {
             crate::host::private_json::wipe_json(value);
         }
     }
 }
 
-enum ContractInitialState<'a> {
-    StateConfig(&'a BTreeMap<String, Json>),
-}
-
-struct SecretInputs(BTreeMap<String, Json>);
+pub(crate) struct SecretInputs(pub(crate) BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
@@ -283,6 +283,8 @@ pub struct ContractOperationTarget {
 /// Opaque current state admitted by the native client after its receipt and private commit.
 /// The token is moved into one source invocation and cannot be cloned or reconstructed publicly.
 pub struct CurrentStateContext {
+    #[cfg(feature = "localnet")]
+    pub(crate) inclusion: Option<crate::localnet::ObservedInclusion>,
     chain_identity: Option<ChainIdentity>,
     contract_set_identity: String,
     deployment_identity: String,
@@ -489,24 +491,8 @@ impl WitnessContractTarget {
         if state_config.len() > MAX_PRIVATE_CONFIG {
             return Err(Error::Limit);
         }
-        let state: StateOnly =
+        let state: DeploymentArguments =
             serde_json::from_slice(state_config).map_err(|_| Error::InvalidPrivateInput)?;
-        Self::from_initial_state_inner(
-            bundles,
-            ContractInitialState::StateConfig(&state.state),
-            deployment_ttl,
-            rng,
-            staging,
-        )
-    }
-
-    fn from_initial_state_inner(
-        bundles: ContractBundleSet,
-        initial_state: ContractInitialState<'_>,
-        deployment_ttl: u64,
-        rng: &mut (impl Rng + CryptoRng),
-        staging: Option<(&[String], base_crypto::schnorr::VerifyingKey)>,
-    ) -> Result<Self> {
         let AuthenticatedOperations {
             plan,
             contract,
@@ -517,20 +503,16 @@ impl WitnessContractTarget {
             .iter()
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
-        let mut deployment = match initial_state {
-            ContractInitialState::StateConfig(state_config) => {
-                crate::assembly::prepare_operation_map_deployment_target(
-                    &plan,
-                    &contract,
-                    state_config,
-                    &expected_operations,
-                    operations,
-                    deployment_ttl,
-                    rng,
-                )
-                .map_err(|_| Error::InvalidPrivateInput)?
-            }
-        };
+        let mut deployment = crate::assembly::prepare_operation_map_deployment_target(
+            &plan,
+            &contract,
+            &state.arguments,
+            &expected_operations,
+            operations,
+            deployment_ttl,
+            rng,
+        )
+        .map_err(|_| Error::InvalidPrivateInput)?;
         let ready_state = deployment.ready_state().map_err(|_| Error::InvalidIntent)?;
         if let Some((names, key)) = staging {
             let installed: std::collections::BTreeSet<_> = names.iter().cloned().collect();
@@ -799,7 +781,7 @@ impl WitnessContractTarget {
         verifier.cloned().ok_or(Error::KeysNotChecked)
     }
 
-    pub(crate) fn deployment_intent(&self) -> Result<&NativeIntent> {
+    pub fn deployment_intent(&self) -> Result<&NativeIntent> {
         self.require_checked_keys()?;
         if !self.inner.initial_keys_checked {
             return Err(Error::KeysNotChecked);
@@ -1080,8 +1062,9 @@ impl WitnessContractTarget {
             inputs,
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
+            replay_reason: Default::default(),
         });
-        let (call, _, _) = crate::assembly::prepare_call_for_ready_state(
+        let (call, predicted, _) = crate::assembly::prepare_call_for_ready_state(
             &plan,
             &self.inner.bundles.contract_name(),
             &material.entrypoint,
@@ -1098,7 +1081,13 @@ impl WitnessContractTarget {
             rng,
         )
         .map_err(|_| Error::InvalidPrivateInput)?;
-        PreparedProof::freeze(material, call, chain_parameters)
+        let mut prepared = PreparedProof::freeze(material, call, chain_parameters)?;
+        prepared.contract_binding = Some(ContractStateBinding::test_call(
+            self.contract_address().into(),
+            current.state_bytes.clone(),
+            encode(&predicted)?,
+        ));
+        Ok(prepared)
     }
 
     fn maintenance_context_matches(&self, current: &CurrentStateContext) -> bool {
@@ -1132,6 +1121,23 @@ fn signed_authority_rotation(
 }
 
 impl ContractOperationTarget {
+    #[cfg(feature = "localnet")]
+    pub fn finalized_data<'a>(
+        &self,
+        current: &'a CurrentStateContext,
+        snapshot: &crate::localnet::ObservedSnapshot,
+    ) -> Result<&'a onchain_runtime::state::ChargedState<Db>> {
+        if !current
+            .inclusion
+            .as_ref()
+            .is_some_and(|receipt| receipt.included_in(snapshot))
+        {
+            return Err(Error::BindingMismatch);
+        }
+        ensure_current_state_matches_verified_snapshot(self, current, snapshot)?;
+        Ok(&current.state.data)
+    }
+
     pub fn operation(&self) -> &str {
         &self.operation
     }
@@ -1426,6 +1432,8 @@ impl ContractStateBinding {
             checkpoint_identity.as_bytes(),
         ]);
         Ok(CurrentStateContext {
+            #[cfg(feature = "localnet")]
+            inclusion: None,
             chain_identity: None,
             contract_set_identity: self.contract_set_identity.clone(),
             deployment_identity: self.deployment_identity.clone(),
@@ -1573,8 +1581,6 @@ fn authenticated_control_target(
 }
 
 impl WitnessTarget {
-    /// Prepare the exact deployment target from authenticated public artifacts and private
-    /// initial state. This runs before provider calls and returns only a public target identity.
     pub fn from_state_config(
         bundle: &VerifiedBundle,
         state_config: &[u8],
@@ -1594,7 +1600,7 @@ impl WitnessTarget {
             return Err(Error::InvalidParameters);
         }
         let verifier = bundle.check_keys(parameters).map_err(key_error)?;
-        let state: StateOnly =
+        let state: DeploymentArguments =
             serde_json::from_slice(state_config).map_err(|_| Error::InvalidPrivateInput)?;
         let plan_bytes = bundle
             .file(Role::Plan)
@@ -1614,9 +1620,14 @@ impl WitnessTarget {
             .find(|entry| entry.role == Role::Circuit)
             .map(|entry| entry.name.clone())
             .ok_or(Error::InvalidArtifacts)?;
-        let deployment =
-            crate::assembly::prepare_deployment_target(&plan, &state.state, &verifier, ttl, rng)
-                .map_err(|_| Error::InvalidPrivateInput)?;
+        let deployment = crate::assembly::prepare_deployment_target(
+            &plan,
+            &state.arguments,
+            &verifier,
+            ttl,
+            rng,
+        )
+        .map_err(|_| Error::InvalidPrivateInput)?;
         let target = Self {
             manifest,
             contract,
@@ -2045,7 +2056,7 @@ impl Material {
 }
 
 /// Local application data. Never attach clear return values to the public intent.
-pub(crate) struct PrivateCallResult(SecretInputs);
+pub(crate) struct PrivateCallResult(pub(crate) SecretInputs);
 
 impl PrivateCallResult {
     pub(crate) fn encode(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {
@@ -2194,6 +2205,7 @@ impl PreparedProof {
             inputs: std::mem::take(&mut inputs.0),
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
+            replay_reason: Default::default(),
         });
         let call = crate::assembly::prepare_call_for_target(
             &plan,
@@ -2313,6 +2325,7 @@ impl PreparedProof {
             inputs: std::mem::take(&mut inputs.0),
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
+            replay_reason: Default::default(),
         });
         let (call, predicted, execution) = crate::assembly::prepare_call_for_ready_state(
             &plan,
@@ -2658,11 +2671,29 @@ impl PreparedProof {
             .verifier
             .verify(&params.verifier, proof, self.statement.iter().copied())
             .map_err(|_| Error::InvalidProof)?;
-        ProvedIntent::checked_encoding(
+        let mut proved = ProvedIntent::checked_encoding(
             intent,
             self.contract_binding.clone(),
             &self.chain_parameters,
-        )
+        )?;
+        if let Some(binding) = &self.contract_binding {
+            proved.proved_from.insert(
+                parse_contract_address(&binding.address)?,
+                binding
+                    .current_state_bytes()
+                    .ok_or(Error::BindingMismatch)?
+                    .to_vec(),
+            );
+        } else if let Some(deployment) = &self.deployment {
+            let Some(ContractAction::Deploy(deploy)) = deployment.actions.iter_deref().next()
+            else {
+                return Err(Error::InvalidIntent);
+            };
+            proved
+                .proved_from
+                .insert(deploy.address(), encode(&deploy.initial_state)?);
+        }
+        Ok(proved)
     }
 }
 
@@ -2694,11 +2725,13 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
         inputs: relay_input_values,
         state: BTreeMap::new(),
         negative_cases: Vec::new(),
+        replay_reason: Default::default(),
     });
     let destination_config = SecretConfig(crate::Config {
         inputs: destination_input_values,
         state: BTreeMap::new(),
         negative_cases: Vec::new(),
+        replay_reason: Default::default(),
     });
 
     if destination_communication_commitment_rand == Fr::from(0u64)
@@ -2919,6 +2952,7 @@ fn current_state_binding(
 /// Native attached result only becomes available after local cryptographic verification.
 /// The binding is frozen. Subsequent changes to bound call/intent fields require re-proving.
 pub struct ProvedIntent {
+    proved_from: BTreeMap<coin_structure::contract::ContractAddress, Vec<u8>>,
     intent: ProvedNativeIntent,
     bytes: Vec<u8>,
     contract_binding: Option<ContractStateBinding>,
@@ -2936,6 +2970,7 @@ impl ProvedIntent {
             return Err(Error::Attachment);
         }
         Ok(Self {
+            proved_from: BTreeMap::new(),
             intent: decoded,
             bytes,
             contract_binding,
@@ -2946,6 +2981,13 @@ impl ProvedIntent {
     #[cfg(test)]
     pub(crate) fn test_unbound(intent: ProvedNativeIntent) -> Self {
         Self::checked_encoding(intent, None, &ledger::structure::INITIAL_PARAMETERS).unwrap()
+    }
+
+    pub fn origin(&self) -> crate::client::CallOrigin<'_> {
+        crate::client::CallOrigin {
+            states: self.proved_from.clone(),
+            chain_parameters: &self.chain_parameters,
+        }
     }
 
     pub fn native(&self) -> &ProvedNativeIntent {
@@ -3023,6 +3065,35 @@ fn refuse_oversized_request(parts: &[usize], largest: u64) -> Result<()> {
     Ok(())
 }
 
+struct WireMaterial<'a> {
+    keys: &'a ProvingKeyMaterial,
+    tagged_ir: Vec<u8>,
+}
+
+impl Tagged for WireMaterial<'_> {
+    fn tag() -> std::borrow::Cow<'static, str> {
+        ProvingKeyMaterial::tag()
+    }
+
+    fn tag_unique_factor() -> String {
+        ProvingKeyMaterial::tag_unique_factor()
+    }
+}
+
+impl Serializable for WireMaterial<'_> {
+    fn serialize(&self, writer: &mut impl io::Write) -> io::Result<()> {
+        self.keys.prover_key.serialize(writer)?;
+        self.keys.verifier_key.serialize(writer)?;
+        self.tagged_ir.serialize(writer)
+    }
+
+    fn serialized_size(&self) -> usize {
+        self.keys.prover_key.serialized_size()
+            + self.keys.verifier_key.serialized_size()
+            + self.tagged_ir.serialized_size()
+    }
+}
+
 fn private_proof_wire_payload(
     preimage: &ProofPreimage,
     material: &ProvingKeyMaterial,
@@ -3036,16 +3107,15 @@ fn private_proof_wire_payload(
         return Err(Error::InvalidArtifacts);
     }
 
-    let wire_material = ProvingKeyMaterial {
-        prover_key: material.prover_key.clone(),
-        verifier_key: material.verifier_key.clone(),
-        ir_source: tagged_ir,
+    let wire_material = WireMaterial {
+        keys: material,
+        tagged_ir,
     };
     let preimage = ProofPreimageVersioned::V2(Arc::new(preimage.clone()));
     let parts = [
-        wire_material.prover_key.len(),
-        wire_material.verifier_key.len(),
-        wire_material.ir_source.len(),
+        material.prover_key.len(),
+        material.verifier_key.len(),
+        wire_material.tagged_ir.len(),
         preimage.serialized_size(),
     ];
     refuse_oversized_request(&parts, isize::MAX as u64)?;
@@ -3097,6 +3167,7 @@ impl<R: Rng + CryptoRng> ProofService for LocalProver<R> {
         request.prove_locally(rng).await
     }
 }
+/// Return a size-bounded V4 proof only if the supplied key verifies the statement.
 fn verify_service_response(
     verifier: &VerifierKey,
     params: &TrustedParameters,
@@ -3282,7 +3353,7 @@ mod tests {
             IrSource::load(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..]).unwrap();
         let config: crate::Config = serde_json::from_value(serde_json::json!({
             "inputs": {"left":"255","right":"255","expected":"510"},
-            "state": {"total":"0"}
+            "state":{}
         }))
         .unwrap();
         let ttl = 2_000_000_000;
@@ -3363,6 +3434,49 @@ mod tests {
             let grown = transcript.gas.compute_time.into_picoseconds() - 1_000;
             assert_eq!(grown, charged, "{activity:?}");
         }
+    }
+
+    #[test]
+    fn skipped_fields_are_bounded_and_coalesced_within_each_partition() {
+        use onchain_runtime::ops::Op;
+        let model = &ledger::structure::INITIAL_PARAMETERS
+            .cost_model
+            .runtime_cost_model;
+        let old = onchain_runtime::transcript::Transcript::<Db> {
+            gas: Default::default(),
+            effects: Default::default(),
+            program: vec![Op::Ckpt].into(),
+            version: None,
+        };
+        let activity = [Some(0), None, Some(2), Some(3), None, Some(4)];
+        let mut cursor = 0;
+        for n in [5, 4] {
+            let next = preview_transcript_activity(&old, &activity, &mut cursor, model).unwrap();
+            assert_eq!(
+                next.program.iter_deref().cloned().collect::<Vec<_>>(),
+                [Op::Ckpt, Op::Noop { n }]
+            );
+        }
+        assert_eq!(cursor, activity.len());
+        for activity in [
+            [Some(u32::MAX as usize), Some(1), None],
+            [None, Some(u32::MAX as usize), Some(1)],
+        ] {
+            assert_eq!(
+                preview_transcript_activity(&old, &activity, &mut 0, model).unwrap_err(),
+                Error::UnsupportedActivity
+            );
+        }
+    }
+
+    #[test]
+    fn deployment_arguments_reject_repeated_names() {
+        let error = serde_json::from_str::<DeploymentArguments>(
+            r#"{"state":{"seed":"1","s\u0065ed":"2"}}"#,
+        )
+        .err()
+        .expect("duplicate argument accepted");
+        assert!(error.to_string().contains("duplicate"));
     }
 
     #[test]
@@ -3741,6 +3855,8 @@ mod tests {
         );
 
         let unbound = CurrentStateContext {
+            #[cfg(feature = "localnet")]
+            inclusion: None,
             chain_identity: None,
             contract_set_identity: "different contract set".into(),
             deployment_identity: rotated.deployment_identity.clone(),
@@ -3974,7 +4090,7 @@ mod tests {
     #[ignore = "requires authenticated PublicSupply operation bundles and trusted K9 and K10 SRS fixtures"]
     fn public_supply_scalar_handoff_binds_operation_and_current_state() {
         let bundles = issue67_supply_bundles();
-        let state_config = br#"{"state":{"totalSupply":"0"}}"#;
+        let state_config = br#"{"state":{}}"#;
         let ttl = 2_000_000_000;
         let contract =
             WitnessContractTarget::from_state_config(bundles, state_config, ttl, &mut OsRng)

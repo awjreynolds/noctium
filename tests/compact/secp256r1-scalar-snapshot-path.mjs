@@ -16,7 +16,7 @@ const { Contract, ledger, pureCircuits } = await import(
   pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href,
 );
 const oracle = JSON.parse(readFileSync(
-  new URL('../../sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json',
+  new URL('../../runtime/tests/fixtures/snapshots/ForeignPointMerklePath/compact.json',
     import.meta.url), 'utf8',
 ));
 const scalarVectors = oracle.filter(({ leaf }) => leaf.type === 'Secp256r1Scalar');

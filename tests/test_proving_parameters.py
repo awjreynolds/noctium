@@ -1,5 +1,6 @@
 import hashlib
 import io
+import os
 from pathlib import Path
 import re
 import runpy
@@ -19,6 +20,21 @@ FEE_PIN = re.compile(r'(?i:dust_?srs(?:_?sha256)?)\b[^;,]{0,40}?["\']([0-9a-f]{6
 
 
 class ProvingParametersTest(unittest.TestCase):
+    def test_hand_checks_require_an_explicit_offline_directory(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, HOME=folder):
+            for name in ("MIDNIGHT_PP", "XDG_CACHE_HOME"):
+                os.environ.pop(name, None)
+            with self.assertRaisesRegex(ValueError, "set MIDNIGHT_PP"):
+                PARAMETERS["offline_environment"]()
+            result = subprocess.run(["node", ROOT / "tests/private-claim-lowering-checker.mjs",
+                                     "absent.zkir", "absent-cli"], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("set MIDNIGHT_PP", result.stderr)
+            os.environ.update(MIDNIGHT_PP=folder, MIDNIGHT_PARAM_SOURCE="https://example.invalid")
+            env = PARAMETERS["offline_environment"]()
+            self.assertEqual(env["MIDNIGHT_PP"], str(Path(folder).resolve()))
+            self.assertEqual(env["MIDNIGHT_PARAM_SOURCE"], "file:///unavailable/")
+
     def test_a_key_uses_at_least_the_smallest_published_degree(self):
         self.assertEqual([PARAMETERS["key_degree"](k) for k in (6, 8, 9, 13)], [9, 9, 9, 13])
 

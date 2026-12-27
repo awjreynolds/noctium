@@ -57,14 +57,16 @@ mark both native relations unqualified, and list four artifacts with role
 
 ## Exact artifact hashes
 
-The artifact hashes match the corresponding caller and callee hashes in
-`independent-composition-receipt.json`. The complete output directories from
-the two compiler builds were byte-identical.
+The historical caller and callee receipts from this rebuild are not retained.
+The current `independent-composition-receipt.json` records a Ledger 10 run at
+heights 353–363 and names neither compiler commit from this rebuild, so it does
+not establish those historical hashes or directory identity.
 
-The JSON checks reused `strict_json_bytes` from
-`scripts/proofs/check-private-claim-lowering.py`. They verified the profile and
-artifact metadata, the exact four receipt-pinned hashes, both relation version
-headers, and each plan-to-relation filename mapping.
+The historical run description says its JSON checks reused `strict_json_bytes`
+from `scripts/proofs/check-private-claim-lowering.py` and checked the profile,
+artifact metadata, four receipt-pinned hashes, both relation version headers,
+and each plan-to-relation filename mapping. The old receipts are absent, so the
+four historical hash comparisons cannot be checked from the current tree.
 
 ## Negative controls
 

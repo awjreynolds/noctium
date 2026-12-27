@@ -47,8 +47,8 @@ private def enumCodecContext : EvalContext := {
   | .ok _ => Bool.false
 
 #guard match transcode.run enumCodecContext [("wire", .bytes 4 [0, 0, 1, 9])] with
-  | .ok outputs => outputs.lookup "result.isDone" == some (.native 1)
-  | .error _ => Bool.false
+  | .error message => message == "helper assertion failed"
+  | .ok _ => Bool.false
 
 private def onlyWire : Wire.Codec := {
   payload := .enumeration "DirectFieldlessEnumCodec.Only"

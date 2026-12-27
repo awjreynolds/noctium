@@ -1,7 +1,7 @@
 import Terms
 open scoped Noctium
 
-/- Callee team. The page docs/guide/exercises/composition.md states what the operation must do.
+/- Callee team. The page docs/development/exercises/composition.md states what the operation must do.
 Keep the names and types of the inputs, the cell and the entrypoint. -/
 noctium_circuit takeInputs where
   private count : UInt 32

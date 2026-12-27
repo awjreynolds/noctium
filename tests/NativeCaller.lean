@@ -9,6 +9,7 @@ end
 
 noctium_contract NativeCaller where
   cell recorded : Bool
+  constructor(initial : Bool) where initialize recorded := initial end
   entry lookup uses callerInputs where
     when enabled readCaller as (present, isContract, contractId, userId)
     when enabled write recorded := present

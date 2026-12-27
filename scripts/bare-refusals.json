@@ -1,197 +1,618 @@
 {
- "runtime/examples/confidential_token_localnet.rs": 1,
- "runtime/examples/pair_audit/mod.rs": 7,
- "runtime/examples/sdk_private_claim_receipt_audit.rs": 10,
- "runtime/examples/sdk_scalar_receipt_audit.rs": 4,
- "runtime/src/aggregates.rs": 5,
- "runtime/src/artifacts.rs": 2,
- "runtime/src/assembly.rs": 3,
- "runtime/src/browser_transport.rs": 6,
- "runtime/src/client.rs": 11,
- "runtime/src/client/competing_attempts.rs": 2,
- "runtime/src/collection_ffi.rs": 5,
- "runtime/src/control.rs": 26,
- "runtime/src/lib.rs": 15,
- "runtime/src/localnet.rs": 8,
- "runtime/src/localnet/layout_migration_test.rs": 1,
- "runtime/src/localnet/live_endpoint.rs": 1,
- "runtime/src/localnet/observation_tests.rs": 7,
- "runtime/src/localnet/tagged_recipient_collision_test.rs": 1,
- "runtime/src/localnet_store.rs": 9,
- "runtime/src/main.rs": 3,
- "runtime/src/native_client.rs": 13,
- "runtime/src/native_client/approval_tests.rs": 1,
- "runtime/src/native_client/lifecycle_tests.rs": 5,
- "runtime/src/native_client/persistence_tests.rs": 3,
- "runtime/src/proof.rs": 8,
- "runtime/src/proof/guarded_partials.rs": 3,
- "runtime/src/proof/ir_maintenance.rs": 4,
- "runtime/src/proof/ir_maintenance/tests/sequence.rs": 28,
- "runtime/src/proof/layout_migration.rs": 2,
- "runtime/src/proof/maintenance_proposal.rs": 1,
- "runtime/src/scalars.rs": 3,
- "runtime/src/witness_execution.rs": 1,
- "runtime/src/witness_execution/iteration_ledger_tests.rs": 2,
- "runtime/src/witness_execution/typed_ledger_tests.rs": 1,
- "runtime/tests/aggregate_serialization.rs": 4,
- "runtime/tests/aggregates.rs": 28,
- "runtime/tests/aligned_byte_concat.rs": 1,
- "runtime/tests/artifacts.rs": 2,
- "runtime/tests/boolean_parity.rs": 2,
- "runtime/tests/bounded_fab_hash_commit.rs": 1,
- "runtime/tests/bounded_scalars_abi.rs": 2,
- "runtime/tests/byte_storage.rs": 1,
- "runtime/tests/checked_fixed_bytes_decode.rs": 3,
- "runtime/tests/composite_either_input.rs": 1,
- "runtime/tests/composite_maybe_input.rs": 2,
- "runtime/tests/confidential_token.rs": 7,
- "runtime/tests/constructor_preflight.rs": 9,
- "runtime/tests/control.rs": 9,
- "runtime/tests/counter_amounts.rs": 2,
- "runtime/tests/counter_reset_increment.rs": 2,
- "runtime/tests/curve25519.rs": 2,
- "runtime/tests/curve25519_non_generator.rs": 2,
- "runtime/tests/curve25519_typed_admission.rs": 1,
- "runtime/tests/deep_opaque_bytes_list.rs": 1,
- "runtime/tests/derived_crypto.rs": 1,
- "runtime/tests/duplicate_raw_call_claims.rs": 1,
- "runtime/tests/ed25519_one_byte.rs": 1,
- "runtime/tests/ethereum_address_zero_prefix.rs": 3,
- "runtime/tests/finite_witness_loop_depth.rs": 1,
- "runtime/tests/fixed_byte_collection_keys.rs": 2,
- "runtime/tests/flat_record_cell.rs": 10,
- "runtime/tests/flat_witness_range.rs": 1,
- "runtime/tests/foreign_codec.rs": 10,
- "runtime/tests/foreign_field_neg_inv.rs": 1,
- "runtime/tests/foreign_keys.rs": 1,
- "runtime/tests/foreign_operations.rs": 1,
- "runtime/tests/foreign_storage.rs": 2,
- "runtime/tests/foreign_transport.rs": 1,
- "runtime/tests/foreign_tree.rs": 2,
- "runtime/tests/generic_foreign_cell.rs": 1,
- "runtime/tests/generic_foreign_map.rs": 2,
- "runtime/tests/generic_jubjub_cell.rs": 1,
- "runtime/tests/generic_record_cell.rs": 2,
- "runtime/tests/generic_record_map.rs": 4,
- "runtime/tests/generic_scalar_cell_constructor.rs": 2,
- "runtime/tests/grouped_record_tuple_input.rs": 2,
- "runtime/tests/guarded_nested_history.rs": 1,
- "runtime/tests/hash_domain_conversions.rs": 2,
- "runtime/tests/helper_early_return.rs": 1,
- "runtime/tests/historic_bytes_append.rs": 1,
- "runtime/tests/historic_indexed_reset.rs": 1,
- "runtime/tests/historic_merkle_capacity_32.rs": 1,
- "runtime/tests/initialization.rs": 2,
- "runtime/tests/jubjub.rs": 2,
- "runtime/tests/jubjub_scalar_typed_admission.rs": 1,
- "runtime/tests/jubjub_schnorr_identity.rs": 2,
- "runtime/tests/jubjub_storage.rs": 2,
- "runtime/tests/list_outcomes.rs": 4,
- "runtime/tests/map_set_transitions.rs": 1,
- "runtime/tests/merkle_capacity_32.rs": 1,
- "runtime/tests/merkle_history.rs": 2,
- "runtime/tests/merkle_nested.rs": 3,
- "runtime/tests/merkle_path_types.rs": 3,
- "runtime/tests/merkle_provider_schema.rs": 1,
- "runtime/tests/mixed_fab_persistent_hash.rs": 1,
- "runtime/tests/mixed_ledger_record.rs": 3,
- "runtime/tests/named_composite_constructor.rs": 1,
- "runtime/tests/named_ecdsa_corpus.rs": 3,
- "runtime/tests/named_enum_members.rs": 1,
- "runtime/tests/native_boolean_gates.rs": 3,
- "runtime/tests/native_byte_conversions.rs": 1,
- "runtime/tests/native_bytes.rs": 4,
- "runtime/tests/native_caller.rs": 1,
- "runtime/tests/native_composition.rs": 11,
- "runtime/tests/native_counter.rs": 6,
- "runtime/tests/native_field_arithmetic.rs": 1,
- "runtime/tests/native_list.rs": 2,
- "runtime/tests/native_map_default.rs": 1,
- "runtime/tests/native_map_remove.rs": 1,
- "runtime/tests/native_proof.rs": 2,
- "runtime/tests/native_scalar_list.rs": 1,
- "runtime/tests/native_set.rs": 8,
- "runtime/tests/native_token_colors.rs": 2,
- "runtime/tests/nested_either_return.rs": 1,
- "runtime/tests/nested_fixed_byte_record_map.rs": 1,
- "runtime/tests/nested_fixed_byte_record_values.rs": 2,
- "runtime/tests/nested_generic_forwarding.rs": 1,
- "runtime/tests/nested_maybe_input.rs": 4,
- "runtime/tests/nested_merkle_append_capacity.rs": 3,
- "runtime/tests/nested_opaque_lists.rs": 2,
- "runtime/tests/nested_opaque_map.rs": 1,
- "runtime/tests/nested_record_key_byte_values.rs": 3,
- "runtime/tests/nested_record_list.rs": 1,
- "runtime/tests/nominal_aggregate_alias.rs": 1,
- "runtime/tests/nominal_contract_interface.rs": 1,
- "runtime/tests/nominal_record_equality.rs": 1,
- "runtime/tests/nominal_record_maybe.rs": 1,
- "runtime/tests/nominal_uint_maybe.rs": 1,
- "runtime/tests/opaque_generic_circuit.rs": 3,
- "runtime/tests/opaque_lists.rs": 2,
- "runtime/tests/opaque_maybe.rs": 3,
- "runtime/tests/opaque_string_map.rs": 2,
- "runtime/tests/opaque_string_snapshot_ffi.rs": 1,
- "runtime/tests/opaque_witness_disclosure.rs": 1,
- "runtime/tests/openzeppelin_supply.rs": 2,
- "runtime/tests/optional_list_head.rs": 2,
- "runtime/tests/ordered_interface_calls.rs": 3,
- "runtime/tests/ordered_sibling_calls.rs": 2,
- "runtime/tests/ordinary_indexed_reset.rs": 1,
- "runtime/tests/ordinary_merkle.rs": 1,
- "runtime/tests/pair_callback_identity.rs": 10,
- "runtime/tests/preparation_cursor.rs": 8,
- "runtime/tests/private_caller_pair.rs": 2,
- "runtime/tests/public_address_provider.rs": 1,
- "runtime/tests/public_bytes32.rs": 2,
- "runtime/tests/raw_shielded_claims.rs": 1,
- "runtime/tests/readable_record_construction.rs": 3,
- "runtime/tests/record_constructor.rs": 3,
- "runtime/tests/record_key_byte_map_reset.rs": 1,
- "runtime/tests/record_key_map_constructor.rs": 5,
- "runtime/tests/record_list_head_maybe.rs": 1,
- "runtime/tests/record_merkle_leaves.rs": 3,
- "runtime/tests/scalar_from_bytes.rs": 2,
- "runtime/tests/scalar_serialization.rs": 1,
- "runtime/tests/scoped_generic_helper.rs": 2,
- "runtime/tests/sdk_constructor_abi.rs": 1,
- "runtime/tests/sdk_initializer_finality/channel.rs": 1,
- "runtime/tests/sdk_initializer_finality/verify.rs": 1,
- "runtime/tests/sdk_pair_readback.rs": 3,
- "runtime/tests/sdk_scalar_key.rs": 2,
- "runtime/tests/sdk_scalar_matrix.rs": 3,
- "runtime/tests/sdk_scalar_readback.rs": 1,
- "runtime/tests/sealed_counter_list_constructor.rs": 1,
- "runtime/tests/secp_projections.rs": 1,
- "runtime/tests/selected_record_list_reset.rs": 1,
- "runtime/tests/shielded_claim_binding.rs": 1,
- "runtime/tests/signature_bounds.rs": 2,
- "runtime/tests/signature_helpers.rs": 8,
- "runtime/tests/standard_events.rs": 2,
- "runtime/tests/structured_maps.rs": 10,
- "runtime/tests/two_byte_uint_codec.rs": 2,
- "runtime/tests/two_parent_record_map.rs": 2,
- "runtime/tests/typed_contract_reference.rs": 7,
- "runtime/tests/typed_merkle_leaves.rs": 2,
- "runtime/tests/typed_sum_controls.rs": 1,
- "runtime/tests/typed_witness_localnet.rs": 1,
- "runtime/tests/typed_witness_localnet/pair.rs": 2,
- "runtime/tests/uint128_fab_read.rs": 1,
- "runtime/tests/unsigned.rs": 23,
- "runtime/tests/validation.rs": 7,
- "runtime/tests/vector_map_keys.rs": 2,
- "runtime/tests/witness_checker.rs": 4,
- "runtime/tests/witness_control.rs": 20,
- "runtime/tests/witness_execution_public.rs": 8,
- "runtime/tests/witness_gate_short_circuit.rs": 1,
- "runtime/tests/witness_host.rs": 23,
- "runtime/tests/zero_byte_fab_hash_to_curve.rs": 1,
- "runtime/tests/zkir_overloads.rs": 2,
- "scripts/proofs/native/burn.rs": 2,
- "scripts/proofs/native/burn_from_proof.rs": 5,
- "scripts/proofs/native/calls.rs": 1,
- "scripts/proofs/native/history.rs": 14,
- "scripts/proofs/native/linked.rs": 2,
- "scripts/proofs/native/mint.rs": 1,
- "scripts/proofs/native/receipts.rs": 1
+ "runtime/examples/confidential_token_localnet.rs": {
+  "count": 1,
+  "reason": "Requires a localnet token transfer with stale authority."
+ },
+ "runtime/examples/pair_audit/mod.rs": {
+  "count": 1,
+  "reason": "Requires an actual proof and verifier parameters for altered statements."
+ },
+ "runtime/examples/sdk_private_claim_receipt_audit.rs": {
+  "count": 8,
+  "reason": "Requires an actual proof and verifier parameters for altered statements. Archived claim cases also require NOCTIUM_PUBLIC_PRIVATE_CLAIM_RAW."
+ },
+ "runtime/examples/sdk_scalar_receipt_audit.rs": {
+  "count": 1,
+  "reason": "Requires an actual proof and verifier parameters for altered statements."
+ },
+ "runtime/src/artifacts.rs": {
+  "count": 2,
+  "reason": "Overlaps codex/batch20-binder-names."
+ },
+ "runtime/src/assembly.rs": {
+  "count": 1,
+  "reason": "The unsigned fixture rejects even 510 on state alignment. Its replacement belongs to codex/batch20-client-answers."
+ },
+ "runtime/src/client.rs": {
+  "count": 12,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/client/competing_attempts.rs": {
+  "count": 2,
+  "reason": "The journal adapter exposes only the unit error HostFailure, with no cause."
+ },
+ "runtime/src/collection_ffi.rs": {
+  "count": 5,
+  "reason": "Overlaps codex/batch20-binder-names."
+ },
+ "runtime/src/lib.rs": {
+  "count": 11,
+  "reason": "Overlaps codex/batch20-binder-names."
+ },
+ "runtime/src/localnet.rs": {
+  "count": 8,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/localnet/layout_migration_test.rs": {
+  "count": 1,
+  "reason": "Requires pinned K9 bundles and an interrupted funded layout migration."
+ },
+ "runtime/src/localnet/sdk_pair_restart_test.rs": {
+  "count": 2,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/localnet/tagged_recipient_collision_test.rs": {
+  "count": 1,
+  "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
+ },
+ "runtime/src/localnet_store.rs": {
+  "count": 9,
+  "reason": "Seven filesystem tests receive only HostFailure. Two matches are production lock and write branches."
+ },
+ "runtime/src/native_client.rs": {
+  "count": 13,
+  "reason": "Overlaps codex/batch20-approval-intent."
+ },
+ "runtime/src/native_client/approval_tests.rs": {
+  "count": 1,
+  "reason": "Overlaps codex/batch20-approval-intent."
+ },
+ "runtime/src/native_client/lifecycle_tests.rs": {
+  "count": 8,
+  "reason": "Overlaps codex/night-client-compiler."
+ },
+ "runtime/src/native_client/persistence_tests.rs": {
+  "count": 3,
+  "reason": "Requires Lean-generated pre-broadcast traces."
+ },
+ "runtime/src/proof.rs": {
+  "count": 8,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/proof/ir_maintenance/tests/sequence.rs": {
+  "count": 28,
+  "reason": "Requires three VerifierMaintenance bundles and K9 parameters for the update sequence."
+ },
+ "runtime/src/proof/layout_migration.rs": {
+  "count": 2,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/witness_execution.rs": {
+  "count": 1,
+  "reason": "Overlaps codex/batch20-approval-intent."
+ },
+ "runtime/tests/aggregate_serialization.rs": {
+  "count": 4,
+  "reason": "requires fresh AggregateSerialization Lean artifacts; only for scripts/proofs/replay-inspect-payment-cost.sh"
+ },
+ "runtime/tests/aligned_byte_concat.rs": {
+  "count": 1,
+  "reason": "requires fresh AlignedByteConcat artifacts in NOCTIUM_ALIGNED_BYTE_CONCAT_DIR"
+ },
+ "runtime/tests/artifacts.rs": {
+  "count": 2,
+  "reason": "requires ConstructorBytePattern artifacts and the output of constructor-byte-bundle.mjs; requires NamedCompositeConstructor artifacts and the output of named-composite-constructor.mjs"
+ },
+ "runtime/tests/boolean_parity.rs": {
+  "count": 2,
+  "reason": "requires fresh BooleanParity artifacts in NOCTIUM_BOOLEAN_PARITY_DIR"
+ },
+ "runtime/tests/bounded_fab_hash_commit.rs": {
+  "count": 1,
+  "reason": "requires fresh compiler outputs in NOCTIUM_BOUNDED_FAB_HASH_COMMIT_DIR"
+ },
+ "runtime/tests/bounded_scalars_abi.rs": {
+  "count": 2,
+  "reason": "requires fresh BoundedScalars.apply artifacts and Lean ABI vectors"
+ },
+ "runtime/tests/bounded_scalars_replay.rs": {
+  "count": 1,
+  "reason": "needs fresh BoundedScalars.apply output and the history of the Lean model"
+ },
+ "runtime/tests/checked_fixed_bytes_decode.rs": {
+  "count": 3,
+  "reason": "requires fresh artifacts in NOCTIUM_CHECKED_FIXED_BYTES_DECODE_DIR"
+ },
+ "runtime/tests/composite_either_input.rs": {
+  "count": 1,
+  "reason": "requires fresh artifacts in NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"
+ },
+ "runtime/tests/composite_maybe_input.rs": {
+  "count": 2,
+  "reason": "requires fresh artifacts in NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR"
+ },
+ "runtime/tests/confidential_token.rs": {
+  "count": 7,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/tests/constructor_preflight.rs": {
+  "count": 10,
+  "reason": "requires the generated TypeScript constructor corpus; requires fresh generated SDK constructor and inspection frames; requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K9 NOCTIUM_CONSTRUCTOR_PROOF_SRS"
+ },
+ "runtime/tests/counter_reset_increment.rs": {
+  "count": 2,
+  "reason": "requires fresh selected-profile CounterResetIncrement artifacts and pinned Compact output"
+ },
+ "runtime/tests/curve25519.rs": {
+  "count": 2,
+  "reason": "requires fresh Curve25519 artifacts in NOCTIUM_CURVE25519_DIR"
+ },
+ "runtime/tests/curve25519_non_generator.rs": {
+  "count": 2,
+  "reason": "requires fresh Curve25519NonGenerator artifacts in NOCTIUM_CURVE25519_NON_GENERATOR_DIR"
+ },
+ "runtime/tests/curve25519_typed_admission.rs": {
+  "count": 1,
+  "reason": "requires freshly compiled ForeignCurveGenericIdentity artifacts in NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR"
+ },
+ "runtime/tests/curve25519_wire_roles.rs": {
+  "count": 2,
+  "reason": "requires fresh Curve25519WireRoles artifacts and pinned Compact output"
+ },
+ "runtime/tests/deep_opaque_bytes_list.rs": {
+  "count": 1,
+  "reason": "requires fresh DeepOpaqueBytesList artifacts and the pinned Compact oracle"
+ },
+ "runtime/tests/duplicate_raw_call_claims.rs": {
+  "count": 1,
+  "reason": "requires fresh NativeCallClaims duplicate artifacts"
+ },
+ "runtime/tests/ed25519_one_byte.rs": {
+  "count": 1,
+  "reason": "requires fresh Ed25519OneByte artifacts in NOCTIUM_ED25519_ONE_BYTE_DIR"
+ },
+ "runtime/tests/ethereum_address_zero_prefix.rs": {
+  "count": 3,
+  "reason": "requires fresh artifacts in NOCTIUM_ETHEREUM_ZERO_PREFIX_DIR"
+ },
+ "runtime/tests/finite_witness_loop_depth.rs": {
+  "count": 1,
+  "reason": "requires fresh FiniteWitnessLoopDepth artifacts in NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR"
+ },
+ "runtime/tests/fixed_byte_collection_keys.rs": {
+  "count": 2,
+  "reason": "requires Noctium artifacts generated from tests/FixedByteCollectionKeys.lean"
+ },
+ "runtime/tests/flat_record_cell.rs": {
+  "count": 10,
+  "reason": "requires fresh artifacts in NOCTIUM_TYPED_RECORD_CELL_DIR; requires fresh artifacts in NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR; requires fresh RecordConstructor.inspect artifacts in NOCTIUM_RECORD_CONSTRUCTOR_DIR"
+ },
+ "runtime/tests/flat_witness_range.rs": {
+  "count": 1,
+  "reason": "requires fresh FlatWitnessRange artifacts in NOCTIUM_FLAT_WITNESS_RANGE_DIR"
+ },
+ "runtime/tests/foreign_field_neg_inv.rs": {
+  "count": 1,
+  "reason": "requires fresh ForeignFieldNegInv artifacts and the official K12 SRS"
+ },
+ "runtime/tests/foreign_keys.rs": {
+  "count": 1,
+  "reason": "requires fresh compiler outputs in NOCTIUM_FOREIGN_KEY_ARTIFACTS"
+ },
+ "runtime/tests/generic_foreign_cell.rs": {
+  "count": 1,
+  "reason": "requires fresh GenericForeignCell artifacts in NOCTIUM_GENERIC_FOREIGN_CELL_DIR"
+ },
+ "runtime/tests/generic_foreign_map.rs": {
+  "count": 2,
+  "reason": "Requires fresh GenericForeignMap output in NOCTIUM_GENERIC_FOREIGN_MAP_DIR."
+ },
+ "runtime/tests/generic_jubjub_cell.rs": {
+  "count": 1,
+  "reason": "Requires fresh scalar and point artifacts in NOCTIUM_GENERIC_JUBJUB_CELL_DIR."
+ },
+ "runtime/tests/generic_record_cell.rs": {
+  "count": 2,
+  "reason": "requires fresh GenericRecordCell artifacts in NOCTIUM_GENERIC_RECORD_CELL_DIR"
+ },
+ "runtime/tests/generic_record_map.rs": {
+  "count": 4,
+  "reason": "requires fresh GenericRecordMap artifacts in NOCTIUM_GENERIC_RECORD_MAP_DIR"
+ },
+ "runtime/tests/generic_scalar_cell_constructor.rs": {
+  "count": 2,
+  "reason": "requires fresh GenericScalarCellConstructor artifacts in NOCTIUM_GENERIC_SCALAR_CELL_CONSTRUCTOR_DIR"
+ },
+ "runtime/tests/grouped_record_tuple_input.rs": {
+  "count": 2,
+  "reason": "requires fresh GroupedRecordTupleInput artifacts in NOCTIUM_GROUPED_RECORD_TUPLE_DIR"
+ },
+ "runtime/tests/guarded_nested_history.rs": {
+  "count": 1,
+  "reason": "requires fresh GuardedNestedHistory artifacts in NOCTIUM_GUARDED_NESTED_HISTORY_DIR"
+ },
+ "runtime/tests/hash_domain_conversions.rs": {
+  "count": 2,
+  "reason": "requires trusted parameters and the authenticated hash conversion bundle"
+ },
+ "runtime/tests/historic_bytes_append.rs": {
+  "count": 1,
+  "reason": "requires fresh HistoricBytesAppend artifacts in NOCTIUM_HISTORIC_BYTES_APPEND_DIR"
+ },
+ "runtime/tests/historic_indexed_reset.rs": {
+  "count": 1,
+  "reason": "requires fresh HistoricIndexedReset artifacts in NOCTIUM_HISTORIC_INDEXED_RESET_DIR"
+ },
+ "runtime/tests/initialization.rs": {
+  "count": 1,
+  "reason": "requires fresh NOCTIUM_INITIALIZATION_DIR artifacts"
+ },
+ "runtime/tests/jubjub_coordinate_admission.rs": {
+  "count": 1,
+  "reason": "requires the official k9 SRS in NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS"
+ },
+ "runtime/tests/jubjub_scalar_typed_admission.rs": {
+  "count": 1,
+  "reason": "requires fresh selected JubjubGenericIdentity artifacts in NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR"
+ },
+ "runtime/tests/jubjub_schnorr_identity.rs": {
+  "count": 2,
+  "reason": "requires fresh JubjubSchnorrIdentity artifacts in NOCTIUM_SCHNORR_IDENTITY_DIR"
+ },
+ "runtime/tests/list_outcomes.rs": {
+  "count": 4,
+  "reason": "requires fresh tests/ListOutcomes.lean artifacts in NOCTIUM_LIST_OUTCOMES_DIR"
+ },
+ "runtime/tests/map_set_transitions.rs": {
+  "count": 1,
+  "reason": "Requires freshly compiled edge, reset, remove and set plans under NOCTIUM_MAP_SET_DIR."
+ },
+ "runtime/tests/merkle_history.rs": {
+  "count": 2,
+  "reason": "requires fresh Lean output set via NOCTIUM_NATIVE_TEST_ARTIFACTS"
+ },
+ "runtime/tests/merkle_nested.rs": {
+  "count": 3,
+  "reason": "requires fresh Lean output set via NOCTIUM_NATIVE_TEST_ARTIFACTS"
+ },
+ "runtime/tests/mixed_fab_persistent_hash.rs": {
+  "count": 1,
+  "reason": "requires fresh compiler outputs in NOCTIUM_EMPTY_FAB_BYTES_DIR"
+ },
+ "runtime/tests/mixed_ledger_record.rs": {
+  "count": 3,
+  "reason": "requires fresh artifacts in NOCTIUM_TYPED_RECORD_MAP_DIR; requires fresh MixedLedgerRecord outputs in NOCTIUM_MIXED_LEDGER_RECORD_DIR"
+ },
+ "runtime/tests/named_composite_constructor.rs": {
+  "count": 1,
+  "reason": "requires fresh NamedCompositeConstructor.inspect artifacts in NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"
+ },
+ "runtime/tests/named_ecdsa_corpus.rs": {
+  "count": 3,
+  "reason": "requires fresh artifacts in NOCTIUM_NAMED_ECDSA_CORPUS_DIR"
+ },
+ "runtime/tests/named_enum_members.rs": {
+  "count": 1,
+  "reason": "requires fresh NamedEnumMembers artifacts in NOCTIUM_NAMED_ENUM_MEMBERS_DIR"
+ },
+ "runtime/tests/native_boolean_gates.rs": {
+  "count": 3,
+  "reason": "requires fresh LazyBoolean outputs in NOCTIUM_LAZY_BOOLEAN_DIR; requires fresh LazyConditional outputs in NOCTIUM_LAZY_CONDITIONAL_DIR"
+ },
+ "runtime/tests/native_caller.rs": {
+  "count": 1,
+  "reason": "requires fresh NativeCaller.lookup artifacts in NOCTIUM_CALLER_DIR"
+ },
+ "runtime/tests/native_composition.rs": {
+  "count": 12,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/tests/native_field_arithmetic.rs": {
+  "count": 1,
+  "reason": "requires fresh MixedFieldArithmetic outputs and the official K9 SRS"
+ },
+ "runtime/tests/native_map_default.rs": {
+  "count": 1,
+  "reason": "requires fresh NativeMapDefault outputs and pinned Compact boundary JSON"
+ },
+ "runtime/tests/native_proof.rs": {
+  "count": 2,
+  "reason": "requires authenticated source claim bundle, private config, and trusted native SRS"
+ },
+ "runtime/tests/native_set.rs": {
+  "count": 8,
+  "reason": "Requires fresh typed, nested and fixed-byte record set artifacts and native set plans."
+ },
+ "runtime/tests/native_token_colors.rs": {
+  "count": 1,
+  "reason": "requires fresh NativeTokenColors artifacts in NOCTIUM_NATIVE_TOKEN_COLORS_DIR; requires a verified deriveFor bundle and trusted proof parameters"
+ },
+ "runtime/tests/nested_either_return.rs": {
+  "count": 1,
+  "reason": "requires fresh NestedEitherReturn Lean artifacts"
+ },
+ "runtime/tests/nested_fixed_byte_record_values.rs": {
+  "count": 2,
+  "reason": "requires fresh NestedFixedByteMapRecordValues artifacts and Compact output JSON"
+ },
+ "runtime/tests/nested_generic_forwarding.rs": {
+  "count": 1,
+  "reason": "requires fresh NestedGenericForwarding artifacts and compact.json"
+ },
+ "runtime/tests/nested_maybe_input.rs": {
+  "count": 4,
+  "reason": "requires fresh NestedMaybeInput artifacts and pinned Compact output"
+ },
+ "runtime/tests/nested_merkle_append_capacity.rs": {
+  "count": 3,
+  "reason": "requires fresh Lean output in NOCTIUM_NESTED_MERKLE_APPEND_CAPACITY_DIR"
+ },
+ "runtime/tests/nested_opaque_lists.rs": {
+  "count": 2,
+  "reason": "requires fresh NestedOpaqueLists artifacts and pinned Compact output"
+ },
+ "runtime/tests/nested_opaque_map.rs": {
+  "count": 1,
+  "reason": "requires fresh Lean artifacts and pinned Compact output"
+ },
+ "runtime/tests/nested_record_key_byte_values.rs": {
+  "count": 3,
+  "reason": "requires fresh NestedTwoParentRecordKeyValues artifacts and Compact output JSON"
+ },
+ "runtime/tests/nested_record_list.rs": {
+  "count": 1,
+  "reason": "requires fresh NestedUInt16RecordList Plan and ZKIR artifacts in NOCTIUM_NESTED_RECORD_LIST_DIR"
+ },
+ "runtime/tests/nominal_aggregate_alias.rs": {
+  "count": 1,
+  "reason": "requires freshly emitted NominalAggregateAlias ledger and specialization artifacts"
+ },
+ "runtime/tests/nominal_contract_interface.rs": {
+  "count": 1,
+  "reason": "requires fresh TypedContractReference artifacts in NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR"
+ },
+ "runtime/tests/nominal_record_equality.rs": {
+  "count": 1,
+  "reason": "requires fresh artifacts in NOCTIUM_NOMINAL_RECORD_EQUALITY_DIR"
+ },
+ "runtime/tests/nominal_record_maybe.rs": {
+  "count": 1,
+  "reason": "requires fresh NominalRecordMaybe artifacts"
+ },
+ "runtime/tests/nominal_uint_maybe.rs": {
+  "count": 1,
+  "reason": "requires fresh NominalUIntMaybeNative.consume artifacts in NOCTIUM_NOMINAL_UINT_MAYBE_DIR"
+ },
+ "runtime/tests/opaque_generic_circuit.rs": {
+  "count": 3,
+  "reason": "requires fresh OpaqueGenericCircuit artifacts in NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR"
+ },
+ "runtime/tests/opaque_lists.rs": {
+  "count": 2,
+  "reason": "requires fresh Lean artifacts and pinned Compact output; requires fresh NestedOpaqueBytesList artifacts and pinned Compact output"
+ },
+ "runtime/tests/opaque_maybe.rs": {
+  "count": 3,
+  "reason": "needs fresh OpaqueMaybe output and the K9 parameters"
+ },
+ "runtime/tests/opaque_string_map.rs": {
+  "count": 2,
+  "reason": "requires fresh Lean artifacts in NOCTIUM_OPAQUE_STRING_MAP_DIR"
+ },
+ "runtime/tests/opaque_string_snapshot_ffi.rs": {
+  "count": 1,
+  "reason": "requires fresh Lean artifacts in NOCTIUM_OPAQUE_CELLS_DIR"
+ },
+ "runtime/tests/opaque_witness_disclosure.rs": {
+  "count": 1,
+  "reason": "requires fresh OpaqueWitnessDisclosure Lean artifacts and the pinned Compact oracle"
+ },
+ "runtime/tests/optional_list_head.rs": {
+  "count": 2,
+  "reason": "requires fresh OptionalListHead ledger outputs in NOCTIUM_OPTIONAL_LIST_HEAD_DIR"
+ },
+ "runtime/tests/ordered_interface_calls.rs": {
+  "count": 3,
+  "reason": "requires fresh OrderedInterfaceCalls artifacts and pinned Compact oracle"
+ },
+ "runtime/tests/ordered_sibling_calls.rs": {
+  "count": 2,
+  "reason": "requires fresh OrderedSiblingCalls artifacts in NOCTIUM_ORDERED_SIBLING_CALLS_DIR"
+ },
+ "runtime/tests/ordinary_indexed_reset.rs": {
+  "count": 1,
+  "reason": "requires fresh OrdinaryIndexedReset artifacts in NOCTIUM_ORDINARY_INDEXED_RESET_DIR"
+ },
+ "runtime/tests/ordinary_merkle.rs": {
+  "count": 1,
+  "reason": "requires fresh Lean output set via NOCTIUM_NATIVE_TEST_ARTIFACTS"
+ },
+ "runtime/tests/p256_wire_roles.rs": {
+  "count": 2,
+  "reason": "requires fresh P256WireRoles artifacts and pinned Compact output"
+ },
+ "runtime/tests/pair_callback_identity.rs": {
+  "count": 10,
+  "reason": "requires fresh WitnessSource witness binding and control artifacts; requires fresh pair control artifacts and Lean ABI and provider vectors; requires fresh pair control artifacts and Lean pending response vectors"
+ },
+ "runtime/tests/private_caller_pair.rs": {
+  "count": 2,
+  "reason": "requires fresh caller and callee Lean artifacts in NOCTIUM_PRIVATE_CALLER_ARTIFACTS"
+ },
+ "runtime/tests/public_address_provider.rs": {
+  "count": 1,
+  "reason": "requires fresh PublicAddressProvider artifacts and pinned Compact output in NOCTIUM_PUBLIC_ADDRESS_PROVIDER_DIR"
+ },
+ "runtime/tests/readable_record_construction.rs": {
+  "count": 3,
+  "reason": "requires fresh MixedSequenceJoin outputs in NOCTIUM_MIXED_SEQUENCE_JOIN_DIR"
+ },
+ "runtime/tests/record_constructor.rs": {
+  "count": 3,
+  "reason": "requires fresh NestedRecordCell artifacts in NOCTIUM_NESTED_RECORD_CELL_DIR; requires fresh NestedFixedBytesRecordCell artifacts in NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR; requires fresh GuardedRecordConstructor.inspect artifacts in NOCTIUM_RECORD_CONSTRUCTOR_DIR"
+ },
+ "runtime/tests/record_key_byte_map_reset.rs": {
+  "count": 1,
+  "reason": "requires fresh RecordKeyByteMapReset artifacts and pinned Compact output JSON"
+ },
+ "runtime/tests/record_list_head_maybe.rs": {
+  "count": 1,
+  "reason": "requires fresh artifacts in NOCTIUM_TYPED_RECORD_LIST_DIR"
+ },
+ "runtime/tests/record_merkle_leaves.rs": {
+  "count": 3,
+  "reason": "requires fresh EnumHistoricMerkleLeaf outputs in NOCTIUM_ENUM_HISTORIC_MERKLE_DIR; requires fresh NativeRecordMerkleLeaves outputs in NOCTIUM_RECORD_MERKLE_DIR; requires fresh NativeNestedRecordMerkleLeaves outputs in NOCTIUM_NESTED_RECORD_MERKLE_DIR"
+ },
+ "runtime/tests/scalar_release.rs": {
+  "count": 1,
+  "reason": "requires fresh compiler-generated scalar circuits in NOCTIUM_SCALAR_SOURCE_DIR"
+ },
+ "runtime/tests/scalar_serialization.rs": {
+  "count": 1,
+  "reason": "requires fresh ScalarSerialization Lean artifacts"
+ },
+ "runtime/tests/scoped_generic_helper.rs": {
+  "count": 2,
+  "reason": "requires fresh ScopedGenericHelper outputs and compact.json in NOCTIUM_SCOPED_GENERIC_DIR"
+ },
+ "runtime/tests/sdk_constructor_abi.rs": {
+  "count": 1,
+  "reason": "Requires fresh constructor Impact and generated NOCTIUM_CONSTRUCTOR_SDK_FRAMES."
+ },
+ "runtime/tests/sdk_initializer_finality/verify.rs": {
+  "count": 1,
+  "reason": "Requires a real initializer proof, public inputs and verifier parameters."
+ },
+ "runtime/tests/sdk_pair_readback.rs": {
+  "count": 3,
+  "reason": "requires generated pair witness artifacts"
+ },
+ "runtime/tests/sdk_scalar_key.rs": {
+  "count": 2,
+  "reason": "requires fresh WitnessSource ledger emission and the official K9 SRS"
+ },
+ "runtime/tests/sdk_scalar_matrix.rs": {
+  "count": 3,
+  "reason": "Requires WitnessSource output, a generated scalar matrix and K9 parameters."
+ },
+ "runtime/tests/sdk_scalar_readback.rs": {
+  "count": 1,
+  "reason": "requires generated scalar witness artifacts"
+ },
+ "runtime/tests/sealed_counter_list_constructor.rs": {
+  "count": 1,
+  "reason": "requires fresh artifacts in NOCTIUM_SEALED_ADT_CONSTRUCTOR_DIR"
+ },
+ "runtime/tests/secp_projections.rs": {
+  "count": 1,
+  "reason": "requires fresh Lean and Compact outputs in NOCTIUM_SECP_PROJECTIONS_DIR"
+ },
+ "runtime/tests/shielded_claim_binding.rs": {
+  "count": 1,
+  "reason": "requires fresh RawShieldedClaims artifacts, in-memory ledger only"
+ },
+ "runtime/tests/signature_bounds.rs": {
+  "count": 2,
+  "reason": "Requires fresh SignatureBounds output under NOCTIUM_SIGNATURE_BOUNDS_DIR."
+ },
+ "runtime/tests/signature_helpers.rs": {
+  "count": 8,
+  "reason": "requires fresh ReadableSignatures artifacts in NOCTIUM_READABLE_SIGNATURES_DIR; requires fresh SignaturePayloads artifacts in NOCTIUM_SIGNATURE_PAYLOADS_DIR; requires fresh SignatureChecks artifacts in NOCTIUM_SIGNATURE_CHECKS_DIR"
+ },
+ "runtime/tests/standard_events.rs": {
+  "count": 2,
+  "reason": "requires fresh StandardEvents Lean artifacts"
+ },
+ "runtime/tests/structured_maps.rs": {
+  "count": 10,
+  "reason": "Requires fresh map size, key, composition and nested record plans with the pinned Compact oracle."
+ },
+ "runtime/tests/two_byte_uint_codec.rs": {
+  "count": 2,
+  "reason": "requires fresh TwoByteUintCodec artifacts in NOCTIUM_TWO_BYTE_UINT_CODEC_DIR"
+ },
+ "runtime/tests/two_parent_record_map.rs": {
+  "count": 2,
+  "reason": "requires fresh TwoParentRecordMap artifacts"
+ },
+ "runtime/tests/typed_contract_reference.rs": {
+  "count": 7,
+  "reason": "requires fresh TypedContractReference artifacts"
+ },
+ "runtime/tests/typed_merkle_leaves.rs": {
+  "count": 2,
+  "reason": "requires fresh NativeTypedMerkleLeaves outputs in NOCTIUM_TYPED_MERKLE_DIR"
+ },
+ "runtime/tests/typed_sum_controls.rs": {
+  "count": 1,
+  "reason": "requires fresh TypedSumControls artifacts in NOCTIUM_TYPED_SUM_CONTROLS_DIR"
+ },
+ "runtime/tests/typed_witness_localnet.rs": {
+  "count": 1,
+  "reason": "Requires a proved call and matching verifier parameters from the localnet bundle."
+ },
+ "runtime/tests/uint128_fab_read.rs": {
+  "count": 1,
+  "reason": "requires fresh artifacts in NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR"
+ },
+ "runtime/tests/unsigned.rs": {
+  "count": 23,
+  "reason": "Overlaps codex/batch20-binder-names."
+ },
+ "runtime/tests/validation.rs": {
+  "count": 7,
+  "reason": "Overlaps codex/batch20-binder-names."
+ },
+ "runtime/tests/vector_map_keys.rs": {
+  "count": 2,
+  "reason": "requires fresh VectorMapKeys artifacts in NOCTIUM_VECTOR_MAP_KEYS_DIR"
+ },
+ "runtime/tests/witness_checker.rs": {
+  "count": 3,
+  "reason": "requires fresh WitnessSource ledger, witness and control artifacts; requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K9 SRS"
+ },
+ "runtime/tests/witness_control.rs": {
+  "count": 11,
+  "reason": "Requires fresh hash, point and private state plans or WitnessSource caller and callee proofs with pinned K9 parameters."
+ },
+ "runtime/tests/witness_execution_public.rs": {
+  "count": 8,
+  "reason": "Requires authenticated public intent bundles, packaged client reports and pinned proof parameters."
+ },
+ "runtime/tests/witness_gate_short_circuit.rs": {
+  "count": 1,
+  "reason": "requires fresh WitnessGateShortCircuit artifacts in NOCTIUM_WITNESS_GATE_SHORT_CIRCUIT_DIR"
+ },
+ "runtime/tests/zero_byte_fab_hash_to_curve.rs": {
+  "count": 1,
+  "reason": "requires fresh ZeroByteFabHashToCurve artifacts and Compact output in NOCTIUM_ZERO_BYTE_FAB_CURVE_DIR"
+ },
+ "scripts/proofs/native/burn.rs": {
+  "count": 2,
+  "reason": "Requires NOCTIUM_TRANSFER_ARTIFACTS."
+ },
+ "scripts/proofs/native/burn_from_proof.rs": {
+  "count": 5,
+  "reason": "Requires generated burnFrom statements and proofs."
+ },
+ "scripts/proofs/native/calls.rs": {
+  "count": 1,
+  "reason": "Requires NOCTIUM_TRANSFER_ARTIFACTS."
+ },
+ "scripts/proofs/native/history.rs": {
+  "count": 4,
+  "reason": "Requires fresh mint artifacts and the official K15 SRS."
+ },
+ "scripts/proofs/native/linked.rs": {
+  "count": 2,
+  "reason": "Requires linked mint artifacts and both proof parameter sets."
+ },
+ "scripts/proofs/native/mint.rs": {
+  "count": 1,
+  "reason": "Requires NOCTIUM_MINT_ARTIFACTS and proof parameters."
+ },
+ "scripts/proofs/native/receipts.rs": {
+  "count": 1,
+  "reason": "Overlaps codex/batch20-rust-mutations."
+ }
 }

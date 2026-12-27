@@ -143,8 +143,7 @@ private theorem expectedImpactPayloadsFrom_allActive
             some ⟨true, payload⟩ := by
           unfold expectedImpactObservationAt
           rw [guardSelected, groupSelected]
-          simp [sourceObservation, payloadValues, ScalarNormalization.interpret,
-            ScalarTermMeaning.interpret?, observeImpact]
+          simp [sourceObservation, payloadValues, ScalarNormalization.interpret, observeImpact]
         have suffixTail : expected.groups.drop (ordinal + 1) = rest := by
           have tailEq := congrArg List.tail suffix
           simpa [List.tail_drop] using tailEq
@@ -321,7 +320,7 @@ private theorem decodedImpactFields {raw : Json} {guard : Operand} {values : Lis
       (do NativeRelationJson.decodeOperands (← raw.getObjVal? "inputs")) = .ok values := by
   simp [NativeRelationJson.decodeInstruction,
     ScalarValidationOutputMeaning.nativeJson_stringField_eq, opcode,
-    ScalarValidationMeaning.bind_ok, ScalarValidationOutputMeaning.map_ok] at decoded
+    ScalarValidationMeaning.bind_ok] at decoded
   rcases decoded with ⟨_, found, foundParsed, body⟩
   cases found with
   | immediate active =>
@@ -335,7 +334,7 @@ private theorem decodedImpactFields {raw : Json} {guard : Operand} {values : Lis
     cases guardEq
     cases valuesEq
     refine ⟨foundParsed, ?_⟩
-    simpa only [inputJsonParsed, valuesDecoded, Bind.bind, Except.bind]
+    simp only [inputJsonParsed, valuesDecoded, Bind.bind, Except.bind]
   | reference name =>
     simp only [Bind.bind, Except.bind] at body
     simp at body
@@ -350,9 +349,9 @@ private theorem observed_payload_is_masked {guard : Scalar} {values : List Scala
     cases accepted
     simp [active]
   · by_cases inactive : guard = zero
-    · simp [observeImpact, active, inactive, zero_ne_one] at accepted
+    · simp [observeImpact, inactive, zero_ne_one] at accepted
       cases accepted
-      simp [active, inactive, zero_ne_one]
+      simp [inactive, zero_ne_one]
     · simp [observeImpact, active, inactive] at accepted
 
 private theorem reference_not_immediate {text : String}
@@ -1373,6 +1372,8 @@ theorem acceptedPrivateInputSupportsMeaning
       expected.inputs[state.inputCount]? = some requirement ∧
       requirement.ty.isForeign = false ∧ requirement.activityGuard = none ∧
       SupportsMeaning raw := by
+  have _ := hash
+  have _ := witness
   obtain ⟨state, next, checked⟩ :=
     RangeDedupProducer.validateInstructionLoop_step accepted member
   obtain ⟨requirement, selected⟩ := accepted_input_requirement_selected
@@ -1400,6 +1401,8 @@ theorem acceptedPublicInputSupportsMeaning
       Backend.Native.validateInstruction expected state raw = .ok next ∧
       expected.inputs[state.inputCount]? = some requirement ∧
       requirement.ty.isForeign = false ∧ SupportsMeaning raw := by
+  have _ := hash
+  have _ := witness
   obtain ⟨state, next, checked⟩ :=
     RangeDedupProducer.validateInstructionLoop_step accepted member
   obtain ⟨requirement, selected⟩ := accepted_input_requirement_selected
@@ -1521,7 +1524,7 @@ theorem acceptedProfileOrderedImpactPayloads
         rw [same] at tailResult
         have notImpact : impactOpcodeRow raw = false := by
           cases row.supported <;> simp_all [impactOpcodeRow]
-        simp [expectedImpactPayloadsFrom, impactOpcodeCount, notImpact,
+        simp [impactOpcodeCount, notImpact,
           Program.groups] at tailResult ⊢
         exact tailResult
 

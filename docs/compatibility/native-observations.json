@@ -161,7 +161,7 @@
       "subjectSha256": "c02386db1435b53938ec2eaad4920a1354d1da1d5ed9e7f590eb05876f7ff526",
       "positive": "The authenticated named constructor preserves ordered projections and reads 17, true and 23, as the Compact oracle does. Nested Either has the argument and result leaves of the Compact oracle and keeps distinct Bool roles. Unit and Maybe keep logical empty payloads: the export has three physical outputs, the result and two separate tags. An execution returns them as 10, 1 and 0, and the logical results show both payloads as Unit. Fixed bytes [1,128,255] return 1 and 255. The two exported interfaces match the Compact 0.38.0 contract information, and each binds its source, profile and selected payloads. Two operations of one contract form one bundle set with an identity that does not depend on their order.",
       "negative": "A changed Unit tag in the returned values fails the circuit check. A changed projection, initializer or Unit tag source, another operation's plan and a missing or changed witness pair reject at assembly. Sibling witness files, same-length tampering in each role, unlisted and missing files reject at verification, and a replaced manifest rejects under the external digest. Private material, unsafe paths and duplicate or missing roles reject. A wrong constructor byte length rejects. A bundle set rejects an unpinned bundle, a zero compiler digest, another compiler digest, source name, source or state schema, and a missing or duplicate operation. Another profile rejects before the set is made.",
-      "passed": true,
+      "passed": false,
       "suite": "host",
       "checks": [
         "named_composite_constructor_preserves_one_checked_argument",
@@ -240,9 +240,9 @@
     },
     "C-LANG-ASSERT": {
       "subjectSha256": "7f63fad619cba8aaabed89defa1d5bb4d6996b8cbaa9be725b3d2594676050b7",
-      "positive": "The five NamedProofUnit cases preserve state and produce no fields for Unit. Both true tuple gates yield only 7. An inactive false gate does not interrupt execution.",
+      "positive": "The five NamedProofUnit cases produce no fields for Unit. checkGate also compares the state after the call. Both true tuple gates yield only 7. An inactive false gate does not interrupt execution.",
       "negative": "Two false predicates report outer tuple denied first. A false helper argument and an altered active public gate fail, and a failing nested assertion prevents continuation.",
-      "passed": true,
+      "passed": false,
       "suite": "additional",
       "checks": [
         "unit_helper_argument_assertion_rejects_false_and_binds_the_input",
@@ -267,7 +267,7 @@
       "subjectSha256": "279f2fac7891ef7c9a83c38e715370a14f2e52ee665f22ba2c6762a95569d9cd",
       "positive": "Exact, compatible range and absent source API declarations emit byte-identical ZKIR. A compatible transitive target requirement compiles.",
       "negative": "The CLI rejects malformed and incompatible API requirements, an incompatible imported module, and an independent selected-target mismatch. Rejected compilation leaves no output directory.",
-      "passed": true,
+      "passed": false,
       "suite": "additional",
       "checks": [
         "scripts/check-source.sh source-target-compatibility"
@@ -277,12 +277,13 @@
       "subjectSha256": "3affefb791049b9f3a7dd3d83497c594f635f1d77a481e264b0462560ba24d6c",
       "positive": "One packet request with seed 7 produces total 26 and flag true. The selected branch checks its local value, then the continuation observes the outer binding on both paths.",
       "negative": "Elaboration rejects duplicate fields and names, unknown fields, wrong arity, escaped bindings and implicit disclosure of private projections.",
-      "passed": true,
+      "passed": false,
       "suite": "additional",
       "checks": [
         "readable_bind_patterns_summarize_typed_packet_without_a_provider",
         "readable_bind_patterns_unpack_one_packet_and_check_the_native_returns",
-        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms"
+        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms",
+        "finite_range_restores_outer_binding_after_typed_callbacks"
       ]
     },
     "C-SDK-INTEGRATION": {
@@ -303,8 +304,8 @@
     },
     "C-SDK-MAINTENANCE": {
       "subjectSha256": "ab33399c41c907d1d5e64b48c663c5e0f21708106d79436b1c4b03df39c6c711",
-      "positive": "Three regenerated verifiers match the retained key hashes. Reconstructing the signed V4 remove+insert at the retained address yields the historical signing digest. On one fresh in-memory two-operation ledger, the proved prior call for 14 passes at counter 0. The replacement proof for 15 passes after replacement (1) and after lock (6). A to B to C reaches 2 and 3, authenticated IR insertion and removal reach 4 and 5, and lock empties the committee. Exact ledger state bytes match the predicted successor at every step. Both retained rotation messages, signatures and public states reproduce. Both IR unit signing digests match.",
-      "negative": "Wrong signer and unchanged sibling refuse replacement. Changing only the remove name, only the insert name, both names or only the IR fails InvalidCommitteeSignature. Both V4 actions in their original order and the key bytes stay fixed for all three retargetings. Replaying a signed replacement in a fresh intent reaches ReplayCounterMismatch with zero events and unchanged contract. The prior proof fails InvalidProof after replacement. Both retired signers, duplicate IR insertion, early and wrong-operation removal, and all three attempted preparation paths after lock reject. Replaying the signed lock fails KeyNotInCommittee. Previous state bytes are rejected as each successor.",
+      "positive": "Three regenerated verifiers match the retained key hashes. Reconstructing the signed V5 remove+insert at the retained address yields the historical signing digest. On one fresh in-memory two-operation ledger, the proved prior call for 14 passes at counter 0. The replacement proof for 15 passes after replacement (1) and after lock (6). A to B to C reaches 2 and 3, authenticated IR insertion and removal reach 4 and 5, and lock empties the committee. Exact ledger state bytes match the predicted successor at every step. Both retained rotation messages, signatures and public states reproduce. Both IR unit signing digests match.",
+      "negative": "Wrong signer and unchanged sibling refuse replacement. Changing only the remove name, only the insert name, both names or only the IR fails InvalidCommitteeSignature. Both V5 actions in their original order and the key bytes stay fixed for all three retargetings. Replaying a signed replacement in a fresh intent reaches ReplayCounterMismatch with zero events and unchanged contract. The prior proof fails InvalidProof after replacement. Both retired signers, duplicate IR insertion, early and wrong-operation removal, and all three attempted preparation paths after lock reject. Replaying the signed lock fails KeyNotInCommittee. Previous state bytes are rejected as each successor.",
       "passed": false,
       "suite": "maintenance",
       "checks": [
@@ -359,7 +360,7 @@
       "subjectSha256": "05e113cc0c783b0350a8a778421f6e8e78e609f9a3619ee1d1a24e7c10ff688a",
       "positive": "The fresh relation matches zero and UInt128 maximum index digests. Inverting the high nonce byte at maximum leaves the result unchanged.",
       "negative": "31-byte nonce and index 2^128 fail. Changing only one byte in the returned digest without changing inputs fails the original relation.",
-      "passed": true,
+      "passed": false,
       "suite": "shielded",
       "checks": [
         "indexed_shielded_nonce_matches_compact_and_discards_the_high_byte",
@@ -411,7 +412,8 @@
         "a_merged_amount_stays_in_range",
         "compact_makes_the_same_calls",
         "a_coin_of_the_same_transaction_becomes_a_transient",
-        "a_received_coin_merges_with_a_stored_coin"
+        "a_received_coin_merges_with_a_stored_coin",
+        "a_received_coin_joins_a_stored_coin"
       ],
       "fixtures": [
         "Coins"
@@ -451,8 +453,8 @@
     "C-STDLIB-NATIVETOKEN": {
       "subjectSha256": "50d8a6ffa20bbd5bc0cb2eefc805be22df4753605acc27c3a2fd031617bf587d",
       "positive": "Checked derive and deriveFor against pinned vectors. Native colour is always Bytes32 of zeros across domain and contract changes, including all-zeros and all-255 arguments. The comparison colour changes independently.",
-      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission. The refusal of 31 bytes, 33 bytes and the byte 256 is tested, its reason is not.",
-      "passed": true,
+      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission.",
+      "passed": false,
       "suite": "additional",
       "checks": [
         "native_token_and_contract_colors_match_compact",
@@ -506,7 +508,8 @@
         "a_coin_record_keeps_its_shape_and_bounds",
         "every_collection_takes_every_amount",
         "a_coin_of_an_earlier_block_is_found_by_its_commitment",
-        "an_unreceived_coin_and_a_coin_of_another_contract_have_no_input"
+        "an_unreceived_coin_and_a_coin_of_another_contract_have_no_input",
+        "compact_makes_the_same_calls"
       ],
       "historicalInputsSha256": {
         "1623-coin-codec-abi/compact.json": "c6396446e358b5b2ca3a3649d779a07a0de8e6e712684946c347911f1a0870ea"
@@ -529,7 +532,8 @@
         "one_call_cannot_name_a_coin_twice",
         "the_ledger_takes_each_coin_once",
         "wallet_coins_join_the_offer_and_no_coins_give_none",
-        "a_malformed_amount_and_a_missing_parent_are_refused"
+        "a_malformed_amount_and_a_missing_parent_are_refused",
+        "a_used_key_keeps_its_coin"
       ],
       "fixtures": [
         "Coins",
@@ -654,7 +658,7 @@
       "subjectSha256": "bbddd4147f453f136720ea6286a9b1e9af51799f10ff44d6ba5e929190d21dbd",
       "positive": "Nine Compact results match the native return. Three self-payment result frames have verified K12 proofs. Raw absent change retains both maximum amounts. Sending 0 or 2 of 5 returns change and sending 5 returns none.",
       "negative": "A proof fails with a changed statement, payment amount or change amount. A result with another type name, a missing field, another field order or a tag that is not Boolean is refused. A payment of 6 of 5 units is refused.",
-      "passed": true,
+      "passed": false,
       "suite": "shielded",
       "checks": [
         "compact_send_results_roundtrip_the_native_return_abi",
@@ -735,7 +739,7 @@
       "subjectSha256": "02a7a9a3888ba61c7e784f22293754a6d72c54e84f952da6c2353b9b5dce5f0b",
       "positive": "The checks require that the fresh ledger event at catalog position 6, the Compact 0.38.0 event and the finalized log in tests/standard-event-catalog-localnet-evidence.json agree on v1, 80 bytes and SHA-256 e347b43bac53302784c05ab04d42504d02b4f73db937e9d7c084472474c77d08. Zero and 2^127 + 66051 produce the exact 16-byte little-endian amount with domain before token type.",
       "negative": "2^128 fails admission. Swapping just the first two 32-byte segments fails native checking at each accepted amount.",
-      "passed": true,
+      "passed": false,
       "suite": "events",
       "checks": [
         "test_current_source_plan_and_relation",

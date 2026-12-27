@@ -113,18 +113,26 @@ def guards : Json := Json.arr #[
   equality (reference "_noctium_absence_5")
     (Json.mkObj [("tag", toJson ("bool" : String)), ("value", toJson false)])]
 
+private def cellInitializer (cell parameter : String) : Json := Json.mkObj [
+  ("state", toJson cell), ("type", toJson ("Native" : String)),
+  ("value", Json.mkObj [("kind", toJson ("scalarExpression" : String)), ("expression", reference parameter)])]
+def constructorSchema : Json := Json.mkObj [
+  ("parameters", Json.arr ((["root", "campaign"].map fun name =>
+    Json.mkObj [("name", toJson name), ("type", toJson ("Native" : String))]).toArray)),
+  ("initializers", Json.arr #[cellInitializer "acceptedRoot" "root", cellInitializer "campaignId" "campaign"])]
+
 /-- Decode the semantic plan fields and check their exact schema/read/guard
 layout. Target profile and descriptive circuit metadata are carried as JSON,
 not treated as authenticated build or implementation evidence. -/
 def decode (json : Json) : Except String (List SymbolicOp) := do
   exactFields json ["targetProfile", "target", "stateLayout", "state", "schemaVersion", "reads",
-    "operations", "nativeCircuitFile", "guards", "entrypoint", "contractName", "circuit"]
-  ensure ((← naturalField json "schemaVersion") == 1) "unsupported plan schema version"
+    "operations", "nativeCircuitFile", "guards", "entrypoint", "contractName", "circuit", "constructor"]
+  ensure (NativeRelationJson.currentHeader json) "unexpected plan header"
   ensure ((← str json "target") == "midnight-ledger-10-zkir-4.0.0-rc.2") "unexpected target"
   ensure ((← str json "contractName") == "PrivateClaim" && (← str json "entrypoint") == "claim" &&
     (← str json "nativeCircuitFile") == "PrivateClaim.claim.zkir") "unexpected claim artifact identity"
-  ensure (NativeRelationJson.currentLayout json) "unexpected state layout"
   ensure (sameJson 1000 (← json.getObjVal? "state") schema) "unexpected native state slots"
+  ensure (sameJson 1000 (← json.getObjVal? "constructor") constructorSchema) "unexpected claim constructor"
   ensure (sameJson 1000 (← json.getObjVal? "reads") reads) "unexpected ordered native read declarations"
   ensure (sameJson 1000 (← json.getObjVal? "guards") guards) "unexpected state requirements"
   (← (← json.getObjVal? "operations").getArr?).toList.mapM operation

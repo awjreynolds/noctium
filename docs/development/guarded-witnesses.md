@@ -1,5 +1,7 @@
 # Guarded typed witnesses
 
+> Current qualification needs evidence from R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Typed witnesses inside structured branches use native binding schema 2. Each static call row carries a closed Boolean `guard`, its source call path and site, and its exact result slots. The control-plan format stays at version 2. Straight-line witness bindings retain schema 1.
 
 The Rust Session evaluates call guards in static order. An active row must match the next source-executed provider call. An inactive row receives canonical slot defaults and makes no provider request. A missing active call, an unexpected call or an unavailable guard reference rejects execution. Completion processes trailing inactive rows before exporting the native input map.
@@ -15,6 +17,8 @@ Native constraints enforce inactive defaults independently of the branch's ordin
 Private values used to control public observations still require explicit disclosure. A private-state stage executes in its selected host branch. The circuit retains the corresponding computation, but does not prove persistence of the host's journal or private store. Provider callbacks and host timing remain visible to the host.
 
 ## Authoring and scope
+
+Adding a witness preserves grouped scalar output names and types. For example, `output x : Bytes 32 := input` keeps a single `x` in a scalar group. To expose a record, qualify every output in the group with `result.`, as in `output result.keyX : Native := x` and `output result.keyY : Native := y`. The [ConfidentialToken example](../../examples/openzeppelin/ConfidentialToken.lean) uses this spelling for its checked record fields.
 
 The [Source fixture](../../tests/GuardedWitness.lean) uses `noctium_witness_circuit` and an ordinary contract entrypoint. Its flag provider selects an amount provider and a unit or empty-result provider. A shared tail call follows the branch. Each selected branch stages a private value, and the contract stores the checked public result.
 
@@ -34,9 +38,9 @@ The [focused Rust case](../../runtime/tests/guarded_witness.rs) drives both prov
 
 Existing straight-line schema-1 artifacts supply byte-comparison checks. These checks do not establish general lowering correctness, provider honesty or private-store persistence. The existing witness semantic model does not qualify the new guarded binding format.
 
-The earlier retained relation contains 48 instructions, seven static calls
-and five private witness fields. Its binding occupies 9,060 bytes. The
-retained tests still cover this version.
+The retained relation contains 47 instructions, seven static calls and five
+private witness fields. Its binding is 7,700 bytes. The retained Rust tests
+consume this fixture.
 
 ## Comparison reuse in the current compiler
 

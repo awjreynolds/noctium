@@ -491,7 +491,7 @@ theorem apply_runs_when_enabled (input : Inputs)
   rw [apply_disclosure]
   rw [entryCircuit]
   simp only [Except.bind, Bind.bind]
-  simp only [state]
+  simp only [state, LedgerState.resetCallEffects]
   rw [effectsSuccess']
   simp [Entrypoint.evalReturns, applyEntry, BoundedScalars, state, pure, Except.pure]
 

@@ -331,3 +331,28 @@ rule:
   any: [{kind: command}, {kind: redirected_statement}]
   all: [{regex: 'tests/compact/[\w./-]+\.mjs'}, {regex: 'evidence(/|\.json)'}]
   not: {inside: {kind: redirected_statement}}
+---
+id: stale-impact-plan-rust
+language: rust
+severity: error
+rule:
+  kind: macro_invocation
+  all:
+    - regex: 'json!\s*\('
+    - regex: '"entrypoint"\s*:'
+    - regex: '"circuit"\s*:\s*\{'
+    - regex: '"operations"\s*:'
+    - any:
+        - regex: '"schemaVersion"\s*:\s*1\b'
+        - not: {regex: '"sharedBindings"\s*:'}
+---
+id: plan-input-codec-rust
+language: rust
+severity: error
+rule:
+  kind: call_expression
+  has: {field: function, regex: '(^|::)input_value$'}
+  inside:
+    stopBy: end
+    kind: function_item
+    has: {field: name, regex: '^(parse_input_environment|supply_inputs)$'}

@@ -243,7 +243,7 @@
   {"name": "c223", "kind": {"cell": "UIntRange<18446744073709551616>"}},
   {"name": "c224", "kind": {"cell": "Bytes<32>"}},
   {"name": "c225", "kind": {"cell": "Bool"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "v0"},
   {"type": "UIntRange<18446744073709551616>", "name": "v1"},
@@ -462,7 +462,8 @@
  "contractName": "StateLayoutWide",
  "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "writtenValues",
   "inputs":
   [{"visibility": "public", "type": "Bool", "name": "v0"},

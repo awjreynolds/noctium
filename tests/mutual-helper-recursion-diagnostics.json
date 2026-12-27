@@ -7,7 +7,7 @@
     "output": "3",
     "compactSourceSha256": "d9092087755b26823aa8e79f7feeaf7c26692114819f8347157fbdda0258299e",
     "noctiumSourceSha256": "8e31b41f5ab680ccb71ca524763350629cf291b3b048ee668a3a199317d87612",
-    "impactSha256": "a4e4c5f32f87b75fbc782115e3e234167f00c5e6a56380f52ea648a2cfac63be",
+    "impactSha256": "e27a4ff25e1eba2370d758ad4d4ff83f203fb2503c18c2a5f6e8a52c2ab67951",
     "zkirSha256": "93ab20f680a8b7891ff5d2f3d6271cc8cb75dbbf7466351f45487a9f8f196292",
     "compactCommand": "compactc --feature-ledger-10 --skip-zk tests/compact/MutualHelperRecursion.compact build/experiments/mutual-helper-recursion/compact-control",
     "noctiumCommand": "lake exe noctium compile tests/MutualHelperRecursion.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output build/experiments/mutual-helper-recursion/native-control"
@@ -21,7 +21,7 @@
       "compactSourceSha256": "262d4b2f7baa65f6005816f582a0051f81d121eaae080f93586ab015e4f54b20",
       "noctiumCommand": "lake exe noctium compile build/experiments/mutual-helper-recursion/original.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output build/experiments/mutual-helper-recursion/original-native-out",
       "noctiumStatus": 1,
-      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/original.lean:17:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/original.lean:20:17: error: entrypoint requires a registered Noctium circuit\nbuild/experiments/mutual-helper-recursion/original.lean:26:0: error: source contains no Noctium circuit declarations",
+      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/original.lean:17:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/original.lean:20:17: error: entrypoint requires a registered Noctium circuit",
       "noctiumSourceSha256": "a4d59d5734a0ee6cbc914d3a086525f5ffae9f8901a3fee46fef41392e0a4e2b",
       "executableOutputAbsent": true
     },
@@ -33,7 +33,7 @@
       "compactSourceSha256": "f768aa202412e3813f6c2741f481f2db4048794bb2fd35542d6aff26e42cb980",
       "noctiumCommand": "lake exe noctium compile build/experiments/mutual-helper-recursion/shifted.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output build/experiments/mutual-helper-recursion/shifted-native-out",
       "noctiumStatus": 1,
-      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/shifted.lean:18:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/shifted.lean:21:17: error: entrypoint requires a registered Noctium circuit\nbuild/experiments/mutual-helper-recursion/shifted.lean:27:0: error: source contains no Noctium circuit declarations",
+      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/shifted.lean:18:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/shifted.lean:21:17: error: entrypoint requires a registered Noctium circuit",
       "noctiumSourceSha256": "2200ae27c6943a472b6ea2450d240f0ea121e9c80a2bd01432bf4e5550b44155",
       "executableOutputAbsent": true
     }

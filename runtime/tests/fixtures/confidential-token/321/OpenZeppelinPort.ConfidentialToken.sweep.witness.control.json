@@ -405,6 +405,7 @@
      {"line": 77,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "accountId does not match derivedAccountId",
      "condition":
      {"tag": "eq",
       "span":
@@ -430,6 +431,7 @@
      {"line": 77,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "derivedPk is the identity",
      "condition":
      {"tag": "eq",
       "span":

@@ -13,7 +13,9 @@ private def cells (count : Nat) : List String :=
 private def contractSource (name : String) (fields : List String) (written : List Nat) : String :=
   let line := fun indent text => indent ++ text ++ "\n"
   s!"noctium_contract {name} where\n" ++ String.join (fields.map (line "  ")) ++
-    "  entry update uses updateInputs where\n    require eq(value, uint(14))\n" ++
+    (if name == "LayoutOpaque" then
+      "  constructor(memo : OpaqueBytes) where initialize note := memo end\n" else "") ++
+    "  entry update uses updateInputs where\n    assert eq(value, uint(14)), \"wrong layout value\"\n" ++
     String.join (written.map fun index => line "    " s!"write c{index} := value") ++
     "  end\nend"
 

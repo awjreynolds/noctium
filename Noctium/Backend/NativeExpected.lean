@@ -281,6 +281,7 @@ def expectedEntrypointFromPlan (plan : Impact.Plan) (value : Entrypoint) :
       guardResults.flatMap (·.bounds)
   }
 
+/-- Derive the expected statement from the entry and its physical ledger plan or return a diagnostic. -/
 def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) :
     Except Diagnostic Expected := do
   let plan ← Impact.lowerLedger state value

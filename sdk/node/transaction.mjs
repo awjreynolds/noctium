@@ -130,9 +130,9 @@ export async function driveNativeWitness(witness, context, input, signal) {
 // Worker-only. The injected Rust Localnet owns network policy, signing keys and journal CAS.
 // Neither approval callbacks nor the checkpoint store return checked client replies.
 function nativeDriver({client, localnet, profile, attemptId, contractAddress, event, entrypoint = null,
-  networkId, maxDust, approve, checkpoint}) {
+  networkId, maxDust, intentSha256, approve, checkpoint}) {
   if (isMainThread) throw new SdkError("unavailable_capability")
-  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust}, approve)
+  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust, intentSha256}, approve)
   async function step(command, signal) {
     let pending = command === "restore" ? client.advance() : client.command(command)
     for (let i = 0; i < 2048; i++) {
@@ -156,8 +156,11 @@ function nativeDriver({client, localnet, profile, attemptId, contractAddress, ev
       }
       if (operation === "chain.submit.v1" && command !== "submit") throw new SdkError("invalid_reply")
       const entropy = (sign || fund) ? randomBytes(32) : Buffer.alloc(0)
-      try { pending = client.resolve(pending, localnet, {approveSigning: sign, entropy}) }
-      finally { entropy.fill(0) }
+      try {
+        pending = client.resolve(pending, localnet, {
+          approveSigning: sign, entropy, intentSha256: sign || fund ? intentSha256 : undefined
+        })
+      } finally { entropy.fill(0) }
     }
     throw new SdkError("provider_failed")
   }

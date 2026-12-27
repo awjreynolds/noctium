@@ -96,7 +96,9 @@ EDITS = (
         "  lowerFixedByteAt 32 (31 - index) value\n",
         1,
     ),
-    (REWRITES, f"{REWRITES} (reuse : Reuse := {{}}) (gated : Bool := true)", 3),
+    (f"(entry : Entrypoint)\n    {REWRITES}",
+     f"(entry : Entrypoint)\n    {REWRITES} (gated : Bool := true)", 2),
+    (REWRITES, f"{REWRITES} (reuse : Reuse := {{}})", 3),
     (".run {}", ".run {reuse}", 2),
     (f"← {GATE}", f"← if gated then {GATE} else pure program", 1),
     (f"← {ENTRY}\n", f"← {ENTRY} reuse gated\n", 1),
@@ -145,7 +147,8 @@ def emit(root: Path) -> dict[str, dict[str, str]]:
     lean = ("lean", "-D", "Elab.async=false")
     imports.mkdir()
     module = root / "ReuseBaseline.lean"
-    run(*lean, f"--root={root}", "-o", imports / "ReuseBaseline.olean", module, env=env)
+    run(*lean, "-D", "warningAsError=true", f"--root={root}", "-o",
+        imports / "ReuseBaseline.olean", module, env=env)
     for source in SOURCES:
         target = (imports / source).with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)

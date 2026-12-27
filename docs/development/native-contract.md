@@ -1,5 +1,7 @@
 # Source-driven native contract workflow
 
+> Current qualification needs evidence from R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.
@@ -8,7 +10,8 @@ Noctium's compiler is Lean. The [native Rust runtime](native-rust-runtime.md) ex
 
 New native applications should start with the [Rust client](native-client.md), which integrates [proof construction](native-proof-api.md), funding, signing, submission, finalized receipt validation and durable recovery. The [full host-neutral transaction ABI](https://github.com/awjreynolds/noctium/issues/61) remains separate work.
 
-The [local claim guide](../guide/local-claim.md) deploys and calls the private claim on a local network with one command.
+The [local claim guide](local-claim.md) deploys and calls the private claim on a local network with one command.
+
 
 ## Compile the actual Lean source
 
@@ -78,7 +81,8 @@ These checks work without a chain. The second command needs a fetched contract s
   --check-state observed-state.bin --expect-rejection
 ```
 
-The [source-to-ledger run](native-localnet.md) cited here used Ledger 9.
+Each negative case names its expected `reason`. The top-level `replayReason` covers both replay and `--expect-rejection`. Both settings default to `circuit`. Use `state_transcript` for a spent nullifier or a state mismatch during execution. The checker prints the matching public reason and fails on any other error.
+
 
 ## Checkpoint a ledger transcript
 
@@ -181,7 +185,8 @@ the presence, tag and active address against the ZKIR statement. A
 different ledger caller fails the same transcript check. The Rust SDK
 ordinary-call path prepares an absent caller. For a top-level user call,
 `prepare_call_with_unshielded_caller` derives the address from a snapshot
-and one selected coin. `prepare_unshielded_caller` checks that
+and one selected coin. Pass `proved.native()` and `proved.origin()` to
+`prepare_unshielded_caller`. The client checks the parameters, contract state and
 coin against a fresh snapshot and requests signing through a funding
 adapter with explicit caller support. [Midnight caller semantics](https://docs.midnight.network/compact/reference/ledger-adt#caller)
 
@@ -337,7 +342,8 @@ cover self-contract, other-contract, same-bytes user and inactive calls.
 The native checker also rejects a changed recipient tag.
 
 For a proved user-tagged mint, Rust callers use
-`BoundTransaction::prepare_unshielded_mint` with their chain, funding and
+`BoundTransaction::prepare_unshielded_mint` with `proved.native()`,
+`proved.origin()` and their chain, funding and
 signing adapters. It derives the exact recipient, amount and custom token
 from one guaranteed call transcript. The funding adapter receives the
 resulting output-only offer, and signing preserves it. Native ledger validation

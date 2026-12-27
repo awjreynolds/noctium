@@ -25,10 +25,10 @@ noctium_contract Issue69CompositeMap where
     when eq(present, true) read balances[disclose(account)] as before
     write balances[disclose(account)] := fields(disclose(c1x), disclose(c1y), disclose(c2x), disclose(c2y))
     read balances[disclose(account)] as observed
-    require eq(observed_c1x, c1x)
-    require eq(observed_c1y, c1y)
-    require eq(observed_c2x, c2x)
-    require eq(observed_c2y, c2y)
+    assert eq(observed_c1x, c1x), "observed_c1x does not match c1x"
+    assert eq(observed_c1y, c1y), "observed_c1y does not match c1y"
+    assert eq(observed_c2x, c2x), "observed_c2x does not match c2x"
+    assert eq(observed_c2y, c2y), "observed_c2y does not match c2y"
   end
 end
 
@@ -49,5 +49,6 @@ private def issue69MissingFieldDisclosure : Entrypoint :=
     | other => other}
 
 #guard match Disclosure.entrypoint issue69MissingFieldDisclosure with
-  | .error _ => Bool.true
+  | .error message => message.message.startsWith "undisclosed private parameter 'c2y' at tests/Issue69CompositeMap.lean:" &&
+      message.message.endsWith " reaches public nested composite write field 3 of 'balances'; use disclose(...) for the released value"
   | .ok _ => Bool.false

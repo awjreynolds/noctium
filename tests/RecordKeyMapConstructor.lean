@@ -69,7 +69,7 @@ private def constructorActionsJson (ctor : Noctium.Constructor) : Except String 
   let actions ← metadata.getObjVal? "actions"
   actions.getArr?
 
-private def badConstructorRejected
+private def badConstructorRejected (expected : String)
     (change : ConstructorRecordKeyMapInsert → ConstructorRecordKeyMapInsert) : _root_.Bool :=
   match RecordKeyMapConstructor.constructor with
   | some ctor =>
@@ -80,7 +80,7 @@ private def badConstructorRejected
               .insertRecordKeyMap scalarInsert,
               .insertRecordKeyMap (change recordInsert)]}}
           match invalid.validate Capabilities.source with
-          | .error _ => _root_.Bool.true
+          | .error diagnostic => diagnostic.message == expected
           | .ok _ => _root_.Bool.false
       | _ => _root_.Bool.false
   | none => _root_.Bool.false
@@ -135,17 +135,17 @@ private def badConstructorRejected
       | _ => _root_.Bool.false
   | none => _root_.Bool.false
 
-#guard badConstructorRejected (fun insertion => {insertion with fields := [
+#guard badConstructorRejected "constructor record field type mismatch" (fun insertion => {insertion with fields := [
   .mk (.bytes 33) (.disclose ({} : SourceSpan) (.ref "tag")),
   .mk (.bytes 1) (.disclose ({} : SourceSpan) (.ref "id"))]})
-#guard badConstructorRejected (fun insertion => {insertion with value :=
+#guard badConstructorRejected "constructor record field type mismatch" (fun insertion => {insertion with value :=
   (ConstructorRecordKeyMapValue.record (.structure "RecordKeyMapConstructor.Receipt") [
     .mk (.uint 65535) (.disclose ({} : SourceSpan) (.ref "code")),
     .mk .bool (.disclose ({} : SourceSpan) (.ref "accepted"))])})
-#guard badConstructorRejected (fun insertion => {insertion with value :=
+#guard badConstructorRejected "constructor record Map value type mismatch for 'receipts'" (fun insertion => {insertion with value :=
   (ConstructorRecordKeyMapValue.record (.structure "RecordKeyMapConstructor.Other") [
     .mk .bool (.disclose ({} : SourceSpan) (.ref "accepted")),
     .mk (.uint 65535) (.disclose ({} : SourceSpan) (.ref "code"))])})
-#guard badConstructorRejected (fun insertion => {insertion with value :=
+#guard badConstructorRejected "constructor record Map value shape mismatch for 'receipts'" (fun insertion => {insertion with value :=
   (ConstructorRecordKeyMapValue.scalar .bool
     (.disclose ({} : SourceSpan) (.ref "accepted")))})

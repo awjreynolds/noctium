@@ -41,5 +41,8 @@ fn typed_helper_early_return_skips_failing_continuation() {
         );
     }
 
-    assert!(prepare(&plan, &inputs(false, 8), &initial, params, address).is_err());
+    refused(
+        prepare(&plan, &inputs(false, 8), &initial, params, address),
+        "helper assertion failed",
+    );
 }

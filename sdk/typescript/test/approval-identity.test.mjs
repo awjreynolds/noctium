@@ -9,7 +9,7 @@ import {approvals} from "../dist/transaction.js"
 // a string network ID and a decimal string maxDust.
 const subject = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: "a".repeat(64),
   contractAddress: "b".repeat(64), event: "Call", entrypoint: "claim",
-  networkId: "undeployed", maxDust: "10000000000000000000000"}
+  intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "10000000000000000000000"}
 const operations = ["funding.native.v1", "approval.sign.v1"]
 const encode = value => Buffer.from(JSON.stringify(value))
 const pendingRequest = (operation, change) => ({...subject, operation, abiVersion: 1, status: "need_host",
@@ -44,6 +44,14 @@ async function checkAdapter(adapter) {
     assert.equal(code, "signing_refused")
     assert.deepEqual(seen, [{...subject, operation, requestId: "7", capability: "wallet"}])
     assert.ok(Object.isFrozen(seen[0]))
+    for (const [intentSha256, code] of [[undefined, "missing_intent_sha256"], [null, "missing_intent_sha256"],
+      ["8".repeat(64), "intent_sha256_mismatch"], ["", "intent_sha256_mismatch"]]) {
+      assert.deepEqual(await shown(adapter, pendingRequest(operation, {intentSha256})), {seen: [], code})
+      const decide = approvals({...subject, intentSha256}, assert.fail)
+      await assert.rejects(decide(pendingRequest(operation)), {code})
+    }
+    await assert.rejects(approvals({...subject, intentSha256: "A".repeat(64)}, assert.fail)(
+      pendingRequest(operation, {intentSha256: "A".repeat(64)})), {code: "intent_sha256_mismatch"})
     for (const change of crossings)
       assert.deepEqual(await shown(adapter, pendingRequest(operation, change)), {seen: [], code: "invalid_reply"})
   }

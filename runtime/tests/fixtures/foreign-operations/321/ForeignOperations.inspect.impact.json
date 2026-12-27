@@ -21,7 +21,7 @@
   {"name": "identityXMarker", "kind": {"cell": "UIntRange<256>"}},
   {"name": "coordinatesMarker", "kind": {"cell": "UIntRange<256>"}},
   {"name": "decodeMarker", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Secp256k1Base",
@@ -353,8 +353,10 @@
  "guards": [],
  "entrypoint": "inspect",
  "contractName": "ForeignOperations",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Secp256k1Base",
     "name": "kBaseValue",

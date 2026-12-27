@@ -84,7 +84,10 @@ fn sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization()
         &AlignedValue::from(false)
     );
     plan.constructor.as_mut().unwrap().initializers = vec![initializer.clone(), initializer];
-    assert!(construct_state(&plan, &BTreeMap::new()).is_err());
+    refused(
+        construct_state(&plan, &BTreeMap::new()),
+        "duplicate constructor initializer",
+    );
     Ok(())
 }
 

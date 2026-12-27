@@ -377,14 +377,16 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
         funded.node.check_development_runtime()?;
 
         let zero = BTreeMap::from([("total".into(), json!("0"))]);
+        let empty = BTreeMap::new();
         let (arguments_deploy, arguments_evidence) =
-            deploy(&funded, arguments, &ARGUMENTS, &zero, json!(zero)).await?;
+            deploy(&funded, arguments, &ARGUMENTS, &empty, &zero, json!(zero)).await?;
         let route = caller_state(&arguments_deploy.contract_address)?;
         let route_summary = json!({"route": arguments_deploy.contract_address});
         let (caller_deploy, caller_evidence) = deploy(
             &funded,
             caller,
             caller_operation,
+            &route,
             &route,
             route_summary.clone(),
         )
@@ -563,7 +565,7 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
             Some(writer) => {
                 finalize_dual_pair(
                     &funded,
-                    proved.native(),
+                    &proved,
                     writer.runtime,
                     &caller_id,
                     completed.runtime,
@@ -571,10 +573,7 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
                 )
                 .await
             }
-            None => {
-                finalize_journaled_pair(&funded, proved.native(), completed.runtime, &attempt_id)
-                    .await
-            }
+            None => finalize_journaled_pair(&funded, &proved, completed.runtime, &attempt_id).await,
         }
         .context("finalize the funded pair composition")?;
         bound.check_receipt(&receipt)?;

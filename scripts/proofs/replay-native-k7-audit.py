@@ -128,8 +128,8 @@ def distinct(pairs):
 
 
 def audit(runners, auditor, srs, *, drop_package_submit=False):
-    require(type(drop_package_submit) is bool and (not drop_package_submit or OPTIONAL.keys() <= runners.keys()),
-            "package recovery selection")
+    require(type(drop_package_submit) is bool, "audit package recovery flag")
+    require(not drop_package_submit or OPTIONAL.keys() <= runners.keys(), "audit package recovery selection")
     # Each chain is still running for the separate verifier and its public RPC reads.
     starts, pairs = {}, {}
     require(set(BASE) <= set(runners) <= set(BASE) | OPTIONAL.keys(), "runner selection")
@@ -214,8 +214,10 @@ def build(target, command, kind, name):
         env=dict(os.environ, CARGO_TARGET_DIR=str(target)), cwd=ROOT, timeout=1200, check=True,
         capture_output=True)
     rows = (json.loads(line) for line in result.stdout.splitlines())
-    [executable] = [Path(row["executable"]) for row in rows if row.get("executable")
+    executables = [Path(row["executable"]) for row in rows if row.get("executable")
                     and row["target"]["name"] == name and kind in row["target"]["kind"]]
+    require(len(executables) == 1, "executable count")
+    executable = executables[0]
     require(executable.resolve(strict=True).is_relative_to(target), "isolated build")
     return executable
 
@@ -223,8 +225,9 @@ def build(target, command, kind, name):
 def rust_report(output):
     lines = output.splitlines()
     require(lines.count(f"test {SELECTOR} ... ok".encode()) == 1, "Rust selector")
-    [report] = [json.loads(line, object_pairs_hook=FINALITY["unique"]) for line in lines if line.startswith(b"{")]
-    return report
+    reports = [json.loads(line, object_pairs_hook=FINALITY["unique"]) for line in lines if line.startswith(b"{")]
+    require(len(reports) == 1, "Rust report count")
+    return reports[0]
 
 
 def prepare_optional(work, bundle, params, selected, binaries, *, drop_package_submit=False):
@@ -253,8 +256,8 @@ def prepare_optional(work, bundle, params, selected, binaries, *, drop_package_s
 
 
 def replay(work, preflight, selected=(), *, drop_package_submit=False):
-    require(type(drop_package_submit) is bool and (not drop_package_submit or set(selected) == OPTIONAL.keys()),
-            "package recovery selection")
+    require(type(drop_package_submit) is bool, "replay package recovery flag")
+    require(not drop_package_submit or set(selected) == OPTIONAL.keys(), "replay package recovery selection")
     bundle, params = prepare_inputs(work)
     print("Preparing native runners and receipt auditor", file=sys.stderr, flush=True)
     target = work / "cargo"

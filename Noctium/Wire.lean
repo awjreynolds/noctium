@@ -38,8 +38,6 @@ private def FieldBytes.decodeFrame (field : FieldBytes type) (frame : Expr (.byt
         (.assertE (.eq (.bytesField encoded 0) (.bytesField input 0))
           (.assertE (.eq (.bytesField encoded 1) (.bytesField input 1)) result))))
 
-/-- Check that every byte after the low 32 bytes is zero. Each chunk is at most
-31 bytes, so its field projection cannot wrap modulo the field. -/
 private def assertZeroTail {length : Nat} (value : Expr (.bytes length))
     (offset : Nat) (body : Expr type) : Expr type :=
   if _beforeEnd : offset < length then
@@ -258,15 +256,18 @@ def ScalarCodec.serialize (codec : ScalarCodec type) (value : Expr type)
   sum ▸ Expr.concatBytes (.bytesLiteral versionWidth serializedVersion)
     (codec.encodeFrame value (length - versionWidth) room)
 
-/-- Refuse other version bytes, then decode the value behind them. The bytes after the value are
-not read, as in format 0.0. -/
 def ScalarCodec.deserialize (codec : ScalarCodec type) {length : Nat}
     (value : Expr (.bytes length)) : Expr type :=
   let input : Expr (.bytes length) := .ref "$serializedBytes"
+  let stop := versionWidth + codec.width
+  let payload := Expr.sliceBytes input versionWidth stop
+  let decoded := match fieldBytes type with
+    | some field => field.decode payload
+    | none => codec.decode payload
   .letE "$serializedBytes" value
     (.assertE (.eq (ty := .native) (.fromBytes (.sliceBytes input 0 versionWidth))
         (.fromBytes (.bytesLiteral versionWidth serializedVersion)))
-      (codec.decode (.sliceBytes input versionWidth (versionWidth + codec.width))))
+      (assertZeroTail input stop decoded))
 
 private def shieldedNonceDomainTag (change : Bool) : String :=
   if change then "midnight:kernel:nonce_evolve/2" else "midnight:kernel:nonce_evolve"
@@ -312,23 +313,25 @@ private def shieldedDigestWithTag (domainBytes : String) (recipientTag : Expr (.
     (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
     (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
   let domain : Expr (.bytes 21) := .bytesLiteral 21 (domainBytes.toList.map Char.toNat)
-  let amountBytes : Expr (.bytes 16) :=
-    .sliceBytes (.toBytes32 (.cast .native amount)) 0 16
-  let preimage : Expr (.bytes 134) :=
-    .concatBytes domain (.concatBytes nonce (.concatBytes color
-      (.concatBytes amountBytes (.concatBytes recipientTag address))))
-  .sha256 preimage
+  .persistentHashFab {} (.tuple [
+    .bytes 21, .bytes 32, .bytes 32, .scalar (.uint (2 ^ 128 - 1)), .bytes 1, .bytes 32]) [
+      ⟨_, domain⟩, ⟨_, nonce⟩, ⟨_, color⟩, ⟨_, amount⟩, ⟨_, recipientTag⟩, ⟨_, address⟩]
 
 def shieldedCoinDigest (domainBytes : String) (tag : Nat) (nonce color : Expr (.bytes 32))
     (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
   shieldedDigestWithTag domainBytes (.bytesLiteral 1 [tag]) nonce color amount address
 
+def selectedRecipientTag (isContract : Expr .bool) : Expr (.bytes 1) :=
+  .sliceBytes (.toBytes32 (.select isContract (.native 0) (.native 1))) 0 1
+
+def recipientTag : Expr .bool → Expr (.bytes 1)
+  | .bool isContract => .bytesLiteral 1 [if isContract then 0 else 1]
+  | isContract => selectedRecipientTag isContract
+
 def shieldedCoinDigestForRecipient (domainBytes : String)
     (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
     (isContract : Expr .bool) (recipient : Expr (.bytes 32)) : Expr (.bytes 32) :=
-  let tagNative : Expr .native := .select isContract (.native 0) (.native 1)
-  let recipientTag : Expr (.bytes 1) := .sliceBytes (.toBytes32 tagNative) 0 1
-  shieldedDigestWithTag domainBytes recipientTag nonce color amount recipient
+  shieldedDigestWithTag domainBytes (recipientTag isContract) nonce color amount recipient
 
 /-- Bind the exact ledger claim to the staged coin and its address tag. -/
 def shieldedActionDigest (action : ShieldedAction) (nonce color : Expr (.bytes 32))
@@ -337,5 +340,10 @@ def shieldedActionDigest (action : ShieldedAction) (nonce color : Expr (.bytes 3
   | .receive => shieldedCoinDigest "midnight:zswap-cc[v1]" 0 nonce color amount address
   | .input => shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonce color amount address
   | .output tag => shieldedCoinDigestForRecipient "midnight:zswap-cc[v1]" nonce color amount tag address
+
+theorem ownPaymentDigest_eq_receiptDigest (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (self : Expr (.bytes 32)) :
+    shieldedActionDigest (.output (.bool true)) nonce color amount self =
+      shieldedActionDigest .receive nonce color amount self := rfl
 
 end Noctium.Wire

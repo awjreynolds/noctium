@@ -92,83 +92,93 @@ fn malformed_tags_padding_and_canonical_fields_reject() {
     let start = leaves_offset(&original);
     let mut bad = original.clone();
     bad[start + 3 * 32] = 2;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(checked.decode_wire(&bad), "aggregate enum tag out of range");
     let mut bad = original.clone();
     bad[start + 4 * 32] = 1;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(
+        checked.decode_wire(&bad),
+        "nonzero inactive aggregate enum padding",
+    );
     let mut bad = original.clone();
     bad[start + 1 * 32] = 2;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(
+        checked.decode_wire(&bad),
+        "aggregate scalar outside declared range",
+    );
     let mut bad = original.clone();
     bad[start + 7 * 32 + 1] = 1;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(checked.decode_wire(&bad), "aggregate byte out of range");
     let mut bad = original.clone();
     bad.push(0);
-    assert!(checked.decode_wire(&bad).is_err());
-    assert!(
-        checked
-            .decode_wire(&original[..original.len() - 1])
-            .is_err()
+    refused(
+        checked.decode_wire(&bad),
+        "truncated or trailing aggregate wire data",
     );
-    assert!(checked.decode_wire(&original[..MAGIC.len() + 3]).is_err());
+    refused(
+        checked.decode_wire(&original[..original.len() - 1]),
+        "truncated or trailing aggregate wire data",
+    );
+    refused(
+        checked.decode_wire(&original[..MAGIC.len() + 3]),
+        "truncated aggregate wire header",
+    );
     let mut bad = original.clone();
     bad[start..start + 32].fill(255);
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(
+        checked.decode_wire(&bad),
+        "noncanonical aggregate field bytes",
+    );
     let mut bad = original.clone();
     bad[MAGIC.len() + 4] ^= 1;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(
+        checked.decode_wire(&bad),
+        "aggregate wire type fingerprint mismatch",
+    );
 }
 #[test]
 fn malformed_logical_values_preserve_scalar_and_nominal_identity() {
     let checked = Schema::from_json(&nested_schema()).unwrap();
     let mut bad = nested_value(true);
     bad["items"][0]["id"] = "Test.Other".into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate nominal type mismatch",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"][0]["value"]["value"] = "256".into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate scalar outside declared range",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"][0]["value"]["value"] = "09".into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "expected canonical aggregate scalar decimal",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"][0]["value"]["maximum"] = "511".into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate unsigned type mismatch",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"].as_array_mut().unwrap().swap(0, 1);
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate field name/order mismatch",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"][1]["value"]["items"][0]["value"] = 1.into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate Boolean is not a JSON boolean",
     );
     let mut bad = nested_value(true);
     bad["items"][0]["fields"][2]["value"]["variant"] = "Unknown".into();
-    assert!(
-        checked
-            .encode_json_value(&serde_json::to_vec(&bad).unwrap())
-            .is_err()
+    refused(
+        checked.encode_json_value(&serde_json::to_vec(&bad).unwrap()),
+        "unknown aggregate enum variant",
     );
 }
 #[test]
@@ -191,13 +201,12 @@ fn scalar_extrema_and_full_width_wire_are_checked() {
         serde_json::from_slice::<Json>(&checked.decode_wire(&wire).unwrap()).unwrap(),
         value
     );
-    assert!(
-        checked
-            .encode_json_value(
-                &serde_json::to_vec(&json!({"kind":"native","value":noctium_runtime::MODULUS}))
-                    .unwrap()
-            )
-            .is_err()
+    refused(
+        checked.encode_json_value(
+            &serde_json::to_vec(&json!({"kind":"native","value":noctium_runtime::MODULUS}))
+                .unwrap(),
+        ),
+        "aggregate scalar outside declared range",
     );
     let zero = Schema::from_json(&schema(
         uint("0"),
@@ -209,9 +218,9 @@ fn scalar_extrema_and_full_width_wire_are_checked() {
         zero.encode_json_value(br#"{"kind":"uint","maximum":"0","value":"0"}"#)
             .is_ok()
     );
-    assert!(
-        zero.encode_json_value(br#"{"kind":"uint","maximum":"0","value":"1"}"#)
-            .is_err()
+    refused(
+        zero.encode_json_value(br#"{"kind":"uint","maximum":"0","value":"1"}"#),
+        "aggregate scalar outside declared range",
     );
 }
 #[test]
@@ -306,7 +315,10 @@ fn deep_zero_vectors_validate_retained_children_without_a_new_depth_limit() {
         over_limit_layout,
         over_limit_depth + 1
     );
-    assert!(Schema::from_json(over_limit.as_bytes()).is_err());
+    refused(
+        Schema::from_json(over_limit.as_bytes()),
+        "aggregate retained layout limit exceeded",
+    );
 }
 
 #[test]
@@ -333,19 +345,31 @@ fn transport_limit_accepts_exact_boundary_and_rejects_one_byte_over() {
 fn schema_fingerprint_conflicts_counts_unknown_fields_and_duplicates_reject() {
     let mut bad: Json = serde_json::from_slice(&nested_schema()).unwrap();
     bad["counts"]["leaves"] = 9.into();
-    assert!(Schema::from_json(&serde_json::to_vec(&bad).unwrap()).is_err());
+    refused(
+        Schema::from_json(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate checked-layout count mismatch",
+    );
     let mut bad: Json = serde_json::from_slice(&nested_schema()).unwrap();
     bad["typeFingerprint"] = "forged".into();
-    assert!(Schema::from_json(&serde_json::to_vec(&bad).unwrap()).is_err());
+    refused(
+        Schema::from_json(&serde_json::to_vec(&bad).unwrap()),
+        "aggregate type fingerprint mismatch",
+    );
     let mut bad: Json = serde_json::from_slice(&nested_schema()).unwrap();
     bad["ignored"] = Json::Null;
-    assert!(Schema::from_json(&serde_json::to_vec(&bad).unwrap()).is_err());
+    refused(
+        Schema::from_json(&serde_json::to_vec(&bad).unwrap()),
+        "unknown or missing aggregate field",
+    );
     let duplicate = String::from_utf8(unit_schema()).unwrap().replacen(
         "\"schemaVersion\":1",
         "\"schemaVersion\":1,\"schemaVersion\":1",
         1,
     );
-    assert!(Schema::from_json(duplicate.as_bytes()).is_err());
+    refused(
+        Schema::from_json(duplicate.as_bytes()),
+        "duplicate JSON field",
+    );
     let conflicting = schema(
         json!({"kind":"tuple","items":[
             {"kind":"struct","id":"A","fields":[field("x",native())]},
@@ -354,13 +378,19 @@ fn schema_fingerprint_conflicts_counts_unknown_fields_and_duplicates_reject() {
         "forged",
         (2, 5, 5),
     );
-    assert!(Schema::from_json(&conflicting).is_err());
+    refused(
+        Schema::from_json(&conflicting),
+        "conflicting nominal aggregate definitions",
+    );
     let invalid_zero = schema(
         json!({"kind":"vector","length":0,"element":{"kind":"scalar","leaf":{"kind":"uint","maximum":"999999999999999999999999999999999999999999999999999999999999999999999999999999"}}}),
         "forged",
         (0, 1, 2),
     );
-    assert!(Schema::from_json(&invalid_zero).is_err());
+    refused(
+        Schema::from_json(&invalid_zero),
+        "expected canonical aggregate scalar decimal",
+    );
 }
 #[test]
 fn lean_generated_cross_language_fixture_matches_exact_wire() {
@@ -411,7 +441,10 @@ fn repeated_nominal_definitions_agree_and_physical_aliases_do_not() {
     let wire = a
         .encode_json_value(&serde_json::to_vec(&value).unwrap())
         .unwrap();
-    assert!(b.decode_wire(&wire).is_err());
+    refused(
+        b.decode_wire(&wire),
+        "aggregate wire type fingerprint mismatch",
+    );
 }
 #[test]
 fn enum_active_native_branch_does_not_inherit_inactive_uint_bounds() {
@@ -543,7 +576,15 @@ fn vectors_materialize_through_the_physical_leaf_budget() {
             (length, length + 1, 2),
         ));
         if length > noctium_runtime::aggregates::MAX_LEAVES {
-            assert!(checked.is_err());
+            refusal::refused_in(
+                length,
+                checked,
+                if length > noctium_runtime::aggregates::MAX_SEQUENCE {
+                    "aggregate vector length exceeds target limit"
+                } else {
+                    "aggregate checked-layout resource limit exceeded"
+                },
+            );
             continue;
         }
         let checked = checked.unwrap();
@@ -556,10 +597,9 @@ fn vectors_materialize_through_the_physical_leaf_budget() {
         let decoded = checked.decode_wire(&wire).unwrap();
         assert_eq!(serde_json::from_slice::<Json>(&decoded).unwrap(), value);
         value["items"].as_array_mut().unwrap().pop();
-        assert!(
-            checked
-                .encode_json_value(&serde_json::to_vec(&value).unwrap())
-                .is_err()
+        refused(
+            checked.encode_json_value(&serde_json::to_vec(&value).unwrap()),
+            "aggregate vector length mismatch",
         );
     }
 }

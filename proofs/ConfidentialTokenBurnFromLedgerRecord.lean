@@ -100,8 +100,7 @@ theorem resolve_iff : resolve xs owner spender = some out ↔ Matches xs owner s
   · rintro ⟨root, init, sp, ow, a, b, c⟩
     unfold resolve
     rw [root]
-    simp only [readMap, bind, Option.bind, init, bitCell, guard,
-      show scalar 1 = one from rfl, ↓reduceIte, pure, sp, ow, a, b, c, readKey,
+    simp only [readMap, bind, Option.bind, init, bitCell, guard, ↓reduceIte, pure, sp, ow, a, b, c, readKey,
       key, readEscrow, escrow, RecordInputs.Record.values]
 
 open ConfidentialTokenMintNativeMeaning (Witness)

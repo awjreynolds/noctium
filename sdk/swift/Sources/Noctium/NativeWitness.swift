@@ -2,6 +2,40 @@ import CNoctium
 import Foundation
 import Security
 
+func bundleDescriptor(_ data: Data) throws -> Data {
+    struct Directory: Decodable {
+        let bundleDirectory: String
+    }
+    let path: String
+    do {
+        path = try JSONDecoder().decode(Directory.self, from: data).bundleDirectory
+    } catch is DecodingError {
+        return data
+    }
+    guard path.hasPrefix("/tmp/") || path.hasPrefix("/var/"),
+          !path.utf8.contains(0), !path.split(separator: "/").contains(".."),
+          var json = String(data: data, encoding: .utf8) else { return data }
+    let alias = String(path.prefix(4))
+    guard let pointer = realpath(alias, nil) else { throw WitnessSession.Failure.bundlePath }
+    defer { free(pointer) }
+    guard String(cString: pointer) == "/private" + alias else { return data }
+    let pattern = #""bundleDirectory"\s*:\s*"(?:\\?/)(?:tmp|var)(?:\\?/)"#
+    guard let match = json.range(of: pattern, options: .regularExpression),
+          let quote = json[match].lastIndex(of: "\"") else { return data }
+    json.insert(contentsOf: "/private", at: json.index(after: quote))
+    return Data(json.utf8)
+}
+
+private func checkOpen(_ status: Int32) throws {
+    guard status != NOCTIUM_NATIVE_OK else { return }
+    var code = [UInt8](repeating: 0, count: 64)
+    let length = code.withUnsafeMutableBufferPointer { noctium_native_bundle_reason($0.baseAddress, $0.count) }
+    if length > 0 {
+        throw WitnessSession.Failure.bundle(status: status, reason: String(decoding: code.prefix(length), as: UTF8.self))
+    }
+    try WitnessSession.check(status)
+}
+
 /// Owns one authenticated native target and its source witness invocation. Use serially.
 public final class NativeWitness {
     public let targetInfo: Data
@@ -20,6 +54,7 @@ public final class NativeWitness {
         targetDescriptor: Data, initialState: Data, chainParameters: Data, parameters: Data, plan: Data, begin: Data
     ) throws {
         try WitnessSession.check(chainParameters.withBytePointer(noctium_native_check_chain_parameters))
+        let targetDescriptor = try bundleDescriptor(targetDescriptor)
         var target: UInt64 = 0
         var result: UInt64 = 0
         try withEntropy { entropy, entropySize in
@@ -33,7 +68,7 @@ public final class NativeWitness {
                     }
                 }
             }
-            try WitnessSession.check(status)
+            try checkOpen(status)
         }
         do {
             targetInfo = try takeNativeResult(result)
@@ -78,12 +113,40 @@ public final class NativeWitness {
                     }
                 }
             }
-            try WitnessSession.check(status)
+            try checkOpen(status)
         }
         self.target = nil
         session.markConsumed()
         return NativeProof(handle: proof)
     }
+}
+
+public final class PreparedCall {
+    private let handle: UInt64
+
+    public init(descriptor: Data, inputs: Data, callerParameters: Data, calleeParameters: Data = Data()) throws {
+        var session: UInt64 = 0
+        let status = descriptor.withBytePointer { options, optionsSize in
+            inputs.withBytePointer { args, argsSize in
+                callerParameters.withBytePointer { caller, callerSize in
+                    calleeParameters.withBytePointer { callee, calleeSize in
+                        noctium_native_prepare_call(options, optionsSize, args, argsSize,
+                            caller, callerSize, callee, calleeSize, &session)
+                    }
+                }
+            }
+        }
+        try WitnessSession.check(status)
+        handle = session
+    }
+
+    public func summary() throws -> Data {
+        var result: UInt64 = 0
+        try WitnessSession.check(noctium_native_advance(handle, &result))
+        return try takeNativeResult(result)
+    }
+
+    deinit { _ = noctium_native_free(handle) }
 }
 
 /// An authenticated proof session. Local proving runs synchronously on the caller's thread.
@@ -96,6 +159,7 @@ public final class NativeProof {
     public convenience init(
         descriptor: Data, configuration: Data, chainParameters: Data, parameters: Data
     ) throws {
+        let descriptor = try bundleDescriptor(descriptor)
         var session: UInt64 = 0
         try withEntropy { entropy, entropySize in
             let status = descriptor.withBytePointer { options, optionsSize in
@@ -110,7 +174,7 @@ public final class NativeProof {
                     }
                 }
             }
-            try WitnessSession.check(status)
+            try checkOpen(status)
         }
         self.init(handle: session)
     }

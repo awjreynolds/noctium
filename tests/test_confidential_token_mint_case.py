@@ -1182,10 +1182,17 @@ class MintAssuranceTests(unittest.TestCase):
                     self.reporter["review"](self.directory, hashlib.sha256(data).hexdigest())
 
     def test_incomplete_or_crossed_replay_rejected(self):
-        for field in ("revision", "fundedObserver", "freshArtifactSha256", "fundedPublicReport"):
+        self.reporter["build"](self.evidence)
+        for field, reason in (
+            ("revision", "same_head_revision_changed_after_replay"),
+            ("fundedObserver", "full_replay_funded_observer_not_passed"),
+            ("freshArtifactSha256", "same_head_fresh_artifact_bytes_mismatch"),
+            ("fundedPublicReport", "funded_public_report_fields_mismatch"),
+        ):
             changed = deepcopy(self.evidence)
             changed[field] = "b" * 40 if field == "revision" else {}
-            with self.subTest(field=field), self.assertRaises(self.reporter["CHECK"]["CaseError"]):
+            with self.subTest(field=field), self.assertRaisesRegex(
+                    self.reporter["CHECK"]["CaseError"], f"^{reason}$"):
                 self.reporter["build"](changed)
 
     def test_cli_reviews_without_launching_a_second_replay(self):

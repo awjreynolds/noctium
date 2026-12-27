@@ -29,12 +29,12 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def checked(path, pin):
+def checked(path, pin, subject="source"):
     if not path.is_file() or path.resolve() != path:
         raise ValueError("missing or linked input")
     data = path.read_bytes()
     if sha(data) != pin:
-        raise ValueError("changed browser input")
+        raise ValueError(f"changed browser input: {subject}")
     return data
 
 
@@ -51,7 +51,7 @@ def copy_checked(source, dest, pins):
 
 def verify_stage(web, expected):
     for name, pin in expected.items():
-        checked(web / name, pin)
+        checked(web / name, pin, "served asset")
     actual = {p.relative_to(web).as_posix() for p in web.rglob("*") if not p.is_dir() or p.is_symlink()}
     if actual != expected.keys():
         raise ValueError("unexpected served asset")
@@ -59,7 +59,7 @@ def verify_stage(web, expected):
 
 def stage_drivers(web, drivers):
     for name, script in HARNESS.items():
-        (web / name).write_bytes(checked(HERE / script, drivers[name]))
+        (web / name).write_bytes(checked(HERE / script, drivers[name], "driver"))
 
 
 def stage(source, web, pins, drivers):
@@ -69,7 +69,7 @@ def stage(source, web, pins, drivers):
              "srs": "proofParameters", "scalar-fixture.mjs": "fixture"}
     expected = {name: pins[key] for name, key in files.items()}
     expected.update({key[4:]: value for key, value in pins.items() if key.startswith("web/")})
-    manifest = checked(source / "bundle/manifest.json", MANIFEST)
+    manifest = checked(source / "bundle/manifest.json", MANIFEST, "manifest")
     expected["bundle/manifest.json"] = MANIFEST
     for entry in json.loads(manifest)["entries"]:
         expected["bundle/" + entry["path"]] = entry["sha256"]
@@ -125,7 +125,7 @@ def prepared(work, drivers):
             path = (source / name).resolve(strict=True)
             copy = cache / name
             copy.parent.mkdir(parents=True, exist_ok=True)
-            copy.write_bytes(checked(path, pin))
+            copy.write_bytes(checked(path, pin, "prepared input"))
         expected = stage(work / "web", web, pins, drivers)
         verify_stage(web, expected)
         verify_stage(cache, params)

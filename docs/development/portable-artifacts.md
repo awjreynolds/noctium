@@ -1,6 +1,6 @@
 # Public entrypoint bundles
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -16,7 +16,7 @@ The target profile is `midnight-ledger-10-zkir-4.0.0-rc.2`: ledger 10.1.0.0-rc.2
 2. The bundler selects public files and checks their associations. The build manifest of the pinned native ZKIR tool records source, executable and lockfile identities.
 3. The bundler makes the prover and verifier keys from the checked circuit and writes canonical manifest bytes. Private execution belongs outside this directory.
 
-Required roles are explicit source files, native contract ZKIR, its `.impact.json` plan, compiler metadata, one ABI header/schema, target profile and native tool provenance. A native header must declare `NOCTIUM_NATIVE_ABI_VERSION` 1. The bundler adds the prover and verifier key itself. A recipe that selects a key is refused. Only source selections permit multiple entries. The chain's ledger parameters are not part of a bundle. The host reads them from the chain for each call, because the chain can change them. The recipe stays outside the bundle. File selection never recursively copies an input directory.
+Required roles are explicit source files, native contract ZKIR, its `.impact.json` plan, compiler metadata, one ABI header, target profile and native tool provenance. The header must match `runtime/include/noctium_native.h` byte for byte, including the version 1 declaration. The bundler adds the prover and verifier key itself. A recipe that selects a key is refused. Only source selections permit multiple entries. The chain's ledger parameters are not part of a bundle. The host reads them from the chain for each call, because the chain can change them. The recipe stays outside the bundle. File selection never recursively copies an input directory.
 
 | Role | Bundle path |
 | --- | --- |
@@ -24,7 +24,7 @@ Required roles are explicit source files, native contract ZKIR, its `.impact.jso
 | circuit | `circuit/entrypoint.zkir` |
 | plan | `plan/entrypoint.impact.json` |
 | metadata | `schema/noctium.json` |
-| abi | `schema/noctium_native.h` or `schema/abi.schema.json` |
+| abi | `schema/noctium_native.h` |
 | profile | `profile/target.json` |
 | proverKey, verifierKey | `keys/entrypoint.prover`, `keys/entrypoint.verifier` |
 | toolchain | `provenance/native-zkir.json` |
@@ -34,7 +34,7 @@ Required roles are explicit source files, native contract ZKIR, its `.impact.jso
 
 Each manifest entry records its role, logical name, relative path, byte size and lowercase SHA-256. Logical circuit and plan names preserve the compiler's original filenames even though bundle paths are fixed. The selected plan must name the selected native circuit. Compiler metadata must agree on the contract, entrypoint, state schema, plan name and complete circuit schema. Target/component/source identities must match the supported profile. Public JSON artifacts reject unknown top-level fields.
 
-When circuit outputs share an exact leading chain of local bindings, Impact plan schema 2 records it once as `circuit.sharedBindings`. The ordered `[name, value]` pairs run before the remaining output expressions, once per evaluation pass. The bindings stay local to the circuit. A missing private input defers dependent outputs. In constraint metadata, `sharedLets` expands to the same binding chain at its original lexical position. Plans without a shared prefix use schema 1. The native ZKIR and witness artifacts stay byte-identical.
+When circuit outputs share an exact leading chain of local bindings, Impact plan schema 2 records it once as `circuit.sharedBindings`. The ordered `[name, value]` pairs run before the remaining output expressions, once per evaluation pass. The bindings stay local to the circuit. A missing private input defers dependent outputs. In constraint metadata, `sharedLets` expands to the same binding chain at its original lexical position. All Impact plans use schema 2. Plans without a shared prefix use an empty `sharedBindings` array. The native ZKIR and witness artifacts stay byte-identical.
 
 A selected typed-witness entrypoint requires both optional witness roles. Their logical names preserve the compiler's `.witness.json` and `.witness.control.json` filenames. Verification checks the exact embedded sidecar bytes, source input and signature schemas, ordered fresh-input bindings, actual CALL relation and selected target identity. Unreferenced, incomplete or mismatched pairs reject. Existing bundles without typed witnesses retain the same canonical bytes. See [typed source witnesses](typed-witnesses.md).
 

@@ -19,7 +19,7 @@ let otherId = String(repeating: "d", count: 64)
 let subject = ApprovalSubject(
     profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: String(repeating: "a", count: 64),
     contractAddress: String(repeating: "c", count: 64), event: .call, entrypoint: "claim",
-    networkId: "undeployed", maxDust: "10000000000000000000000"
+    networkId: "undeployed", maxDust: "10000000000000000000000", intentSha256: expectedId
 )
 
 func script(refusals: Int32 = 0, _ steps: [[String: Any]]) throws {
@@ -39,7 +39,7 @@ func request(_ operation: String, id: String = "7", _ changes: [String: Any] = [
     if ["funding.native.v1", "approval.sign.v1"].contains(operation) {
         step.merge([
             "attemptId": subject.attemptId, "contractAddress": subject.contractAddress, "event": "Call",
-            "entrypoint": "claim", "networkId": subject.networkId, "maxDust": subject.maxDust,
+            "entrypoint": "claim", "networkId": subject.networkId, "maxDust": subject.maxDust, "intentSha256": subject.intentSha256,
         ]) { $1 }
     }
     return step.merging(changes) { $1 }
@@ -55,9 +55,9 @@ nonisolated(unsafe) let localnet = try DevelopmentLocalnet(configuration: Data("
 
 let refusedChainParameters = ["", "other", String(repeating: "c", count: 1_048_577)]
 
-func opened(chainParameters: String = "chain") throws -> NativeProof {
+func opened(chainParameters: String = "chain", descriptor: String = "descriptor") throws -> NativeProof {
     try NativeProof(
-        descriptor: Data("descriptor".utf8), configuration: Data("configuration".utf8),
+        descriptor: Data(descriptor.utf8), configuration: Data("configuration".utf8),
         chainParameters: Data(chainParameters.utf8), parameters: Data("srs".utf8)
     )
 }
@@ -87,7 +87,7 @@ struct Table: Decodable {
     }
     struct StepError: Decodable { let error: String, refusal: String?, guaranteedPartApplied: Bool? }
     struct Phase: Decodable { let phase: String, durableAcknowledged: Bool, guaranteedPartApplied: Bool?, refusal: String? }
-    let decisions: [Decision], stepErrors: [StepError], observedPhases: [Phase]
+    let decisions: [Decision], stepErrors: [StepError], observedPhases: [Phase], submittedPhases: [Phase]
 }
 
 func checkDecisions(_ rows: [Table.Decision]) throws {
@@ -115,6 +115,7 @@ func checkRefusals(_ rows: [Table.StepError], _ phases: [Table.Phase]) throws {
     func name(_ refusal: DevelopmentTransaction.Refusal) -> String {
         switch refusal {
         case .staleState: "stale_state"
+        case .outsideTimeToDismiss: "outside_time_to_dismiss"
         case .chainParametersChanged: "chain_parameters_changed"
         case .noRecord: "no_record"
         case .includedElsewhere: "included_elsewhere"
@@ -129,10 +130,10 @@ func checkRefusals(_ rows: [Table.StepError], _ phases: [Table.Phase]) throws {
         guard case .failedInPart(let applied) = refusal else { return nil }
         return applied
     }
-    let expected: Set = ["stale_state", "chain_parameters_changed", "no_record", "included_elsewhere",
+    let expected: Set = ["stale_state", "outside_time_to_dismiss", "chain_parameters_changed", "no_record", "included_elsewhere",
                          "state_superseded", "failed_in_part", "reported_expired", "rejected", "conflicted"]
     try check(Set(rows.compactMap(\.refusal) + phases.compactMap(\.refusal)) == expected, "expected a row for every refusal")
-    try check(rows.count == 27 && phases.count == 14, "expected every step error and phase")
+    try check(rows.count == 28 && phases.count == 16, "expected every step error and phase")
     for row in rows {
         var step: [String: Any] = ["status": "step_error", "error": row.error]
         step["guaranteedPartApplied"] = row.guaranteedPartApplied
@@ -163,6 +164,16 @@ func checkApprovalIdentity() throws {
         let shown = try approval(for: operation)
         try check(shown.subject == subject && shown.requestId == "7" && shown.capability == "dev.host"
             && shown.operation.rawValue == operation, "wrong approval contents")
+        for (digest, status) in [(nil, 9), (otherId, 10), ("bad", 10)] {
+            var changed = request(operation)
+            changed["intentSha256"] = digest
+            try script([changed, done()])
+            let transaction = try started()
+            let pending = try transaction.advance()
+            try refuses(status, "intent mismatch") { try transaction.approvalRequest(pending, expecting: subject) }
+            try refuses(status, "reused approval") { try transaction.resolve(pending, using: localnet, approving: shown) }
+            try check(calls() == ["start"], "dispatched a crossed intent")
+        }
         let crossings: [[String: Any]] = [
             ["profile": "other"], ["attemptId": otherId], ["contractAddress": otherId], ["entrypoint": "drain"],
             ["event": "Deploy", "entrypoint": NSNull()], ["networkId": "preview"], ["maxDust": "1"],
@@ -195,7 +206,8 @@ func checkActionsWithoutEntrypoint() throws {
     for event in [ApprovalSubject.Event.deploy, .maintain] {
         let expected = ApprovalSubject(
             profile: subject.profile, attemptId: subject.attemptId, contractAddress: subject.contractAddress,
-            event: event, entrypoint: nil, networkId: subject.networkId, maxDust: subject.maxDust
+            event: event, entrypoint: nil, networkId: subject.networkId, maxDust: subject.maxDust,
+            intentSha256: subject.intentSha256
         )
         let named = request("approval.sign.v1", ["event": event.rawValue])
         var absent = named
@@ -275,17 +287,34 @@ func checkRecoveredTransaction() throws {
 }
 
 func checkProofInputs() throws {
+    for path in ["/tmp/a", "/var/mobile/a", #"\/tmp\/a"#, "/tmp/linked/child", "/private/tmp/a", "/tmp/../a"] {
+        let descriptor = #"{"ttl":18446744073709551615,"bundleDirectory" : "\#(path)","profile":"\/tmp\/a"}"#
+        let original = path.hasPrefix("/private/") || path.contains("..")
+        let expected = original ? descriptor : descriptor.replacingOccurrences(
+            of: #""bundleDirectory" : ""#, with: #""bundleDirectory" : "/private"#)
+        let result = try bundleDescriptor(Data(descriptor.utf8))
+        try check(result == Data(expected.utf8), "bundle path or another field changed: " + path)
+    }
+    print("Swift system aliases preserve descriptor bytes and nested paths")
     try script([])
     _ = try opened()
+    _ = try opened(descriptor: #"{"bundleDirectory":"/tmp/a"}"#)
+    do {
+        _ = try opened(descriptor: "old")
+        throw CheckFailure(description: "old bundle accepted")
+    } catch WitnessSession.Failure.bundle(status: 1, reason: "invalid_abi") {
+        print("Swift bundle refusal invalid_abi")
+    }
+    try refuses(invalidArgument, "stale bundle error") { try opened(descriptor: "bad") }
     for refused in refusedChainParameters {
         try refuses(invalidChainParameters, "chain parameters of a proof") { try opened(chainParameters: refused) }
     }
 }
 
 func checkWitnessInputs() throws {
-    func witness(_ chainParameters: String) throws -> NativeWitness {
+    func witness(_ chainParameters: String, descriptor: String = "target") throws -> NativeWitness {
         try NativeWitness(
-            targetDescriptor: Data("target".utf8), initialState: Data("state".utf8),
+            targetDescriptor: Data(descriptor.utf8), initialState: Data("state".utf8),
             chainParameters: Data(chainParameters.utf8), parameters: Data("srs".utf8),
             plan: Data("plan".utf8), begin: Data("begin".utf8)
         )
@@ -296,11 +325,19 @@ func checkWitnessInputs() throws {
         try check(calls() == ["check chain parameters"], "a witness opened before its chain parameters were accepted")
     }
     try script([done()])
+    _ = try witness("chain", descriptor: #"{"bundleDirectory":"/tmp/a"}"#)
+    try script([done()])
     let accepted = try witness("chain")
     let opening = ["check chain parameters", "open target", "open witness"]
     try check(calls() == opening, "a witness was not opened in order")
     _ = try accepted.prepareProof(descriptor: Data("descriptor".utf8))
     try check(calls() == opening + ["prepare proof"], "the proof was not prepared from the witness")
+    do {
+        _ = try witness("chain", descriptor: "old")
+        throw CheckFailure(description: "old target accepted")
+    } catch WitnessSession.Failure.bundle(status: 1, reason: "invalid_abi") {
+        print("Swift target refusal invalid_abi")
+    }
 }
 
 func checkClose() throws {
@@ -359,7 +396,7 @@ do {
         print("Swift resumed \(operation) after LIMIT with one dispatch")
     }
     try checkDecisions(table.decisions)
-    try checkRefusals(table.stepErrors, table.observedPhases)
+    try checkRefusals(table.stepErrors, table.observedPhases + table.submittedPhases)
     try checkApprovalIdentity()
     try checkActionsWithoutEntrypoint()
     try checkChangedData()

@@ -50,7 +50,7 @@
           "line": 8,
           "column": 45
         },
-        "diagnostic": "FixedByteIndexDiagnostic.lean:8:45: error: byte index must be less than the byte string length 3\nFixedByteIndexDiagnostic.lean:12:22: error: entrypoint requires a registered Noctium circuit\nFixedByteIndexDiagnostic.lean:18:0: error: source contains no Noctium circuit declarations",
+        "diagnostic": "FixedByteIndexDiagnostic.lean:8:45: error: byte index must be less than the byte string length 3",
         "outputDirectoryAbsent": true
       }
     },
@@ -74,7 +74,7 @@
           "line": 9,
           "column": 45
         },
-        "diagnostic": "FixedByteIndexDiagnostic.lean:9:45: error: byte index must be less than the byte string length 3\nFixedByteIndexDiagnostic.lean:13:22: error: entrypoint requires a registered Noctium circuit\nFixedByteIndexDiagnostic.lean:19:0: error: source contains no Noctium circuit declarations",
+        "diagnostic": "FixedByteIndexDiagnostic.lean:9:45: error: byte index must be less than the byte string length 3",
         "outputDirectoryAbsent": true
       }
     }

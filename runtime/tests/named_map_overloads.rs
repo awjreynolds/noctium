@@ -53,10 +53,10 @@ fn selected_map_elements_bind_ordered_native_results() -> Result<()> {
             .map(|output| output["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
-            "result.firstFlagResult",
-            "result.secondFlagResult",
-            "result.firstCountResult",
-            "result.secondCountResult"
+            "firstFlagResult",
+            "secondFlagResult",
+            "firstCountResult",
+            "secondCountResult"
         ]
     );
 

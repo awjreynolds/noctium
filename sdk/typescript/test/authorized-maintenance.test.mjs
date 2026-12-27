@@ -34,6 +34,7 @@ test("a proposal for another contract, action, TTL or malformed value never reac
     {abiVersion: 2}, {profile: "wrong"}, {contractAddress: other}, {ttl: "1801"}, {ttl: 1800},
     {counter: -1}, {counter: 0.5}, {counter: "0"}, {counter: 0xffffffff}, {authorityKeyHex: ""},
     {signingBytesHex: "0"}, {signingBytesHex: "0G"}, {signingBytesHex: ""}, {signingBytesSha256: "5"},
+    {expectedStateSha256: "4"}, {verifierChanges: [{...change, nextVerifierSha256: "2"}]},
     {currentStateSha256: "3"}, {expectedStateSha256: "3".repeat(64)}, {locksContract: true}, {extra: 1},
     {verifierChanges: []}, {verifierChanges: [change, change]}, {verifierChanges: {length: 1}},
     {verifierChanges: [{...change, operation: "readValue"}]}, {verifierChanges: [{...change, extra: 1}]},
@@ -144,7 +145,7 @@ test("a failed checkpoint cancels maintenance before broadcast", async () => {
 })
 
 test("wallet approval binds the maintenance event", async () => {
-  const policy = {entrypoint: null, networkId: "undeployed", maxDust: "1000000"}
+  const policy = {entrypoint: null, intentSha256: "9".repeat(64), networkId: "undeployed", maxDust: "1000000"}
   const request = {requestId: "1", capability: "wallet", operation: "funding.native.v1", profile, attemptId,
     contractAddress, event: "Maintain", ...policy}
   const decide = event => approvals({profile, attemptId, contractAddress, ...policy, event}, async () => true)

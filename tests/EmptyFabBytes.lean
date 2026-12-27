@@ -28,7 +28,7 @@ noctium_circuit emptyFabBytesInputs where
   private emptyBytes : Bytes 0
   output mixedDigest : Bytes32 := disclose(persistentHashFab(
     emptyFabBytesEnvironment, emptyFabBytesMixedType,
-    [assertThen(mustPass, emptyBytes), value]))
+    [assert(mustPass, "mustPass must hold", emptyBytes), value]))
   output emptyOnlyDigest : Bytes32 := disclose(persistentHashFab(
     emptyFabBytesEnvironment, emptyFabBytesOnlyType, [emptyBytes]))
 end

@@ -34,22 +34,26 @@ theorem successful_scope_has_failure_counterexample :
       ¬ PrivacyObligation VerificationFixture.failureAllOutcomesPolicy :=
   ⟨VerificationFixture.failureSuccessfulPrivacy, VerificationFixture.failureNotAllOutcomesPrivate⟩
 
-private def rejects : Except ε α → _root_.Bool
-  | .error _ => Bool.true
+private def rejects (reason : String) : Except Diagnostic Unit → _root_.Bool
+  | .error diagnostic => diagnostic.message == reason
   | .ok _ => Bool.false
 private def secret : Input := {name := "secret", ty := .native, visibility := .«private»}
 private def outputCircuit (value : Expr .native) : Circuit := {
   name := "explicitLeakFixture", inputs := [secret], outputs := [{name := "visible", ty := .native, value}]}
 
-theorem direct_leak_rejected : rejects (Disclosure.circuit (outputCircuit (.ref "secret"))) = Bool.true := by decide +kernel
-theorem hash_leak_rejected : rejects (Disclosure.circuit
+private def outputLeak := "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'visible'; use disclose(...) for the released value"
+
+theorem direct_leak_rejected : rejects outputLeak (Disclosure.circuit (outputCircuit (.ref "secret"))) = Bool.true := by decide +kernel
+theorem hash_leak_rejected : rejects outputLeak (Disclosure.circuit
     (outputCircuit (.poseidon2 1 (.ref "secret") (.native 0)))) = Bool.true := by decide +kernel
 
 private def queryEntry : Entrypoint := {
   name := "queryLeakFixture", circuit := {name := "query", inputs := [secret]},
   effects := [.requireAbsent "spent" .native (.ref "secret")]}
 
-theorem query_leak_rejected : rejects (Disclosure.entrypoint queryEntry) = Bool.true := by decide +kernel
+theorem query_leak_rejected : rejects
+      "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public map query path 'spent'; use disclose(...) for the released value"
+      (Disclosure.entrypoint queryEntry) = Bool.true := by decide +kernel
 
 private def privateControl : Disclosure.Origins := [{name := "flag", kind := .parameter, span := {}}]
 private def constantWrite : Entrypoint := {
@@ -59,7 +63,9 @@ private def constantWrite : Entrypoint := {
 /-- The current control-origin interface rejects even a constant public write.
 This is not a claim that structured source guards/events have been implemented. -/
 theorem constant_under_private_control_rejected :
-    rejects (Disclosure.entrypoint constantWrite privateControl) = Bool.true := by decide +kernel
+    rejects
+      "undisclosed private control from parameter 'flag' at <typed-ir>:1:1 reaches public cell write 'value'; disclose the controlling value explicitly"
+      (Disclosure.entrypoint constantWrite privateControl) = Bool.true := by decide +kernel
 
 /-- Concrete observation differences explain the gate's finite negative cases. -/
 theorem direct_payloads_differ : [field zero] ≠ [field one] := by decide +kernel

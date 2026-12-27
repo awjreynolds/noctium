@@ -44,7 +44,7 @@ await conditional.prove(input)
 const approval: ApprovalRequest = {
   attemptId: "a".repeat(64), requestId: "1", operation: "approval.sign.v1",
   capability: "wallet", profile: binding.profile, contractAddress: "b".repeat(64), event: "Call",
-  entrypoint: "claim", networkId: "undeployed", maxDust: "1000000"
+  entrypoint: "claim", intentSha256: verified.intentSha256, networkId: "undeployed", maxDust: "1000000"
 }
 // @ts-expect-error only a sealed transaction has a transaction ID
 approval.transactionId

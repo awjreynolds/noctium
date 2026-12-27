@@ -20,7 +20,7 @@
  [{"name": "acceptedRoot", "kind": {"cell": "Native"}},
   {"name": "campaignId", "kind": {"cell": "Native"}},
   {"name": "spent", "kind": {"map": ["Native", "Bool"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "root"},
   {"type": "Native", "name": "campaign"},
@@ -97,8 +97,23 @@
    "left": {"tag": "reference", "name": "_noctium_absence_5"}}],
  "entrypoint": "claim",
  "contractName": "PrivateClaim",
+ "constructor":
+ {"parameters":
+  [{"type": "Native", "name": "root"}, {"type": "Native", "name": "campaign"}],
+  "initializers":
+  [{"value":
+    {"kind": "scalarExpression",
+     "expression": {"tag": "reference", "name": "root"}},
+    "type": "Native",
+    "state": "acceptedRoot"},
+   {"value":
+    {"kind": "scalarExpression",
+     "expression": {"tag": "reference", "name": "campaign"}},
+    "type": "Native",
+    "state": "campaignId"}]},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "nullifier",

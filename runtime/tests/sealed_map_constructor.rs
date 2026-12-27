@@ -79,12 +79,12 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
     };
     assert_eq!(&**changed, &field_value(Fr::from(37u64)));
 
-    let push = |value: &str, storage| Instruction::Push {
+    let push = |value: &str, alignment: &str, storage| Instruction::Push {
         storage,
         expression: Expr::Constant {
             value: value.into(),
         },
-        alignment: "field".into(),
+        alignment: alignment.into(),
     };
     let mut rejected = touch.clone();
     rejected.operations = vec![
@@ -93,13 +93,26 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
             push_path: true,
             key: None,
         },
-        push("5", false),
-        push("17", true),
+        push("5", "field", false),
+        push("17", "bytes:8", true),
         Instruction::Insert { n: 2 },
     ];
     let error = prepare(&rejected, &BTreeMap::new(), &initial, params, address)
         .err()
         .expect("an entrypoint write to a sealed Map must fail");
     assert!(error.to_string().contains("sealed state cell"), "{error:#}");
+    rejected.state[entries].sealed = false;
+    let allowed = prepare(&rejected, &BTreeMap::new(), &initial, params, address)?;
+    let StateValue::Array(root) = allowed.after.state.get_ref() else {
+        panic!("expected root state array");
+    };
+    let StateValue::Map(updated) = &*root.get(entries).unwrap() else {
+        panic!("expected updated Map");
+    };
+    let StateValue::Cell(value) = &*updated.get(&key).expect("same constructor key") else {
+        panic!("expected scalar map value");
+    };
+    assert_eq!(updated.size(), 1);
+    assert_eq!(&**value, &AlignedValue::from(17u64));
     Ok(())
 }

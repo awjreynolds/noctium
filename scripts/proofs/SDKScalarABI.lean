@@ -88,7 +88,7 @@ def main (args : List String) : IO Unit := do
     pure text
   let binding ← loadArtifact "witness.json" "4afb063d50f51cca3de404e24e2142c9ce1068c3700122071c17acb659f37b3f"
   let control ← loadArtifact "witness.control.json" "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3"
-  let plan ← loadArtifact "impact.json" "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+  let plan ← loadArtifact "impact.json" "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
   let call ← loadArtifact "zkir" "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
   let ts ← loadArtifact "ts" "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750"
   IO.ofExcept do

@@ -9,9 +9,11 @@ import runpy
 
 HERE = Path(__file__).resolve().parent
 RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-26.json"
-SOURCE_PIN = "1dabcd8c063cc4f047e662ae439cb69039cbc46fa4372c9c6ffecd8dbb6f6fd6"
-NONFUNDED_PIN = "cb62c2ec77ba0e7cfdd7c99a3f7c094ea8572af99f0c13081c40f13e2d7803c0"
-FUNDED_PIN = "c34107d69d1bba8cddf95c7f624bfe002d7bfe1612ab9aea35df70dd9d484b74"
+RECORD_PINS = runpy.run_path(str(HERE.parent / "record_pins.py"))
+PINS_OF_RECORD = RECORD_PINS["load"]("mint-replays", RECORD_PINS["MINT"])
+SOURCE_PIN = PINS_OF_RECORD["source"]
+NONFUNDED_PIN = PINS_OF_RECORD["nonfunded"]
+FUNDED_PIN = PINS_OF_RECORD["funded"]
 DUST = runpy.run_path(str(HERE / "check-funded-mint-dust.py"))
 CHECKER = runpy.run_path(str(HERE / "check-confidential-token-mint-case.py"))
 PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
@@ -95,12 +97,12 @@ def check_funded_report(report, adapter, revision, compiler, profile_sha256, art
             "funded report differs from the reviewed public schema")
 
 
-def recorded_capture(record):
+def recorded_capture(record, pin=None):
     """Return the funded report and its DUST observation when their joint pin holds."""
     encode = DUST["canonical_bytes"]
     capture = (b"NOCTIUM_MINT_DUST_PUBLIC=" + encode(record["dust"]) + b"\n" +
                b"NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(record["funded"]) + b"\n")
-    return DUST["read_capture"](capture, FUNDED_PIN)
+    return DUST["read_capture"](capture, pin or FUNDED_PIN)
 
 
 def write_funded_report(record, path):
@@ -111,18 +113,19 @@ def write_funded_report(record, path):
     return hashlib.sha256(data).hexdigest()
 
 
-def verify(record, artifacts=None):
+def verify(record, artifacts=None, *, pins=None):
     """Recover exact producer bytes and bind the shared revision to its Git objects."""
+    pins = pins or {"source": SOURCE_PIN, "nonfunded": NONFUNDED_PIN, "funded": FUNDED_PIN}
     require(set(record) == {"schemaVersion", "nonfunded", "funded", "dust", "sourceSha256"} and
             type(record["schemaVersion"]) is int and record["schemaVersion"] == 1, "wrong evidence schema")
     encode = DUST["canonical_bytes"]
     nonfunded = encode(record["nonfunded"]) + b"\n"
-    require(hashlib.sha256(nonfunded).hexdigest() == NONFUNDED_PIN, "nonfunded evidence changed")
-    report, dust = recorded_capture(record)
+    require(hashlib.sha256(nonfunded).hexdigest() == pins["nonfunded"], "nonfunded evidence changed")
+    report, dust = recorded_capture(record, pins["funded"])
     evidence = CHECKER["child_runner_evidence"](nonfunded.decode("utf-8"))
     reviewed = CHECKER["validate_nonfunded_record"](evidence)
     sources = record["sourceSha256"]
-    require(hashlib.sha256(encode(sources)).hexdigest() == SOURCE_PIN,
+    require(hashlib.sha256(encode(sources)).hexdigest() == pins["source"],
             "historical source or tool pins changed")
     profile_sha256 = sources[PROFILE]
     checkout = HERE.parents[1]
@@ -148,8 +151,8 @@ def verify(record, artifacts=None):
         "revision": reviewed["revision"],
         "profile": report["profile"],
         "profileSha256": profile_sha256,
-        "nonfundedRecordSha256": NONFUNDED_PIN,
-        "fundedCaptureSha256": FUNDED_PIN,
+        "nonfundedRecordSha256": pins["nonfunded"],
+        "fundedCaptureSha256": pins["funded"],
         "fundedReportSha256": report["canonicalReportSha256"],
         "freshArtifactSha256": reviewed["freshArtifactSha256"],
         "emittedArtifactPayloadChecked": artifacts is not None,

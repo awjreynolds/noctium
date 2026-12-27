@@ -343,7 +343,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
     assert_ne!(alternate.sha256(), parameters.sha256());
     let control_plan: Json =
         serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
-    let state = br#"{"state":{"total":"0"}}"#;
+    let state = br#"{"state":{}}"#;
     let attempt = "a".repeat(64);
     let mut rng = OsRng;
 
@@ -582,7 +582,7 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
     let mut rng = OsRng;
     let target = WitnessTarget::from_state_config(
         &bundle,
-        br#"{"state":{"total":"0"}}"#,
+        br#"{"state":{}}"#,
         &parameters,
         TTL,
         &mut rng,
@@ -783,7 +783,7 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         hex::encode(Sha256::digest(&cpp_bytes))
     );
 
-    let state = br#"{"state":{"total":"0"}}"#;
+    let state = br#"{"state":{}}"#;
     let mut rng = OsRng;
     let rust_target =
         WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();
@@ -897,7 +897,7 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
     let inputs: BTreeMap<String, Json> = serde_json::from_value(corpus["inputs"].clone()).unwrap();
     let context: Context = serde_json::from_value(corpus["hostContext"].clone()).unwrap();
     let attempt = context.attempt_id.clone();
-    let state = br#"{"state":{"total":"0"}}"#;
+    let state = br#"{"state":{}}"#;
     let mut rng = OsRng;
     let target =
         WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();

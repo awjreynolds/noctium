@@ -82,7 +82,7 @@ def SymCell.fields (c : SymCell) : List Part :=
   lit c.tags.length :: c.tags.map (fun tag => ⟨.immediate tag, Bool.false⟩) ++ c.parts
 
 inductive Sym where
-  | dup | new | member | remove | size | less | same | log | swap | typeOf
+  | dup | new | member | remove | size | less | same | log | swap | typeOf | pop
   | bump (subtract : _root_.Bool) (amount : Operand)
   | insert (count : Nat)
   /-- Skip this many instructions if the top value is not zero. -/
@@ -111,6 +111,7 @@ def Sym.fields : Sym → List Part
   | .same => [lit 0x02]
   | .log => [lit 0x09]
   | .swap => [lit 0x40]
+  | .pop => [lit 0x0b]
   | .typeOf => [lit 0x03]
   | .bump subtract amount => [lit (if subtract then 0x0f else 0x0e), ⟨amount, Bool.false⟩]
   | .insert count => [lit (0x90 + count)]
@@ -135,6 +136,7 @@ def Sym.op (w : Witness) : Sym → Op
   | .same => .same
   | .log => .log
   | .swap => .swap
+  | .pop => .pop
   | .typeOf => .typeOf
   | .bump subtract amount => .bump subtract (amount.read w.native).val
   | .insert count => .insert count
@@ -235,7 +237,7 @@ def Sym.Small (w : Witness) : Sym → Prop
 theorem decode_sym {s : Sym} (good : s.good = Bool.true) (small : s.Small w) :
     decode (s.fields.map (·.read w)) = some (s.op w) := by
   cases s with
-  | dup | new | «member» | «remove» | «size» | less | same | log | swap | typeOf => rfl
+  | dup | new | «member» | «remove» | «size» | less | same | log | swap | typeOf | pop => rfl
   | bump subtract amount => cases subtract <;> exact ite_eq_left small
   | «insert» count =>
     simp only [Sym.good, decide_eq_true_eq] at good

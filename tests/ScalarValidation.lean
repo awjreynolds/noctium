@@ -31,13 +31,16 @@ private def flagJson : Json := NativeRelationJson.encode flagRelation
 
 #guard accepted (validate flagExpected flagJson)
 #guard accepted (NativeRelationJson.decode flagJson)
-#guard !accepted (validate flagExpected (NativeRelationJson.encode
+#guard match (validate flagExpected (NativeRelationJson.encode
   {flagRelation with instructions := [.input .private "%flag", .assert (.reference "%flag"),
-    .impact (.immediate one) [.reference "%flag"], .output [.reference "%flag"]]}))
-#guard !accepted (validate flagExpected (NativeRelationJson.encode
+    .impact (.immediate one) [.reference "%flag"], .output [.reference "%flag"]]})) with
+  | .error e => e == "native instruction 1: native Boolean precondition is not established"
+  | .ok _ => _root_.Bool.false
+#guard match (validate flagExpected (NativeRelationJson.encode
   {flagRelation with instructions := [.input .private "%flag", .boolean (.reference "%flag"),
-    .assert (.reference "%flag"), .output [.reference "%flag"]]}))
-
+    .assert (.reference "%flag"), .output [.reference "%flag"]]})) with
+  | .error e => e == "missing native transcript activity group"
+  | .ok _ => _root_.Bool.false
 /-- A private Boolean input obtains its range from the native constraint.
 Native Assert alone contributes only nonzero, so the producer's range gate matters. -/
 example (hash : Hash) (inputs witness : Assignment) (streams : InputStreams)
@@ -80,17 +83,20 @@ private def rangeJson : Json := NativeRelationJson.encode rangeRelation
 
 #guard accepted (validate rangeExpected rangeJson)
 #guard accepted (NativeRelationJson.decode rangeJson)
-#guard !accepted (validate rangeExpected (NativeRelationJson.encode
+#guard match (validate rangeExpected (NativeRelationJson.encode
   {rangeRelation with instructions := [.input .private "%value",
     .lessThan (.reference "%value") (.immediate (scalar 201)) 8 "%bounded",
     .assert (.reference "%bounded"), .impact (.immediate one) [.reference "%value"],
-    .output [.reference "%value"]]}))
-#guard !accepted (validate rangeExpected (NativeRelationJson.encode
+    .output [.reference "%value"]]})) with
+  | .error e => e == "native instruction 1: less_than operand range precondition is not established"
+  | .ok _ => _root_.Bool.false
+#guard match (validate rangeExpected (NativeRelationJson.encode
   {rangeRelation with instructions := [.input .private "%value", .bits (.reference "%value") 8,
     .lessThan (.reference "%value") (.immediate (scalar 202)) 8 "%bounded",
     .assert (.reference "%bounded"), .impact (.immediate one) [.reference "%value"],
-    .output [.reference "%value"]]}))
-
+    .output [.reference "%value"]]})) with
+  | .error e => e == "typed source range/Boolean requirement is absent from native constraints"
+  | .ok _ => _root_.Bool.false
 /-- The LessThan native model is conditional. The actual producer fold proves
 both operand ranges before using its output to establish this tighter bound. -/
 example (hash : Hash) (inputs witness : Assignment) (streams : InputStreams)

@@ -21,7 +21,7 @@
   {"name": "scalarResult", "kind": {"cell": "Native"}},
   {"name": "xResult", "kind": {"cell": "Native"}},
   {"name": "yResult", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "Bool", "name": "enabled"}],
  "operations":
  [{"storage": false,
@@ -173,8 +173,10 @@
  "guards": [],
  "entrypoint": "guarded",
  "contractName": "NativeByteConversions",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "guardedPointDecode",
   "inputs":
   [{"visibility": "private", "type": "Bytes<32>", "name": "pointRaw"},

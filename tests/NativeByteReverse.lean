@@ -82,7 +82,7 @@ example : (Expr.reverseBytes32 (Expr.reverseBytes32 ascendingBytes32)).eval
   | .error _ => _root_.Bool.false
 #guard match Backend.Native.normalize []
     (Expr.bytesAt (Expr.reverseBytes32 ascendingBytes32) 32) with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "byte index is out of range"
   | .ok _ => _root_.Bool.false
 
 #guard match Disclosure.circuit {
@@ -90,18 +90,19 @@ example : (Expr.reverseBytes32 (Expr.reverseBytes32 ascendingBytes32)).eval
   inputs := [{name := "payload", ty := .bytes 32, visibility := .private}]
   outputs := [{name := "reversed", ty := .bytes 32, value := (Noctium.Expr.reverseBytes32 (Noctium.Expr.ref "payload"))}]
 } with
-  | .error _ => _root_.Bool.true
+  | .error message => message.message == "undisclosed private parameter 'payload' at <typed-ir>:1:1 reaches public output 'reversed'; use disclose(...) for the released value"
   | .ok _ => _root_.Bool.false
 
-/-- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch. Expected Bytes32, found Native.
+help: Supply a Bytes32 value. For a map key, match the type before =>. -/
 #guard_msgs in
 noctium_circuit wrongByteReverseType where
   private field : Native
   output reversed : Bytes32 := reverseBytes32(field)
 end
 
-private def reverseProducerAccepts (valueType : Noctium.Backend.Native.NativeValueType)
-    (malformed : _root_.Bool) : _root_.Bool := Id.run do
+private def reverseProducerResult (valueType : Noctium.Backend.Native.NativeValueType)
+    (malformed : _root_.Bool) : Except String Noctium.Backend.Native.State := Id.run do
   let expected : Noctium.Backend.Native.Expected :=
     {mode := .relation, inputs := [], groups := [], returns := [], assertions := [], bounds := []}
   let state : Noctium.Backend.Native.State :=
@@ -110,8 +111,12 @@ private def reverseProducerAccepts (valueType : Noctium.Backend.Native.NativeVal
     ("bytes", Lean.toJson ("%bytes" : String)), ("output", Lean.toJson ("%out" : String))]
   let instruction := Lean.Json.mkObj (fields ++ if malformed then
     [("extra", Lean.toJson _root_.Bool.true)] else [])
-  return (Noctium.Backend.Native.validateInstruction expected state instruction).isOk
+  return Noctium.Backend.Native.validateInstruction expected state instruction
 
-#guard reverseProducerAccepts .bytes32 _root_.Bool.false
-#guard !(reverseProducerAccepts .native _root_.Bool.false)
-#guard !(reverseProducerAccepts .bytes32 _root_.Bool.true)
+#guard (reverseProducerResult .bytes32 _root_.Bool.false).isOk
+#guard match reverseProducerResult .native _root_.Bool.false with
+  | .error e => e == "reverse requires typed bytes"
+  | .ok _ => _root_.Bool.false
+#guard match reverseProducerResult .bytes32 _root_.Bool.true with
+  | .error e => e == "missing, unknown or mismatched native instruction fields"
+  | .ok _ => _root_.Bool.false

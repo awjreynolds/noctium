@@ -25,7 +25,7 @@ private const val INVALID_CHAIN_PARAMETERS = 8
 private val expectedId = "b".repeat(64)
 private val otherId = "d".repeat(64)
 private val subject = ApprovalSubject("midnight-ledger-10-zkir-4.0.0-rc.2", "a".repeat(64), "c".repeat(64), "Call",
-    "claim", "undeployed", "10000000000000000000000")
+    "claim", "undeployed", "10000000000000000000000", expectedId)
 private val empty = "{}".toByteArray()
 private val localnet = DevelopmentLocalnet(empty)
 
@@ -47,7 +47,7 @@ private fun request(operation: String, id: String = "7", changes: Map<String, An
         .put("profile", subject.profile).put("hasPrivateArguments", true)
     if (operation == "funding.native.v1" || operation == "approval.sign.v1") {
         step.put("attemptId", subject.attemptId).put("contractAddress", subject.contractAddress).put("event", "Call")
-            .put("entrypoint", "claim").put("networkId", subject.networkId).put("maxDust", subject.maxDust)
+            .put("entrypoint", "claim").put("networkId", subject.networkId).put("maxDust", subject.maxDust).put("intentSha256", subject.intentSha256)
     }
     for ((key, value) in changes) step.put(key, value)
     return step
@@ -58,7 +58,7 @@ private fun done(id: String? = expectedId, status: String = "step_done") = JSONO
 
 private val refusedChainParameters = listOf("", "other", "c".repeat(1_048_577))
 
-private fun opened(chainParameters: String = "chain") = NativeProof.open("descriptor".toByteArray(),
+private fun opened(chainParameters: String = "chain", descriptor: String = "descriptor") = NativeProof.open(descriptor.toByteArray(),
     "configuration".toByteArray(), chainParameters.toByteArray(), "srs".toByteArray())
 
 private fun started() = opened().use { it.startDevelopmentDeployment(empty, empty) }
@@ -93,10 +93,11 @@ private fun checkDecisions(rows: JSONArray) {
     }
 }
 
-private fun checkRefusals(rows: JSONArray, phases: JSONArray) {
+private fun checkRefusals(rows: JSONArray, phases: JSONArray, submitted: JSONArray) {
     fun name(refusal: Refusal?) = when (refusal) {
         null -> null
         Refusal.StaleState -> "stale_state"
+        Refusal.OutsideTimeToDismiss -> "outside_time_to_dismiss"
         Refusal.ChainParametersChanged -> "chain_parameters_changed"
         Refusal.NoRecord -> "no_record"
         Refusal.IncludedElsewhere -> "included_elsewhere"
@@ -106,12 +107,13 @@ private fun checkRefusals(rows: JSONArray, phases: JSONArray) {
         Refusal.Rejected -> "rejected"
         Refusal.Conflicted -> "conflicted"
     }
-    val expected = setOf("stale_state", "chain_parameters_changed", "no_record", "included_elsewhere",
+    val expected = setOf("stale_state", "outside_time_to_dismiss", "chain_parameters_changed", "no_record", "included_elsewhere",
         "state_superseded", "failed_in_part", "reported_expired", "rejected", "conflicted")
     val listed = (0 until rows.length()).map { rows.getJSONObject(it) }
-    val observed = (0 until phases.length()).map { phases.getJSONObject(it) }
+    val observed = (0 until phases.length()).map { phases.getJSONObject(it) } +
+        (0 until submitted.length()).map { submitted.getJSONObject(it) }
     check((listed + observed).mapNotNull { it.opt("refusal") as? String }.toSet() == expected) { "expected a row for every refusal" }
-    check(listed.size == 27 && observed.size == 14) { "expected every step error and phase" }
+    check(listed.size == 28 && observed.size == 16) { "expected every step error and phase" }
     for (row in listed) {
         val step = JSONObject().put("status", "step_error").put("error", row.getString("error"))
         if (row.has("guaranteedPartApplied")) step.put("guaranteedPartApplied", row.getBoolean("guaranteedPartApplied"))
@@ -144,6 +146,14 @@ private fun checkApprovalIdentity() {
         val shown = approval(operation)
         check(shown.subject == subject && shown.requestId == "7" && shown.capability == "dev.host" &&
             shown.operation == operation) { "wrong approval contents" }
+        for ((digest, status) in listOf(null to 9, otherId to 10, "bad" to 10)) {
+            script(request(operation).put("intentSha256", digest), done())
+            val transaction = started()
+            val pending = transaction.advance()
+            refuses(status, "intent mismatch") { transaction.approvalRequest(pending, subject) }
+            refuses(status, "reused approval") { transaction.resolve(pending, localnet, shown) }
+            check(calls() == listOf("start"))
+        }
         for (change in listOf<Map<String, Any>>(mapOf("profile" to "other"), mapOf("attemptId" to otherId),
             mapOf("contractAddress" to otherId), mapOf("entrypoint" to "drain"),
             mapOf("event" to "Deploy", "entrypoint" to JSONObject.NULL), mapOf("networkId" to "preview"),
@@ -172,7 +182,7 @@ private fun checkApprovalIdentity() {
 private fun checkActionsWithoutEntrypoint() {
     for (event in listOf("Deploy", "Maintain")) {
         val expected = ApprovalSubject(subject.profile, subject.attemptId, subject.contractAddress, event, null,
-            subject.networkId, subject.maxDust)
+            subject.networkId, subject.maxDust, subject.intentSha256)
         script(request("approval.sign.v1", changes = mapOf("event" to event, "entrypoint" to JSONObject.NULL)))
         val shown = started().let { it.approvalRequest(it.advance(), expected) }
         check(shown?.subject == expected) { "$event was not shown" }
@@ -259,13 +269,18 @@ private fun checkClose() {
 private fun checkProofInputs() {
     script()
     opened().close()
+    val old = runCatching { opened(descriptor = "old").close() }.exceptionOrNull()
+    check(old is NoctiumFailure && old.status == INVALID_ARGUMENT && old.bundleReason == "invalid_abi")
+    val bad = runCatching { opened(descriptor = "bad").close() }.exceptionOrNull()
+    check(bad is NoctiumFailure && bad.bundleReason == null)
+    println("Kotlin bundle refusal invalid_abi")
     for (refused in refusedChainParameters) {
         refuses(INVALID_CHAIN_PARAMETERS, "chain parameters of a proof") { opened(refused).close() }
     }
 }
 
 private fun checkWitnessInputs() {
-    fun witness(chainParameters: ByteArray) = NativeWitness.open("target".toByteArray(), "state".toByteArray(),
+    fun witness(chainParameters: ByteArray, descriptor: String = "target") = NativeWitness.open(descriptor.toByteArray(), "state".toByteArray(),
         chainParameters, "srs".toByteArray(), "plan".toByteArray(), "begin".toByteArray())
     for (refused in refusedChainParameters) {
         script(done())
@@ -281,6 +296,8 @@ private fun checkWitnessInputs() {
         accepted.prepareProof("descriptor".toByteArray()).close()
         check(calls() == opening + "prepare proof") { "the proof was not prepared from the witness" }
     }
+    val old = runCatching { witness("chain".toByteArray(), "old").close() }.exceptionOrNull()
+    check(old is NoctiumFailure && old.status == INVALID_ARGUMENT && old.bundleReason == "invalid_abi")
 }
 
 /**
@@ -316,7 +333,7 @@ fun main(arguments: Array<String>) {
         println("Kotlin resumed $operation after LIMIT with one dispatch")
     }
     checkDecisions(table.getJSONArray("decisions"))
-    checkRefusals(table.getJSONArray("stepErrors"), table.getJSONArray("observedPhases"))
+    checkRefusals(table.getJSONArray("stepErrors"), table.getJSONArray("observedPhases"), table.getJSONArray("submittedPhases"))
     checkApprovalIdentity()
     checkActionsWithoutEntrypoint()
     checkChangedArray()

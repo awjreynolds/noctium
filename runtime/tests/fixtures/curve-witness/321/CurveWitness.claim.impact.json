@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [],
  "operations": [],
  "nativeCircuitFile": "CurveWitness.claim.zkir",
@@ -27,8 +27,10 @@
    "left": {"tag": "reference", "name": "scalarMatches"}}],
  "entrypoint": "claim",
  "contractName": "CurveWitness",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Bool",
     "name": "scalarMatches",

@@ -34,6 +34,17 @@ class CapabilityQueryTests(unittest.TestCase):
             self.assertLess(len(result.stdout.encode("utf-8")), 1024)
         return json.loads(result.stdout)
 
+    def test_pending_matrix_never_implies_current_qualification(self):
+        inventory = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_bytes())
+        pending = {entry["record"]: entry["step"] for entry in inventory["pending"]}
+        for register, matrix, name in (("compact", COMPACT, "C-ADT-LIST-HEAD"), ("zkir", ZKIR, "ZKIR-OP-MUL"),
+                                       ("composition", COMPOSITIONS, "effect.writeCell")):
+            result = self.result(register, name, "--full", brief=False)
+            self.assertEqual(result.get("pending", False), str(matrix) in pending)
+            if str(matrix) in pending:
+                self.assertEqual(result["qualification"], "needs evidence")
+                self.assertEqual(result["renewal"], pending[str(matrix)])
+
     def test_compact_summary_and_exact_full_row(self):
         matrix = json.loads((ROOT / COMPACT).read_text())
         case_id = "C-ADT-LIST-HEAD"
@@ -50,7 +61,14 @@ class CapabilityQueryTests(unittest.TestCase):
         self.assertEqual(self.result("compact", case_id, "--full", brief=False)["row"], row)
 
     def test_a_row_without_a_call_on_the_current_target_needs_evidence(self):
-        self.assertNotIn("ledger", self.result("compact", "C-ADT-KERNEL-SELF")["row"])
+        cited = self.result("compact", "C-ADT-KERNEL-SELF")["row"]
+        self.assertEqual(cited["compared"]["ledgerCall"], "cited-program")
+        self.assertEqual(cited["compared"]["ledgerTargets"], [])
+        self.assertEqual(cited["ledger"], "needs evidence")
+        feature = self.result("compact", "C-ADT-MAP-INSERTCOIN")["row"]
+        self.assertEqual(feature["compared"]["ledgerCall"], "feature")
+        self.assertTrue(feature["compared"]["ledgerTargets"])
+        self.assertNotIn("ledger", feature)
         self.assertEqual(self.result("compact", "C-SDK-INTEGRATION")["row"]["ledger"],
                          "needs evidence")
         self.assertNotIn("ledger", self.result("compact", "C-LANG-BOOL")["row"])

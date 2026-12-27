@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,6 +25,26 @@ SCRIPTS = {
                                    "sdk-pair-arguments-readback.json"),
     "check-sdk-caller-readback.py": ("sdk-caller-readback.json",),
 }
+
+
+class CommandProcesses(unittest.TestCase):
+    def test_empty_run_refuses_without_output_or_edits(self):
+        scripts = ROOT / "scripts/proofs"
+        paths = [ROOT / spec["RUNTIME"] for spec in WRITE["SPECS"]]
+        paths.extend(scripts / name for name in SCRIPTS)
+        before = {path: path.read_bytes() for path in paths}
+        with tempfile.TemporaryDirectory() as directory:
+            for command in ("check-named-sdk-readbacks.py", "write-sdk-readbacks.py"):
+                with self.subTest(command=command):
+                    result = subprocess.run([sys.executable, "-B", scripts / command, directory],
+                                            cwd=directory, capture_output=True, text=True)
+                    self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
+                    if command.startswith("write"):
+                        self.assertIn("No record or digest was changed.", result.stderr)
+                        self.assertRegex(result.stderr, "wrong SDK readback inventory|uncommitted source changes")
+                    else:
+                        self.assertIn("wrong SDK readback inventory", result.stderr)
+                    self.assertEqual({path: path.read_bytes() for path in paths}, before)
 
 
 class Commands(unittest.TestCase):

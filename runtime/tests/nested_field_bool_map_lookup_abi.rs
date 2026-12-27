@@ -66,7 +66,7 @@ fn lookup(
 #[test]
 fn adjacent_field_keys_preserve_false_and_absence_in_c_lookup() -> Result<()> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap");
+        .join("tests/fixtures/snapshots/NestedFieldBoolMap");
     let plan = fs::read(fixture.join("plan.impact.json"))?;
     let state = fs::read(fixture.join("populated.state"))?;
     let original_state = state.clone();

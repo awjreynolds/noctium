@@ -72,7 +72,7 @@ does not. The comparisons and connectives return 0 or 1. -/
 inductive Op where
   | field (op : ScalarPolicy.Binary)
   | natural (op : ScalarPolicy.Binary)
-  | eq | le | and | or | xor
+  | eq | le | lt | and | or | xor
   deriving Repr, DecidableEq
 
 def bit (value : Bool) : Nat := if value then 1 else 0
@@ -85,6 +85,7 @@ def Op.apply : Op → Nat → Nat → Nat
   | .natural .sub, a, b => a - b
   | .natural .mul, a, b => a * b
   | .eq, a, b => bit (a == b)
+  | .lt, a, b => bit (decide (a < b))
   | .le, a, b => bit (decide (a ≤ b))
   | .and, a, b => bit (a != 0 && b != 0)
   | .or, a, b => bit (a != 0 || b != 0)
@@ -349,6 +350,12 @@ def term (program : Program) : Nat → Nat → List (String × Val S) → Source
       let left ← run left
       let right ← run right
       pure (.scalar .bool (M.op .xor (← number M left .bool) (← number M right .bool)))
+    | .ult left right => do
+      let left ← run left
+      let right ← run right
+      match left, right with
+      | .scalar (.uint _) x, .scalar (.uint _) y => pure (.scalar .bool (M.op .lt x y))
+      | _, _ => unsupported M "order comparison requires UInt operands"
     | .eq left right => do equal M program span (← run left) (← run right)
     | .cast target value => do
       match ← run value with
@@ -442,7 +449,7 @@ def block (program : Program) : Nat → Declaration → List (String × Val S) �
     | .evaluate value => do
       let _ ← run value
       next env
-    | .assert condition => do
+    | .assert condition _ => do
       require M (← number M (← run condition) .bool) "assertion failed"
       next env
     | .return none => some <$> coerce M .unit declaration.result
@@ -632,7 +639,7 @@ def admitted (inputs : List (String × Ty)) (values : EvalEnv) : Bool :=
 
 /-- Token totals and claims belong to one call. -/
 def startCall (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 /-- Run an exported helper on named inputs. -/
 def run (program : Program) (entryName : String) (hash : Hash) (values : EvalEnv)

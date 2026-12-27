@@ -20,7 +20,7 @@ use transient_crypto::{
 };
 
 const TTL: u64 = 2_000_000_000;
-const STATE: &[u8] = br#"{"state":{"total":"0"}}"#;
+const STATE: &[u8] = br#"{"state":{}}"#;
 const CALLBACKS: [&str; 5] = ["cache", "cache", "lookup", "cache", "lookup"];
 
 fn required_env(name: &str) -> String {

@@ -1,5 +1,7 @@
 # Shared proof profile reports
 
+> Current qualification needs evidence from R16-review, R4, R5, R6-a, R6-a5, R6-b, R6-i, R6-j, R8, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.
@@ -175,8 +177,9 @@ options for a source-only review.
 declarations, policy identities, target, and checked source and artifact gates.
 Both audit drivers read the fresh ledger manifest before matching the
 compiler inventory with the Lean registrations. Each admits one selected
-entrypoint. An unexpected constructor, alias, auxiliary plan or artifact
-fails the check. Each registration must name the selected proof and policy.
+entrypoint. The constructor must have its exact reviewed value. No theorem
+covers it, and each audit reports `constructorCoveredByTheorem: false`. Another
+constructor, alias, auxiliary plan or artifact fails the check. Each registration must name the selected proof and policy.
 Privacy covers the successful source executions specified in each report.
 Missing, repeated, extra or crossed records fail. Output follows the pinned
 Foundation order regardless of argument order.
@@ -984,17 +987,16 @@ equivalences preserve refusal as absence of success.
 The [Rust checker](../../runtime/tests/witness_checker.rs) checks the
 six private slots, one public output and five ordered groups of the
 30-instruction ScalarWitness program. It compares all 20 transcript fields
-with the executed ledger operations for three inputs. An alternate valid
-seed succeeds. A seed above 255 fails. With K9 parameters, the checker
-proves the case with expected value 14, seed 7 and prior total 19.
-Changing any of the 22 statement fields breaks verification. This case
-uses a diagnostic zero opening and binding. The independent CLI and Rust
-generated the same keys.
+with the executed ledger operations for three inputs. Its cases include an
+alternate valid seed and a seed above 255. The K9 proof case uses expected
+value 14, seed 7 and prior total 19, with a diagnostic zero opening and
+binding. The [Rust test](../../runtime/tests/witness_checker.rs#L513) checks
+changed statement fields and pins both key digests.
 
 | Key | SHA-256 |
 | --- | --- |
-| Prover | `6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8` |
-| Verifier | `68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482` |
+| Prover | `e69a6388abbc675bde16bf16f57747baf05ac5d25bbaeab9bf8530a22e3aed89` |
+| Verifier | `181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14` |
 
 This checks concrete executions. Universal processor agreement and
 authenticated deployment require separate evidence.
@@ -1218,10 +1220,9 @@ runs the [key check](../../runtime/tests/sdk_scalar_key.rs) against freshly
 emitted ZKIR and Impact files. The source, target, metadata, operation bytes and public
 parameters have separate pins.
 
-Two fresh emissions reproduced the tagged verifier digest
-`68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482`.
-Rebuilding the complete state with this key and totals 0 and 14 matched
-both retained 1,482-byte states. The test rejects a valid PairWitness key,
+The key test expects verifier digest
+`181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14`.
+The retained state fixture records 1,486-byte states. The test rejects a valid PairWitness key,
 swapped totals, trailing state bytes, the 3.2.0 profile and the wrong K.
 The [public audit](typescript-sdk-replay.md#independent-receipt-audit-18-december-2026)
 separately checks the same state digests against each development ledger.

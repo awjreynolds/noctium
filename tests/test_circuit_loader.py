@@ -15,6 +15,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOADS = {
+    "runtime/src/localnet/point_and_list_cells.rs": (2, "verified bundle circuits in localnet tests"),
+    "runtime/src/localnet/record_map_updates.rs": (4, "verified bundle circuits and sizes in localnet tests"),
+    "runtime/src/localnet/reset_and_sealed_state.rs": (4, "verified bundle circuits and sizes in localnet tests"),
+    "runtime/src/assembly/continuation.rs": (1, "the caller circuit from the verified bundle"),
+    "runtime/src/assembly/prepared_callee.rs": (1, "the callee circuit from the verified bundle"),
+    "runtime/src/bin/noctium-replay.rs": (1, "Operations type alias, CompilerRecord checks both digests"),
+    "runtime/src/inner_proofs.rs": (1, "checks the key digest and reconstructs the program from the trusted base"),
     "runtime/src/lib.rs": (1, "load_circuit itself"),
     "runtime/src/artifacts.rs": (3, "its loader, a verified bundle, and the keys after the check"),
     "runtime/src/compiler_record.rs": (1, "compares both digests first"),
@@ -25,7 +32,7 @@ LOADS = {
     "runtime/src/localnet/live_contract.rs": (1, "test code, from a verified bundle"),
     "runtime/examples/claim_deployment/mod.rs": (1, "only its size; the assembler checks it"),
     "runtime/examples/confidential_token_localnet.rs": (1, "a verified bundle"),
-    "runtime/examples/native_client.rs": (1, "a verified bundle, only its size"),
+    "runtime/examples/native_client.rs": (2, "verified standalone and sequence bundles for parameters and cost"),
     "runtime/examples/opaque_byte_map_localnet.rs": (2, "verified bundles"),
     "scripts/localnet10/counter/src/main.rs": (1, "the counter tool, which makes its own keys"),
 }

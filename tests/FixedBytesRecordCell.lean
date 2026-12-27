@@ -118,15 +118,15 @@ private def fixedByteWidthProbeType : Types.CompositeType :=
   | .error _ => _root_.Bool.false
 
 #guard match LedgerValueType.ledgerRecordFields fixedByteWidthProbe fixedByteWidthProbeType with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "typed ledger records must be flat Native, Bool, UInt, Bytes32, or JubjubPoint fields"
   | .ok _ => _root_.Bool.false
 
 #guard match LedgerValueType.ledgerRecordFields fixedByteWidthProbe fixedByteWidthProbeType with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "typed ledger records must be flat Native, Bool, UInt, Bytes32, or JubjubPoint fields"
   | .ok _ => _root_.Bool.false
 
 #guard match LedgerValueType.listElementFields fixedByteWidthProbe fixedByteWidthProbeType with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "typed ledger records must be flat Native, Bool, UInt, Bytes32, or JubjubPoint fields"
   | .ok _ => _root_.Bool.false
 
 #guard Input.byteProjectionIdentifiers "empty" 0 == []
@@ -145,7 +145,7 @@ private def fixedByteWidthProbeType : Types.CompositeType :=
         (fixedBytesRecordCellEntry "storeMemo") with
         effects := [.writeCompositePath "memo" [] type wrongWidth]}
       match malformed.validate Capabilities.source FixedBytesRecordCell.state with
-      | .error _ => _root_.Bool.true
+      | .error message => message.message == "nested composite write field type mismatch"
       | .ok _ => _root_.Bool.false
   | _ => _root_.Bool.false
 

@@ -246,15 +246,13 @@ partial def variants (path : String) : Json → List (String × Json)
       (s!"{path}.{name} removed", .obj (members.erase name)) ::
         (variants s!"{path}.{name}" part).map fun (at_, v) => (at_, .obj (members.insert name v))
 
-/-- The equivalence does not read the plan's copies of the state schema, the constructor
-and the circuit. `sourceState` compares the slot names. -/
-def unread : List String := ["state", "constructor", "circuit"]
+def unread : List String := ["constructor", "circuit"]
 
 def refusePlans (s : Subject) (raw : Json) : Check Nat := do
   demand (agrees s.call s.compiled (← decodePlan s.call raw))
     "refused the emitted plan"
-  NativeRelationJson.refuseLayouts (fun changed => (decodePlan s.call changed).isOk) raw
-  let mut count := 4
+  NativeRelationJson.refuseStateChanges (fun changed => (decodePlan s.call changed).isOk) raw
+  let mut count := 11
   for (name, part) in (← raw.getObj?).toList do
     if unread.contains name then continue
     for (path, value) in variants name part do

@@ -1,8 +1,10 @@
 # PrivateClaim native observation privacy
 
+> Current qualification needs evidence from R6-a3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The actual PrivateClaim has a separate kernel-checked native privacy obligation. Two successful valid executions from the same canonical public state and context, with equal declared root, campaign and supplied nullifier, produce equal supported public observations. Their private inputs, internal SSA assignments and checked native VM traces need not match.
 
-This is a scoped two-run property. It does not prove secrecy of the declared public nullifier, hash preimage secrecy, cryptographic proof-byte zero knowledge, host/provider confidentiality, failure privacy or timing privacy. Issue 58's formal model and JSON-tree composition are implemented. Full exact-artifact integration remains pending issue 56. Key/deployment identity remains issue 57. `compiledContractVerified` stays false.
+This is a scoped two-run property. It does not prove secrecy of the declared public nullifier, hash preimage secrecy, cryptographic proof-byte zero knowledge, host/provider confidentiality, failure privacy or timing privacy. Issue 58's formal model and JSON-tree composition are implemented. Exact artifact byte binding is stated in [PrivateClaimArtifacts.lean](../../proofs/PrivateClaimArtifacts.lean) and documented in [the artifact certificate](private-claim-artifact-certificates.md). [The deployment audit](private-claim-deployment-audit.md) covers authenticated key generation and the observed network, address, entrypoint and verification operation. `compiledContractVerified` stays false.
 
 ## Exact policy and observer
 
@@ -80,7 +82,7 @@ The audit exports and replays the required theorem/certificate closure and check
 
 An independent trusted model export and digest are supported through `--trusted-model-export` and `--trusted-model-sha256`. Without those arguments, the runner uses a retained local regression baseline. A local baseline is not independent review of the business specification. The export checker reads data, compares declarations and replays terms. It imports no candidate modules or initializers.
 
-`NativePrivacy.ExactArtifactBinding` exposes the remaining byte/build obligations: the actual parser must map retained bytes to the certified trees, and the authenticated build predicate must bind those bytes to the reviewed source identity. `exact_artifact_composition` joins those future arguments to the decoded bound-privacy obligation. No byte/build certificate inhabitant is supplied by this original foundation package. The parser and build predicate must themselves be pinned and qualified by issue 56. This interface does not authenticate UTF-8 bytes, import provenance, a compiler executable or keys.
+`NativePrivacy.ExactArtifactBinding` states the byte/build obligations: the parser maps retained bytes to the certified trees, and the authenticated build predicate binds those bytes to the reviewed source identity. `exact_artifact_composition` joins those arguments to the decoded bound-privacy obligation. This interface does not authenticate import provenance, a compiler executable or keys.
 
 The [privacy summary](../../tests/private-claim-privacy-evidence.json) covers successful, valid executions. The checker rejected four artifact mutations, a broader scope, a different release policy and a functional proof offered in place of the privacy proof.
 
@@ -94,6 +96,6 @@ The adapter's constructor binding remains the zero placeholder. The sample label
 
 ## Exact-byte integration
 
-The [privacy replay](../../tests/private-claim-privacy-evidence.json) checked the formal policy and native samples. Exact-byte build integration is still pending. The [historical artifact certificate](private-claim-artifact-certificates.md) and its [receipt](../../tests/private-claim-artifacts-evidence.json) cover a different build.
+The [privacy replay](../../tests/private-claim-privacy-evidence.json) checked the formal policy and native samples. This replay does not qualify exact-byte build integration.
 
 The [deployment audit](private-claim-deployment-audit.md) covers a separate check of key generation and deployment. The privacy replay makes no claim about deployed state or zero knowledge of proof bytes.

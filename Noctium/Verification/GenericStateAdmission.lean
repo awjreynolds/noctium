@@ -78,7 +78,7 @@ theorem expected_operation_groups (span : SourceSpan)
   | error message =>
     simp [collected, Except.map, Functor.map] at accepted
   | ok pieces =>
-    simp [collected, Except.map] at accepted
+    simp [collected] at accepted
     cases accepted
     exact ⟨pieces, rfl, rfl, rfl, rfl⟩
 

@@ -138,7 +138,7 @@ async fn run() -> Result<Json> {
     let now = snapshot.block.tblock.to_secs();
     let cutoff = now + 60;
     let configuration = serde_json::to_vec(&json!({
-        "state": {"firstMark": "0", "secondMark": "0"},
+        "state":{},
         "inputs": {"cutoff": cutoff.to_string()}
     }))?;
     bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
@@ -224,8 +224,9 @@ async fn run() -> Result<Json> {
         ensure!(Instant::now() < deadline, "deployment did not finalize");
         sleep(Duration::from_secs(1));
     };
-    let bound = BoundTransaction::prepare(
+    let bound = BoundTransaction::prepare_proved_call(
         proved.native(),
+        proved.origin(),
         policy.clone(),
         &node,
         &funding(),

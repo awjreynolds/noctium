@@ -257,7 +257,7 @@ pub async fn run(request: Request) -> Result<Json> {
             },
             Selection {
                 role: Role::Abi,
-                name: "abi.schema.json".into(),
+                name: "noctium_native.h".into(),
                 input: path(&request.abi)?.into(),
             },
             Selection {
@@ -407,7 +407,11 @@ pub async fn run(request: Request) -> Result<Json> {
     let store = DirectoryJournal::new(path(&request.journal_directory)?, Duration::from_secs(2))
         .map_err(|_| anyhow!("journal_unavailable"))?;
     let mut observations = Vec::new();
-    for intent in [&deploy, call.native()] {
+    use noctium_runtime::client::TransactionSource;
+    for source in [
+        TransactionSource::Action(&deploy),
+        TransactionSource::Call(&call),
+    ] {
         let funding = DevelopmentFunding::new(
             &node,
             &dust,
@@ -431,9 +435,9 @@ pub async fn run(request: Request) -> Result<Json> {
              p: &noctium_runtime::client::NetworkPolicy| *p == spec.policy,
             StdRng::from_entropy(),
         );
-        let bound =
-            BoundTransaction::prepare(intent, spec.policy.clone(), &node, &funding, &signing)
-                .await?;
+        let bound = source
+            .bind(spec.policy.clone(), &node, &funding, &signing)
+            .await?;
         let quote = funding
             .quote
             .borrow_mut()

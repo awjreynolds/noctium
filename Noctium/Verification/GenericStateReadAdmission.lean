@@ -21,7 +21,7 @@ theorem accepted_read_candidates (state : List StateDecl) [FlatRoot state] (entr
       ∀ read ∈ plan.reads.drop
         (Impact.publicInputReadCount (Passes.pruneEntrypoint entry).circuit.inputs),
         read.bindings = [(read.name, read.ty)] → ScalarType read.ty →
-          read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
+          read.ty.validate {poseidon2 := true, stateMaps := true} = .ok () ∧
           (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty := by
   obtain ⟨plan, accepted, bounded⟩ :=
     GenericStateReadBounds.accepted_read_bounds state entry json relation hash
@@ -32,7 +32,7 @@ theorem accepted_read_candidates (state : List StateDecl) [FlatRoot state] (entr
     (Passes.pruneEntrypoint entry) plan accepted typed scope read member
   refine ⟨?_, bounded read member singleton scalarType⟩
   have sameCaps : read.ty.validate
-      {poseidon2 := true, stateCells := true, stateMaps := true} =
+      {poseidon2 := true, stateMaps := true} =
         read.ty.validate stateEffectCaps := by
     cases ty : read.ty with
     | native | bool | uint => rfl

@@ -41,7 +41,7 @@
         "fields":
         [{"type": "Bool", "name": "accepted"},
          {"type": "UIntRange<65536>", "name": "code"}]}}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Bool",
@@ -151,7 +151,8 @@
     [{"tag": "reference", "name": "tag"},
      {"tag": "reference", "name": "id"}]}]},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "recordKeyMapConstructorInspection",
   "inputs":
   [{"visibility": "public", "type": "Bytes<1>", "name": "tag"},

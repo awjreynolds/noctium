@@ -115,7 +115,14 @@ class HandoffTest(unittest.TestCase):
                     *(str(Path(localnet) / "params" / name) for name in ["bls_midnight_2p12", *handoff.FUNDING["DUST"]]),
                 })
 
+    def rejected(self, reason):
+        return self.assertRaisesRegex(ValueError, f"^K9 development handoff rejected: {reason}$")
+
     def test_stage_refuses_substitutions_and_unpinned_private_inputs(self):
+        for host in ("swift", "android"):
+            work = self.root / f"good-{host}"
+            work.mkdir()
+            handoff.stage(host, work, self.fixture, self.funding)
         changes = (self.fixture / "target.json", self.fixture / "synthetic-claim.json",
                    self.fixture / "srs", self.fixture / "bundle/manifest.json",
                    self.fixture / "bundle/keys/entrypoint.verifier", self.funding / "bls_midnight_2p12",
@@ -124,17 +131,23 @@ class HandoffTest(unittest.TestCase):
             with self.subTest(path=path.name):
                 previous = path.read_bytes()
                 path.write_bytes(previous + b"x")
-                with self.assertRaises(ValueError):
+                if path.name == "manifest.json":
+                    refusal = self.rejected("manifest digest")
+                elif path.is_relative_to(self.funding):
+                    refusal = self.rejected("funding digest")
+                else:
+                    refusal = self.assertRaisesRegex(ValueError, "^PrivateClaim host check failed: fixture files$")
+                with refusal:
                     self.stage("swift")
                 path.write_bytes(previous)
                 self.assertFalse((self.root / "swift/funded-fixture").exists())
         extra = self.fixture / "bundle/private.json"
         extra.write_text("extra")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^PrivateClaim host check failed: fixture files$"):
             self.stage("android")
         extra.unlink()
         extra.symlink_to(self.fixture / "synthetic-claim.json")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^PrivateClaim host check failed: fixture link$"):
             self.stage("android")
         self.assertFalse((self.root / "android/funded-fixture").exists())
 
@@ -179,20 +192,23 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(handoff.receipts(host, ordinary, 0, self.start, **kwargs), self.pair)
                 self.assertEqual(handoff.receipts(host, recovered, 0, self.start, drop_call_submit=True,
                                                   **kwargs), (self.pair, recovery))
-            for label, bad, mode in (
-                ("recovery output in ordinary mode", recovered, False),
-                ("ordinary output in recovery mode", ordinary, True),
-                ("wrong marker", recovered.replace(recovery_marker.encode(), marker.encode()), True),
-                ("mixed markers", recovered + b"\n" + ordinary_marker, True),
-                ("duplicate recovery marker", recovered + b"\n" + lost_marker, True),
+            mode_error = "Swift case start" if host == "swift" else "Android marker"
+            marker_error = "Swift marker" if host == "swift" else "Android marker"
+            extra_error = "Swift marker count" if host == "swift" else "Android line count"
+            for label, bad, mode, reason in (
+                ("recovery output in ordinary mode", recovered, False, mode_error),
+                ("ordinary output in recovery mode", ordinary, True, mode_error),
+                ("wrong marker", recovered.replace(recovery_marker.encode(), marker.encode()), True, marker_error),
+                ("mixed markers", recovered + b"\n" + ordinary_marker, True, extra_error),
+                ("duplicate recovery marker", recovered + b"\n" + lost_marker, True, extra_error),
             ):
-                with self.subTest(host=host, mutation=label), self.assertRaises(ValueError):
+                with self.subTest(host=host, mutation=label), self.rejected(reason):
                     handoff.receipts(host, bad, 0, self.start, drop_call_submit=mode, **kwargs)
         crossed_selector = self.swift_stream(pair, drop_call_submit=True).replace(
             handoff.SWIFT_RECOVERY_SELECTOR.replace("/", " ").encode(),
             handoff.SWIFT_SELECTOR.replace("/", " ").encode(),
         )
-        with self.assertRaises(ValueError):
+        with self.rejected("Swift case start"):
             handoff.receipts("swift", crossed_selector, 0, self.start, swift_fixture=self.root,
                              drop_call_submit=True)
 
@@ -214,28 +230,38 @@ class HandoffTest(unittest.TestCase):
             ("extra nested field", dict(self.pair, recovery=dict(recovery, privateContext={}))),
         )
         for host, stream, _, _, kwargs in self.mobile_streams():
+            handoff.receipts(host, stream(valid, drop_call_submit=True), 0, self.start,
+                             drop_call_submit=True, **kwargs)
+            handoff.receipts(host, stream(), 0, self.start, **kwargs)
             for label, record in mutations:
-                with self.subTest(host=host, mutation=label), self.assertRaises(ValueError):
+                with self.subTest(host=host, mutation=label), self.rejected("recovery payload"):
                     handoff.receipts(host, stream(record, drop_call_submit=True), 0, self.start,
                                      drop_call_submit=True, **kwargs)
             duplicate = stream(valid, drop_call_submit=True).replace(
                 b'"seedless":true', b'"seedless":true,"seedless":true',
             )
-            with self.subTest(host=host, mutation="duplicate recovery key"), self.assertRaises(ValueError):
+            with self.subTest(host=host, mutation="duplicate recovery key"), self.assertRaisesRegex(
+                    ValueError, "^invalid ScalarWitness finality evidence: duplicate field$"):
                 handoff.receipts(host, duplicate, 0, self.start, drop_call_submit=True, **kwargs)
-            with self.subTest(host=host, mutation="recovery payload in ordinary mode"), self.assertRaises(ValueError):
+            with self.subTest(host=host, mutation="recovery payload in ordinary mode"), self.rejected("receipt pair fields"):
                 handoff.receipts(host, stream(valid), 0, self.start, **kwargs)
 
     def test_android_uses_funded_selector_and_validates_inline_state(self):
         good = self.android_stream()
         self.assertEqual(handoff.receipts("android", good, 0, self.start), self.pair)
-        for bad in (good.replace(b"K9 private claim passed", b"K9 proof-only passed"),
-                    good.replace(b"CODE: -1", b"CODE: 0"), good + b"\nsecret=x",
-                    good.replace(b'"event":"Call"', b'"event":"Call","event":"Call"'),
-                    self.android_stream(state=b"x" * len(self.state))):
-            with self.assertRaises(ValueError):
+        for bad, reason in (
+            (good.replace(b"K9 private claim passed", b"K9 proof-only passed"), "Android marker"),
+            (good.replace(b"CODE: -1", b"CODE: 0"), "Android instrumentation code"),
+            (good + b"\nsecret=x", "Android line count"),
+        ):
+            with self.rejected(reason):
                 handoff.receipts("android", bad, 0, self.start)
-        with self.assertRaises(ValueError):
+        duplicate = good.replace(b'"event":"Call"', b'"event":"Call","event":"Call"')
+        with self.assertRaisesRegex(ValueError, "^invalid ScalarWitness finality evidence: duplicate field$"):
+            handoff.receipts("android", duplicate, 0, self.start)
+        with self.rejected("Android state digest"):
+            handoff.receipts("android", self.android_stream(state=b"x" * len(self.state)), 0, self.start)
+        with self.rejected("test exit code"):
             handoff.receipts("android", good, 1, self.start)
 
     def test_swift_uses_funded_selector_and_validates_public_state_file(self):
@@ -247,17 +273,22 @@ class HandoffTest(unittest.TestCase):
         start, marker, passed = good.splitlines()
         buffered = b"\n".join([start, passed, marker])
         self.assertEqual(handoff.receipts("swift", buffered, 0, self.start, swift_fixture=self.root), self.pair)
-        for bad in (buffered + b"\n" + marker, b"\n".join([passed, start, marker]),
+        with self.rejected("Swift marker count"):
+            handoff.receipts("swift", buffered + b"\n" + marker, 0, self.start, swift_fixture=self.root)
+        for bad, reason in zip((b"\n".join([passed, start, marker]),
                     good.replace(b"testOriginalPrivateClaimLocalnet", b"testK9PrivateClaimProofOnly"),
-                    good.replace(name.encode(), b"../" + name.encode()),
-                    good.replace(b" passed ", b" skipped "), good + b"\n" + good):
-            with self.assertRaises(ValueError):
+                    good.replace(b" passed ", b" skipped "), good + b"\n" + good),
+                               ("Swift case start", "Swift case start", "Swift case result", "Swift case count"), strict=True):
+            with self.rejected(reason):
                 handoff.receipts("swift", bad, 0, self.start, swift_fixture=self.root)
+        with self.rejected("Swift state filename"):
+            handoff.receipts("swift", good.replace(name.encode(), b"../" + name.encode()), 0, self.start,
+                             swift_fixture=self.root)
         path.unlink()
         actual = self.root / "state"
         actual.write_bytes(self.state)
         path.symlink_to(actual)
-        with self.assertRaises(ValueError):
+        with self.rejected("regular file path"):
             handoff.receipts("swift", good, 0, self.start, swift_fixture=self.root)
 
     def test_swift_runner_pins_and_launches_the_resolved_debug_suite(self):
@@ -290,9 +321,16 @@ class HandoffTest(unittest.TestCase):
         runtime = self.root / "external-runtime.a"
         runtime.write_bytes(b"fixture external runtime")
         alias = work / "libnoctium_runtime.a"
-        alias.symlink_to(runtime)
-        with patch.dict(replay.SWIFT, {"build": lambda work, *, lost_submit: {"swiftRuntime": alias}}):
-            with self.assertRaises(ValueError):
+        alias.write_bytes(runtime.read_bytes())
+        binary = work / "Tests.xctest/Contents/MacOS/Tests"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"fixture tests")
+        products = {"swiftRuntime": alias, "swiftTests": binary}
+        with patch.dict(replay.SWIFT, {"build": lambda work, *, lost_submit: products}):
+            replay.swift_runner(work, self.fixture)
+            alias.unlink()
+            alias.symlink_to(runtime)
+            with self.rejected("Swift build path"):
                 replay.swift_runner(work, self.fixture)
 
     def test_receipt_rejects_crossed_or_malformed_data(self):
@@ -303,13 +341,22 @@ class HandoffTest(unittest.TestCase):
             "finalizedHeight": "4", "blockHash": self.pair["deployment"]["finalizedHash"],
             "privateWitness": "unexpected",
         }
+        handoff.receipts("android", self.android_stream(), 0, self.start)
+        reasons = {
+            "contractAddress": "contract address", "transactionId": "reused transactionId",
+            "intentId": "reused intentId", "event": "receipt event", "extrinsicIndex": "extrinsic index",
+            "contractStateBytes": "state size", "contractStateSha256": "state digest",
+            "finalizedHeight": "finalized block order", "blockHash": "reused block", "privateWitness": "receipt fields",
+        }
         for field, value in mutations.items():
             with self.subTest(field=field):
                 pair = deepcopy(self.pair)
                 pair["call"][field] = value
-                with self.assertRaises(ValueError):
+                refusal = (self.assertRaisesRegex(ValueError, "^invalid ScalarWitness finality evidence: height$")
+                           if field == "height" else self.rejected(reasons[field]))
+                with refusal:
                     handoff.receipts("android", self.android_stream(pair), 0, self.start)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "^invalid ScalarWitness finality evidence: deployment before or at start$"):
             handoff.receipts("android", self.android_stream(), 0, {"height": "2", "blockHash": "9" * 64})
 
     def audit_arguments(self):
@@ -345,6 +392,7 @@ class HandoffTest(unittest.TestCase):
         other_srs = self.root / "crossed-srs"
         other_srs.write_bytes(b"different proof parameters")
         for suffix in (False, True):
+            self.accept_audit((endpoint, pair, start, auditor, pin, srs), suffix)
             for label, args, hash_value in (
                 ("auditor", (endpoint, pair, start, auditor, sha256(b"wrong binary").hexdigest(), srs),
                  start["blockHash"]),
@@ -356,7 +404,9 @@ class HandoffTest(unittest.TestCase):
                     patch.dict(handoff.K7, {"rpc": lambda *args: "0x" + hash_value}),
                     patch.object(replay.subprocess, "run") as run,
                 ):
-                    with self.assertRaises(ValueError):
+                    reason = {"auditor": "auditor digest", "SRS": "parameter digest",
+                              "finalized start": "start block hash"}[label]
+                    with self.rejected(reason):
                         replay.audit(*args, verified_public_suffix=suffix)
                     run.assert_not_called()
 
@@ -404,14 +454,40 @@ class HandoffTest(unittest.TestCase):
                           output.replace(b'"event":"Call"', b'"event":"Call","event":"Call"')))
         self.assert_rejected_audit_outputs(arguments, cases)
 
+    def accept_audit(self, arguments, suffix):
+        output = handoff.encode(self.audit_envelope() if suffix else self.pair)
+        with (
+            patch.dict(handoff.K7, {"rpc": lambda *args: "0x" + self.start["blockHash"]}),
+            patch.object(replay.subprocess, "run", return_value=SimpleNamespace(stdout=output)),
+        ):
+            replay.audit(*arguments, verified_public_suffix=suffix)
+
     def assert_rejected_audit_outputs(self, arguments, cases):
+        for suffix in (False, True):
+            self.accept_audit(arguments, suffix)
+        reasons = {
+            "bare receipts in suffix mode": "audit envelope fields",
+            "suffix envelope in ordinary mode": "receipt pair fields",
+            "missing receipts": "audit envelope fields", "extra envelope field": "audit envelope fields",
+            "non-object envelope": "audit envelope fields", "wrong comparator digest": "public statement suffix",
+            "wrong field count": "public statement suffix", "float field count": "public statement suffix",
+            "missing receipt": "receipt pair fields", "third receipt": "receipt pair fields",
+            "non-object receipt": "receipt fields", "malformed receipt field": "extrinsic index",
+            "changed valid receipt": "audited receipts",
+        }
         with patch.dict(handoff.K7, {"rpc": lambda *args: "0x" + self.start["blockHash"]}):
             for label, suffix, output in cases:
                 with (
                     self.subTest(output=label, verified_public_suffix=suffix),
                     patch.object(replay.subprocess, "run", return_value=SimpleNamespace(stdout=output)) as run,
                 ):
-                    with self.assertRaises(ValueError):
+                    if label.startswith("duplicate "):
+                        refusal = self.assertRaisesRegex(ValueError, "^invalid ScalarWitness finality evidence: duplicate field$")
+                    elif label == "malformed JSON":
+                        refusal = self.assertRaisesRegex(ValueError, "^invalid PrivateClaim auditor JSON$")
+                    else:
+                        refusal = self.rejected(reasons[label])
+                    with refusal:
                         replay.audit(*arguments, verified_public_suffix=suffix)
                     run.assert_called_once()
 

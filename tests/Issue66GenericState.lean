@@ -24,21 +24,21 @@ noctium_contract Issue66MixedState where
     read «counter» as before
     write «counter» := 2
     read «counter» as afterWrite
-    require eq(afterWrite, 2)
+    assert eq(afterWrite, 2), "afterWrite must be 2"
     read quota as available
-    require eq(available, 3)
+    assert eq(available, 3), "available must be 3"
     write quota := uint(4)
     read quota as remaining
-    require eq(remaining, 4)
+    assert eq(remaining, 4), "remaining must be 4"
     write flag := true
     read flag as enabled
-    require eq(enabled, true)
-    absent claims[uint(3)]
+    assert eq(enabled, true), "enabled must be true"
+    assert missing(claims[uint(3)]), "claims already contains this key"
     insert claims[uint(3)] := true
-    absent receipts[7]
+    assert missing(receipts[7]), "receipts already contains this key"
     insert receipts[7] := 11
     read untouched as stable
-    require eq(stable, 9)
+    assert eq(stable, 9), "stable must be 9"
   end
 end
 

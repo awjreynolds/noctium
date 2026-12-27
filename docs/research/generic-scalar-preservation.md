@@ -1,10 +1,10 @@
 # Generic scalar translation validation
 
-This proof package concerns the straight-line Native, Bool and UInt scalar relation backend at the recorded source pin. Issue #64 records the qualified source and audit evidence. The newer byte, curve and nested expression constructors still require an updated normalization model and proof. The range-pass preservation theorem builds independently against the current scalar instruction decoder. [Proof assurance ticket](https://github.com/awjreynolds/noctium/issues/21) · [Range preservation](../../Noctium/Verification/RangeDedup.lean)
+This proof package concerns the straight-line Native, Bool and UInt scalar relation backend. The newer byte, curve and nested expression constructors still require an updated normalization model and proof. The range-pass preservation theorem builds independently against the current scalar instruction decoder. [Proof assurance ticket](https://github.com/awjreynolds/noctium/issues/21) · [Range preservation](../../Noctium/Verification/RangeDedup.lean)
 
 ## Current standalone proof
 
-`ScalarTranslation.lowerCircuit_satisfiable_iff` connects successful source execution to a satisfying witness for the exact accepted and strictly decoded ZKIR. The witness preserves the source input bindings. The theorem requires scalar circuit admission, canonical source inputs and field/hash model agreement. The current arithmetic proof modules feed `ScalarExpressionLowering.lowerExpr_complete`, which covers the expressions admitted by that scalar model. The published qualification below records the earlier source and evidence pins. [Current scalar translation proofs](../../Noctium/Verification/ScalarTranslation.lean)
+`ScalarTranslation.lowerCircuit_satisfiable_iff` connects successful source execution to a satisfying witness for the exact accepted and strictly decoded ZKIR. The witness preserves the source input bindings. The theorem requires scalar circuit admission, canonical source inputs and field/hash model agreement. The current arithmetic proof modules feed `ScalarExpressionLowering.lowerExpr_complete`, which covers the expressions admitted by that scalar model. [Current scalar translation proofs](../../Noctium/Verification/ScalarTranslation.lean)
 
 ## Reused implementation
 
@@ -68,7 +68,7 @@ The theorem does not assume normalization preservation, a cache invariant, sourc
 
 CSE formerly stored pretty-printed tuple keys. Its cache now uses the actual opcode, ordered operand list and optional Nat hash domain as a flat structural key. This removes an unrelated printer-injectivity obligation. [ScalarCseParity](../../tests/ScalarCseParity.lean) checks that keys differ for another opcode, arity, operand order or hash domain.
 
-Claim-specific exact byte parsing and artifact certificates were qualified in issue #56. Generic raw-byte implementation agreement and artifact binding remain outside this scalar library package. Guarded source lowering stays disabled until its separate qualification. Composite and foreign representations, general state lowering, frontend helper elaboration, other native primitives and whole-compiler claims remain outside this scalar theorem package.
+Generic raw-byte implementation agreement and artifact binding remain outside this scalar library package. Guarded source lowering has separate scoped support in the current backend and state proofs. Composite and foreign representations, general state lowering, frontend helper elaboration, other native primitives and whole-compiler claims remain outside this scalar theorem package.
 
 ## Verification evidence
 
@@ -82,35 +82,4 @@ Export/replay of the normalization and expected-circuit roots admits only `prope
 
 `tests/ScalarCircuitRoles.lean` states both generic roles in full: soundness and native-witness completeness. It gives each statement the maintained theorem as its proof, so a theorem that proves less does not compile. It also lists the axioms of both theorems, which must be exactly `propext`, `Classical.choice` and `Quot.sound`. The lean job of `ci.yml` runs it. `scripts/proofs/replay-scalar-roles.py` exports both theorems, checks that the export holds them and no axiom beyond those three, and replays it in a fresh kernel. The assurance job runs it. Neither check pins the definitions that the statements use.
 
-The qualification below used a separate auditor, which was removed later because nothing else used it. The files are still present at the qualified commit:
-
-- `ScalarExportAudit` obtained the required kernel types from fixed declarations in an independently reviewed model export. Candidate proof names never selected their expected statements. It required both roles in the candidate export, replayed the data in a fresh kernel environment and compared types with `Kernel.isDefEq`.
-- `scripts/proofs/audit-scalar-proof.py` required an explicit trusted model SHA256, retained input bytes before checking and stripped custom Lean import paths. Its result left compiler-build authentication, whole-compiler verification, general ledger state preservation and deployed identity unchecked.
-- `scripts/proofs/check-scalar-proof-audit.py` tested swapped, missing and weakened roles, a transitive forbidden axiom, a wrong model pin, an oversized export and a FIFO.
-
 The maintained export auditor is `scripts/proofs/audit-source-proof.py`. `scripts/proofs/check-registration.py` shows the same refusals there, for the functional and privacy roles of a source proof.
-
-## Published qualification
-
-[The receipt](../../tests/generic-scalar-preservation-evidence.json) qualifies source commit `6ed98d2991b14146176da7028588404464d0ba5a`, tree `c829b42d03645eb02d7036fcdbde7cb7bc63a03d`. The parent independently rebuilt the source and all Lean tests from public baseline `7198416` plus the reviewed scalar package. Every one of the resulting commit's 358 tracked blobs and file modes matched that built snapshot. Unpublished disclosure and runtime packages were excluded.
-
-A separate export from that fresh build reproduced the reviewed 71,177,434-byte model, SHA-256 `6e9b4da95bc6bdf305b5a8e32be7585e62ed74efc6942287ff8c38d7828c98d9`. The parent supplied this independent pin to a separate fresh-kernel audit of both candidate roles. Both roles passed exact statement and three-axiom checks. The worker's local mutation suite also rejected all seven swapped/missing/weakened/axiom/pin/size/FIFO cases. Its locally generated baseline is labelled as local, separately from the parent's independently rebuilt model.
-
-Reproduce the reviewed model from the pinned source and Lean toolchain. The commands use the auditor of that commit:
-
-```sh
-git worktree add --detach /absolute/path/to/scalar-proof-source 6ed98d2991b14146176da7028588404464d0ba5a
-cd /absolute/path/to/scalar-proof-source
-lake build Noctium.Verification.ScalarTranslation Noctium.Verification.ScalarExportAudit
-lake env leanexport Noctium.Verification.ScalarTranslation -- \
-  Noctium.Verification.ScalarTranslation.lowerCircuit_sound \
-  Noctium.Verification.ScalarTranslation.lowerCircuit_complete \
-  propext Classical.choice Quot.sound > /absolute/path/to/model.ndjson
-shasum -a 256 /absolute/path/to/model.ndjson
-python3 scripts/proofs/check-scalar-proof-audit.py \
-  --trusted-model-export /absolute/path/to/model.ndjson \
-  --trusted-model-sha256 6e9b4da95bc6bdf305b5a8e32be7585e62ed74efc6942287ff8c38d7828c98d9 \
-  --output-dir /absolute/path/to/new-audit-output
-```
-
-Review the model source and check the independent digest before using that digest as authority. The model export is regenerated from source rather than committed as a 71 MB repository asset. Replaying these generic library proofs leaves compiler executable authentication, frontend preservation, raw-byte implementation agreement, broader native operations and general ledger preservation unchecked. Existing claim-specific byte/deployment receipts keep their original source identities.

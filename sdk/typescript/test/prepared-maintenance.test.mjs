@@ -90,10 +90,10 @@ test("prepared maintenance never retries an ambiguous dispatch", async () => {
   assert.deepEqual(driver.calls, ["restore", "submit"])
 })
 
-test("a refused prepared maintenance broadcast stays uncertain", async () => {
+test("only a durable maintenance rejection is final", async () => {
   const driver = preparedDriver({submit: {phase: "Rejected"}})
   const incomplete = preparedDriver({submit: {phase: "Rejected", durableAcknowledged: false}})
-  await assert.rejects(submitPreparedMaintenance(driver, transactionId), uncertain)
+  await assert.rejects(submitPreparedMaintenance(driver, transactionId), {code: "rejected", attemptId})
   await assert.rejects(submitPreparedMaintenance(incomplete, transactionId), uncertain)
   assert.deepEqual(driver.calls, ["restore", "submit"])
   assert.deepEqual(incomplete.calls, ["restore", "submit"])

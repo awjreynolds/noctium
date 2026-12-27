@@ -241,7 +241,7 @@ private def narrowPackingContext : Noctium.EvalContext := {
 
 #guard match narrowRuntimePackingCircuit.run narrowPackingContext [
     ("octet", .uint 7 8)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "noncanonical input 'octet'"
   | _ => _root_.Bool.false
 
 #guard match mixedByteZeroPrefixCircuit.run narrowPackingContext [

@@ -74,24 +74,40 @@ jobs:
       - name: Check that no new Rust refusal test accepts any error
         run: |
           python3 -B tests/test_bare_refusals.py
+          python3 -B tests/test_foundation_record_refusals.py
+          python3 -B tests/test_proof_profile_refusals.py
           python3 -B scripts/check-bare-refusals.py
       - name: Check retained opcode and workload evidence
         run: |
+          python3 -B tests/test_pending_evidence.py
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python3 -B scripts/pending_evidence.py --base HEAD^1
+          else
+            python3 -B scripts/pending_evidence.py
+          fi
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
+          python3 -B tests/test_statement_inventory.py
+          python3 -B scripts/check-review-page.py
           python3 -B tests/test_operation_sequences.py
           python3 -B tests/test_sdk_host_conformance.py
-          python3 -B tests/test_device_qualification.py
           python3 -B tests/test_compositions.py
           python3 -B tests/test_zkir_overloads.py
           python3 -B tests/test_confidential_token_fixtures.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check the frozen native 220 matrix
         run: |
+          python3 -B tests/test_paused_hosts.py
           python3 -B scripts/check-native-220.py
           python3 -B tests/test_native_220.py
           python3 -B tests/test_replay_native_220.py
           python3 -B tests/test_check_development_node.py
+          python3 -B tests/test_coin_readiness.py
+          python3 -B tests/test_execution_identity.py
+          python3 -B tests/test_evidence_refresh.py
+          python3 -B tests/test_record_pins.py
+          python3 -B tests/test_evidence_overlap.py
+          python3 -B tests/test_local_build_space.py
           python3 -B tests/test_replay_live_receipts.py
           python3 -B tests/test_receipt_selection.py
           python3 -B tests/test_browser_indexer_state.py
@@ -114,8 +130,6 @@ jobs:
           python3 -B tests/test_layout_migration.py
           python3 -B scripts/proofs/replay-ticket-pair.py --check
           python3 -B tests/test_ticket_pair.py
-      - name: Check Android package and emulator preflight rejections
-        run: python3 -B -m unittest discover -s sdk/android/tests -p 'test_check_*.py'
       - name: Check the exercise session record rules
         run: python3 -B tests/exercises/test_results.py
       - name: Check that SDK gates close only with pinned records
@@ -126,6 +140,8 @@ jobs:
         run: python3 -B scripts/proofs/check-export-pins.py
       - name: Run the Python tests that no other job runs
         run: |
+          git cat-file -e b71952b888f4c54958cf90e662497869383a73ec^{commit} ||
+            git fetch --no-tags --depth=1 origin b71952b888f4c54958cf90e662497869383a73ec
           git fetch --no-tags --depth=1 origin b271407b11f0fd5279ca4aca31b6d4e61ffe2390 \
             f98cc06368d29302d96392290c7b9f4f97e32820
           # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
@@ -144,6 +160,7 @@ jobs:
             tests/test_bounded_scalars_record.py \
             tests/test_check_lean_uint128_sequence.py \
             tests/test_check_literals.py \
+            tests/test_reader_assumptions.py \
             tests/test_circuit_loader.py \
             tests/test_compact_capability_register.py \
             tests/test_compact_regression_evidence.py \
@@ -157,12 +174,10 @@ jobs:
             tests/test_list_source_pin_consumers.py \
             tests/test_live_record_runs.py \
             tests/test_local_lake_pruning.py \
+            tests/test_localnet10_images.py \
             tests/test_localnet10_runtime.py \
             tests/test_partial_observer.py \
             tests/test_midnight_targets.py \
-            tests/test_native_k7_android.py \
-            tests/test_native_k7_audit.py \
-            tests/test_native_k7_swift.py \
             tests/test_npm_ledger_copies.py \
             tests/test_pair_cas_interruption.py \
             tests/test_private_claim_record.py \
@@ -191,18 +206,25 @@ jobs:
             tests/test_sdk_source_pins.py \
             tests/test_standard_helper_event_delivery.py \
             tests/test_summarize_compiler_ci.py \
-            tests/test_swift_rust_record.py \
             tests/test_workflow_files.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Check installed paths, project receipts, wallet funding and genesis
+        run: |
+          tests/installed-paths.sh
+          node tests/project-receipts.mjs
+          node tests/project-parameters.ts
+          node --test tests/localnet10-bundle.test.mjs scripts/localnet10/coin-receipt.test.mjs sdk/web/tests/fresh-reply.test.mjs
+          npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
+          node --test scripts/preview/funding.test.mjs
       - name: Check which finalized call records the Compact comparisons accept
         run: node --test tests/compact/support/finalized-call.test.mjs
       - name: Compare the SDK bundle pins with a fresh build
         run: |
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
-          python3 -B sdk/typescript/test/check-bundle-pins.py
+          python3 -B sdk/typescript/test/check-bundle-pins.py --report-pending
           python3 -B tests/test_host_recovery_record.py
       - name: Check that every JavaScript and TypeScript name is defined
         run: |
@@ -280,8 +302,19 @@ jobs:
           bash scripts/proofs/check-eligibility-escrow-authoring.sh
       - name: Check saved confidential-token circuits
         run: python3 -B scripts/check-confidential-token-fixtures.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Check the contract author guide examples
         run: |
+          cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
+          bash tests/project-new.sh
+          bash tests/project-test.sh
+          python3 -B tests/project-native.py
+          python3 -B tests/project-authority.py
+          python3 -B tests/project-dishonest.py
+          node tests/project-report.ts
           python3 -B tests/test_guide_examples.py
           python3 -B tests/test_package_bindings.py
       - name: Replay the frozen theorem corpus and claim policy record
@@ -396,7 +429,7 @@ jobs:
         run: |
           python3 tests/check-public-audit-assertions.py
           mkdir -p build/experiments
-          python3 -B -m unittest discover -s tests -p 'test_private_claim_*.py'
+          python3 -B scripts/check-claim-tests.py
           python3 -B tests/private-claim-deployment-controller.py
           python3 -B tests/check-private-claim-current.py
           python3 -B tests/check-private-claim-restored.py
@@ -508,6 +541,8 @@ jobs:
           lake env lean tests/ForeignTree.lean
           lake env lean tests/ForeignKeys.lean
           lake env lean tests/JubjubStorage.lean
+          lake env lean tests/SkippedReads.lean
+          lake env lean tests/SkippedOpaqueReads.lean
           lake env lean tests/Curve25519.lean
           lake env lean --run tests/Curve25519Encoding.lean > /tmp/noctium-curve25519-encoding.json
           cmp /tmp/noctium-curve25519-encoding.json runtime/tests/fixtures/curve25519/321/encoding.json
@@ -558,8 +593,10 @@ jobs:
           lake env lean tests/FixedBytesRecordCell.lean
           lake env lean tests/NativeStandaloneMints.lean
           lake env lean tests/Coins.lean
+          lake env lean tests/CoinCommitments.lean
           lake env lean tests/CoinRefusals.lean
           lake env lean tests/MacroCoinSets.lean
+          python3 tests/check-disclosure-forms.py
           lake env lean tests/DisclosureReport.lean
           lake env lean tests/CoinClaims.lean
           lake env lean tests/RawShieldedClaims.lean
@@ -810,6 +847,20 @@ jobs:
             --emit ledger --output "$artifacts/nested-record-cell"
           .lake/build/bin/noctium compile tests/NestedFixedBytesRecordCell.lean \
             --emit ledger --output "$artifacts/nested-fixed-bytes-cell"
+          lake env lean --run tests/ImpactVmGroups.lean > "$artifacts/impact-vm-groups.json"
+          cmp runtime/tests/fixtures/impact-vm-groups.json "$artifacts/impact-vm-groups.json"
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --example native_client
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --lib -- \
+            lean_groups_match_the_pinned_vm_words_and_sizes skipped_fields_are_bounded_and_coalesced_within_each_partition
+          for name in UIntOrder SourceFunctions EnumState; do
+            .lake/build/bin/noctium compile "tests/$name.lean" --emit ledger --output "$artifacts/language/$name"
+          done
+          NOCTIUM_LANGUAGE_DIR="$artifacts/language" \
+            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test language -- --ignored
+          NOCTIUM_LANGUAGE_DIR="$artifacts/language" \
+            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test collection_reads \
+              enum_getters_read_one_byte_and_reject_an_unknown_stored_ordinal -- --ignored --exact
+          .lake/build/bin/noctium compile tests/OpaqueMapKeys.lean --emit ledger --output "$artifacts/map-keys"
           .lake/build/bin/noctium compile tests/Coins.lean \
             --emit ledger --output "$artifacts/coins"
           .lake/build/bin/noctium compile tests/CoinClaims.lean \
@@ -842,10 +893,11 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --test native_bytes -- --ignored \
               --skip zero_width_concat_matches_compact_and_binds_nonempty_return
+          NOCTIUM_MAP_KEYS_DIR="$artifacts/map-keys" \
           NOCTIUM_COINS_DIR="$artifacts/coins" \
             NOCTIUM_COIN_CLAIMS_DIR="$artifacts/coin-claims" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --test shielded_offer --test coins --test coin_claims -- --include-ignored
+              --test shielded_offer --test coins --test coin_claims --test map_keys -- --include-ignored
           NOCTIUM_RECORD_CONSTRUCTION_DIR="$artifacts/readable-record-construction" \
             NOCTIUM_MIXED_SEQUENCE_JOIN_DIR="$artifacts/mixed-sequence-join" \
             NOCTIUM_SCALAR_TRANSIENT_HASH_DIR="$artifacts/scalar-transient-hash" \
@@ -926,6 +978,11 @@ jobs:
         run: |
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --test circuit_loading --test ledger_names --test deployment_keys
+      - name: Check browser approvals and disabled record refusals
+        run: |
+          cargo +1.100.0 test --manifest-path runtime/web/Cargo.toml --locked --lib
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet \
+            --test private_record_stage_localnet only_the_disabled_record_refusal_after_all_reads_counts -- --exact
       - name: Check that the local-net counter reads only the recorded circuit
         run: cargo +1.100.0 test --manifest-path scripts/localnet10/counter/Cargo.toml --locked
       - name: Check source proof registration

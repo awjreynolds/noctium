@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Compile fourteen contracts with the default options and replay the whole-call theorems about state
-# effects and compiled helpers on the emitted bytes. No proving tool or network is used.
 set -euo pipefail
 if [[ $# -gt 1 || ( $# == 1 && ( $1 != /* || -e $1 || ! -d $(dirname "$1") ) ) ]]; then
   echo "usage: $0 [/absolute/path/to/new-rows.jsonl]" >&2

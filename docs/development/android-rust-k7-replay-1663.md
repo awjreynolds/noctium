@@ -1,5 +1,7 @@
 # Android and Rust proof replay for #1663
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 The [runner](../../scripts/proofs/replay-android-rust-k7.sh) proves
 `TypedWitness.ScalarWitness.claim` on the Android emulator and in a separate Rust
 process. Both use the same bundle and the same

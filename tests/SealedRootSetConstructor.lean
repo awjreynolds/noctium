@@ -146,3 +146,20 @@ private def tooManyActionsContract : Noctium.Contract := {
   | .error diagnostic =>
       diagnostic.message == "constructor collection action limit exceeded"
   | .ok _ => _root_.Bool.false
+
+local macro "initialize_set_keys " name:ident storage:ident count:num : command => do
+  let keys ← (Array.range count.getNat).mapM fun index => do
+    let key := Lean.Syntax.mkNumLit (toString index)
+    `(nlconstructorinit| insert $storage:ident[$key:num])
+  `(noctium_contract $name where
+      sealed set $storage:ident : Native
+      constructor() where
+        $keys:nlconstructorinit*
+      end
+    end)
+
+initialize_set_keys FullSetKeys registered 64
+
+/-- error: constructor collection action limit exceeded -/
+#guard_msgs in
+initialize_set_keys TooManySetKeys registered 65

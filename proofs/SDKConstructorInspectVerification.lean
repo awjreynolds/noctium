@@ -73,7 +73,7 @@ theorem inspect_result (ctx : EvalContext) (modulus : ctx.modulus = Field.modulu
   · have doneEffects (context : EvalContext) (env : EvalEnv) (state : LedgerState) :
         runEffectsWithEnv context [] env state = .ok (env, state) := rfl
     cases spent <;> with_unfolding_all
-      simp! [subject, Subject.entry, ConstructorPreflight, inputs, result, ledger,
+      simp! [subject, Subject.entry, ConstructorPreflight, inputs, result, ledger, LedgerState.resetCallEffects,
         runEffectsWithGuardsAndEnv, SourceEffects.runEffectsWithEnv_cons_step,
         doneEffects, runEffectWithEnv, Entrypoint.evalReturns, updateAssoc,
         Expr.eval, Value.as, Value.pack, canonical_eq, List.lookup, modulus,

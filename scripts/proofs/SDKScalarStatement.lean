@@ -21,7 +21,7 @@ private def header : ImpactCallStatement.Header :=
   ⟨zero, ⟨9620025776880078320084866401708960911381310259544672466178048295274965038202,
     by decide⟩⟩
 
-private def impactDigest := "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+private def impactDigest := "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
 private def callDigest := "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
 
 private def decimal (x : Scalar) := toString x.val

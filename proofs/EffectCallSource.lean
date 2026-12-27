@@ -274,7 +274,7 @@ theorem act_readCell {ty : Ty} {t : ty.Denote}
       .ok ((dst, Value.pack ty t) :: env, state) := by
   unfold act
   unfold_evaluator runGuardedActiveEffect
-  simp [at_, typed, good, bind, Except.bind, pure, Except.pure]
+  simp [at_, typed, good, pure, Except.pure]
 
 theorem act_writeCell {ty : Ty} {e : Expr ty} {t : ty.Denote} {v : Value}
     (value : e.eval ctx env = .ok t) (at_ : state.cells.lookup name = some v)
@@ -388,7 +388,9 @@ theorem field_eval {ty : Ty} (e : Expr ty) :
 def payloadOf : Value → Except String (List Nat)
   | .native n | .uint _ n => .ok [n]
   | .bool b => .ok [if b then 1 else 0]
-  | .bytes _ bytes => .ok bytes
+  | .bytes _ bytes | .opaqueBytes bytes => .ok bytes
+  | .opaqueString text => .ok (text.toUTF8.data.toList.map UInt8.toNat)
+  | .jubjubScalar n => .ok [n]
   | .jubjubPoint x y => .ok [x, y]
   | _ => .error "unsupported record Set key field"
 
@@ -574,6 +576,43 @@ theorem counter_at : result ((evaluator% counterValueAt) ctx root ks) =
   unfold_evaluator counterValueAt
   simp only [treeLookup_nil]
   cases (evaluator% treeLookup) root ks <;> rfl
+
+def boundTree (ctx : EvalContext) (bound : CounterBound) (limit : Nat) (v : LedgerValue) :
+    Option LedgerValue :=
+  (result ((evaluator% counterValueAt) ctx v [])).map fun n =>
+    .scalar (.uint (2 ^ 64 - 1) (bound.select n limit))
+
+theorem act_counterBound {bound : CounterBound}
+    {e : Expr (.uint (2 ^ 64 - 1))} {limit : Nat} (path : Keys ctx env keys ks)
+    (value : e.eval ctx env = .ok limit)
+    (good : (evaluator% canonical) ctx (.uint (2 ^ 64 - 1)) limit = Bool.true)
+    (at_ : state.trees.lookup name = some root) :
+    result (act ctx env state (.counterBound name keys bound e)) =
+      written env state name (treeChange (boundTree ctx bound limit) root ks) := by
+  rw [treeChange_set]
+  unfold act
+  unfold_evaluator runGuardedActiveEffect
+  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    good, ite_true, bind, Except.bind, pure, Except.pure]
+  have current := counter_at (ctx := ctx) (root := root) (ks := ks)
+  cases count : (evaluator% counterValueAt) ctx root ks with
+  | error _ =>
+    rw [count] at current
+    cases found : (evaluator% treeLookup) root ks with
+    | none => rfl
+    | some v =>
+      rw [found, Option.bind_some] at current
+      simp only [Option.bind_some, boundTree, ← current]
+      rfl
+  | ok n =>
+    rw [count] at current
+    cases found : (evaluator% treeLookup) root ks with
+    | none => rw [found] at current; cases current
+    | some v =>
+      rw [found, Option.bind_some] at current
+      simp only [Option.bind_some, boundTree, ← current]
+      simp only [result, Option.map_some, Option.bind_some]
+      cases (evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) (bound.select n limit))) <;> rfl
 
 theorem act_counterAdjust {subtract : _root_.Bool}
     {e : Expr (.uint (2 ^ 32 - 1))} {amount : Nat} (path : Keys ctx env keys ks)
@@ -1102,6 +1141,7 @@ theorem ran_writeMap {keyTy ty : Ty} {e : Expr keyTy} {item : Expr ty}
 /-- The effects that evaluate a path first. -/
 def pathOf : Effect → Option (List PathKey)
   | .readPath _ _ keys _ | .memberPath _ _ keys | .mapSize _ _ keys | .mapIsEmpty _ _ keys
+  | .counterBound _ keys _ _
   | .counterRead _ _ keys | .counterLessThan _ _ keys _ | .counterAdjust _ keys _ _
   | .insertPath _ keys _ _ | .writePath _ keys _ _ | .setInsert _ keys
   | .emptyMapPath _ keys | .counterReset _ keys | .removePath _ keys
@@ -1210,6 +1250,17 @@ theorem ran_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))}
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     rfl
+
+theorem ran_counterBound {bound : CounterBound}
+    {e : Expr (.uint (2 ^ 64 - 1))} (path : Keys ctx env keys ks)
+    (ran : act ctx env state (.counterBound name keys bound e) = .ok out) :
+    ∃ v, e.eval ctx env = .ok v :=
+  eval_ran ran fun _ value => by
+    unfold act
+    unfold_evaluator runGuardedActiveEffect
+    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+      bind, Except.bind]
+    repeat' first | rfl | split
 
 theorem ran_counterAdjust {subtract : _root_.Bool}
     {e : Expr (.uint (2 ^ 32 - 1))} (path : Keys ctx env keys ks)

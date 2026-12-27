@@ -1,4 +1,5 @@
 import Noctium.AddressRole
+import Noctium.CallContinuations
 import Noctium.Disclosure
 import Noctium.Evaluation
 import Noctium.Helpers
@@ -19,6 +20,7 @@ import Noctium.Migration
 import Noctium.ShieldedBurn
 import Noctium.Midnight.ShieldedSendResult
 import Lean
+import Lean.Data.EditDistance
 
 namespace Noctium
 open Lean Elab Command
@@ -46,6 +48,9 @@ def NominalEnumType.maximum (type : NominalEnumType) : Nat :=
   type.declaration.variants.length - 1
 
 def NominalEnumType.valueType (type : NominalEnumType) : Ty := .uint type.maximum
+
+private def NominalEnumType.ordinalType (type : NominalEnumType) : NominalUIntType :=
+  {name := type.name, maximum := type.maximum}
 
 initialize noctiumNominalFieldTypeRegistry : SimplePersistentEnvExtension
     (String × NominalFieldType) (Array (String × NominalFieldType)) ←
@@ -91,9 +96,7 @@ structure CircuitInfo where
   /-- Logical witness-circuit results retained when a grouped helper result is
   expanded into native leaves. The names point to typed Expr constants. -/
   logicalOutputs : List (String × Ty × Name) := []
-  /-- Outputs whose Bytes32 value has an address type, or whose address type is not determined.
-  These roles never enter Expr or the native plan. -/
-  outputAddressRoles : List (String × Bytes32Role) := []
+  outputTraces : List (String × LeafTrace) := []
   /-- The declared aggregate label and its checked return schema. -/
   aggregateOutputs : List (String × Name × List String) := []
   /-- Hosted call arguments are selected from source parameters, never callback slots. -/
@@ -289,6 +292,7 @@ initialize moduleBuildRegistry : SimplePersistentEnvExtension ModuleBuildInfo (A
 
 declare_syntax_cat nltype
 scoped syntax (name := nominalUIntTypeName) (priority := low) ident : nltype
+scoped syntax (name := unknownSizedType) (priority := low) ident num : nltype
 scoped syntax "Native" : nltype
 scoped syntax "Bool" : nltype
 scoped syntax "UInt" num : nltype
@@ -310,6 +314,9 @@ scoped syntax "Curve25519Base" : nltype
 scoped syntax "Curve25519Scalar" : nltype
 scoped syntax "Curve25519Point" : nltype
 scoped syntax "[" nltype,* "]" : nltype
+scoped syntax "Vector(" num "," nltype ")" : nltype
+scoped syntax "Maybe(" nltype ")" : nltype
+scoped syntax "Either(" nltype "," nltype ")" : nltype
 scoped syntax (name := noctiumEnumTypeCommand) "noctium_enum" ident "where" ident* "end" : command
 scoped syntax (name := noctiumUIntTypeCommand) "noctium_uint_type" ident ":="
   "UInt" num : command
@@ -321,9 +328,8 @@ scoped syntax "true" : nlexpr
 scoped syntax "false" : nlexpr
 scoped syntax "let" ident ":=" nlexpr "in" nlexpr : nlexpr
 scoped syntax (name := ordinaryTupleProjectionSyntax) "tupleAt(" ident "," num ")" : nlexpr
-scoped syntax "assertThen(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "assertUnit(" nlexpr ")" : nlexpr
-scoped syntax "assertUnit(" nlexpr "," str ")" : nlexpr
+scoped syntax "assert(" nlexpr "," str "," nlexpr ")" : nlexpr
+scoped syntax "assert(" nlexpr "," str ")" : nlexpr
 scoped syntax "add(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "mul(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "sub(" nlexpr "," nlexpr ")" : nlexpr
@@ -340,6 +346,22 @@ scoped syntax "boolNot(" nlexpr ")" : nlexpr
 scoped syntax "andThen(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "orElse(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "boolXor(" nlexpr "," nlexpr ")" : nlexpr
+declare_syntax_cat nlorder
+scoped syntax "<" : nlorder
+scoped syntax "<=" : nlorder
+scoped syntax ">" : nlorder
+scoped syntax ">=" : nlorder
+scoped syntax:65 (name := infixSubtraction) nlexpr:66 "-" nlexpr:66 : nlexpr
+scoped syntax:50 (name := solidityEquality) nlexpr:51 "==" nlexpr:51 : nlexpr
+scoped syntax:50 nlexpr:51 nlorder nlexpr:51 : nlexpr
+
+def orderFlags (op : TSyntax `nlorder) : _root_.Bool × _root_.Bool :=
+  match op with
+  | `(nlorder| <) => (Bool.false, Bool.false)
+  | `(nlorder| <=) => (Bool.true, Bool.true)
+  | `(nlorder| >) => (Bool.true, Bool.false)
+  | _ => (Bool.false, Bool.true)
+
 scoped syntax "eq(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
@@ -457,7 +479,8 @@ declare_syntax_cat nlcstmt
 scoped syntax "public" ident ":" nltype : nlcstmt
 scoped syntax "private" ident ":" nltype : nlcstmt
 scoped syntax "let" ident ":" nltype ":=" nlexpr : nlcstmt
-scoped syntax "assert" nlexpr : nlcstmt
+scoped syntax (name := circuitCallWithMessage) ident "(" nlexpr "," str ")" : nlcstmt
+scoped syntax "assert" nlexpr "," str : nlcstmt
 scoped syntax "output" ident ":" nltype ":=" nlexpr : nlcstmt
 scoped syntax (name := circuitCommand) "noctium_circuit" ident "where" nlcstmt* "end" : command
 
@@ -495,9 +518,10 @@ scoped syntax "when" nlexpr "increment" ident "by" nlexpr : nlconstructorinit
 scoped syntax "pushFront" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "when" nlexpr "pushFront" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "constructor" "(" nlconstructorparam,* ")" "where" nlconstructorinit* "end" : nlstate
+scoped syntax (name := unclosedConstructor) (priority := low)
+  "constructor" "(" nlconstructorparam,* ")" "where" nlconstructorinit* : nlstate
 scoped syntax "constructor" "from" ident "entry" str : nlstate
 scoped syntax "map" ident ":" nltype "=>" nltype : nlstate
-scoped syntax "map" ident ":" "Vector(" num "," nltype ")" "=>" nltype : nlstate
 scoped syntax "counter" ident : nlstate
 scoped syntax "sealed" "counter" ident : nlstate
 scoped syntax "sealed" ident ident ":" nltype : nlstate
@@ -517,7 +541,7 @@ declare_syntax_cat nlrecordmaptail
 scoped syntax "struct" ident "{" nlcompositefield* "}" "=>" nltype : nlrecordmaptail
 scoped syntax "struct" ident "{" nlcompositefield* "}" "=>" "struct" ident "{" nlcompositefield* "}" : nlrecordmaptail
 scoped syntax nltype "=>" nlrecordmaptail : nlrecordmaptail
-scoped syntax "map" ident ":" "Vector(" num "," nltype ")" "=>"
+scoped syntax "map" ident ":" nltype "=>"
   "struct" ident "{" nlcompositefield* "}" : nlstate
 declare_syntax_cat nlmapsettail
 scoped syntax "Set" "struct" ident "{" nlcompositefield* "}" : nlmapsettail
@@ -527,7 +551,6 @@ scoped syntax "cell" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstat
 scoped syntax "sealed" "cell" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
 scoped syntax "set" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
 scoped syntax "sealed" "set" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "set" ident ":" "Vector(" num "," nltype ")" : nlstate
 declare_syntax_cat nlmerklespec
 scoped syntax num ("of" nltype)? : nlmerklespec
 scoped syntax num "of" "struct" ident "{" nlmerkleafield* "}" : nlmerklespec
@@ -550,6 +573,7 @@ scoped syntax "tree" ident ":" nltype "=>" withPosition(ident lineEq nltype) : n
 scoped syntax "tree" ident ":" nltype "=>" nltype "=>" withPosition(ident lineEq nltype) : nlstate
 scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "Counter" : nlstate
 scoped syntax "tree" ident ":" nltype "=>" "Counter" : nlstate
+scoped syntax "numberedSet" ident ":" nltype : nlstate
 scoped syntax "set" ident ":" nltype : nlstate
 scoped syntax "tree" ident ":" nltype "=>" "Set" nltype : nlstate
 scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "Set" nltype : nlstate
@@ -630,6 +654,7 @@ scoped syntax "mintUnshieldedTo(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" "a
 scoped syntax "when" nlexpr "mintUnshieldedTo(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" "as" ident : nleffect
 scoped syntax "increment" nlpath "by" nlexpr : nleffect
 scoped syntax "decrement" nlpath "by" nlexpr : nleffect
+scoped syntax ident nlpath &"to" nlexpr : nleffect
 scoped syntax "reset" nlpath : nleffect
 scoped syntax "insertDefault" nlpath : nleffect
 scoped syntax "insertDefault" ident "[" nlleaves "]" : nleffect
@@ -637,8 +662,8 @@ scoped syntax "insertDefault" ident "[" nlexpr "]" "[" nlleaves "]" : nleffect
 scoped syntax "resetHistory" nlpath : nleffect
 scoped syntax "insertHash" nlpath ":=" nlexpr : nleffect
 scoped syntax "insertField" nlpath ":=" nlexpr : nleffect
-scoped syntax "require" nlexpr : nleffect
-scoped syntax "absent" ident "[" nlexpr "]" : nleffect
+scoped syntax "assert" nlexpr "," str : nleffect
+scoped syntax "assert" "missing(" ident "[" nlexpr "]" ")" "," str : nleffect
 scoped syntax "write" ident ":=" nlexpr : nleffect
 scoped syntax "write" ident ":=" nlleaves : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" ":=" nlexpr : nleffect
@@ -667,6 +692,8 @@ scoped syntax "blockTimeAfter(" nlexpr ")" "as" ident : nleffect
 scoped syntax "blockTimeAtOrAfter(" nlexpr ")" "as" ident : nleffect
 scoped syntax "blockTimeAtOrBefore(" nlexpr ")" "as" ident : nleffect
 scoped syntax "counterLessThan" nlpath "against" nlexpr "as" ident : nleffect
+scoped syntax "insert" nlpath "keepingNumber" : nleffect
+scoped syntax "when" nlexpr "insert" nlpath "keepingNumber" : nleffect
 scoped syntax "insert" nlpath : nleffect
 scoped syntax "insert" ident "[" nlleaves "]" : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" "[" nlleaves "]" : nleffect
@@ -675,7 +702,7 @@ scoped syntax "when" nlexpr "insert" ident "[" nlexpr "]" ":=" nlexpr : nleffect
 scoped syntax "when" nlexpr "insert" ident "[" nlexpr "]" "[" nlleaves "]" ":=" nlexpr : nleffect
 scoped syntax "when" nlexpr "insert" ident "[" nlexpr "]" "[" nlleaves "]" ":=" nlleaves : nleffect
 scoped syntax "when" nlexpr "insert" ident "[" nlleaves "]" ":=" nlexpr : nleffect
-scoped syntax "when" nlexpr "require" nlexpr : nleffect
+scoped syntax "when" nlexpr "assert" nlexpr "," str : nleffect
 scoped syntax "when" nlexpr "read" nlpath "as" ident : nleffect
 scoped syntax "when" nlexpr "readSelf" "as" ident : nleffect
 scoped syntax "when" nlexpr "member" nlpath "as" ident : nleffect
@@ -691,6 +718,7 @@ scoped syntax "when" nlexpr "counterLessThan" nlpath "against" nlexpr "as" ident
 scoped syntax "when" nlexpr ident nlpath "as" ident : nleffect
 scoped syntax "when" nlexpr "increment" nlpath "by" nlexpr : nleffect
 scoped syntax "when" nlexpr "decrement" nlpath "by" nlexpr : nleffect
+scoped syntax "when" nlexpr ident nlpath &"to" nlexpr : nleffect
 scoped syntax "when" nlexpr "reset" nlpath : nleffect
 scoped syntax "when" nlexpr "insertDefault" nlpath : nleffect
 scoped syntax "when" nlexpr "insertDefault" ident "[" nlleaves "]" : nleffect
@@ -702,6 +730,13 @@ scoped syntax "insertHashIndex" nlpath "at" nlexpr ":=" nlexpr : nleffect
 scoped syntax "insertFieldIndex" nlpath "at" nlexpr ":=" nlexpr : nleffect
 scoped syntax "when" nlexpr "insertHashIndex" nlpath "at" nlexpr ":=" nlexpr : nleffect
 scoped syntax "when" nlexpr "insertFieldIndex" nlpath "at" nlexpr ":=" nlexpr : nleffect
+scoped syntax "insertHash" ident ":=" nlexpr : nlconstructorinit
+scoped syntax "insertHashIndex" ident "at" nlexpr ":=" nlexpr : nlconstructorinit
+scoped syntax "insertField" ident ":=" nlexpr : nlconstructorinit
+scoped syntax "insertFieldIndex" ident "at" nlexpr ":=" nlexpr : nlconstructorinit
+scoped syntax "insertLeaf" ident ":=" nlledgervalue : nlconstructorinit
+scoped syntax "insertLeafIndex" ident "at" nlexpr ":=" nlledgervalue : nlconstructorinit
+scoped syntax "insertLeafDefault" ident "at" nlexpr : nlconstructorinit
 scoped syntax "insertLeaf" nlpath ":=" nlledgervalue : nleffect
 scoped syntax "when" nlexpr "insertLeaf" nlpath ":=" nlledgervalue : nleffect
 scoped syntax "insertLeafIndex" nlpath "at" nlexpr ":=" nlledgervalue : nleffect
@@ -745,8 +780,27 @@ scoped syntax ident ident : nleffect
 scoped syntax (priority := low) "insert" nlpath ":=" nlledgervalue : nleffect
 
 declare_syntax_cat nlstatement
+scoped syntax "for" ident "in" num "..<" num "do" nlstatement* "end" : nlstatement
+scoped syntax "for" ident "in" ident "do" nlstatement* "end" : nlstatement
+scoped syntax "let" ident ":=" &"call" ident "(" nlexpr,* ")" : nlstatement
+scoped syntax ident ident "(" nlexpr,* ")" : nlstatement
+scoped syntax "let" ident ":=" nlexpr : nlstatement
+scoped syntax (name := entryCallWithMessage) ident "(" nlexpr "," str ")" : nlstatement
+scoped syntax ident "(" ident,* ")" : nlstatement
 scoped syntax nleffect : nlstatement
 scoped syntax "if" nlexpr "then" "{" nlstatement* "}" "else" "{" nlstatement* "}" : nlstatement
+
+scoped syntax "read" nlpath "as" ident : nlconstructorinit
+scoped syntax "member" nlpath "as" ident : nlconstructorinit
+scoped syntax (name := constructorCallWithMessage) ident "(" nlexpr "," str ")" : nlconstructorinit
+scoped syntax "assert" nlexpr "," str : nlconstructorinit
+scoped syntax "remove" nlpath : nlconstructorinit
+scoped syntax "reset" nlpath : nlconstructorinit
+scoped syntax "decrement" nlpath "by" nlexpr : nlconstructorinit
+scoped syntax "for" ident "in" num "..<" num "do" nlstatement* "end" : nlconstructorinit
+scoped syntax "let" ident ":=" nlexpr : nlconstructorinit
+scoped syntax ident "(" ident,* ")" : nlconstructorinit
+scoped syntax "if" nlexpr "then" "{" nlstatement* "}" "else" "{" nlstatement* "}" : nlconstructorinit
 
 declare_syntax_cat nlreturn
 scoped syntax "return" ident ":" nltype ":=" nlexpr : nlreturn
@@ -754,7 +808,10 @@ scoped syntax "returnMaybe" ident "as" "(" ident "," ident ")" : nlreturn
 scoped syntax "returnEither" ident "as" "(" ident "," ident "," ident ")" : nlreturn
 scoped syntax "return" ident : nlreturn
 
+declare_syntax_cat nlfunctionparam
+scoped syntax ident ":" nltype : nlfunctionparam
 declare_syntax_cat nlentry
+scoped syntax "noctium_function" ident "(" nlfunctionparam,* ")" ":" &"Unit" "where" nlstatement* "end" : nlentry
 scoped syntax "entry" ident "uses" ident "where" nlstatement* nlreturn* "end" : nlentry
 scoped syntax "entry" ident "uses" ident ident "[" ident,* "]" "where" nlstatement* nlreturn* "end" : nlentry
 scoped syntax "entry" ident "from" ident "entry" str "end" : nlentry
@@ -782,16 +839,38 @@ scoped syntax (name := implementsCommand) "noctium_implements" ident "implements
 
 open scoped Noctium
 
-private def nominalUIntTypeIdentifier (stx : TSyntax `nltype) : Option Syntax := do
+def nominalUIntTypeIdentifier (stx : TSyntax `nltype) : Option Syntax := do
   let `(nltype| $name:ident) := stx | none
   pure name.raw
+
+private def spellingHint (name : String) (choices : List String) : String := Id.run do
+  let mut best := min 3 ((name.length + 2) / 3)
+  let mut suggestion := ""
+  for choice in choices do
+    if let some distance := EditDistance.levenshtein name choice best then
+      if distance ≤ best && (suggestion.isEmpty || distance < best) then
+        best := distance
+        suggestion := choice
+  if suggestion.isEmpty || suggestion == name then return ""
+  return s!"\nhelp: Did you mean '{suggestion}'?"
+
+private def typeHint (name : String) : CommandElabM String := do
+  let env ← getEnv
+  return spellingHint name <| ["Native", "Bool", "UInt", "UIntRange", "Bytes32", "Bytes",
+    "OpaqueBytes", "OpaqueString", "JubjubScalar", "JubjubPoint", "Secp256k1Base",
+    "Secp256k1Scalar", "Secp256k1Point", "Secp256r1Base", "Secp256r1Scalar",
+    "Secp256r1Point", "Curve25519Base", "Curve25519Scalar", "Curve25519Point"] ++
+    (noctiumNominalUIntTypeRegistry.getState env).toList.map Prod.fst ++
+    (noctiumNominalEnumTypeRegistry.getState env).toList.map Prod.fst ++
+    (noctiumNominalFieldTypeRegistry.getState env).toList.map Prod.fst ++
+    (noctiumImportedModuleTypeRegistry.getState env).toList.map Prod.fst
 
 def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalUIntType := do
   let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
   let current := ((← getCurrNamespace) ++ name).toString
   match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
   | some (_, declaration) => pure declaration
-  | none => throwErrorAt site s!"unknown nominal UInt type '{name}'"
+  | none => throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
 private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM NominalEnumType := do
   let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
@@ -800,18 +879,19 @@ private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM 
   | some (_, declaration) => pure declaration
   | none => throwErrorAt site s!"unknown fieldless enum type '{name}'"
 
+def sourceTypeDeclared (env : Environment) (name : String) : _root_.Bool :=
+  (noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name) ||
+  (noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name) ||
+  (noctiumNominalFieldTypeRegistry.getState env).any (·.1 == name) ||
+  (noctiumImportedModuleTypeRegistry.getState env).any (·.1 == name)
+
 @[command_elab noctiumEnumTypeCommand] unsafe def elabNoctiumEnumType : CommandElab := fun stx => do
   match stx with
   | `(noctium_enum $name:ident where $members:ident* end) => do
     let fullName := ((← getCurrNamespace) ++ name.getId).toString
     unless Types.validDeclId fullName do
       throwErrorAt name s!"invalid fieldless enum identity '{fullName}'"
-    let enumRegistry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
-    let uintRegistry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
-    let fieldRegistry := noctiumNominalFieldTypeRegistry.getState (← getEnv)
-    let importedRegistry := noctiumImportedModuleTypeRegistry.getState (← getEnv)
-    if enumRegistry.any (·.1 == fullName) || uintRegistry.any (·.1 == fullName) ||
-        fieldRegistry.any (·.1 == fullName) || importedRegistry.any (·.1 == fullName) then
+    if sourceTypeDeclared (← getEnv) fullName then
       throwErrorAt name s!"duplicate Noctium source type '{name.getId}'"
     let variants := members.toList.map fun variant =>
       ({name := variant.getId.toString} : Types.VariantDecl)
@@ -835,6 +915,8 @@ private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM 
     let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
     if registry.any (·.1 == fullName) then
       throwErrorAt name s!"duplicate nominal UInt type '{name.getId}'"
+    if sourceTypeDeclared (← getEnv) fullName then
+      throwErrorAt name s!"duplicate Noctium source type '{name.getId}'"
     let maximum ← match ScalarPolicy.sized bits.getNat with
       | .ok (.uint maximum) => pure maximum
       | .error message => throwErrorAt bits message
@@ -847,7 +929,7 @@ private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM 
     modifyEnv fun env => noctiumNominalUIntTypeRegistry.addEntry env (fullName, declaration)
   | _ => throwUnsupportedSyntax
 
-private def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
+def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   match stx with
   | `(nltype| Native) => pure .native
   | `(nltype| Bool) => pure .bool
@@ -879,14 +961,19 @@ private def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
   | `(nltype| Curve25519Base) => pure (.foreign (.base .curve25519))
   | `(nltype| Curve25519Scalar) => pure (.foreign (.scalar .curve25519))
   | `(nltype| Curve25519Point) => pure (.foreign (.point .curve25519))
+  | `(nltype| $name:ident) => do
+    throwErrorAt name s!"unsupported Noctium type '{name.getId}'{← typeHint name.getId.toString}"
   | _ => throwErrorAt stx "unsupported Noctium type"
 
-private structure CircuitSourceType where
+structure CircuitSourceType where
   type : Ty
   nominalUInt : Option NominalUIntType := none
   nominalField : Option NominalFieldType := none
   nominalEnum : Option NominalEnumType := none
   contractRef : Option Name := none
+
+def CircuitSourceType.nominalFieldName (source : CircuitSourceType) : Option String :=
+  source.nominalField.map (·.name)
 
 private structure CircuitTupleInput where
   name : String
@@ -926,7 +1013,7 @@ private partial def resolveCircuitTupleProjections
       | _ => pure raw
   if tupleInputs.isEmpty then pure stx else return ⟨← go tupleInputs stx.raw⟩
 
-private def readCircuitSourceType (stx : TSyntax `nltype)
+def readCircuitSourceType (stx : TSyntax `nltype)
     (allowNominalField : _root_.Bool := _root_.Bool.false)
     (allowNominalEnum : _root_.Bool := _root_.Bool.false) : CommandElabM CircuitSourceType := do
   if let `(nltype| ContractRef $interface:ident) := stx then
@@ -949,13 +1036,15 @@ private def readCircuitSourceType (stx : TSyntax `nltype)
       let enumRegistry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
       if let some (_, declaration) := enumRegistry.find? (·.1 == current) <|>
           enumRegistry.find? (·.1 == name.getId.toString) then
-        return {type := declaration.valueType, nominalEnum := some declaration}
+        return {
+          type := declaration.valueType, nominalEnum := some declaration
+          nominalUInt := some declaration.ordinalType}
   if let some name := nominalUIntTypeIdentifier stx then
     let declaration ← resolveNominalUIntType name.getId name
     return {type := .uint declaration.maximum, nominalUInt := some declaration}
   return {type := ← readTy stx}
 
-private def tyTerm : Ty → CommandElabM (TSyntax `term)
+def tyTerm : Ty → CommandElabM (TSyntax `term)
   | .native => `(Noctium.Ty.native)
   | .bool => `(Noctium.Ty.bool)
   | .uint maximum => `(Noctium.Ty.uint $(⟨Syntax.mkNumLit (toString maximum)⟩))
@@ -1192,11 +1281,6 @@ private def bindExpression (env : Bindings) (written : String) (type : Ty)
   let (result, body) ← body (← `(Noctium.Expr.ref (ty := $(← tyTerm type)) $name))
   return (result, ← `(Noctium.Expr.letE $name $value $body))
 
-/-- The first choice for a compiler binder. A macro gives all its parts one position, so
-`bindExpression` still has to check it. -/
-private def positionedName (stem : String) (stx : TSyntax `nlexpr) : String :=
-  s!"${stem}{stx.raw.getPos?.getD 0}"
-
 private def callExpressions (role : String) (ordered : List (String × Ty))
     (groups : List (String × List (String × Ty)))
     (values : Array (TSyntax `nlcallvalue)) (site : Syntax) :
@@ -1257,15 +1341,35 @@ private def commitmentHashWith (env : Bindings)
           bindFields (index + 1) (fields ++ [← `(Noctium.Expr.nativeCallFields $reference)]) rest
   return (.native, (← bindFields 0 [] values).2)
 
+private def diagnosticType : Ty → String
+  | .native => "Native"
+  | .bool => "Bool"
+  | .uint maximum =>
+    let bits := (maximum + 1).log2
+    if 2 ^ bits == maximum + 1 then s!"UInt {bits}" else s!"UIntRange {maximum + 1}"
+  | .bytes 32 => "Bytes32"
+  | .bytes length => s!"Bytes {length}"
+  | .opaqueBytes => "OpaqueBytes"
+  | .opaqueString => "OpaqueString"
+  | .jubjubScalar => "JubjubScalar"
+  | .jubjubPoint => "JubjubPoint"
+  | .foreign kind => kind.sourceName
+
 private def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax `term) :
     CommandElabM (TSyntax `term) := do
   if found == target then return value
   match found, target with
   | .uint m, .uint n =>
-    unless m ≤ n do throwErrorAt stx "Noctium expression type mismatch; use an explicit narrowing cast"
+    unless m ≤ n do throwErrorAt stx
+      s!"Noctium expression type mismatch; use an explicit narrowing cast. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: Widen the destination or check the range with cast({diagnosticType target}, value)."
     `(Noctium.Expr.cast $(← tyTerm target) $value)
   | .uint _, .native => `(Noctium.Expr.cast Noctium.Ty.native $value)
-  | _, _ => throwErrorAt stx "Noctium expression type mismatch"
+  | _, _ =>
+    let help := match target with
+      | .bool => "Use a Bool condition, for example eq(value, 0) for a number."
+      | .bytes 32 => "Supply a Bytes32 value. For a map key, match the type before =>."
+      | _ => s!"Supply a {diagnosticType target} expression here."
+    throwErrorAt stx s!"Noctium expression type mismatch. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: {help}"
 
 /-- Check a number literal against a scalar type and give its canonical value. -/
 def checkedNumeral (site : TSyntax `num) (type : Ty) : CommandElabM Nat := do
@@ -1308,7 +1412,8 @@ def sourceScalarJoin (mismatch : String) (stx : TSyntax `nlexpr)
     | throwErrorAt stx mismatch
   pure type
 
-private def commonType := sourceScalarJoin "Noctium expression type mismatch"
+private def commonType (stx : TSyntax `nlexpr) (left right : Ty) : CommandElabM Ty :=
+  sourceScalarJoin s!"Noctium expression type mismatch. Cannot combine {diagnosticType left} and {diagnosticType right}." stx left right
 
 private def numeralTerm (site : TSyntax `num) (type : Ty) : CommandElabM (TSyntax `term) := do
   let value ← checkedNumeral site type
@@ -1369,12 +1474,13 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | `(nlexpr| serialize($value, $_:num)) => hasPartialScalar value
   | `(nlexpr| toBytes($value, $width:num)) => width.getNat < 32 || hasPartialScalar value
   | `(nlexpr| reduceBytes($_:nltype, $value:nlexpr)) => hasPartialScalar value
-  | `(nlexpr| assertThen($_:nlexpr, $_:nlexpr)) => Bool.true
+  | `(nlexpr| assert($_:nlexpr, $_:str, $_:nlexpr)) => Bool.true
   | `(nlexpr| let $_:ident := $value:nlexpr in $body:nlexpr) =>
     hasPartialScalar value || hasPartialScalar body
   | `(nlexpr| disclose($value)) => hasPartialScalar value
   | `(nlexpr| boolNot($value)) => hasPartialScalar value
   | `(nlexpr| add($a, $b)) | `(nlexpr| mul($a, $b))
+  | `(nlexpr| $a:nlexpr $_:nlorder $b:nlexpr)
   | `(nlexpr| eq($a, $b)) | `(nlexpr| boolAnd($a, $b))
   | `(nlexpr| boolOr($a, $b)) | `(nlexpr| andThen($a, $b))
   | `(nlexpr| orElse($a, $b)) | `(nlexpr| boolXor($a, $b))
@@ -1458,13 +1564,21 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
     hasPartialScalar c || hasPartialScalar a || hasPartialScalar b
   | _ => Bool.false
 
+private def orderExpression (op : TSyntax `nlorder) (leftType rightType : Ty)
+    (left right : TSyntax `term) : CommandElabM (TSyntax `term) := do
+  let (.uint _, .uint _) := (leftType, rightType)
+    | throwErrorAt op "order comparison requires UInt operands"
+  let (reverse, negate) := orderFlags op
+  let test ← if reverse then `(Noctium.Expr.ult $right $left) else `(Noctium.Expr.ult $left $right)
+  if negate then `(Noctium.Expr.eq $test (Noctium.Expr.bool Bool.false)) else pure test
+
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     CommandElabM (Ty × TSyntax `term) := do
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
     | some (_, ty, value) => pure (ty, value)
-    | none => throwErrorAt id "unknown Noctium value '{id.getId}'"
+    | none => throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
   | `(nlexpr| $n:num) => do
     let type := Ty.uint n.getNat
     pure (type, ← numeralTerm n type)
@@ -1475,7 +1589,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let sourceName := id.getId.toString
     bindExpression env sourceName valueTy value [] fun reference =>
       expression ((sourceName, valueTy, reference) :: env) body
-  | `(nlexpr| assertThen($condition, $body)) => do
+  | `(nlexpr| assert($condition, $_:str, $body)) => do
     let condition ← expected env condition .bool
     let (bodyTy, body) ← expression env body
     pure (bodyTy, ← `(Noctium.Expr.assertE $condition $body))
@@ -1562,6 +1676,10 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     unless index.getNat < length do
       throwErrorAt index s!"byte index must be less than the byte string length {length}"
     pure (.uint 255, ← `(Noctium.Expr.bytesAt $value $(natTerm index.getNat)))
+  | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) => do
+    let (ta, a) ← expression env left
+    let (tb, b) ← expression env right
+    pure (.bool, ← orderExpression op ta tb a b)
   | `(nlexpr| eq($left, $right)) =>
     let (ta, a) ← expression env left
     let (tb, b) ← expression env right
@@ -1614,7 +1732,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let left ← expected env left .bool
     let (rightTy, right) ← expression env right
     unless rightTy == .bool do throwErrorAt stx "andThen requires a Bool right operand"
-    bindExpression env (positionedName "lazyBool" stx) .bool left [right] fun leftRef => do
+    bindExpression env "$lazyBool" .bool left [right] fun leftRef => do
       let safeRight ← `(Noctium.GuardedExpression.totalize $leftRef $right)
       let falseValue ← `(Noctium.Expr.bool Bool.false)
       return (.bool, ← `(Noctium.Expr.select $leftRef $safeRight $falseValue))
@@ -1622,7 +1740,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let left ← expected env left .bool
     let (rightTy, right) ← expression env right
     unless rightTy == .bool do throwErrorAt stx "orElse requires a Bool right operand"
-    bindExpression env (positionedName "lazyBool" stx) .bool left [right] fun leftRef => do
+    bindExpression env "$lazyBool" .bool left [right] fun leftRef => do
       let inactiveRightGuard ← `(Noctium.Expr.eq $leftRef (Noctium.Expr.bool Bool.false))
       let safeRight ← `(Noctium.GuardedExpression.totalize $inactiveRightGuard $right)
       let trueValue ← `(Noctium.Expr.bool Bool.true)
@@ -1639,7 +1757,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let condition ← expected env condition .bool
     let (ty, thenValue, elseValue) ← joinOperands stx thenValue elseValue
       (← expression env thenValue) (← expression env elseValue)
-    bindExpression env (positionedName "lazyBool" stx) .bool condition [thenValue, elseValue]
+    bindExpression env "$lazyBool" .bool condition [thenValue, elseValue]
       fun conditionRef => do
         let inactiveGuard ← `(Noctium.Expr.eq $conditionRef (Noctium.Expr.bool Bool.false))
         let safeThen ← `(Noctium.GuardedExpression.totalize $conditionRef $thenValue)
@@ -1726,9 +1844,9 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     if sourceMessages.length + 4 > Types.maxCryptoOperands then
       -- Bind both points once so each coordinate pair has a checked identity,
       -- including when the caller supplies a compound point expression.
-      return ← bindExpression env (positionedName "schnorrR" stx) .jubjubPoint announcement
+      return ← bindExpression env "$schnorrR" .jubjubPoint announcement
         [messageList, response, pk] fun announcement =>
-          bindExpression env (positionedName "schnorrKey" stx) .jubjubPoint pk
+          bindExpression env "$schnorrKey" .jubjubPoint pk
             [messageList, response, announcement] fun pk =>
               return (.bool, ← `(Noctium.Crypto.jubjubSchnorrVerify $messageList
                 $announcement $response $pk))
@@ -2176,11 +2294,6 @@ private def circuitNominalEnvironment (info : CircuitInfo) : CircuitNominalEnv :
   (info.nominalUIntInputs.map fun (name, nominalUInt) => (name, some nominalUInt)) ++
     (info.nominalUIntOutputs.map fun (name, nominalUInt) => (name, some nominalUInt))
 
-private def circuitNominalEnumEnvironment (info : CircuitInfo) :
-    List (String × Option NominalEnumType) :=
-  (info.nominalEnumInputs.map fun (name, nominalEnum) => (name, some nominalEnum)) ++
-    (info.nominalEnumOutputs.map fun (name, nominalEnum) => (name, some nominalEnum))
-
 private def bindCircuitNominal (env : CircuitNominalEnv) (name : String)
     (nominalUInt : Option NominalUIntType) : CircuitNominalEnv :=
   (name, nominalUInt) :: env.filter (·.1 != name)
@@ -2205,6 +2318,15 @@ private partial def hasCircuitNominalReference (env : CircuitNominalEnv) (stx : 
   | .node _ kind children =>
     kind == ``nominalUIntTypeName || children.toList.any (hasCircuitNominalReference env)
   | _ => _root_.Bool.false
+
+private def enumForOrdinal (ordinal : Option NominalUIntType) : CommandElabM (Option NominalEnumType) := do
+  let some ordinal := ordinal | return none
+  let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
+  return (registry.find? (·.2.ordinalType == ordinal)).map Prod.snd
+
+private def requireNumericOperand (source : Syntax) (ordinal : Option NominalUIntType) : CommandElabM Unit := do
+  if (← enumForOrdinal ordinal).isSome then
+    throwErrorAt source "cast an enum to UInt before arithmetic or order comparison"
 
 /-- Keep nominal identities while checking low-level circuits. Expr erases source
 identity, so every conversion through this boundary must be explicit. -/
@@ -2234,7 +2356,7 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
     match stx with
     | `(nlexpr| $id:ident) => do
       let some (_, type, value) := env.find? (fun binding => binding.1 == id.getId.toString)
-        | throwErrorAt id s!"unknown Noctium value '{id.getId}'"
+        | throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
       let nominalUInt := (nominalEnv.lookup id.getId.toString).join
       return (type, value, nominalUInt)
     | `(nlexpr| default($target:nltype)) => do
@@ -2269,11 +2391,11 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
       pure (target.type,
         ← scalarDeserializeTerm targetType target.type source value,
         target.nominalUInt)
-    | `(nlexpr| assertThen($condition, $body)) => do
+    | `(nlexpr| assert($condition, $_:str, $body)) => do
       let (conditionType, conditionTerm, conditionNominal) ←
         circuitSourceExpression env nominalEnv condition
       unless conditionType == .bool && conditionNominal.isNone do
-        throwErrorAt condition "assertThen condition requires Bool"
+        throwErrorAt condition "assert condition requires Bool"
       let (bodyType, bodyTerm, bodyNominal) ← circuitSourceExpression env nominalEnv body
       pure (bodyType, ← `(Noctium.Expr.assertE $conditionTerm $bodyTerm), bodyNominal)
     | `(nlexpr| add($left, $right)) =>
@@ -2282,6 +2404,13 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
       circuitSourceArithmetic env nominalEnv stx .sub left right
     | `(nlexpr| mul($left, $right)) =>
       circuitSourceArithmetic env nominalEnv stx .mul left right
+    | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) => do
+      let (ta, a, na) ← circuitSourceExpression env nominalEnv left
+      let (tb, b, nb) ← circuitSourceExpression env nominalEnv right
+      requireNumericOperand stx na
+      requireNumericOperand stx nb
+      unless na == nb do throwErrorAt stx "order comparison requires matching nominal UInt operands"
+      pure (.bool, ← orderExpression op ta tb a b, none)
     | `(nlexpr| eq($left, $right)) => do
       let (leftType, leftTerm, leftNominal) ← circuitSourceExpression env nominalEnv left
       let (rightType, rightTerm, rightNominal) ← circuitSourceExpression env nominalEnv right
@@ -2313,6 +2442,8 @@ where
       CommandElabM (Ty × TSyntax `term × Option NominalUIntType) := do
     let (leftType, leftTerm, leftNominal) ← circuitSourceExpression env nominalEnv left
     let (rightType, rightTerm, rightNominal) ← circuitSourceExpression env nominalEnv right
+    requireNumericOperand stx leftNominal
+    requireNumericOperand stx rightNominal
     unless leftNominal == rightNominal do
       throwErrorAt stx "nominal UInt arithmetic requires matching nominal operands"
     match leftNominal with
@@ -2340,6 +2471,8 @@ private def checkedCircuitSourceExpression (env : Bindings) (nominalEnv : Circui
     return ← checkedExpression env stx target.type
   let (found, value, nominalUInt) ← circuitSourceExpression env nominalEnv stx
   unless nominalUInt == target.nominalUInt do
+    if (← enumForOrdinal nominalUInt).isSome || (← enumForOrdinal target.nominalUInt).isSome then
+      throwErrorAt stx "enum values must match the declared enum type. Use an explicit cast to store an ordinal"
     throwErrorAt stx "nominal UInt values require an explicit cast and must match the target type"
   coerceExpression stx found target.type value
 
@@ -2394,7 +2527,7 @@ private partial def circuitFieldExpression (env : Bindings) (nominalEnv : Circui
       target.nominalField)
   | `(nlexpr| $id:ident) => do
     let some (_, type, value) := env.find? (fun binding => binding.1 == id.getId.toString)
-      | throwErrorAt id s!"unknown Noctium value '{id.getId}'"
+      | throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
     pure (type, value, (fieldEnv.lookup id.getId.toString).join)
   | `(nlexpr| add($left, $right)) | `(nlexpr| sub($left, $right)) | `(nlexpr| mul($left, $right)) => do
     let (leftType, leftTerm, leftField) ← circuitFieldExpression env nominalEnv fieldEnv left
@@ -2528,6 +2661,7 @@ private partial def lowerTreePath (env : Bindings) (schema : LedgerValueType)
   | .recordSet .., _ :: _ => throwError "record Set members have no readable value"
   | .recordMapKey .., _ :: _ => throwError "record Map values are scalar and have no nested path"
   | .recordMapComposite .., _ :: _ => throwError "record Map values are composite and have no nested path"
+  | .numberedSet _, _ :: _ => throwError "expected a NumberedSet operation"
   | .counter, _ :: _ => throwError "nested map path continues through a Counter value"
   | .composite .., _ :: _ => throwError "nested map path continues through a composite value"
   | .«list» .., _ :: _ => throwError "nested map path continues through a list value"
@@ -2658,8 +2792,14 @@ private def lowerListPath (schema : List (String × StateKind)) (env : Bindings)
     | .error message => throwErrorAt path message
   pure (storage, ← pathKeysTerm keys, environment, type, fields)
 
+private def numberedComponent (index : Nat) : CommandElabM (TSyntax `term) :=
+  `(Noctium.PathKey.mk (Noctium.Ty.uint 255) (Noctium.Expr.uint 255 $(natTerm index)))
+
 private def counterPathTerm (env : Bindings) (schema : LedgerValueType)
     (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term) := do
+  if let .numberedSet _ := schema then
+    unless keys.isEmpty do throwError "NumberedSet counter requires a root path"
+    return ← pathKeysTerm [← numberedComponent 0]
   let (path, result) ← lowerTreePath env schema keys
   let .counter := result | throwError "Counter operation path must select a Counter value"
   pathKeysTerm path
@@ -2678,9 +2818,35 @@ private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
   | .ok _ => pure ()
   | .error diagnostic => failDisclosure diagnostic
 
+private def isCompactKey (ty : Ty) : _root_.Bool :=
+  ty.isOpaqueString || ty.isOpaqueBytes || ty.isJubjub
+
+private def supportsCompactKeys (coin : _root_.Bool) : LedgerValueType → _root_.Bool
+  | .map _ child => supportsCompactKeys coin child
+  | .composite .. => coin
+  | .scalar ty => !ty.isOpaqueBytes
+  | .set _ | .recordSet .. => _root_.Bool.true
+  | .recordMapKey _ _ ty => !ty.isOpaqueBytes
+  | _ => _root_.Bool.false
+
+private def hasCompactTreeKey : LedgerValueType → _root_.Bool
+  | .map ty child => isCompactKey ty || hasCompactTreeKey child
+  | .set ty => isCompactKey ty
+  | .recordSet env type | .recordMapKey env type _ | .recordMapComposite env type _ _ =>
+    (LedgerValueType.recordSetKeyFields env type).toOption.any fun fields =>
+      fields.any fun (_, ty) => ty != .jubjubPoint && isCompactKey ty
+  | _ => _root_.Bool.false
+
 private unsafe def checkGeneratedContract (name : Name)
-    (sourceRefs : List CallInterfaceSourceRefs := []) : CommandElabM Unit := do
+    (sourceRefs : List CallInterfaceSourceRefs := []) (coinState : List String := []) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Contract ``Contract name
+  for decl in value.state do
+    let unsupported := match decl.kind with
+      | .map ty valueTy => isCompactKey ty && valueTy.isOpaqueBytes
+      | .tree schema => hasCompactTreeKey schema && !supportsCompactKeys (coinState.contains decl.name) schema
+      | _ => _root_.Bool.false
+    if unsupported then
+      throwError "state '{decl.name}' uses a Map or Set key unsupported by the native runtime"
   match value.validate Capabilities.source with
   | .error diagnostic => failDisclosure diagnostic
   | .ok _ =>
@@ -2748,53 +2914,83 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
       throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
   withRef value `(nlexpr| disclose($commitment))
 
-/-- The origin and the length of each named byte string. -/
-private abbrev ByteTraces := List (String × LeafTrace × Option Nat)
+private abbrev NamedTraces := List (String × LeafTrace × Option Ty)
+
+private def byteLength? : Option Ty → Option Nat
+  | some (.bytes length) => some length
+  | _ => none
+
+private def movedTrace (value : LeafTrace × Option Ty) (operation : Ty → Helpers.BytesOp)
+    (result : Ty) : LeafTrace × Option Ty :=
+  let trace := match value with
+    | (.raw, _) => .raw
+    | (trace, some type) => .ofBytesOp (operation type) [trace]
+    | (_, none) => .undetermined
+  (trace, some result)
 
 /-- Follow the bytes of an address through the forms that return or move them. A form that
-computes new bytes gives raw Bytes32. A form this function does not list is undetermined, so a
-new form cannot lose an address type without an error. -/
-private partial def byteTrace (scope : ByteTraces) (expression : TSyntax `nlexpr) :
-    LeafTrace × Option Nat :=
+computes a new value is raw. A form this function does not list is undetermined, so a new form
+cannot lose an address type without an error. -/
+private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
+    CommandElabM (LeafTrace × Option Ty) := do
+  let bytes := fun length => (LeafTrace.raw, some (Ty.bytes length))
   match expression with
-  | `(nlexpr| $name:ident) => (scope.lookup name.getId.toString).getD (.raw, none)
+  | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
-    byteTrace ((name.getId.toString, byteTrace scope value) :: scope) body
+    leafTrace ((name.getId.toString, ← leafTrace scope value) :: scope) body
   | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value))
-  | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assertThen($_:nlexpr, $value)) =>
-    byteTrace scope value
+  | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assert($_:nlexpr, $_:str, $value)) =>
+    leafTrace scope value
   | `(nlexpr| select($_:nlexpr, $yes, $no)) | `(nlexpr| ite($_:nlexpr, $yes, $no)) =>
-    let (yes, length) := byteTrace scope yes
-    (yes.join (byteTrace scope no).1, length)
+    let (yes, yesType) ← leafTrace scope yes
+    let (no, noType) ← leafTrace scope no
+    pure (yes.join no, yesType <|> noType)
   | `(nlexpr| reverseBytes32($value)) | `(nlexpr| reverseBytes($value)) =>
-    let (value, length) := byteTrace scope value
-    (value.reverse, length)
+    let (value, type) ← leafTrace scope value
+    pure (value.reverse, type)
   | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) =>
     let (start, stop) := (start.getNat, stop.getNat)
-    ((byteTrace scope value).1.slice start stop, some (stop - start))
+    pure ((← leafTrace scope value).1.slice start stop, some (.bytes (stop - start)))
+  | `(nlexpr| byteAt($value, $index:num)) =>
+    let index := index.getNat
+    pure ((← leafTrace scope value).1.slice index (index + 1), some (.uint 255))
   | `(nlexpr| concatBytes($left, $right)) =>
-    match byteTrace scope left, byteTrace scope right with
-    | (left, some leftLength), (right, some rightLength) =>
-      (left.append leftLength rightLength right, some (leftLength + rightLength))
-    | (.raw, _), (.raw, _) => (.raw, none)
-    | _, _ => (.undetermined, none)
+    let (left, leftType) ← leafTrace scope left
+    let (right, rightType) ← leafTrace scope right
+    match left, right, byteLength? leftType, byteLength? rightType with
+    | left, right, some leftLength, some rightLength =>
+      pure (left.append leftLength rightLength right, some (.bytes (leftLength + rightLength)))
+    | .raw, .raw, _, _ => pure (.raw, none)
+    | _, _, _, _ => pure (.undetermined, none)
+  | `(nlexpr| cast($target:nltype, $value)) =>
+    let target := (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type
+    let (trace, _) ← leafTrace scope value
+    pure (if target == .bool then .raw else trace, some target)
   | `(nlexpr| serialize($value, $length:num)) =>
-    let version := Wire.versionWidth
-    let behindVersion := fun (trace : LeafTrace) =>
-      LeafTrace.append .raw version (length.getNat - version) trace
-    match byteTrace scope value with
-    | (trace, some width) =>
-      let padded := trace.append width (length.getNat - version - width) .raw
-      (behindVersion padded, some length.getNat)
-    | (trace, none) => (behindVersion trace, some length.getNat)
-  | `(nlexpr| deserialize(Bytes32, $value)) =>
-    ((byteTrace scope value).1.slice Wire.versionWidth (Wire.versionWidth + 32), some 32)
-  | `(nlexpr| deserialize(Bytes $length:num, $value)) =>
-    ((byteTrace scope value).1.slice Wire.versionWidth (Wire.versionWidth + length.getNat),
-      some length.getNat)
-  | `(nlexpr| shieldedBurnKey()) => (.ofRole (.nominal .zswapCoinPublicKey), some 32)
-  | `(nlexpr| bytes($length:num, $_:str)) | `(nlexpr| toBytes($_:nlexpr, $length:num)) =>
-    (.raw, some length.getNat)
+    pure (movedTrace (← leafTrace scope value) (.serialize · length.getNat) (.bytes length.getNat))
+  | `(nlexpr| toBytes($value, $length:num)) =>
+    pure (movedTrace (← leafTrace scope value) (.encode · length.getNat) (.bytes length.getNat))
+  | `(nlexpr| toBytes32($value)) =>
+    pure (movedTrace (← leafTrace scope value) .toBytes32 (.bytes 32))
+  | `(nlexpr| degradeToNative($value)) =>
+    pure (movedTrace (← leafTrace scope value) (fun _ => .degradeToNative) .native)
+  | `(nlexpr| upgradeFromNative($value)) =>
+    let (encoded, _) := movedTrace (← leafTrace scope value) .toBytes32 (.bytes 32)
+    pure ((encoded.slice 0 31).append 31 1 .raw, some (.bytes 32))
+  | `(nlexpr| deserialize($target:nltype, $value)) => fromBytes target value .deserialize
+  | `(nlexpr| fromBytes($target:nltype, $value)) => fromBytes target value .fromBytes
+  | `(nlexpr| reduceBytes($target:nltype, $value)) => fromBytes target value .reduceBytes
+  | `(nlexpr| foreignToBytes($value)) =>
+    match ← leafTrace scope value with
+    | (trace, some (.foreign kind)) =>
+      pure (.ofBytesOp (.foreignToBytes kind) [trace], some (.bytes kind.byteLength))
+    | (.raw, _) => pure (.raw, none)
+    | _ => pure (.undetermined, none)
+  | `(nlexpr| default($target:nltype)) =>
+    pure (.raw, some (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type)
+  | `(nlexpr| shieldedBurnKey()) =>
+    pure (.ofRole (.nominal .zswapCoinPublicKey), some (.bytes 32))
+  | `(nlexpr| bytes($length:num, $_:str)) => pure (bytes length.getNat)
   | `(nlexpr| bytes32($_:str)) | `(nlexpr| nativeToken())
   | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr))
   | `(nlexpr| persistentHash32($_:nlexpr)) | `(nlexpr| sha256($_:nlexpr))
@@ -2805,20 +3001,142 @@ private partial def byteTrace (scope : ByteTraces) (expression : TSyntax `nlexpr
   | `(nlexpr| keccak256Fab($_:ident, $_:ident, [$_,*]))
   | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
   | `(nlexpr| shieldedOutputNonce($_:nlexpr))
-  | `(nlexpr| shieldedIndexedNonce($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| toBytes32($_:nlexpr)) => (.raw, some 32)
-  | `(nlexpr| default($_:nltype)) | `(nlexpr| deserialize($_:nltype, $_:nlexpr))
-  | `(nlexpr| upgradeFromNative($_:nlexpr)) | `(nlexpr| foreignToBytes($_:nlexpr)) => (.raw, none)
-  | _ => (.undetermined, none)
+  | `(nlexpr| shieldedIndexedNonce($_:nlexpr, $_:nlexpr)) => pure (bytes 32)
+  | `(nlexpr| sha512($_:nlexpr)) | `(nlexpr| sha512Fab($_:ident, $_:ident, [$_,*])) =>
+    pure (bytes 64)
+  | `(nlexpr| secp256k1EthereumAddress($_:nlexpr)) => pure (bytes 20)
+  | _ => pure (if computesNumber expression then .raw else .undetermined, none)
+where
+  fromBytes (target : TSyntax `nltype) (value : TSyntax `nlexpr)
+      (operation : Ty → Nat → Helpers.BytesOp) : CommandElabM (LeafTrace × Option Ty) := do
+    let target := (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type
+    match ← leafTrace scope value with
+    | (.raw, _) => pure (.raw, some target)
+    | (trace, some (.bytes length)) => pure (.ofBytesOp (operation target length) [trace], some target)
+    | _ => pure (.undetermined, some target)
+  computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=
+    match expression with
+    | `(nlexpr| $_:num) | `(nlexpr| true) | `(nlexpr| false) | `(nlexpr| uint($_:num))
+    | `(nlexpr| tupleAt($_:ident, $_:num)) | `(nlexpr| assert($_:nlexpr, $_:str))
+    | `(nlexpr| add($_:nlexpr, $_:nlexpr)) | `(nlexpr| mul($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| sub($_:nlexpr, $_:nlexpr)) | `(nlexpr| inv($_:nlexpr))
+    | `(nlexpr| boolAnd($_:nlexpr, $_:nlexpr)) | `(nlexpr| boolOr($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| boolXor($_:nlexpr, $_:nlexpr)) | `(nlexpr| boolNot($_:nlexpr))
+    | `(nlexpr| andThen($_:nlexpr, $_:nlexpr)) | `(nlexpr| orElse($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| $_:nlexpr $_:nlorder $_:nlexpr) | `(nlexpr| eq($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| poseidon2($_:num, $_:nlexpr, $_:nlexpr))
+    | `(nlexpr| secp256k1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
+    | `(nlexpr| secp256r1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
+    | `(nlexpr| jubjubSchnorrVerify([$_,*], $_:nlexpr, $_:nlexpr, $_:nlexpr))
+    | `(nlexpr| ed25519Verify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
+    | `(nlexpr| transientHashFab($_:ident, $_:ident, [$_,*]))
+    | `(nlexpr| transientCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
+    | `(nlexpr| transientHashNativeVector([$_,*])) | `(nlexpr| transientHashValue($_:nlexpr))
+    | `(nlexpr| hashToCurveFab($_:ident, $_:ident, [$_,*])) | `(nlexpr| hashToCurve([$_,*]))
+    | `(nlexpr| callCommitment($_:str, $_:nlexpr, [$_,*], [$_,*]))
+    | `(nlexpr| callCommitment($_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
+    | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
+    | `(nlexpr| reduceToJubjubScalar($_:nlexpr)) | `(nlexpr| jubjubScalarToNative($_:nlexpr))
+    | `(nlexpr| jubjubMulGenerator($_:nlexpr)) | `(nlexpr| jubjubMul($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| jubjubAdd($_:nlexpr, $_:nlexpr)) | `(nlexpr| jubjubNeg($_:nlexpr))
+    | `(nlexpr| jubjubX($_:nlexpr)) | `(nlexpr| jubjubY($_:nlexpr))
+    | `(nlexpr| jubjubFromCoordinates($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| secp256k1Base($_:num)) | `(nlexpr| secp256k1Scalar($_:num))
+    | `(nlexpr| secp256k1Point($_:num, $_:num)) | `(nlexpr| secp256k1Identity())
+    | `(nlexpr| secp256r1Base($_:num)) | `(nlexpr| secp256r1Scalar($_:num))
+    | `(nlexpr| secp256r1Point($_:num, $_:num)) | `(nlexpr| secp256r1Identity())
+    | `(nlexpr| curve25519Base($_:num)) | `(nlexpr| curve25519Scalar($_:num))
+    | `(nlexpr| curve25519Point($_:num, $_:num)) | `(nlexpr| curve25519Identity())
+    | `(nlexpr| foreignAdd($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignSub($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| foreignMul($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignNeg($_:nlexpr))
+    | `(nlexpr| foreignInv($_:nlexpr)) | `(nlexpr| curveMul($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| curveMulGenerator($_:nlexpr)) | `(nlexpr| curveX($_:nlexpr))
+    | `(nlexpr| curveY($_:nlexpr)) | `(nlexpr| curveFromCoordinates($_:nlexpr, $_:nlexpr)) =>
+      _root_.Bool.true
+    | _ => _root_.Bool.false
 
-/-- The byte strings of an environment, and the address types that are known for some of them. -/
-private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role)) : ByteTraces :=
-  roles.map (fun (name, role) => (name, .ofRole role, some 32)) ++
-    env.filterMap fun (name, type, _) => match type with
-      | .bytes length => some (name, .raw, some length)
-      | _ => none
+private def namedTraces (env : Bindings) (traces : List (String × LeafTrace)) : NamedTraces :=
+  env.map fun (name, type, _) => (name, (traces.lookup name).getD .raw, some type)
 
-@[command_elab circuitCommand] def elabCircuit : CommandElab := fun stx => do
+initialize assertionRegistry : SimplePersistentEnvExtension
+    (Name × Option String × List Json) (Array (Name × Option String × List Json)) ←
+  registerSimplePersistentEnvExtension {
+    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
+    addEntryFn := Array.push
+  }
+
+private structure LedgerFunction where
+  name : Name
+  parameters : List (String × CircuitSourceType)
+  body : Array (TSyntax `nlstatement)
+
+private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
+  let message? := match stx with
+    | `(nlcstmt| assert $_:nlexpr, $message:str)
+    | `(nleffect| assert $_:nlexpr, $message:str)
+    | `(nleffect| when $_:nlexpr assert $_:nlexpr, $message:str)
+    | `(nleffect| assert missing($_:ident [ $_:nlexpr ]), $message:str)
+    | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
+    | _ => none
+  let some message := message? | return none
+  let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
+  let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
+    ("column", toJson (pos.column + 1))]
+  pure (some (Json.mkObj [("span", span), ("message", toJson message.getString)]))
+
+private def sourceAssertions (stx : Syntax) : CommandElabM (List Json) := do
+  let mut diagnostics := #[]
+  for node in stx.topDown do
+    if let some diagnostic ← sourceAssertion? node then
+      diagnostics := diagnostics.push diagnostic
+  return diagnostics.toList
+
+private def registerAssertions (name : Name) (operation : Option String)
+    (diagnostics : List Json) : CommandElabM Unit := do
+  unless diagnostics.isEmpty do
+    modifyEnv fun env => assertionRegistry.addEntry env (name, operation, diagnostics)
+
+private initialize failedDeclarations : EnvExtension NameSet ←
+  registerEnvExtension (pure {})
+
+def hasFailedDeclaration : CommandElabM _root_.Bool := do
+  return !(failedDeclarations.getState (← getEnv)).isEmpty
+
+private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
+  let some bad := source.find? (fun node => [``unknownSizedType, ``solidityEquality,
+      ``infixSubtraction, ``unclosedConstructor, ``circuitCallWithMessage, ``entryCallWithMessage,
+      ``constructorCallWithMessage].contains node.getKind)
+    | return
+  if bad.isOfKind ``unknownSizedType then
+    let name := bad[0].getId.toString
+    let width := bad[1].isNatLit?.getD 0
+    let choices := ["UInt", "UIntRange", "Bytes"].map fun ty => s!"{ty} {width}"
+    let typed := s!"{name} {width}"
+    throwErrorAt bad s!"Unknown sized type '{typed}'.{spellingHint typed choices}"
+  if bad.isOfKind ``unclosedConstructor then
+    throwErrorAt bad "Unclosed constructor.\nhelp: Add 'end' before the next declaration."
+  if bad.isOfKind ``infixSubtraction then
+    throwErrorAt bad[1] "unexpected token '-' in a contract expression"
+  if bad.isOfKind ``solidityEquality then
+    throwErrorAt bad[1] "Unexpected '=='.\nhelp: Use eq(a, b) for equality in a contract."
+  let operation := bad[0].getId
+  throwErrorAt bad s!"Unexpected '{operation}'.\nhelp: Use assert condition, \"message\" in a contract."
+
+private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit := do
+  let run := do
+    checkContractSyntax stx
+    body
+  if (← readThe Lean.Elab.Command.Context).currRecDepth != 1 then return ← run
+  let failed := failedDeclarations.getState (← getEnv)
+  if stx.isOfKind ``contractCommand && !failed.isEmpty then
+    for item in stx[4].getArgs do
+      if item[2].isToken "uses" && failed.contains item[3].getId then return
+  withLogging run
+  if stx.hasMissing || (← get).messages.hasErrors then
+    let name := if stx.isOfKind ``circuitCommand then stx[1].getId else Name.anonymous
+    modifyEnv fun env => failedDeclarations.setState env (failed.insert name)
+
+@[command_elab circuitCommand] def elabCircuit : CommandElab := fun stx => elaborateDeclaration stx do
   match stx with
   | `(noctium_circuit $name:ident where $stmts:nlcstmt* end) =>
     let sourceNames := syntaxIdentifiers stx
@@ -2842,8 +3160,8 @@ private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role))
     let mut nominalUIntOutputInfo := []
     let mut nominalEnumOutputInfo := []
     let mut nominalFieldOutputInfo := []
-    let mut byteTraces : ByteTraces := []
-    let mut outputAddressRoles : List (String × Bytes32Role) := []
+    let mut traces : List (String × LeafTrace) := []
+    let mut outputTraces : List (String × LeafTrace) := []
     let mut constraints : Array (TSyntax `term) := #[]
     for stmt in stmts do
       match stmt with
@@ -2973,16 +3291,14 @@ private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role))
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
           | _ =>
             constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
+        traces := (id.getId.toString, (← leafTrace (namedTraces env traces) source).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
         nominalEnumEnv := bindNominalEnum nominalEnumEnv id.getId.toString sourceType.nominalEnum
         nominalFieldEnv := (id.getId.toString, sourceType.nominalField) ::
           nominalFieldEnv.filter (·.1 != id.getId.toString)
-        if let .bytes length := t then
-          let (trace, _) := byteTrace (byteTraces ++ byteTracesOf env []) source
-          byteTraces := (id.getId.toString, trace, some length) :: byteTraces
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
-      | `(nlcstmt| assert $value:nlexpr) =>
+      | `(nlcstmt| assert $value:nlexpr, $_:str) =>
         let value ← resolveCircuitTupleProjections tupleInputs value
         constraints := constraints.push (← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value {type := .bool}
@@ -2995,10 +3311,9 @@ private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role))
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
-        if t == .bytes 32 then
-          let role := (byteTrace (byteTraces ++ byteTracesOf env []) value).1.role
-          if role != .raw then
-            outputAddressRoles := (id.getId.toString, role) :: outputAddressRoles
+        let (trace, _) ← leafTrace (namedTraces env traces) value
+        unless trace matches .raw do
+          outputTraces := (id.getId.toString, trace) :: outputTraces
         let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
         let value ← resolveCircuitTupleProjections tupleInputs value
         if let some nominalEnum := sourceType.nominalEnum then
@@ -3024,6 +3339,7 @@ private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role))
     let fullName := (← getCurrNamespace) ++ name.getId
     elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$constraints,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
+    registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {
       declName := fullName
       inputs := inputInfo
@@ -3035,7 +3351,7 @@ private def byteTracesOf (env : Bindings) (roles : List (String × Bytes32Role))
       nominalEnumOutputs := nominalEnumOutputInfo
       nominalFieldInputs := nominalFieldInputInfo
       nominalFieldOutputs := nominalFieldOutputInfo
-      outputAddressRoles
+      outputTraces
       contractRefBindings := contractRefInfo
       aggregateInputs := aggregateInputInfo
       offeredCoins
@@ -3131,10 +3447,15 @@ private def CoinBinding.condition (coin : CoinBinding) : Option String :=
   coin.present <|> coin.ownWhen
 
 private structure EntryEffects where
+  sites : Array (TSyntax `term) := #[]
+  rawClaim : _root_.Bool := _root_.Bool.false
+  constructing : _root_.Bool := _root_.Bool.false
+  sequences : List CallInputView := []
+  iterations : Nat := 0
+  diagnostics : Array Json := #[]
   env : Bindings
   nominalUIntBindings : CircuitNominalEnv := []
   nominalFieldBindings : List (String × Option NominalFieldType) := []
-  nominalEnumBindings : List (String × Option NominalEnumType) := []
   nominalUIntCells : List (String × NominalUIntType) := []
   nominalFieldCells : List (String × NominalFieldType) := []
   nominalUIntLists : List (String × NominalUIntType) := []
@@ -3143,7 +3464,7 @@ private structure EntryEffects where
   contractRefState : List (String × Name) := []
   recordFieldTypes : List (String × List (String × CircuitSourceType)) := []
   recordKeyFieldTypes : List (String × List (String × CircuitSourceType)) := []
-  addressRoles : List (String × Bytes32Role) := []
+  traces : List (String × LeafTrace) := []
   merkleLeafTypes : List (String × MerkleLeafType) := []
   optionalRecordHeads : List OptionalRecordHead := []
   terms : Array (TSyntax `term) := #[]
@@ -3225,23 +3546,36 @@ private def elaborateRecordMapKeyFields (state : EntryEffects) (storage : TSynta
 private def EntryEffects.collectionNominals (state : EntryEffects) (storage : TSyntax `ident) : CollectionNominals :=
   (state.nominalCollections.lookup storage.getId.toString).getD {}
 
-private def lowerMapPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
-    (keys : List (TSyntax `nlexpr)) : CommandElabM (List (TSyntax `term) × LedgerValueType) :=
-  lowerTreePath state.env schema keys state.nominalUIntBindings
-    (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
-    state.nominalFieldBindings
-
-private def lowerMapEntryPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
-    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term × LedgerValueType) :=
-  lowerCollectionEntryPath state.env schema keys state.nominalUIntBindings
-    (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
-    state.nominalFieldBindings
-
 private def checkedRootMapKey (state : EntryEffects) (storage : TSyntax `ident)
     (key : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) :=
   checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings key
     {type := ty, nominalUInt := (state.collectionNominals storage).pathKeys.head?.join,
       nominalField := (state.collectionNominals storage).pathFieldKeys.head?.join}
+    state.nominalFieldBindings
+
+private def lowerMapPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
+    (keys : List (TSyntax `nlexpr)) : CommandElabM (List (TSyntax `term) × LedgerValueType) :=
+  if let .numberedSet ty := schema then do
+    let members := LedgerValueType.map ty (.scalar (.uint (2 ^ 64 - 1)))
+    let [key] := keys | do
+      let (path, result) ← lowerTreePath state.env members keys
+      return ((← numberedComponent 1) :: path, result)
+    let value ← checkedRootMapKey state storage key ty
+    let memberKey ← `(Noctium.PathKey.mk $(← tyTerm ty) $value)
+    return ([← numberedComponent 1, memberKey], .scalar (.uint (2 ^ 64 - 1)))
+  else lowerTreePath state.env schema keys state.nominalUIntBindings
+    (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
+    state.nominalFieldBindings
+
+private def lowerMapEntryPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
+    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term × LedgerValueType) :=
+  if let .numberedSet ty := schema then do
+    let [key] := keys | throwErrorAt storage "NumberedSet requires one key"
+    let value ← checkedRootMapKey state storage key ty
+    let memberKey ← `(Noctium.PathKey.mk $(← tyTerm ty) $value)
+    return (← pathKeysTerm [← numberedComponent 1, memberKey], .map ty (.scalar (.uint (2 ^ 64 - 1))))
+  else lowerCollectionEntryPath state.env schema keys state.nominalUIntBindings
+    (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
     state.nominalFieldBindings
 
 private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
@@ -3254,7 +3588,7 @@ private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
 /-- The address type of an expression, or `none` for raw Bytes32. -/
 private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexpr)
     (operation : String) : CommandElabM (Option NominalBytes32) := do
-  match (byteTrace (byteTracesOf state.env state.addressRoles) expression).1.role with
+  match (← leafTrace (namedTraces state.env state.traces) expression).1.role with
   | .nominal type => pure (some type)
   | .raw => pure none
   | .undetermined => throwErrorAt expression
@@ -3304,7 +3638,7 @@ private def checkUnshieldedRecipientTag (state : EntryEffects)
 
 private def addNominalBytes32Binding (state : EntryEffects) (name : String)
     (type : NominalBytes32) : EntryEffects :=
-  {state with addressRoles := (name, .nominal type) :: state.addressRoles.filter (·.1 != name)}
+  {state with traces := (name, .ofRole (.nominal type)) :: state.traces}
 
 private def effectGuardTerm (state : EntryEffects) (parent : Option (TSyntax `term))
     (effect : TSyntax `nleffect) : CommandElabM (TSyntax `term) := do
@@ -3398,7 +3732,8 @@ private def merkleLeafValues (state : EntryEffects) (ty : MerkleLeafType)
     | .enumeration enumeration => do
       let `(nlledgervalue| $value:nlexpr) := payload
         | throwErrorAt payload "fieldless enum MerkleTree leaf expects one enum value"
-      let some actual := nominalEnumForSourceExpression state.nominalEnumBindings value
+      let (_, _, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings value
+      let some actual ← enumForOrdinal ordinal
         | throwErrorAt value "MerkleTree enum leaf type mismatch"
       unless actual == enumeration do
         throwErrorAt value "MerkleTree enum leaf type mismatch"
@@ -3584,7 +3919,9 @@ private def bindMapRead (state : EntryEffects) (storage destination : TSyntax `i
 private def elaborateTreeRead (storage destination : TSyntax `ident)
     (keys : List (TSyntax `nlexpr))
     (treeSchema : LedgerValueType) (depth : Nat) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (path, result) ← lowerMapPath state storage treeSchema keys
+  let (path, result) ← match treeSchema, keys with
+    | .numberedSet _, [] => pure ([← numberedComponent 0], LedgerValueType.counter)
+    | _, _ => lowerMapPath state storage treeSchema keys
   let keys ← pathKeysTerm path
   match result with
   | .scalar valueTy => do
@@ -3610,6 +3947,7 @@ private def elaborateTreeRead (storage destination : TSyntax `ident)
     pure {updated with terms := updated.terms.push term}
   | .composite .. => throwErrorAt destination "native composite ledger reads require a named structure"
   | .map .. => throwErrorAt destination "nested map read must select a scalar or composite value"
+  | .numberedSet _ => throwErrorAt destination "expected a NumberedSet operation"
   | .set _ => throwErrorAt destination "Set members do not have readable values"
   | .recordSet .. => throwErrorAt destination "Set members do not have readable values"
   | .recordMapKey .. => throwErrorAt destination "record Map values require a typed record key read"
@@ -3624,6 +3962,17 @@ private def elaborateTreeRead (storage destination : TSyntax `ident)
       $(stringTerm storage.getId.toString) $(stringTerm readName) $pathTerm)
     let updated := {updated with terms := updated.terms.push term}
     bindReadName updated destination.getId.toString readName ty
+
+private def elaborateCounterBound (schema : List (String × StateKind))
+    (path : TSyntax `nlpath) (bound : TSyntax `term) (threshold : TSyntax `nlexpr)
+    (state : EntryEffects) : CommandElabM EntryEffects := do
+  let (storage, sourceKeys) ← sourcePathParts path
+  let treeSchema ← treeStateSchema schema storage
+  let keys ← counterPathTerm state.env treeSchema sourceKeys
+  let threshold ← checkedExpression state.env threshold (.uint (2 ^ 64 - 1))
+  let term ← `(Noctium.Effect.counterBound
+    $(stringTerm storage.getId.toString) $keys $bound $threshold)
+  pure {state with terms := state.terms.push term}
 
 private def elaborateCounterAdjust (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (subtract : _root_.Bool)
@@ -3799,6 +4148,15 @@ private def zeroLedgerFieldValues (fields : List (String × Ty)) :
 private def elaborateReset (schema : List (String × StateKind)) (path : TSyntax `nlpath)
     (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
+  if let some (.tree (.numberedSet _)) := schema.lookup storage.getId.toString then
+    unless sourceKeys.isEmpty do throwErrorAt path "NumberedSet reset requires a root path"
+    let name := stringTerm storage.getId.toString
+    let counterTerm ← `(Noctium.Effect.counterReset $name $(← pathKeysTerm [← numberedComponent 0]))
+    let members ← `(Noctium.Effect.emptyMapPath $name $(← pathKeysTerm [← numberedComponent 1]))
+    return {state with
+      terms := (state.terms.push counterTerm).push members
+      spans := state.spans.push state.spans.back!
+      guards := state.guards.push state.guards.back!}
   if let some depth := (schema.lookup storage.getId.toString).bind StateKind.merkleTreeDepth? then
     unless sourceKeys.isEmpty do
       throwErrorAt path "root MerkleTree reset does not accept a key path"
@@ -3901,6 +4259,7 @@ private def elaborateRecordMapDefault (schema : List (String × StateKind))
           "insertDefault with fields(...) requires a nested scalar- or record-valued record-key Map"
   pure {state with terms := state.terms.push term}
 
+/-- Append a typed record write or reject a path outside a named record. -/
 private def elaborateCompositePathWrite (schema : List (String × StateKind))
     (storage : TSyntax `ident) (keys : List (TSyntax `nlexpr))
     (payload : TSyntax `nlleaves) (state : EntryEffects) : CommandElabM EntryEffects := do
@@ -3932,9 +4291,18 @@ private def elaborateMapRemove (schema : List (String × StateKind))
   pure {state with terms := state.terms.push term}
 
 private def elaborateSetInsert (schema : List (String × StateKind))
-    (path : TSyntax `nlpath) (state : EntryEffects) : CommandElabM EntryEffects := do
+    (path : TSyntax `nlpath) (state : EntryEffects) (keeping := _root_.Bool.false) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
   let stateSchema ← statePathSchema schema storage
+  if let .numberedSet ty := stateSchema then
+    let [key] := sourceKeys | throwErrorAt path "NumberedSet requires one key"
+    let value ← checkedRootMapKey state storage key ty
+    let advance ← if keeping then `(Bool.false) else `(Bool.true)
+    let term ← `(Noctium.Effect.numberedInsert $(stringTerm storage.getId.toString)
+      (Noctium.PathKey.mk $(← tyTerm ty) $value) $advance)
+    return {state with terms := state.terms.push term}
+  if keeping then
+    throwErrorAt path "keepingNumber requires a NumberedSet"
   let (keys, parent) ← lowerMapEntryPath state storage stateSchema sourceKeys
   let .set _ := parent | throwErrorAt path "insert without a value requires a Set"
   let term ← `(Noctium.Effect.setInsert $(stringTerm storage.getId.toString) $keys)
@@ -4151,6 +4519,16 @@ private def elaborateRecordMapRemove (schema : List (String × StateKind))
   let term ← `(Noctium.Effect.removeRecordMap $(stringTerm storage.getId.toString) $values $keys)
   pure {state with terms := state.terms.push term}
 
+private def mapError (schema : List (String × StateKind)) (storage : TSyntax `ident)
+    (reason : String) : String :=
+  let name := storage.getId.toString
+  let maps := schema.filterMap fun
+    | (key, .map ..) | (key, .tree _) => some key
+    | _ => none
+  if (schema.lookup name).isNone then
+    s!"Unknown state map '{name}'.{spellingHint name maps}"
+  else s!"{reason}, found '{name}'."
+
 private def elaborateNamedPathRead (schema : List (String × StateKind))
     (operation : String) (path : TSyntax `nlpath) (destination : TSyntax `ident)
     (depth : Nat) (guard : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
@@ -4260,7 +4638,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
         $(stringTerm storage.getId.toString) $(stringTerm readName) $keys)
       let updated := {updated with terms := updated.terms.push term}
       bindReadName updated destination.getId.toString readName .bool
-    | _ => throwErrorAt storage "membership requires a declared state map"
+    | _ => throwErrorAt storage (mapError schema storage "membership requires a declared state map")
   | _ => throwErrorAt path "unsupported Noctium state query"
 
 private partial def typedClaimOperation (value : TSyntax `nlexpr) : Option String :=
@@ -4352,6 +4730,9 @@ private structure ShieldedCoinTerms where
   nonce : TSyntax `term
   color : TSyntax `term
   amount : TSyntax `term
+  nonceTrace : LeafTrace
+  colorTrace : LeafTrace
+  amountTrace : LeafTrace
 
 /-- Group the same expressions used in the ledger claims into the public
 return. Each Bytes32 occupies two FAB chunks, ordered high chunk first. -/
@@ -4459,7 +4840,11 @@ private def EntryEffects.bindCoin (state : EntryEffects) (name : TSyntax `ident)
   for field in coinFieldNames do
     ensureFresh state.env ⟨(coinField name.getId.toString field).raw.setInfo name.raw.getHeadInfo⟩
   let state ← state.addCoin name binding mustUse
-  pure {state with env := coin.bindings name.getId.toString ++ state.env}
+  let key := name.getId.toString
+  pure {state with
+    env := coin.bindings key ++ state.env
+    traces := [(s!"{key}_nonce", coin.nonceTrace), (s!"{key}_color", coin.colorTrace),
+      (s!"{key}_value", coin.amountTrace)] ++ state.traces}
 
 private def EntryEffects.dropUnused (state : EntryEffects) (name : String) : EntryEffects :=
   {state with unusedCoins := state.unusedCoins.filter (·.getId.toString != name)}
@@ -4484,8 +4869,11 @@ private def EntryEffects.takeCoin (state : EntryEffects) (name : TSyntax `ident)
       | throwErrorAt name "coin '{key}' is not in scope"
     pure value
   let [nonce, color, amount] := values | throwErrorAt name "invalid coin '{key}'"
+  let trace := fun field => (state.traces.lookup s!"{key}_{field}").getD .raw
   let everyPath := condition.isNone || (conditionName.isSome && conditionName == binding.condition)
-  pure (if everyPath then state.dropUnused key else state, {nonce, color, amount})
+  pure (if everyPath then state.dropUnused key else state,
+    {nonce, color, amount, nonceTrace := trace "nonce", colorTrace := trace "color",
+      amountTrace := trace "value"})
 
 private def EntryEffects.takeSpendable (state : EntryEffects) (name : TSyntax `ident) :
     CommandElabM (EntryEffects × ShieldedCoinTerms) := do
@@ -4623,14 +5011,18 @@ private partial def offeredCoinFields (state : EntryEffects) (offered : TSyntax 
     pure (bindings, values)
   | _ => throwErrorAt offered "receiveCoin takes an OfferedCoin input or fields(nonce, color, value)"
 
-private def plainCoinTerms (env : Bindings) (values : List (TSyntax `nlexpr)) (source : Syntax) :
+private def plainCoinTerms (env : Bindings) (traces : List (String × LeafTrace)) (values : List (TSyntax `nlexpr)) (source : Syntax) :
     CommandElabM ShieldedCoinTerms := do
   let [nonce, color, value] := values
     | throwErrorAt source "a coin record has three fields: nonce, color and value"
+  let trace := fun value => return (← leafTrace (namedTraces env traces) value).1
   pure {
     nonce := ← checkedExpression env nonce (.bytes 32)
     color := ← checkedExpression env color (.bytes 32)
-    amount := ← checkedExpression env value (.uint coinMaximum)}
+    amount := ← checkedExpression env value (.uint coinMaximum)
+    nonceTrace := ← trace nonce
+    colorTrace := ← trace color
+    amountTrace := ← trace value}
 
 private def leafExpressions (payload : TSyntax `nlleaves) :
     CommandElabM (List (TSyntax `nlexpr)) := do
@@ -4645,7 +5037,7 @@ private def elaborateReceiveCoin (state : EntryEffects) (span guard : TSyntax `t
     | `(nlledgervalue| $value:nlexpr) => offeredCoinFields state value pure
     | `(nlledgervalue| $payload:nlleaves) => pure ([], ← leafExpressions payload)
     | _ => throwErrorAt offered "expected an offered coin"
-  let coin ← plainCoinTerms (bindings ++ state.env) values offered
+  let coin ← plainCoinTerms (bindings ++ state.env) state.traces values offered
   let state := {state with callerValues := bindings.map (·.2.2) ++ state.callerValues}
   let anyColor ← match accepted with
     | `(nlexpr| $name:ident) => do
@@ -4673,21 +5065,30 @@ private def spendCoin (state : EntryEffects) (span guard self : TSyntax `term)
 private def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term)
     (name : TSyntax `ident) (recipient : TSyntax `nlcoinrecipient) (amount : TSyntax `nlexpr)
     (sent change : TSyntax `ident) : CommandElabM EntryEffects := do
+  let whole := match amount with
+    | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
+    | _ => _root_.Bool.false
+  let (amountTrace, _) ← leafTrace (namedTraces state.env state.traces) amount
   let amount ← checkedExpression state.env amount (.uint coinMaximum)
   let recipient ← coinRecipient state recipient
   let (state, coin) ← state.takeSpendable name
   let (state, self) ← shieldedAddress state span guard
   let state ← spendCoin state span guard self coin
   let sentCoin : ShieldedCoinTerms :=
-    ⟨← `(Noctium.Wire.shieldedOutputNonce $(coin.nonce)), coin.color, amount⟩
+    ⟨← `(Noctium.Wire.shieldedOutputNonce $(coin.nonce)), coin.color, amount, .raw,
+      coin.colorTrace, amountTrace⟩
   let state ← payCoin state span guard self recipient sent sentCoin
   let rest ← `(Noctium.Expr.usub $(coin.amount) $amount)
   let changeCoin : ShieldedCoinTerms :=
-    ⟨← `(Noctium.Wire.shieldedChangeNonce $(coin.nonce)), coin.color, rest⟩
-  let present ← `(Noctium.Expr.eq
-    (Noctium.Expr.eq $rest (Noctium.Expr.uint $(natTerm coinMaximum) 0))
-    (Noctium.Expr.bool _root_.Bool.false))
-  let state ← payOwnCoin state span (← guardWithin guard present) self changeCoin
+    ⟨← `(Noctium.Wire.shieldedChangeNonce $(coin.nonce)), coin.color, rest, .raw,
+      coin.colorTrace, .raw⟩
+  let (state, present) ← if whole then
+    pure (state, ← `(Noctium.Expr.bool _root_.Bool.false))
+  else do
+    let present ← `(Noctium.Expr.eq
+      (Noctium.Expr.eq $rest (Noctium.Expr.uint $(natTerm coinMaximum) 0))
+      (Noctium.Expr.bool _root_.Bool.false))
+    pure (← payOwnCoin state span (← guardWithin guard present) self changeCoin, present)
   let presentName := s!"{change.getId}_isSome"
   let state ← state.bindCoin change changeCoin
     {owned := _root_.Bool.true, present := some presentName} _root_.Bool.true
@@ -4706,7 +5107,8 @@ private def elaborateMergeCoins (state : EntryEffects) (span guard : TSyntax `te
   let state ← spendCoin state span guard self a
   let state ← spendCoin state span guard self b
   let merged : ShieldedCoinTerms := ⟨← `(Noctium.Wire.shieldedOutputNonce $(a.nonce)), a.color,
-    ← `(Noctium.Wire.shieldedMergedAmount $(a.amount) $(b.amount))⟩
+    ← `(Noctium.Wire.shieldedMergedAmount $(a.amount) $(b.amount)), .raw,
+    a.colorTrace.join b.colorTrace, .raw⟩
   let state ← payOwnCoin state span guard self merged
   state.bindCoin result merged {owned := _root_.Bool.true} _root_.Bool.true
 
@@ -4714,7 +5116,11 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
     (domain amount nonce : TSyntax `nlexpr) (recipient : Option (TSyntax `nlcoinrecipient))
     (result : TSyntax `ident) : CommandElabM EntryEffects := do
   let domainValue ← checkedExpression state.env domain (.bytes 32)
+  let amountSource := amount
   let amount ← checkedExpression state.env amount (.uint (2 ^ 64 - 1))
+  let names := namedTraces state.env state.traces
+  let (nonceTrace, _) ← leafTrace names nonce
+  let (amountTrace, _) ← leafTrace names amountSource
   let nonce ← checkedExpression state.env nonce (.bytes 32)
   let recipient ← recipient.mapM fun source => do
     let recipient ← coinRecipient state source
@@ -4728,7 +5134,8 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
   let color ← checkedExpression ((selfName.getId.toString, .bytes 32, self) :: state.env)
     (← `(nlexpr| tokenType($domain, $selfName:ident))) (.bytes 32)
   let coin : ShieldedCoinTerms := ⟨nonce, color,
-    ← `(Noctium.Expr.cast (Noctium.Ty.uint $(natTerm coinMaximum)) $amount)⟩
+    ← `(Noctium.Expr.cast (Noctium.Ty.uint $(natTerm coinMaximum)) $amount), nonceTrace, .raw,
+    amountTrace⟩
   match recipient with
   | none =>
     let state ← payOwnCoin state span guard self coin
@@ -4759,6 +5166,8 @@ private def elaborateEffect (schema : List (String × StateKind))
   | `(nleffect| when $_:nlexpr $update:nlupdate) =>
     match update with
     | `(nlupdate| claimContractCall($address:nlexpr, $payload:nlexpr)) => do
+      unless state.sites.isEmpty do throwErrorAt update "cannot mix raw claims and typed calls"
+      state := {state with rawClaim := _root_.Bool.true}
       let targetInterface ← checkedContractRef state.contractRefBindings address
       let (operation, commitment) ← match targetInterface with
         | some interfaceName => do
@@ -4767,6 +5176,8 @@ private def elaborateEffect (schema : List (String × StateKind))
           let methods ← interfaceMethods interfaceName
           let some method := methods.find? (·.operation == operation)
             | throwErrorAt call s!"contract interface '{interfaceName}' has no entry '{operation}'"
+          if method.argumentViews.isEmpty && method.resultViews.isEmpty && method.resultFields.length ≤ 1 then
+            throwErrorAt payload "use call target.method(arguments) for a typed scalar call"
           let (_, commitment) ← commitmentHashWith state.env
             (fun value ty contractRef nominalUInt =>
               checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
@@ -4784,6 +5195,8 @@ private def elaborateEffect (schema : List (String × StateKind))
       let term ← `(Noctium.Effect.claimContractCall $address (Noctium.Expr.bytes32Literal $digest) $commitment)
       state := {state with terms := state.terms.push term}
     | `(nlupdate| claimContractCall($address:nlexpr, $entryPointHash:nlexpr, $commitment:nlexpr)) => do
+      unless state.sites.isEmpty do throwErrorAt update "cannot mix raw claims and typed calls"
+      state := {state with rawClaim := _root_.Bool.true}
       if (← checkedContractRef state.contractRefBindings address).isSome then
         throwErrorAt address "typed contract references require the interface-based claimContractCall form"
       if (typedClaimCall commitment).isSome then
@@ -4874,12 +5287,12 @@ private def elaborateEffect (schema : List (String × StateKind))
       let term ← elaborateEvent state.env event fields.getElems
       state := {state with terms := state.terms.push term}
     | _ => throwErrorAt update "unsupported Noctium update"
-  | `(nleffect| require $value:nlexpr) =>
+  | `(nleffect| assert $value:nlexpr, $_:str) =>
     let condition ← checkedCircuitSourceExpression state.env state.nominalUIntBindings value
       {type := .bool}
     let term ← `(Noctium.Effect.require $condition)
     state := {state with terms := state.terms.push term}
-  | `(nleffect| when $_:nlexpr require $value:nlexpr) =>
+  | `(nleffect| when $_:nlexpr assert $value:nlexpr, $_:str) =>
     let condition ← checkedCircuitSourceExpression state.env state.nominalUIntBindings value
       {type := .bool}
     let term ← `(Noctium.Effect.require $condition)
@@ -5091,7 +5504,7 @@ private def elaborateEffect (schema : List (String × StateKind))
         let keys ← pathKeysTerm path
         `(Noctium.Effect.insertPath $(stringTerm storage.getId.toString) $keys
           $(← tyTerm valueTy) $loweredValue)
-      | _ => throwErrorAt storage "insert requires a declared state map or opaque-value tree"
+      | _ => throwErrorAt storage (mapError schema storage "insert requires a declared state map or opaque-value tree")
     state := {state with terms := state.terms.push term}
   | `(nleffect| insert $path:nlpath := $payload:nlleaves) => do
     let (storage, keys) ← sourcePathParts path
@@ -5133,6 +5546,13 @@ private def elaborateEffect (schema : List (String × StateKind))
       $(stringTerm storage.getId.toString) $keys
       $(← tyTerm .opaqueString) $loweredValue)
     state := {state with terms := state.terms.push term}
+  | `(nleffect| $operation:ident $path:nlpath to $threshold:nlexpr)
+  | `(nleffect| when $_:nlexpr $operation:ident $path:nlpath to $threshold:nlexpr) => do
+    let bound ← match operation.getId.toString with
+      | "raise" => `(Noctium.CounterBound.raiseTo)
+      | "lower" => `(Noctium.CounterBound.lowerTo)
+      | _ => throwErrorAt operation "expected raise or lower"
+    state := ← elaborateCounterBound schema path bound threshold state
   | `(nleffect| increment $path:nlpath by $amount:nlexpr)
   | `(nleffect| when $_:nlexpr increment $path:nlpath by $amount:nlexpr) =>
     state := ← elaborateCounterAdjust schema path Bool.false amount state
@@ -5170,6 +5590,9 @@ private def elaborateEffect (schema : List (String × StateKind))
     match (← statePathSchema schema storage) with
     | .recordMapKey .. | .recordMapComposite .. => throwErrorAt storage "record-key Map insert requires a value"
     | _ => state := ← elaborateRecordSetMutation schema storage payload Bool.true state
+  | `(nleffect| insert $path:nlpath keepingNumber)
+  | `(nleffect| when $_:nlexpr insert $path:nlpath keepingNumber) =>
+    state := ← elaborateSetInsert schema path state Bool.true
   | `(nleffect| insert $path:nlpath)
   | `(nleffect| when $_:nlexpr insert $path:nlpath) =>
     state := ← elaborateSetInsert schema path state
@@ -5195,10 +5618,10 @@ private def elaborateEffect (schema : List (String × StateKind))
     else
       `(Noctium.Effect.merkleTreeResetHistory $(stringTerm storage.getId.toString))
     state := {state with terms := state.terms.push term}
-  | `(nleffect| absent $storage:ident [ $key:nlexpr ]) => do
-    if depth > 0 then throwErrorAt effect "absent queries inside if/else blocks are unsupported"
+  | `(nleffect| assert missing($storage:ident [ $key:nlexpr ]), $_:str) => do
+    if depth > 0 then throwErrorAt effect "missing queries inside if/else blocks are unsupported"
     let some (.map keyTy _) := schema.lookup storage.getId.toString
-      | throwErrorAt storage "absent requires a declared state map"
+      | throwErrorAt storage (mapError schema storage "missing requires a declared state map")
     let loweredKey ← checkedRootMapKey state storage key keyTy
     let term ← `(Noctium.Effect.requireAbsent
       $(stringTerm storage.getId.toString) $(← tyTerm keyTy) $loweredKey)
@@ -5390,7 +5813,7 @@ private def hasOnlyCheckedNominalFieldPosition (schema : List (String × StateKi
       !hasCircuitNominalFieldReference fieldBindings condition.raw &&
         (typedScalarMapPath path || typedTwoKeyScalarMapPath path ||
           typedTwoKeyScalarMapParentPath path)
-  | `(nleffect| absent $storage:ident [ $key:nlexpr ]) =>
+  | `(nleffect| assert missing($storage:ident [ $key:nlexpr ]), $_:str) =>
       isRootScalarMap schema storage && hasCircuitNominalFieldReference fieldBindings key.raw
   | `(nleffect| read $storage:ident [ $keyFields:nlleaves ] as $_:ident)
   | `(nleffect| member $storage:ident [ $keyFields:nlleaves ] as $_:ident) =>
@@ -5500,7 +5923,7 @@ private def requireUnusedKey (schema : List (String × StateKind))
   let state := {state with nextLocal, usedLocalNames := used :: state.usedLocalNames}
   let name := mkIdent (Name.mkSimple used)
   let state ← elaborateEffect schema parent depth state (← usedKey name)
-  elaborateEffect schema parent depth state (← `(nleffect| require eq($name:ident, false)))
+  elaborateEffect schema parent depth state (← `(nleffect| assert eq($name:ident, false), "coin key already used"))
 
 private def elaborateCoinStore (schema : List (String × StateKind))
     (parent : Option (TSyntax `term)) (depth : Nat) (state : EntryEffects)
@@ -5657,7 +6080,7 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
       $recipient:nlcoinrecipient) as $result:ident) =>
     elaborateMintCoin state span guard domain amount nonce (some recipient) result
   | `(nleffect| knownCoin($record:nlleaves) as $result:ident) =>
-    state.bindCoin result (← plainCoinTerms state.env (← leafExpressions record) record)
+    state.bindCoin result (← plainCoinTerms state.env state.traces (← leafExpressions record) record)
       {owned := _root_.Bool.true} _root_.Bool.false
   | `(nleffect| $word:ident $coin:ident) =>
     unless word.getId == `discard do throwErrorAt word "unknown statement '{word.getId}'"
@@ -5668,20 +6091,243 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
     pure {state.dropUnused key with coins}
   | _ => elaborateCoinState schema parent depth state effect
 
+private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `term))
+    (id : Ident) (source : TSyntax `nlexpr) : CommandElabM EntryEffects := do
+  ensureFresh state.env id
+  let name := id.getId.toString
+  let interface ← checkedContractRef state.contractRefBindings source
+  let (ty, value, ordinal, field) ←
+    if hasCircuitNominalFieldReference state.nominalFieldBindings source.raw then do
+      let (ty, value, field) ← circuitFieldExpression state.env state.nominalUIntBindings
+        state.nominalFieldBindings source
+      pure (ty, value, none, field)
+    else do
+      let (ty, value, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings source
+      pure (ty, value, ordinal, none)
+  let (trace, _) ← leafTrace (namedTraces state.env state.traces) source
+  let bound := {state with
+    env := (name, ty, value) :: state.env
+    nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
+    nominalFieldBindings := (name, field) :: state.nominalFieldBindings
+    traces := (name, trace) :: state.traces
+    contractRefBindings := bindContractRef state.contractRefBindings name interface}
+  unless hasPartialScalar source do return bound
+  let guard ← match parent with
+    | none => `(none)
+    | some condition => `(some $condition)
+  let check ← `(Noctium.Effect.require
+    (Noctium.Expr.letE $(stringTerm name) $value (Noctium.Expr.bool Bool.true)))
+  return bound.pushEffect (← spanTerm source) guard check
+
+private def ledgerLoop? (state : EntryEffects) (statement : TSyntax `nlstatement) :
+    CommandElabM (Option (Ident × Array (Nat ⊕ String) × Array (TSyntax `nlstatement))) := do
+  let limit := ({} : Helpers.Limits).maxSourceNodes
+  match statement with
+  | `(nlstatement| for $id:ident in $lo:num ..< $hi:num do $body:nlstatement* end) =>
+    if lo.getNat > hi.getNat then throwErrorAt statement "finite range start exceeds its stop"
+    if hi.getNat ≥ 2 ^ 248 then throwErrorAt hi "finite range endpoint exceeds 248 bits"
+    let count := hi.getNat - lo.getNat
+    if state.iterations + count > limit then throwErrorAt statement "ledger iteration budget exceeded"
+    let values := (Array.range count).map fun i => Sum.inl (lo.getNat + i)
+    return some (id, values, body)
+  | `(nlstatement| for $id:ident in $xs:ident do $body:nlstatement* end) =>
+    let some view := state.sequences.find? (·.name == xs.getId.toString)
+      | throwErrorAt xs "expected an aggregate circuit input"
+    let values := view.fields.toArray.map fun (field, _) => Sum.inr field
+    return some (id, values, body)
+  | _ => return none
+
+private def bindLedgerIteration (state : EntryEffects) (id : Ident) (item : Nat ⊕ String) :
+    CommandElabM EntryEffects := do
+  ensureFresh state.env id
+  let name := id.getId.toString
+  match item with
+  | .inl index =>
+    let term ← `(Noctium.Expr.native $(natTerm index))
+    return {state with env := (name, .native, term) :: state.env}
+  | .inr field =>
+    let some (_, ty, term) := state.env.find? (·.1 == field)
+      | throwErrorAt id "ledger loop requires a readable input field"
+    let ordinal := (state.nominalUIntBindings.lookup field).join
+    let nominal := (state.nominalFieldBindings.lookup field).join
+    let trace := (state.traces.lookup field).getD .raw
+    return {state with
+      env := (name, ty, term) :: state.env
+      nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
+      nominalFieldBindings := (name, nominal) :: state.nominalFieldBindings
+      contractRefBindings := bindContractRef state.contractRefBindings name (state.contractRefBindings.lookup field)
+      traces := (name, trace) :: state.traces}
+
+private def constructorStatementAction (source : Syntax) (term guard : TSyntax `term) :
+    CommandElabM (TSyntax `term) := do
+  match term with
+  | `(Noctium.Effect.counterAdjust $name (([] : List Noctium.PathKey) : List Noctium.PathKey)
+      Bool.false $amount) =>
+    `(Noctium.ConstructorAction.counterIncrement
+      (Noctium.ConstructorCounterIncrement.mk $name $amount $guard))
+  | `(Noctium.Effect.writeMap $name $kt $vt $key $value) =>
+    `(Noctium.ConstructorAction.mapInsert
+      (Noctium.ConstructorOrderedMapInsert.mk $name (Noctium.PathKey.mk $kt $key) $vt $value $guard))
+  | `(Noctium.Effect.merkleTreeInsertHashIndex $name $hash $index) => do
+    let `(none) := guard |
+      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
+    `(Noctium.ConstructorAction.merkleInsert $name $hash (some $index))
+  | `(Noctium.Effect.merkleTreeInsertHash $name $hash) => do
+    let `(none) := guard |
+      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
+    `(Noctium.ConstructorAction.merkleInsert $name $hash none)
+  | `(Noctium.Effect.counterAdjust $_ $_ Bool.true $_)
+  | `(Noctium.Effect.counterRead $_ $_ $_)
+  | `(Noctium.Effect.counterReset $_ $_)
+  | `(Noctium.Effect.require $_)
+  | `(Noctium.Effect.readCell $_ $_ $_)
+  | `(Noctium.Effect.readMap $_ $_ $_ $_ $_)
+  | `(Noctium.Effect.readMember $_ $_ $_ $_ $_)
+  | `(Noctium.Effect.memberPath $_ $_ $_)
+  | `(Noctium.Effect.removePath $_ $_)
+  | `(Noctium.Effect.setInsert $_ $_)
+  | `(Noctium.Effect.emptyMapPath $_ $_) =>
+    `(Noctium.ConstructorAction.step $term $guard)
+  | _ => throwErrorAt source "unsupported constructor operation"
+
+private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term))
+    (statement : TSyntax `nlstatement) (destination : Option Ident) (path : Ident)
+    (args : Array (TSyntax `nlexpr)) : CommandElabM EntryEffects := do
+  if state.constructing then throwErrorAt statement "contract calls are forbidden in constructors"
+  if state.rawClaim then throwErrorAt statement "cannot mix raw claims and typed calls"
+  let .str (.str .anonymous target) operation := path.getId
+    | throwErrorAt path "expected a typed target and method"
+  let some interfaceName := state.contractRefBindings.lookup target
+    | throwErrorAt path "call requires a typed contract reference"
+  let some method := (← interfaceMethods interfaceName).find? (·.operation == operation)
+    | throwErrorAt path s!"contract interface '{interfaceName}' has no entry '{operation}'"
+  unless method.argumentViews.isEmpty && method.resultViews.isEmpty &&
+      method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
+    throwErrorAt statement "call requires scalar interface fields"
+  unless args.size == method.argumentFields.length do
+    throwErrorAt statement "call argument count does not match the interface"
+  let span ← spanTerm statement
+  let guard ← match parent with
+    | none => `(none)
+    | some condition => `(some $condition)
+  let address ← checkedExpression state.env (← `(nlexpr| $(mkIdent (.mkSimple target)):ident)) (.bytes 32)
+  let mut arguments := #[]
+  for ((name, ty), source) in method.argumentFields.zip args.toList do
+    let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
+      source {type := ty, contractRef := method.argumentContractRefs.lookup name, nominalUInt := method.argumentNominalUInts.lookup name} state.nominalFieldBindings
+    arguments := arguments.push (← `({name := $(stringTerm name), ty := $(← tyTerm ty), value := $value, span := $span : Noctium.Output}))
+  let (opening, next) := chooseBranchLocalName state.env state.usedLocalNames state.nextLocal "noctium_opening_"
+  let mut bound := {state with nextLocal := next, usedLocalNames := opening :: state.usedLocalNames}
+  let mut results := #[]
+  let mut wires := #[]
+  match destination, method.resultFields with
+  | none, [] => pure ()
+  | some id, [(name, ty)] =>
+    ensureFresh state.env id
+    let localName := id.getId.toString
+    let (wire, next) := chooseBranchLocalName bound.env bound.usedLocalNames bound.nextLocal "noctium_result_"
+    results := results.push (← `(($(stringTerm name), $(← tyTerm ty))))
+    wires := wires.push (stringTerm wire)
+    let env ← addReferenceAs bound.env localName wire ty
+    let answers := if mentionsValue state.callerValues address then
+        env.filterMap fun (name, _, value) => if name == localName then some value else none
+      else []
+    bound := {bound with
+      env
+      callerValues := answers ++ bound.callerValues
+      nextLocal := next
+      usedLocalNames := wire :: bound.usedLocalNames
+      contractRefBindings := bindContractRef bound.contractRefBindings localName (method.resultContractRefs.lookup name)
+      nominalUIntBindings := bindCircuitNominal bound.nominalUIntBindings localName (method.resultNominalUInts.lookup name)}
+  | _, _ => throwErrorAt statement "call requires one binding for a scalar result and none for unit"
+  let site ← `({
+    span := $span, index := $(natTerm state.terms.size), guard := $guard,
+    target := $address, interfaceName := $(stringTerm interfaceName.toString),
+    method := $(stringTerm operation), arguments := [$arguments,*], results := [$results,*],
+    opening := $(stringTerm opening), wires := [$wires,*] : Noctium.CallContinuation})
+  return {(bound.pushEffect span guard (← `(Noctium.CallContinuation.claim $site))) with sites := state.sites.push site}
+
 private partial def elaborateStatements (schema : List (String × StateKind))
     (parent : Option (TSyntax `term)) (depth : Nat)
-    (statements : Array (TSyntax `nlstatement)) (initial : EntryEffects) :
+    (statements : Array (TSyntax `nlstatement)) (initial : EntryEffects)
+    (functions : List LedgerFunction) :
     CommandElabM EntryEffects := do
   let mut state := initial
   for statement in statements do
+    if let some (id, values, body) ← ledgerLoop? state statement then
+      let empty := values.isEmpty
+      let values := if empty then #[Sum.inl 0] else values
+      for value in values do
+        if state.iterations ≥ ({} : Helpers.Limits).maxSourceNodes then
+          throwErrorAt statement "ledger iteration budget exceeded"
+        let scope ← bindLedgerIteration state id value
+        let after ← elaborateStatements schema parent (depth + 1) body
+          {scope with iterations := scope.iterations + 1} functions
+        unless after.coins.map Prod.fst == state.coins.map Prod.fst do
+          throwErrorAt statement "a ledger loop cannot introduce a coin binding"
+        if empty then state := {state with iterations := after.iterations}
+        else
+          state := {after with
+            env := state.env
+            nominalUIntBindings := state.nominalUIntBindings
+            nominalFieldBindings := state.nominalFieldBindings
+            contractRefBindings := state.contractRefBindings
+            traces := state.traces
+            optionalRecordHeads := state.optionalRecordHeads}
+      continue
     match statement with
+    | `(nlstatement| let $id:ident := call $path:ident($args:nlexpr,*)) =>
+      state ← elaborateCall state parent statement (some id) path args.getElems
+    | `(nlstatement| $word:ident $path:ident ($args:nlexpr,*)) =>
+      unless word.getId == `call do throwErrorAt word "expected call"
+      state ← elaborateCall state parent statement none path args.getElems
+    | `(nlstatement| let $id:ident := $value:nlexpr) =>
+      if state.constructing && hasPartialScalar value then
+        throwErrorAt value "a constructor local requires a total expression"
+      state ← bindLedgerLocal state parent id value
+      state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions value.raw).toArray}
+    | `(nlstatement| $id:ident($args:ident,*)) =>
+      let some fn := functions.find? (·.name == id.getId)
+        | throwErrorAt id "unknown ledger function"
+      unless args.getElems.size == fn.parameters.length do
+        throwErrorAt id "ledger function argument count mismatch"
+      let mut bindings := []
+      let mut traces := []
+      for ((param, ty), arg) in fn.parameters.zip args.getElems.toList do
+        let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
+          (← `(nlexpr| $arg:ident)) ty state.nominalFieldBindings
+        bindings := (param, ty.type, value) :: bindings
+        traces := (param, (state.traces.lookup arg.getId.toString).getD .raw) :: traces
+      let after ← elaborateStatements schema parent (depth + 1) fn.body {state with
+        env := bindings
+        sequences := []
+        nominalUIntBindings := fn.parameters.map fun (n, ty) => (n, ty.nominalUInt)
+        nominalFieldBindings := fn.parameters.map fun (n, ty) => (n, ty.nominalField)
+        contractRefBindings := []
+        traces
+        optionalRecordHeads := []} []
+      state := {after with
+        env := state.env
+        sequences := state.sequences
+        nominalUIntBindings := state.nominalUIntBindings
+        nominalFieldBindings := state.nominalFieldBindings
+        contractRefBindings := state.contractRefBindings
+        traces := state.traces
+        optionalRecordHeads := state.optionalRecordHeads}
     | `(nlstatement| $effect:nleffect) =>
       if hasCircuitNominalFieldReference state.nominalFieldBindings effect.raw &&
           !hasOnlyCheckedNominalFieldPosition schema state effect then
         throwErrorAt effect "nominal Field effects require a direct scalar Cell write"
+      let before := state.terms.size
       state ← elaborateEntryEffect schema parent depth state effect
+      if state.constructing then
+        unless state.terms.size == before + 1 do throwErrorAt effect "unsupported constructor operation"
+        let action ← constructorStatementAction effect state.terms.back! state.guards.back!
+        state := {state with terms := state.terms.pop.push action}
+      state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions effect.raw).toArray}
     | `(nlstatement| if $condition:nlexpr then { $thenStatements:nlstatement* }
         else { $elseStatements:nlstatement* }) => do
+      state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions condition.raw).toArray}
       let present? := match condition with
         | `(nlexpr| $id:ident) => some id.getId.toString
         | _ => none
@@ -5701,7 +6347,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let branchNominalUIntBindings := state.nominalUIntBindings
       let branchNominalFieldBindings := state.nominalFieldBindings
       let branchContractRefs := state.contractRefBindings
-      let branchAddressRoles := state.addressRoles
+      let branchTraces := state.traces
       let branchOptionalRecordHeads := state.optionalRecordHeads
       let branchCoins := state.coins
       let branchPresent := state.presentCoins
@@ -5709,7 +6355,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let checkArm := fun (after : EntryEffects) => unusedCoinError
         (after.unusedCoins.filter fun name => (branchCoins.lookup name.getId.toString).isNone)
       let afterThen ← elaborateStatements schema thenPath (depth + 1) thenStatements
-        {state with presentCoins := present?.toList ++ branchPresent}
+        {state with presentCoins := present?.toList ++ branchPresent} functions
       checkArm afterThen
       let notHere := branchUnused.filter fun name =>
         ((branchCoins.lookup name.getId.toString).bind (·.condition)).isSome &&
@@ -5723,8 +6369,8 @@ private partial def elaborateStatements (schema : List (String × StateKind))
           nominalUIntBindings := branchNominalUIntBindings
           nominalFieldBindings := branchNominalFieldBindings
           contractRefBindings := branchContractRefs
-          addressRoles := branchAddressRoles
-          optionalRecordHeads := branchOptionalRecordHeads}
+          traces := branchTraces
+          optionalRecordHeads := branchOptionalRecordHeads} functions
       checkArm afterElse
       let joinedCoins := branchCoins.map fun (name, coin) =>
         let arms := [afterThen, afterElse].filterMap (·.coins.lookup name)
@@ -5740,7 +6386,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         nominalUIntBindings := branchNominalUIntBindings
         nominalFieldBindings := branchNominalFieldBindings
         contractRefBindings := branchContractRefs
-        addressRoles := branchAddressRoles
+        traces := branchTraces
         optionalRecordHeads := branchOptionalRecordHeads}
     | _ => throwErrorAt statement "unsupported Noctium state statement"
   pure state
@@ -6139,7 +6785,8 @@ private def returnCoin (state : EntryEffects) (label : TSyntax `ident) (span : T
     let some (_, _, value) := state.env.find? (·.1 == s!"{name}_{part}")
       | throwErrorAt label "coin '{name}' is not in scope"
     pure value
-  let coin : ShieldedCoinTerms := ⟨← field "nonce", ← field "color", ← field "value"⟩
+  let coin : ShieldedCoinTerms := ⟨← field "nonce", ← field "color", ← field "value", .raw, .raw,
+    .raw⟩
   let present ← binding.present.mapM fun present => do
     let some (_, _, value) := state.env.find? (·.1 == present)
       | throwErrorAt label "coin '{name}' is not in scope"
@@ -6153,6 +6800,7 @@ private def elaborateReturns (contractName : String) (statements : Array (TSynta
   let mut state := initial
   let mut labels : List String := []
   for statement in statements do
+    state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions statement.raw).toArray}
     match statement with
     | `(nlreturn| returnMaybe $label:ident as ($present:ident, $payload:ident)) => do
       if state.nominalFieldBindings.any (·.2.isSome) then
@@ -6181,7 +6829,7 @@ private def elaborateReturns (contractName : String) (statements : Array (TSynta
       if state.env.any (fun binding => binding.1 == labelName) then
         throwErrorAt label "entry return label '{labelName}' collides with an input or read binding"
       labels := labelName :: labels
-      let sourceType ← readCircuitSourceType returnTy allowNominalField
+      let sourceType ← readCircuitSourceType returnTy allowNominalField _root_.Bool.true
       let ty := sourceType.type
       let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
         value sourceType state.nominalFieldBindings
@@ -6301,7 +6949,7 @@ private partial def elaborateTypedLedgerFields (parentId pathPrefix : String)
     match field with
     | `(nlcompositefield| $fieldName:ident : $fieldType:nltype) => do
       let name := fieldName.getId.toString
-      let sourceType ← readCircuitSourceType fieldType (allowNominalField && pathPrefix.isEmpty)
+      let sourceType ← readCircuitSourceType fieldType (allowNominalField && pathPrefix.isEmpty) _root_.Bool.true
       let fieldTy := sourceType.type
       let physicalName := if pathPrefix.isEmpty then name else s!"{pathPrefix}_{name}"
       if sourceType.contractRef.isSome || sourceType.nominalUInt.isSome ||
@@ -6464,7 +7112,7 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
   -- identity to their declaration. Neither label survives as a native Ty.
   let resultUInt := registered.nominalUIntOutputs.head?.map Prod.snd <|> declaration.nominalUIntResult
   unless declaration.result == .scalar ty && resultUInt == resultType.nominalUInt &&
-      registered.outputAddressRoles.isEmpty && registered.contractRefBindings.isEmpty &&
+      (registered.outputTraces.isEmpty || !ty.isBytes) && registered.contractRefBindings.isEmpty &&
       registered.nominalEnumOutputs.isEmpty &&
       declaration.nominalFieldResult == resultType.nominalField.map (·.name) &&
       resultType.contractRef.isNone && resultType.nominalEnum.isNone do
@@ -6507,6 +7155,71 @@ private def constructorCallerBindings? (initializer : TSyntax `nlconstructorinit
     extended := (name, ty, value) :: extended
   return some extended
 
+private def constructorStatement? (step : TSyntax `nlconstructorinit) :
+    CommandElabM (Option (TSyntax `nlstatement)) := do
+  match step with
+  | `(nlconstructorinit| read $p:nlpath as $id:ident) =>
+    return some (← `(nlstatement| read $p:nlpath as $id:ident))
+  | `(nlconstructorinit| member $p:nlpath as $id:ident) =>
+    return some (← `(nlstatement| member $p:nlpath as $id:ident))
+  | `(nlconstructorinit| assert $v:nlexpr, $msg:str) =>
+    return some (← `(nlstatement| assert $v:nlexpr, $msg:str))
+  | `(nlconstructorinit| remove $p:nlpath) =>
+    return some (← `(nlstatement| remove $p:nlpath))
+  | `(nlconstructorinit| reset $p:nlpath) =>
+    return some (← `(nlstatement| reset $p:nlpath))
+  | `(nlconstructorinit| decrement $p:nlpath by $v:nlexpr) =>
+    return some (← `(nlstatement| decrement $p:nlpath by $v:nlexpr))
+  | `(nlconstructorinit| for $id:ident in $lo:num ..< $hi:num do $body:nlstatement* end) =>
+    return some (← `(nlstatement| for $id:ident in $lo:num ..< $hi:num do $body* end))
+  | `(nlconstructorinit| let $id:ident := $value:nlexpr) =>
+    return some (← `(nlstatement| let $id:ident := $value:nlexpr))
+  | `(nlconstructorinit| $id:ident($args:ident,*)) =>
+    return some (← `(nlstatement| $id:ident($args,*)))
+  | `(nlconstructorinit| if $test:nlexpr then { $yes:nlstatement* } else { $no:nlstatement* }) =>
+    return some (← `(nlstatement| if $test:nlexpr then { $yes* } else { $no* }))
+  | _ => pure none
+
+private def constructorMerkleAction? (state : EntryEffects) (step : TSyntax `nlconstructorinit) :
+    CommandElabM (Option (TSyntax `term)) := do
+  let finish := fun (id : TSyntax `ident) (hash : TSyntax `term) (index : Option (TSyntax `nlexpr)) => do
+    unless (state.merkleLeafTypes.lookup id.getId.toString).isSome do
+      throwErrorAt id "constructor insert requires a declared MerkleTree"
+    let position ← match index with
+      | none => `(none)
+      | some expr => `(some $(← checkedExpression state.env expr (.uint (2 ^ 64 - 1))))
+    return some (← `(Noctium.ConstructorAction.merkleInsert $(stringTerm id.getId.toString) $hash $position))
+  let typed := fun (id : TSyntax `ident) (value : Option (TSyntax `nlledgervalue))
+      (index : Option (TSyntax `nlexpr)) (fieldOnly : _root_.Bool) => do
+    let some ty := state.merkleLeafTypes.lookup id.getId.toString
+      | throwErrorAt id "constructor insert requires a declared MerkleTree"
+    if fieldOnly && ty != .scalar .native then
+      throwErrorAt id "insertField requires a Native MerkleTree leaf"
+    finish id (← merkleLeafHash (← merkleLeafValues state ty value)) index
+  match step with
+  | `(nlconstructorinit| insertHash $id:ident := $value:nlexpr) =>
+    finish id (← checkedExpression state.env value (.bytes 32)) none
+  | `(nlconstructorinit| insertHashIndex $id:ident at $index:nlexpr := $value:nlexpr) =>
+    finish id (← checkedExpression state.env value (.bytes 32)) (some index)
+  | `(nlconstructorinit| insertField $id:ident := $value:nlexpr) =>
+    typed id (some (← `(nlledgervalue| $value:nlexpr))) none Bool.true
+  | `(nlconstructorinit| insertFieldIndex $id:ident at $index:nlexpr := $value:nlexpr) =>
+    typed id (some (← `(nlledgervalue| $value:nlexpr))) (some index) Bool.true
+  | `(nlconstructorinit| insertLeaf $id:ident := $value:nlledgervalue) =>
+    typed id (some value) none Bool.false
+  | `(nlconstructorinit| insertLeafIndex $id:ident at $index:nlexpr := $value:nlledgervalue) =>
+    typed id (some value) (some index) Bool.false
+  | `(nlconstructorinit| insertLeafDefault $id:ident at $index:nlexpr) =>
+    typed id none (some index) Bool.false
+  | _ => pure none
+
+private def cellReads (source : Syntax) : List String := Id.run do
+  let mut names := []
+  for node in source.topDown do
+    if let `(Noctium.Effect.readCell $name:str $_ $_) := node then
+      names := name.getString :: names
+  return names
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -6515,12 +7228,24 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (nominalUIntLists : List (String × NominalUIntType))
     (nominalCollections : List (String × CollectionNominals))
     (contractRefState : List (String × Name))
-    (recordFieldTypes recordKeyFieldTypes : List (String × List (String × CircuitSourceType))) :
+    (recordFieldTypes recordKeyFieldTypes : List (String × List (String × CircuitSourceType)))
+    (merkleLeafTypes : List (String × MerkleLeafType)) (functions : List LedgerFunction) :
     CommandElabM (TSyntax `term) := do
   let `(nlstate| constructor($parameters:nlconstructorparam,*) where $initializers:nlconstructorinit* end) := source
     | throwErrorAt source "invalid Noctium constructor declaration"
-  let hasCounterReads := initializers.any fun initializer =>
+  let mut iterations := 0
+  let mut nextLocal := 0
+  let needsOrderedCounters := initializers.any fun initializer =>
     match initializer with
+    | `(nlconstructorinit| for $_:ident in $_:num ..< $_:num do $_:nlstatement* end)
+    | `(nlconstructorinit| if $_:nlexpr then { $_:nlstatement* } else { $_:nlstatement* })
+    | `(nlconstructorinit| $_:ident($_:ident,*))
+    | `(nlconstructorinit| read $_:nlpath as $_:ident)
+    | `(nlconstructorinit| member $_:nlpath as $_:ident)
+    | `(nlconstructorinit| assert $_:nlexpr, $_:str)
+    | `(nlconstructorinit| remove $_:nlpath)
+    | `(nlconstructorinit| reset $_:nlpath)
+    | `(nlconstructorinit| decrement $_:nlpath by $_:nlexpr)
     | `(nlconstructorinit| initializeCounter $_:ident from $_:ident) => _root_.Bool.true
     | _ => _root_.Bool.false
   let mut publicScalars : List (String × CircuitSourceType) := []
@@ -6579,7 +7304,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           }), typeTerm, none, aggregateProjections)
       | `(nlconstructorparam| $id:ident : $sourceTy:nltype) => do
         let name := id.getId.toString
-        let sourceType ← readCircuitSourceType sourceTy _root_.Bool.true
+        let sourceType ← readCircuitSourceType sourceTy _root_.Bool.true _root_.Bool.true
         let ty := sourceType.type
         if ty != .opaqueString then publicScalars := (name, sourceType) :: publicScalars
         nominalUIntBindings := bindCircuitNominal nominalUIntBindings name sourceType.nominalUInt
@@ -6648,14 +7373,30 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | some (.tree (.set .native)) =>
       ((nominalCollections.lookup storage.getId.toString).getD {}).pathFieldKeys.head?.join.isSome
     | _ => _root_.Bool.false
+  let mut traces : List (String × LeafTrace) := []
   for initializer in remaining do
     if let some extended ← constructorCallerBindings? initializer parameterNames scalarBindings then
       scalarBindings := extended
       continue
     let bindings : EntryEffects := {
       env := scalarBindings, nominalUIntBindings, nominalFieldBindings,
-      contractRefBindings := contractRefs, recordFieldTypes, recordKeyFieldTypes
+      contractRefBindings := contractRefs, recordFieldTypes, recordKeyFieldTypes, traces
     }
+    if let some statement ← constructorStatement? initializer then
+      let result ← elaborateStatements schema none 0 #[statement] {bindings with
+        constructing := Bool.true, iterations, nextLocal, nominalUIntCells, nominalFieldCells,
+        nominalUIntLists, nominalCollections, contractRefState, merkleLeafTypes} functions
+      nextLocal := result.nextLocal
+      iterations := result.iterations
+      scalarBindings := result.env
+      nominalUIntBindings := result.nominalUIntBindings
+      nominalFieldBindings := result.nominalFieldBindings
+      contractRefs := result.contractRefBindings
+      traces := result.traces
+      if !result.terms.isEmpty then
+        orderedActionTerms := orderedActionTerms ++ result.terms
+        hasOrderedActions := Bool.true
+      continue
     let hasUncheckedNominalField := match initializer with
       | `(nlconstructorinit| initialize $_:ident := $_:nlexpr)
       | `(nlconstructorinit| insert $_:ident[$_:nlleaves]) => _root_.Bool.false
@@ -6682,6 +7423,10 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     if hasUncheckedNominalField then
       throwErrorAt initializer
         "nominal Field constructor values require a direct scalar Cell initializer or checked collection value"
+    if let some action ← constructorMerkleAction? {bindings with merkleLeafTypes} initializer then
+      hasOrderedActions := Bool.true
+      orderedActionTerms := orderedActionTerms.push action
+      continue
     match initializer with
     | `(nlconstructorinit| initialize $stateName:ident := $payload:nlleaves) => do
       if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
@@ -6888,8 +7633,13 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           {type := keyTy, nominalUInt := nominal.pathKeys.head?.join,
             nominalField := nominal.pathFieldKeys.head?.join} nominalFieldBindings
         let key ← `(Noctium.PathKey.mk $(← tyTerm keyTy) $keyExpression)
-        setInsertTerms := setInsertTerms.push
-          (← `(Noctium.ConstructorSetInsert.mk $(stringTerm destination) $key $guard))
+        if needsOrderedCounters then
+          hasOrderedActions := Bool.true
+          orderedActionTerms := orderedActionTerms.push
+            (← `(Noctium.ConstructorAction.step (Noctium.Effect.setInsert $(stringTerm destination) [$key]) $guard))
+        else
+          setInsertTerms := setInsertTerms.push
+            (← `(Noctium.ConstructorSetInsert.mk $(stringTerm destination) $key $guard))
       | some _ => throwErrorAt stateName "constructor insert requires a root Set"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Set '{destination}'"
     | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr] := emptyMap) => do
@@ -6968,7 +7718,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | some (_, .tree .counter) => do
         let incrementTerm ← `(Noctium.ConstructorCounterIncrement.mk $(stringTerm destination)
           $amountExpression $guard)
-        if hasCounterReads then
+        if needsOrderedCounters then
           orderedActionTerms := orderedActionTerms.push
             (← `(Noctium.ConstructorAction.counterIncrement $incrementTerm))
           hasOrderedActions := _root_.Bool.true
@@ -6999,7 +7749,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         | `(nlconstructorinit| initialize $stateName:ident := $value:nlexpr) => do
           let destination := stateName.getId.toString
           match schema.find? (·.1 == destination) with
-          | some (_, .opaqueString) =>
+          | some (_, .opaqueString) | some (_, .cell .opaqueString) =>
             match value with
             | `(nlexpr| $parameter:ident) =>
               let parameterName := parameter.getId.toString
@@ -7023,7 +7773,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         | `(nlconstructorinit| initialize $stateName:ident := $literal:str) => do
           let destination := stateName.getId.toString
           match schema.find? (·.1 == destination) with
-          | some (_, .opaqueString) => do
+          | some (_, .opaqueString) | some (_, .cell .opaqueString) => do
             let typeTerm ← `(Noctium.ConstructorType.opaqueString)
             let valueTerm ← `(Noctium.ConstructorValue.opaqueStringLiteral $(stringTerm literal.getString))
             pure (destination, typeTerm, valueTerm)
@@ -7032,6 +7782,8 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         | _ => throwErrorAt initializer "unsupported constructor initializer"
       if initializedNames.contains destination then
         throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+      if orderedActionTerms.any fun term => (cellReads term.raw).contains destination then
+        throwErrorAt initializer s!"a step above reads '{destination}', but `initialize {destination}` runs before every step, so that step sees the new value. Put `initialize {destination}` above the step that reads it"
       initializedNames := destination :: initializedNames
       initializerTerms := initializerTerms.push
         (← `(Noctium.ConstructorInitializer.mk $(stringTerm destination) $typeTerm $valueTerm))
@@ -7175,6 +7927,78 @@ private partial def expandCoinKeyTail (fields : TSyntaxArray `nlcompositefield) 
       `(nlrecordmaptail| $key:nltype => $tail:nlrecordmaptail)
   | _ => pure none
 
+private def ledgerAggregateFields (source : TSyntax `nltype)
+    (parentName : String := "") (fuel : Nat := Types.defaultLimits.maxExpandedNodes) :
+    CommandElabM (Array (Ident × TSyntax `nltype)) := do
+  let remaining + 1 := fuel | throwErrorAt source "ledger aggregate exceeds the node limit"
+  let indexed := fun (items : Array (TSyntax `nltype)) =>
+    items.zipIdx.map fun (item, i) => (s!"item{i}", item)
+  let children ← match source with
+    | `(nltype| Vector($length:num, $element:nltype)) => do
+      unless 0 < length.getNat && length.getNat ≤ Types.defaultLimits.maxExpandedLeaves do
+        throwErrorAt length s!"ledger vector length must be between 1 and {Types.defaultLimits.maxExpandedLeaves}"
+      pure (indexed (Array.replicate length.getNat element))
+    | `(nltype| [$items:nltype,*]) => do
+      if items.getElems.isEmpty then throwErrorAt source "ledger tuples require at least one element"
+      pure (indexed items.getElems)
+    | `(nltype| Maybe($item:nltype)) => pure #[("is_some", ← `(nltype| Bool)), ("value", item)]
+    | `(nltype| Either($a:nltype, $b:nltype)) =>
+      pure #[("is_left", ← `(nltype| Bool)), ("left", a), ("right", b)]
+    | _ => return if parentName.isEmpty then #[] else #[(mkIdentFrom source (.mkSimple parentName), source)]
+  let mut fields := #[]
+  for (label, ty) in children do
+    let path := if parentName.isEmpty then label else parentName ++ "_" ++ label
+    fields := fields ++ (← ledgerAggregateFields ty path remaining)
+    if fields.size > Types.defaultLimits.maxExpandedLeaves then
+      throwErrorAt source "ledger aggregate exceeds the field limit"
+  return fields
+termination_by structural fuel
+
+private def expandLedgerAggregate (state : TSyntax `nlstate) : CommandElabM (TSyntax `nlstate) := do
+  let record := fun (id : Ident) (suffix : String) =>
+    mkIdentFrom id (.mkSimple (id.getId.toString ++ suffix))
+  let fields := fun (source : TSyntax `nltype) => do
+    (← ledgerAggregateFields source).mapM fun (label, ty) =>
+      `(nlcompositefield| $label:ident : $ty:nltype)
+  let leaf := fun (id : Ident) (depth : TSyntax `num) (source : TSyntax `nltype) => do
+    let items ← (← ledgerAggregateFields source).mapM fun (label, ty) =>
+      `(nlmerkleafield| $label:ident : $ty:nltype)
+    if items.isEmpty then return none
+    return some (← `(nlmerklespec| $depth:num of struct $(record id "Leaf"):ident { $items* }))
+  match state with
+  | `(nlstate| cell $id:ident : $ty:nltype) =>
+    let fs ← fields ty
+    if fs.isEmpty then return state
+    `(nlstate| cell $id:ident : struct $(record id "Value"):ident { $fs* })
+  | `(nlstate| sealed cell $id:ident : $ty:nltype) =>
+    let fs ← fields ty
+    if fs.isEmpty then return state
+    `(nlstate| sealed cell $id:ident : struct $(record id "Value"):ident { $fs* })
+  | `(nlstate| set $_:ident : Vector($_:num, Native)) => return state
+  | `(nlstate| set $id:ident : $ty:nltype) =>
+    let fs ← fields ty
+    if fs.isEmpty then return state
+    `(nlstate| set $id:ident : struct $(record id "Key"):ident { $fs* })
+  | `(nlstate| map $id:ident : $k:nltype => $v:nltype) =>
+    let vs ← fields v
+    if let `(nltype| Vector($_:num, Native)) := k then
+      if vs.isEmpty then return state
+      return ← `(nlstate| map $id:ident : $k:nltype => struct $(record id "Value"):ident { $vs* })
+    let ks ← fields k
+    let key := record id "Key"
+    let value := record id "Value"
+    if ks.isEmpty && vs.isEmpty then return state
+    if ks.isEmpty then return ← `(nlstate| tree $id:ident : $k:nltype => struct $value:ident { $vs* })
+    if vs.isEmpty then return ← `(nlstate| tree $id:ident : struct $key:ident { $ks* } => $v:nltype)
+    `(nlstate| tree $id:ident : struct $key:ident { $ks* } => struct $value:ident { $vs* })
+  | `(nlstate| merkleTree $id:ident : $depth:num of $ty:nltype) =>
+    let some spec ← leaf id depth ty | return state
+    `(nlstate| merkleTree $id:ident : $spec:nlmerklespec)
+  | `(nlstate| historicMerkleTree $id:ident : $depth:num of $ty:nltype) =>
+    let some spec ← leaf id depth ty | return state
+    `(nlstate| historicMerkleTree $id:ident : $spec:nlmerklespec)
+  | _ => return state
+
 private def expandCoinState (state : TSyntax `nlstate) :
     CommandElabM (TSyntax `nlstate × Option String) := do
   let fields ← coinRecordFields
@@ -7289,7 +8113,7 @@ private partial def readRecordMapTail (tail : TSyntax `nlrecordmaptail) :
 
 private def readCollectionScalarSourceType (source : TSyntax `nltype)
     (allowNominalField : _root_.Bool := _root_.Bool.false) : CommandElabM CircuitSourceType := do
-  let sourceType ← readCircuitSourceType source allowNominalField
+  let sourceType ← readCircuitSourceType source allowNominalField _root_.Bool.true
   unless sourceType.contractRef.isNone do
     throwErrorAt source "typed contract references are not supported in scalar Maps or Sets"
   pure sourceType
@@ -7367,10 +8191,27 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
     throwErrorAt circuit "use 'entry from' to bind a structured nominal UInt circuit to its contract"
   return info
 
-@[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => do
+private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : CommandElabM Unit := do
+  for statement in body do
+    for step in statement.raw.topDown do
+      match step with
+      | `(nlstatement| $_:ident($_:ident,*)) =>
+        throwErrorAt step "nested ledger function calls are unsupported"
+      | `(nlstatement| $effect:nleffect) =>
+        match effect with
+        | `(nleffect| read $_:nlpath as $_:ident)
+        | `(nleffect| write $_:ident := $_:nlexpr)
+        | `(nleffect| increment $_:nlpath by $_:nlexpr)
+        | `(nleffect| $_:ident $_:nlpath to $_:nlexpr)
+        | `(nleffect| decrement $_:nlpath by $_:nlexpr)
+        | `(nleffect| assert $_:nlexpr, $_:str) => pure ()
+        | _ => throwErrorAt step "unsupported ledger function operation"
+      | _ => pure ()
+
+@[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => elaborateDeclaration stx do
   match stx with
   | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) =>
-    let expandedStates ← states.mapM expandCoinState
+    let expandedStates ← states.mapM fun state => do expandCoinState (← expandLedgerAggregate state)
     let states : TSyntaxArray `nlstate := expandedStates.map (·.1)
     let coinState := expandedStates.toList.filterMap (·.2)
     let mut stateTerms : Array (TSyntax `term) := #[]
@@ -7489,7 +8330,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           let valueTerm ← `(Noctium.LedgerValueType.composite $environmentTerm $compositeTypeTerm)
           pure (id, StateKind.tree valueSchema, ← `(Noctium.StateKind.tree $valueTerm))
         | `(nlstate| sealed cell $id:ident : $ty:nltype) => do
-          let sourceType ← readCircuitSourceType ty _root_.Bool.true
+          let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
           let t := sourceType.type
           if let some nominalUInt := sourceType.nominalUInt then
             nominalUIntCells := nominalUIntCells ++ [(id.getId.toString, nominalUInt)]
@@ -7502,7 +8343,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           else
             pure (id, StateKind.cell t, ← `(Noctium.StateKind.cell $(← tyTerm t)))
         | `(nlstate| cell $id:ident : $ty:nltype) => do
-          let sourceType ← readCircuitSourceType ty _root_.Bool.true
+          let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
           let t := sourceType.type
           if let some nominalUInt := sourceType.nominalUInt then
             nominalUIntCells := nominalUIntCells ++ [(id.getId.toString, nominalUInt)]
@@ -7586,7 +8427,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         | `(nlstate| sealed $listKind:ident $id:ident : $element:nltype) => do
           unless listKind.getId.toString == "list" do
             throwErrorAt listKind "expected a sealed scalar List declaration"
-          let sourceType ← readCircuitSourceType element
+          let sourceType ← readCircuitSourceType element _root_.Bool.false _root_.Bool.true
           if let some nominalUInt := sourceType.nominalUInt then
             nominalUIntLists := nominalUIntLists ++ [(id.getId.toString, nominalUInt)]
           if let some interface := sourceType.contractRef then
@@ -7638,6 +8479,10 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
             (Noctium.LedgerValueType.map $innerTerm
               (Noctium.LedgerValueType.set $memberTerm)))
           pure (id, StateKind.tree valueSchema, ← `(Noctium.StateKind.tree $valueTerm))
+        | `(nlstate| numberedSet $id:ident : $sourceTy:nltype) => do
+          let ty ← readTy sourceTy
+          pure (id, StateKind.tree (.numberedSet ty),
+            ← `(Noctium.StateKind.tree (Noctium.LedgerValueType.numberedSet $(← tyTerm ty))))
         | `(nlstate| counter $id:ident) =>
           pure (id, StateKind.tree .counter, ← `(Noctium.StateKind.tree Noctium.LedgerValueType.counter))
         | `(nlstate| tree $id:ident : $key:nltype => Counter) => do
@@ -7895,7 +8740,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         | `(nlstate| $listKind:ident $id:ident : $element:nltype) => do
           unless listKind.getId.toString == "list" do
             throwErrorAt listKind "expected a scalar List declaration"
-          let sourceType ← readCircuitSourceType element
+          let sourceType ← readCircuitSourceType element _root_.Bool.false _root_.Bool.true
           if let some nominalUInt := sourceType.nominalUInt then
             nominalUIntLists := nominalUIntLists ++ [(id.getId.toString, nominalUInt)]
           if let some interface := sourceType.contractRef then
@@ -7905,7 +8750,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         | `(nlstate| tree $id:ident : $key:nltype => $listKind:ident $element:nltype) => do
           unless listKind.getId.toString == "List" do
             throwErrorAt listKind "expected a List value in the recursive tree"
-          let sourceType ← readCircuitSourceType element
+          let sourceType ← readCircuitSourceType element _root_.Bool.false _root_.Bool.true
           unless sourceType.contractRef.isNone do
             throwErrorAt element "typed contract reference Lists require root storage"
           if let some nominalUInt := sourceType.nominalUInt then
@@ -7915,7 +8760,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         | `(nlstate| tree $id:ident : $outer:nltype => $inner:nltype => $listKind:ident $element:nltype) => do
           unless listKind.getId.toString == "List" do
             throwErrorAt listKind "expected a List value in the recursive tree"
-          let sourceType ← readCircuitSourceType element
+          let sourceType ← readCircuitSourceType element _root_.Bool.false _root_.Bool.true
           unless sourceType.contractRef.isNone do
             throwErrorAt element "typed contract reference Lists require root storage"
           if let some nominalUInt := sourceType.nominalUInt then
@@ -7998,34 +8843,31 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           [$nominalFieldMapKeyTerms,*])
         [$nominalFieldMapValueTerms,*])
       pure (program, taggedProgram)
-    let constructorTerm ← match constructorSyntax? with
-      | none => if concreteSchema.any (·.sealed) then `(some ({} : Noctium.Constructor)) else `(none)
-      | some ctor => match ctor with
-        | `(nlstate| constructor from $source:ident entry $exportName:str) => do
-          let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
-          let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
-          let (program, sourceTerm) ← bindHelper sourceName program
-          match Helpers.compileConstructor program exportName.getString concreteSchema with
-          | .error diagnostic => throwErrorAt source diagnostic.message
-          | .ok result =>
-            for init in result.initializers do
-              if (contractRefState.lookup init.state).isSome then
-                throwErrorAt source "structured helpers do not support typed contract reference cells"
-          `(match Noctium.Helpers.compileConstructor $sourceTerm $exportName [$stateTerms,*] with
-            | .ok ctor => some ctor
-            | .error diagnostic => panic! diagnostic.message)
-        | _ =>
-          if let `(nlstate| constructor($_:nlconstructorparam,*) where $inits:nlconstructorinit* end) := ctor then
-            for init in inits do
-              if (syntaxIdentifiers init.raw).any coinState.contains then
-                throwErrorAt init "a constructor cannot store a coin"
-          elaborateConstructor ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
-            contractRefState recordFieldTypes recordKeyFieldTypes
     let mut entryTerms : Array (TSyntax `term) := #[]
     let mut entryNames : List Name := []
     let mut interfaceSourceRefs : List CallInterfaceSourceRefs := []
+    let mut functions : List LedgerFunction := []
     for entryStx in entries do
       match entryStx with
+      | `(nlentry| noctium_function $id:ident ($params:nlfunctionparam,*) : Unit where $body:nlstatement* end) =>
+        unless entryNames.isEmpty do throwErrorAt id "declare ledger functions before entries"
+        if functions.any (·.name == id.getId) then throwErrorAt id "duplicate ledger function"
+        let parameters ← params.getElems.toList.mapM fun (param : TSyntax `nlfunctionparam) => do
+          let `(nlfunctionparam| $arg:ident : $ty:nltype) := param | throwUnsupportedSyntax
+          let target ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
+          if target.contractRef.isSome then throwErrorAt ty "ledger functions require scalar parameters"
+          pure (arg.getId.toString, target)
+        unless uniqueNames (parameters.map Prod.fst) do throwErrorAt id "duplicate ledger function parameter"
+        checkLedgerFunctionBody body
+        let bindings ← addReferences [] (parameters.map fun (n, ty) => (n, ty.type))
+        discard <| elaborateStatements schema none 1 body {
+          env := bindings
+          nominalUIntBindings := parameters.map fun (n, ty) => (n, ty.nominalUInt)
+          nominalFieldBindings := parameters.map fun (n, ty) => (n, ty.nominalField)
+          nominalUIntCells, nominalFieldCells, nominalUIntLists, nominalCollections
+          contractRefState, recordFieldTypes, recordKeyFieldTypes, merkleLeafTypes, coinState
+        } []
+        functions := {name := id.getId, parameters, body} :: functions
       | `(nlentry| entry $id:ident uses $circuit:ident $argumentKeyword:ident [$args,*] where $statements:nlstatement* $returns:nlreturn* end) =>
         unless argumentKeyword.getId == `arguments do
           throwErrorAt argumentKeyword "expected 'arguments' before the call input list"
@@ -8057,7 +8899,6 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let initial : EntryEffects := {
           env := env
           nominalUIntBindings := circuitNominalEnvironment info
-          nominalEnumBindings := circuitNominalEnumEnvironment info
           nominalFieldBindings :=
             (info.nominalFieldInputs.map fun (field, nominalField) => (field, some nominalField)) ++
             (info.nominalFieldOutputs.map fun (field, nominalField) => (field, some nominalField))
@@ -8073,12 +8914,15 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           usedLocalNames := reserved
           offeredCoins := info.offeredCoins
           coinState := coinState
+          sequences := info.aggregateInputs
           callerValues := env.map (·.2.2)
-          addressRoles := info.outputAddressRoles
+          traces := info.outputTraces
         }
-        let lowered ← elaborateStatements schema none 0 statements initial
+        let lowered ← elaborateStatements schema none 0 statements initial functions
         let lowered ← elaborateReturns ((← getCurrNamespace) ++ name.getId).toString returns info lowered
           _root_.Bool.true
+        registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
+          lowered.diagnostics.toList
         unusedCoinError lowered.unusedCoins
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId
@@ -8092,11 +8936,12 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           resultNominalFields := lowered.returnNominalFields
         }]
         let circuitTerm := mkCIdentFrom circuit info.declName
+        let circuitTerm ← `({$circuitTerm with inputs := ($circuitTerm).inputs ++ List.flatMap Noctium.CallContinuation.inputs [$lowered.sites,*]})
         let entryName := stringTerm id.getId.toString
         let entrySpan ← spanTerm entryStx
         entryTerms := entryTerms.push (← `(Noctium.Entrypoint.mk $entryName $circuitTerm
           [$callInputTerms,*] [$callInputViews,*] [$lowered.terms,*] [$lowered.returns,*] [$lowered.returnViews,*] $entrySpan
-          [$lowered.spans,*] [$lowered.guards,*]))
+          [$lowered.spans,*] [$lowered.guards,*] [$lowered.sites,*]))
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8108,7 +8953,6 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let initial : EntryEffects := {
           env := env
           nominalUIntBindings := circuitNominalEnvironment info
-          nominalEnumBindings := circuitNominalEnumEnvironment info
           nominalFieldBindings :=
             (info.nominalFieldInputs.map fun (field, nominalField) => (field, some nominalField)) ++
             (info.nominalFieldOutputs.map fun (field, nominalField) => (field, some nominalField))
@@ -8124,12 +8968,15 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           usedLocalNames := reserved
           offeredCoins := info.offeredCoins
           coinState := coinState
+          sequences := info.aggregateInputs
           callerValues := env.map (·.2.2)
-          addressRoles := info.outputAddressRoles
+          traces := info.outputTraces
         }
-        let lowered ← elaborateStatements schema none 0 statements initial
+        let lowered ← elaborateStatements schema none 0 statements initial functions
         let lowered ← elaborateReturns ((← getCurrNamespace) ++ name.getId).toString returns info lowered
           _root_.Bool.true
+        registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
+          lowered.diagnostics.toList
         unusedCoinError lowered.unusedCoins
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId
@@ -8143,7 +8990,8 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           resultNominalFields := lowered.returnNominalFields
         }]
         let circuitTerm := mkCIdentFrom circuit info.declName
-        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
+        let circuitTerm ← `({$circuitTerm with inputs := ($circuitTerm).inputs ++ List.flatMap Noctium.CallContinuation.inputs [$lowered.sites,*]})
+        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, continuations := [$lowered.sites,*], effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8197,11 +9045,34 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm}
           | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm}))
       | _ => throwErrorAt entryStx "unsupported Noctium entrypoint"
+    let constructorTerm ← match constructorSyntax? with
+      | none => `(some ({} : Noctium.Constructor))
+      | some ctor => match ctor with
+        | `(nlstate| constructor from $source:ident entry $exportName:str) => do
+          let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
+          let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
+          let (program, sourceTerm) ← bindHelper sourceName program
+          match Helpers.compileConstructor program exportName.getString concreteSchema with
+          | .error diagnostic => throwErrorAt source diagnostic.message
+          | .ok result =>
+            for init in result.initializers do
+              if (contractRefState.lookup init.state).isSome then
+                throwErrorAt source "structured helpers do not support typed contract reference cells"
+          `(match Noctium.Helpers.compileConstructor $sourceTerm $exportName [$stateTerms,*] with
+            | .ok ctor => some ctor
+            | .error diagnostic => panic! diagnostic.message)
+        | _ =>
+          if let `(nlstate| constructor($_:nlconstructorparam,*) where $inits:nlconstructorinit* end) := ctor then
+            for init in inits do
+              if (syntaxIdentifiers init.raw).any coinState.contains then
+                throwErrorAt init "a constructor cannot store a coin"
+          elaborateConstructor ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
+            contractRefState recordFieldTypes recordKeyFieldTypes merkleLeafTypes functions
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
     elabCommand (← `(def $name : Noctium.Contract := Noctium.Contract.mk
       $(stringTerm fullName.toString) [$stateTerms,*] $constructorTerm [$entryTerms,*] $span))
-    unsafe checkGeneratedContract fullName interfaceSourceRefs
+    unsafe checkGeneratedContract fullName interfaceSourceRefs coinState
     modifyEnv fun e => contractRegistry.addEntry e fullName
   | _ => throwUnsupportedSyntax
 
@@ -8360,8 +9231,7 @@ open scoped Noctium
       inputs := value.inputs.map fun input => (input.name, input.ty)
       publicInputs := (value.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty)
       outputs := value.outputs.map fun item => (item.name, item.ty)
-      outputAddressRoles := Bytes32Role.ofOutputs program exportName.getString
-        (value.outputs.map fun item => (item.name, item.ty))
+      outputTraces := LeafTrace.ofOutputs program exportName.getString (value.outputs.map (·.name))
       sourceProgram? := some (sourceName, exportName.getString)
     }
   | _ => throwUnsupportedSyntax
@@ -8410,8 +9280,8 @@ open scoped Noctium
       inputs := value.inputs.map fun input => (input.name, input.ty)
       publicInputs := (value.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty)
       outputs := value.outputs.map fun item => (item.name, item.ty)
-      outputAddressRoles := Bytes32Role.ofOutputs specialized.program specialized.exportName
-        (value.outputs.map fun item => (item.name, item.ty))
+      outputTraces := LeafTrace.ofOutputs specialized.program specialized.exportName
+        (value.outputs.map (·.name))
       sourceProgram? := some (programName, specialized.exportName)
       specializationArtifact? := some signatureText
     }
@@ -8457,12 +9327,12 @@ scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" i
   "from" "generic(" ident ")" "entry" str : command
 
 /-- Share checked registration between generated authoring programs and explicit IR sources.
-`describeOutputs` also gives the program name of each Bytes32 output in a group. -/
+`describeOutputs` also names each output and its leaves. -/
 unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportName : String)
     (outputName : String := "") (observationArtifact? : Option String := none)
     (describeOutputs : Helpers.Program → Witness.Compiled →
       CommandElabM (List (String × Ty × Name) × List (String × Name × List String) ×
-        List (String × String) × List (String × NominalUIntType)) :=
+        List LeafTrace.OutputName × List (String × NominalUIntType)) :=
       fun _ _ => pure ([], [], [], []))
     (specializationArtifact? : Option String := none)
     (useCheckedCircuitValue : _root_.Bool := _root_.Bool.false)
@@ -8472,7 +9342,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     let compiled ← match Witness.compile program exportName fullName.toString outputName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
-    let (logicalOutputs, aggregateOutputs, bytes32Bindings, nominalUIntOutputs) ←
+    let (logicalOutputs, aggregateOutputs, outputNames, nominalUIntOutputs) ←
       describeOutputs program compiled
     let outputs := compiled.circuit.outputs.map fun value => (value.name, value.ty)
     let sourceTerm := mkCIdent sourceName
@@ -8518,7 +9388,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       nominalUIntInputs,
       nominalUIntOutputs,
       logicalOutputs,
-      outputAddressRoles := Bytes32Role.ofOutputs program exportName outputs bytes32Bindings,
+      outputTraces := LeafTrace.ofOutputs program exportName (outputs.map (·.1)) outputNames,
       aggregateOutputs,
       witnessCallArguments? := some (exported.inputs.map (·.name)),
       aggregateInputs,
@@ -8592,7 +9462,6 @@ private def moduleCapabilities : Capabilities := {
   foreignValues := Bool.true
   foreignArithmetic := Bool.true
   foreignByteConversions := Bool.true
-  stateCells := Bool.true
   stateMaps := Bool.true}
 
 /-- Re-read every registered module definition constant before expansion. -/
@@ -8763,12 +9632,8 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
   match stx with
   | `(noctium_module_type $binding:ident from $requestSource:ident with $viewName:str, $memberName:str) => do
     let aliasName := (← getCurrNamespace) ++ binding.getId.eraseMacroScopes
-    let types := noctiumNominalUIntTypeRegistry.getState (← getEnv)
     let fieldTypes := noctiumNominalFieldTypeRegistry.getState (← getEnv)
-    let importedTypes := noctiumImportedModuleTypeRegistry.getState (← getEnv)
-    if (← getEnv).contains aliasName || types.any (·.1 == aliasName.toString) ||
-        fieldTypes.any (·.1 == aliasName.toString) ||
-        importedTypes.any (·.1 == aliasName.toString) then
+    if (← getEnv).contains aliasName || sourceTypeDeclared (← getEnv) aliasName.toString then
       throwErrorAt binding s!"duplicate imported type name '{aliasName}'"
     let requestName ← liftCoreM <| resolveGlobalConstNoOverload requestSource
     let request ← Evaluation.evalComplete Modules.Request ``Modules.Request requestName
@@ -8824,15 +9689,15 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
       let some (_, _, program) :=
           builtModule.programs.find? fun (_, programName, _) => programName == circuitInfo.programName
         | throwErrorAt name "missing module program"
-      let outputAddressRoles :=
-        Bytes32Role.ofOutputs program circuitInfo.source.outputName outputs
+      let outputTraces :=
+        LeafTrace.ofOutputs program circuitInfo.source.outputName (outputs.map (·.1))
       modifyEnv fun env => circuitRegistry.addEntry env {
         declName := circuitInfo.declarationName
         inputs := circuitInfo.circuit.inputs.map fun input => (input.name, input.ty)
         publicInputs := (circuitInfo.circuit.inputs.filter (·.visibility == .public)).map
           fun input => (input.name, input.ty)
         outputs
-        outputAddressRoles
+        outputTraces
         sourceProgram? := some (circuitInfo.programName, circuitInfo.source.outputName)
         specializationArtifact? := some signatureText}
       if circuitInfo.source.kind == .witness then

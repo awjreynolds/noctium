@@ -27,7 +27,7 @@ test('Node binding keeps native handles and pending replies bound', () => {
 
     assert.throws(() => openNoctium({ addonPath, runtimePath: 'relative' }),
       typeError('Absolute addonPath and runtimePath are required'));
-    const { Target, Witness, Localnet } = openNoctium({ addonPath, runtimePath });
+    const { Target, Witness, Localnet, PreparedCall } = openNoctium({ addonPath, runtimePath });
     const native = createRequire(import.meta.url)(addonPath);
     assert.ok(openNoctium({ addonPath, runtimePath }).Target);
     assert.throws(() => openNoctium({ addonPath, runtimePath: addonPath }), /different Noctium runtime/);
@@ -44,6 +44,12 @@ test('Node binding keeps native handles and pending replies bound', () => {
       foreignShared), /nonshared ArrayBuffer/);
     assert.throws(() => Target.begin('bad', Buffer.from('{}'), Buffer.alloc(32)),
       typeError('descriptor must be a Buffer'));
+
+    const call = new PreparedCall(Buffer.from('{}'), Buffer.from('{}'), Buffer.from('srs'));
+    assert.deepEqual(JSON.parse(call.summary()), { abiVersion: 1, height: 7, block: 'b', calls: 1 });
+    assert.equal(call.outputs().toString(), '{"amount":"14"}');
+    call.close();
+    assert.throws(() => call.outputs(), /closed or consumed/);
 
     const target = Target.begin(Buffer.from('{}'), Buffer.from('{}'), Buffer.alloc(32));
     assert.deepEqual(JSON.parse(target.metadata.toString()), { target: 'ready' });
@@ -66,10 +72,15 @@ test('Node binding keeps native handles and pending replies bound', () => {
       typeError('Entropy is not used by this host request'));
     assert.equal(Object.getOwnPropertyNames(Object.getPrototypeOf(client)).some(name => /drop/i.test(name)), false);
     assert.throws(() => client.resolve(pending, localnet, {
-      approveSigning: true, entropy: Buffer.alloc(32, 8),
+      approveSigning: true, intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 8),
     }), (error) => error.status === 4);
+    for (const [intentSha256, reason] of [[undefined, 'missing_intent_sha256'], ['8'.repeat(64), 'intent_sha256_mismatch']]) {
+      assert.throws(() => client.resolve(pending, localnet, {
+        approveSigning: true, intentSha256, entropy: Buffer.alloc(32, 7),
+      }), typeError(reason));
+    }
     const accepted = client.resolve(pending, localnet, {
-      approveSigning: true, entropy: Buffer.alloc(32, 7),
+      approveSigning: true, intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 7),
     });
     assert.equal(JSON.parse(accepted.toString()).status, 'accepted');
     assert.equal(JSON.parse(client.reportServiceFailure(pending).toString()).status, 'accepted');
