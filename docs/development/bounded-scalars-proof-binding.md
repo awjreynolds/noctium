@@ -53,7 +53,7 @@ lists the official parameters for the measured circuit size.
 )
 ```
 
-The test independently pins the bytes of the source, profile, schema-3
+The test independently pins the bytes of the source, profile, schema-4
 manifest, ZKIR and Impact plan before loading the circuit. The binder checks
 the manifest's operation selection and file roles. The Rust test checks the
 measured row power and the official SRS digest and encoding. The test prints

@@ -22,7 +22,7 @@ and the existing [byte certificate check](../../tests/scalars/BoundedScalarsIden
 The bridge checker verifies the exact proposition against the reviewed model
 in a fresh kernel. The certificate checks a private copy of the pinned plan
 and circuit, including the production emission, target profile and 35 decoded
-instructions. Its controls reject nine artifact changes. The proof models
+instructions. The test calls `reject` for twelve artifact changes. The proof models
 receive the actual prior cell as an input. Rust host ABI, processor agreement,
 proving, verification, deployment and finality still need separate evidence.
 

@@ -187,8 +187,9 @@ This comparison exercises one history on the emitted artifacts.
 
 The [Foundation replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 passes the fresh ledger emission to the [history checker](../../scripts/proofs/check-bounded-observed-history.py).
-The checker verifies the manifest, 2,456-byte Impact plan and 3,048-byte
-ZKIR call against their reviewed hashes. A separate executable checks
+The retained operation record lists a 1,832-byte manifest, a 2,531-byte
+Impact plan and a 2,726-byte ZKIR call. The history checker verifies the
+manifest and artifact hashes against its reviewed inputs. A separate executable checks
 production serialization. Lean then decodes the exact plan and call byte
 lists, checks the schedule and circuit, and proves both decision agreement
 and the history shape. The two history theorems assume a modeled history
