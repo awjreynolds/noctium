@@ -67,7 +67,7 @@ private def layout (plan : Json) : Except String Unit := do
         "kind":"scalarExpression","expression":{"name":"seedValue","tag":"reference"}}},
         {"state":"spent","type":"Bool","value":{
         "kind":"scalarExpression","expression":{"tag":"bool","value":false}}}]},
-    "circuit":{"name":"constructorPreflightInputs","inputs":[
+    "circuit":{"sharedBindings":[],"name":"constructorPreflightInputs","inputs":[
       {"name":"allowCall","type":"Bool","visibility":"public"}],"outputs":[],
       "constraints":[{"tag":"eq","left":{"name":"allowCall","tag":"reference"},
         "right":{"tag":"bool","value":true}}]},

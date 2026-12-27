@@ -57,8 +57,12 @@ private def layout (plan : Json) : Except String Unit := do
       (← plan.getObjValAs? String "target") == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
       (← plan.getObjVal? "guards") == (json% []) &&
       (← plan.getObjVal? "state") == (json% [{"kind":{"cell":"Bytes<32>"},"name":"route"}]) &&
+      (← plan.getObjVal? "constructor") == (json% {
+        "parameters":[{"name":"route","type":"Bytes<32>"}],
+        "initializers":[{"state":"route","type":"Bytes<32>","value":{
+          "kind":"scalarExpression","expression":{"name":"route","tag":"reference"}}}]}) &&
       (← plan.getObjVal? "circuit") == (json% {
-        "name":"TypedWitness.pairClaimInputs", "constraints":[], "outputs":[],
+        "sharedBindings":[], "name":"TypedWitness.pairClaimInputs", "constraints":[], "outputs":[],
         "inputs":[{"name":"opening","type":"Native","visibility":"private"},
           {"name":"requestAmount","type":"UIntRange<256>","visibility":"private"},
           {"name":"requestOkay","type":"Bool","visibility":"private"},
@@ -76,8 +80,9 @@ def main (args : List String) : IO Unit := do
   let changed := fun xs => plan.setObjVal! "circuit" (circuit.setObjVal! "inputs" (.arr xs))
   for wrong in [plan.setObjVal! "contractName" (json% "TypedWitness.PairCallArguments"),
       plan.setObjVal! "entrypoint" (json% "claim"), plan.setObjVal! "state" (json% []),
-      plan.setObjVal! "guards" (json% [true]), changed (inputs.swapIfInBounds 1 3),
+      plan.setObjVal! "guards" (json% [true]),
+      plan.setObjVal! "constructor" (json% {"parameters":[],"initializers":[]}), changed (inputs.swapIfInBounds 1 3),
       changed (inputs.set! 0 (inputs[0]!.setObjVal! "visibility" (.str "public")))] do
     let .error "wrong caller source boundary" := layout wrong |
       throw (IO.userError "wrong refusal for changed caller boundary")
-  IO.println "PairCaller.forward checked six source theorems, route and oracle failures, explicit digest release, rejected reference dispatch and six plan mutations."
+  IO.println "PairCaller.forward checked six source theorems, route and oracle failures, explicit digest release, rejected reference dispatch and seven plan mutations."
