@@ -169,6 +169,15 @@ case "$step" in
   R9c)
     export NOCTIUM_COIN_INPUTS="$work/inputs.json"
     measure '^Wrote .*coin-claims-localnet-receipt-v2.json$|run reused, made on compiler [0-9a-f]{64}; the present compiler emits the same bytes$' node scripts/localnet10/coins.mjs ;;
+  R9c-local)
+    export NOCTIUM_RAW_CLAIMS_OUTPUT="$work/raw-claims-localnet-receipt.json"
+    measure '^Wrote .*raw-claims-localnet-receipt.json$' node scripts/localnet10/raw-claims.mjs
+    measure '"circuit": "compactc"' node scripts/localnet10/counter.mjs
+    grep -F '"circuit": "noctium"' "$work/last"
+    for contract in counter claim; do
+      measure 'real_rust_only_funded_deploy_and_call .*ok' node scripts/localnet10/runtime.mjs "$contract"
+      grep -F '"circuitSha256":' "$work/last"
+    done ;;
   R9d-Ticket-pair)
     proof replay-ticket-pair --live "$work/ticket.json"
     grep -q 'liveLedgerRun' "$work/ticket.json"

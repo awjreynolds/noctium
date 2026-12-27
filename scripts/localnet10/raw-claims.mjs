@@ -71,13 +71,14 @@ async function submit(work) {
   checkCoverage(report);
   const target = JSON.parse(readFileSync(`${checkout}/${profile}`, 'utf8'));
   const sources = Object.values(contracts).map(({ source }) => ({ path: source, sha256: sha256(`${checkout}/${source}`) }));
-  writeFileSync(`${checkout}/${record}`, `${JSON.stringify({
+  const destination = process.env.NOCTIUM_RAW_CLAIMS_OUTPUT ?? `${checkout}/${record}`;
+  writeFileSync(destination, `${JSON.stringify({
     schemaVersion: 1, target: target.name, revision: commit(), compilerDigest,
     genesis: await rpc('chain_getBlockHash', [0]),
     node: { version, ledger, reported: await rpc('system_version') }, runtime: { ledger: target.ledger },
     sources, circuits, rows, ...report,
   }, null, 2)}\n`);
-  console.log(`Wrote ${record}`);
+  console.log(`Wrote ${destination}`);
 }
 
 const [mode, directory] = process.argv.slice(2);

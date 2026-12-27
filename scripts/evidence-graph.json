@@ -767,6 +767,17 @@
       "inputs.json"
     ]
   },
+  "R9c-local": {
+    "after": [
+      "R1"
+    ],
+    "outputs": [],
+    "seconds": "-",
+    "port": 29944,
+    "products": [
+      "raw-claims-localnet-receipt.json"
+    ]
+  },
   "R9d-Ticket-pair": {
     "after": [
       "R1"
@@ -1205,7 +1216,8 @@
       "R9d-Layout",
       "R9d-Outcomes",
       "R9d-Ticket-pair",
-      "R9d-Standard"
+      "R9d-Standard",
+      "R9c-local"
     ],
     "outputs": [
       "docs/compatibility/compact-feature-matrix.json",

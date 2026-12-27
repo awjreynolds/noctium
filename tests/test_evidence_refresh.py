@@ -27,7 +27,7 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 68)
+        self.assertEqual(len(order), 69)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 658)
         for name, step in graph.items():
             for parent in step["after"]:
@@ -35,6 +35,10 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
         self.assertLess(order.index("R12-list"), order.index("R12"))
         self.assertLess(order.index("R15"), order.index("R12"))
+        self.assertEqual(graph["R9c-local"]["products"], ["raw-claims-localnet-receipt.json"])
+        self.assertIn("R9c-local", graph["R11"]["after"])
+        for script in ("raw-claims", "counter", "runtime"):
+            self.assertIn(f"node scripts/localnet10/{script}.mjs", shell)
         self.assertEqual(graph["R9c"]["port"], 29944)
         self.assertEqual(graph["R9b"]["port"], 41944)
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
