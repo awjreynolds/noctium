@@ -38,7 +38,7 @@ Include the files recording your tool versions and verifier replacement choice a
 
 Give the reviewer `review/TokenForReview.lean` from [page 4](checks.md) and the matching `build/token-guide/` directory including `noctium.json`. Include `lean-toolchain`, the [target](README.md#the-target-profile) and the [build commands](checks.md). For a fresh build, copy the review file to `Contract.lean` in a separate project and use an empty output directory.
 
-Include `Contract.lean` with both theorems and `Tests.lean`. For every finite source history from the initial state, `allClaims` proves total published payouts plus remaining reserve equals 100. Refusals keep the previous state. This total counts successful payouts over time, not the sum of current balances.
+Include `Contract.lean` with both theorems and `Tests.lean`. For every finite source history of `claim` calls from the initial state, `allClaims` proves total published payouts plus remaining reserve equals 100. Refusals keep the previous state. This total counts successful payouts over time, not the sum of current balances.
 
 Include the [test sequence](testing.md) with expected and observed results in separate columns. Mark unrun cases as unrun. Identify `review/Registered.lean` as a separate, source-checked extension.
 

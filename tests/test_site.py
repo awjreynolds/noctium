@@ -1,3 +1,4 @@
+import json
 import re
 import runpy
 import shutil
@@ -11,12 +12,20 @@ SITE = BUILD.__globals__
 
 
 class Site(unittest.TestCase):
+    def test_reviewed_guide_sources(self):
+        root = SITE["ROOT"]
+        reviewed = json.loads((root / "docs/compatibility/pending-evidence.json").read_text())["reviewed"]
+        for name in SITE["guide"]()[0]:
+            with self.subTest(name):
+                self.assertEqual(reviewed[name], SITE["fingerprint"]((root / name).read_bytes()))
+
     def test_guide(self):
         files = BUILD()
         text = {name: re.sub("<[^>]+>", "", html) for name, html in files.items() if name.endswith(".html")}
         self.assertEqual(len(text), len(SITE["PAGES"]) + 1)
         self.assertIn("Only claims 1 and 5 get proofs", text["localnet/index.html"])
         self.assertIn("The node runs older development rules", text["localnet/index.html"])
+        self.assertIn("history of claim calls from the initial state", text["audit/index.html"])
         self.assertIn("NOT CHECKED", text["audit/index.html"])
         self.assertIn("theorem allClaims", text["proof/index.html"])
         self.assertIn("import Noctium.Verification.Payout", text["proof/index.html"])
