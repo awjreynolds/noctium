@@ -64,9 +64,9 @@ def main (args : List String) : IO Unit := do
   let dir := System.FilePath.mk directory
   unless (← dir.readDir).size == 3 do throw <| IO.userError "expected exactly three ledger artifacts"
   discard <| pinned dir "noctium.json"
-    "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7"
+    "2714222dcfb61ba9b431ba4e368fb4da98f0f7724ce33130a12cbe54bb0a86c3"
   let plan ← pinned dir "PrivateClaim.claim.impact.json"
-    "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b"
+    "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65"
   let relation ← pinned dir "PrivateClaim.claim.zkir"
     "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2"
   IO.ofExcept (replay plan relation)
