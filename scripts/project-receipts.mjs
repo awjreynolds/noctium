@@ -1,31 +1,61 @@
 import { isDeepStrictEqual } from "node:util"
 
-export function supported(metadata, readPlan) {
-  const { contracts } = metadata
+const scalar = type => typeof type === "string" && /^(Native|Bool|(UIntRange|Bytes)<[0-9]+>)$/.test(type)
+
+export function supported(metadata, readArtifact) {
+  const { contracts, hostWitnessPlans = [] } = metadata
   if (contracts.length !== 1) throw Error("localnet expects one contract, found " + contracts.map(c => c.name).join(", "))
   const [{ name, entrypoints }] = contracts
-  if (entrypoints.length !== 1) throw Error("localnet unsupported " + name + ": expected one entrypoint")
-  const [entry] = entrypoints
-  const label = name + "." + entry.name
-  const unsupported = reason => { throw Error("localnet unsupported " + label + ": " + reason) }
-  if (metadata.hostWitnessPlans?.length) unsupported("host witness")
-  const plan = readPlan(entry.nativePlanFile)
-  let maps = 0
-  for (const { name, kind } of plan.state) {
-    if (typeof kind.cell === "string") continue
-    if (Array.isArray(kind.map) && kind.map.length === 2 && kind.map.every(t => typeof t === "string") && ++maps === 1) continue
-    unsupported("state " + name + " " + JSON.stringify(kind))
-  }
-  if (plan.priorState || plan.continuations?.length || plan.constructor?.witness)
-    unsupported("migration, continuation or constructor witness")
-  return { name, entry, label }
+  if (!entrypoints.length) throw Error("localnet " + name + ": expected at least one operation")
+  let matched = 0
+  const operations = entrypoints.map(entry => {
+    const label = name + "." + entry.name
+    const unsupported = reason => { throw Error("localnet unsupported " + label + ": " + reason) }
+    const plan = readArtifact(entry.nativePlanFile)
+    for (const { name, kind } of plan.state) {
+      if (scalar(kind.cell) || scalar(kind.tree?.set) || kind.tree?.counter === true) continue
+      if (Array.isArray(kind.map) && kind.map.length === 2 && kind.map.every(scalar)) continue
+      unsupported("state " + name + " " + JSON.stringify(kind))
+    }
+    if (plan.priorState || plan.continuations?.length || plan.constructor?.witness)
+      unsupported("migration, continuation or constructor witness")
+    const witness = hostWitnessPlans.find(w => w.target === "entrypoint" && w.contract === name && w.entrypoint === entry.name)
+    const files = [["plan", entry.nativePlanFile], ["circuit", entry.nativeCircuitFile]]
+    if (witness) {
+      matched++
+      for (const provider of readArtifact(witness.controlFile).witnesses) {
+        if (provider.operation !== "private_state.read.v1") unsupported("host witness " + provider.name)
+        if (!scalar(provider.resultType)) unsupported("private state " + provider.privateKey)
+      }
+      files.push(["witnessBinding", witness.bindingFile], ["witnessControl", witness.controlFile])
+    }
+    return { entry, label, files }
+  })
+  if (hostWitnessPlans.length !== matched)
+    throw Error("localnet unsupported " + name + ": unmatched host witness")
+  return { name, operations }
+}
+
+export function sequenceConfig(calls, name) {
+  if (!calls.length || !Object.hasOwn(calls[0], "constructor") || calls.slice(1).some(c => Object.hasOwn(c, "constructor")))
+    throw Error("localnet " + name + ": end Tests.lean with one sequence starting from deploy")
+  if (!calls.some(c => !c.refused)) throw Error("localnet " + name + ": expected at least one accepted call")
+  const steps = calls.map(({ operation, inputs, before, after, refused, message, wallet = {}, walletAfter = {} }, i) => {
+    if (i && (!isDeepStrictEqual(calls[i - 1].after, before) || !isDeepStrictEqual(calls[i - 1].walletAfter ?? {}, wallet)))
+      throw Error("localnet " + name + ": discontinuous state before call " + (i + 1))
+    if (refused && (typeof message !== "string" || !isDeepStrictEqual(before, after) || !isDeepStrictEqual(wallet, walletAfter)))
+      throw Error("localnet " + name + ": invalid refusal at call " + (i + 1))
+    return { operation, inputs, before, after, refused, wallet, walletAfter }
+  })
+  return { state: calls[0].constructor, calls: steps }
 }
 
 export function finalizedRows(text) {
   const rows = []
   for (const line of text.split(/\r?\n/)) {
     if (!line || /^contractAddress=[0-9a-f]{64}$/.test(line) || /^ledger step \d+ \{.*\}$/.test(line) ||
-        /^call \d+ refused locally before submission$/.test(line) ||
+        /^call \d+ refused locally before submission(?:: "(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")?$/.test(line) ||
+        /^call \d+ \S+ provingMs=\d+ rows=\d+ k=\d+ fee=\d+ peakRssBytes=\d+$/.test(line) ||
         line === "Recovered lost reply by observation without resubmission") continue
     const row = /^(Deploy|Call) finalized height=(\d+) transactionId=([0-9a-f]{64})$/.exec(line)
     if (!row) throw Error("localnetReceipt malformed row")
@@ -57,7 +87,7 @@ function ordered(ledger) {
     Array.isArray(value) ? [...value].sort(([a], [b]) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1) : value]))
 }
 
-export function summary(rows, calls) {
+export function summary(rows, calls, sizes) {
   const final = receipts(rows, calls.filter(c => !c.refused).length)
   if (new Set(final.map(row => row.attemptId)).size !== final.length)
     throw Error("expected distinct attempts")
@@ -72,12 +102,23 @@ export function summary(rows, calls) {
   }
   let index = 0
   for (const [i, row] of states.entries()) {
-    if ("refused" in row) lines.push("call " + i + " refused locally before submission")
+    if ("refused" in row) lines.push("call " + i + " refused locally before submission: " + JSON.stringify(calls[i - 1].message))
     else {
       const receipt = final[index++]
       const { event, height, transactionId, attemptId, contractAddress } = receipt
       if (typeof attemptId !== "string" || !attemptId || ["submitted", "recovered", "phase", "ledger"].some(key => key in receipt))
         throw Error("invalid final attempt")
+      if (i) {
+        const { operation } = calls[i - 1]
+        const size = sizes.get(operation)
+        const { provingMs, memoryBytes, fee } = rows[cursor] ?? {}
+        if (!size || !Number.isSafeInteger(provingMs) || provingMs < 0 || !Number.isSafeInteger(memoryBytes) ||
+            memoryBytes <= 0 || typeof fee !== "string" || !/^(0|[1-9][0-9]*)$/.test(fee))
+          throw Error("invalid localnet limits at call " + i)
+        consume({ call: i, operation, provingMs, rows: size.rows, k: size.k, fee, memoryBytes })
+        lines.push("call " + i + " " + operation + " provingMs=" + provingMs + " rows=" + size.rows +
+          " k=" + size.k + " fee=" + fee + " peakRssBytes=" + memoryBytes)
+      }
       consume({ phase: "Prepared", attemptId, transactionId, contractAddress })
       consume({ submitted: transactionId })
       if (index === 2) consume({ recovered: transactionId, attemptId })
