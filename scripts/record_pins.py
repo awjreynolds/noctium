@@ -9,9 +9,11 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+compiler_digest = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["compiler_digest"]
 PINS = "scripts/record-pins"
 OWNERS = {
     "sdk-registrations": ("docs/development/sdk-pair-registration-replay.json",
@@ -144,15 +146,33 @@ def compilers(value):
     return set().union(*map(compilers, value)) if isinstance(value, list) else set()
 
 
-def digests(owner, root=ROOT):
-    """Return the digests of the records of one step, which may not name two compilers."""
-    found, named = {}, set()
+WITNESS = ("tests/WitnessSource.lean",)
+PRIVATE_PAIR = (*WITNESS, "tests/PairPrivateCaller.lean")
+SCOPES = {
+    "bounded": {"bounded-scalars-funded-receipt": ("examples/BoundedScalars.lean",),
+                "eligibility-escrow-funded-receipt": ()},
+    "pairs": {"sdk-pair-callee-interruption": WITNESS, "sdk-pair-callee-recovery": WITNESS,
+              "sdk-pair-finality": WITNESS, "sdk-pair-witness-audit": WITNESS,
+              "sdk-pair-witness-call": WITNESS, "sdk-private-pair-finality": PRIVATE_PAIR,
+              "sdk-private-pair-interruption": PRIVATE_PAIR},
+}
+
+
+def digests(owner, root=ROOT, *, writing=False):
+    found, groups = {}, {}
     for name in OWNERS[owner]:
         data = (root / name).read_bytes()
         found[name] = hashlib.sha256(data).hexdigest()
-        named |= compilers(json.loads(data, object_pairs_hook=unique))
-    if len(named) > 1:
-        raise ValueError(f"the records of {owner} name {len(named)} compilers, not one")
+        named = compilers(json.loads(data, object_pairs_hook=unique))
+        scope = SCOPES[owner][Path(name).stem] if owner in SCOPES else None
+        if scope is not None and not named:
+            raise ValueError(f"{name} names no compiler")
+        groups.setdefault(scope, set()).update(named)
+    for scope, named in groups.items():
+        if len(named) > 1:
+            raise ValueError(f"the records of {owner} for {scope} name {len(named)} compilers, not one")
+        if writing and scope is not None and named != {compiler_digest(root, "HEAD", *scope)}:
+            raise ValueError(f"{owner} compiler differs from the checkout for {scope}")
     return found
 
 
@@ -164,7 +184,7 @@ def main():
                         help="a program that the run of this step used")
     args = parser.parse_args()
     for owner in OWNERS if args.owner == "all" else (args.owner,):
-        found = digests(owner)
+        found = digests(owner, writing=args.command == "write")
         if args.command == "write":
             if {name for name, _ in args.program} != set(PROGRAMS.get(owner, ())):
                 sys.exit(f"{owner} needs the digests of its programs: {', '.join(PROGRAMS.get(owner, ())) or 'none'}")
