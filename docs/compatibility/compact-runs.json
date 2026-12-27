@@ -586,11 +586,11 @@
    "sha256": "64eb899592ee6446dd48e3bd7eb41263e290846380753c267a30527c2c2d0e52",
    "inputs": {
     "tests/compact/Ed25519MaximumMessage.compact": "1a0d44307e0f744c9458e7b33e7a71a1881b66b0a8d309b668c1d98492ac6419",
-    "tests/fixtures/ed25519-maximum-message.json": "4055009a4e1c5adf63ea0a383caba574ebc57f10ee1931be7641305c6de790f8"
+    "tests/fixtures/ed25519-maximum-message.json": "5d7eacd0190ca685e365d46c221bcfe0a30d366f9540c9187d744023fd3f5a88"
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 0
+   "seconds": 1
   },
   "ed25519-one-byte.mjs": {
    "sha256": "42b80deb2f6742cdd96b53cd5eb78fe342dcea24e1a9f694d5edb08e6faeb9e7",
@@ -1230,7 +1230,7 @@
   "jubjub-scalar-typed-admission.mjs": {
    "sha256": "a423dbda62fcb6581cab0d6124b07695121da93e3eb3d020a461ff6c84047369",
    "inputs": {
-    "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json": "e720f08be82b5091d79760cc7e1f453805d1f3262b6b3ffc0e195764f36c1fe3",
+    "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json": "079915c27f5cbd7e7192f4720d55126c53265f51f9ace7a4d89fdc87dd5421a4",
     "tests/compact/GenericJubjubModule.compact": "258cadbd95614914a4f0ff446a95286ac6acb55a12d2fd475b87f4ae39734905"
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
@@ -3035,11 +3035,11 @@
    "sha256": "f6353aece86474a090600f282b4c75faf23e62f08d335d02139ac3c438d8504e",
    "inputs": {
     "tests/compact/UnshieldedSendZero.compact": "39277f2cad58c521a971416f90ee6f2b971de9870e0f7af0243faa9574bb7246",
-    "tests/unshielded-send-zero-compact.json": "bcfcf94dbfd0feac099b2a28f665a5234a019f1e4baba469d40dd4053a456f8b"
+    "tests/unshielded-send-zero-compact.json": "2468bd3b77973d43f38cfa4be9a47073fdd8a786b70ca2d197c8642022e21988"
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "unshielded-send.mjs": {
    "sha256": "19d0b5709e2b1c83ba55d18893006a8e53b3bf40fcf21eea0dc096a0afb91fc6",
