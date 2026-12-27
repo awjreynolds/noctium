@@ -34,6 +34,16 @@ class CapabilityQueryTests(unittest.TestCase):
             self.assertLess(len(result.stdout.encode("utf-8")), 1024)
         return json.loads(result.stdout)
 
+    def test_pending_matrix_never_implies_current_qualification(self):
+        inventory = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_bytes())
+        pending = {entry["record"]: entry["step"] for entry in inventory["pending"]}
+        for register, matrix, name in (("compact", COMPACT, "C-ADT-LIST-HEAD"), ("zkir", ZKIR, "ZKIR-OP-MUL")):
+            result = self.result(register, name, "--full", brief=False)
+            self.assertEqual(result.get("pending", False), str(matrix) in pending)
+            if str(matrix) in pending:
+                self.assertEqual(result["qualification"], "needs evidence")
+                self.assertEqual(result["renewal"], pending[str(matrix)])
+
     def test_compact_summary_and_exact_full_row(self):
         matrix = json.loads((ROOT / COMPACT).read_text())
         case_id = "C-ADT-LIST-HEAD"

@@ -104,6 +104,12 @@ class EvidenceRefresh(unittest.TestCase):
         positions = [step.index(item) for item in ordered]
         self.assertEqual(positions, sorted(positions))
 
+    def test_a_review_never_credits_a_pending_record(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        review = {"records": {"fresh": [], "waiting": [], "without-build": []},
+                  "open": {"records": {"without-build": "R10"}}, "pending": {"waiting": {"step": "R5"}}}
+        self.assertEqual(gate["credited"](review), {"fresh"})
+
     def test_all_retained_records_have_owners_and_an_exact_review(self):
         gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
         groups = json.loads(gate["KEEP"].read_bytes())

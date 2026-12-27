@@ -5,6 +5,8 @@ import runpy
 import subprocess
 import sys
 
+import pending_evidence
+
 ROOT = Path(__file__).resolve().parents[1]
 KEEP = ROOT / "scripts/evidence-keep.json"
 GRAPH = ROOT / "scripts/evidence-graph.json"
@@ -56,9 +58,14 @@ def verify(expected, review):
         raise ValueError("review must approve this revision and every KEEP path, owner, digest and open check")
 
 
+def credited(expected):
+    return expected["records"].keys() - expected["open"]["records"].keys() - expected["pending"].keys()
+
+
 def main(work, answer):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     expected = inventory(ROOT, json.loads(KEEP.read_bytes()), json.loads(GRAPH.read_bytes()), revision)
+    expected["pending"] = pending_evidence.check(ROOT)
     candidate = work / "keep.json"
     candidate.write_text(json.dumps(expected, indent=2, sort_keys=True) + "\n")
     if not answer:
@@ -66,7 +73,9 @@ def main(work, answer):
         return 78
     verify(expected, json.loads(Path(answer).read_bytes()))
     still_open = expected["open"]
-    accepted = expected["records"].keys() - still_open["records"].keys()
+    accepted = credited(expected)
+    for path, item in sorted(expected["pending"].items()):
+        print(f"open: {path} needs evidence from {item['step']}")
     print(f"Reviewed {len(accepted)} KEEP records at {revision}")
     for path, owner in sorted(still_open["records"].items()):
         print(f"open: {path} needs {owner}, {still_open['notRun'][owner]}")
