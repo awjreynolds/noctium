@@ -104,7 +104,8 @@ emits, after the range and assertion passes.
 They leave these things open:
 
 - the pinned executor and its circuits. That they meet `Rules`, `Lawful` and
-  `RangeRule` is a trusted premise. No theorem here shows it. They do not meet
+  `RangeRule` is a trusted premise. No theorem here shows it. `Lawful` includes the
+  assumption that an accepted `less_than` row gives zero or one. They do not meet
   `Lengths` as it stands. The trusted premise there is for the executor restricted
   as described under Chunks
 - byte strings converted from a foreign value, including the round trip inside a
