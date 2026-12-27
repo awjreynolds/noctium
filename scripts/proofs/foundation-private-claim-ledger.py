@@ -65,7 +65,7 @@ def attach(rows, *, path, pin, profile, profile_sha, operation, target,
         "sourceObserver": profile["privacyObservation"], "targetProfileSha256": target["sha256"],
         "ledgerSha256": artifacts, "nativePolicy": "Noctium.PrivateClaimNativePrivacy.policy",
         "authoritySourceExportsMatched": True, "releaseApproved": False,
-        "compiledContractVerified": False,
+        "compiledContractVerified": False, "constructorCoveredByTheorem": False,
         "openFoundationRequirements": [item["name"] for item in profile["openRequirements"]],
         "openFoundationRoles": [row["role"] for row in rows
                                 if row["role"] not in ("source-policy", "privacy", "artifact-bytes")],

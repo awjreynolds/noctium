@@ -119,6 +119,7 @@ def correspondence(record: dict, authority: dict, pin: str, audit: dict, exports
         "openFoundationRoles": [row["role"] for row in record["assuranceRoles"] if row["status"] == "open"],
         "openFoundationRequirements": record["openFoundationRequirements"],
         "releaseApproved": False, "compiledContractVerified": False,
+        "constructorCoveredByTheorem": False,
     }
 
 

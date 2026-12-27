@@ -200,6 +200,7 @@ class LedgerReviewTests(unittest.TestCase):
         self.assertEqual(len(result["openFoundationRoles"]), 5)
         self.assertEqual(len(result["openFoundationRequirements"]), 4)
         self.assertIs(result["releaseApproved"], False)
+        self.assertIs(result["constructorCoveredByTheorem"], False)
         self.assertIs(result["compiledContractVerified"], False)
         self.assertEqual(self.record, original)
 

@@ -134,7 +134,8 @@
       "host provider traffic and logs",
       "fees, submission and settlement",
       "linking a nullifier to a claimant by guessing the secret",
-      "deployed contract identity"
+      "deployed contract identity",
+      "the constructor, which sets the accepted root and campaign: no theorem covers it"
     ]
   },
   "assumptions": [
@@ -151,7 +152,7 @@
   "openQuestions": [
     "Should one secret be able to claim in several campaigns? The nullifier covers the secret and campaign, so the source allows it.",
     "Must the tree depth stay at two? The example fixes two levels as a workload choice.",
-    "Who sets or replaces the accepted root and campaign? The operation only reads them.",
+    "Who chooses the accepted root and campaign? The constructor sets them once and no entry replaces them.",
     "May a claim be submitted on behalf of the holder? The source binds no recipient or caller, so anyone with the witness can submit it."
   ],
   "evidence": {

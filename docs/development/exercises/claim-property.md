@@ -21,6 +21,7 @@ of them swaps the order of the stored entries.
 
 Prove the three examples, then `functional`. The existing theorem
 `PrivateClaimVerification.functional` covers the same operation, and you may use it.
+No theorem covers the constructor.
 
 ## 3. Diagnose a failed obligation
 

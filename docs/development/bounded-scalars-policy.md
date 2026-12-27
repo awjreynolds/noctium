@@ -28,6 +28,7 @@ under the same namespace. The [Foundation source profile](../../profiles/foundat
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
 `10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b`.
 The registered functional theorem covers canonical source inputs and states.
+No theorem covers the constructor.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
 The public ledger update repeats the sum already supplied as `expected`.
