@@ -12,8 +12,17 @@ bits. The circuit checks the public root and nullifier. The ledger checks the
 root and campaign, requires an unused nullifier and records the claim.
 The spent map is public.
 
-The constructor sets the accepted root and the campaign once. No theorem covers
-the constructor. The proofs start from a state with some root and campaign.
+The constructor sets the accepted root and the campaign once.
+[Its proof](../../proofs/PrivateClaimConstructor.lean) evaluates the constructor
+of the contract. `run_iff` says that it succeeds exactly for one canonical root
+and one canonical campaign. It then stores those two values and an empty
+spent map. `establishes_invariant` gives the state that the other proofs start
+from. `claims_use_the_arguments` says that every later accepted claim names the
+root and campaign of the deployment.
+
+Run `python3 scripts/proofs/check-literals.py PrivateClaimConstructor` to compare
+the constructor in the emitted plan. The Rust code that reads the plan and builds
+the deployed contract state has no proof.
 
 For a checked example, open [the contract](../../examples/PrivateClaim.lean)
 beside [its proof](../../proofs/PrivateClaim.lean). Find

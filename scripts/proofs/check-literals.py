@@ -92,6 +92,7 @@ CHECKERS = {
     "MintCommittedReleaseControls": (),
     "OpaqueByteWitnessReplay": ("{opaque}",),
     "PrivateClaimArtifactReaders": ("{claim-standalone}", "{claim}", TARGET),
+    "PrivateClaimConstructor": ("{claim}",),
     "PrivateClaimImpactLowering": ("{claim}",),
     "PrivateClaimNativeHistory": ("{claim}",),
     "ScalarArtifactReaders": ("{bounded}", "{bounded-dedup}", "{bounded-standalone}"),
@@ -146,6 +147,7 @@ PLAN_CONTROLS = {
                                    for entry in ("transfer", "batch", "settle")),
     "MintInitialMemory": (f"token/{MINT}",),
     "PrivateClaimArtifactReaders": ("claim/PrivateClaim.claim",),
+    "PrivateClaimConstructor": ("claim/PrivateClaim.claim",),
     "ScalarArtifactReaders": ("bounded/BoundedScalars.apply", "bounded-dedup/BoundedScalars.apply"),
     "TokenArtifactReaders": tuple(f"token/OpenZeppelinPort.ConfidentialToken.{entry}" for entry in (
         "approve", "transfer", "registerWithKey", "sweep", "transferFrom", "_move", "clearMemos",
