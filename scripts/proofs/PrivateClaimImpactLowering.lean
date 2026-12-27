@@ -48,8 +48,9 @@ private def replay (planBytes relationBytes : ByteArray) : Except String Unit :=
   let initializers ← (ctor.getObjValD "initializers").getArr?
   for changed in [json% {"parameters": [], "initializers": []},
       ctor.setObjVal! "initializers" (.arr initializers.reverse)] do
-    if (NativeStateJson.decode (doc.setObjVal! "constructor" changed)).isOk then
-      throw "accepted a changed PrivateClaim constructor"
+    let .error "unexpected claim constructor" :=
+      NativeStateJson.decode (doc.setObjVal! "constructor" changed) |
+      throw "wrong refusal for a changed PrivateClaim constructor"
 
   -- Syntactically valid changes must decode to a different program.
   for (index, op) in ([(7, .index 1), (17, .index 2 Bool.false),
