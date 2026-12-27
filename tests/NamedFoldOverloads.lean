@@ -22,9 +22,9 @@ noctium_witness_circuit namedFoldOverloads with foldHelpers where
   public secondFlag : Bool
   let flags := vector(firstFlag, secondFlag)
   let boolResult : Bool := fold(true, [flags],
-    fun acc flag => invoke(step, [acc, flag]))
+    fun acc flag => step(acc, flag))
   let fieldResult : Native := fold(cast(Native, 3), [flags],
-    fun acc flag => invoke(step, [acc, flag]))
+    fun acc flag => step(acc, flag))
   output foldedBool : Bool := disclose(boolResult)
   output foldedField : Native := disclose(fieldResult)
 end

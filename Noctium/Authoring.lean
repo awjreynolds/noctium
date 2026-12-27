@@ -187,7 +187,6 @@ scoped syntax (name := readableSequenceSlice) "slice(" nlexpr "," num "," num ")
 scoped syntax "enumTag(" nlexpr ")" : nlexpr
 scoped syntax "enumMember(" ident "," ident ")" : nlexpr
 scoped syntax notFollowedBy(&"assertThen" <|> &"assertUnit") ident "(" nlexpr,* ")" : nlexpr
-scoped syntax "invoke(" ident "," "[" nlexpr,* "]" ")" : nlexpr
 
 declare_syntax_cat noctium_witness_statement
 scoped syntax "public" ident ":" noctium_witness_input_type ("as" noctium_bind_pattern)? :
@@ -1045,9 +1044,8 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
     s!"fromBytes({renderType type}, {renderExpr value})"
   | `(nlexpr| reduceBytes($type:nltype, $value)) =>
     s!"reduceBytes({renderType type}, {renderExpr value})"
-  | `(nlexpr| $function:ident($args:nlexpr,*))
-  | `(nlexpr| invoke($function:ident, [$args:nlexpr,*])) =>
-    s!"invoke({function.getId}, [{String.intercalate ", " (args.getElems.toList.map renderExpr)}])"
+  | `(nlexpr| $function:ident($args:nlexpr,*)) =>
+    s!"{function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
   | `(nlexpr| witness $function:ident($args:nlexpr,*)) =>
     s!"witness {function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
   | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
@@ -2934,8 +2932,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .error message => throwErrorAt stx message
     unless expected == [.foreign kind] do throwErrorAt stx "foreignToBytes argument type mismatch"
     pure (mergeLowered (.scalar result) (.bytes operation [value.term]) [value])
-  | `(nlexpr| $function:ident($args:nlexpr,*))
-  | `(nlexpr| invoke($function:ident, [$args:nlexpr,*])) => do
+  | `(nlexpr| $function:ident($args:nlexpr,*)) => do
     let values ← args.getElems.toList.mapM (lowerExpr programName callPrefix env)
     let span ← liftM (spanValue stx)
     let program ← iterationProgram stx programName (values.flatMap (·.signatures))

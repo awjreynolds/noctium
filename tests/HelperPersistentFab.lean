@@ -58,7 +58,7 @@ noctium_witness nestedPayload() : Payload payloadWire
 
 noctium_witness_circuit compareNamedAndDirectFab using payloadWire with hashHelper where
   let payload := witness nestedPayload()
-  let helperDigest := invoke(hashPayload, [payload])
+  let helperDigest := hashPayload(payload)
   output helperResult : Bytes32 := disclose(helperDigest)
 end
 
@@ -66,7 +66,7 @@ end
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedHelperDigest using payloadWire with hashHelper where
   let payload := witness nestedPayload()
-  output digest : Bytes32 := invoke(hashPayload, [payload])
+  output digest : Bytes32 := hashPayload(payload)
 end
 
 noctium_contract PersistentFabHelper where

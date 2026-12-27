@@ -137,7 +137,7 @@ private def overloadedReaders : Helpers.Program := {
 
 noctium_witness_circuit preservesOverload using tupleWire with overloadedReaders where
   public pair : Payload tupleWire
-  output result : UInt 8 := invoke(readVector, [pair])
+  output result : UInt 8 := readVector(pair)
 end
 
 #guard (Witness.compile preservesOverload.__program
@@ -146,8 +146,8 @@ end
 noctium_witness_circuit readBoth using vectorWire, tupleWire, wideTuple with readers where
   public left : Payload vectorWire
   public right : Payload tupleWire
-  output second : UInt 16 := invoke(readTuple, [left])
-  output first : UInt 8 := invoke(readVector, [right])
+  output second : UInt 16 := readTuple(left)
+  output first : UInt 8 := readVector(right)
 end
 
 #guard (readBoth.run {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
@@ -158,7 +158,7 @@ end
 noctium_witness nextPair() : Payload vectorWire
 
 noctium_witness_circuit readOnce using vectorWire, wideTuple with readers where
-  output value : UInt 16 := disclose(invoke(readTuple, [witness nextPair()]))
+  output value : UInt 16 := disclose(readTuple(witness nextPair()))
 end
 
 #guard (Witness.compile readOnce.__program
@@ -173,14 +173,14 @@ private def ambiguous : Helpers.Program := {
 #guard_msgs (substring := true) in
 noctium_witness_circuit ambiguousCall using vectorWire, wideTuple with ambiguous where
   public pair : Payload vectorWire
-  output result : UInt 16 := invoke(readTuple, [pair])
+  output result : UInt 16 := readTuple(pair)
 end
 
 /-- error: no compatible helper overload 'readVector' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsHelperNarrowing using wideTuple, vectorWire with readers where
   public pair : Payload wideTuple
-  output result : UInt 8 := invoke(readVector, [pair])
+  output result : UInt 8 := readVector(pair)
 end
 
 noctium_uint_type Amount := UInt 8
@@ -189,7 +189,7 @@ noctium_uint_type Amount := UInt 8
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNominalErasure using vectorWire with readers where
   public amount : Amount
-  output result : UInt 8 := invoke(readVector, [tuple(amount, amount)])
+  output result : UInt 8 := readVector(tuple(amount, amount))
 end
 
 /-- error: Payload arguments cannot erase nominal UInt fields -/
@@ -204,7 +204,7 @@ end
 noctium_witness_circuit rejectsConditionalErasure using vectorWire with readers where
   public flag : Bool
   public amount : Amount
-  output result : UInt 8 := invoke(readVector, [ite(flag, tuple(amount, amount), tuple(amount, amount))])
+  output result : UInt 8 := readVector(ite(flag, tuple(amount, amount), tuple(amount, amount)))
 end
 
 /-- error: Payload arguments cannot erase nominal UInt fields -/
@@ -230,7 +230,7 @@ noctium_witness_circuit rejectsPatternErasure using vectorWire with readers wher
   public amount : Amount
   let pair : Payload vectorWire := tuple(amount, amount)
   let [x, y] := pair
-  output result : UInt 8 := invoke(readVector, [tuple(y, y)])
+  output result : UInt 8 := readVector(tuple(y, y))
 end
 
 noctium_witness_circuit nominalPattern using vectorWire where

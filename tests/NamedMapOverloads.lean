@@ -18,8 +18,8 @@ noctium_witness_circuit namedMapOverloads with selectedMapHelpers where
   public secondFlag : Bool
   public firstCount : UInt 8
   public secondCount : UInt 8
-  let flags := map([vector(firstFlag, secondFlag)], fun value => invoke(selected, [value]))
-  let counts := map([vector(firstCount, secondCount)], fun value => invoke(selected, [value]))
+  let flags := map([vector(firstFlag, secondFlag)], fun value => selected(value))
+  let counts := map([vector(firstCount, secondCount)], fun value => selected(value))
   output firstFlagResult : Native := disclose(elementAt(flags, 0))
   output secondFlagResult : Native := disclose(elementAt(flags, 1))
   output firstCountResult : Native := disclose(elementAt(counts, 0))

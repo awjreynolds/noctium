@@ -26,7 +26,7 @@ noctium_witness_circuit echo with echoProgram where
   public tag : Bool
   public text : OpaqueString
   public binary : OpaqueBytes
-  output echoed := invoke(preserve, [tag, text, binary])
+  output echoed := preserve(tag, text, binary)
   output selected := either(tag, text, binary)
 end
 

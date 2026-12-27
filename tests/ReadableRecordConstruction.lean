@@ -123,16 +123,16 @@ private def readingHelpers : Helpers.Program := {
 
 noctium_witness_circuit helperRewrite using readingWire with readingHelpers where
   public seed : Native
-  let rewritten := invoke(raiseReading, [
+  let rewritten := raiseReading(
     witness loadBase(seed),
     witness observeActive(add(seed, 1))
-  ])
+  )
   output result := disclose(rewritten)
 end
 
 noctium_witness_circuit helperProject using readingWire with readingHelpers where
   public seed : Native
-  let rewritten := invoke(raiseReading, [witness loadBase(seed), true])
+  let rewritten := raiseReading(witness loadBase(seed), true)
   output readingOnly : Native := disclose(field(rewritten, reading))
 end
 
@@ -140,14 +140,14 @@ end
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsHelperArity using readingWire with readingHelpers where
   public seed : Native
-  output result := disclose(invoke(raiseReading, [witness loadBase(seed)]))
+  output result := disclose(raiseReading(witness loadBase(seed)))
 end
 
 /-- undisclosed private provider result 'ReadableRecordConstruction.loadBase' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedHelper using readingWire with readingHelpers where
   public seed : Native
-  output result := invoke(raiseReading, [witness loadBase(seed), true])
+  output result := raiseReading(witness loadBase(seed), true)
 end
 
 noctium_witness_circuit build using readingWire where
