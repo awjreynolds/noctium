@@ -171,6 +171,14 @@ def main():
     args = parser.parse_args()
     try:
         result = query(args.register, args.id, args.full)
+        inventory = ROOT / "docs/compatibility/pending-evidence.json"
+        if inventory.exists():
+            for entry in json.loads(inventory.read_bytes())["pending"]:
+                if entry["record"] == result["sourcePath"]:
+                    result["pending"] = True
+                    if args.full:
+                        result["qualification"] = "needs evidence"
+                        result["renewal"] = entry["step"]
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
