@@ -5,7 +5,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
-use refusal::refused;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -50,14 +50,14 @@ fn scalar_serialization_matches_pinned_reference_and_native_checks() -> Result<(
         "115792089237316195423570985008687907852837564279074904382605163141518161494337".parse()?;
     let expected_field = serialized(&little_endian(&(&field_modulus - 1u8), 34));
     let expected_scalar = serialized(&little_endian(&(&secp256k1_order - 1u8), 32));
-    let mut field_frame = expected_field.clone();
-    field_frame[34..].copy_from_slice(&[42, 156]);
+    let mut field_tail = expected_field.clone();
+    field_tail[35] = 1;
     let inputs = BTreeMap::from([
-        ("flagFrame".into(), bytes(&[0, 0, 1, 91, 255])),
-        ("countFrame".into(), bytes(&[0, 0, 44, 1, 255])),
-        ("fieldFrame".into(), bytes(&field_frame)),
+        ("flagFrame".into(), bytes(&[0, 0, 1, 0, 0])),
+        ("countFrame".into(), bytes(&[0, 0, 44, 1, 0])),
+        ("fieldFrame".into(), bytes(&expected_field)),
         ("scalarFrame".into(), bytes(&expected_scalar)),
-        ("byteFrame".into(), bytes(&[0, 0, 12, 42, 255])),
+        ("byteFrame".into(), bytes(&[0, 0, 12, 42, 0])),
     ]);
     let valid = run(&inputs)?;
     check(&valid, &circuit)?;
@@ -86,13 +86,22 @@ fn scalar_serialization_matches_pinned_reference_and_native_checks() -> Result<(
         assert!(run(&invalid).is_err(), "{name}");
     }
 
-    // Compact reduces foreign-field encodings modulo their own field.
+    let scalar_order = serialized(&little_endian(&secp256k1_order, 32));
+    for (case, name, input) in [
+        ("flag tail", "flagFrame", vec![0, 0, 1, 0, 1]),
+        ("count tail", "countFrame", vec![0, 0, 44, 1, 1]),
+        ("field tail", "fieldFrame", field_tail),
+        ("byte tail", "byteFrame", vec![0, 0, 12, 42, 1]),
+        ("scalar order", "scalarFrame", scalar_order),
+    ] {
+        let mut invalid = inputs.clone();
+        invalid.insert(name.into(), bytes(&input));
+        refused_in(case, run(&invalid), "helper assertion failed");
+    }
+
     let mut zero = inputs;
     zero.insert("fieldFrame".into(), bytes(&[0; 36]));
-    zero.insert(
-        "scalarFrame".into(),
-        bytes(&serialized(&little_endian(&secp256k1_order, 32))),
-    );
+    zero.insert("scalarFrame".into(), bytes(&[0; 34]));
     let mut execution = run(&zero)?;
     check(&execution, &circuit)?;
     let returns = execution.returns_json();
