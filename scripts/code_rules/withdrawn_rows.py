@@ -4,6 +4,7 @@ import json
 import re
 
 
+MERGED_BASE = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
 MANIFEST = "scripts/code_rules/withdrawn-rows.json"
 RANK = {"paused": 0, "blocked": 1, "needs implementation": 2,
         "needs evidence": 3, "accepted": 4}
@@ -57,7 +58,7 @@ def load(root):
                    ("baseSubjectSha256", "baseResultSha256")):
             raise ValueError(f"{MANIFEST} has a bad digest for {key}")
     for key, item in value.get("corrections", {}).items():
-        if (set(item) - {"publishedSha256"} != {"baseSha256", "correctedSha256"}
+        if (set(item) - {"publishedSha256", "mergedSha256"} != {"baseSha256", "correctedSha256"}
                 or not all(DIGEST.fullmatch(digest) for digest in item.values())):
             raise ValueError(f"{MANIFEST} has an invalid correction for {key}")
     for key, item in value["domainWithdrawals"].items():
@@ -90,6 +91,9 @@ def correction_matches(manifest, base, old, observed, previous_recipes, row, see
         return False
     if base == manifest["baseRevision"]:
         expected = item["baseSha256"]
+    elif base == MERGED_BASE and base in manifest["acceptedBaseRevisions"]:
+        expected = item.get("mergedSha256", item["correctedSha256"])
+        old = published_row(old)
     elif base == HOST_BASE and base in manifest["acceptedBaseRevisions"]:
         expected = item.get("publishedSha256", item["baseSha256"])
     else:
@@ -97,6 +101,8 @@ def correction_matches(manifest, base, old, observed, previous_recipes, row, see
     if row["id"] == "C-ADT-MAP-INSERTCOIN":
         domain = manifest["domainWithdrawals"].get(row["id"], {})
         prior = "publishedRowSha256" if base == HOST_BASE else "unverifiedRowSha256"
+        if base == MERGED_BASE:
+            prior = "correctedRowSha256"
         if (result_digest(old) != domain.get(prior)
                 or result_digest(published_row(row)) != domain.get("correctedRowSha256")):
             return False
@@ -126,10 +132,8 @@ def problems(base, baseline, current, manifest):
     entries = manifest["rows"]
     for key, entry in entries.items():
         entry_base = entry.get("baseRevision")
-        allowed_bases = {entry_base} if entry_base else {
-            manifest["baseRevision"], *manifest["acceptedBaseRevisions"]
-        }
-        if base not in allowed_bases:
+        historical = base == MERGED_BASE and entry_base != base
+        if entry_base and entry_base != base and not historical:
             continue
         old, row = baseline.get(key), current.get(key)
         if old is None or row is None:
@@ -137,7 +141,7 @@ def problems(base, baseline, current, manifest):
             continue
         old_result = old.get("result")
         result = row.get("result")
-        if old.get("status") != entry["baseStatus"]:
+        if old.get("status") != entry["withdrawnStatus" if historical else "baseStatus"]:
             found.append(f"{key}: withdrawal base status changed")
         if not isinstance(old_result, dict) or old_result.get("subjectSha256") != entry["baseSubjectSha256"]:
             found.append(f"{key}: withdrawal base subject changed")
@@ -147,20 +151,19 @@ def problems(base, baseline, current, manifest):
             found.append(f"{key}: withdrawal must be removed after status changes")
         if result != old_result:
             found.append(f"{key}: withdrawal requires its old result to stay unchanged")
-    for key in baseline.keys() | current.keys():
-        old, row = baseline.get(key), current.get(key)
-        if old is None or row is None:
-            continue
+    for key, old in baseline.items():
+        row = current.get(key, {})
         if old.get("status") == row.get("status"):
             continue
         old_result, result = old.get("result"), row.get("result")
         unchanged = isinstance(old_result, dict) and result == old_result
-        if unchanged and RANK.get(row.get("status"), -1) > RANK.get(old.get("status"), -1):
+        before, after = RANK.get(old.get("status"), -1), RANK.get(row.get("status"), -1)
+        if unchanged and after > before:
             found.append(f"{key}: status gains credit without a new result")
-        if (unchanged and RANK.get(row.get("status"), -1) < RANK.get(old.get("status"), -1)
-                and (key not in entries or base not in (
-                    {entries[key]["baseRevision"]} if "baseRevision" in entries[key]
-                    else {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}))):
+        default_base = None if base == MERGED_BASE else base
+        applies = key in entries and entries[key].get("baseRevision", default_base) == base
+        protected = unchanged or (base == MERGED_BASE and old.get("status") == "accepted")
+        if after < before and protected and not applies:
             found.append(f"{key}: credit loss has no withdrawal entry")
     return sorted(set(found))
 

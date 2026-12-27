@@ -1,5 +1,5 @@
 from code_rules.hits import Hit
-from code_rules.withdrawn_rows import HOST_BASE, HOST_SPLITS
+from code_rules.withdrawn_rows import HOST_BASE, HOST_SPLITS, MERGED_BASE
 
 
 TABLE = "docs/compatibility/native-220-replay.json"
@@ -53,7 +53,7 @@ def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed
         if base == HOST_BASE and key in HOST_SPLITS:
             continue
         row_base = entry.get("baseRevision")
-        if row_base and base != row_base:
+        if (row_base or base == MERGED_BASE) and base != row_base:
             continue
         old, row = baseline.get(key), current.get(key)
         if old is None or row is None:

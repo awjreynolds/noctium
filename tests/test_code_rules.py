@@ -1204,7 +1204,8 @@ class NativeWithdrawals(unittest.TestCase):
         manifest = WITHDRAWALS.load(ROOT)
         self.assertEqual(manifest["baseRevision"], "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b")
         self.assertEqual(manifest["acceptedBaseRevisions"],
-                         ["b71952b888f4c54958cf90e662497869383a73ec"])
+                         ["b71952b888f4c54958cf90e662497869383a73ec",
+                          "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"])
         original = manifest["rows"] | manifest.get("resolved", {})
         e0_rows = {key: row for key, row in original.items() if "baseRevision" not in row}
         b719_rows = {key: row for key, row in original.items() if "baseRevision" in row}
@@ -1223,16 +1224,50 @@ class NativeWithdrawals(unittest.TestCase):
             {("accepted", "needs evidence"), ("needs evidence", "paused")},
         )
 
-    def test_exact_historical_credit_losses_match_both_approved_bases(self):
+    def test_exact_historical_credit_losses_match_approved_bases(self):
         manifest = WITHDRAWALS.load(ROOT)
         current_rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
         current_rows = {row["id"]: row for row in current_rows}
         for revision in (manifest["baseRevision"], *manifest["acceptedBaseRevisions"]):
             baseline = dict(current_rows)
             for key, entry in manifest["rows"].items():
-                if entry.get("baseRevision", revision) == revision:
+                if revision != WITHDRAWALS.MERGED_BASE and entry.get("baseRevision", revision) == revision:
                     baseline[key] = {**current_rows[key], "status": entry["baseStatus"]}
             self.assertEqual(WITHDRAWALS.problems(revision, baseline, current_rows, manifest), [])
+
+    def test_quick_rehearsal_uses_the_merged_base(self):
+        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
+        self.assertEqual(quick["BASE"], WITHDRAWALS.MERGED_BASE)
+
+    def test_merged_base_requires_a_new_withdrawal(self):
+        manifest = WITHDRAWALS.load(ROOT)
+        base = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
+        manifest["rows"] = {}
+        old = {"status": "accepted", "result": {"revision": "old"}}
+        for current in ({}, {"A": {**old, "status": "needs evidence"}},
+                        {"A": {"status": "needs evidence", "result": {"revision": "new"}}}):
+            self.assertIn("A: credit loss has no withdrawal entry",
+                          WITHDRAWALS.problems(base, {"A": old}, current, manifest))
+        self.assertTrue(WITHDRAWALS.problems("f" * 40, {}, {}, manifest))
+
+    def test_merged_correction_pins_the_previous_open_text(self):
+        base = WITHDRAWALS.MERGED_BASE
+        old = {"id": "A", "status": "needs evidence", "success": "before", "result": {"revision": "old"}}
+        row = {**old, "success": "after"}
+        seen, recipes = {"passed": False}, {"commands": {}}
+        item = {"mergedSha256": WITHDRAWALS.text_digest(old, seen, recipes),
+                "correctedSha256": WITHDRAWALS.text_digest(row, seen, recipes)}
+        manifest = {"baseRevision": "original", "acceptedBaseRevisions": [base], "corrections": {"A": item}}
+        matches = WITHDRAWALS.correction_matches
+        self.assertTrue(matches(manifest, base, old, seen, recipes, row, seen, recipes))
+        self.assertFalse(matches(manifest, base, row, seen, recipes, row, seen, recipes))
+        self.assertFalse(matches(manifest, base, old, seen, recipes, row, {**seen, "passed": True}, recipes))
+
+    def test_merged_replay_does_not_repeat_a_stale_reason(self):
+        manifest = WITHDRAWALS.load(ROOT)
+        rows = {key: {"needs": [REPLAY_WITHDRAWALS.STALE_REASON]} for key in manifest["rows"]}
+        mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
+        self.assertEqual(mask(WITHDRAWALS.MERGED_BASE, rows, rows, manifest), (rows, []))
 
     def test_host_split_preserves_the_old_result_and_replay(self):
         base = WITHDRAWALS.HOST_BASE

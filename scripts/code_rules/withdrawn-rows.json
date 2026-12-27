@@ -1077,7 +1077,8 @@
     }
   },
   "acceptedBaseRevisions": [
-    "b71952b888f4c54958cf90e662497869383a73ec"
+    "b71952b888f4c54958cf90e662497869383a73ec",
+    "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
   ],
   "domainWithdrawals": {
     "C-ADT-MAP-INSERTCOIN": {
@@ -1285,7 +1286,8 @@
     },
     "C-STDLIB-DESERIALIZE": {
       "baseSha256": "9057175bb56a980973d11df47a973d7474dae460f8534e35f0af15c5040f97ae",
-      "correctedSha256": "c56812cea78833419f8fb51a62cabeec3ec9342f6aad3b1b767f64ee9a41944a"
+      "correctedSha256": "c56812cea78833419f8fb51a62cabeec3ec9342f6aad3b1b767f64ee9a41944a",
+      "mergedSha256": "edd492a2c106d922425153a542753dbb484e4e2706ab170a0e4cd82e80dcd3d4"
     },
     "C-STDLIB-ED25519VERIFY": {
       "baseSha256": "bbca676662d76835917185595662f59db257cd0fb0e62834294d9222d18dbe16",
@@ -1394,7 +1396,8 @@
     },
     "C-STDLIB-SERIALIZE": {
       "baseSha256": "fd81790b68089d23cfac39e7e41a9d0b81d45850502531bd20b33441be6cf882",
-      "correctedSha256": "83751e572adf4ff79e9d0d811697f6a2d1e0cce3d17e5ad0d3a38100b9cedee9"
+      "correctedSha256": "83751e572adf4ff79e9d0d811697f6a2d1e0cce3d17e5ad0d3a38100b9cedee9",
+      "mergedSha256": "1910f3dd0d51aa5f2e2c69ffbf81e29862e3019d7ac521395cccd38acf35b387"
     },
     "C-STDLIB-SHIELDEDBURNADDRESS": {
       "baseSha256": "21f282d86d7fcc0e9af5806ea5756b9e658245c9c37a27a395f3ca384295c5d0",
