@@ -19,6 +19,43 @@ mod hosted;
 type Operations = BTreeMap<String, (Plan, IrSource, Option<hosted::Hosted>)>;
 type Fields = BTreeMap<String, Json>;
 
+impl hosted::Hosted {
+    fn load(
+        dir: &Path,
+        metadata: &Json,
+        name: &str,
+        op: &str,
+        circuit: &[u8],
+    ) -> Result<Option<Self>> {
+        let Some(plans) = metadata.get("hostWitnessPlans") else {
+            return Ok(None);
+        };
+        let mut matches = plans
+            .as_array()
+            .context("witness plans")?
+            .iter()
+            .filter(|row| {
+                row["target"] == "entrypoint" && row["contract"] == name && row["entrypoint"] == op
+            });
+        let Some(row) = matches.next() else {
+            return Ok(None);
+        };
+        ensure!(matches.next().is_none(), "duplicate witness plan");
+        let file = row["controlFile"].as_str().context("control file")?;
+        ensure!(
+            Path::new(file).file_name() == Some(file.as_ref())
+                && metadata["artifacts"]
+                    .as_array()
+                    .context("artifacts")?
+                    .iter()
+                    .any(|a| a["role"] == "witness" && a["file"] == file),
+            "witness inventory"
+        );
+        let control: Json = serde_json::from_slice(&fs::read(dir.join(file))?)?;
+        Ok(Some(Self::new(control, name, op, circuit)?))
+    }
+}
+
 fn replay_limits(plan: &Json) -> BTreeSet<String> {
     let mut limits = BTreeSet::new();
     fn rows(value: &Json) -> impl Iterator<Item = &Json> {
@@ -317,7 +354,7 @@ fn run() -> Result<()> {
             index + 1
         );
         if let Some(host) = witness {
-            host.check(call, index + 1)
+            host.check(call, index + 1, &"0".repeat(64))
                 .with_context(|| format!("call {} {name}: private state", index + 1))?;
         } else {
             ensure!(

@@ -1,10 +1,13 @@
-use super::*;
+use super::{Call, Fields};
+use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
     control::{InvocationTarget, Session},
     host,
 };
+use serde_json::Value as Json;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Hosted {
     control: Json,
@@ -22,36 +25,7 @@ fn rows<'a>(row: &'a Json, key: &str) -> Result<&'a [Json]> {
 }
 
 impl Hosted {
-    pub(super) fn load(
-        dir: &Path,
-        metadata: &Json,
-        name: &str,
-        op: &str,
-        circuit: &[u8],
-    ) -> Result<Option<Self>> {
-        let Some(plans) = metadata.get("hostWitnessPlans") else {
-            return Ok(None);
-        };
-        let mut matches = plans
-            .as_array()
-            .context("witness plans")?
-            .iter()
-            .filter(|row| {
-                row["target"] == "entrypoint" && row["contract"] == name && row["entrypoint"] == op
-            });
-        let Some(row) = matches.next() else {
-            return Ok(None);
-        };
-        ensure!(matches.next().is_none(), "duplicate witness plan");
-        let file = label(row, "controlFile")?;
-        ensure!(
-            Path::new(file).file_name() == Some(file.as_ref())
-                && rows(metadata, "artifacts")?
-                    .iter()
-                    .any(|a| a["role"] == "witness" && a["file"] == file),
-            "witness inventory"
-        );
-        let control: Json = serde_json::from_slice(&fs::read(dir.join(file))?)?;
+    pub(super) fn new(control: Json, name: &str, op: &str, circuit: &[u8]) -> Result<Self> {
         let text = label(&control, "binding")?;
         let digest = hex::encode(Sha256::digest(text.as_bytes()));
         let binding: Json = serde_json::from_str(text)?;
@@ -62,12 +36,12 @@ impl Hosted {
                 && binding["nativeRelation"] == relation,
             "witness relation mismatch"
         );
-        Ok(Some(Self {
+        Ok(Self {
             control,
             binding,
             relation,
             digest,
-        }))
+        })
     }
 
     fn context(&self, attempt: &str) -> Result<host::Context> {
@@ -130,7 +104,7 @@ impl Hosted {
         })
     }
 
-    pub(super) fn check(&self, call: &Call, index: usize) -> Result<()> {
+    pub(super) fn check(&self, call: &Call, index: usize, address: &str) -> Result<Json> {
         let attempt = format!("{index:064x}");
         let mut inputs = Fields::new();
         for row in rows(&self.control, "inputs")? {
@@ -146,7 +120,7 @@ impl Hosted {
             self.context(&attempt)?,
             Some(&self.digest),
             Some(InvocationTarget {
-                contract_address: "0".repeat(64),
+                contract_address: address.to_owned(),
                 entrypoint: call.operation.clone(),
             }),
         )?;
@@ -197,6 +171,6 @@ impl Hosted {
             }
         }
         ensure!(wallet == call.wallet_after, "private journal");
-        Ok(())
+        Ok(completion["hostWrites"].clone())
     }
 }
