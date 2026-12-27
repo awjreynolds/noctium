@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from live_execution import BASE, decision, payload
+from live_execution import BASE, authorization, decision, digest, payload, recipe_digest
 from execution_identity import FIELDS, PAYLOAD, reusable_run
 
 
@@ -81,6 +81,11 @@ class IdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inventory"):
                 measure()
 
+    def test_manifest_pin_is_an_input_when_consumed(self):
+        for recipe in ({"client": {}}, {"env": {"test": "{pin.op}"}}, {"env": {"test": "{pins}"}}):
+            self.assertNotEqual(recipe_digest(recipe, {"op": "a"}), recipe_digest(recipe, {"op": "b"}))
+        self.assertEqual(recipe_digest({}, {"op": "a"}), recipe_digest({}, {"op": "b"}))
+
     def test_receipt_is_immutable_and_binary_is_required(self):
         inputs = dict.fromkeys(FIELDS, "a" * 64)
         inputs["bundles"] = {"op": dict.fromkeys(PAYLOAD, "b" * 64)}
@@ -97,6 +102,27 @@ class IdentityTests(unittest.TestCase):
         self.assertIsNone(decision(saved, new, recipe, raw + b" "))
         self.assertIsNone(decision(saved, new | {"runtimeBinary": "e" * 64}, recipe, raw))
         self.assertIsNone(decision({}, new, recipe, raw))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            program = root / "test"
+            program.write_bytes(b"verified")
+            binary = hashlib.sha256(program.read_bytes()).hexdigest()
+            record["program"] = {"path": "test", "sha256": binary}
+            artifact["manifestSha256"] = "f" * 64
+            path = root / "record.json"
+            path.write_text(json.dumps(record))
+            inputs.update(runtimeBinary=binary, receiptPath=digest(path.name),
+                          recipe=recipe_digest(recipe, {"op": "f" * 64}))
+            saved["receipt"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            proof = dict(recorded=saved, current=inputs | {"compiler": "c" * 64})
+            args = root, path.name, recipe, "c" * 64
+            self.assertEqual(authorization(*args, proof, root), proof)
+            self.assertIsNone(authorization(*args, None, root))
+            self.assertIsNone(authorization(root, path.name, recipe, "e" * 64, proof, root))
+            program.write_bytes(b"changed")
+            self.assertIsNone(authorization(*args, proof, root))
+            program.unlink()
+            self.assertIsNone(authorization(*args, proof, root))
 
 
 if __name__ == "__main__":

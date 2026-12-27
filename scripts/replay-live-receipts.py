@@ -671,6 +671,8 @@ def refresh_one(runner, name, recipe, arguments, unchanged):
     identity = live_execution["subject_for"]
     subject = identity(name, recipe, built, arguments.cache, runner, globals())
     checkpoint = ROOT / "build/evidence-refresh/live" / live_execution["digest"](name)
+    checked = checkpoint.parent.parent / "checked" / checkpoint.name
+    checked.unlink(missing_ok=True)
     path = ROOT / name
     unchanged()
     if subject and checkpoint.is_file() and path.is_file():
@@ -682,6 +684,7 @@ def refresh_one(runner, name, recipe, arguments, unchanged):
             if message and not receipts.invalid_run(name, value, True):
                 check_rows(recipe, value["transactions"])
                 unchanged()
+                replay["write_json"](checked, {"recorded": stored, "current": subject})
                 print(f"{name}: {message}", flush=True)
                 return
         except (ValueError, KeyError, TypeError, AttributeError, ReplayError):
@@ -692,7 +695,9 @@ def refresh_one(runner, name, recipe, arguments, unchanged):
         if identity(name, recipe, built, arguments.cache, runner, globals()) != subject:
             raise ReplayError(f"{name}: execution inputs changed during the run")
         checkpoint.parent.mkdir(parents=True, exist_ok=True)
-        replay["write_json"](checkpoint, {"inputs": subject, "receipt": replay["digest_path"](path)})
+        stored = {"inputs": subject, "receipt": replay["digest_path"](path)}
+        replay["write_json"](checkpoint, stored)
+        replay["write_json"](checked, {"recorded": stored, "current": subject})
     print(f"recorded {name}", flush=True)
 
 

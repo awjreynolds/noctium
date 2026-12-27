@@ -78,6 +78,45 @@ def decision(stored, subject, recipe, raw):
     return f"run reused, made on compiler {inputs['compiler']}; the present compiler emits the same bytes"
 
 
+def recipe_digest(recipe, manifests):
+    pins = manifests if "client" in recipe or "{pin" in json.dumps(recipe) else {}
+    return digest([recipe, pins])
+
+
+def authorization(root, name, recipe, current_compiler, proof, binary_root=None):
+    try:
+        if type(proof) is not dict or proof.keys() != {"recorded", "current"}:
+            return None
+        current = proof["current"]
+        raw = (root / name).read_bytes()
+        if not decision(proof["recorded"], current, recipe, raw):
+            return None
+        record = json.loads(raw)
+        manifests = {label: item["manifestSha256"] for label, item in record["artifacts"].items()}
+        if (current["compiler"] != current_compiler or current["receiptPath"] != digest(name) or
+                current["recipe"] != recipe_digest(recipe, manifests)):
+            return None
+        if binary_root is not None:
+            binary = binary_root / record["program"]["path"]
+            if (binary.is_symlink() or not binary.resolve().is_relative_to(binary_root.resolve()) or
+                    hashlib.sha256(binary.read_bytes()).hexdigest() != current["runtimeBinary"]):
+                return None
+        return proof
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+        return None
+
+
+def current_authorization(root, name, recipe, current_compiler, runtime):
+    path = root / "build/evidence-refresh/checked" / digest(name)
+    try:
+        proof = json.loads(path.read_bytes(), object_pairs_hook=unique)
+        if proof["current"]["runtimeInputs"] != runtime:
+            return None
+    except (ValueError, KeyError, TypeError, OSError):
+        return None
+    return authorization(root, name, recipe, current_compiler, proof, root / "build/native-220/target")
+
+
 def subject_for(name, recipe, built, cache, runner, live):
     if recipe.keys() - RECIPE or not {"test", "entries", "expect", "rows", "roles"} <= recipe.keys():
         return None
@@ -94,12 +133,13 @@ def subject_for(name, recipe, built, cache, runner, live):
     drivers = ["scripts/" + f for f in ("replay-live-receipts.py", "live_execution.py",
                "execution_identity.py", "native_220_receipts.py", "live_operations.py",
                "development_chain.py", "localnet/observe-contracts.mjs", "preview/package-lock.json")]
+    manifests = {label: item["manifestSha256"] for label, (_, item) in built.items()}
     return {
         "compiler": compiler, "runtimeBinary": live["program_record"](recipe)["sha256"],
         "runtimeInputs": runner.runtime, "sourceClosure": replay["digest_files"](sources),
-        "test": digest(recipe["test"]), "recipe": digest(recipe),
+        "test": digest(recipe["test"]), "recipe": recipe_digest(recipe, manifests),
         "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest(parameters),
-        "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest(chain["NODE_IMAGE"]),
+        "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest([chain["NODE_IMAGE"], chain["RELAY_IMAGE"]]),
         "genesis": chain["GENESIS"], "network": digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"]]),
         "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": replay["digest_files"](
             root / f for f in ("lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock")),
