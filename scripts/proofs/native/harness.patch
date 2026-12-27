@@ -16,7 +16,7 @@ index 3c06a3c8..1a67fcac 100644
      use base_crypto::hash::HashOutput;
      use coin_structure::contract::ContractAddress;
      use ledger::structure::INITIAL_PARAMETERS;
-@@ -1235,24 +1242,35 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1234,24 +1241,35 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
      };
      use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
      use rand::rngs::OsRng;
@@ -63,7 +63,7 @@ index 3c06a3c8..1a67fcac 100644
 
      let account_secret = [17; 32];
      let encryption_secret = [7; 32];
-@@ -1387,9 +1405,17 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1383,9 +1401,17 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
          )
      };
 -    let matched = assemble(&prepare_caller(&recipient, amount)?)?;
@@ -87,7 +87,7 @@ index 3c06a3c8..1a67fcac 100644
 +    assert_eq!(calls.len(), 2);
 +    assert!(calls[0].calls(calls[1]));
 
-@@ -1593,9 +1619,11 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1586,9 +1612,11 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
              File::create_new(directory.join(name))?.write_all(bytes)?;
          }
      }
@@ -100,7 +100,7 @@ index 3c06a3c8..1a67fcac 100644
  #[cfg(feature = "localnet")]
  #[test]
  #[ignore = "uses the pinned mint bundles, isolated localnet and two proof-owner processes"]
-@@ -1607,9 +1635,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1600,9 +1628,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
      use noctium_runtime::{
          artifacts::{self, Role, VerifiedBundle},
          assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
@@ -112,7 +112,7 @@ index 3c06a3c8..1a67fcac 100644
          create_state,
          funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
          localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-@@ -1852,7 +1881,7 @@
+@@ -1845,7 +1874,7 @@
              FeePolicy {
                  max_dust: policy.max_dust,
                  margin_blocks: 3,
@@ -121,7 +121,7 @@ index 3c06a3c8..1a67fcac 100644
              },
              StdRng::from_entropy(),
          );
-@@ -1875,6 +1904,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1868,6 +1897,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          loop {
              if let Some(receipt) = node.finalized_receipt(&bound)? {
                  bound.check_receipt(&receipt)?;
@@ -145,7 +145,7 @@ index 3c06a3c8..1a67fcac 100644
                  return Ok((receipt, bound));
              }
              anyhow::ensure!(
-@@ -1996,10 +2042,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1989,10 +2035,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &caller.bundle,
                              parameters: &caller.parameters,
                          },
@@ -163,7 +163,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2230,10 +2283,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2223,10 +2276,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &[&mint.bundle, &register.bundle],
                              parameters: &mint.parameters,
                          },
@@ -181,7 +181,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2508,6 +2568,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2498,6 +2558,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          );
          let proved =
              coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
@@ -199,7 +199,7 @@ index 3c06a3c8..1a67fcac 100644
          caller_owner.finish()?;
          callee_owner.finish()?;
          let (receipt, bound) = finalize(&node, &policy, &dust, &dust_parameters, &proved).await?;
-@@ -2613,10 +2684,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2603,10 +2674,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
              "finalized token state has the wrong memo count"
          );
 
@@ -212,7 +212,7 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2893,6 +2962,12 @@ fn assert_rejects_spend_overspend(
+@@ -2883,6 +2952,12 @@ fn assert_rejects_spend_overspend(
      }
  }
 
@@ -225,7 +225,7 @@ index 3c06a3c8..1a67fcac 100644
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
  fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-@@ -3014,11 +3089,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -3004,11 +3079,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
      assert_eq!(too_large.inputs[2], Fr::from(10u64));
      too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
      refused(too_large.check(&mint_circuit), "Bit bound failed");
@@ -240,7 +240,7 @@ index 3c06a3c8..1a67fcac 100644
              .map_err(anyhow::Error::msg)?;
      assert_eq!(minted_return["supply"], "10");
      assert!(
-@@ -3026,6 +3101,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -3016,6 +3091,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          "minted totalSupply read changed the state frame"
      );
 
