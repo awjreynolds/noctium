@@ -1132,7 +1132,9 @@
   },
   "R8": {
     "after": [
-      "R6-i-first-pass"
+      "R6-i-first-pass",
+      "R6-a",
+      "R6-f"
     ],
     "outputs": [
       "docs/development/sdk-module-rebuild-2026-12-18.json",

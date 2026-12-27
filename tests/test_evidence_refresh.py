@@ -114,6 +114,14 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
         subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
 
+    def test_scalar_replay_waits_for_proof_inputs(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        parents = set(graph["R8"]["after"])
+        for name in reversed(RUN["dependency_order"](graph)):
+            if name in parents:
+                parents.update(graph[name]["after"])
+        self.assertTrue({"R6-a", "R6-f", "R9d-deployment"} <= parents, parents)
+
     def test_k9_comparison_uses_the_staged_bundle_and_srs(self):
         step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
         stage = 'proof stage_scalar_fixture "$NOCTIUM_REPLAY_FIXTURE" "$work/k9"'
