@@ -243,7 +243,8 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1335)
+        self.assertEqual(len(owners), 1336)
+        self.assertEqual(owners["docs/guide/owner.md"], "R16-review")
         self.assertEqual(len(groups["port"]), 652)
         for name in ("R16-quick", "R16-review"):
             self.assertEqual(graph[name]["after"], ["R13"])
