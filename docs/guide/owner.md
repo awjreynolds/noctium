@@ -124,6 +124,6 @@ noctium test
 cd ../Faucet
 ```
 
-Expect three passing tests and `PASS compiled circuit replay (11 calls)`. The self transfer must leave 40 in account 7. To see the bug, remove the “same account” assertion in `Owned/Contract.lean` and run `noctium test ../Owned` from `Faucet`. Look for `expected refusal: same account, actual: accepted`. Restore the assertion.
+Expect three passing tests and `PASS compiled circuit replay (11 calls)`. The self transfer must leave 40 in account 7. To see the bug, remove the “same account” assertion in `Owned/Contract.lean` and run `noctium test` from the `Owned` directory. Look for `expected refusal: same account, actual: accepted`. Restore the assertion and return to `Faucet`.
 
 [Next, prove a rule about the faucet](proof.md)
