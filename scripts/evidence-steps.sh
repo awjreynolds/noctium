@@ -58,8 +58,9 @@ publish() {
   local name=$1
   shift
   capture "$name.json" "$@"
-  cp "$work/$name.json" "$D/$name.json"
+  staged+=("$name")
 }
+staged=()
 case "$step" in
   R1)
     lake build noctium
@@ -156,7 +157,7 @@ case "$step" in
     "${live[@]}" --prepared --reuse "$@" | tee "$work/live"
     for path in "$@"; do grep -Fx "recorded $path" "$work/live" || grep -F "$path: run reused, made on compiler " "$work/live"; done ;;
   R9c)
-    measure 'Wrote .*coin-claims-localnet-receipt-v2.json' node scripts/localnet10/coins.mjs ;;
+    measure '^Wrote .*coin-claims-localnet-receipt-v2.json$|run reused, made on compiler [0-9a-f]{64}; the present compiler emits the same bytes$' node scripts/localnet10/coins.mjs ;;
   R9d-Ticket-pair)
     proof replay-ticket-pair --live "$work/ticket.json"
     grep -q 'liveLedgerRun' "$work/ticket.json"
@@ -190,7 +191,10 @@ case "$step" in
   R6-c)
     bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
   R6-i0)
-    python3 -B "$T/scalar_review.py" ;;
+    if ! python3 -B "$T/scalar_review.py"; then
+      bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
+      exit 1
+    fi ;;
   R6-i)
     proof check-sdk-source-pins
     bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
@@ -250,7 +254,7 @@ case "$step" in
       shift 2
       capture "$name.json" proof replay-staged-upgrade "$mode" "$work/bundles" "$@"
       measure 'checkedReceipts' node scripts/zkir/check-staged-upgrade.mjs "$work/$name.json"
-      cp "$work/$name.json" "$D/$name.json"
+      staged+=("$name")
     }
     stage sdk-staged-upgrade --live
     stage sdk-staged-upgrade-recovery --live-recovery
@@ -271,8 +275,13 @@ case "$step" in
     proof check-literals ;;
   R9d-deployment)
     require_input CLAIM_AUTHORITY_DIR CLAIM_CANDIDATE CLAIM_HELPER
+    printf '%s  %s\n' 1185afae8978f99944a108cf49d0c5837d367fd59f709a28baec479743b6eec0 "$helpers/batch19/private-claim-run.py" \
+      7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
+      62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
     measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$helpers/batch19/private-claim-run.py" "$PWD" "$work/run" \
       --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
+    cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
+    cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
     python3 -B tests/check-private-claim-current.py --raw "$work/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;
   R9d-Private-claim)
@@ -329,8 +338,13 @@ case "$step" in
   R14)
     require_input CHROME SDK_ARCHIVE RECOVERY_PROVIDER
     measure 'Two Chrome workers shared one finalized call' python3 -B scripts/localnet/record-host-recovery.py \
-      --package "$SDK_ARCHIVE" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
+      --package "$work/../R13a.current/archive/node_modules/@noctium/sdk/web" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
       --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json"
+    python3 -B scripts/localnet/record-browser-indexer-state.py --web "$work/../R13a.current/archive/web" \
+      --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
+      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/indexer"
+    cp "$work/indexer/indexer-sdk-state-fixture.json" tests/
+    cp "$work/indexer/indexer-sdk-state-receipt.json" "$D/"
     cp "$work/recovery.json" "$D/k7-host-recovery-receipt.json"
     python3 -B scripts/localnet/check-host-recovery.py ;;
   R8-run-review)
@@ -357,4 +371,7 @@ case "$step" in
     python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
   *) exit 2 ;;
 esac
+for name in "${staged[@]+"${staged[@]}"}"; do
+  cp "$work/$name.json" "$D/$name.json"
+done
 printf 'completed %s\n' "$step"

@@ -454,6 +454,9 @@
       "tests/fixtures/scalar-witness/call.bin",
       "tests/fixtures/scalar-witness/second-call.bin",
       "sdk/node/tests/localnet-replay.mjs"
+    ],
+    "products": [
+      "prepared/fixture"
     ]
   },
   "R6-a0": {
@@ -461,7 +464,10 @@
       "R1"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "review_inputs": [
+      "BOUNDED_POLICY_SHA256"
+    ]
   },
   "R6-a4": {
     "after": [
@@ -489,7 +495,10 @@
       "R6-a4"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "review_inputs": [
+      "BOUNDED_OPERATION_SHA256"
+    ]
   },
   "R6-a5": {
     "after": [
@@ -530,7 +539,10 @@
     "after": [
       "R1"
     ],
-    "outputs": []
+    "outputs": [],
+    "products": [
+      "escrow/artifacts"
+    ]
   },
   "R6-d2": {
     "after": [
@@ -554,7 +566,10 @@
       "R1"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "review_inputs": [
+      "MINT_MODEL_SHA256"
+    ]
   },
   "R6-h": {
     "after": [
@@ -816,7 +831,8 @@
   },
   "R6-i0": {
     "after": [
-      "R6-a0"
+      "R6-a0",
+      "R5"
     ],
     "outputs": [],
     "light": true,
@@ -872,7 +888,11 @@
       "docs/development/sdk-submission-race.json",
       "docs/development/sdk-supplement.json"
     ],
-    "review": true
+    "review": true,
+    "products": [
+      "boundary.json",
+      "report"
+    ]
   },
   "R9d-Initializer": {
     "after": [
@@ -951,6 +971,9 @@
     "requires": [
       "SDK_ARCHIVE",
       "SDK_ARCHIVE_SHA256"
+    ],
+    "products": [
+      "report"
     ]
   },
   "R9d-ScalarWitness": {
@@ -1034,6 +1057,9 @@
       "CLAIM_AUTHORITY_DIR",
       "CLAIM_CANDIDATE",
       "CLAIM_HELPER"
+    ],
+    "products": [
+      "run/records"
     ]
   },
   "R9d-Private-claim": {
@@ -1206,6 +1232,9 @@
     "outputs": [],
     "requires": [
       "SDK_ARCHIVE"
+    ],
+    "products": [
+      "archive/web"
     ]
   },
   "R14": {
@@ -1242,7 +1271,10 @@
       "R12-list"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "review_inputs": [
+      "NATIVE_REVIEWS"
+    ]
   },
   "R12": {
     "after": [
@@ -1258,7 +1290,8 @@
       "docs/compatibility/native-observations.json",
       "docs/compatibility/native-sums.json",
       "docs/compatibility/native-values.json",
-      "docs/compatibility/native-220.md"
+      "docs/compatibility/native-220.md",
+      "scripts/code_rules/withdrawn-rows.json"
     ],
     "seconds": "2100 readbacks",
     "review": true,

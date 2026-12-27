@@ -28,7 +28,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 68)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 656)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 657)
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))
@@ -42,13 +42,14 @@ class EvidenceRefresh(unittest.TestCase):
 
     def test_unknown_cycles_overlaps_and_paused_inputs(self):
         validate = RUN["validate"]
-        for graph in ({"R1": node("R2")}, {"R1": node("R1")},
+        for graph, reason in zip(({"R1": node("R2")}, {"R1": node("R1")},
                       {"R1": node(outputs=["README.md", "README.md"])},
                       {"R1": node(outputs=["sdk/swift/Package.swift"])},
-                      {"R1": node(outputs=["../README.md"])}):
-            with self.subTest(graph=graph), self.assertRaises(ValueError):
+                      {"R1": node(outputs=["../README.md"])}),
+                                 ["invalid dependency", "cycle", "duplicate output", "paused", "unsafe"], strict=True):
+            with self.subTest(graph=graph), self.assertRaisesRegex(ValueError, reason):
                 validate(graph, set(graph))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "unmatched steps"):
             validate({"R1": node()}, set())
 
     def test_disk_limits_and_parallelism(self):
@@ -96,6 +97,41 @@ class EvidenceRefresh(unittest.TestCase):
             self.assertTrue(check(file, "input", "out"))
             log.unlink()
             self.assertTrue(check(file, "input", "out"))
+
+    def test_products_are_rechecked_on_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text('echo bytes > "$2/report"\necho completed R1\n')
+            step = node(light=True, products=["report"])
+            with patch.dict(SCOPE, STATE=folder, DRIVER=driver, changed=set):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), step["products"])
+                self.assertFalse(RUN["reason"](*args))
+                report = folder / "R1.current/report"
+                report.write_text("tampered")
+                self.assertTrue(RUN["reason"](*args))
+                report.unlink()
+                self.assertTrue(RUN["reason"](*args))
+
+    def test_failed_output_is_quarantined_without_touching_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=folder, text=True).strip()
+            git("init", "-q")
+            (folder / "record").write_text("baseline")
+            git("add", "record")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "test")
+            driver = folder / "task.sh"
+            driver.write_text("echo partial > record\necho keep > unrelated\nexit 1\n")
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, git=git):
+                step = node(light=True, outputs=["record"])
+                status, log, _ = RUN["run_step"]("R1", step, folder, "a")
+                self.assertEqual(status, "FAILED")
+                self.assertEqual((folder / "record").read_text(), "baseline")
+                self.assertEqual((folder / "unrelated").read_text(), "keep\n")
+                self.assertEqual((Path(log).parent / "partial/record").read_text(), "partial\n")
 
     def test_failure_blocks_descendants_but_not_other_work(self):
         graph = {"R1": node(light=True), "R2": node("R1"), "R3": node(light=True)}

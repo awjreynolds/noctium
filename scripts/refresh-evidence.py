@@ -61,11 +61,26 @@ def paths_digest(paths):
     return digest([(p, sha((ROOT / p).read_bytes())) for p in sorted(paths)])
 
 
+def product_digest(folder, names):
+    inventory = {}
+    for name in names:
+        path = folder / name
+        files = [path] if path.is_file() else sorted(f for f in path.rglob("*") if f.is_file())
+        if not files:
+            raise ValueError(f"missing product: {name}")
+        for file in files:
+            with file.open("rb") as stream:
+                inventory[str(file.relative_to(folder))] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return digest(inventory)
+
+
 def external_inputs(node):
     fields = {}
-    for name in node.get("requires", []):
+    for name in node.get("requires", []) + node.get("review_inputs", []):
         value = os.environ.get(name)
-        if value and value.startswith("/") and Path(value).is_file():
+        if value and value.startswith("/") and Path(value).is_dir():
+            value = product_digest(Path(value), ["."])
+        elif value and value.startswith("/") and Path(value).is_file():
             with Path(value).open("rb") as stream:
                 value = hashlib.file_digest(stream, "sha256").hexdigest()
         fields[name] = value
@@ -88,7 +103,7 @@ def save(path, data):
     temp.replace(path)
 
 
-def reason(path, key, output):
+def reason(path, key, output, products=()):
     if not path.is_file():
         return "no completed check"
     try:
@@ -100,6 +115,8 @@ def reason(path, key, output):
         log = path.parent / saved["log"]
         if log.parent.parent != path.parent or log.parent.resolve() != path.with_suffix(".current").resolve():
             return "missing working directory"
+        if products and product_digest(log.parent, products) != saved["products"]:
+            return "working files changed"
         if not log.is_file() or sha(log.read_bytes()) != saved["sha256"]:
             return "missing or changed check log"
     except (OSError, ValueError, TypeError, KeyError):
@@ -129,6 +146,21 @@ def changed():
         git("ls-files", "--others", "--exclude-standard").splitlines())
 
 
+def quarantine(work, outputs, revision):
+    if outputs and git("rev-parse", "HEAD") == revision:
+        partial = changed().intersection(outputs)
+        for name in partial:
+            file = ROOT / name
+            if file.is_file() and not file.is_symlink():
+                backup = work / "partial" / name
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, backup)
+            elif file.exists() or file.is_symlink():
+                raise ValueError(f"inspect unexpected output {name}")
+        if partial:
+            git("restore", "--worktree", "--source", revision, "--", *sorted(partial))
+
+
 def run_step(name, node, helpers, key):
     began = time.monotonic()
     work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
@@ -145,6 +177,7 @@ def run_step(name, node, helpers, key):
         if pending.exists():
             return "REVIEW", f"interrupted ledger work: inspect {pending}", 0
         pending.write_text(str(log) + "\n")
+    revision = git("rev-parse", "HEAD")
     with log.open("wb") as stream:
         result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
     seconds = round(time.monotonic() - began, 2)
@@ -155,7 +188,11 @@ def run_step(name, node, helpers, key):
     if result.returncode == 78:
         pending.unlink(missing_ok=True)
     if result.returncode or not raw.splitlines() or raw.splitlines()[-1] != f"completed {name}".encode():
+        quarantine(work, node["outputs"], revision)
         return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
+    if git("rev-parse", "HEAD") != revision:
+        return "FAILED", f"HEAD changed during step, inspect {log}", seconds
+    products = product_digest(work, node.get("products", ()))
     updates = changed()
     if updates - set(node["outputs"]):
         return "FAILED", f"undeclared changes {sorted(updates)[:3]} see {log}", seconds
@@ -167,7 +204,7 @@ def run_step(name, node, helpers, key):
     link.symlink_to(work.name)
     link.replace(alias)
     save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
-         log=str(log.relative_to(STATE)), sha256=sha(raw), seconds=seconds))
+         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, seconds=seconds))
     pending.unlink(missing_ok=True)
     return "PASS", str(log), seconds
 
@@ -187,13 +224,15 @@ def schedule(graph, order, source, helpers, plan):
             else:
                 key = fingerprint(node, source, upstream)
                 current = paths_digest(node["outputs"])
-                why = reason(STATE / (name + ".json"), key, current)
+                why = reason(STATE / (name + ".json"), key, current, node.get("products", ()))
                 if node.get("port") or node.get("review"):
                     why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
                 if plan and any(results[p][0] == "PLAN" for p in node["after"]):
                     why = why or "conditional on fresh parent outputs"
                 upstream[name] = current if node["outputs"] else key
                 missing = [k for k in node.get("requires", []) if not os.environ.get(k)]
+                if plan:
+                    missing.extend(k for k in node.get("review_inputs", []) if not os.environ.get(k))
                 if missing:
                     why = "needs " + ", ".join(missing)
                 if not why:
