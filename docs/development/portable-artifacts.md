@@ -133,7 +133,9 @@ Record the run commit alongside the bundle. From a trusted checkout with the sam
 python3 scripts/compiler_identity.py at COMMIT examples/PrivateClaim.lean
 ```
 
-Proof and mixed audit records use the wider digest over all Noctium sources. Omit the contract arguments for those records. Both scopes use one SHA-256 field. The scope participates in the hash, so an emission digest cannot stand in for a proof digest. Neither digest includes the commit hash.
+The emission digest includes the values of `LEAN_CC`, `LEAN_AR`, `LEAN_OPTS`, `LEANC_OPTS`, `CFLAGS`, `CXXFLAGS` and `LDFLAGS`. A different shell setting changes this digest. Unset `LEAN_PATH`, `LEAN_SYSROOT`, `ELAN_TOOLCHAIN` and `NOCTIUM_USE_LEAN_PATH` before live replay or emission identification.
+
+Proof and mixed audit records ignore shell flags and use the wider digest over all Noctium sources. Omit the contract arguments for those records. Both scopes use one SHA-256 field. The scope participates in the hash, so an emission digest cannot stand in for a proof digest. Neither digest includes the commit hash.
 
 The digest is a statement of whoever assembled the bundle, as every other part of the compiler record. To check it, build the compiler at such a commit, compile the source again and compare the plan and the circuit.
 

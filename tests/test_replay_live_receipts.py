@@ -535,6 +535,14 @@ class Runs(unittest.TestCase):
 
 
 class RunInputs(unittest.TestCase):
+    def test_live_run_refuses_lean_overrides_before_build(self):
+        for name in ("LEAN_PATH", "LEAN_SYSROOT", "ELAN_TOOLCHAIN", "NOCTIUM_USE_LEAN_PATH"):
+            with self.subTest(name=name), patch.dict(os.environ, {name: "1"}), patch.dict(
+                    live["replay"], head_revision=lambda: self.fail("live run reached revision selection")):
+                with self.assertRaisesRegex(ValueError, name):
+                    live["run"](SimpleNamespace(draft=True), {})
+
+
     def test_current_checkout_rechecks_each_run_input(self):
         execution = receipts.live_execution
         with tempfile.TemporaryDirectory() as folder:

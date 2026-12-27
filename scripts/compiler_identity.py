@@ -111,12 +111,19 @@ def output_modules(root, files, contracts):
 
 
 def identity(files, paths, scope, options=()):
-    flags = {name: os.environ.get(name) for name in FLAGS}
+    flags = {name: os.environ.get(name) for name in FLAGS} if scope == "emission" else {}
     entries = [(name, files[name]) for name in sorted(paths)]
     return hashlib.sha256(json.dumps([scope, options, flags, entries], sort_keys=True).encode()).hexdigest()
 
 
+def check_lean_environment():
+    for name in ("LEAN_PATH", "LEAN_SYSROOT", "ELAN_TOOLCHAIN", "NOCTIUM_USE_LEAN_PATH"):
+        if name in os.environ:
+            raise ValueError(f"unset {name} before identifying live compiler inputs")
+
+
 def emission_inputs(root, files, contracts):
+    check_lean_environment()
     for name in CONFIG:
         if (Path(root) / name).read_bytes() != git(root, "cat-file", "blob", files[name]):
             raise ValueError(f"use a checkout with the requested {name}")

@@ -108,6 +108,7 @@ class CompilerIdentityTests(unittest.TestCase):
         self.commit()
         with patch.dict(os.environ, CFLAGS="-O0"):
             self.assertNotEqual(self.emission(), initial)
+            self.assertEqual(self.digest(), wide)
         self.assertEqual(self.emission(base), initial)
         self.write("tests/Tactic.lean", "")
         with self.assertRaisesRegex(SystemExit, "tests/Tactic.lean"):
@@ -348,6 +349,13 @@ def without_build_inventory(source):
 
 
 class LakeInventoryTests(unittest.TestCase):
+    def test_proof_identity_ignores_build_flags(self):
+        digest = IDENTITY["compiler_digest"]
+        wide = digest(ROOT, "HEAD")
+        with patch.dict(os.environ, CFLAGS="-O1"), patch.dict(os.environ, LEAN_CC="another-cc"):
+            self.assertEqual(digest(ROOT, "HEAD"), wide)
+
+
     def test_executable_and_shared_library_match_lake(self):
         rows = subprocess.check_output(["lake", "-J", "query", "+NoctiumMain:transImports",
                                         "Noctium:modules"], cwd=ROOT, text=True).splitlines()

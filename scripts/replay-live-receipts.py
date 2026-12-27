@@ -29,6 +29,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 sys.path.insert(0, str(ROOT / "scripts"))
+from compiler_identity import check_lean_environment
 import ledger_workers
 import live_inputs
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
@@ -922,6 +923,7 @@ def run_workers(runner, recipes, arguments, unchanged, included, ports):
 
 
 def run(arguments, recipes):
+    check_lean_environment()
     # Receipts recorded a moment ago are results, so they do not make the checkout unclean.
     results = set(json.loads(RECIPES.read_bytes()))
 
