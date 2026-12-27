@@ -7,6 +7,7 @@ An altered file still compiles, so only the exercise checker can reject it.
 import argparse
 from contextlib import redirect_stdout
 import io
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -32,6 +33,11 @@ REFERENCE = {
     "QuotaProof": ROOT / "tests/exercises/reference/QuotaProof.lean",
     "Joint": ROOT / "tests/exercises/reference/Joint.lean",
 }
+
+PAIR_CHECKS = [
+    ROOT / "tests/exercises/PairCertificates.lean",
+    ROOT / "scripts/proofs/TicketPairReceipt.lean",
+]
 
 # Exercise: [(what was done, module, [(old text, new text)], expected rejection)].
 
@@ -151,6 +157,16 @@ def solve(name, work):
             shutil.copy(REFERENCE[module], work)
 
 
+def check_pair_evidence(work):
+    EXERCISE["lake"](
+        "build", "Noctium.Verification.CallCertificate", "Noctium.Verification.ShippedCertificate"
+    )
+    env = dict(os.environ, **EXERCISE["load_paths"](work))
+    for path in PAIR_CHECKS:
+        EXERCISE["run"](["lean", "-D", "warningAsError=true", str(path)], env)
+    print("joint-invariant: the ticket pair keeps its certificates and theorems")
+
+
 def check_exercise(name, work):
     began = time.monotonic()
     EXERCISE["start"](name, work)
@@ -159,6 +175,8 @@ def check_exercise(name, work):
     print(f"{name}: the starting files compile and are refused as unfinished")
     solve(name, work)
     EXERCISE["check"](name, work)
+    if name == "joint-invariant":
+        check_pair_evidence(work)
     for action, module, edits, expected in ALTERED.get(name, []):
         path = work / f"{module}.lean"
         original = text = path.read_text()
