@@ -30,6 +30,7 @@ def reviewed : Contract :=
     constraints := [sum.eq sum, sum.eq (.ref "expected")]
     outputs := [⟨"result", .uint 510, .ref "expected", {}⟩] }
   { name := "BoundedScalars"
+    «constructor» := some {}
     state := [{ name := "total", kind := .cell (.uint 510) }]
     entrypoints := [{
       name := "apply"

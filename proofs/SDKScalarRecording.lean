@@ -180,7 +180,7 @@ private theorem fetchRun (p : Provider) (tape : List WitnessInvocation) (x seed 
         .return (some (.witnessCall "fetch-value" "lookup" [.ref "seed"]))] := by rfl
   rw [body]
   simp only [evaluator% evalBody.eq_6, evaluator% evalBody.eq_5, evaluator% evalBody.eq_8,
-    evaluator% evalTerm.eq_15, evaluator% evalTerm.eq_6, evaluator% evalTerm.eq_8, evaluator% evalTerm.eq_5,
+    evaluator% evalTerm.eq_16, evaluator% evalTerm.eq_6, evaluator% evalTerm.eq_9, evaluator% evalTerm.eq_5,
     evaluator% evalTerms.eq_4, evaluator% evalTerms.eq_3, Bind.bind, Pure.pure,
     cache p "read-cache" helper tape cached, coerce, evaluator% liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
     show ("seed" == "previous") = Bool.false from rfl,
@@ -218,7 +218,7 @@ private theorem fetchCall (admitted : syntacticPreflight {} TypedWitness.scalarP
     change (Helpers.resolve TypedWitness.scalarProgram claim.id.scope "fetch"
       [.scalar (.uint 255)]).mapError _ = _
     rw [resolveFetch admitted]; rfl
-  simp only [evaluator% evalTerm.eq_16, evaluator% evalTerm.eq_6, evaluator% evalTerms.eq_4,
+  simp only [evaluator% evalTerm.eq_17, evaluator% evalTerm.eq_6, evaluator% evalTerms.eq_4,
     evaluator% evalTerms.eq_3, Bind.bind, Pure.pure, arg, List.map_cons, List.map_nil,
     evaluator% liftResult.eq_def, target, fetchEnv, evaluator% get.eq_def]
   change evaluator% withCallPath helper (evaluator% evalBody (fuel + 10) TypedWitness.scalarProgram
@@ -272,7 +272,7 @@ private theorem readStage (p : Provider) (x seed : Fin 256) (cached : p cacheReq
   unfold runFrom
   rw [show claim.body.drop 1 = .bind "afterStage" (.scalar (.uint 255))
     (.witnessCall "read-after-stage" "cache" []) :: claim.body.drop 2 from rfl,
-    evaluator% evalBody.eq_6, evaluator% evalTerm.eq_15, evaluator% evalTerms.eq_3]
+    evaluator% evalBody.eq_6, evaluator% evalTerm.eq_16, evaluator% evalTerms.eq_3]
   simp only [Bind.bind, Pure.pure, cache p "read-after-stage" caller [] cached, coerce,
     evaluator% liftResult.eq_def]
   rfl
@@ -282,7 +282,7 @@ private theorem checkStage (p : Provider) (x seed : Fin 256) :
       runFrom p 3 (env1 x seed) (active caller [firstEvent]) := by
   unfold runFrom
   rw [show claim.body.drop 2 = .assert (.eq (.ref "afterStage") (.uint 255 1)) ::
-      claim.body.drop 3 from rfl, evaluator% evalBody.eq_8, evaluator% evalTerm.eq_8]
+      claim.body.drop 3 from rfl, evaluator% evalBody.eq_8, evaluator% evalTerm.eq_9]
   simp only [evaluator% evalTerms.eq_4, evaluator% evalTerms.eq_3, evaluator% evalTerm.eq_6,
     evaluator% evalTerm.eq_5, show (env1 x seed).lookup "afterStage" = some (value 1) from rfl,
     show evaluator% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte,
@@ -325,7 +325,7 @@ private theorem checkExpected (p : Provider) (x seed : Fin 256) (n : Nat) (name 
       runFrom p (n + 1) (env3 x seed) (active caller (tape x seed)) := by
   unfold runFrom
   have fuel : 4096 - n = 4096 - (n + 5) + 5 := by omega
-  rw [body, fuel, evaluator% evalBody.eq_8, evaluator% evalTerm.eq_8]
+  rw [body, fuel, evaluator% evalBody.eq_8, evaluator% evalTerm.eq_9]
   simp only [evaluator% evalTerms.eq_4, evaluator% evalTerms.eq_3, evaluator% evalTerm.eq_6,
     arg, show (env3 x seed).lookup "expected" = some (value x) from rfl,
     Bind.bind, Pure.pure, eqSelf, evaluator% liftResult.eq_def, evaluator% runtimeScalar.eq_def, Except.pure]

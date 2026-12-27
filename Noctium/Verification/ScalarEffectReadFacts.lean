@@ -96,14 +96,14 @@ theorem lower_read_facts (state : List StateDecl) (entry : Entrypoint)
       base.lookup read.name = none)
     (typed : ∀ read ∈ plan.reads.drop
       (Impact.publicInputReadCount entry.circuit.inputs),
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (witnessBounds : ∀ read ∈ plan.reads.drop
       (Impact.publicInputReadCount entry.circuit.inputs),
       (witness ("%input_" ++ read.name)).val ≤ Native.sourceMaximum read.ty) :
     ∀ effect ∈ entry.effects, match effect with
       | .readCell _ destination ty | .readMap _ destination _ ty _ =>
         base.lookup destination = none ∧
-        ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
+        ty.validate {poseidon2 := true, stateMaps := true} = .ok () ∧
         (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty
       | _ => True := by
   intro effect member

@@ -579,6 +579,15 @@ theorem term_sim (holds : Holds model path) (program : Program) (fuel scope : Na
     case boolAnd left right => exact logic .and left right
     case boolOr left right => exact logic .or left right
     case boolXor left right => exact logic .xor left right
+    case ult left right =>
+      refine Sim.bind (run left) fun left => Sim.bind (run right) fun right => ?_
+      cases left <;> try exact Sim.unsupported
+      rename_i l x
+      cases l <;> try exact Sim.unsupported
+      cases right <;> try exact Sim.unsupported
+      rename_i r y
+      cases r <;> try exact Sim.unsupported
+      exact Sim.pure (by rw [op_denote]; rfl)
     case eq left right =>
       exact Sim.bind (run left) fun left => Sim.bind (run right) fun right =>
         equal_sim program span left right
@@ -665,7 +674,7 @@ theorem term_sim (holds : Holds model path) (program : Program) (fuel scope : Na
         refine Sim.bind (bounded_sim holds index last) fun _ => ?_
         refine Sim.bind (compiled_sim program element) fun compiled => ?_
         exact Sim.bind (pick_sim holds _ leaves index last 0) fun leaves => component_sim _ _
-      · next other => 
+      · next other =>
         split
         · exact (other _ _ _ rfl).elim
         · exact Sim.unsupported
@@ -702,7 +711,7 @@ theorem block_sim (holds : Holds model path) (program : Program) (fuel : Nat)
         refine Sim.bind (run value) fun value => ?_
         exact Sim.bind (coerce_sim value type) fun value => next name value
       case evaluate value => exact Sim.bind (run value) fun _ => same
-      case assert condition =>
+      case assert condition _ =>
         refine Sim.bind (run condition) fun condition => ?_
         refine Sim.bind (number_sim condition _) fun condition => ?_
         exact Sim.bind (require_sim holds condition _) fun _ => same

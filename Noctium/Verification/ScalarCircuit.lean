@@ -114,11 +114,11 @@ theorem expectedCircuit_parts (circuit : Circuit) (expected : Expected)
       expected.inputs = circuit.inputs.flatMap Input.requirements ∧
       collectCircuitOutputs (expectedCircuitAliases circuit) circuit.outputs = .ok outputs := by
   change expectedCircuitWithCapabilities Capabilities.crypto circuit = .ok expected at accepted
-  simp only [expectedCircuitWithCapabilities, bind, bind_ok, Except.pure] at accepted
+  simp only [expectedCircuitWithCapabilities, bind, bind_ok] at accepted
   rcases accepted with ⟨_, validation, _, disclosure, collected, collectSuccess, conditions,
     conditionSuccess, outputs, outputSuccess, equal⟩
   have collection := (convert_ok _ _ _).mp collectSuccess
-  simp only [collect_eq, bind, bind_ok, Except.pure] at collection
+  simp only [collect_eq, bind, bind_ok] at collection
   rcases collection with ⟨collectedResults, collectedSuccess, collectedEqual⟩
   have conditionsSuccess := (convert_ok _ _ _).mp conditionSuccess
   rw [conditionsSuccess] at collectedSuccess
@@ -130,7 +130,7 @@ theorem expectedCircuit_parts (circuit : Circuit) (expected : Expected)
     exact validation
   refine ⟨validationCrypto, conditions, outputs, ?_, rfl, rfl, rfl, ?_, rfl, ?_⟩
   · simpa [expectedCircuitAliases, sourceInputAliases_source] using conditionsSuccess
-  · simp only [List.isEmpty_map, List.map_map, Function.comp_apply]
+  · simp only [List.isEmpty_map]
     rfl
   · simpa [expectedCircuitAliases, sourceInputAliases_source] using outputSuccess
 
@@ -140,6 +140,7 @@ private theorem scalarExpression_validate_compat {ty : Ty} {expression : Expr ty
     (admission : ScalarExpression expression) (types : TypeEnv)
     (valid : expression.validate Capabilities.crypto types = .ok ()) :
     expression.validate Capabilities.scalarFragment types = .ok () := by
+  have _ := admission
   simpa [Capabilities.scalarFragment] using valid
 
 private theorem ty_validate_evaluation_compat (ctx : EvalContext)
@@ -158,14 +159,13 @@ private theorem scalarExpression_validate_evaluation_compat (ctx : EvalContext)
         simp only [Expr.validate] <;>
         rw [ty_validate_evaluation_compat ctx modulus] <;> rfl
   | _ =>
-      simp_all [Expr.validate, evaluationCapabilities, Capabilities.crypto, modulus,
-        ty_validate_evaluation_compat ctx modulus] <;> rfl
+      simp_all [Expr.validate, evaluationCapabilities, Capabilities.crypto] <;> rfl
 
 private theorem normalize_native_cast {ty : Ty} (aliases : AliasEnvironment)
     (expression : Expr ty) :
     normalize aliases (.cast .native expression) = normalize aliases expression := by
   simp only [normalize, requireSourceType_eq, bind, Except.bind, pure, Except.pure]
-  cases normalized : normalize aliases expression <;> simp [normalized]
+  cases normalized : normalize aliases expression <;> simp
 
 /-- A scalar ABI return field has the same normalized meaning as its source value. -/
 theorem scalarOutputField (aliases : AliasEnvironment) {ty : Ty}
@@ -188,7 +188,7 @@ private theorem scalarOutput_success (aliases : AliasEnvironment) (output : Outp
   have nonEmptyBytes : (output.ty == .bytes 0) = false := by
     rcases output with ⟨name, ty, value, span⟩
     cases scalarType <;> rfl
-  simp only [normalizeCircuitOutput, nonEmptyBytes, Bool.false_eq_true, if_false,
+  simp only [normalizeCircuitOutput, nonEmptyBytes, Bool.false_eq_true, ite_false,
     Output.nativeReturnFields, nativeFieldsEq, pure, Except.pure, bind, bind_ok,
     convert_ok, Except.ok.injEq] at success
   obtain ⟨_, rfl, _, rfl, _, normalized, pairEq⟩ := success
@@ -246,9 +246,9 @@ private theorem scalarInputGroup (hash : Hash) (inputs : Assignment) (input : In
   cases input with
   | mk name ty visibility span =>
     cases ty with
-    | native => simp [scalarNativeInputGroups, Input.nativeIdentifiers, interpret_input]
-    | bool => simp [scalarNativeInputGroups, Input.nativeIdentifiers, interpret_input]
-    | uint maximum => simp [scalarNativeInputGroups, Input.nativeIdentifiers, interpret_input]
+    | native => simp [scalarNativeInputGroups, Input.nativeIdentifiers]
+    | bool => simp [scalarNativeInputGroups, Input.nativeIdentifiers]
+    | uint maximum => simp [scalarNativeInputGroups, Input.nativeIdentifiers]
     | bytes length => cases supported
     | opaqueBytes => cases supported
     | opaqueString => cases supported
@@ -285,7 +285,7 @@ theorem constraints_sound (ctx : EvalContext) (hash : Hash)
   induction conditions generalizing normalized with
   | nil => rfl
   | cons condition rest ih =>
-    simp only [List.mapM_cons, bind, bind_ok, Except.pure] at normal
+    simp only [List.mapM_cons, bind, bind_ok] at normal
     rcases normal with ⟨cn, nc, tail, tailNormal, equal⟩
     cases equal
     have conditionValidCrypto : condition.validate Capabilities.crypto types = .ok () := by
@@ -338,7 +338,7 @@ theorem outputs_sound (ctx : EvalContext) (hash : Hash)
       ∃ value, interpret hash inputs requirement.1 = some value ∧ value.val ≤ requirement.2)
     (assertions : ∀ term ∈ normalized.flatMap (·.assertions), interpret hash inputs term = some one)
     (admissions : ∀ output ∈ outputs,
-      ∃ scalarType : ScalarType output.ty, ScalarExpression output.value) :
+      ∃ _ : ScalarType output.ty, ScalarExpression output.value) :
     ∃ result, outputs.mapM (evalOutput ctx values) = .ok result ∧
       result.map Prod.fst = outputs.map (·.name) ∧
       result.map (fun pair => some (scalar (valueNumber pair.2))) =
@@ -418,15 +418,15 @@ theorem circuit_validation_parts_with_capabilities (caps : Capabilities) (circui
               circuit.outputs ?_ outputsValid
             intro output _ step success
             cases typeCheck : output.ty.validate caps with
-            | error message => simp [typeCheck, bind, Except.bind, throw_eq_error] at success
+            | error message => simp [typeCheck, Except.bind, throw_eq_error] at success
             | ok checkedType =>
               simp only [typeCheck] at success
               split at success
-              next shadows => simp [shadows, bind, Except.bind, throw_eq_error] at success
+              next shadows => simp [Except.bind, throw_eq_error] at success
               next unshadowed =>
                 cases valueCheck : output.value.validate caps
                     (circuit.inputs.map (fun input => (input.name, input.ty))) with
-                | error message => simp [valueCheck, bind, Except.bind, throw_eq_error] at success
+                | error message => simp [valueCheck, Except.bind, throw_eq_error] at success
                 | ok value =>
                   simp only [valueCheck] at success
                   cases success
@@ -463,7 +463,7 @@ theorem aliases_lookup (inputs : List Input) (name : String)
     (inputs.map (fun input => (input.name, Term.input ("%input_" ++ input.name)))).lookup name =
       some (.input ("%input_" ++ name)) := by
   induction inputs with
-  | nil => simpa using member
+  | nil => simp at member
   | cons input rest ih =>
     by_cases same : name = input.name
     · simp [same]
@@ -485,7 +485,7 @@ private theorem packed_as_canonical (ty found : Ty) (value : ty.Denote) (result 
 structure ScalarCircuitAdmission (circuit : Circuit) : Prop where
   constraints : ∀ condition ∈ circuit.constraints, ScalarExpression condition
   outputs : ∀ output ∈ circuit.outputs,
-    ∃ scalarType : ScalarType output.ty, ScalarExpression output.value
+    ∃ _ : ScalarType output.ty, ScalarExpression output.value
 
 universe uα uβ uε
 
@@ -504,7 +504,7 @@ private theorem forIn_fixedList_congr_general {α : Type uα} {β : Type uβ} {�
       cases result with
       | done state => rfl
       | yield state =>
-        simp only [step, Bind.bind, Except.bind]
+        simp only [Bind.bind, Except.bind]
         apply ih
         intro value member next
         exact same value (by simp [member]) next
@@ -631,7 +631,7 @@ theorem pruneTrue_subset : ∀ conditions condition,
       simp only [pruneTrue] at member
       exact List.mem_cons_of_mem _ (ih condition member)
     · have retained : pruneTrue (head :: rest) = head :: pruneTrue rest := by
-        simp [pruneTrue, literal]
+        simp [pruneTrue]
       rw [retained] at member
       rcases List.mem_cons.mp member with same | member
       · exact List.mem_cons.mpr (Or.inl same)
@@ -878,8 +878,7 @@ theorem circuit_run_steps (ctx : EvalContext) (circuit : Circuit) (values result
     | true =>
       simp only [Circuit.run, validation, unique, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
         bind, bind_ok] at success
-      rcases success with ⟨_, declared, _, checked, unit, constraints, output⟩
-      cases unit
+      rcases success with ⟨_, declared, _, checked, ⟨⟩, constraints, output⟩
       exact ⟨constraints, output⟩
 
 private theorem scalar_input_seed_lookup (values : EvalEnv) (name : String) :

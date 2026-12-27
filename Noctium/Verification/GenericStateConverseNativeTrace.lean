@@ -34,7 +34,7 @@ theorem source_call_native_trace (state : List StateDecl)
         (Passes.pruneEntrypoint sourceEntry).effectGuards
         (Passes.pruneEntrypoint sourceEntry).effects.zipIdx cutoff
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (records, (finalEnv, next)) ∧
       reads.map readMetadata = (records.map Prod.fst).map readMetadata ∧
       (∀ record ∈ records, ScalarCellSourceReads.CanonicalReadRecord record) ∧
@@ -186,7 +186,7 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
     GuardedScalarCandidateState.run_of_checked_candidates ctx ep plan values
       (seedReadValues base records) slots outputs readValues ⟨[.vector finalSlots], finalReads⟩
       prunedRun decoded checked
-  rw [admittedState.unshielded_frame] at recorded
+  rw [admittedState.call_frame] at recorded
   refine ⟨plan, outputs, finalEnv, records, base, readValues, operations, finalSlots, finalReads,
     circuit, recorded, baseAdmitted, preserved, lowered, decoded, evaluated, nativeRun, encoded, ?_⟩
   change ScalarSourceReadTape.sourceReadInputs ctx

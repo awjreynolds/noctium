@@ -403,6 +403,56 @@ theorem counterLessThan_agrees {dst : String} {keys : List PathKey}
   obtain ⟨_, _, _, held⟩ := placed.tree
   rw [act_counterLessThan path value canon held, count_at ready placed]
 
+theorem counterBound_agrees {keys : List PathKey} {bound : CounterBound}
+    {threshold : Expr (.uint (2 ^ 64 - 1))} {p : Piece}
+    (compiled : compileEffect steps decls Γ (.counterBound name keys bound threshold) = some p) :
+    Agrees ctx hash w steps decls p (.counterBound name keys bound threshold) env state below
+      xs := by
+  intro tried
+  obtain ⟨used, found, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨⟨a, more⟩, word, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨ks, path, keys, ok⟩ := path_good ready found rfl tried
+  obtain ⟨t, value, canon, at_, most, _, extra⟩ := locateWord_sound (hash := hash) ready.modulus
+    ready.defined ready.bound word (cell_good tried (ran_counterBound path))
+  refine revise_agrees ready (F := boundTree ctx bound t)
+    (f := boundCount bound (a.read w.native)) compiled ok extra keys (fun n => ?_)
+    (fun path n _ _ => ?_) rfl (fun inner shape v n enc => ?_)
+    (fun i inner d s root placed => ?_) tried
+  · cases bound <;> simp only [boundSyms, List.cons_append, List.nil_append,
+      List.forall_mem_cons] <;>
+      exact ⟨push_fine (by simp [countSym, Part.Fine]),
+        plain_fine (by simp [Sym.fields, lit]), plain_fine (by simp [Sym.fields, lit]),
+        plain_fine (by simp [Sym.fields, lit]), plain_fine (by simp [Sym.fields, lit]),
+        plain_fine (by simp [Sym.fields, lit]), plain_fine (by simp [Sym.fields, lit]),
+        plain_fine (by simp [Sym.fields, lit]), nofun⟩
+  · cases bound with
+    | raiseTo => exact bound_run .raiseTo (a.read w.native) path n
+    | lowerTo => exact bound_run .lowerTo (a.read w.native) path n
+  · cases of_decide_eq_true shape
+    obtain ⟨count, rfl, fits⟩ := counter_value enc
+    have small : count < 2 ^ 64 := Nat.lt_of_le_of_lt fits (by decide)
+    have valid : t < 2 ^ 64 := Nat.lt_of_le_of_lt most (by decide)
+    have wide : (scalar count).val = count := scalar_no_wrap _ (Nat.lt_trans small (by decide))
+    have same : a.read w.native = scalar t :=
+      Fin.ext (at_.trans (scalar_no_wrap _ (Nat.lt_trans valid (by decide))).symm)
+    simp only [encodeTree, true_and, fits, ite_true, Option.some.injEq] at enc
+    subst enc
+    simp only [boundTree, count_value ready.modulus fits, result, Option.map_some, boundCount,
+      countCell, wide, at_, valid, small, and_self, ite_true]
+    cases bound with
+    | raiseTo =>
+      by_cases keep : t < count
+      · simp [CounterBound.select, keep, Nat.max_eq_left (Nat.le_of_lt keep), encodeTree, fits, countCell]
+      · simp [CounterBound.select, keep, Nat.max_eq_right (Nat.le_of_not_gt keep), encodeTree, most,
+          countCell, same]
+    | lowerTo =>
+      by_cases keep : count < t
+      · simp [CounterBound.select, keep, Nat.min_eq_left (Nat.le_of_lt keep), encodeTree, fits, countCell]
+      · simp [CounterBound.select, keep, Nat.min_eq_right (Nat.le_of_not_gt keep), encodeTree, most,
+          countCell, same]
+  · obtain ⟨_, kind, missing, held⟩ := placed.tree
+    exact writes_tree kind placed.named missing (act_counterBound path value canon held)
+
 theorem counterAdjust_agrees {keys : List PathKey} {subtract : _root_.Bool}
     {amount : Expr (.uint (2 ^ 32 - 1))} {p : Piece}
     (compiled : compileEffect steps decls Γ (.counterAdjust name keys subtract amount) = some p) :
@@ -896,6 +946,7 @@ theorem effect_agrees {effect : Effect} {p : Piece}
   case mapIsEmpty => exact mapIsEmpty_agrees ready compiled
   case counterRead => exact counterRead_agrees ready compiled
   case «counterLessThan» => exact counterLessThan_agrees ready compiled
+  case counterBound => exact counterBound_agrees ready compiled
   case «counterAdjust» => exact counterAdjust_agrees ready compiled
   case writeCell => exact writeCell_agrees ready compiled
   case writeMap => exact writeMap_agrees ready compiled

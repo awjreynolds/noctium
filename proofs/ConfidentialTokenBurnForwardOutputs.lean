@@ -14,12 +14,12 @@ def values (v : Reads.Values) (res : Prepare.Result) : EvalEnv :=
    ("result.nextC2X", .native res.curve.second.1), ("result.nextC2Y", .native res.curve.second.2)]
 
 private def projections : List Step := [
-  ⟨"$helper31", .native, reveal 233 27 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
-  ⟨"$helper32", .native, reveal 234 27 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
-  ⟨"$helper33", .native, reveal 235 30 (.jubjubCoordinate (.ref "$helper27") 0)⟩,
-  ⟨"$helper34", .native, reveal 236 30 (.jubjubCoordinate (.ref "$helper27") 1)⟩,
-  ⟨"$helper35", .native, reveal 237 30 (.jubjubCoordinate (.ref "$helper28") 0)⟩,
-  ⟨"$helper36", .native, reveal 238 30 (.jubjubCoordinate (.ref "$helper28") 1)⟩]
+  ⟨"$helper31", .native, reveal 233 34 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
+  ⟨"$helper32", .native, reveal 234 34 (.jubjubCoordinate (.ref "$helper19") 1)⟩,
+  ⟨"$helper33", .native, reveal 235 37 (.jubjubCoordinate (.ref "$helper27") 0)⟩,
+  ⟨"$helper34", .native, reveal 236 37 (.jubjubCoordinate (.ref "$helper27") 1)⟩,
+  ⟨"$helper35", .native, reveal 237 37 (.jubjubCoordinate (.ref "$helper28") 0)⟩,
+  ⟨"$helper36", .native, reveal 238 37 (.jubjubCoordinate (.ref "$helper28") 1)⟩]
 
 private def projected (name slot : String) : Output :=
   ⟨name, .native, wrapTrace (debitSteps ++ projections) (.ref slot),

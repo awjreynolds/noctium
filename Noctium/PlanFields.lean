@@ -6,7 +6,7 @@ def always : List String := ["schemaVersion", "target", "targetProfile", "contra
   "entrypoint", "nativeCircuitFile", "stateLayout", "state", "circuit", "operations", "reads",
   "guards"]
 
-def optional : List String := ["constructor", "callInputs", "returns", "returnViews",
+def optional : List String := ["continuations", "constructor", "callInputs", "returns", "returnViews",
   "opaqueBytesCodec", "priorState"]
 
 def listed (plan : Lean.Json) : Bool :=

@@ -42,9 +42,9 @@ private theorem public_inputs_scalar (entry : Entrypoint) (values : EvalEnv)
   | mk name ty visibility span =>
     cases supported <;> simp [Impact.publicInputScalarCompatible]
 
-private theorem encoding_clear_unshielded (state : List StateDecl) (initial : LedgerState) :
+private theorem encoding_reset_call_effects (state : List StateDecl) (initial : LedgerState) :
     GenericStateEncoding.encodeState state
-      {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+      initial.resetCallEffects =
       GenericStateEncoding.encodeState state initial := by
   unfold GenericStateEncoding.encodeState
   congr 1
@@ -157,7 +157,7 @@ theorem lowerEntrypoint_checked_state
     (operands : ∀ effect ∈ entry.effects, ScalarOperands effect)
     (plainReads : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
-        read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+        read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (guardAdmission : ∀ guard ∈ plan.guards, ScalarExpression guard)
     (admittedState : GenericStateEncoding.AdmittedState state initial slots)
     (evaluated : (do
@@ -175,7 +175,7 @@ theorem lowerEntrypoint_checked_state
       ValidatedEffects state (initialEffectTypeEnv entry) entry.effects finalTypes ∧
       runEffectsWithGuardsAndEnv ctx
         entry.effects entry.effectGuards (outputs ++ values)
-        {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+        initial.resetCallEffects =
         .ok (finalEnv, next) ∧
       GenericStateEncoding.encodeState state next = some finalSlots ∧
       final = ⟨[.vector finalSlots], finalReads⟩ ∧
@@ -202,9 +202,8 @@ theorem lowerEntrypoint_checked_state
         ((outputs ++ values) ++ readValues)
         (plan.typeEnvironment (Passes.pruneEntrypoint entry))) := by
   let ep := Passes.pruneEntrypoint entry
-  let reset := {initial with
-    unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
-  have resetEq : reset = initial := admittedState.unshielded_frame
+  let reset := initial.resetCallEffects
+  have resetEq : reset = initial := admittedState.call_frame
   obtain ⟨distinctReads, separateReads⟩ :=
     actual_read_name_scope state ep plan planAccepted unguarded effectScope
   obtain ⟨frame, outputs, readValues, source, readDecoded, base, typedPlan, readBounds, guards, readFresh, frameAccepted⟩ :=
@@ -225,7 +224,7 @@ theorem lowerEntrypoint_checked_state
     (fun read member => (plainReads read member).2.2) readBounds
   have encoded : GenericStateEncoding.encodeState state reset = some slots := by
     rw [show GenericStateEncoding.encodeState state reset =
-      GenericStateEncoding.encodeState state initial from encoding_clear_unshielded state initial]
+      GenericStateEncoding.encodeState state initial from encoding_reset_call_effects state initial]
     exact admittedState.encoded
   obtain ⟨finalTypes, finalEnv, next, finalSlots, finalReads,
     validated, effects, stateEncoded, layout, agreement, finalComplete⟩ :=

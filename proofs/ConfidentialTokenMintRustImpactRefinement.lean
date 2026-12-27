@@ -259,7 +259,7 @@ theorem rustImpactRow_refines {piPrefix : List Scalar} {r nextR : RustImpactStat
       refine ⟨nextL, ?_, nextRelated⟩
       cases guard <;> simpa [scalarImpactRow, decodedRow, step, readOperand] using scalarAccepted
     | _ =>
-      simp [rustImpactRow, scalarImpactRow] at accepted
+      simp [rustImpactRow] at accepted
       cases accepted
       exact ⟨l, rfl, related⟩
   | guardedImpact guard inputs =>
@@ -268,7 +268,7 @@ theorem rustImpactRow_refines {piPrefix : List Scalar} {r nextR : RustImpactStat
     rcases refined with ⟨nextL, scalarAccepted, nextRelated⟩
     exact ⟨nextL, by simpa [scalarImpactRow, decodedRow] using scalarAccepted, nextRelated⟩
   | _ =>
-    simp [rustImpactRow, scalarImpactRow] at accepted
+    simp [rustImpactRow] at accepted
     cases accepted
     exact ⟨l, rfl, related⟩
 
@@ -328,8 +328,8 @@ private theorem rustImpactStep_appends_transcript
     refine ⟨some ⟨List.replicate inputs.length zero, [], some inputs.length⟩, ?_, ?_, ?_⟩
     · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isZero,
         scalar_zero_ne_one]
-    · simp [rustInactive]
-    · simp [rustInactive]
+    · simp
+    · simp
   · by_cases isOne : guard.read a = one
     · have activeAccepted : rustActive r inputs = some next := by
         simpa [isZero, isOne, scalar_one_ne_zero] using accepted
@@ -343,8 +343,8 @@ private theorem rustImpactStep_appends_transcript
         refine ⟨some ⟨inputs.map (·.read a), inputs.map (·.read a), none⟩,
           ?_, ?_, ?_⟩
         · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne]
-        · simp [rustActive, fieldsRead, compared]
-        · simp [rustActive, fieldsRead, compared]
+        · simp
+        · simp
     · simp [isZero, isOne] at accepted
 
 private theorem rustImpactRow_appends_transcript
@@ -587,16 +587,14 @@ theorem impactStep_active_fields {a : Assignment} {row : Row}
       by_cases isOne : guard.read a = one
       · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne] at accepted
         cases accepted
-        simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne,
-          ConfidentialTokenMintProcessorTranscript.Step.active]
+        simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne]
       · by_cases isZero : guard.read a = zero
-        · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero,
+        · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isZero,
             scalar_zero_ne_one] at accepted
           cases accepted
-          simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne, isZero,
-            scalar_zero_ne_one, ConfidentialTokenMintProcessorTranscript.Step.active]
-        · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero,
-            scalar_zero_ne_one] at accepted
+          simp [ConfidentialTokenMintProcessorTranscript.activeFields, isZero,
+            scalar_zero_ne_one]
+        · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero] at accepted
     | _ =>
       simp [ConfidentialTokenMintProcessorTranscript.impactStep] at accepted
       cases accepted
@@ -605,16 +603,13 @@ theorem impactStep_active_fields {a : Assignment} {row : Row}
     by_cases isOne : a guard = one
     · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne] at accepted
       cases accepted
-      simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne,
-        ConfidentialTokenMintProcessorTranscript.Step.active]
+      simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne]
     · by_cases isZero : a guard = zero
-      · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero,
+      · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isZero,
           scalar_zero_ne_one] at accepted
         cases accepted
-        simp [ConfidentialTokenMintProcessorTranscript.activeFields, isOne, isZero, scalar_zero_ne_one,
-          ConfidentialTokenMintProcessorTranscript.Step.active]
-      · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero,
-          scalar_zero_ne_one] at accepted
+        simp [ConfidentialTokenMintProcessorTranscript.activeFields, isZero, scalar_zero_ne_one]
+      · simp [ConfidentialTokenMintProcessorTranscript.impactStep, isOne, isZero] at accepted
   | _ =>
     simp [ConfidentialTokenMintProcessorTranscript.impactStep] at accepted
     cases accepted
@@ -835,8 +830,7 @@ example :
       ConfidentialTokenMintProcessorTranscript.impactStep,
       ConfidentialTokenMintProcessorTranscript.Result.cons,
       ConfidentialTokenMintProcessorTranscript.Result.empty,
-      ConfidentialTokenMintProcessorTranscript.publicFields,
-      scalar_one_ne_zero]
+      ConfidentialTokenMintProcessorTranscript.publicFields]
 
 example :
     rustImpactRows { controlMintRust with transcript := [scalar 9, scalar 7] }
@@ -846,16 +840,14 @@ example :
   constructor
   · simp [rustImpactRows, rustImpactRow, rustImpactStep, rustActive, rustRead,
       rustReadFields, compareFields, controlMintRust, controlRust, controlAssignment,
-      controlMemory, controlRows, scalar_one_ne_zero, scalar_seven_ne_nine,
-      scalar_nine_ne_seven]
+      controlMemory, controlRows, scalar_one_ne_zero, scalar_seven_ne_nine]
   · simp [controlAssignment, controlRows, controlPreimage, Operand.read,
       ConfidentialTokenMintProcessorTranscript.checkPreimage,
       ConfidentialTokenMintProcessorTranscript.check,
       ConfidentialTokenMintProcessorTranscript.scan,
       ConfidentialTokenMintProcessorTranscript.impactStep,
       ConfidentialTokenMintProcessorTranscript.Result.cons,
-      ConfidentialTokenMintProcessorTranscript.Result.empty,
-      scalar_one_ne_zero, scalar_seven_ne_nine, scalar_nine_ne_seven]
+      ConfidentialTokenMintProcessorTranscript.Result.empty, scalar_seven_ne_nine, scalar_nine_ne_seven]
 
 theorem mutant_accepts_mismatch :
     (mutantActive mismatchRust [.immediate one]).isSome = .true ∧
@@ -879,34 +871,32 @@ theorem literal_zero_skips_unresolved :
 example : (rustImpactRows mismatchRust
     [.scalar (.impact (.immediate zero) [.reference "%missing"])]).isSome = .true := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, mismatchRust,
-    rustRead, rustInactive, scalar_zero_ne_one]
+    rustRead, rustInactive]
 
 example : rustImpactRows mismatchRust
     [.scalar (.impact (.immediate one) [.reference "%missing"])] = none := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, mismatchRust,
-    rustRead, rustActive, rustReadFields, compareFields, scalar_zero_ne_one,
+    rustRead, rustActive, rustReadFields,
     scalar_one_ne_zero]
 
 example : rustImpactRows (controlRust [scalar 7]) controlRows = none := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, controlRust,
     controlMemory, controlAssignment, controlRows, rustRead, rustActive,
-    rustReadFields, compareFields, scalar_zero_ne_one, scalar_one_ne_zero]
+    rustReadFields, compareFields, scalar_one_ne_zero]
 
 example :
     rustImpactRows (controlRust [scalar 7, scalar 9])
       [.scalar (.impact (.reference "guard") [.reference "right", .reference "left"])] = none := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, controlRust,
     controlMemory, controlAssignment, rustRead, rustActive, rustReadFields,
-    compareFields, scalar_zero_ne_one, scalar_one_ne_zero,
-    scalar_seven_ne_nine, scalar_nine_ne_seven]
+    compareFields, scalar_one_ne_zero, scalar_nine_ne_seven]
 
 example : rustImpactRows (controlRust [scalar 7, scalar 9])
     [.scalar (.impact (.reference "guard")
       [.reference "left", .reference "right", .immediate (scalar 11)])] = none := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, controlRust,
     controlMemory, controlAssignment, rustRead, rustActive, rustReadFields,
-    compareFields, scalar_zero_ne_one, scalar_one_ne_zero,
-    scalar_seven_ne_nine, scalar_nine_ne_seven]
+    compareFields, scalar_one_ne_zero]
 
 example :
     (rustImpactRows (controlRust [scalar 7, scalar 9])
@@ -919,8 +909,8 @@ example :
     rustReadFields, compareFields, ConfidentialTokenMintProcessorTranscript.checkPreimage,
     ConfidentialTokenMintProcessorTranscript.check, ConfidentialTokenMintProcessorTranscript.scan,
     ConfidentialTokenMintProcessorTranscript.impactStep, ConfidentialTokenMintProcessorTranscript.Result.cons,
-    ConfidentialTokenMintProcessorTranscript.Result.empty, ConfidentialTokenMintProcessorTranscript.activeFields,
-    Operand.read, scalar_zero_ne_one, scalar_one_ne_zero]
+    ConfidentialTokenMintProcessorTranscript.Result.empty,
+    Operand.read, scalar_one_ne_zero]
 
 example : rustImpactRows
     { (controlRust [scalar 7, scalar 9]) with
@@ -928,7 +918,6 @@ example : rustImpactRows
         if name = "guard" then scalar 2 else controlAssignment name) }
     controlRows = none := by
   simp [rustImpactRows, rustImpactRow, rustImpactStep, controlRust,
-    controlMemory, controlAssignment, controlRows, rustRead, scalar_zero_ne_one,
-    scalar_one_ne_zero, scalar_two_ne_zero, scalar_two_ne_one]
+    controlMemory, controlAssignment, controlRows, rustRead, scalar_two_ne_zero, scalar_two_ne_one]
 
 end OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement

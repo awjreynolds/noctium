@@ -207,7 +207,7 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
     (readFacts : ∀ effect ∈ entry.effects, match effect with
       | .readCell _ destination ty | .readMap _ destination _ ty _ =>
         base.lookup destination = none ∧
-        ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
+        ty.validate {poseidon2 := true, stateMaps := true} = .ok () ∧
         (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty
       | _ => True)
     (guardValues : ∀ guard ∈ plan.guards,

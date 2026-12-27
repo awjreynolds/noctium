@@ -200,7 +200,7 @@ private theorem memo_amount (modulus : ctx.modulus = Field.modulus)
   let before := ("$helper24", Value.native (w.native "%v116").val) :: base
   have pointsRun : extend ctx projections before = .ok (projectionEnv w before) :=
     project_points modulus valid (by exact first) (by exact second) (by exact point)
-  have amount : (reveal 74 33 (.ref "$helper24")).eval ctx (projectionEnv w before) =
+  have amount : (reveal 74 40 (.ref "$helper24")).eval ctx (projectionEnv w before) =
       .ok (w.native "%v116").val := by
     rw [reveal, disclose_evaluation]
     exact native_ref modulus rfl
@@ -209,7 +209,7 @@ private theorem memo_amount (modulus : ctx.modulus = Field.modulus)
     rw [memoSteps, List.append_assoc, List.append_assoc, extend_append, run]
     change extend ctx
       (Step.mk "$helper24" .native (.add (.ref "$helper13") (.ref "$helper23")) ::
-        (projections ++ [Step.mk "$helper31" .native (reveal 74 33 (.ref "$helper24"))])) base = _
+        (projections ++ [Step.mk "$helper31" .native (reveal 74 40 (.ref "$helper24"))])) base = _
     apply extend_step (memo_sum modulus memo value mask)
     rw [extend_append]
     change (extend ctx projections before >>= _) = _

@@ -43,7 +43,7 @@ theorem lowerEntrypoint_checked_native_transcript
       sourceReadInputs ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+          initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       (∀ input ∈ entry.circuit.inputs,
         witness ("%input_" ++ input.name) = inputs ("%input_" ++ input.name)) ∧
@@ -67,7 +67,7 @@ theorem lowerEntrypoint_checked_native_transcript
         (initialEffectTypeEnv (Passes.pruneEntrypoint entry)) entry.effects stateFinalTypes ∧
       runEffectsWithGuardsAndEnv ctx
         entry.effects entry.effectGuards (outputs ++ values)
-        {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+        initial.resetCallEffects =
         .ok (finalEnv, next) ∧
       GenericStatePrefixEnvironment.AgreesOnTypes stateFinalTypes finalEnv
         ((outputs ++ values) ++ readValues) ∧
@@ -124,13 +124,13 @@ theorem lowerEntrypoint_checked_native_transcript
   have sourceTapeCtx : sourceReadInputs ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values,
-        {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) := by
     have installedTape := sourceTape
     change sourceReadInputs ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values,
-        {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        initial.resetCallEffects) =
       .ok (entries, (finalEnv, next)) at installedTape
     exact installedTape
   have planEvaluatedEffectCtx := planEvaluated
@@ -145,14 +145,13 @@ theorem lowerEntrypoint_checked_native_transcript
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) witness
       GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan) = .ok native := by
     simp [outputEvaluation, readDecoded, planEvaluatedRight, Bind.bind, Except.bind]
-  let reset : LedgerState := {initial with
-    unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  let reset : LedgerState := initial.resetCallEffects
   have sourceFold : SourceEffects.fold ctx entry.effects
       (outputs ++ values, reset) = .ok (finalEnv, next) :=
     ScalarCellSourceReads.sourceReadInputs_frame ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values, reset) (finalEnv, next) entries sourceTape
-  have resetEq : reset = initial := admittedState.unshielded_frame
+  have resetEq : reset = initial := admittedState.call_frame
   have sourceFoldInitial : SourceEffects.fold ctx entry.effects
       (outputs ++ values, initial) = .ok (finalEnv, next) := by
     rw [← resetEq]
@@ -206,11 +205,11 @@ theorem lowerEntrypoint_checked_native_transcript
   have sourceFold := ScalarCellSourceReads.sourceReadInputs_frame ctx entry.effects
     (Impact.publicInputReadCount entry.circuit.inputs)
     (outputs ++ values,
-      {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})
+      initial.resetCallEffects)
     (finalEnv, next) entries sourceTapeCtx
   have sourceEffects : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
       (outputs ++ values)
-      {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+      initial.resetCallEffects =
       .ok (finalEnv, next) := by
     simpa [unguarded, runEffectsWithGuardsAndEnv, SourceEffects.runEffectsWithEnv_eq_fold]
       using sourceFold

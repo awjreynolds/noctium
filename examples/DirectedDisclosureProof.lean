@@ -92,10 +92,10 @@ theorem successful_publish (ctx : EvalContext) (recipient registered pastEphemer
     rcases c with ⟨tx, ty⟩
     have finished (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
         runEffectsWithEnv ctx [] env state = .ok (env, state) := rfl
-    simp [finished, publish, Inbox, inputs, packet, state, Value.pack, Value.as,
+    simp [finished, publish, Inbox, inputs, packet, state, LedgerState.resetCallEffects, Value.pack, Value.as,
       runEffectsWithGuardsAndEnv, Verification.SourceEffects.runEffectsWithEnv_cons_step,
       runEffectWithEnv,
-      List.lookup, canonical_eq, Expr.eval, bind_assoc, pure_bind] at effects
+      List.lookup, canonical_eq, Expr.eval, bind_assoc] at effects
     repeat first
       | (simp +failIfUnchanged [List.lookup, updateAssoc, pure_bind,
           throw_error, map_error, bind_error] at effects)

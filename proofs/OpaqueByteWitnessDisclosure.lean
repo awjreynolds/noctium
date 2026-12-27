@@ -58,7 +58,7 @@ def inputs (id : Nat) (raw : Value) : EvalEnv :=
   [("caseId", .uint 255 id), ("$helper2", raw)]
 
 private def cleared (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 def written (state : LedgerState) (bs : List Nat) : LedgerState :=
   {cleared state with cells := updateAssoc "bytes" (.opaqueBytes bs) state.cells}
@@ -194,7 +194,7 @@ theorem readback (modulus : ctx.modulus = Field.modulus) (valid : Canonical ctx 
         .ok bs := ref_ok valid rfl
     unfold Entrypoint.evalReturns
     have shape : readBytes.returns = [⟨"payload", .opaqueBytes,
-        .disclose (site 25 37) (.ref "stored"), site 25 5⟩] := rfl
+        .disclose (site 26 37) (.ref "stored"), site 26 5⟩] := rfl
     rw [shape]
     simp only [List.mapM_cons, disclose_evaluation, eval, Bind.bind, Except.bind, canonical_eq]
     unfold Canonical SourceEffects.canonicalValue at valid

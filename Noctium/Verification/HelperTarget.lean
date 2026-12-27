@@ -106,6 +106,8 @@ def expression (inputs : List (String × Ty)) {ty : Ty} (env : Env) : Expr ty �
       let right ← expression inputs env right
       symbolic.poseidon domain left right
     else unsupported symbolic "noncanonical hash domain"
+  | .ult left right => do
+    pure (symbolic.op .lt (← expression inputs env left) (← expression inputs env right))
   | _ => unsupported symbolic "expression is outside the scalar fragment"
 
 /-- An evaluator result as a run that leaves the ledger alone. -/
@@ -515,6 +517,10 @@ theorem expression_sim (field : ctx.modulus = Field.modulus) (hash : ctx.poseido
           exact .inl rfl
         · rw [ite_eq_right fits, ite_eq_left (by omega)]
           exact .failed
+  case case28 env m n left right ihl ihr =>
+    refine op_sim .lt ihl ihr ?_
+    simp only [evaluated, Expr.eval]
+    cases left.eval ctx _ <;> cases right.eval ctx _ <;> rfl
   all_goals exact Sim.unsupported
 
 end

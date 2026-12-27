@@ -183,8 +183,7 @@ theorem outputFold_sound (ctx : EvalContext) (hash : Hash)
         restValid restUnused later
     refine ⟨(output.name, Value.pack output.ty value) :: tail, ?_, ?_,
       finalEnvironment⟩
-    · simp [evalOutput, evaluated, tailEval,
-        Except.bind, Except.map, Functor.map] <;> rfl
+    · simp [evalOutput, evaluated, tailEval, Except.map, Functor.map] <;> rfl
     · simp [tailNames]
 
 end Noctium.Verification.GenericStateOutputSoundness

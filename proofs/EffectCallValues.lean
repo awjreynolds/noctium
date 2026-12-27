@@ -378,7 +378,7 @@ def shapeOf : LedgerValueType → Option Shape
     (recordTypes valueEnv value).map fun fields => .map (.record tys) (.record value fields)
   | .composite env type => (recordTypes env type).map (.record type)
   | .list env type => (recordTypes env type).map .list
-  | .merkleTree .. => none
+  | .numberedSet .. | .merkleTree .. => none
 
 /-- The shape below a path with these key types. -/
 def Shape.at : Shape → List Key → Option Shape

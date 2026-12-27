@@ -69,7 +69,7 @@ theorem decoded (symbols : List Verification.NativeStateJson.SymbolicOp)
   rw [operations] at ok
   simp only [bind_ok] at ok
   -- The decoder checks the header, layout, state, ordered reads and guards before reading operations.
-  iterate 16 obtain ⟨_, _, ok⟩ := ok
+  iterate 14 obtain ⟨_, _, ok⟩ := ok
   obtain ⟨body, hbody, rows, hrows, h⟩ := ok
   cases hbody
   let expectedRows := (Compiler.nativeOperationsJson expectedPlan).getArr?.toOption.getD #[]

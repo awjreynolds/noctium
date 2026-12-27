@@ -34,7 +34,7 @@ def selectedCallerLowering :=
 
 def selectedCallerPlan (plan : Backend.Impact.Plan) : Lean.Json :=
   Compiler.nativePlanJson TargetProfile.current `OpenZeppelinPort.TokenMinter
-    TokenMinter.state none (Passes.pruneEntrypoint callerEntry) plan Bool.false
+    TokenMinter.state TokenMinter.constructor (Passes.pruneEntrypoint callerEntry) plan Bool.false
 
 private def fileBytes (text : String) : ArtifactBytes.Bytes := (text ++ "\n").toUTF8.data.toList
 

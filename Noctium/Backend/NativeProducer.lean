@@ -1485,8 +1485,7 @@ def checkInputRequirement (state : State) (input : InputRequirement) : Except St
     ensure (state.canonicalScalarInputs.contains input.identifier)
       "typed JubjubScalar input lacks its canonical reduce/encode equality bridge"
 
-/-- Validate a generated Native-scalar program against an independently derived
-typed statement/schedule. This does not authenticate a raw caller's Expected. -/
+/-- Reject a missing input, activity group or assertion required by the supplied statement. -/
 def validate (expected : Expected) (program : Json) : Except String Unit := do
   ensureGraphBudget (expectedTerms expected)
   ensure (expected.groupGuards.isEmpty || expected.groupGuards.length == expected.groups.length)

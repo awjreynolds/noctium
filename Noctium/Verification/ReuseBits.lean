@@ -18,6 +18,9 @@ inductive BitText (rows : List Json) : String → Prop
   | one : BitText rows "0x01"
   | checked {text : String}
       (row : instruction "constrain_to_boolean" [("val", toJson text)] ∈ rows) : BitText rows text
+  | compared {a b out : String} {bits : Nat} (named : Named out)
+      (row : instruction "less_than" [("a", toJson a), ("b", toJson b),
+        ("bits", toJson bits), ("output", toJson out)] ∈ rows) : BitText rows out
   | tested {a b out : String} (named : Named out)
       (row : instruction "test_eq" [("a", toJson a), ("b", toJson b), ("output", toJson out)]
         ∈ rows) : BitText rows out
@@ -44,6 +47,7 @@ theorem BitText.mono {rows more : List Json} {text : String} (known : BitText ro
   | zero => exact .zero
   | one => exact .one
   | checked row => exact .checked (subset _ row)
+  | compared named row => exact .compared named (subset _ row)
   | tested named row => exact .tested named (subset _ row)
   | negated named row => exact .negated named (subset _ row)
   | copied _ named row ih => exact .copied ih named (subset _ row)
@@ -56,6 +60,9 @@ native zero or one. Each rule only limits rows the evaluator accepts. -/
 structure BitRules (evaluate : Evaluator) : Prop where
   check : ∀ values outs, evaluate {op := some (toJson "constrain_to_boolean")}
     {val := values} = some outs → values = some [.native 0] ∨ values = some [.native 1]
+  compare : ∀ (bits : Nat) a b outs,
+    evaluate {op := some (toJson "less_than"), bits := some (toJson bits)} {a, b} = some outs →
+    outs = [.native 0] ∨ outs = [.native 1]
   test : ∀ a b outs, evaluate {op := some (toJson "test_eq")} {a, b} = some outs →
     outs = [.native 0] ∨ outs = [.native 1]
   not : ∀ a outs, evaluate {op := some (toJson "not")} {a} = some outs →
@@ -97,6 +104,12 @@ theorem BitText.reads (rules : BitRules evaluate) {rows : List Json} {text : Str
     have run := row_run accepted row (by ordinary_row)
     exact (rules.check (readTexts values [text]) _ (by rw [← run]; row_reads)).imp reads_one.mp
       reads_one.mp
+  | @compared a b out bits named row =>
+    have run := row_run accepted row (by ordinary_row)
+    have same := rules.compare bits (readTexts values [a]) (readTexts values [b]) _
+      (by rw [← run]; row_reads)
+    rw [named_read named]
+    simpa [outputs, instruction, field_mkObj, texts_string] using same
   | @tested a b out named row =>
     have run := row_run accepted row (by ordinary_row)
     have same := rules.test (readTexts values [a]) (readTexts values [b]) _

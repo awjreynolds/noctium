@@ -54,7 +54,7 @@ private theorem except_bind_ok (first : Except ε α) (next : α → Except ε �
 
 private theorem except_map_ok (first : Except ε α) (next : α → β) (value : β) :
     Except.map next first = .ok value ↔ ∃ intermediate, first = .ok intermediate ∧ next intermediate = value := by
-  cases first <;> simp [Except.map, Except.pure]
+  cases first <;> simp [Except.map]
 
 private theorem except_unit_bind (first next : Except ε Unit) :
     Except.bind first (fun _ => next) = .ok () ↔ first = .ok () ∧ next = .ok () := by
@@ -106,7 +106,7 @@ private theorem scalar_ref_validate_lookup {ty : Ty} (supported : ScalarType ty)
       split at lookup
       next equal =>
         have equalTy := scalar_type_beq_sound ScalarType.native foundTy equal
-        simpa [equalTy] using found
+        simp [equalTy]
       next unequal => cases lookup
   | bool =>
     simp only [Expr.validate, bind, except_bind_ok] at valid
@@ -118,7 +118,7 @@ private theorem scalar_ref_validate_lookup {ty : Ty} (supported : ScalarType ty)
       split at lookup
       next equal =>
         have equalTy := scalar_type_beq_sound ScalarType.bool foundTy equal
-        simpa [equalTy] using found
+        simp [equalTy]
       next unequal => cases lookup
   | uint maximum =>
     simp only [Expr.validate, bind, except_bind_ok] at valid
@@ -130,7 +130,7 @@ private theorem scalar_ref_validate_lookup {ty : Ty} (supported : ScalarType ty)
       split at lookup
       next equal =>
         have equalTy := scalar_type_beq_sound (ScalarType.uint maximum) foundTy equal
-        simpa [equalTy] using found
+        simp [equalTy]
       next unequal => cases lookup
 
 /-- All accepted normalized range and assertion requirements force successful
@@ -146,7 +146,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     ∃ value, expression.eval ctx values = .ok value ∧ Represents hash inputs ty normalized value := by
   induction admission generalizing types aliases values normalized with
   | native n =>
-    simp only [Expr.validate, Capabilities.nativeModulus, Field.modulus] at valid
+    simp only [Expr.validate] at valid
     have bound : n < Field.modulus := by
       simpa only [Expr.validate, Capabilities.nativeModulus, Field.modulus] using
         (show n < Field.modulus from by
@@ -204,7 +204,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     change Except.bind (a.validate Capabilities.scalarFragment types)
       (fun _ => b.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, Functor.map, Except.map, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [normalizeNativeAdd] at requirements
@@ -214,13 +214,13 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     apply normalized_success ctx hash implementation inputs aliases values environment.aliases _
       (ScalarExpression.add a b leftSupported rightSupported) _
       (by simp only [normalize, na, nb]; rfl) ((av + bv) % ctx.modulus)
-    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind, Except.map, Except.pure] <;> rfl)
+    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] <;> rfl)
   | mul a b leftSupported rightSupported ia ib =>
     simp only [Expr.validate] at valid
     change Except.bind (a.validate Capabilities.scalarFragment types)
       (fun _ => b.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, Functor.map, Except.map, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [arithmetic_eq, requireSourceType_eq] at requirements
@@ -230,13 +230,13 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     apply normalized_success ctx hash implementation inputs aliases values environment.aliases _
       (ScalarExpression.mul a b leftSupported rightSupported) _
       (by simp only [normalize, na, nb]; rfl) ((av * bv) % ctx.modulus)
-    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind, Except.map, Except.pure] <;> rfl)
+    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] <;> rfl)
   | sub a b leftSupported rightSupported ia ib =>
     simp only [Expr.validate] at valid
     change Except.bind (a.validate Capabilities.scalarFragment types)
       (fun _ => b.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, Functor.map, Except.map, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [subtraction_eq, requireSourceType_eq] at requirements
@@ -246,7 +246,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     apply normalized_success ctx hash implementation inputs aliases values environment.aliases _
       (ScalarExpression.sub a b leftSupported rightSupported) _
       (by simp only [normalize, na, nb]; rfl) ((ctx.modulus + av - bv) % ctx.modulus)
-    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind, Except.map, Except.pure] <;> rfl)
+    exact (by simp [Expr.eval, ea, eb, implementation.modulus, Field.modulus, bind, Except.bind] <;> rfl)
   | @uadd m n a b leftSupported rightSupported ia ib =>
     simp only [Expr.validate] at valid
     change Except.bind ((Ty.uint (m + n)).validate Capabilities.scalarFragment)
@@ -254,7 +254,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
         (fun _ => b.validate Capabilities.scalarFragment types)) = .ok () at valid
     rw [except_unit_bind, except_unit_bind] at valid
     have typeBound := uint_valid_bound (m + n) valid.1
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [normalizeUIntAdd, requireSourceType_eq] at requirements
@@ -279,7 +279,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
         (fun _ => b.validate Capabilities.scalarFragment types)) = .ok () at valid
     rw [except_unit_bind, except_unit_bind] at valid
     have typeBound := uint_valid_bound m valid.1
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [subtraction_eq, requireSourceType_eq] at requirements
@@ -288,10 +288,10 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     obtain ⟨bv, eb, bc, bq, bm⟩ := ib types aliases values environment bn valid.2.2 nb br
     have resultBound := requirements.1 (.binary "add" an.term (.unary "neg" bn.term), m)
       (List.mem_append_right _ (List.mem_singleton.mpr rfl))
-    simp [sourceScalar?, sourceNumber?, number] at am bm
-    simp only [Prod.fst, Prod.snd] at resultBound
+    simp [sourceScalar?, sourceNumber?] at am bm
+    simp only at resultBound
     rcases resultBound with ⟨found, meaning, bound⟩
-    simp [interpret, ScalarTermMeaning.interpret?, am, bm] at meaning
+    simp [interpret, am, bm] at meaning
     cases meaning
     change (scalar (av % Field.modulus + (scalar (Field.modulus - bv % Field.modulus)).val)).val ≤ m at bound
     rw [Nat.mod_eq_of_lt (show av < Field.modulus from ac.1),
@@ -320,7 +320,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
         (fun _ => b.validate Capabilities.scalarFragment types)) = .ok () at valid
     rw [except_unit_bind, except_unit_bind] at valid
     have typeBound := uint_valid_bound (m * n) valid.1
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [arithmetic_eq, requireSourceType_eq] at requirements
@@ -346,7 +346,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     rw [scalarGuards.1, scalarGuards.2] at valid
     simp only [(scalarType_notOpaque sourceType).1, (scalarType_notOpaque sourceType).2,
       (scalarType_notOpaque targetType).1, (scalarType_notOpaque targetType).2,
-      Bool.or_false, Bool.false_eq_true, if_false] at valid
+      Bool.or_false, Bool.false_eq_true, ite_false] at valid
     change Except.bind (target.validate Capabilities.scalarFragment)
       (fun _ => expression.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
@@ -381,7 +381,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
       have child := requirements_child hash inputs vn _ _ requirements
       obtain ⟨result, ev, vc, vr, vm⟩ := ih types aliases values environment vn valid.2 nv child
       have resultBound := requirements.1 (vn.term, maximum) (List.mem_append_right _ (List.mem_singleton.mpr rfl))
-      simp only [Prod.fst, Prod.snd] at resultBound
+      simp only at resultBound
       have vm' : interpret hash inputs vn.term = some (scalar (number sourceType result)) := by
         rw [sourceScalar_number sourceType result] at vm
         exact vm
@@ -401,13 +401,13 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
         (by simp only [normalize, nv]; rfl) (number sourceType result)
       have castEval := eval_cast_scalar ctx values expression sourceType (.uint maximum) result ev
       rw [castEval]
-      simp [scalarCast, typeBound, bound, canonical, scalar, Nat.mod_eq_of_lt sourceBound]
+      simp [scalarCast, typeBound, bound, canonical]
   | @letE source ty name expression body sourceScalar valueSupported bodySupported iv ib =>
     simp only [Expr.validate] at valid
     change Except.bind (expression.validate Capabilities.scalarFragment types)
       (fun _ => body.validate Capabilities.scalarFragment ((name, source) :: types)) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨vn, nv, bn, nb, equal⟩
     cases equal
     obtain ⟨vr, br⟩ := requirements_children hash inputs vn bn _ [] (by simpa using requirements)
@@ -425,7 +425,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     change Except.bind (condition.validate Capabilities.scalarFragment types)
       (fun _ => body.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨cn, nc, bn, nb, equal⟩
     cases equal
     have cr : Requirements hash inputs cn := by
@@ -446,7 +446,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
     have conditionTrue : cv = true := by
       rw [cm] at asserted
-      simp [sourceScalar?, sourceNumber?, scalar_one, scalar_zero] at asserted
+      simp [sourceScalar?, sourceNumber?] at asserted
       cases cv
       · exact False.elim (zero_ne_one asserted)
       · rfl
@@ -465,13 +465,11 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     simp only [Expr.validate] at valid
     have scalarKinds : ty.isBytes = false ∧ ty.isJubjub = false ∧ ty.isForeign = false := by
       cases scalarType <;> simp [Ty.isBytes, Ty.isJubjub, Ty.isForeign]
-    simp only [scalarKinds.1, scalarKinds.2.1, scalarKinds.2.2,
-      (scalarType_notOpaque scalarType).1, (scalarType_notOpaque scalarType).2,
-      Bool.or_false, Bool.false_eq_true, if_false] at valid
+    simp only [scalarKinds.1, Bool.false_eq_true, ite_false] at valid
     change Except.bind (a.validate Capabilities.scalarFragment types)
       (fun _ => b.validate Capabilities.scalarFragment types) = .ok () at valid
     rw [except_unit_bind] at valid
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨an, na, bn, nb, equal⟩
     cases equal
     simp only [arithmetic_eq, requireSourceType_eq] at requirements
@@ -488,14 +486,12 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
     simp only [Expr.validate] at valid
     have scalarKinds : ty.isBytes = false ∧ ty.isJubjub = false ∧ ty.isForeign = false := by
       cases scalarType <;> simp [Ty.isBytes, Ty.isJubjub, Ty.isForeign]
-    simp only [scalarKinds.1, scalarKinds.2.1, scalarKinds.2.2,
-      (scalarType_notOpaque scalarType).1, (scalarType_notOpaque scalarType).2,
-      Bool.or_false, Bool.false_eq_true, if_false] at valid
+    simp only [scalarKinds.1, scalarKinds.2.1, scalarKinds.2.2] at valid
     change Except.bind (c.validate Capabilities.scalarFragment types)
       (fun _ => Except.bind (a.validate Capabilities.scalarFragment types)
         (fun _ => b.validate Capabilities.scalarFragment types)) = .ok () at valid
     rw [except_unit_bind, except_unit_bind] at valid
-    simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+    simp only [normalize, bind, except_bind_ok] at normal
     rcases normal with ⟨cn, nc, an, na, bn, nb, equal⟩
     cases equal
     simp only [requireSourceType_eq] at requirements
@@ -531,7 +527,7 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
       change Except.bind (a.validate Capabilities.scalarFragment types)
         (fun _ => b.validate Capabilities.scalarFragment types) = .ok () at valid
       rw [except_unit_bind] at valid
-      simp only [normalize, bind, except_bind_ok, Except.pure] at normal
+      simp only [normalize, bind, except_bind_ok] at normal
       rcases normal with ⟨an, na, bn, nb, equal⟩
       cases equal
       obtain ⟨ar, br⟩ := requirements_children hash inputs an bn _ [] (by simpa using requirements)

@@ -133,7 +133,7 @@ theorem guarded_entrypoint_run_sound (state : List StateDecl) (sourceEntry : Ent
     encoded, layout, by simpa only [layout] using consumed, ?_⟩
   · unfold Entrypoint.run
     simp only [disclosure, circuitRun, Bind.bind, Except.bind, Pure.pure, Except.pure,
-      admittedState.unshielded_frame]
+      admittedState.call_frame]
     simp only [sourceEffects, evaluatedReturns]
   · apply (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp
     simpa only [List.map_map, Function.comp_def] using outputMeaning.symm.trans returnMeaning

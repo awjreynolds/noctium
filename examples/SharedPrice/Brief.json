@@ -1,0 +1,11 @@
+{
+  "purpose": "Replace the posted price if the caller saw the current price.",
+  "actors": "Readers and callers of reprice.",
+  "assets": "One public price. No funds.",
+  "privilegedRoles": "No price administrator. Any caller with the current price may update.",
+  "circuitReplacement": "No deployment authority assigned for this local example.",
+  "privacy": "No secrets. Everyone sees both arguments and the stored price.",
+  "knownRisks": "Any caller can set an arbitrary price or race another caller.",
+  "outOfScope": "Market accuracy, access control and deployment.",
+  "securityContact": "Follow SECURITY.md in this repository."
+}

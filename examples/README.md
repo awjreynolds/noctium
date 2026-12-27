@@ -1,144 +1,227 @@
 # Noctium examples
 
-Use the current authoring examples below. They import `Noctium.Frontend`, open
-`Noctium`, and use `noctium_*` declarations.
+If you know Compact, start with [SharedPrice](SharedPrice/Contract.lean).
+A contract declares public ledger cells. An entry reads and writes those cells
+and uses a circuit to check inputs. The constructor sets the price to 5.
+The entry accepts a new price only if the caller saw the current price.
 
-| Example | What to read |
-| --- | --- |
-| [Bounded scalars](BoundedScalars.lean) | Private numeric inputs, inferred arithmetic bounds and a public ledger update. |
-| [Disclosure](Disclosure.lean) | Explicit release of a private value or decision. |
-| [Private claim](NoctiumPrivateClaim.lean) | Private witness inputs and calculations, approved public root/nullifier values, and a public replay-prevention map. |
-| [Private state counter](PrivateStateCounter.lean) | A wallet-owned private cell, a typed untrusted callback, explicit proof conditions, a checked public ledger read and a staged private update. |
-| [OpenZeppelin public supply](openzeppelin/PublicSupply.lean) | Checked 128-bit accounting. Public supply changes reveal the amount even when the input is marked private. |
+## Build and test a project
 
-A `private` circuit input is a witness value supplied by your application. It is
-not a declaration of persisted private state. Contract ledger cells and maps are
-public. Private application state and witness callbacks use the runtime's private
-state lifecycle, described in the [typed witness guide](../docs/development/typed-witnesses.md).
+Run from the clone root with the pinned Lean and Rust toolchains. Only run
+trusted projects. Lean executes code during compilation, tests and reporting.
 
-Ordinary private calculations retain their private origin. `disclose(result)`
-authorizes a public release of that result. An accepted proof reveals that its
-declared relation holds. `assert` states a circuit constraint, so passing a
-private assertion should not be described as revealing no information. The
-readable witness source form uses `prove` for these acceptance conditions.
-
-In the private state counter, `read private Wallet.saved as previous` accesses
-wallet state. `stage Wallet.saved := next` records a pending update. Neither
-operation publishes the value. An output derived from `next` requires
-`disclose(next)`. The example instead returns an already-public expected value
-and proves its relationship to the callback result. Acceptance reveals that
-relationship. Here, `next = previous + 1` and `next = expected` reveal both
-counter values from the public expected value. The example demonstrates private
-storage and staged execution, with no counter-confidentiality claim. A private
-cache does not authenticate a ledger balance or secret.
-
-Compilation emits a source `.observations.json` alongside the circuit and witness
-plan. It lists input visibility, private reads and stages, callback names,
-authored proof conditions and explicit releases. It is a source review aid,
-not a non-disclosure theorem or a verified bundle artifact. Contract ledger
-activity, generated range checks, failures and timing require separate review.
-
-## Import a separately built circuit
-
-Run this in Bash from the repository root with Node.js on `PATH`. Before running
-offline, use [elan](../CONTRIBUTING.md#development-checks) to install the pinned
-Lean 4.35.0 toolchain with `elan toolchain install "$(cat lean-toolchain)"`.
-The first command builds the Noctium CLI and frontend imports in a clean
-checkout. The example uses fresh scratch under `build/experiments`.
-
-```bash
-(
-  set -euo pipefail
-  lake build noctium Noctium.Cli Noctium.Compiler Noctium.Frontend
-  mkdir -p build/experiments
-  scratch=$(mktemp -d "$PWD/build/experiments/imported-circuit.XXXXXXXX")
-  trap 'rm -rf -- "$scratch"' EXIT
-  mkdir -p "$scratch/imports"
-
-  cat > "$scratch/imports/ImportedCircuitLibrary.lean" <<'LEAN'
-import Noctium.Frontend
-open scoped Noctium
-namespace ImportedCircuitLibrary
-noctium_circuit claimRelation where
-  public value : Native
-  output result : Native := value
-end
-noctium_circuit unusedRelation where
-  public value : Native
-  output result : Native := value
-end
-end ImportedCircuitLibrary
-LEAN
-  lake env lean --root="$scratch/imports" \
-    -o "$scratch/imports/ImportedCircuitLibrary.olean" \
-    "$scratch/imports/ImportedCircuitLibrary.lean"
-
-  cat > "$scratch/imported.lean" <<'LEAN'
-import ImportedCircuitLibrary
-import Noctium.Frontend
-open scoped Noctium
-noctium_contract ImportedCircuitContract where
-  cell total : Native
-  entry claim uses ImportedCircuitLibrary.claimRelation where
-    write total := result
-  end
-end
-LEAN
-  env LEAN_PATH="$scratch/imports:$PWD/.lake/build/lib/lean" \
-    .lake/build/bin/noctium compile "$scratch/imported.lean" \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-    --output "$scratch/imported-output"
-  test -f "$scratch/imported-output/ImportedCircuitLibrary.claimRelation.zkir"
-  test -f "$scratch/imported-output/ImportedCircuitContract.claim.impact.json"
-  test -f "$scratch/imported-output/ImportedCircuitContract.claim.zkir"
-  test ! -e "$scratch/imported-output/ImportedCircuitLibrary.unusedRelation.zkir"
-  test ! -e "$scratch/imported-output/ImportedCircuitLibrary.unusedRelation.impact.json"
-  node - "$scratch/imported-output/noctium.json" <<'JS'
-const fs = require('node:fs');
-const manifest = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-if (manifest.circuits.length !== 1 ||
-    manifest.circuits[0].name !== 'ImportedCircuitLibrary.claimRelation' ||
-    manifest.contracts[0].entrypoints[0].circuit !==
-      'ImportedCircuitLibrary.claimRelation') {
-  throw new Error('the imported circuit selection changed');
-}
-if (manifest.contracts[0].entrypoints[0].nativeCircuitQualified !== false ||
-    manifest.deployable !== false) {
-  throw new Error('imported source proof provenance was overstated');
-}
-JS
-
-  cat > "$scratch/unresolved-imported.lean" <<'LEAN'
-import ImportedCircuitLibrary
-import Noctium.Frontend
-open scoped Noctium
-noctium_contract UnresolvedImportedCircuitContract where
-  entry claim uses ImportedCircuitLibrary.missingRelation where
-  end
-end
-LEAN
-  if env LEAN_PATH="$scratch/imports:$PWD/.lake/build/lib/lean" \
-    .lake/build/bin/noctium compile "$scratch/unresolved-imported.lean" \
-    --output "$scratch/unresolved-imported-output" \
-    > "$scratch/missing.log" 2>&1; then
-    printf '%s\n' 'missing circuit unexpectedly compiled' >&2
-    exit 1
-  fi
-  grep -F 'entrypoint requires a registered Noctium circuit' "$scratch/missing.log"
-  test ! -e "$scratch/unresolved-imported-output"
-)
+```sh
+source scripts/noctium-dev-env.sh
+lake build noctium
+cargo build --locked --manifest-path runtime/Cargo.toml --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
+.lake/build/bin/noctium new Price
+.lake/build/bin/noctium test Price
+.lake/build/bin/noctium compile Price/Contract.lean --output build/Price
+.lake/build/bin/noctium cost build/Price --save Price/cost.json
+.lake/build/bin/noctium cost build/Price --baseline Price/cost.json
 ```
 
-The qualified `claimRelation` is selected by `ImportedCircuitContract.claim`.
-The sibling `unusedRelation` stays out of the emitted circuit set. The failing
-case uses an imported name without a registered Noctium circuit and leaves no
-artifact directory. This source-only output is not a deployable bundle. This
-workflow matches the [CLI regression](../tests/cli.sh).
+Choose a fresh directory. Start the name with an uppercase letter and use
+ASCII letters and digits. The name becomes the contract name. Open
+`Price/Contract.lean` to change the ledger or circuit and `Price/Tests.lean`
+to change the expected behaviour. Keep the generated imports and version checks.
 
-## Historical qualified source
+Expect three passes and 21 compiled calls. The [tests](SharedPrice/Tests.lean)
+reject a stale request, check a range of prices and retry after a refused update.
+Put `test_interface Price` after the imports. Lean generates the operation
+and reader names from the contract. Use named arguments so an input rename
+breaks the test build. For example, add this case to the `tests` list.
 
-[PrivateClaim.lean](PrivateClaim.lean) retains its original technical spelling and
-exact bytes because published proof and deployment records identify this source.
-It is a historical qualification fixture. The current teaching copy above uses
-Noctium names and explicit derived-value release, and does not inherit those
-proof or deployment receipts. See the [actual-source proof guide](../docs/development/private-claim-proofs.md).
+```lean
+  unit "keep the last price" do
+    let start ← Price.deploy
+    let paid ← call start (Price.reprice (seen := 5) (next := 8))
+    let kept ← refuse paid "stale price" (Price.reprice (seen := 5) (next := 9))
+    unless Price.price kept == some 8 do throw "wrong price"
+```
+
+Use the exact assertion text in `refuse`. A refusal preserves ledger and wallet
+state and clears the call outputs. For an entry named `Token.claim` with an
+output named `amount`, check `Token.claim.amount paid == some 12` on the
+snapshot returned by `call`. The reader returns `none` before a call, after a
+refusal or after another entry runs. Entry returns use the same syntax.
+Use disposable inputs. Out-of-range diagnostics print the invalid value.
+The runner compares the constructor result, acceptance, outputs and public
+state with the native runtime and checks each recorded call on the compiled
+circuit. Each suite needs at least one call. No proof or network is involved.
+The runner then [changes values in accepted calls](../docs/guide/testing.md#values-that-a-dishonest-prover-changes),
+as a dishonest prover could. The report lists each value that passes.
+
+Run `.lake/build/bin/noctium test examples/Token` for a [balance map](Token/Tests.lean).
+Pass constructor arguments to `deploy`. A missing balance reads as `none`.
+The [collection test](../tests/ReplayCollections/Tests.lean) also reads a set,
+counter, list, nested map and record. Record readers use the cell and field names
+joined by an underscore. The [private test](../tests/ReplayPrivate/Tests.lean)
+supplies the initial wallet cell at deployment and a witness result per call.
+The native controller checks scalar reads and staged writes. A refused call
+discards the writes. Use disposable test values. Keep secrets out of test names,
+error messages and logs.
+
+Unsupported forms include Merkle trees, record keys, witness constructors,
+branching private programs and private stages computed from arbitrary expressions.
+Use direct scalar references for private stages. The runner reports unsupported
+operations before replay.
+
+`test` discards its build. `compile` keeps a bundle in a new or empty directory.
+Save the cost baseline once. After edits, compile to an empty directory and
+compare against the saved file. More rows, a higher k or a changed operation
+list fail the comparison. Rows and k measure circuit size, not fees.
+
+## Choose who may replace circuits
+
+Run `noctium authority Price` to inspect the choice. New projects have none.
+Choose one of these forms before deployment.
+
+- `noctium authority Price locked` gives nobody permission to replace circuits.
+  If the network retires the proof system version, the contract may stop
+  working. Plan a migration before locking.
+- `noctium authority Price 1 "$PUBLIC_KEY"` gives one signer permission.
+- `noctium authority Price 2 "$KEY_A" "$KEY_B" "$KEY_C"` requires two of
+  three committee members. Choose a positive threshold up to the number of
+  distinct public keys. Users must trust the chosen signer or committee.
+  Any key replacement voids the report.
+
+Supply public keys only. Use `schnorr:` and 64 lowercase hex digits, or
+`ecdsa:` and a compressed public key (02 or 03 plus 64 lowercase hex digits).
+The command checks encoding shape only. Keep the ordered declaration in
+`Price/authority.txt` with the project. The command refuses to overwrite the
+file. Editing the file changes the declaration alone.
+
+The direct localnet client supports locked deployment only. The command
+refuses signer declarations before starting a node. The verification report records
+the declared choice, including a missing choice, without reading the chain.
+Checking the deployed committee, threshold and verifier keys requires a
+chain readback even with saved receipts.
+
+## Prove a price update and check the verification report
+
+Use committed compiler and profile sources. Localnet needs Docker, the node
+and relay images pinned in [development_chain.py](../scripts/development_chain.py),
+`build/zkir/build-manifest.json` and verified public parameters in
+`build/verified-params` (degrees 9 and 12 plus DUST).
+
+For this disposable example, choose a lock explicitly.
+
+```sh
+.lake/build/bin/noctium authority Price locked
+.lake/build/bin/noctium localnet Price --save-evidence
+.lake/build/bin/noctium report Price --output price.json
+.lake/build/bin/noctium report Price --check price.json
+```
+
+Localnet runs the last typed test on a disposable development node with
+the public genesis seed. The starter deploys at 5, updates to 8, refuses a
+stale update locally and updates to 9. See [the faucet](../docs/guide/localnet.md)
+for a map and the lost reply drill. Look for Deploy and Call heights and transaction
+IDs in `Price/localnet.txt` and the public verifier in
+`Price/keys/Price.reprice.verifier`. Start with neither the file nor the keys
+directory present. The command removes its containers, proving key and journal.
+The node uses rc.0 rules. This run gives no rc.2 node qualification.
+
+Use Node 24. Fill every string in `Price/Brief.json` before requesting a
+verification report. Name the privileged roles, who controls circuit replacement,
+what stays private and from whom, and a public security contact. The tool checks
+for nonblank answers and includes your words verbatim. Keep secrets out.
+See [the example brief](SharedPrice/Brief.json).
+
+Run from the Git checkout with built Lake dependencies. Imported Lean packages
+execute during compilation. The report records their revisions and hashes the
+loaded Lean sources. Project modules such as `Rules.Price` live in
+`Price/Rules/Price.lean`. Recheck in a trusted environment. Each operation lists
+public arguments, private names, public outputs, returns and ledger effects.
+Registration means at least one checked source policy registration for the
+operation. Review scope, assumptions and circuit linkage separately.
+
+Choose a new report file. The checker rebuilds the project, reruns tests and
+compares every field. Lake rechecks the compiler and imported Noctium modules
+against local build traces. Rebuild stale modules before requesting a report.
+The report includes the target, source, plan and circuit hashes, test outcomes
+and theorem axioms. The console names theorem dependencies. A failed suite or
+a dependency on `sorryAx` gives a nonzero exit even when the report matches.
+
+`frontExecutableSha256` and `replayRunnerSha256` identify the executable bytes.
+A project without tests has no runner digest. Local hashes and build traces
+give no independent authentication of the binaries. Each operation lists
+accepted and refused calls from successful compiled replays, including
+shortened counterexamples. Source-only sequence runs contribute no calls.
+A zero means no such call passed replay.
+The separate `changedValues.checked` field lists each sampled operation with
+its accepted sample size (`calls`), changes tried (`tried`) and circuit refusals
+(`refused`). `changedValues.notChecked` names every other operation. A missing
+or failed suite earns no sample credit, even for a replayed counterexample.
+A sample gives no proof of full constraint coverage.
+
+Missing attachments appear as missing. The checker compares saved transaction
+IDs and hashes the receipt and verifier without querying a node or deriving
+keys. The report ignores `mutations.json` because the suite does not run
+those declarations. A match establishes local agreement. Axiom lists
+depend on trusted imports. The report gives no signature or independent audit.
+
+## Find a fault across calls
+
+```sh
+.lake/build/bin/noctium test examples/DoubleBooking
+```
+
+Expect exit 1. Each booking passes alone. [bookBob](DoubleBooking/Contract.lean)
+omits the check for Alice's reservation. Seed 42 reaches both reservations
+on step 5 of sequence 6, after 14 accepted and 31 refused calls. Replay checks
+the two calls left after removing unnecessary steps.
+
+```text
+bookAlice(confirm=true) -> bookBob(confirm=true)
+```
+
+In a scratch copy, add the following before `write bob := true`.
+
+```lean
+    read alice as taken
+    assert eq(taken, false), "already booked"
+```
+
+Expect 30 acceptances and 66 refusals across 12 sequences after the fix.
+Use [the booking tests](DoubleBooking/Tests.lean) as a template. Give each
+entry a generator for synthetic inputs. Keep the seed, generator order,
+bounds and toolchain fixed to reproduce a run. Anyone with the seed and
+generators learns the inputs. Use public invariant labels.
+
+Each sequence starts from the supplied deployment, including its constructor
+arguments and initial private values. A failed constraint or guard consumes one step. After each accepted
+call the runner checks the named predicates in order. Every named operation
+needs an acceptance. The first violation stops the run. The runner removes
+one call at a time while the same violation persists, keeping arguments fixed.
+Counts exclude shrinking and replay. A passing campaign replays the first
+sequence by default. A failed invariant replays the shortened sequence.
+A replay pass leaves the invariant failure in place.
+
+In the report, `runs` gives the requested count and `attemptedRuns` includes
+the failing run. Look under `suite.tests` for the seed, counts, failed
+invariant, shortened public calls and separate counterexample replay outcome.
+
+## Read another example
+
+| Example | What to look for |
+| --- | --- |
+| [Bounded scalars](BoundedScalars.lean) | Private numeric inputs, arithmetic bounds and public writes. |
+| [Disclosure](Disclosure.lean) | Release a derived value with `disclose(result)`. |
+| [Private claim](NoctiumPrivateClaim.lean) | Public roots, nullifiers and a replay-prevention map. |
+| [Private state counter](PrivateStateCounter.lean) | Read a wallet cell, constrain an untrusted callback and stage a private update. |
+| [OpenZeppelin public supply](openzeppelin/PublicSupply.lean) | Checked 128-bit accounting. Public changes reveal the amount. |
+
+A private input supplies a witness for one call. For persistent private state,
+see the [typed witness guide](../docs/development/typed-witnesses.md).
+An accepted proof reveals the asserted relationship. In the counter example,
+the public expected value reveals both the new counter and its predecessor.
+The generated `.observations.json` lists source-level releases and proof
+conditions for review. Public ledger activity, failures and timing need
+separate review.
+
+The [CLI regression](../tests/cli.sh) covers imports from a separately built
+circuit. [PrivateClaim.lean](PrivateClaim.lean) preserves the exact source of
+[historical proof records](../docs/development/private-claim-proofs.md).
+Those records do not cover the teaching copy.

@@ -2086,7 +2086,7 @@ def ModuleContractPlan.assembleContract (plan : ModuleContractPlan) (name : Stri
       callInputViews := template.callInputViews
       span := template.span
       effectSpans := template.effectSpans}]
-  let ctor := if plan.constructor?.isNone && plan.state.any (·.sealed) then some {} else plan.constructor?
+  let ctor := some (plan.constructor?.getD {})
   pure {name, state := plan.state, constructor := ctor, entrypoints}
 
 def Expansion.resolveImport (expansion : Expansion) (module : ModuleKey)

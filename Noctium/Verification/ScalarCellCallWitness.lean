@@ -39,7 +39,7 @@ theorem lowerEntrypoint_construct_scalar_cell_witness
       ScalarCellSourceReads.sourceReadInputs
         ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
-        (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       let seed := ScalarCellWitnessReadSeed.seedReadValues inputs entries
       InputFrame seed witness ∧

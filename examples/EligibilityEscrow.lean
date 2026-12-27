@@ -10,7 +10,7 @@ noctium_circuit proveEligibility where
   public beneficiary : Native
   public tag : Native
   private credential : Native
-  assert eq(poseidon2(17, credential, beneficiary), tag)
+  assert eq(poseidon2(17, credential, beneficiary), tag), "credential does not match the beneficiary"
 end
 
 noctium_contract EligibilityEscrow where
@@ -20,11 +20,11 @@ noctium_contract EligibilityEscrow where
   cell payee : Native
   entry release uses proveEligibility where
     read eligibilityTag as registered
-    require eq(registered, tag)
+    assert eq(registered, tag), "registered does not match tag"
     read locked as funded
-    require eq(eq(funded, 0), false)
+    assert eq(eq(funded, 0), false), "escrow has no funds"
     read credited as previousCredit
-    require eq(previousCredit, 0)
+    assert eq(previousCredit, 0), "beneficiary already credited"
     write locked := 0
     write credited := funded
     write payee := beneficiary

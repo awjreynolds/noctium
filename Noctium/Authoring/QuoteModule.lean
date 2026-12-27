@@ -48,12 +48,12 @@ def step? : Effect → Option Step
   | _ => none
 
 def entry? : Entrypoint → Option Entry
-  | ⟨name, circuit, [], [], effects, [], [], span, spans, []⟩ => do
+  | ⟨name, circuit, [], [], effects, [], [], span, spans, [], []⟩ => do
     return ⟨name, circuit, ← effects.mapM step?, span, spans⟩
   | _ => none
 
 def body? : Contract → Option Body
-  | ⟨name, cells, none, entries, span⟩ => do
+  | ⟨name, cells, some ⟨[], [], [], [], [], [], [], none⟩, entries, span⟩ => do
     return ⟨name, ← cells.mapM cell?, ← entries.mapM entry?, span⟩
   | _ => none
 
@@ -70,7 +70,7 @@ def Entry.restore (e : Entry) : Entrypoint :=
    span := e.span, effectSpans := e.spans}
 
 def Body.restore (b : Body) : Contract :=
-  {name := b.name, state := b.cells.map Cell.restore,
+  {name := b.name, «constructor» := some {}, state := b.cells.map Cell.restore,
    entrypoints := b.entries.map Entry.restore, span := b.span}
 
 private theorem restored_map {α β : Type} (encode : α → Option β) (restore : β → α)

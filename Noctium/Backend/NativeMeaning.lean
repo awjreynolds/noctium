@@ -1103,6 +1103,8 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
       term := .unary opcode normalized.term
       bounds := normalized.bounds ++ [(normalized.term, maximum)]
       assertions := normalized.assertions ++ [nonzero] }
+  | .ult (m := m) (n := n) left right => do
+    pure (arithmetic ty s!"less_than:{(max m n).log2 + 1}" (← normalize env left) (← normalize env right))
   | .eq left right => do pure (arithmetic ty "test_eq" (← normalize env left) (← normalize env right))
   | .cast target value => do
     let value ← normalize env value

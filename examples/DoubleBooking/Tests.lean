@@ -1,0 +1,23 @@
+import Contract
+import Noctium.Testing
+
+open Noctium.Testing
+test_interface DoubleBooking
+
+private def alice (confirm : Bool) := DoubleBooking.bookAlice (confirm := confirm) (ticket := 73)
+private def bob (confirm : Bool) := DoubleBooking.bookBob (confirm := confirm) (ticket := 73)
+
+private def exclusive (state : Snapshot) : Bool :=
+  !(DoubleBooking.alice state == some true && DoubleBooking.bob state == some true)
+
+def tests : List Test := [
+  property "each booking alone" [alice, bob] fun book => do
+    unless exclusive (← call (← DoubleBooking.deploy) (book true)) do throw "double booking",
+  sequences "bookings" DoubleBooking.deploy {
+    seed := 42
+    runs := 12
+    depth := 8
+    calls := [alice, bob].map fun book => fun g => book (randBool g).1
+    invariants := [("one reservation", exclusive)]
+  }
+]

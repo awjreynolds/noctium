@@ -378,12 +378,12 @@ def decodePlan (bytes : ArtifactBytes.Bytes) := ArtifactBytes.parse bytes
 private def sameHeader (raw : Json) : _root_.Bool :=
   let amount := toJson "UIntRange<18446744073709551616>"
   let header := json% {
-    "schemaVersion":1, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "schemaVersion":2, "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EligibilityEscrow","entrypoint":"release",
     "nativeCircuitFile":"EligibilityEscrow.release.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
-    "circuit":{"name":"proveEligibility","inputs":[
+    "circuit":{"sharedBindings":[],"name":"proveEligibility","inputs":[
       {"name":"beneficiary","type":"Native","visibility":"public"},
       {"name":"tag","type":"Native","visibility":"public"},
       {"name":"credential","type":"Native","visibility":"private"}],

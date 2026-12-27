@@ -268,7 +268,7 @@ theorem readCell_source_step (ctx : EvalContext) (env : EvalEnv)
     env state]
   simp only [runEffectWithEnv, lookup]
   rw [ScalarNormalization.number_pack_as ty value canonical]
-  simp only [Bool.false_eq_true, ↓reduceIte]
+  simp only
   change (if !(SourceEffects.canonicalValue ctx ty value) then _ else _) = _
   simp [checked]
   rfl
@@ -370,7 +370,7 @@ theorem requireAbsent_source_step (ctx : EvalContext) (env : EvalEnv)
   · rw [sourceStep_eq_runEffect ctx
       (.requireAbsent name keyTy keyExpr) env state]
     simp [runEffectWithEnv, keyEval, mapLookup, sourceAbsent,
-      bind, Except.bind, Except.pure]
+      bind, Except.bind]
     rfl
   · exact final
 
@@ -379,7 +379,7 @@ theorem require_source_step (ctx : EvalContext) (env : EvalEnv)
     (evaluated : condition.eval ctx env = .ok true) :
     SourceEffects.step ctx (.require condition) (env, state) = .ok (env, state) := by
   rw [sourceStep_eq_runEffect ctx (.require condition) env state]
-  simp [runEffectWithEnv, evaluated, bind, Except.bind, Except.pure]
+  simp [runEffectWithEnv, evaluated, bind, Except.bind]
   rfl
 
 theorem writeCell_exact (items : List Slot) (slot : Nat) (old value : Cell)
@@ -562,7 +562,7 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
   · have typed := encodedMapEntries_typed keyTy valueTy entries encodedEntries mapped
     have checked := mapEntries_typeCheck entries keyTy valueTy name typed
     rw [sourceStep_eq_runEffect]
-    simp only [runEffectWithEnv, keyEval, valueEval, mapLookup, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]
+    simp only [runEffectWithEnv, keyEval, valueEval, mapLookup, bind, Except.bind]
     change ((fun _ : PUnit => (env, next)) <$>
       (forIn entries PUnit.unit fun entry _ =>
         if (entry.1.as keyTy).isNone || (entry.2.as valueTy).isNone then

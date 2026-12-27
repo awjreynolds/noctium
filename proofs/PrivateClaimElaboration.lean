@@ -35,6 +35,11 @@ def reviewed : Contract :=
       .eq nullifierExpression (.ref "suppliedNullifier")]
     outputs := [⟨"nullifier", .native, .ref "suppliedNullifier", {}⟩] }
   { name := "PrivateClaim"
+    «constructor» := some {
+      parameters := [⟨"root", .scalar .native⟩, ⟨"campaign", .scalar .native⟩]
+      initializers := [
+        ⟨"acceptedRoot", .scalar .native, .scalar (.ref (ty := .native) "root")⟩,
+        ⟨"campaignId", .scalar .native, .scalar (.ref (ty := .native) "campaign")⟩] }
     state := [{ name := "acceptedRoot", kind := .cell .native },
       { name := "campaignId", kind := .cell .native },
       { name := "spent", kind := .map .native .bool }]

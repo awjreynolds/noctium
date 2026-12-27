@@ -60,8 +60,11 @@ private def decodeOp (raw : Json) : Except String Op := do
 
 private def plan (writing : _root_.Bool) (operations : Json) : Json :=
   let common := json% {
-    "schemaVersion":1,
+    "schemaVersion":2,
     "opaqueBytesCodec":"suffix-01-v1",
+    "constructor":{"parameters":[{"name":"initial","type":"OpaqueBytes"}],
+      "initializers":[{"state":"bytes","type":"OpaqueBytes",
+        "value":{"kind":"scalarExpression","expression":{"tag":"reference","name":"initial"}}}]},
     "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"OpaqueByteWitnessCell.OpaqueByteWitnessCell",
@@ -72,7 +75,7 @@ private def plan (writing : _root_.Bool) (operations : Json) : Json :=
       "entrypoint":"publish",
       "nativeCircuitFile":"OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.zkir",
       "reads":[{"name":"caseId","type":"UIntRange<256>"}],
-      "circuit":{"name":"OpaqueByteWitnessCell.discloseBytes",
+      "circuit":{"sharedBindings":[],"name":"OpaqueByteWitnessCell.discloseBytes",
         "file":"OpaqueByteWitnessCell.discloseBytes.zkir","constraints":[],
         "inputs":[{"name":"caseId","type":"UIntRange<256>","visibility":"public"},
           {"name":"$helper2","type":"OpaqueBytes","visibility":"private"}],
@@ -86,7 +89,7 @@ private def plan (writing : _root_.Bool) (operations : Json) : Json :=
       "reads":[{"name":"stored","type":"OpaqueBytes"}],
       "returns":[{"name":"payload","type":"OpaqueBytes","visibility":"public",
         "expression":{"tag":"reference","name":"stored"}}],
-      "circuit":{"name":"OpaqueByteWitnessCell.readCell","file":"OpaqueByteWitnessCell.readCell.zkir",
+      "circuit":{"sharedBindings":[],"name":"OpaqueByteWitnessCell.readCell","file":"OpaqueByteWitnessCell.readCell.zkir",
         "inputs":[],"outputs":[],"constraints":[]}}
   (fields.getObj?.toOption.getD {}).toList.foldl (fun x (k,v) => x.setObjVal! k v) common
 
@@ -269,6 +272,7 @@ open OpaqueByteWitnessDisclosure (Canonical inputs published readback publish re
 atom for the Impact push. The selected FAB oracle determines the private
 field for nonempty bytes. The protocol uses zero for the empty atom. -/
 structure RawBinding (ctx : EvalContext) (reply : Value) (atom bs : List Nat) (x : Scalar) : Prop where
+  suffixCodec : ctx.compactBinaryKeys = Bool.false
   typed : reply = .opaqueBytes bs
   retained : atom = encodeOpaqueBytes bs
   canonical : Canonical ctx bs
@@ -277,14 +281,15 @@ structure RawBinding (ctx : EvalContext) (reply : Value) (atom bs : List Nat) (x
 
 variable {ctx : EvalContext} {bs atom old : List Nat} {reply : Value} {id : Nat}
 
-theorem empty_binding (context : EvalContext) :
+theorem empty_binding (context : EvalContext) (codec : context.compactBinaryKeys = Bool.false) :
     RawBinding context (.opaqueBytes []) [] [] zero :=
-  ⟨rfl, rfl, rfl, by decide, rfl⟩
+  ⟨codec, rfl, rfl, rfl, by decide, rfl⟩
 
 theorem trailing_zero_binding (context : EvalContext) (field : Scalar)
+    (codec : context.compactBinaryKeys = Bool.false)
     (compressed : context.opaqueBytesCompress [0, 255, 0, 1] = .ok field.val) :
     RawBinding context (.opaqueBytes [0, 255, 0]) [0, 255, 0, 1] [0, 255, 0] field :=
-  ⟨rfl, rfl, rfl, by decide, compressed⟩
+  ⟨codec, rfl, rfl, rfl, by decide, compressed⟩
 
 theorem projected (modulus : ctx.modulus = Field.modulus)
     (binding : RawBinding ctx reply atom bs x) :
@@ -304,9 +309,13 @@ theorem projected (modulus : ctx.modulus = Field.modulus)
   change (do
     unless SourceEffects.canonicalValue ctx .opaqueBytes bs do
       throw "invalid opaque byte input"
-    let result ← if bs.isEmpty then pure 0 else ctx.opaqueBytesCompress (encodeOpaqueBytes bs)
+    if ctx.compactBinaryKeys && (bs.length ≥ 2^19 || bs.getLast? == some 0) then
+      throw "noncanonical binary key"
+    let atom := if ctx.compactBinaryKeys then bs else encodeOpaqueBytes bs
+    let result ← if bs.isEmpty then pure 0 else ctx.opaqueBytesCompress atom
     if result < ctx.modulus then pure result
     else throw "FAB Compress oracle returned a noncanonical field" : Except String Nat) = _
+  simp only [binding.suffixCodec, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   have compressed := binding.compressed
   rw [binding.retained] at compressed
   unfold Canonical at valid
@@ -378,7 +387,9 @@ def run (directory : System.FilePath) : IO Unit := do
   let changed := push.setObjVal! "inputs" (.arr (values.set! 4 (.str "%input_caseId")))
   let wrongField := raw.setObjVal! "instructions" (.arr (rows.set! 6 changed))
   let substituted := {f with publish := bytesOf wrongField}
-  let _ ← IO.ofExcept (decode substituted)
+  let decoded ← IO.ofExcept (decode substituted)
+  unless decoded.publish ≠ expected.publish && {decoded with publish := expected.publish} = expected do
+    throw (IO.userError "expected only a changed publish program")
   if check substituted then throw (IO.userError "accepted caseId as the public Compress field")
   let writePlan := ArtifactBytes.tree f.writePlan
   IO.ofExcept (NativeRelationJson.refuseLayouts
@@ -389,11 +400,15 @@ def run (directory : System.FilePath) : IO Unit := do
   let some store := ops[3]? | throw (IO.userError "missing raw Cell write")
   let wrongOp := store.setObjVal! "alignment" (.str "field")
   let wrongPlan := writePlan.setObjVal! "operations" (.arr (ops.set! 3 wrongOp))
+  let .error "unsupported opaque Cell operation" := decode {f with writePlan := bytesOf wrongPlan} |
+    throw (IO.userError "wrong opaque writePlan refusal")
   if check {f with writePlan := bytesOf wrongPlan} then
     throw (IO.userError "accepted a field-aligned opaque write")
   let wrongReturn := (ArtifactBytes.tree f.readPlan).setObjVal! "returns"
     (json% [{"name":"payload","type":"OpaqueBytes","visibility":"public",
       "expression":{"tag":"reference","name":"disclosedBytes"}}])
+  let .error "incorrect opaque Cell metadata" := decode {f with readPlan := bytesOf wrongReturn} |
+    throw (IO.userError "wrong opaque readPlan refusal")
   if check {f with readPlan := bytesOf wrongReturn} then
     throw (IO.userError "accepted the wrong public return reference")
 

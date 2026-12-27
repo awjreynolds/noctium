@@ -11,7 +11,7 @@ def expressionSchedule : List Statement → List Term
   | [] => []
   | .bind _ _ value :: rest => value :: expressionSchedule rest
   | .evaluate value :: rest => value :: expressionSchedule rest
-  | .assert value :: rest => value :: expressionSchedule rest
+  | .assert value _ :: rest => value :: expressionSchedule rest
   | .return value :: _ => value.toList
   | .stage _ _ _ value :: rest => value :: expressionSchedule rest
   | .readCell .. :: rest => expressionSchedule rest
@@ -34,7 +34,7 @@ def witnessOccurrences : Term → List (String × String)
   | .witnessCall site name arguments =>
       arguments.flatMap witnessOccurrences ++ [(site, name)]
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
-  | .eq left right | .poseidon2 _ left right
+  | .ult left right | .eq left right | .poseidon2 _ left right
   | .andThen left right | .orElse left right | .index left right =>
       witnessOccurrences left ++ witnessOccurrences right
   | .curve _ arguments | .bytes _ arguments => arguments.flatMap witnessOccurrences
@@ -76,7 +76,7 @@ theorem eraseStages_preserves_expressionSchedule (body : List Statement) :
         | evaluate value =>
           have hr := ih (statementWeight rest) (by rw [← sizeEq]; simp [statementWeight]) rest rfl
           simpa [eraseStages, expressionSchedule] using hr
-        | assert value =>
+        | assert value message =>
           have hr := ih (statementWeight rest) (by rw [← sizeEq]; simp [statementWeight]) rest rfl
           simpa [eraseStages, expressionSchedule] using hr
         | «return» value => cases value <;> simp [eraseStages, expressionSchedule]
@@ -181,7 +181,7 @@ def stageObservations : List Statement → List Observation
   | [] => []
   | .bind _ _ value :: rest => .evaluate value :: stageObservations rest
   | .evaluate value :: rest => .evaluate value :: stageObservations rest
-  | .assert value :: rest => .evaluate value :: stageObservations rest
+  | .assert value _ :: rest => .evaluate value :: stageObservations rest
   | .return value :: _ => value.toList.map Observation.evaluate
   | .stage capability key type value :: rest =>
       .evaluate value :: .privateWrite capability key type value :: stageObservations rest
@@ -227,7 +227,7 @@ theorem stageObservations_preserve_evaluations (body : List Statement) :
         | evaluate value =>
           have hr := ih (statementWeight rest) (by rw [← sizeEq]; simp [statementWeight]) rest rfl
           simpa [stageObservations, evaluatedObservations, expressionSchedule] using hr
-        | assert value =>
+        | assert value message =>
           have hr := ih (statementWeight rest) (by rw [← sizeEq]; simp [statementWeight]) rest rfl
           simpa [stageObservations, evaluatedObservations, expressionSchedule] using hr
         | «return» value => cases value <;> simp [stageObservations, evaluatedObservations, expressionSchedule]
@@ -321,7 +321,7 @@ theorem stageObservations_preserve_exact_write_frame (body : List Statement) :
         | evaluate value =>
             have hr := ih (statementWeight rest) (by rw [← weightEq]; simp [statementWeight]) rest rfl
             simpa [stageObservations, privateWrites, sourceStageEvents] using hr
-        | assert value =>
+        | assert value message =>
             have hr := ih (statementWeight rest) (by rw [← weightEq]; simp [statementWeight]) rest rfl
             simpa [stageObservations, privateWrites, sourceStageEvents] using hr
         | «return» value => simp [stageObservations, privateWrites, sourceStageEvents]
@@ -392,7 +392,7 @@ inductive EligibilityNode where
 
 private def eligibilityChildren : EligibilityNode → Option (List EligibilityNode)
   | .statement statement => match statement with
-    | .bind _ _ value | .evaluate value | .assert value | .stage _ _ _ value =>
+    | .bind _ _ value | .evaluate value | .assert value _ | .stage _ _ _ value =>
         some [.term value]
     | .readCell .. | .writeCell .. | .readMap .. | .readMember .. | .writeMap .. => none
     | .return none => some []
@@ -406,7 +406,7 @@ private def eligibilityChildren : EligibilityNode → Option (List EligibilityNo
     | .claimContractCall .. => none
   | .term term => match term with
     | .unit | .native _ | .bool _ | .uint _ _ | .ref _ => some []
-    | .binary _ left right | .eq left right | .poseidon2 _ left right | .index left right =>
+    | .binary _ left right | .ult left right | .eq left right | .poseidon2 _ left right | .index left right =>
         some [.term left, .term right]
     | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .at _ value
     | .project value _ => some [.term value]
@@ -805,6 +805,10 @@ private def runtimeEquality (composites : Types.CompositeEnv) (context : EvalCon
       let left ← castRuntime context ty (.scalar left)
       let right ← castRuntime context ty (.scalar right)
       pure (left == right)
+
+private def unsignedOrder : List RuntimeValue → Except String RuntimeValue
+  | [.scalar (.uint _ a), .scalar (.uint _ b)] => pure (.scalar (.bool (decide (a < b))))
+  | _ => throw "order comparison requires UInt operands"
 
 private def equalityPost (composites : Types.CompositeEnv) (context : EvalContext)
     (values : List RuntimeValue) : MachineM RuntimeValue := do
@@ -1362,7 +1366,7 @@ private theorem stageCast_projection (program : Program) (context : EvalContext)
       machineStateObservable (stageCast program context type value state).2 = machineStateObservable state := by
   cases cast : stageConversion program context type value with
   | error message => simp [stageCast, cast, rejectBoundary, machineStateObservable]
-  | ok result => simp [stageCast, cast, machineMMonad, Applicative.toPure, Monad.toApplicative, Pure.pure, machineStateObservable]
+  | ok result => simp [stageCast, cast, Pure.pure, machineStateObservable]
 
 private theorem sourceProviderReply_marksPreRecordFailure
     (program : Program) (context : EvalContext) (provider : Provider)
@@ -1399,7 +1403,7 @@ private theorem stageContinue_marksDeniedWrite
     stageContinue grants capability key value state continuation state =
       (.error "host private-state write capability was not granted",
         {state with boundaryRejections := state.boundaryRejections ++ [.stageWrite]}) := by
-  simp [stageContinue, recording, denied, rejectBoundary, machineMMonad, Bind.bind]
+  simp [stageContinue, recording, denied, rejectBoundary, Bind.bind]
 
 private def branchChoice : RuntimeValue → Except String Bool
   | .scalar (.bool selected) => .ok selected
@@ -1437,6 +1441,9 @@ mutual
           | .scalar scalar =>
               if canonicalScalar context scalar then pure value else fail "noncanonical arithmetic result"
           | _ => fail "invalid arithmetic result"
+      | .ult left right => do
+          let values ← evalTerms fuel program context grants provider scope environment [left, right]
+          liftResult (unsignedOrder values)
       | .eq left right => do
           let values ← evalTerms fuel program context grants provider scope environment [left, right]
           equalityPost program.composites context values
@@ -1563,7 +1570,7 @@ mutual
           | .evaluate term => do
               discard (evalTerm fuel program context grants provider declaration.id.scope environment term)
               evalBody fuel program context grants provider declaration environment rest
-          | .assert term => do
+          | .assert term _ => do
               let value ← evalTerm fuel program context grants provider declaration.id.scope environment term
               let value ← liftResult (runtimeScalar value)
               match value with
@@ -1785,19 +1792,19 @@ private theorem recordSafe_poseidonTail (context : EvalContext) (domain : Nat)
               cases rightScalar with
               | native rightNumber =>
                   by_cases hdomain : domain >= context.modulus
-                  · simp only [if_pos hdomain]
+                  · simp only [ite_eq_left hdomain]
                     exact recordSafe_fail _
-                  · simp only [if_neg hdomain]
+                  · simp only [ite_eq_right hdomain]
                     cases horacle : context.poseidon2 domain leftNumber rightNumber with
                     | error message =>
-                        simp only [horacle]
+                        simp only
                         exact recordSafe_fail message
                     | ok result =>
-                        simp only [horacle]
+                        simp only
                         by_cases hcanonical : result < context.modulus
-                        · simp only [if_pos hcanonical]
+                        · simp only [ite_eq_left hcanonical]
                           exact recordSafe_pure _
-                        · simp only [if_neg hcanonical]
+                        · simp only [ite_eq_right hcanonical]
                           exact recordSafe_fail _
               | bool _ => exact recordSafe_fail _
               | uint _ _ => exact recordSafe_fail _
@@ -1835,7 +1842,7 @@ private theorem recordEvent_recordSafe (event : WitnessInvocation) :
     RecordSafe (recordEvent event) := by
   intro state hmode hcursor
   unfold recordEvent
-  simp only [machineMMonad, modify]
+  simp only [modify]
   refine ⟨?_, ?_, rfl, ⟨[event], ?_, ⟨[], ?_⟩⟩⟩
   · exact hmode
   · simp [hcursor]
@@ -1856,8 +1863,7 @@ private theorem witnessValue_finalState (program : Program) (context : EvalConte
     (signature : WitnessSignature) (reply : WitnessReply) (state : MachineState) :
     (witnessValue program context signature reply state).2 = state := by
   cases h : normalizedReply program context signature reply <;>
-    simp [witnessValue, h, fail, machineMMonad, Monad.toApplicative,
-      Applicative.toPure, Pure.pure]
+    simp [witnessValue, h, fail, Pure.pure]
 
 private theorem recordStep_recordWitnessCall (program : Program) (context : EvalContext)
     (provider : Provider) (site name : String) (signature : WitnessSignature)
@@ -1872,8 +1878,7 @@ private theorem recordStep_recordWitnessCall (program : Program) (context : Eval
       have hrun :
           (recordWitnessCall program context provider site name signature arguments state state).2 =
             {state with boundaryRejections := state.boundaryRejections ++ [.providerCallback]} := by
-        simp [recordWitnessCall, sourceProviderReply, request, hprovider, liftResult,
-          machineMMonad, Monad.toBind, Bind.bind]
+        simp [recordWitnessCall, sourceProviderReply, request, hprovider, Bind.bind]
       rw [hrun]
       exact ⟨hmode, hcursor, rfl, ⟨[], by simp, ⟨[.providerCallback], by simp⟩⟩⟩
   | ok reply =>
@@ -1888,8 +1893,7 @@ private theorem recordStep_recordWitnessCall (program : Program) (context : Eval
           (recordWitnessCall program context provider site name signature arguments state state).2 =
             (recordEvent event replyState).2 := by
         simp [recordWitnessCall, sourceProviderReply, request, event, normalized, replyState,
-          hprovider,
-          MachineM, liftResult, machineMMonad, Monad.toBind, Bind.bind,
+          hprovider, Bind.bind,
           recordEvent_resultPair, witnessValue_finalState]
       rw [hcall]
       have replyStateMode : replyState.mode = .record := by
@@ -1914,16 +1918,14 @@ private theorem recordSafe_authorizeSignature (grants : HostGrants) (signature :
     RecordSafe (authorizeSignature grants signature) := by
   intro state hmode hcursor
   cases hallowed : authorizedProvider grants signature <;>
-    simp [authorizeSignature, hallowed, hmode, hcursor, RecordStep, fail, machineMMonad,
-      Monad.toBind, Bind.bind, Pure.pure, Applicative.toPure, Monad.toApplicative]
+    simp [authorizeSignature, hallowed, hmode, hcursor, RecordStep, fail, Pure.pure]
 
 private theorem recordSafe_witnessValue (program : Program) (context : EvalContext)
     (signature : WitnessSignature) (reply : WitnessReply) :
     RecordSafe (witnessValue program context signature reply) := by
   intro state hmode hcursor
   cases hnormalized : normalizedReply program context signature reply <;>
-    simp [witnessValue, hnormalized, hmode, hcursor, RecordStep, fail, machineMMonad,
-      Monad.toBind, Bind.bind, Pure.pure, Applicative.toPure, Monad.toApplicative]
+    simp [witnessValue, hnormalized, hmode, hcursor, RecordStep, fail, Pure.pure]
 
 private theorem recordSafe_withCallPath {α : Type} (path : List DeclarationId)
     (computation : MachineM α) (safe : RecordSafe computation) :
@@ -1967,15 +1969,13 @@ private theorem recordStep_stageContinue (grants : HostGrants) (capability key :
         have hrun :
             (stageContinue grants capability key value state continuation state).2 =
               (continuation updated).2 := by
-          simp [stageContinue, hstateMode, hauthorised, updated, modify,
-            machineMMonad, Monad.toBind, Bind.bind]
+          simp [stageContinue, hstateMode, hauthorised, updated, modify, Bind.bind]
         rw [hrun]
         exact RecordStep.trans hupdated hcontinued
       · have hrun :
             (stageContinue grants capability key value state continuation state).2 =
               {state with boundaryRejections := state.boundaryRejections ++ [.stageWrite]} := by
-          simp [stageContinue, hstateMode, hauthorised, rejectBoundary, modify,
-            machineMMonad, Monad.toBind, Bind.bind]
+          simp [stageContinue, hstateMode, hauthorised, rejectBoundary, Bind.bind]
         rw [hrun]
         exact ⟨hmode, hcursor, rfl, ⟨[], by simp, ⟨[.stageWrite], by simp⟩⟩⟩
 
@@ -2078,12 +2078,12 @@ private theorem equalityPost_frame (composites : Types.CompositeEnv) (context : 
   intro state
   unfold equalityPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       state_preserving
 
 private theorem body_recordSafe_step (fuel : Nat)
@@ -2115,7 +2115,7 @@ private theorem body_recordSafe_step (fuel : Nat)
           (fun _ => recordSafe_pure ())
       · intro _
         exact bodySafe program context grants provider declaration environment rest
-    | assert term =>
+    | assert term message =>
       simp only [evalBody]
       apply recordSafe_bind
       · exact termSafe program context grants provider declaration.id.scope environment term
@@ -2229,37 +2229,42 @@ private theorem evaluator_recordSafe (fuel : Nat) :
         | native number =>
             simp only [evalTerm]
             by_cases h : number < context.modulus
-            · simp only [if_pos h]
+            · simp only [ite_eq_left h]
               exact recordSafe_pure _
-            · simp only [if_neg h]
+            · simp only [ite_eq_right h]
               exact recordSafe_fail _
         | bool value => simp only [evalTerm]; exact recordSafe_pure _
         | uint maximum number =>
             simp only [evalTerm]
             by_cases h : canonicalScalar context (Value.uint maximum number) = true
-            · simp only [if_pos h]
+            · simp only [ite_eq_left h]
               exact recordSafe_pure _
-            · simp only [if_neg h]
+            · simp only [ite_eq_right h]
               exact recordSafe_fail _
         | ref name =>
             simp only [evalTerm]
             cases hlookup : environment.lookup name with
-            | some value => simp only [hlookup]; exact recordSafe_pure value
-            | none => simp only [hlookup]; exact recordSafe_fail _
+            | some value => simp only; exact recordSafe_pure value
+            | none => simp only; exact recordSafe_fail _
         | binary operation left right =>
             simp only [evalTerm]
             apply recordSafe_bind
             · exact termsSafe [left, right]
             · intro values
               cases hleft : values[0]? with
-              | none => simp only [hleft]; exact recordSafe_fail _
+              | none => simp only; exact recordSafe_fail _
               | some leftValue =>
                   cases hright : values[1]? with
-                  | none => simp only [hleft, hright]; exact recordSafe_fail _
+                  | none => simp only; exact recordSafe_fail _
                   | some rightValue =>
-                      simp only [hleft, hright]
+                      simp only
                       apply recordSafe_ofStatePreserving
                       state_preserving
+        | ult left right =>
+            simp only [evalTerm]
+            apply recordSafe_bind
+            · exact termsSafe [left, right]
+            · exact fun values => recordSafe_liftResult (unsignedOrder values)
         | eq left right =>
             simp only [evalTerm]
             apply recordSafe_bind
@@ -2291,15 +2296,15 @@ private theorem evaluator_recordSafe (fuel : Nat) :
             · exact termsSafe [condition, yes, no]
             · intro values
               cases hcondition : values[0]? with
-              | none => simp only [hcondition]; exact recordSafe_fail _
+              | none => simp only; exact recordSafe_fail _
               | some conditionValue =>
                 cases hyes : values[1]? with
-                | none => simp only [hcondition, hyes]; exact recordSafe_fail _
+                | none => simp only; exact recordSafe_fail _
                 | some yesValue =>
                   cases hno : values[2]? with
-                  | none => simp only [hcondition, hyes, hno]; exact recordSafe_fail _
+                  | none => simp only; exact recordSafe_fail _
                   | some noValue =>
-                    simp only [hcondition, hyes, hno]
+                    simp only
                     apply recordSafe_bind
                     · exact recordSafe_liftResult (runtimeScalar conditionValue)
                     · intro conditionScalar
@@ -2332,12 +2337,12 @@ private theorem evaluator_recordSafe (fuel : Nat) :
             · exact termsSafe [left, right]
             · intro values
               cases hleft : values[0]? with
-              | none => simp only [hleft]; exact recordSafe_fail _
+              | none => simp only; exact recordSafe_fail _
               | some leftValue =>
                 cases hright : values[1]? with
-                | none => simp only [hleft, hright]; exact recordSafe_fail _
+                | none => simp only; exact recordSafe_fail _
                 | some rightValue =>
-                  simp only [hleft, hright]
+                  simp only
                   exact recordSafe_poseidonTail context domain leftValue rightValue
         | call name arguments =>
             simp only [evalTerm]
@@ -2385,12 +2390,12 @@ private theorem evaluator_recordSafe (fuel : Nat) :
             · exact termsSafe [value, index]
             · intro values
               cases hvalue : values[0]? with
-              | none => simp only [hvalue]; exact recordSafe_fail _
+              | none => simp only; exact recordSafe_fail _
               | some parent =>
                 cases hindex : values[1]? with
-                | none => simp only [hvalue, hindex]; exact recordSafe_fail _
+                | none => simp only; exact recordSafe_fail _
                 | some selectedIndex =>
-                    simp only [hvalue, hindex]
+                    simp only
                     cases parent with
                     | unit => exact recordSafe_fail _
                     | scalar _ => exact recordSafe_fail _
@@ -2570,7 +2575,7 @@ private theorem entrypoint_eraseProgram (program : Program) (entryName : String)
   | some foundEntry =>
       simp only [Helpers.mapDeclarationBodies_findDeclarationById]
       cases hDeclaration : program.declarations.find? (fun declaration => declaration.id == foundEntry.target) with
-      | none => simp [hDeclaration, Except.map]
+      | none => simp [Except.map]
       | some declaration => rfl
 
 private theorem executeWitnessCall_eraseProgram (program : Program) (context : EvalContext)
@@ -2595,11 +2600,11 @@ private theorem entryEnvironment_eraseProgram (program : Program) (context : Eva
   rw [entrypoint_eraseProgram]
   cases h : entrypoint program entryName with
   | error message =>
-      simp [h, Except.map, Except.bind, Monad.toBind, Bind.bind]
+      simp [Except.map, Except.bind, Bind.bind]
   | ok result =>
       cases result with
       | mk exportItem declaration =>
-          simp only [h, Except.map]
+          simp only [Except.map]
           cases declaration <;> rfl
 
 end Noctium.Witness.Semantics
@@ -2874,11 +2879,11 @@ private theorem recordWitnessCall_success (program : Program) (context : EvalCon
   cases rawReply with
   | failure message =>
       simp [recordWitnessCall, sourceProviderReply, providerReplyState, providerOk,
-        recordEvent, modify, liftResult, witnessValue, machineMMonad, Monad.toBind, Bind.bind]
+        recordEvent, modify, witnessValue, Bind.bind]
   | value value =>
       have valid := providerValid value rfl
       simp [recordWitnessCall, sourceProviderReply, providerReplyState, providerOk, valid,
-        recordEvent, modify, liftResult, witnessValue, machineMMonad, Monad.toBind, Bind.bind]
+        recordEvent, modify, witnessValue, Bind.bind]
 
 end Noctium.Witness.Semantics
 
@@ -2920,8 +2925,7 @@ private theorem executeWitnessCallMode_successSim (program : Program) (context :
   | error providerError =>
       have impossible : False := by
         have resultEq := congrArg Prod.fst sourceRunRecord
-        simp [recordWitnessCall, sourceProviderReply, providerResult, request, liftResult, machineMMonad,
-          Monad.toBind, Bind.bind] at resultEq
+        simp [recordWitnessCall, sourceProviderReply, providerResult, request, Bind.bind] at resultEq
       exact impossible.elim
   | ok rawReply =>
       let normalized := normalizedReply program context signature rawReply
@@ -2937,8 +2941,7 @@ private theorem executeWitnessCallMode_successSim (program : Program) (context :
         · exact valid
         · have impossible := congrArg Prod.fst sourceRunRecord
           simp [recordWitnessCall, sourceProviderReply, providerReplyState, providerResult,
-            request, valid, normalizedReply, recordEvent, modify, witnessValue,
-            machineMMonad, Monad.toBind, Bind.bind] at impossible
+            request, valid, normalizedReply, recordEvent, modify, witnessValue, Bind.bind] at impossible
           cases impossible
       have recordedStep := recordWitnessCall_success program context sourceProvider site name signature
         arguments source rawReply providerResult providerValid
@@ -2974,8 +2977,7 @@ private theorem executeWitnessCallMode_successSim (program : Program) (context :
                 (.ok value, {replay with cursor := replay.cursor + 1}) := by
             simp [executeWitnessCallMode, replayWitnessCall, get, replayMode,
               eventAtReplayCursor, invocationMatches, modify, witnessValue, normalizedAgain,
-              event, normalized,
-              machineMMonad, Monad.toBind, Bind.bind] <;> rfl
+              event, normalized, Bind.bind] <;> rfl
           have finalRelation := review_relation_consume frozen source replay event relationOriginal ⟨tail, frozenEvent⟩
           exact ⟨{replay with cursor := replay.cursor + 1}, by simpa [event, normalized, normalizedAgain] using replayRun,
             finalRelation, rfl, rfl⟩
@@ -2985,13 +2987,12 @@ private theorem authorizeSignature_successSim (grants : HostGrants)
     SuccessSim (authorizeSignature grants signature) (authorizeSignature grants signature) := by
   intro source replay value sourceFinal frozen relation sourceRun _
   cases authorized : authorizedProvider grants signature with
-  | false => simp [authorizeSignature, authorized, fail, Bind.bind] at sourceRun
+  | false => simp [authorizeSignature, authorized, fail] at sourceRun
   | true =>
-      simp [authorizeSignature, authorized, fail, Bind.bind] at sourceRun
+      simp [authorizeSignature, authorized] at sourceRun
       cases sourceRun
       cases value
-      exact ⟨replay, by simp [authorizeSignature, authorized, fail, Bind.bind,
-        machineMMonad, Pure.pure],
+      exact ⟨replay, by simp [authorizeSignature, authorized, Pure.pure],
         relation, rfl, rfl⟩
 
 private def executeWitnessCallAfterSignature (program : Program) (context : EvalContext)
@@ -3053,11 +3054,11 @@ private theorem recordSafe_executeWitnessCallAfterSignature (program : Program)
     · intro coerced
       cases hvalid : validateWitnessArguments program context signature coerced with
       | false =>
-          simp only [hvalid, Bool.false_eq_true, if_false]
+          simp only [Bool.false_eq_true, ite_false]
           change RecordSafe (fail "typed witness argument binding mismatch")
           exact recordSafe_fail _
       | true =>
-          simp only [hvalid, if_pos rfl]
+          simp only
           exact recordSafe_executeWitnessCallMode program context provider site name signature coerced
 
 private theorem executeWitnessCallAfterSignature_successSim (program : Program)
@@ -3081,7 +3082,7 @@ private theorem executeWitnessCallAfterSignature_successSim (program : Program)
           change RecordSafe (fail "typed witness argument binding mismatch")
           exact recordSafe_fail _
       | true =>
-          simp [valid]
+          simp
           exact recordSafe_executeWitnessCallMode program context sourceProvider site name signature coerced
   · exact authorizeSignature_successSim grants signature
   · intro _
@@ -3090,13 +3091,13 @@ private theorem executeWitnessCallAfterSignature_successSim (program : Program)
     · intro coerced
       cases valid : validateWitnessArguments program context signature coerced with
       | false =>
-          simp only [valid, Bool.false_eq_true, if_false]
+          simp only [Bool.false_eq_true, ite_false]
           apply recordSafe_bind
           · exact recordSafe_fail _
           · intro _
             exact recordSafe_executeWitnessCallMode program context sourceProvider site name signature coerced
       | true =>
-          simp only [valid, if_pos rfl]
+          simp only
           exact recordSafe_executeWitnessCallMode program context sourceProvider site name signature coerced
     · change SuccessSim
         (liftResult (coerceArguments program context signature.parameters arguments))
@@ -3105,7 +3106,7 @@ private theorem executeWitnessCallAfterSignature_successSim (program : Program)
     · intro coerced
       cases valid : validateWitnessArguments program context signature coerced with
       | false =>
-          simp only [valid, Bool.false_eq_true, if_false]
+          simp only [Bool.false_eq_true, ite_false]
           apply successSim_bind
           · exact recordSafe_fail _
           · intro _
@@ -3116,7 +3117,7 @@ private theorem executeWitnessCallAfterSignature_successSim (program : Program)
               executeWitnessCallMode_successSim program context sourceProvider replayProvider site name
                 signature coerced signatureName
       | true =>
-          simp [valid, eq_self_iff_true]
+          simp
           simpa only [executeWitnessCallMode_eraseProgram] using
             executeWitnessCallMode_successSim program context sourceProvider replayProvider site name
               signature coerced signatureName
@@ -3177,7 +3178,7 @@ private theorem resultStable_bind {α β : Type} (first : MachineM α)
         simpa [leftRun, rightRun] using h
       subst rightResult
       cases leftResult with
-      | error message => simp [machineMMonad, Monad.toBind, Bind.bind, leftRun, rightRun]
+      | error message => simp [Bind.bind, leftRun, rightRun]
       | ok value =>
         have h := nextStable value leftState rightState
         simpa [machineMMonad, Monad.toBind, Bind.bind, leftRun, rightRun] using h
@@ -3274,12 +3275,12 @@ private theorem binaryPost_frame (context : EvalContext) (operation : ScalarPoli
   intro state
   unfold binaryPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       state_preserving
       all_goals
         split
@@ -3293,12 +3294,12 @@ private theorem binaryPost_stable (context : EvalContext) (operation : ScalarPol
   intro leftState rightState
   unfold binaryPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       result_stable
       all_goals
         split
@@ -3322,9 +3323,9 @@ private theorem evalTerm_native_successSim (fuel : Nat) (program : Program)
       (evalTerm (fuel + 1) (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment (.native number)) := by
   simp only [evalTerm]
   by_cases h : number < context.modulus
-  · simp only [if_pos h]
+  · simp only [ite_eq_left h]
     exact successSim_pure _
-  · simp only [if_neg h]
+  · simp only [ite_eq_right h]
     exact successSim_fail _
 
 private theorem evalTerm_bool_successSim (fuel : Nat) (program : Program)
@@ -3342,9 +3343,9 @@ private theorem evalTerm_uint_successSim (fuel : Nat) (program : Program)
       (evalTerm (fuel + 1) (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment (.uint maximum number)) := by
   simp only [evalTerm]
   by_cases h : canonicalScalar context (.uint maximum number) = true
-  · simp only [if_pos h]
+  · simp only [ite_eq_left h]
     exact successSim_pure _
-  · simp only [if_neg h]
+  · simp only [ite_eq_right h]
     exact successSim_fail _
 
 private theorem evalTerm_ref_successSim (fuel : Nat) (program : Program)
@@ -3354,8 +3355,8 @@ private theorem evalTerm_ref_successSim (fuel : Nat) (program : Program)
       (evalTerm (fuel + 1) (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment (.ref name)) := by
   simp only [evalTerm]
   cases found : environment.lookup name with
-  | some value => simp only [found]; exact successSim_pure value
-  | none => simp only [found]; exact successSim_fail s!"unbound source value '{name}'"
+  | some value => simp only; exact successSim_pure value
+  | none => simp only; exact successSim_fail s!"unbound source value '{name}'"
 
 private theorem evalTerm_cast_successSim_step (fuel : Nat) (program : Program)
     (context : EvalContext) (grants : HostGrants) (sourceProvider replayProvider : Provider)
@@ -3403,12 +3404,12 @@ private theorem equalityPost_resultStable (composites : Types.CompositeEnv) (con
   intro left right
   unfold equalityPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       result_stable
 
 private theorem equalityPost_successSim (composites : Types.CompositeEnv) (context : EvalContext)
@@ -3436,15 +3437,15 @@ private theorem selectPost_frame (context : EvalContext) (values : List RuntimeV
   intro state
   unfold selectPost
   cases hcondition : values[0]? with
-  | none => simp [hcondition, fail]
+  | none => simp [fail]
   | some condition =>
     cases hy : values[1]? with
-    | none => simp [hcondition, hy, fail]
+    | none => simp [fail]
     | some yes =>
       cases hn : values[2]? with
-      | none => simp [hcondition, hy, hn, fail]
+      | none => simp [fail]
       | some no =>
-        simp only [hcondition, hy, hn]
+        simp only
         state_preserving
 
 private theorem selectPost_resultStable (context : EvalContext) (values : List RuntimeValue) :
@@ -3452,15 +3453,15 @@ private theorem selectPost_resultStable (context : EvalContext) (values : List R
   intro left right
   unfold selectPost
   cases hcondition : values[0]? with
-  | none => simp [hcondition, fail]
+  | none => simp [fail]
   | some condition =>
     cases hy : values[1]? with
-    | none => simp [hcondition, hy, fail]
+    | none => simp [fail]
     | some yes =>
       cases hn : values[2]? with
-      | none => simp [hcondition, hy, hn, fail]
+      | none => simp [fail]
       | some no =>
-        simp only [hcondition, hy, hn]
+        simp only
         result_stable
 
 private theorem selectPost_successSim (context : EvalContext) (values : List RuntimeValue) :
@@ -3551,7 +3552,7 @@ private theorem poseidonFinish_frame (context : EvalContext) (domain left right 
     | error message => simp [poseidonFinish, hdomain, horacle, fail]
     | ok result =>
         by_cases hresult : result < context.modulus
-        · simp [poseidonFinish, hdomain, horacle, hresult, Pure.pure, machineMMonad]
+        · simp [poseidonFinish, hdomain, horacle, hresult, Pure.pure]
         · simp [poseidonFinish, hdomain, horacle, hresult, fail]
 
 private theorem poseidonFinish_resultStable (context : EvalContext) (domain left right : Nat) :
@@ -3563,7 +3564,7 @@ private theorem poseidonFinish_resultStable (context : EvalContext) (domain left
     | error message => simp [poseidonFinish, hdomain, horacle, fail]
     | ok result =>
         by_cases hresult : result < context.modulus
-        · simp [poseidonFinish, hdomain, horacle, hresult, Pure.pure, machineMMonad]
+        · simp [poseidonFinish, hdomain, horacle, hresult, Pure.pure]
         · simp [poseidonFinish, hdomain, horacle, hresult, fail]
 
 private def poseidonPost (context : EvalContext) (domain : Nat)
@@ -3583,12 +3584,12 @@ private theorem poseidonPost_frame (context : EvalContext) (domain : Nat)
   intro state
   unfold poseidonPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       apply statePreserving_bind
       · exact statePreserving_liftResult _
       · intro leftCast
@@ -3619,12 +3620,12 @@ private theorem poseidonPost_resultStable (context : EvalContext) (domain : Nat)
   intro leftState rightState
   unfold poseidonPost
   cases hleft : values[0]? with
-  | none => simp [hleft, fail]
+  | none => simp [fail]
   | some left =>
     cases hright : values[1]? with
-    | none => simp [hleft, hright, fail]
+    | none => simp [fail]
     | some right =>
-      simp only [hleft, hright]
+      simp only
       apply resultStable_bind
       · exact resultStable_liftResult _
       · intro leftCast
@@ -3760,24 +3761,24 @@ private theorem indexPost_frame (program : Program) (values : List RuntimeValue)
   intro state
   unfold indexPost
   cases hparent : values[0]? with
-  | none => simp [hparent, fail]
+  | none => simp [fail]
   | some parent =>
     cases hindex : values[1]? with
-    | none => simp [hparent, hindex, fail]
+    | none => simp [fail]
     | some selectedIndex =>
       cases parent with
-      | unit => simp [hparent, hindex, fail]
-      | scalar scalar => simp [hparent, hindex, fail]
+      | unit => simp [fail]
+      | scalar scalar => simp [fail]
       | aggregate type fingerprint leaves =>
         cases type with
-        | unit => simp [hparent, hindex, fail]
-        | scalar ty => simp [hparent, hindex, fail]
-        | tuple items => simp [hparent, hindex, fail]
-        | «structure» id => simp [hparent, hindex, fail]
-        | enumeration id => simp [hparent, hindex, fail]
-        | bytes length => simp [hparent, hindex, fail]
+        | unit => simp [fail]
+        | scalar ty => simp [fail]
+        | tuple items => simp [fail]
+        | «structure» id => simp [fail]
+        | enumeration id => simp [fail]
+        | bytes length => simp [fail]
         | vector length element =>
-          simp only [hparent, hindex]
+          simp only
           state_preserving
 
 private theorem indexPost_resultStable (program : Program) (values : List RuntimeValue) :
@@ -3785,24 +3786,24 @@ private theorem indexPost_resultStable (program : Program) (values : List Runtim
   intro leftState rightState
   unfold indexPost
   cases hparent : values[0]? with
-  | none => simp [hparent, fail]
+  | none => simp [fail]
   | some parent =>
     cases hindex : values[1]? with
-    | none => simp [hparent, hindex, fail]
+    | none => simp [fail]
     | some selectedIndex =>
       cases parent with
-      | unit => simp [hparent, hindex, fail]
-      | scalar scalar => simp [hparent, hindex, fail]
+      | unit => simp [fail]
+      | scalar scalar => simp [fail]
       | aggregate type fingerprint leaves =>
         cases type with
-        | unit => simp [hparent, hindex, fail]
-        | scalar ty => simp [hparent, hindex, fail]
-        | tuple items => simp [hparent, hindex, fail]
-        | «structure» id => simp [hparent, hindex, fail]
-        | enumeration id => simp [hparent, hindex, fail]
-        | bytes length => simp [hparent, hindex, fail]
+        | unit => simp [fail]
+        | scalar ty => simp [fail]
+        | tuple items => simp [fail]
+        | «structure» id => simp [fail]
+        | enumeration id => simp [fail]
+        | bytes length => simp [fail]
         | vector length element =>
-          simp only [hparent, hindex]
+          simp only
           result_stable
 
 private theorem indexPost_eraseProgram (program : Program) (values : List RuntimeValue) :
@@ -3870,6 +3871,13 @@ private theorem evalTerm_successSim_step (fuel : Nat) (program : Program)
   | binary operation left right =>
       exact evalTerm_binary_successSim_step fuel program context grants sourceProvider replayProvider scope environment
         left right operation (termsSafe scope environment) (termsSim scope environment)
+  | ult left right =>
+      simp only [evalTerm]
+      apply successSim_bind
+      · exact termsSafe scope environment [left, right]
+      · exact fun values => recordSafe_liftResult (unsignedOrder values)
+      · exact termsSim scope environment [left, right]
+      · exact fun values => successSim_liftResult (unsignedOrder values)
   | eq left right =>
       exact evalTerm_eq_successSim_step fuel program context grants sourceProvider replayProvider scope environment
         left right (termsSafe scope environment) (termsSim scope environment)
@@ -4014,7 +4022,7 @@ private theorem successSim_stageCast (program : Program) (context : EvalContext)
       simp [stageCast, castResult, rejectBoundary, Bind.bind] at sourceRun
   | ok castValue =>
       intro source replayState returned sourceFinal frozen relation sourceRun finalPrefix
-      simp [stageCast, castResult, machineMMonad, Monad.toBind, Bind.bind] at sourceRun
+      simp [stageCast, castResult, Bind.bind] at sourceRun
       exact simulation castValue castResult source replayState returned sourceFinal frozen
         relation sourceRun finalPrefix
 
@@ -4102,7 +4110,7 @@ private theorem evalBody_successSim_step (fuel : Nat) (program : Program)
       · exact termSim declaration.id.scope environment term
       · intro value
         exact bodySim declaration environment rest
-    | assert term =>
+    | assert term message =>
       simp only [Noctium.Witness.eraseStages, evalBody]
       apply successSim_bind
       · exact termSafe declaration.id.scope environment term
@@ -4465,19 +4473,19 @@ private theorem evaluator_successSim_of_termRules (program : Program)
     (sourceAdmitted : Helpers.syntacticPreflight {} program = .ok ())
     (replayAdmitted : Helpers.syntacticPreflight {} (Noctium.Witness.eraseProgram program) = .ok ())
     (callRule : ∀ fuel
-      (termSafe : ∀ scope environment term, RecordSafe
+      (_ : ∀ scope environment term, RecordSafe
         (evalTerm fuel program context grants sourceProvider scope environment term))
-      (termsSafe : ∀ scope environment terms, RecordSafe
+      (_ : ∀ scope environment terms, RecordSafe
         (evalTerms fuel program context grants sourceProvider scope environment terms))
-      (bodySafe : ∀ declaration environment body, RecordSafe
+      (_ : ∀ declaration environment body, RecordSafe
         (evalBody fuel program context grants sourceProvider declaration environment body))
-      (termSim : ∀ scope environment term, SuccessSim
+      (_ : ∀ scope environment term, SuccessSim
         (evalTerm fuel program context grants sourceProvider scope environment term)
         (evalTerm fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment term))
-      (termsSim : ∀ scope environment terms, SuccessSim
+      (_ : ∀ scope environment terms, SuccessSim
         (evalTerms fuel program context grants sourceProvider scope environment terms)
         (evalTerms fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment terms))
-      (bodySim : ∀ declaration environment body, SuccessSim
+      (_ : ∀ declaration environment body, SuccessSim
         (evalBody fuel program context grants sourceProvider declaration environment body)
         (evalBody fuel (Noctium.Witness.eraseProgram program) context grants replayProvider
           {declaration with body := Noctium.Witness.eraseStages declaration.body}
@@ -4486,14 +4494,14 @@ private theorem evaluator_successSim_of_termRules (program : Program)
         (evalTerm (fuel + 1) program context grants sourceProvider scope environment (.call name arguments))
         (evalTerm (fuel + 1) (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment (.call name arguments)))
     (compositeRule : ∀ fuel
-      (termSafe : ∀ scope environment term, RecordSafe
+      (_ : ∀ scope environment term, RecordSafe
         (evalTerm fuel program context grants sourceProvider scope environment term))
-      (termsSafe : ∀ scope environment terms, RecordSafe
+      (_ : ∀ scope environment terms, RecordSafe
         (evalTerms fuel program context grants sourceProvider scope environment terms))
-      (termSim : ∀ scope environment term, SuccessSim
+      (_ : ∀ scope environment term, SuccessSim
         (evalTerm fuel program context grants sourceProvider scope environment term)
         (evalTerm fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment term))
-      (termsSim : ∀ scope environment terms, SuccessSim
+      (_ : ∀ scope environment terms, SuccessSim
         (evalTerms fuel program context grants sourceProvider scope environment terms)
         (evalTerms fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment terms)),
       ∀ scope environment type leaves, SuccessSim
@@ -4511,6 +4519,8 @@ private theorem evaluator_successSim_of_termRules (program : Program)
         (evalBody fuel (Noctium.Witness.eraseProgram program) context grants replayProvider
           {declaration with body := Noctium.Witness.eraseStages declaration.body}
           environment (Noctium.Witness.eraseStages body))) := by
+  have _ := sourceAdmitted
+  have _ := replayAdmitted
   intro fuel
   induction fuel with
   | zero =>
@@ -4622,7 +4632,7 @@ private theorem failureSim_bind {α β : Type}
   | mk firstResult middle =>
     cases firstResult with
     | error firstMessage =>
-      simp only [machineMMonad, Monad.toBind, Bind.bind, firstRun,
+      simp only [Bind.bind, firstRun,
         Prod.mk.injEq, Except.error.injEq] at sourceRun
       rcases sourceRun with ⟨rfl, rfl⟩
       obtain ⟨replayFinal, replayRun, finalRelation, finalStore, finalJournal⟩ :=
@@ -4781,7 +4791,7 @@ private theorem failureSim_stageCast (program : Program) (context : EvalContext)
       simp at impossibleTrace
   | ok castValue =>
       intro source replayState message sourceFinal frozen relation initialAdmitted sourceRun finalAdmitted finalPrefix
-      simp [stageCast, castResult, machineMMonad, Monad.toBind, Bind.bind] at sourceRun
+      simp [stageCast, castResult, Bind.bind] at sourceRun
       exact simulation castValue castResult source replayState message sourceFinal frozen relation
         initialAdmitted sourceRun finalAdmitted finalPrefix
 
@@ -4899,7 +4909,7 @@ private theorem evalBody_failureSim_step (fuel : Nat) (program : Program)
       · exact termSuccess declaration.id.scope environment term
       · intro _
         exact bodyFailure declaration environment rest
-    | assert term =>
+    | assert term message =>
       simp only [Noctium.Witness.eraseStages, evalBody]
       apply failureSim_bind
       · exact termSafe declaration.id.scope environment term
@@ -5000,7 +5010,7 @@ private theorem evalBody_failureSim_step (fuel : Nat) (program : Program)
                 source replay termMessage afterTerm frozen relation initialAdmitted termRun
                 finalAdmitted finalPrefix
             refine ⟨replayFinal, ?_, finalRelation, storeFrame, journalFrame⟩
-            simpa [replayShape, replayTermRun, machineMMonad, Monad.toBind, Bind.bind]
+            simp [replayTermRun, Bind.bind]
         | ok value =>
             have sourceRun' : sourceContinuation value afterTerm = (.error message, sourceFinal) := by
               simpa [sourceShape, sourceContinuation, termRun, machineMMonad, Monad.toBind, Bind.bind] using sourceRun
@@ -5162,7 +5172,7 @@ private theorem failureRelSim_bind {α γ : Type}
   | mk firstResult middle =>
     cases firstResult with
     | error firstMessage =>
-      simp only [machineMMonad, Monad.toBind, Bind.bind, firstRun,
+      simp only [Bind.bind, firstRun,
         Prod.mk.injEq, Except.error.injEq] at sourceRun
       rcases sourceRun with ⟨rfl, rfl⟩
       obtain ⟨replayFinal, replayFirst, finalRelation, finalStore, finalJournal⟩ :=
@@ -5318,8 +5328,7 @@ private theorem failureSim_callTail (program : Program) (context : EvalContext)
           (bodySafe target helperEnv target.body)
     · simpa [helperEnvEq] using failureSim_liftResult
         (helperEnvironment program context target arguments)
-    · simpa [helperEnvEq] using successSim_liftResult
-        (helperEnvironment program context target arguments)
+    · simp [helperEnvEq]
     · intro helperEnv
       exact failureSim_getWithCallPath [target.id]
         (evalBody fuel program context grants sourceProvider target helperEnv target.body)
@@ -5514,7 +5523,7 @@ private theorem executeWitnessCallAfterSignature_failureSim (program : Program)
         (fail "host provider capability was not granted")
       exact failureSim_fail _
   | true =>
-      simp only [authorizeSignature, allowed, eq_self_iff_true, ite_true]
+      simp only [authorizeSignature, allowed, ite_true]
       cases argumentResult : coerceArguments program context signature.parameters arguments with
       | error message =>
           change FailureSim (fail message) (fail message)
@@ -5522,7 +5531,7 @@ private theorem executeWitnessCallAfterSignature_failureSim (program : Program)
       | ok coerced =>
           cases valid : validateWitnessArguments program context signature coerced with
           | false =>
-              simp only [liftResult, fail, machineMMonad, Monad.toApplicative, Applicative.toPure,
+              simp only [liftResult, fail,
                 Pure.pure, Bind.bind, valid, Bool.false_eq_true, ite_false]
               change FailureSim (fail "typed witness argument binding mismatch")
                 (fail "typed witness argument binding mismatch")
@@ -5629,13 +5638,13 @@ private theorem evalTerm_failureSim_step (fuel : Nat) (program : Program)
   | uint maximum number =>
       simp only [evalTerm]
       cases canonical : canonicalScalar context (.uint maximum number) with
-      | false => simp [canonical]; exact failureSim_fail "noncanonical bounded unsigned constant"
-      | true => simp [canonical]; exact failureSim_pure (RuntimeValue.scalar (Noctium.Value.uint maximum number))
+      | false => simp; exact failureSim_fail "noncanonical bounded unsigned constant"
+      | true => simp; exact failureSim_pure (RuntimeValue.scalar (Noctium.Value.uint maximum number))
   | ref name =>
       simp only [evalTerm]
       cases found : environment.lookup name with
-      | some value => simp [found]; exact failureSim_pure value
-      | none => simp [found]; exact failureSim_fail s!"unbound source value '{name}'"
+      | some value => simp; exact failureSim_pure value
+      | none => simp; exact failureSim_fail s!"unbound source value '{name}'"
   | binary operation left right =>
       simp only [evalTerm]
       apply failureSim_bind
@@ -5652,6 +5661,14 @@ private theorem evalTerm_failureSim_step (fuel : Nat) (program : Program)
         exact failureSim_of_frames (binaryPost context operation values)
           (binaryPost context operation values) (binaryPost_frame context operation values)
           (binaryPost_frame context operation values) stable
+  | ult left right =>
+      simp only [evalTerm]
+      apply failureSim_bind
+      · exact termsSafe scope environment [left, right]
+      · exact fun values => recordSafe_liftResult (unsignedOrder values)
+      · exact termsFailure scope environment [left, right]
+      · exact termsSuccess scope environment [left, right]
+      · exact fun values => failureSim_liftResult (unsignedOrder values)
   | eq left right =>
       have compositesEq : (Noctium.Witness.eraseProgram program).composites = program.composites := rfl
       simp only [evalTerm]
@@ -6004,24 +6021,24 @@ private theorem recordInvocation_body (limits : Helpers.Limits) (fuel : Nat)
         {mode := .record, stagedState := initialState, path := [declaration.id]} = (result, finalState) ∧
       invocation = {source := program, entryName, originalInputs := normalized, initialState, grants, observation := executionObservation result finalState} := by
   cases modulus : context.modulus == Field.modulus with
-  | false => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus] at recorded
+  | false => simp [bind, Except.bind, recordInvocation, modulus] at recorded
   | true =>
     by_cases bounded : fuel > limits.maxExecutionSteps
-    · simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded] at recorded
+    · simp [bind, Except.bind, recordInvocation, modulus, bounded] at recorded
     · cases admissionResult : admitNativeReplay limits program entryName with
-      | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded, admissionResult] at recorded
+      | error message => simp [bind, Except.bind, recordInvocation, modulus, bounded, admissionResult] at recorded
       | ok admission =>
         cases normalizedResult : normalizeExternalInputs context admission.externalInputs originalInputs with
-        | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded, admissionResult, normalizedResult] at recorded
+        | error message => simp [bind, Except.bind, recordInvocation, modulus, bounded, admissionResult, normalizedResult] at recorded
         | ok normalized =>
           cases canonical : canonicalInitialState program context initialState with
-          | false => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical] at recorded
+          | false => simp [bind, Except.bind, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical] at recorded
           | true =>
             cases environmentResult : entryEnvironment program context entryName normalized with
-            | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical, environmentResult] at recorded
+            | error message => simp [bind, Except.bind, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical, environmentResult] at recorded
             | ok environment =>
               cases entryResult : entrypoint program entryName with
-              | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical, environmentResult, entryResult] at recorded
+              | error message => simp [bind, Except.bind, recordInvocation, modulus, bounded, admissionResult, normalizedResult, canonical, environmentResult, entryResult] at recorded
               | ok pair =>
                 rcases pair with ⟨exportItem, declaration⟩
                 cases bodyResult : evalBody fuel program context grants provider declaration environment declaration.body
@@ -6077,36 +6094,36 @@ theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fue
     rw [entryEnvironment_eraseProgram, hEnvironment]
   subst invocation
   cases modulus : context.modulus == Field.modulus with
-  | false => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, modulus] at replayed
+  | false => simp [bind, Except.bind, replayInvocation, modulus] at replayed
   | true =>
     by_cases bounded : fuel > limits.maxExecutionSteps
-    · simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, modulus, bounded] at replayed
+    · simp [bind, Except.bind, replayInvocation, modulus, bounded] at replayed
     · cases supplied : normalizeExternalInputs context admission.externalInputs suppliedInputs with
-      | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, modulus, bounded, hAdmission, supplied] at replayed
+      | error message => simp [bind, Except.bind, replayInvocation, modulus, bounded, hAdmission, supplied] at replayed
       | ok suppliedValues =>
         cases same : sameRuntimeBindings suppliedValues normalized with
-        | false => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, modulus, bounded, hAdmission, supplied, same] at replayed
+        | false => simp [bind, Except.bind, replayInvocation, modulus, bounded, hAdmission, supplied, same] at replayed
         | true =>
           cases result with
           | error message =>
             cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape false with
-            | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
+            | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
             | ok fresh =>
-              simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
-                hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, cursorEq, tapeEq] at replayed
+              simp [bind, Except.bind, pure, Except.pure, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
+                hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, tapeEq] at replayed
               cases replayed
-              simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, executionObservation, cursorEq, tapeEq, sourceCursor, storeFrame, journalFrame]
+              simp [executionObservation, sourceCursor, storeFrame, journalFrame]
           | ok value =>
             cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape true with
-            | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
+            | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
             | ok fresh =>
               cases completeMap : validateCompleteInputMap context admission normalized fresh with
-              | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, completeMap] at replayed
+              | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, completeMap] at replayed
               | ok completeValues =>
-                simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
-                  completeMap, hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, cursorEq, tapeEq] at replayed
+                simp [bind, Except.bind, pure, Except.pure, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
+                  completeMap, hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, tapeEq] at replayed
                 cases replayed
-                simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, executionObservation, cursorEq, tapeEq, sourceCursor, storeFrame, journalFrame]
+                simp [executionObservation, sourceCursor, storeFrame, journalFrame]
 
 #print axioms recordInvocation_replayInvocation_matches
 

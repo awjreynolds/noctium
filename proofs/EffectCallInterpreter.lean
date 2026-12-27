@@ -6,9 +6,9 @@ namespace Noctium.EffectCall
 open Verification
 open OpenZeppelinPort.ConfidentialTokenNative
 
-/-- A call starts without recorded unshielded transfers. -/
+/-- A call starts with empty token totals and claims. -/
 abbrev entering (state : LedgerState) : LedgerState :=
-  { state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := [] }
+  state.resetCallEffects
 
 variable {ctx : EvalContext}
 

@@ -24,7 +24,7 @@ private theorem expected_candidate_frame_with_source_facts
     (admitted : ScalarCircuitAdmission ep.circuit)
     (plainReads : ∀ readSpec ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = _root_.Bool.true ∧
-        readSpec.ty.validate {poseidon2 := _root_.Bool.true, stateCells := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ())
+        readSpec.ty.validate {poseidon2 := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ())
     (separateReads : ∀ readSpec ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       readSpec.name ∉ ep.circuit.inputs.map (·.name) ++ ep.circuit.outputs.map (·.name))
     (distinctReads : (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).Pairwise
@@ -81,7 +81,7 @@ theorem expected_candidate_frame
     (admitted : ScalarCircuitAdmission ep.circuit)
     (plainReads : ∀ readSpec ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = _root_.Bool.true ∧
-        readSpec.ty.validate {poseidon2 := _root_.Bool.true, stateCells := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ())
+        readSpec.ty.validate {poseidon2 := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ())
     (separateReads : ∀ readSpec ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
       readSpec.name ∉ ep.circuit.inputs.map (·.name) ++ ep.circuit.outputs.map (·.name))
     (distinctReads : (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).Pairwise
@@ -158,8 +158,7 @@ theorem lower_checked_guarded_source_frame
     (∀ readSpec ∈ reads, readSpec.components = [] ∧
       (scalarType? readSpec.ty).isSome = _root_.Bool.true ∧
       readSpec.ty.validate
-        {poseidon2 := _root_.Bool.true, stateCells := _root_.Bool.true,
-         stateMaps := _root_.Bool.true} = .ok ()) ∧
+        {poseidon2 := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ()) ∧
     reads.Pairwise (fun left right => left.name ≠ right.name) ∧
     (∀ readSpec ∈ reads.flatMap Impact.Read.scalarReads, scalarAliasReadType readSpec.ty) ∧
     ∃ (frame : OutputFrame) (result candidates : EvalEnv),

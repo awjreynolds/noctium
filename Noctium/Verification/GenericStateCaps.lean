@@ -3,8 +3,8 @@ import Noctium.IR
 namespace Noctium.Verification.GenericStateCaps
 
 private theorem type_validate_state_caps (caps : Capabilities) (ty : Ty) :
-    ty.validate {caps with stateCells := true, stateMaps := true} =
-      ty.validate {caps with stateCells := false, stateMaps := false} := by rfl
+    ty.validate {caps with stateMaps := true} =
+      ty.validate {caps with stateMaps := false} := by rfl
 
 private noncomputable def validationTaskSize :
     (ty : Ty) ×' (_ : TypeEnv) ×' Expr ty ⊕' (_ : TypeEnv) ×' List (Sigma Expr) → Nat
@@ -13,8 +13,8 @@ private noncomputable def validationTaskSize :
 
 private theorem validation_task_state_caps (caps : Capabilities)
     (task : (ty : Ty) ×' (_ : TypeEnv) ×' Expr ty ⊕' (_ : TypeEnv) ×' List (Sigma Expr)) :
-    Expr.validate._mutual {caps with stateCells := true, stateMaps := true} task =
-      Expr.validate._mutual {caps with stateCells := false, stateMaps := false} task := by
+    Expr.validate._mutual {caps with stateMaps := true} task =
+      Expr.validate._mutual {caps with stateMaps := false} task := by
   apply WellFounded.induction (measure validationTaskSize).wf task
   intro task smaller
   have smaller' (child : (ty : Ty) ×' (_ : TypeEnv) ×' Expr ty ⊕' (_ : TypeEnv) ×' List (Sigma Expr))
@@ -63,20 +63,20 @@ private theorem validation_task_state_caps (caps : Capabilities)
               [type_validate_state_caps, validationTaskSize, smaller', Except.bind]
 
 private theorem expr_validate_state_caps (caps : Capabilities) (expression : Expr ty) (env : TypeEnv) :
-    expression.validate {caps with stateCells := true, stateMaps := true} env =
-      expression.validate {caps with stateCells := false, stateMaps := false} env := by
+    expression.validate {caps with stateMaps := true} env =
+      expression.validate {caps with stateMaps := false} env := by
   calc
-    _ = Expr.validate._mutual {caps with stateCells := true, stateMaps := true}
+    _ = Expr.validate._mutual {caps with stateMaps := true}
         (PSum.inl ⟨ty, ⟨env, expression⟩⟩) := by with_unfolding_all rfl
-    _ = Expr.validate._mutual {caps with stateCells := false, stateMaps := false} (PSum.inl ⟨ty, ⟨env, expression⟩⟩) :=
+    _ = Expr.validate._mutual {caps with stateMaps := false} (PSum.inl ⟨ty, ⟨env, expression⟩⟩) :=
       validation_task_state_caps caps (PSum.inl ⟨ty, ⟨env, expression⟩⟩)
     _ = _ := by with_unfolding_all rfl
 
 private theorem constraints_validate_state_caps (caps : Capabilities) (env : TypeEnv)
     (span : SourceSpan) (conditions : List (Expr .bool)) :
-    validateConstraints {caps with stateCells := true, stateMaps := true}
+    validateConstraints {caps with stateMaps := true}
       env span conditions =
-    validateConstraints {caps with stateCells := false, stateMaps := false} env span conditions := by
+    validateConstraints {caps with stateMaps := false} env span conditions := by
   induction conditions with
   | nil => rfl
   | cons condition rest ih =>
@@ -85,15 +85,15 @@ private theorem constraints_validate_state_caps (caps : Capabilities) (env : Typ
 /-- Ledger capability flags do not affect a circuit's own type checks.
 The production entrypoint validator enables those flags for state effects. -/
 theorem circuit_validate_state_flags (caps : Capabilities) (circuit : Circuit) :
-    circuit.validate {caps with stateCells := true, stateMaps := true} =
-      circuit.validate {caps with stateCells := false, stateMaps := false} := by
+    circuit.validate {caps with stateMaps := true} =
+      circuit.validate {caps with stateMaps := false} := by
   unfold Circuit.validate
   simp [type_validate_state_caps, expr_validate_state_caps,
     constraints_validate_state_caps]
   rfl
 
 theorem circuit_validate_state_caps (circuit : Circuit) :
-    circuit.validate {poseidon2 := true, stateCells := true, stateMaps := true} =
+    circuit.validate {poseidon2 := true, stateMaps := true} =
       circuit.validate {poseidon2 := true} :=
   circuit_validate_state_flags {poseidon2 := true} circuit
 

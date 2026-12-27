@@ -243,6 +243,14 @@ theorem reset_activity (checked : check bytes = Bool.true)
   exact ⟨active_iff_absent (w.native "%input_memoListPresent"),
     active_iff_absent (w.native "%input_epochPresent")⟩
 
+private def compareGuardRows (p : MintProgram) : Except String Unit := do
+  unless p.rows[7]? = some (.scalar (.equal (ref "%input_recipientPk_x") (ref "%v1"))) do
+    throw "mint guard row 7 differs"
+  unless p.rows[8]? = some (.scalar (.equal (ref "%input_recipientPk_y") (ref "%v2"))) do
+    throw "mint guard row 8 differs"
+  for (row, i) in expectedRows.zipIdx 189 do
+    unless p.rows[i]? = some row do throw s!"mint guard row {i} differs"
+
 private def reject (raw : Lean.Json) (index : Nat) (field replacement : String) : IO Unit := do
   let rows ← IO.ofExcept (NativeRelationJson.arrayField raw "instructions")
   let some original := rows[index]? | throw (IO.userError "missing mint guard mutation target")
@@ -252,6 +260,9 @@ private def reject (raw : Lean.Json) (index : Nat) (field replacement : String) 
   let bytes := candidate.compress.toUTF8.data.toList
   unless ConfidentialTokenMintNativeMeaning.check bytes do
     throw (IO.userError s!"mint mutation {index} failed before guard comparison")
+  let program ← IO.ofExcept (decode candidate)
+  let .error message := compareGuardRows program | throw (IO.userError "unchanged mint guard rows")
+  unless message == s!"mint guard row {index} differs" do throw (IO.userError message)
   if check bytes then throw (IO.userError s!"mint guard check accepted changed row {index}")
 
 def run (zkirPath : System.FilePath) : IO Unit := do

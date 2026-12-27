@@ -19,7 +19,7 @@ theorem entrypoint_run_steps (ctx : EvalContext) (entry : Entrypoint)
       entry.circuit.run ctx values = .ok outputs ∧
       runEffectsWithGuardsAndEnv ctx
         entry.effects entry.effectGuards (outputs ++ values)
-        {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+        initial.resetCallEffects =
         .ok (finalEnv, next) ∧
       entry.evalReturns ctx finalEnv =
         .ok returned ∧ result = outputs ++ returned := by
@@ -56,7 +56,7 @@ theorem lowerEntrypoint_source_cell_read_tape (ctx : EvalContext)
       ScalarCellSourceReads.sourceReadInputs
         ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
-        (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
+        (outputs ++ values, initial.resetCallEffects) =
         .ok (entries, (finalEnv, next)) ∧
       (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
           GenericStateCheckedReadTrace.readMetadata =
@@ -65,10 +65,7 @@ theorem lowerEntrypoint_source_cell_read_tape (ctx : EvalContext)
   let pruned := Passes.pruneEntrypoint entry
   obtain ⟨outputs, finalEnv, returned, circuit, effects, returns, resultEq⟩ :=
     entrypoint_run_steps ctx entry values result initial next success
-  let reset := {initial with
-    unshieldedInputs := []
-    unshieldedOutputs := []
-    unshieldedSpendClaims := []}
+  let reset := initial.resetCallEffects
   obtain ⟨bounds, actual⟩ : ∃ bounds,
       Impact.lowerWithEffectBoundaries state pruned = .ok (plan, bounds) := by
     unfold Impact.lower at lowered

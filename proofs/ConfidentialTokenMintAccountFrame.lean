@@ -319,15 +319,14 @@ private theorem account_memberPath_active_shape (ctx : EvalContext) (frame after
     ∃ value, after = ((destination, .bool value) :: frame.1, frame.2) := by
   mint_unfold_semantics runGuardedActiveEffect
   cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-  | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+  | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
       cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
       | error message =>
-        simp [path, rootLookup, memberResult, Except.bind, Bind.bind,
-          Pure.pure, Except.pure] at success
+        simp [path, rootLookup, memberResult, Except.bind, Bind.bind] at success
       | ok value =>
         refine ⟨value, ?_⟩
         simp [path, rootLookup, memberResult, Except.bind, Bind.bind,
@@ -382,15 +381,14 @@ private theorem account_counterRead_active_shape (ctx : EvalContext) (frame afte
     ∃ value, after = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
   mint_unfold_semantics runGuardedActiveEffect
   cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-  | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+  | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
       cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
       | error message =>
-        simp [path, rootLookup, counterResult, Except.bind, Bind.bind,
-          Pure.pure, Except.pure] at success
+        simp [path, rootLookup, counterResult, Except.bind, Bind.bind] at success
       | ok value =>
         refine ⟨value, ?_⟩
         simp [path, rootLookup, counterResult, Except.bind, Bind.bind,
@@ -619,8 +617,7 @@ private theorem account_readCompositePath_active_shape (ctx : EvalContext)
             · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
               rw [hbeq] at typeEq
               contradiction
-            · simp [path, rootLookup, selected, typeEq, foundEq,
-                Bind.bind, Except.bind] at success
+            · simp [foundEq] at success
           | «true» =>
             have foundEq := eq_of_beq typeEq
             subst found
@@ -629,11 +626,9 @@ private theorem account_readCompositePath_active_shape (ctx : EvalContext)
                 (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
                 (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
             | error message =>
-              simp [path, rootLookup, selected, typeEq, recordResult,
-                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              simp [recordResult] at success
             | ok bindings =>
-              simp [path, rootLookup, selected, typeEq, recordResult,
-                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              simp [recordResult] at success
               cases success
               exact ⟨bindings, leaves, rfl, recordResult⟩
 
@@ -688,7 +683,7 @@ private theorem account_readCompositePath_step_preserves (ctx : EvalContext)
         cases defaultResult : (mint_semantics_helper% defaultBindings) destinations with
         | error message => simp [defaultResult] at success
         | ok defaults =>
-          simp [defaultResult, Pure.pure, Except.pure] at success
+          simp [defaultResult] at success
           cases success
           constructor
           · rw [account_lookup_append_fresh frame.1 defaults "recipient"

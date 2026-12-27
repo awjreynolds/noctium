@@ -58,17 +58,17 @@ def inputs (expectedEpoch : Nat) (accountSecret encryptionSecret : List Nat) : E
 theorem memo_hash_zero_prefix (domain : List Nat) (hlen : domain.length = 32) :
     memoHashOracle (domain ++ zero32) = .ok zero32 := by
   have hdrop : (domain ++ zero32).drop 32 = zero32 := by simp [hlen]
-  simp [memoHashOracle, hlen, hdrop, zero32, two32, one32]
+  simp [memoHashOracle, hlen, zero32, two32]
 
 theorem memo_hash_two_prefix (domain : List Nat) (hlen : domain.length = 32) :
     memoHashOracle (domain ++ two32) = .ok zero32 := by
   have hdrop : (domain ++ two32).drop 32 = two32 := by simp [hlen, two32]
-  simp [memoHashOracle, hlen, hdrop, zero32, two32, one32]
+  simp [memoHashOracle, hlen, zero32, two32]
 
 theorem memo_hash_one_prefix (domain : List Nat) (hlen : domain.length = 32) :
     memoHashOracle (domain ++ one32) = .ok one32 := by
   have hdrop : (domain ++ one32).drop 32 = one32 := by simp [hlen, one32]
-  simp [memoHashOracle, hlen, hdrop, zero32, two32, one32]
+  simp [memoHashOracle, hlen, zero32, two32, one32]
 
 theorem credential_hash_equations :
     memoContext.persistentHash32 zero32 = .ok zero32 ∧
@@ -211,7 +211,7 @@ theorem selected_memo_reset_step :
     (by
       change List.lookup "accountId" (expectedOutputs ++ inputs 5 zero32 zero32) =
         some (.bytes 32 zero32)
-      simp [expectedOutputs, inputs, zero32, List.lookup_append, List.lookup_cons])
+      simp [expectedOutputs, inputs, zero32, List.lookup_cons])
     (by simp [zero32])
     (by intro byte hmem; simp [zero32] at hmem; subst byte; decide)
     (by simpa [memoTreeBefore, keyRecord, memoKey, otherMemoKey,
@@ -260,7 +260,7 @@ theorem except_unit_eq_ok_of_isOk {ε : Type} (value : Except ε Unit)
     (isOk : value.isOk = Bool.true) : value = .ok () := by
   cases value with
   | error message => cases isOk
-  | ok unit => cases unit; rfl
+  | ok _ => rfl
 
 /-- Conditional bridge for the evaluator's successful entrypoint run. It keeps
 disclosure validation, circuit execution, effect execution, and return-list
@@ -273,20 +273,17 @@ theorem entrypoint_success_from_checked_steps
     (effectsResult : runEffectsWithGuardsAndEnv
       ctx
       selected.effects selected.effectGuards
-      (outputs ++ env) ({state with
-        unshieldedInputs := []
-        unshieldedOutputs := []
-        unshieldedSpendClaims := []}) = .ok (finalEnv, next))
+      (outputs ++ env) state.resetCallEffects = .ok (finalEnv, next))
     (noReturns : selected.returns = []) :
     selected.run ctx env state = .ok (outputs, next) := by
   have disclosed := except_unit_eq_ok_of_isOk (Disclosure.entrypoint selected) disclosureIsOk
   unfold Entrypoint.run Entrypoint.evalReturns
   rw [disclosed]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only [Except.bind, Bind.bind]
   rw [circuitResult]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only
   rw [effectsResult]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only
   rw [noReturns]
   simp only [List.mapM_nil]
   have hnil : (pure ([] : List (String × Value)) : Except String (List (String × Value))) = .ok [] := rfl
@@ -349,10 +346,7 @@ theorem clear_memos_transition_from_checked_steps
     (effectsResult : ∃ finalEnv,
       runEffectsWithGuardsAndEnv memoContext clearMemosEntry.effects
         clearMemosEntry.effectGuards (expectedOutputs ++ inputs 5 zero32 zero32)
-        ({canonicalAdmittedState with
-          unshieldedInputs := []
-          unshieldedOutputs := []
-          unshieldedSpendClaims := []}) = .ok (finalEnv, expectedClearedState)) :
+        canonicalAdmittedState.resetCallEffects = .ok (finalEnv, expectedClearedState)) :
     clearMemosEntry.run memoContext (inputs 5 zero32 zero32) canonicalAdmittedState =
       .ok (expectedOutputs, expectedClearedState) := by
   rcases effectsResult with ⟨finalEnv, effectsRun⟩
@@ -370,10 +364,7 @@ theorem successful_projection_from_checked_steps
     (effectsResult : ∃ finalEnv,
       runEffectsWithGuardsAndEnv memoContext clearMemosEntry.effects
         clearMemosEntry.effectGuards (expectedOutputs ++ inputs 5 zero32 zero32)
-        ({canonicalAdmittedState with
-          unshieldedInputs := []
-          unshieldedOutputs := []
-          unshieldedSpendClaims := []}) = .ok (finalEnv, expectedClearedState)) :
+        canonicalAdmittedState.resetCallEffects = .ok (finalEnv, expectedClearedState)) :
     (clearMemosEntry.run memoContext (inputs 5 zero32 zero32) canonicalAdmittedState).map
       (fun result => result.1.lookup "result.keyX") = .ok (some (.native 0)) ∧
     (clearMemosEntry.run memoContext (inputs 5 zero32 zero32) canonicalAdmittedState).map
@@ -389,17 +380,14 @@ theorem effects_failure_propagates
     (effectsFailure : runEffectsWithGuardsAndEnv
       ctx
       selected.effects selected.effectGuards
-      (outputs ++ env) ({state with
-        unshieldedInputs := []
-        unshieldedOutputs := []
-        unshieldedSpendClaims := []}) = .error message) :
+      (outputs ++ env) state.resetCallEffects = .error message) :
     selected.run ctx env state = .error message := by
   have disclosed := except_unit_eq_ok_of_isOk (Disclosure.entrypoint selected) disclosureIsOk
   unfold Entrypoint.run
   rw [disclosed]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only [Except.bind, Bind.bind]
   rw [circuitResult]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only
   rw [effectsFailure]
 
 theorem circuit_failure_propagates
@@ -411,7 +399,7 @@ theorem circuit_failure_propagates
   have disclosed := except_unit_eq_ok_of_isOk (Disclosure.entrypoint selected) disclosureIsOk
   unfold Entrypoint.run
   rw [disclosed]
-  simp only [Except.bind, Bind.bind, Except.map, Functor.map]
+  simp only [Except.bind, Bind.bind]
   rw [circuitFailure]
 
 /-- Exact stale-epoch conclusion once the selected entry's effects establish
@@ -422,10 +410,7 @@ theorem stale_epoch_rejection_from_effects
       (inputs 4 zero32 zero32) = .ok expectedOutputs)
     (effectsFailure : runEffectsWithGuardsAndEnv memoContext clearMemosEntry.effects
       clearMemosEntry.effectGuards (expectedOutputs ++ inputs 4 zero32 zero32)
-      ({canonicalAdmittedState with
-        unshieldedInputs := []
-        unshieldedOutputs := []
-        unshieldedSpendClaims := []}) = .error "state transition guard failed") :
+      canonicalAdmittedState.resetCallEffects = .error "state transition guard failed") :
     clearMemosEntry.run memoContext (inputs 4 zero32 zero32) canonicalAdmittedState =
       .error "state transition guard failed" := by
   exact effects_failure_propagates clearMemosEntry memoContext
@@ -735,10 +720,7 @@ theorem wrong_encryption_secret_rejection_from_effects
       (inputs 5 zero32 one32) = .ok expectedOutputs)
     (effectsFailure : runEffectsWithGuardsAndEnv memoContext clearMemosEntry.effects
       clearMemosEntry.effectGuards (expectedOutputs ++ inputs 5 zero32 one32)
-      ({canonicalAdmittedState with
-        unshieldedInputs := []
-        unshieldedOutputs := []
-        unshieldedSpendClaims := []}) = .error "state transition guard failed") :
+      canonicalAdmittedState.resetCallEffects = .error "state transition guard failed") :
     clearMemosEntry.run memoContext (inputs 5 zero32 one32) canonicalAdmittedState =
       .error "state transition guard failed" := by
   exact effects_failure_propagates clearMemosEntry memoContext

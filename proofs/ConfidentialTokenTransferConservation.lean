@@ -181,7 +181,7 @@ theorem transfer_preserves_supply (ctx : EvalContext) (env outputs : EvalEnv)
             (transferInitial state) finalState (by
               simpa only [transferInitial, mintInitial] using effects)
           cases run
-          simpa only [transferInitial, mintInitial] using
+          simpa only [transferInitial, mintInitial, LedgerState.resetCallEffects] using
             congrArg (fun cells => cells.lookup "totalSupply") same
 
 private theorem zero_add (g : MintGroup G) (x : G) : g.add g.zero x = x := by
@@ -627,18 +627,18 @@ private theorem balance_prefix_shape : firstSteps.take 37 =
   with_unfolding_all rfl
 
 private def projectionSteps : List Step := [
-  ⟨"$helper50", .native, reveal 178 32 (.jubjubCoordinate (.ref "$helper26") 0)⟩,
-  ⟨"$helper51", .native, reveal 179 32 (.jubjubCoordinate (.ref "$helper26") 1)⟩,
-  ⟨"$helper52", .native, reveal 180 35 (.jubjubCoordinate (.ref "$helper36") 0)⟩,
-  ⟨"$helper53", .native, reveal 181 35 (.jubjubCoordinate (.ref "$helper36") 1)⟩,
-  ⟨"$helper54", .native, reveal 182 35 (.jubjubCoordinate (.ref "$helper37") 0)⟩,
-  ⟨"$helper55", .native, reveal 183 35 (.jubjubCoordinate (.ref "$helper37") 1)⟩,
-  ⟨"$helper56", .native, reveal 184 39 (.jubjubCoordinate (.ref "$helper42") 0)⟩,
-  ⟨"$helper57", .native, reveal 185 39 (.jubjubCoordinate (.ref "$helper42") 1)⟩,
-  ⟨"$helper58", .native, reveal 186 39 (.jubjubCoordinate (.ref "$helper43") 0)⟩,
-  ⟨"$helper59", .native, reveal 187 39 (.jubjubCoordinate (.ref "$helper43") 1)⟩,
-  ⟨"$helper60", .native, reveal 188 28 (.jubjubCoordinate (.ref "$helper45") 0)⟩,
-  ⟨"$helper61", .native, reveal 189 28 (.jubjubCoordinate (.ref "$helper45") 1)⟩]
+  ⟨"$helper50", .native, reveal 178 39 (.jubjubCoordinate (.ref "$helper26") 0)⟩,
+  ⟨"$helper51", .native, reveal 179 39 (.jubjubCoordinate (.ref "$helper26") 1)⟩,
+  ⟨"$helper52", .native, reveal 180 42 (.jubjubCoordinate (.ref "$helper36") 0)⟩,
+  ⟨"$helper53", .native, reveal 181 42 (.jubjubCoordinate (.ref "$helper36") 1)⟩,
+  ⟨"$helper54", .native, reveal 182 42 (.jubjubCoordinate (.ref "$helper37") 0)⟩,
+  ⟨"$helper55", .native, reveal 183 42 (.jubjubCoordinate (.ref "$helper37") 1)⟩,
+  ⟨"$helper56", .native, reveal 184 46 (.jubjubCoordinate (.ref "$helper42") 0)⟩,
+  ⟨"$helper57", .native, reveal 185 46 (.jubjubCoordinate (.ref "$helper42") 1)⟩,
+  ⟨"$helper58", .native, reveal 186 46 (.jubjubCoordinate (.ref "$helper43") 0)⟩,
+  ⟨"$helper59", .native, reveal 187 46 (.jubjubCoordinate (.ref "$helper43") 1)⟩,
+  ⟨"$helper60", .native, reveal 188 35 (.jubjubCoordinate (.ref "$helper45") 0)⟩,
+  ⟨"$helper61", .native, reveal 189 35 (.jubjubCoordinate (.ref "$helper45") 1)⟩]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in

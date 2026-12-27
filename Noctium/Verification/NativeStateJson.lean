@@ -119,11 +119,10 @@ not treated as authenticated build or implementation evidence. -/
 def decode (json : Json) : Except String (List SymbolicOp) := do
   exactFields json ["targetProfile", "target", "stateLayout", "state", "schemaVersion", "reads",
     "operations", "nativeCircuitFile", "guards", "entrypoint", "contractName", "circuit"]
-  ensure ((← naturalField json "schemaVersion") == 1) "unsupported plan schema version"
+  ensure (NativeRelationJson.currentHeader json) "unexpected plan header"
   ensure ((← str json "target") == "midnight-ledger-10-zkir-4.0.0-rc.2") "unexpected target"
   ensure ((← str json "contractName") == "PrivateClaim" && (← str json "entrypoint") == "claim" &&
     (← str json "nativeCircuitFile") == "PrivateClaim.claim.zkir") "unexpected claim artifact identity"
-  ensure (NativeRelationJson.currentLayout json) "unexpected state layout"
   ensure (sameJson 1000 (← json.getObjVal? "state") schema) "unexpected native state slots"
   ensure (sameJson 1000 (← json.getObjVal? "reads") reads) "unexpected ordered native read declarations"
   ensure (sameJson 1000 (← json.getObjVal? "guards") guards) "unexpected state requirements"

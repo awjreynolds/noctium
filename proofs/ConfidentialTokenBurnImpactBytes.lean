@@ -5,7 +5,7 @@ namespace OpenZeppelinPort.ConfidentialTokenBurn.ImpactBytes
 
 open Noctium Verification NativeRelation
 open Lean (Json toJson)
-open NativeRelationJson (arrayField exactFields stringField naturalField ensure)
+open NativeRelationJson (arrayField exactFields stringField ensure)
 open ConfidentialTokenMintImpactPlan (Read Term Scheduled nativeFields decodeGuard decodeOperation)
 open ConfidentialTokenMintImpactExecution ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintNativeMeaning (Witness)
@@ -28,7 +28,7 @@ structure Plan where
 def expected : Plan := ⟨declarations, Reads.checks, Reads.program⟩
 
 /-- Check plan identity, binding declarations, guards, executable operations
-and the caller return. Constructor, state and embedded circuit bodies are outside
+and the caller return. Constructor and embedded circuit bodies are outside
 this decoder. Circuit bytes are checked independently. -/
 def decode (raw : Json) : Except String Plan := do
   exactFields raw ["schemaVersion","target","targetProfile","contractName","entrypoint",
@@ -36,8 +36,7 @@ def decode (raw : Json) : Except String Plan := do
     "constructor","circuit","returns"]
   ensure ((← stringField raw "target") == TargetProfile.current.name &&
     (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current &&
-    NativeRelationJson.currentLayout raw &&
-    (← naturalField raw "schemaVersion") == 2 &&
+    ConfidentialTokenPlanState.validHeader raw &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "burn" &&
     (← stringField raw "nativeCircuitFile") == "OpenZeppelinPort.ConfidentialToken.burn.zkir")
@@ -98,7 +97,7 @@ theorem run_iff {plan circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash :
   let p ← IO.ofExcept (decode raw)
   unless p.inputs = declarations do throw <| IO.userError "unexpected direct burn binding table"
   unless check bytes do throw <| IO.userError "unexpected direct burn plan"
-  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
+  IO.ofExcept (NativeRelationJson.refuseStateChanges (fun changed => (decode changed).isOk) raw)
   let inputs ← IO.ofExcept (arrayField raw "reads")
   let ops ← IO.ofExcept (arrayField raw "operations")
   let guards ← IO.ofExcept (arrayField raw "guards")

@@ -219,14 +219,12 @@ theorem effects_reject_recorded (ctx : EvalContext) (env : EvalEnv)
   rfl
 
 theorem clear_settlement_state (root campaign : Nat) (values : List (Nat × _root_.Bool)) :
-    {state root campaign values with
-      unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+    (state root campaign values).resetCallEffects =
       state root campaign values := rfl
 
 private theorem clear_settlement_recorded (root campaign nullifier : Nat)
     (values : List (Nat × _root_.Bool)) :
-    {recorded root campaign nullifier values with
-      unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
+    (recorded root campaign nullifier values).resetCallEffects =
       recorded root campaign nullifier values := rfl
 
 /-- An accepted actual circuit, matching configured public parameters and an

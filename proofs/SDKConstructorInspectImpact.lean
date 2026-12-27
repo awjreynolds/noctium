@@ -56,10 +56,9 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "ConstructorPreflight.inspect.zkir" &&
   (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
   NativeRelationJson.currentPlan raw ["constructor", "returns"] &&
-  (raw.getObjValAs? Nat "schemaVersion").toOption == some 1 &&
   !(raw.getObjVal? "callInputs").isOk &&
   (raw.getObjVal? "circuit").toOption == some (json% {
-    "name":"constructorPreflightInputs","inputs":[{"name":"allowCall","type":"Bool","visibility":"public"}],
+    "sharedBindings":[],"name":"constructorPreflightInputs","inputs":[{"name":"allowCall","type":"Bool","visibility":"public"}],
     "outputs":[],"constraints":[{"tag":"eq","left":$(reference "allowCall"),
       "right":{"tag":"bool","value":true}}]}) &&
   (raw.getObjVal? "state").toOption == some (json% [

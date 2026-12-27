@@ -213,7 +213,7 @@ private partial def ofTerm (fuel : Nat) (program : Helpers.Program) (traces : Tr
     (ofTerm fuel program traces value).slice position (position + 1)
   -- These compute a new value, or read one whose declared type is raw Bytes32.
   | .unit | .native _ | .bool _ | .uint .. | .opaqueBytesEmpty | .opaqueStringEmpty
-  | .binary .. | .boolAnd .. | .boolOr .. | .boolXor .. | .eq .. | .andThen .. | .orElse ..
+  | .binary .. | .boolAnd .. | .boolOr .. | .boolXor .. | .ult .. | .eq .. | .andThen .. | .orElse ..
   | .witness .. | .witnessCall .. | .poseidon2 .. | .curve ..
   | .bytes32Literal _ | .foreignConstant .. => .raw
 
@@ -247,7 +247,7 @@ private partial def ofBody (fuel : Nat) (program : Helpers.Program) (traces : Tr
         (ofBody fuel program traces no).2)
     | .forRange name _ _ body =>
       (traces, returned ++ (ofBody fuel program ((name, .raw) :: traces) body).2)
-    | .return none | .evaluate _ | .assert _ | .stage .. | .writeCell .. | .writeMap ..
+    | .return none | .evaluate _ | .assert _ _ | .stage .. | .writeCell .. | .writeMap ..
     | .emitEvent .. | .claimContractCall .. | .claimShielded .. => (traces, returned)
 end
 
@@ -266,13 +266,13 @@ private def ofExport (program : Helpers.Program) (exportName : String) :
 end LeafTrace
 
 /-- The outputs of an exported declaration whose Bytes32 value is not raw. `bindings` gives the
-program name for each output of a group. A group has no Bytes32 output in the circuit, because
-each byte is one Native output there. -/
+program name for each output of a group. -/
 def Bytes32Role.ofOutputs (program : Helpers.Program) (exportName : String)
     (outputs : List (String × Ty)) (bindings : List (String × String) := []) :
     List (String × Bytes32Role) :=
   let (traces, returned) := LeafTrace.ofExport program exportName
-  let direct := (outputs.filter (·.2 == .bytes 32)).map fun (name, _) => (name, returned.role)
+  let direct := (outputs.filter fun (name, ty) =>
+    ty == .bytes 32 && (bindings.lookup name).isNone).map fun (name, _) => (name, returned.role)
   let grouped := bindings.map fun (name, binding) =>
     (name, ((traces.lookup binding).getD .undetermined).role)
   (direct ++ grouped).filter (·.2 != .raw)

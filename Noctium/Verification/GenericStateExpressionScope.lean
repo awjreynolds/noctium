@@ -335,7 +335,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case sliceBytes =>
     intro length value start stop ih caps types ctx left right valid agreement
@@ -357,7 +357,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, lengthOk, startOk, stopOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, lengthOk, startOk, stopOk, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case concatBytes =>
     intro leftLength rightLength left right ihLeft ihRight caps types ctx leftEnv rightEnv valid agreement
@@ -408,7 +408,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case keccak256 =>
     intro length value ih caps types ctx left right valid agreement
@@ -422,7 +422,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, lengthOk, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, lengthOk, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case toBytes32 =>
     intro source value ih caps types ctx left right valid agreement
@@ -518,7 +518,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, child, Bind.bind, Except.bind] at valid
       | ok checked =>
         have accepted : point.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case foreignEncodedField =>
     intro kind value index ih caps types ctx left right valid agreement
@@ -528,7 +528,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, child, Bind.bind, Except.bind] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case foreignUnary =>
     intro operation value ih caps types ctx left right valid agreement
@@ -580,7 +580,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
       | error message => simp [Expr.validate, supported, child] at valid
       | ok checked =>
         have accepted : value.validate caps types = .ok () := by
-          simpa [Expr.validate, supported, child, Bind.bind, Except.bind] using valid
+          simp [child]
         simp [Expr.eval, ih caps types ctx left right accepted agreement]
   case foreignFromBytes =>
     intro kind length value ih caps types ctx left right valid agreement
@@ -599,7 +599,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
           | error message => simp [Expr.validate, supported, typeValid, lengthOk, pointEncoding, child, Bind.bind, Except.bind] at valid
           | ok checked =>
             have accepted : value.validate caps types = .ok () := by
-              simpa [Expr.validate, supported, typeValid, lengthOk, pointEncoding, child, Bind.bind, Except.bind] using valid
+              simp [child]
             simp [Expr.eval, ih caps types ctx left right accepted agreement]
         | true =>
           by_cases exactLength : length = 33
@@ -608,7 +608,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
             | error message => simp [Expr.validate, supported, typeValid, exactBound, pointEncoding, exactLength, child, Bind.bind, Except.bind] at valid
             | ok checked =>
               have accepted : value.validate caps types = .ok () := by
-                simpa [Expr.validate, supported, typeValid, lengthOk, exactBound, pointEncoding, exactLength, child, Bind.bind, Except.bind] using valid
+                simp [child]
               simp [Expr.eval, ih caps types ctx left right accepted agreement]
           · simp [Expr.validate, supported, typeValid, lengthOk, pointEncoding, exactLength, Bind.bind, Except.bind, throw] at valid
   case uadd =>
@@ -632,6 +632,26 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
             simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
               ihB caps types ctx left right acceptedB agreement]
 
+  case ult =>
+    intro m n a b ihA ihB caps types ctx left right valid agreement
+    cases resultValid : Ty.bool.validate caps with
+    | error message => simp [Expr.validate, resultValid, Bind.bind, Except.bind] at valid
+    | ok resultChecked =>
+      cases supported : caps.nativeArithmetic
+      · simp [Expr.validate, resultValid, supported, Bind.bind, Except.bind, throw] at valid
+      · cases first : a.validate caps types with
+        | error message => simp [Expr.validate, resultValid, supported, first, Bind.bind, Except.bind] at valid
+        | ok checked =>
+          cases checked
+          cases second : b.validate caps types with
+          | error message => simp [Expr.validate, resultValid, supported, first, second, Bind.bind, Except.bind] at valid
+          | ok checked =>
+            cases checked
+            have acceptedA : a.validate caps types = .ok () := first
+            have acceptedB : b.validate caps types = .ok () := by
+              simpa [Expr.validate, resultValid, supported, first, Bind.bind, Except.bind] using valid
+            simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
+              ihB caps types ctx left right acceptedB agreement]
   case usub =>
     intro m n a b ihA ihB caps types ctx left right valid agreement
     cases resultValid : (Ty.uint (m)).validate caps with
@@ -1304,7 +1324,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
             have fieldBound : fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands := by
               by_cases bound : fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands
               · exact bound
-              · simp [fieldResult, bound, Bind.bind, Except.bind] at valid
+              · simp [fieldResult, bound] at valid
             have valuesValid := validateFabHashValues_members caps types values (by
               simpa [fieldResult, fieldBound] using valid)
             have same : ∀ item ∈ values, item.2.eval ctx left = item.2.eval ctx right := by
@@ -1443,7 +1463,7 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     first
     | unfold Agreements; intros; simp [Expr.eval]; done
     | intro item member
-      have impossible : False := by simpa using member
+      have impossible : False := by simp at member
       exact impossible.elim
     | intro head tail ihHead ihTail item member
       rcases List.mem_cons.mp member with equal | isMember

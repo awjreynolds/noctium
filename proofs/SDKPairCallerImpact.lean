@@ -48,13 +48,16 @@ private def claimRow : Json :=
 def referencePlan : Json :=
   let limb := "UIntRange<" ++ toString (2^248 : Nat) ++ ">"
   let inputs := order.map fun a => json% {"name":$(a.input),"type":$(a.ty),"visibility":"private"}
-  json% {"schemaVersion":1,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+  json% {"schemaVersion":2,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"TypedWitness.PairCaller","entrypoint":"forward",
     "nativeCircuitFile":"TypedWitness.PairCaller.forward.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
+    "constructor":{"parameters":[{"type":"Bytes<32>","name":"route"}],
+      "initializers":[{"state":"route","type":"Bytes<32>",
+        "value":{"kind":"scalarExpression","expression":$(ref "route")}}]},
     "state":[{"kind":{"cell":"Bytes<32>"},"name":"route"}],
-    "circuit":{"name":"TypedWitness.pairClaimInputs","inputs":$(toJson inputs),"outputs":[],"constraints":[]},
+    "circuit":{"sharedBindings":[],"name":"TypedWitness.pairClaimInputs","inputs":$(toJson inputs),"outputs":[],"constraints":[]},
     "guards":[],
     "reads":[{"name":"target","type":"Bytes<32>","projections":[
       {"name":"_noctium_bytes_target_0","type":"UIntRange<256>"},

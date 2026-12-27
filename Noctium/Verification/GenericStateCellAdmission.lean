@@ -123,7 +123,7 @@ theorem append_read_cell_scalar_supported
           (.popeq (.sized 1 (.cast .native (.ref destination : Expr .bool)))) previous
           (by simp [GenericStateOps.ScalarOperation])
           (by simp [GenericStateOps.ScalarOperation])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned, Field.modulus])
+          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
   | uint maximum valid =>
       obtain ⟨slot, operationsShape⟩ :=
         Impact.appendEffect_uintCell_read_shape state name destination maximum
@@ -198,7 +198,7 @@ theorem append_write_cell_scalar_supported
           (.push (.sized 1 (.select value (.native 1) (.native 0))) true)
           (.insert 1) previous
           (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned, Field.modulus])
+          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
           (by simp [GenericStateOps.ScalarOperation])
   | uint maximum valid =>
       obtain ⟨slot, operationsShape⟩ :=

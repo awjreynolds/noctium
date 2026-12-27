@@ -416,6 +416,57 @@ theorem bump_run (subtract : _root_.Bool) (amount : Nat) (ks : List Cell) (n : N
     | some _ => exact insert_run ..
   | .cell ⟨_, []⟩ | .cell ⟨_, _ :: _ :: _⟩ | .null | .map _ | .array _ => rfl
 
+def boundCount (bound : CounterBound) (limit : Scalar) : Node → Option Node
+  | .cell ⟨tags, [v]⟩ =>
+    if v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64 then
+      let keep := match bound with
+        | .raiseTo => decide (limit.val < v.val)
+        | .lowerTo => decide (v.val < limit.val)
+      some (if keep then .cell ⟨tags, [v]⟩ else .cell ⟨[scalar 8], [limit]⟩)
+    else none
+  | _ => none
+
+def boundOps (bound : CounterBound) (limit : Scalar) (n : Nat) : List Op :=
+  let copies : List Op := match bound with
+    | .raiseTo => [.dup, .copy 2]
+    | .lowerTo => [.copy 1, .copy 1]
+  [.push Bool.true (.cell ⟨[scalar 8], [limit]⟩)] ++ copies ++
+    [.less, .branch 1, .swap, .pop, .insert n]
+
+theorem bound_run (bound : CounterBound) (limit : Scalar) (ks : List Cell) (n : Node) :
+    run (enter ks ++ boundOps bound limit ks.length)
+      ⟨(Bool.true, n) :: below, events, 0⟩ =
+      (nodeChange (boundCount bound limit) n ks).map fun n' =>
+        ⟨(Bool.true, n') :: below, events, 0⟩ := by
+  refine change_run n fun c rest => ?_
+  match c with
+  | .cell ⟨tags, [v]⟩ =>
+    cases bound with
+    | raiseTo =>
+      change run [.less, .branch 1, .swap, .pop, .insert ks.length]
+        ⟨(Bool.true, .cell ⟨tags, [v]⟩) :: (Bool.true, .cell ⟨[scalar 8], [limit]⟩) ::
+         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) :: rest,
+          events, 0⟩ = _
+      rw [run_cons]
+      simp only [step, perform, boundCount]
+      by_cases fits : v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64
+      · simp only [fits.1, fits.2, and_self, ite_true, Option.bind_some]
+        cases decide (limit.val < v.val) <;> exact insert_run ..
+      · have reverse := mt And.symm fits
+        simp only [fits, reverse, ite_false, Option.bind_none]
+    | lowerTo =>
+      change run [.less, .branch 1, .swap, .pop, .insert ks.length]
+        ⟨(Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) ::
+         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) :: rest,
+          events, 0⟩ = _
+      rw [run_cons]
+      simp only [step, perform, boundCount]
+      by_cases fits : v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64
+      · simp only [fits]
+        cases decide (v.val < limit.val) <;> exact insert_run ..
+      · simp only [fits, ite_false, Option.bind_none]
+  | .cell ⟨_, []⟩ | .cell ⟨_, _ :: _ :: _⟩ | .null | .map _ | .array _ => cases bound <;> rfl
+
 /-! ### Lists -/
 
 /-- An encoded list is a node of its entries. -/

@@ -57,11 +57,11 @@ theorem extend_read (types : TypeEnv) (current complete : EvalEnv)
     (candidate : complete.lookup name = some value) :
     AgreesOnTypes (types ++ [(name, ty)])
       ((name, value) :: current) complete := by
+  have _ := fresh
   intro found foundTy typed
   by_cases same : found = name
   · subst found
-    simp [List.lookup_append, fresh] at typed
-    simp [List.lookup_cons, candidate]
+    simp [candidate]
   · have unequal : (found == name) = false := by simp [same]
     simp only [List.lookup_append, List.lookup_cons, unequal,
       List.lookup_nil, Option.or_none] at typed

@@ -56,7 +56,7 @@ theorem operationWidth_projects {keyWidth : Nat → Option Nat}
   cases projects with
   | dup => simp [operationWidth, Impact.Op.fieldGroups, Impact.Op.fields, List.singleton]
   | index slot path fits =>
-      simp [operationWidth, fits, Impact.Op.fieldGroups, Impact.Op.fields, Impact.slotKey,
+      simp [operationWidth, fits, Impact.Op.fieldGroups, Impact.Op.fields,
         Impact.Aligned.fields, List.singleton]
   | mapIndex slot fits aligned nonNull =>
       have width : keyWidth slot = some 3 := keyWidths

@@ -25,7 +25,7 @@ private theorem scalarCast_canonical (ctx : EvalContext)
     exact ⟨by simpa [ScalarNormalization.number, modulus] using bound, trivial⟩
   | bool =>
     cases value <;>
-      simp [Canonical, ScalarNormalization.number, Field.modulus]
+      simp [Canonical, Field.modulus]
   | uint maximum =>
     change (if maximum ≤ ScalarPolicy.maxUint && number ≤ maximum && number < ctx.modulus
       then (Except.ok number : Except String Nat)
@@ -92,7 +92,7 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
     subst value
     exact canonical_native_of_bound number (by simpa [modulus] using bound)
   | bool boolean =>
-    cases value <;> simp [Canonical, ScalarNormalization.number, Field.modulus]
+    cases value <;> simp [Canonical, Field.modulus]
   | uint maximum number =>
     simp only [Expr.eval, canonical_eq] at evaluated
     have maximumBound : maximum ≤ ScalarPolicy.maxUint := by
@@ -126,15 +126,15 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
           have bound : found < ctx.modulus := by
             by_cases bound : found < ctx.modulus
             · exact bound
-            · simp [Expr.eval, lookup, typed, canonical_eq, bound, bind, Except.bind] at evaluated
+            · simp [lookup, typed, bound, bind, Except.bind] at evaluated
           have equality : value = found := by
-            simp [Expr.eval, lookup, typed, canonical_eq, bound, bind, Except.bind] at evaluated
+            simp [lookup, typed, bound] at evaluated
             change (Except.ok found : Except String Nat) = .ok value at evaluated
             exact (Except.ok.inj evaluated).symm
           subst value
           exact ⟨by simpa [ScalarNormalization.number, modulus] using bound, trivial⟩
     | bool =>
-      cases value <;> simp [Canonical, ScalarNormalization.number, Field.modulus]
+      cases value <;> simp [Canonical, Field.modulus]
     | uint maximum =>
       cases lookup : env.lookup name with
       | none => simp [Expr.eval, lookup] at evaluated
@@ -312,7 +312,7 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
     apply ihSource env value
     simpa [Expr.eval] using evaluated
   | eq left right scalarType leftSupported rightSupported ihLeft ihRight =>
-    cases value <;> simp [Canonical, ScalarNormalization.number, Field.modulus]
+    cases value <;> simp [Canonical, Field.modulus]
   | select condition yes no scalarType conditionSupported yesSupported noSupported
       ihCondition ihYes ihNo =>
     cases conditionEval : condition.eval ctx env with

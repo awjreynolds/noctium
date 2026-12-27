@@ -251,7 +251,7 @@ theorem activeWriteCell_sim (field : ctx.modulus = Field.modulus)
       if cellWritable (← get) name ty then modify (setCell · name ty number)
       else throw (.failed "missing or mistyped cell")) >>= fun _ =>
         pure (environment model env) : Run EvalEnv) : Run EvalEnv) state)
-  simp only [ofStep, runGuardedActiveEffect, ok_bind]
+  simp only [ofStep, runGuardedActiveEffect]
   have writable (raw : Value) := hasType_as scalar raw
   cases value.eval ctx (environment model env) with
   | error =>
@@ -338,7 +338,7 @@ theorem activeWriteMap_sim (field : ctx.modulus = Field.modulus)
     (fun state => ?_) (Sim.bind (expression_sim field hash holds declared env key) fun key =>
       Sim.bind (expression_sim field hash holds declared env value) fun value =>
         Sim.bind (writeMap_sim holds name keyTy valueTy key value) fun _ => Sim.pure rfl)
-  simp only [ofStep, runGuardedActiveEffect, ok_bind, evaluated]
+  simp only [ofStep, runGuardedActiveEffect, evaluated]
   cases key.eval ctx (environment model env) with
   | error => exact .failed
   | ok key =>

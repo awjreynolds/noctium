@@ -52,6 +52,9 @@ private def transientHashOperandJson (expression : Expr .native) (encoded : Json
       ("tag", toJson ("opaqueProjection" : String)), ("value", encoded)]
   | _ => encoded
 
+section
+variable (preserveDisclosures : Bool)
+
 mutual
 private def nativeExpressionJson : Expr ty → Json
   | .copyValue value => nativeExpressionJson value
@@ -269,7 +272,10 @@ private def nativeExpressionJson : Expr ty → Json
   | .letE name value body => nativeLetJson name (nativeExpressionJson value) (nativeExpressionJson body)
   | .assertE condition body => Json.mkObj [("tag", toJson ("assertThen" : String)),
       ("condition", nativeExpressionJson condition), ("body", nativeExpressionJson body)]
-  | .disclose _ value => nativeExpressionJson value
+  | .disclose _ value =>
+    if preserveDisclosures then Json.mkObj [("disclose", nativeExpressionJson value)]
+    else nativeExpressionJson value
+  | .ult a b => binaryJson "ult" (nativeExpressionJson a) (nativeExpressionJson b)
   | .eq a b => binaryJson "eq" (nativeExpressionJson a) (nativeExpressionJson b)
   | .select c a b => Json.mkObj [("tag", toJson ("select" : String)),
       ("condition", nativeExpressionJson c), ("yes", nativeExpressionJson a), ("no", nativeExpressionJson b)]
@@ -317,10 +323,13 @@ decreasing_by
     | exact sizeOfSigmaExprHeadLt _ _
     | omega
 end
+end
+
+def reportJson {ty : Ty} (value : Expr ty) : Json := nativeExpressionJson true value
 
 /-- Symbolic source expressions for the native runtime. Values are AST constants or references,
 never an execution witness. Decimal field constants avoid JavaScript number truncation. -/
-def toJson {ty : Ty} (value : Expr ty) : Json := nativeExpressionJson value
+def toJson {ty : Ty} (value : Expr ty) : Json := nativeExpressionJson false value
 
 /-- Serialize one binding, flattening it when the body already starts with a binding. -/
 def letJson (name : String) (value body : Json) : Json := nativeLetJson name value body

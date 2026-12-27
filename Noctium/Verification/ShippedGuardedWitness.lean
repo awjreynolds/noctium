@@ -245,7 +245,7 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
     GenericStateConverseNativeTrace.source_call_native_trace state sourceEntry plan ctx values
       result inputs initial next slots admittedInputs admittedState planAccepted effects
       implementation.modulus source
-  rw [admittedState.unshielded_frame] at tape
+  rw [admittedState.call_frame] at tape
   let seed := seedReadValues inputs records
   let complete := (outputs ++ values) ++ readValues
   have admittedSeed : CanonicalInputs ep.circuit values seed := by
@@ -297,7 +297,7 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
   obtain ⟨sourceOutputs, sourceEnv, returned, sourceCircuit, ran, returns, _⟩ :=
     ScalarLedgerWitnessSource.entrypoint_run_steps ctx sourceEntry values result initial next source
   cases Except.ok.inj (sourceCircuit.symm.trans circuit)
-  rw [admittedState.unshielded_frame] at ran
+  rw [admittedState.call_frame] at ran
   obtain ⟨returnsValid, returnsEvaluated⟩ :=
     ShippedReturns.returns_in_plan state ep plan ctx (outputs ++ values) readValues sourceEnv
       returned seed initial next slots operations _ planAccepted effects

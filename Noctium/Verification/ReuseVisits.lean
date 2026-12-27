@@ -44,7 +44,7 @@ def valueParts : Expr ty → List Part
   | .poseidon2 _ left right => [.value left, .value right]
   | .jubjubMul left right => [.value left, .value right]
   | .jubjubAdd left right => [.value left, .value right]
-  | .uadd left right | .umul left right | .usub left right => [.value left, .value right]
+  | .ult left right | .uadd left right | .umul left right | .usub left right => [.value left, .value right]
   | .opaqueBytesProjection value => [.opaqueBytes value]
   | .opaqueStringProjection value => [.opaqueString value]
   | .foreignFromBytes _ value | .fromBytes32 value | .fromBytes value => [.bytes value]
@@ -319,7 +319,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
       | (rcases member with rfl | rfl | rfl <;> reach fab)
       | (rcases member with rfl | rfl <;> reach fab)
       | contradiction
-  case case6 | case155 =>
+  case case6 | case156 =>
     rename_i valid _ member
     simp only [opaqueBytesParts, opaqueStringParts, List.mem_cons, List.not_mem_nil,
       or_false] at member
@@ -340,7 +340,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
     · refine Reaches.scope _ (ty := .opaqueBytes) (by simp) (keeps_lowerOpaqueBytes fab _)
         (still_lowerOpaqueBytes _) (fun _ _ => Typed.silent (by simp)) ?_
       reach fab
-  case case156 | case68 =>
+  case case157 | case68 =>
     rename_i valid _ member
     simp only [opaqueStringParts, valueParts, List.mem_cons, List.not_mem_nil, or_false] at member
     parts valid
@@ -350,7 +350,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
     · refine Reaches.scope _ (ty := .opaqueString) (by simp) (keeps_lowerOpaqueString fab _)
         (still_lowerOpaqueString _) (fun _ _ => Typed.silent (by simp)) ?_
       reach fab
-  case case66 | case142 =>
+  case case66 | case143 =>
     rename_i valid _ member
     simp only [bytesParts, valueParts, List.mem_cons, List.not_mem_nil, or_false] at member
     parts valid
@@ -392,7 +392,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
       parts valid
       simp only [lowerExpr]
       reach fab
-  case case98 =>
+  case case99 =>
     rename_i valid item member
     simp only [List.forall_mem_cons] at valid
     simp only [lowerFabHashFields]
@@ -408,23 +408,23 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
         · exact valid.2
         · exact member
       · adds
-  case case99 =>
+  case case100 =>
     simp only [lowerFabHashFields, *]
     exact Reaches.rejected fun _ => by adds
-  case case100 | case101 | case102 | case103 | case104 | case105 | case106 =>
+  case case101 | case102 | case103 | case104 | case105 | case106 | case107 =>
     rename_i valid
     simp only [lowerFabHashField, fieldPart, *]
     reach fab
-  case case107 | case108 =>
+  case case108 | case109 =>
     rename_i valid
     simp only [lowerFabHashField, fieldPart]
     split <;> first
       | reach fab
       | exact Reaches.rejected fun _ => by adds
-  case case109 =>
+  case case110 =>
     simp only [lowerFabHashField, *]
     exact Reaches.rejected fun _ => by adds
-  case case147 =>
+  case case148 =>
     rename_i valid item member
     simp only [List.forall_mem_cons] at valid
     simp only [lowerNativeVectorFields]
@@ -436,7 +436,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
         · exact valid.2
         · exact member
       · adds
-  case case149 =>
+  case case150 =>
     rename_i valid item member
     simp only [List.forall_mem_cons] at valid
     simp only [lowerBytes32VectorFields]
@@ -452,10 +452,10 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
   case case41 | case43 | case45 | case47 | case49 =>
     simp only [lowerExpr, *]
     exact Reaches.rejected fun _ => by adds
-  case case120 | case122 | case123 | case125 | case132 | case134 | case135 | case137 =>
+  case case121 | case123 | case124 | case126 | case133 | case135 | case136 | case138 =>
     simp only [lowerBytes, *]
     exact Reaches.rejected fun _ => by adds
-  case case40 | case44 | case129 | case131 =>
+  case case40 | case44 | case130 | case132 =>
     rename_i valid _ member
     parts valid
     have members := GenericStateExpressionChildren.validateList_members _ _ _ (by assumption)
@@ -466,7 +466,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
       · exact members
       · exact inside
     · adds
-  case case143 =>
+  case case144 =>
     rename_i other _ _ _ _ valid _ member
     simp only [bytesParts, *, List.mem_cons, List.not_mem_nil, or_false] at member
     parts valid
@@ -488,7 +488,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
       · exact members
       · exact inside
     · adds
-  case case121 | case124 | case133 =>
+  case case122 | case125 | case134 =>
     rename_i checked _ accepted _ _ _ valid _ member
     parts valid
     have members := validateFabHashValues_members _ _ _ (by assumption)
@@ -514,7 +514,7 @@ private theorem lowering_reaches (fab : FabLayouts layout) :
       · exact members
       · exact inside
     · adds
-  case case48 | case136 =>
+  case case48 | case137 =>
     rename_i checked shape accepted _ _ _ _ valid _ member
     simp only [Expr.validate, seq_ok, ite_ok, throw_ok, checked, accepted, ok_bind, false_and,
       and_false, or_false] at valid

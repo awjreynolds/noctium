@@ -174,7 +174,7 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
     cases valueEncoding : encodeValue valueTy raw with
     | none => simp [sourceLookup, valueEncoding] at matching
     | some cell =>
-      simp only [sourceLookup, Option.bind_some, valueEncoding, Option.map_some] at matching
+      simp only [sourceLookup, Option.bind_some, valueEncoding] at matching
       obtain ⟨value, typed, canonical, cellShape⟩ := encodeValue_source valueTy raw cell valueEncoding
       have valueMatches : expected = storedCell valueTy value := by
         exact (Option.some.inj matching).symm.trans cellShape
@@ -185,17 +185,17 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
         have bound : value < ctx.modulus := by
           rw [modulus]
           exact canonical.1
-        simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, sourceLookup,
+        simp [runEffectWithEnv, keyEval, mapLookup, sourceLookup,
           typed, canonical_eq, bound, bind, Except.bind, pure, Except.pure]
       | bool =>
-        simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, sourceLookup,
+        simp [runEffectWithEnv, keyEval, mapLookup, sourceLookup,
           typed, canonical_eq, bind, Except.bind, pure, Except.pure]
       | uint maximum =>
         rcases canonical with ⟨bounded, maximumBound, valueBound⟩
         have fieldBound : value < ctx.modulus := by
           rw [modulus]
           exact bounded
-        simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, sourceLookup,
+        simp [runEffectWithEnv, keyEval, mapLookup, sourceLookup,
           typed, canonical_eq, maximumBound, valueBound, fieldBound, bind, Except.bind,
           pure, Except.pure]
       | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ =>
@@ -216,27 +216,27 @@ private theorem source_readMap_step_result (ctx : EvalContext) (env : EvalEnv)
   rw [readMap_step_eq_runEffect ctx env state name destination keyTy valueTy keyExpr] at sourceStep
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
-    simp [SourceEffects.step, runEffectWithEnv, keyEval, bind, Bind.bind,
+    simp [runEffectWithEnv, keyEval, bind, Bind.bind,
       Except.bind] at sourceStep
   | ok key =>
     cases mapFound : state.maps.lookup name with
     | none =>
-      simp [SourceEffects.step, runEffectWithEnv, keyEval, mapFound, bind,
+      simp [runEffectWithEnv, keyEval, mapFound, bind,
         Bind.bind, Except.bind, pure, Pure.pure, Except.pure, throw, throwThe] at sourceStep
     | some entries =>
       cases mapLookup : entries.lookup (Value.pack keyTy key) with
       | none =>
-        simp [SourceEffects.step, runEffectWithEnv, keyEval, mapFound, mapLookup, bind,
+        simp [runEffectWithEnv, keyEval, mapFound, mapLookup, bind,
           Bind.bind, Except.bind, pure, Pure.pure, Except.pure, throw, throwThe] at sourceStep
       | some raw =>
         cases typed : raw.as valueTy with
         | none =>
-          simp [SourceEffects.step, runEffectWithEnv, keyEval, mapFound,
+          simp [runEffectWithEnv, keyEval, mapFound,
             mapLookup, typed, bind, Bind.bind, Except.bind, pure, Pure.pure,
             Except.pure, throw, throwThe] at sourceStep
         | some value =>
           have reduced := sourceStep
-          simp only [SourceEffects.step, runEffectWithEnv, keyEval, mapFound,
+          simp only [runEffectWithEnv, keyEval, mapFound,
             mapLookup, typed, bind, Bind.bind, Except.bind, pure, Pure.pure,
             Except.pure, throw, throwThe] at reduced
           split at reduced

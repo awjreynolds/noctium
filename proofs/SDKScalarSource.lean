@@ -215,7 +215,7 @@ private theorem from_circuit (ctx : EvalContext) (modulus : ctx.modulus = Field.
   unfold Entrypoint.run
   rw [disclosed, circuit]
   simp only [Except.pure, Except.bind, Bind.bind, Pure.pure, List.cons_append, List.nil_append]
-  simp only [state] at effect ⊢
+  simp only [state, LedgerState.resetCallEffects] at effect ⊢
   rw [effect]
   rfl
 

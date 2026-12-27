@@ -1,3 +1,4 @@
+import Noctium.EntryPointHash
 import Noctium.Core
 import Noctium.Types.Composite
 
@@ -179,6 +180,7 @@ inductive Expr : Ty → Type where
   to its canonical FAB field sequence. -/
   | transientCommitFab (environment : Types.CompositeEnv) (type : Types.CompositeType)
       (opening : Expr .native) (values : List (Sigma Expr)) : Expr .native
+  | ult (a : Expr (.uint m)) (b : Expr (.uint n)) : Expr .bool
   deriving Repr
 
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
@@ -564,6 +566,7 @@ structure CallInputView where
 /-- Recursive ledger value descriptions. Scalar leaves use the existing typed
 scalar surface. Maps retain their key type and recursively describe values. -/
 inductive LedgerValueType where
+  | numberedSet (keyTy : Ty)
   | scalar (ty : Ty)
   | map (keyTy : Ty) (value : LedgerValueType)
   | set (keyTy : Ty)
@@ -598,8 +601,13 @@ def PathKey.ty : PathKey → Ty
 def LedgerValueType.resolvePath (schema : LedgerValueType) : List PathKey →
     Except String LedgerValueType
   | [] => pure schema
-  | .mk keyTy _ :: rest => do
+  | .mk keyTy key :: rest => do
     match schema with
+    | .numberedSet memberTy =>
+      match keyTy, key with
+      | .uint 255, .uint 255 0 => LedgerValueType.counter.resolvePath rest
+      | .uint 255, .uint 255 1 => (LedgerValueType.map memberTy (.scalar (.uint (2 ^ 64 - 1)))).resolvePath rest
+      | _, _ => throw "invalid NumberedSet component"
     | .scalar _ => throw "nested map path continues through a scalar value"
     | .counter => throw "nested map path continues through a Counter value"
     | .map expected value =>
@@ -741,7 +749,8 @@ def LedgerValueType.cellRecordSchemaEnvironment
 record path. The List element path uses a narrower byte-width policy, and
 nested Map records keep their existing recordFields rules. -/
 private def flatTypedRecordFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) (allowFixedBytes : Bool) : Except String (List (String × Ty)) := do
+    (type : Types.CompositeType) (allowFixedBytes : Bool)
+    (key : Bool := false) : Except String (List (String × Ty)) := do
   let .structure id := type | throw "typed ledger records must be named structures"
   let some declaration := environment.structures.find? (·.id == id)
     | throw "typed ledger record declaration is missing"
@@ -761,6 +770,10 @@ private def flatTypedRecordFields (environment : Types.CompositeEnv)
         throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
       pure (field.name, .bytes length)
     | .scalar .jubjubPoint => pure (field.name, Ty.jubjubPoint)
+    | .scalar ty =>
+      if key && (ty.isOpaqueBytes || ty.isOpaqueString || ty == .jubjubScalar) then
+        pure (field.name, ty)
+      else throw "typed ledger records must be flat Native, Bool, UInt, fixed Bytes, or JubjubPoint fields"
     | _ => throw "typed ledger records must be flat Native, Bool, UInt, fixed Bytes, or JubjubPoint fields"
   let referencedByOtherStruct := environment.structures.any fun existing =>
     existing.id != id && existing.fields.any fun field =>
@@ -872,7 +885,7 @@ def LedgerValueType.recordSetKeyFields (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (List (String × Ty)) := do
   match type with
   | .vector _ (.scalar .native) => LedgerValueType.recordFields environment type
-  | _ => flatTypedRecordFields environment type true
+  | _ => flatTypedRecordFields environment type true (key := true)
 
 /-- Ordinary record-key Maps use the same flat fixed-byte layouts as record
 Sets. -/
@@ -995,7 +1008,7 @@ def StateKind.pathSchema : StateKind → Option LedgerValueType
 
 /-- Collections with a native empty deployment value. -/
 def StateKind.isDefaultEmptyRoot : StateKind → Bool
-  | .tree .counter | .tree (.map ..) | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
+  | .tree (.numberedSet _) | .tree .counter | .tree (.map ..) | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
       .tree (.recordMapComposite _ _ _ _) |
       .tree (.«list» _ (.scalar _)) => true
   | _ => false
@@ -1152,42 +1165,6 @@ structure ConstructorRecordKeyMapInsert where
 def LedgerFieldExpr.ty : LedgerFieldExpr → Ty
   | .mk ty _ => ty
 
-inductive ConstructorAction where
-  | mapInsert (action : ConstructorOrderedMapInsert)
-  | initializeNestedMap (state : String) (owner : PathKey)
-  | insertNestedScalarMap (state : String) (owner key : PathKey)
-      (valueType : Ty) (value : Expr valueType)
-  | initializeCellFromMapMember (action : ConstructorMapMemberInitializer)
-  | initializeRecordCell (state : String) (fields : List LedgerFieldExpr)
-  | insertRecordKeyMap (insertion : ConstructorRecordKeyMapInsert)
-  | insertRecordMap (state : String) (key : PathKey) (fields : List LedgerFieldExpr)
-      (guard : Option (Expr .bool))
-  | pushRecordList (state : String) (fields : List LedgerFieldExpr) (guard : Option (Expr .bool))
-  | insertRecordSet (state : String) (fields : List LedgerFieldExpr) (guard : Option (Expr .bool))
-  | counterIncrement (action : ConstructorCounterIncrement)
-  | initializeCellFromCounter (state counter : String)
-  deriving Repr
-
-/-- A registered standalone witness circuit evaluated before public initialization.
-Only its disclosed scalar result extends the constructor environment. -/
-structure ConstructorWitness where
-  name : String
-  type : Ty
-  control : String
-  deriving Repr
-
-/-- Fresh-deployment inputs and cell values. This metadata never enters a circuit. -/
-structure Constructor where
-  parameters : List ConstructorParameter := []
-  initializers : List ConstructorInitializer := []
-  mapInserts : List ConstructorMapInsert := []
-  counterIncrements : List ConstructorCounterIncrement := []
-  listPushes : List ConstructorListPush := []
-  setInserts : List ConstructorSetInsert := []
-  actions : List ConstructorAction := []
-  witness : Option ConstructorWitness := none
-  deriving Repr
-
 inductive EventFieldType where
   | bytes (length : Nat)
   | flag
@@ -1299,6 +1276,19 @@ def ShieldedAction.name : ShieldedAction → String
   | .input => "spendShieldedInput"
   | .output .. => "outputShielded"
 
+inductive CounterBound where
+  | raiseTo
+  | lowerTo
+  deriving Repr, DecidableEq
+
+def CounterBound.name : CounterBound → String
+  | .raiseTo => "counterRaiseTo"
+  | .lowerTo => "counterLowerTo"
+
+def CounterBound.select : CounterBound → Nat → Nat → Nat
+  | .raiseTo => max
+  | .lowerTo => min
+
 /-- State effects are ordered transaction instructions, not circuit nodes.
 A read binds a typed name for later guards/writes. Outputs are bound explicitly
 by an entrypoint. The backend must bind these values into the accepted transcript. -/
@@ -1359,6 +1349,9 @@ inductive Effect where
   | counterRead (state destination : String) (keys : List PathKey)
   | counterLessThan (state destination : String) (keys : List PathKey)
       (threshold : Expr (.uint (2 ^ 64 - 1)))
+  | numberedInsert (state : String) (key : PathKey) (advance : Bool)
+  | counterBound (state : String) (keys : List PathKey) (bound : CounterBound)
+      (threshold : Expr (.uint (2 ^ 64 - 1)))
   | counterAdjust (state : String) (keys : List PathKey) (subtract : Bool)
       (amount : Expr (.uint (2 ^ 32 - 1)))
   | counterReset (state : String) (keys : List PathKey)
@@ -1400,6 +1393,40 @@ inductive Effect where
       (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32))
   deriving Repr
 
+structure CallContinuation where
+  span : SourceSpan
+  index : Nat
+  guard : Option (Expr .bool)
+  target : Expr (.bytes 32)
+  interfaceName : String
+  method : String
+  arguments : List Output
+  results : List (String × Ty)
+  opening : String
+  wires : List String
+  deriving Repr
+
+def CallContinuation.resume (site : CallContinuation) : List Output :=
+  (site.results.zip site.wires).map fun ((name, ty), wire) =>
+    {name, ty, value := .ref wire, span := site.span}
+
+def CallContinuation.inputs (site : CallContinuation) : List Input :=
+  {name := site.opening, ty := .native, visibility := .private, span := site.span} ::
+    (site.results.zip site.wires).map fun ((_, ty), wire) =>
+      {name := wire, ty, visibility := .private, span := site.span}
+
+def CallContinuation.claim (site : CallContinuation) : Effect :=
+  .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
+    (.disclose site.span (.transientHash (.ref site.opening ::
+      (site.arguments ++ site.resume).flatMap fun field => field.value.nativeCallFields)))
+
+theorem CallContinuation.claim_order (site : CallContinuation) :
+    site.claim = .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
+      (.disclose site.span (.transientHash (.ref site.opening ::
+        (site.arguments.flatMap fun field => field.value.nativeCallFields) ++
+        (site.resume.flatMap fun field => field.value.nativeCallFields)))) := by
+  simp [CallContinuation.claim, List.flatMap_append]
+
 structure Entrypoint where
   name : String
   circuit : Circuit
@@ -1418,6 +1445,7 @@ structure Entrypoint where
   /-- Optional activity guards aligned with `effects`. An empty list preserves
   legacy behavior. -/
   effectGuards : List (Option (Expr .bool)) := []
+  continuations : List CallContinuation := []
   deriving Repr
 
 /-- Selected in the explicit call order, independently of transcript declaration order. -/
@@ -1426,6 +1454,44 @@ def Entrypoint.callArguments (entry : Entrypoint) : List Input :=
 
 def Entrypoint.effectGuardAt (entry : Entrypoint) (index : Nat) : Option (Expr .bool) :=
   (entry.effectGuards[index]?).getD none
+
+inductive ConstructorAction where
+  | step (effect : Effect) (guard : Option (Expr .bool))
+  | merkleInsert (state : String) (hash : Expr (.bytes 32)) (index : Option (Expr (.uint (2 ^ 64 - 1))))
+  | mapInsert (action : ConstructorOrderedMapInsert)
+  | initializeNestedMap (state : String) (owner : PathKey)
+  | insertNestedScalarMap (state : String) (owner key : PathKey)
+      (valueType : Ty) (value : Expr valueType)
+  | initializeCellFromMapMember (action : ConstructorMapMemberInitializer)
+  | initializeRecordCell (state : String) (fields : List LedgerFieldExpr)
+  | insertRecordKeyMap (insertion : ConstructorRecordKeyMapInsert)
+  | insertRecordMap (state : String) (key : PathKey) (fields : List LedgerFieldExpr)
+      (guard : Option (Expr .bool))
+  | pushRecordList (state : String) (fields : List LedgerFieldExpr) (guard : Option (Expr .bool))
+  | insertRecordSet (state : String) (fields : List LedgerFieldExpr) (guard : Option (Expr .bool))
+  | counterIncrement (action : ConstructorCounterIncrement)
+  | initializeCellFromCounter (state counter : String)
+  deriving Repr
+
+/-- A registered standalone witness circuit evaluated before public initialization.
+Only its disclosed scalar result extends the constructor environment. -/
+structure ConstructorWitness where
+  name : String
+  type : Ty
+  control : String
+  deriving Repr
+
+/-- Fresh-deployment inputs and cell values. This metadata never enters a circuit. -/
+structure Constructor where
+  parameters : List ConstructorParameter := []
+  initializers : List ConstructorInitializer := []
+  mapInserts : List ConstructorMapInsert := []
+  counterIncrements : List ConstructorCounterIncrement := []
+  listPushes : List ConstructorListPush := []
+  setInserts : List ConstructorSetInsert := []
+  actions : List ConstructorAction := []
+  witness : Option ConstructorWitness := none
+  deriving Repr
 
 structure Contract where
   name : String
@@ -1458,7 +1524,6 @@ structure Capabilities where
   foreignValues : Bool := false
   foreignArithmetic : Bool := false
   foreignByteConversions : Bool := false
-  stateCells : Bool := false
   stateMaps : Bool := false
   deriving Repr
 
@@ -1478,7 +1543,7 @@ def Capabilities.source : Capabilities := {
   persistentHashNative := true, sha512 := true, keccak256 := true,
   bytes32Conversions := true, hashToCurve := true, jubjub := true, foreignValues := true,
   foreignArithmetic := true, foreignByteConversions := true,
-  stateCells := true, stateMaps := true
+  stateMaps := true
 }
 
 structure Diagnostic where
@@ -1742,7 +1807,7 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     if !caps.nativeArithmetic then throw "target lacks native arithmetic"
     a.validate caps env
     b.validate caps env
-  | .uadd a b | .usub a b | .umul a b => do
+  | .ult a b | .uadd a b | .usub a b | .umul a b => do
     ty.validate caps
     if !caps.nativeArithmetic then throw "target lacks native arithmetic"
     a.validate caps env
@@ -1848,7 +1913,7 @@ private def validateStateScalar (caps : Capabilities) (ty : Ty) : Except String 
       throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
   ty.validate caps
 
-private def validateCellStateScalar (caps : Capabilities) (ty : Ty) : Except String Unit := do
+private def validateCellOrKeyScalar (caps : Capabilities) (ty : Ty) : Except String Unit := do
   if ty.isOpaqueString then
     ty.validate caps
   else
@@ -1867,28 +1932,31 @@ def LedgerValueType.validate (caps : Capabilities) (schema : LedgerValueType) : 
   | _ => nested 0 schema
 where
   nested : Nat → LedgerValueType → Except String Unit
+    | 0, .numberedSet ty => validateStateScalar caps ty
+    | _, .numberedSet _ => throw "NumberedSet requires a root declaration"
     | _, .counter => pure ()
     | _, .merkleTree depth _ => do
       unless 2 ≤ depth && depth ≤ 32 do
         throw "MerkleTree depth must be between 2 and 32"
     | _, .scalar ty => validateStateScalar caps ty
     | mapDepth, .map keyTy value => do
-      validateStateScalar caps keyTy
+      validateCellOrKeyScalar caps keyTy
       nested (mapDepth + 1) value
     | _, .set keyTy => do
-      validateStateScalar caps keyTy
+      validateCellOrKeyScalar caps keyTy
     | _, .recordSet environment type => do
       let fields ← LedgerValueType.recordSetKeyFields environment type
       for (_, ty) in fields do
-        validateStateScalar caps ty
+        validateCellOrKeyScalar caps ty
     | mapDepth, .recordMapKey environment type valueTy => do
       let fields ← LedgerValueType.recordMapKeyFieldsAtDepth environment type mapDepth
-      for (_, ty) in fields do validateStateScalar caps ty
+      for (_, ty) in fields do validateCellOrKeyScalar caps ty
       validateStateScalar caps valueTy
     | mapDepth, .recordMapComposite keyEnvironment keyType valueEnvironment valueType => do
       let keyFields ← LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType mapDepth
       let valueFields ← LedgerValueType.mapRecordFields valueEnvironment valueType
-      for (_, ty) in keyFields ++ valueFields do validateStateScalar caps ty
+      for (_, ty) in keyFields do validateCellOrKeyScalar caps ty
+      for (_, ty) in valueFields do validateStateScalar caps ty
     | mapDepth, .composite environment type => do
       let fields ← if mapDepth > 0 then
         LedgerValueType.mapRecordFields environment type
@@ -2020,7 +2088,8 @@ private def validateConstructorRecordFields (caps : Capabilities)
       validateStateScalar caps ty
       expression.validate caps env
 
-private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
+private def Constructor.validate
+    (check : Effect → TypeEnv → Except String (List (String × Ty))) (caps : Capabilities) (states : List StateDecl)
     (constructor : Constructor) (span : SourceSpan) : Except Diagnostic Unit := do
   let parameterNames := constructor.parameters.map (·.name)
   unless uniqueNames parameterNames do
@@ -2088,7 +2157,7 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
     throw {span, message := "ordered constructor Map actions cannot be mixed with legacy Map inserts"}
   if !constructor.counterIncrements.isEmpty && constructor.actions.any (fun action =>
       match action with
-      | .counterIncrement _ | .initializeCellFromCounter .. => true
+      | .step .. | .counterIncrement _ | .initializeCellFromCounter .. => true
       | _ => false) then
     throw {span, message :=
       "ordered constructor Counter actions cannot be mixed with legacy Counter increments"}
@@ -2141,8 +2210,23 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
     | .error message => throw {span, message}
     | .ok _ => pure ()
   let mut orderedInitializerNames : List String := []
+  let mut scalarEnvironment := scalarEnvironment
   for action in constructor.actions do
     match action with
+    | .step effect guard => do
+      match effect with
+      | .require .. | .readCell .. | .readMap .. | .readMember ..
+      | .counterAdjust _ [] true _ | .counterRead _ _ [] | .counterReset _ []
+      | .setInsert _ [_] | .removePath _ [_] | .memberPath _ _ [_] | .emptyMapPath _ [] => pure ()
+      | _ => throw {span, message := "unsupported constructor operation"}
+      for condition in guard do
+        if let .error message := condition.validate caps scalarEnvironment then throw {span, message}
+      match check effect scalarEnvironment with
+      | .error message => throw {span, message}
+      | .ok bindings =>
+        for (name, ty) in bindings do
+          if (scalarEnvironment.lookup name).isSome then throw {span, message := s!"state read shadows '{name}'"}
+          scalarEnvironment := (name, ty) :: scalarEnvironment
     | .mapInsert insertion => do
       unless Types.validFieldName insertion.state do
         throw {span, message := s!"invalid constructor Map state name '{insertion.state}'"}
@@ -2194,6 +2278,16 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       match value.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()
+    | .merkleInsert name hash index => do
+      let some state := states.find? (·.name == name)
+        | throw {span, message := s!"unknown constructor MerkleTree '{name}'"}
+      unless state.kind.merkleTreeDepth?.isSome do
+        throw {span, message := "constructor insert requires a root MerkleTree"}
+      if let .error message := hash.validate caps scalarEnvironment then
+        throw {span, message}
+      for position in index do
+        if let .error message := position.validate caps scalarEnvironment then
+          throw {span, message}
     | .counterIncrement increment => do
       unless Types.validFieldName increment.state do
         throw {span, message := s!"invalid constructor Counter state name '{increment.state}'"}
@@ -2427,7 +2521,7 @@ def Effect.writeTarget : Effect → Option String
   | .writeCell state _ _ | .writeMap state .. | .writeRecordMap state .. |
     .writeRecordMapComposite state .. |
     .removeRecordMap state .. | .insertPath state .. | .writePath state .. |
-    .writeCompositePath state .. | .counterAdjust state .. | .counterReset state .. |
+    .writeCompositePath state .. | .numberedInsert state .. | .counterBound state .. | .counterAdjust state .. | .counterReset state .. |
     .listPushFront state .. | .listPopFront state .. | .listReset state .. |
     .emptyMapPath state .. | .setInsert state .. | .setInsertRecord state .. |
     .removeRecordSet state .. | .removePath state .. |
@@ -2649,16 +2743,11 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
       | .error message => throw {span := decl.span, message}
       | .ok _ => pure ()
     | _ => pure ()
-    let types := match decl.kind with
-      | .cell ty => [ty]
-      | .map keyTy valueTy => [keyTy, valueTy]
-      | .tree _ => []
-      | .merkleTree _ | .historicMerkleTree _ => []
-      | .opaqueString => []
-    for ty in types do
-      let validation := match decl.kind with
-        | .cell _ => validateCellStateScalar caps ty
-        | _ => validateStateScalar caps ty
+    let validations := match decl.kind with
+      | .cell ty => [validateCellOrKeyScalar caps ty]
+      | .map keyTy valueTy => [validateCellOrKeyScalar caps keyTy, validateStateScalar caps valueTy]
+      | _ => []
+    for validation in validations do
       match validation with
       | .error message => throw {span := decl.span, message}
       | .ok _ => pure ()
@@ -2733,7 +2822,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     (effect : Effect) (env : TypeEnv) : Except String (List (String × Ty)) := do
   match effect with
   | .readCell state destination ty =>
-    if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     pure [(destination, ty)]
   | .readMap state destination keyTy valueTy key =>
@@ -2837,7 +2925,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     payload.validate caps env
     pure []
   | .writeCell state ty value =>
-    if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     value.validate caps env
     pure []
@@ -2942,6 +3029,18 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     validateCounterEffect decls state keys
     threshold.validate caps env
     pure [(destination, .bool)]
+  | .numberedInsert state key _ => do
+    if !caps.stateMaps then throw "target lacks state maps"
+    let some decl := decls.find? (·.name == state) | throw "unknown NumberedSet"
+    unless decl.kind == .tree (.numberedSet key.ty) do throw "NumberedSet key type mismatch"
+    key.validate caps env
+    pure []
+  | .counterBound state keys _ threshold => do
+    if !caps.stateMaps then throw "target lacks state maps"
+    for key in keys do key.validate caps env
+    validateCounterEffect decls state keys
+    threshold.validate caps env
+    pure []
   | .counterAdjust state keys _ amount => do
     if !caps.stateMaps then throw "target lacks state maps"
     for key in keys do key.validate caps env
@@ -3092,7 +3191,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
   | .readCompositePath state _ keys type destinations => do
     for key in keys do key.validate caps env
     let (compositeEnv, foundType) ← if keys.isEmpty then do
-      if !caps.stateCells then throw "target lacks state cells"
       let some declaration := decls.find? (·.name == state)
         | throw s!"unknown root composite Cell '{state}'"
       let .tree (.composite compositeEnv foundType) := declaration.kind
@@ -3115,7 +3213,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
   | .writeCompositePath state keys type values => do
     for key in keys do key.validate caps env
     let fields ← if keys.isEmpty then do
-      if !caps.stateCells then throw "target lacks state cells"
       let some declaration := decls.find? (·.name == state)
         | throw s!"unknown root composite Cell '{state}'"
       let .tree (.composite compositeEnv foundType) := declaration.kind
@@ -3205,7 +3302,7 @@ def Entrypoint.validateEffectGuard (caps : Capabilities) (e : Entrypoint)
         .insertPath .. | .writePath .. | .emptyMapPath .. | .setInsert .. |
         .setInsertRecord .. | .removeRecordSet .. |
         .readCompositePath .. | .writeCompositePath .. | .counterRead .. | .counterLessThan .. |
-        .counterAdjust .. | .counterReset .. | .listLength .. | .listHead .. |
+        .numberedInsert .. | .counterBound .. | .counterAdjust .. | .counterReset .. | .listLength .. | .listHead .. |
         .listPushFront .. | .listPopFront .. | .listReset .. | .removePath .. |
         .readCaller .. | .blockTimeCompare .. | .merkleTreeIsFull .. | .merkleTreeCheckRoot .. |
         .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. | .merkleTreeReset .. |
@@ -3459,16 +3556,11 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
       throw {span := decl.span, message := "only cells, maps, checked record Cells, root Counters, root scalar Lists and root Sets can be sealed"}
     if decl.kind == .opaqueString && !decl.sealed then
       throw {span := decl.span, message := "OpaqueString state must be sealed"}
-    let types := match decl.kind with
-      | .cell ty => [ty]
-      | .map keyTy valueTy => [keyTy, valueTy]
-      | .tree _ => []
-      | .merkleTree _ | .historicMerkleTree _ => []
-      | .opaqueString => []
-    for ty in types do
-      let validation := match decl.kind with
-        | .cell _ => validateCellStateScalar caps ty
-        | _ => validateStateScalar caps ty
+    let validations := match decl.kind with
+      | .cell ty => [validateCellOrKeyScalar caps ty]
+      | .map keyTy valueTy => [validateCellOrKeyScalar caps keyTy, validateStateScalar caps valueTy]
+      | _ => []
+    for validation in validations do
       match validation with
       | .error message => throw {span := decl.span, message}
       | .ok _ => pure ()
@@ -3480,7 +3572,7 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
       unless 2 ≤ depth && depth ≤ 32 do
         throw {span := decl.span, message := "MerkleTree depth must be between 2 and 32"}
   if let some constructor := c.constructor then
-    Constructor.validate caps c.state constructor c.span
+    Constructor.validate (Entrypoint.validateEffectBindings caps c.state) caps c.state constructor c.span
   for entry in c.entrypoints do entry.validate caps c.state
 
 end Noctium

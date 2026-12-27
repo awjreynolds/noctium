@@ -68,8 +68,8 @@ private theorem fetchFailure (p : Provider) (seed : Fin 256) (reason : String)
     .bind "previous" (.scalar (.uint 255)) (.witnessCall "read-cache" "cache" []),
     .assert (.eq (.ref "previous") (.uint 255 1)),
     .return (some (.witnessCall "fetch-value" "lookup" [.ref "seed"]))] from rfl]
-  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_15,
-    ev% evalTerm.eq_6, ev% evalTerm.eq_8, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_16,
+    ev% evalTerm.eq_6, ev% evalTerm.eq_9, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
     Bind.bind, Pure.pure, rec% cache p "read-cache" helper [first] cached, rec% coerce,
     ev% liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
     show ("seed" == "previous") = Bool.false from rfl,
@@ -101,7 +101,7 @@ private theorem claimFailure (p : Provider) (x seed : Fin 256) (reason : String)
         [.scalar (.uint 255)]).mapError _ = _
       rw [rec% resolveFetch preflight]
       rfl
-    simp only [ev% evalTerm.eq_16, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+    simp only [ev% evalTerm.eq_17, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
       Bind.bind, Pure.pure, show (rec% env1 x seed).lookup "seed" = some (value seed) from rfl,
       List.map_cons, List.map_nil, ev% liftResult.eq_def, target, rec% fetchEnv, ev% get.eq_def]
     change ev% withCallPath helper (ev% evalBody (4081 + 10) TypedWitness.scalarProgram ctx

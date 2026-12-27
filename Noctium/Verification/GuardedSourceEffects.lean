@@ -47,7 +47,7 @@ private theorem forIn_agree_on {α β ε : Type} (items : List α) (current : β
 
 theorem step_unguarded (ctx : EvalContext) (effect : Effect) (frame : Frame) :
     step ctx none effect frame = SourceEffects.step ctx effect frame := by
-  simp [step, SourceEffects.step, runEffectsWithGuardsAndEnv, List.zipIdx]
+  simp [step, SourceEffects.step, runEffectsWithGuardsAndEnv]
 
 theorem step_guard_error (ctx : EvalContext) (condition : Expr .bool) (effect : Effect)
     (frame : Frame) (message : String)
@@ -194,35 +194,35 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
         | require condition required =>
           simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
             List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
-            Option.isNone, Option.getD, Option.isSome,
+            Option.isNone, Option.getD,
             Bind.bind, Except.bind, Pure.pure,
             Except.pure, Functor.map, Except.map] <;>
             split <;> simp_all
         | readCell condition name destination ty =>
           simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
             List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
-            Option.isNone, Option.getD, Option.isSome,
+            Option.isNone, Option.getD,
             Bind.bind, Except.bind, Pure.pure,
             Except.pure, Functor.map, Except.map] <;>
             split <;> simp_all
         | readMap condition name destination keyTy valueTy key =>
           simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
             List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
-            Option.isNone, Option.getD, Option.isSome,
+            Option.isNone, Option.getD,
             Bind.bind, Except.bind, Pure.pure,
             Except.pure, Functor.map, Except.map] <;>
             split <;> simp_all
         | writeCell condition name ty value =>
           simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
             List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
-            Option.isNone, Option.getD, Option.isSome,
+            Option.isNone, Option.getD,
             Bind.bind, Except.bind, Pure.pure,
             Except.pure, Functor.map, Except.map] <;>
             split <;> simp_all
         | writeMap condition name keyTy valueTy key value =>
           simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
             List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
-            Option.isNone, Option.getD, Option.isSome,
+            Option.isNone, Option.getD,
             Bind.bind, Except.bind, Pure.pure,
             Except.pure, Functor.map, Except.map] <;>
             split <;> simp_all

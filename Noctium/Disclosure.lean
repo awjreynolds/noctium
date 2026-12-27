@@ -98,7 +98,7 @@ def origins (env : Environment) : Expr ty → Except String Origins
   | .ref name => match env.lookup name with
     | some result => pure result
     | none => .error s!"missing disclosure origin rule for reference '{name}'"
-  | .add a b | .sub a b | .mul a b | .uadd a b | .usub a b | .umul a b
+  | .add a b | .sub a b | .mul a b | .ult a b | .uadd a b | .usub a b | .umul a b
   | .eq a b | .poseidon2 _ a b => do
     pure (merge (← origins env a) (← origins env b))
   | .inv value => origins env value
@@ -348,6 +348,13 @@ def describeEffect : Effect → LedgerEffectDescriptor
     .publicEffect "counterLessThan" .stateRead .publicActivity s!"public Counter comparison guard '{state}'"
       [.path s!"public Counter comparison path '{state}'" keys,
        .selector "threshold" s!"public Counter comparison threshold '{state}'" threshold] [destination]
+  | .numberedInsert state key _ =>
+    let sink := s!"public NumberedSet key '{state}'"
+    .publicEffect "numberedInsert" .stateWrite .publicActivity sink [.path sink [key]] []
+  | .counterBound state keys bound threshold =>
+    let sink := s!"public Counter mutation path '{state}'"
+    .publicEffect bound.name .stateWrite .publicActivity sink
+      [.path sink keys, .selector "threshold" s!"public Counter bound threshold '{state}'" threshold] []
   | .counterAdjust state keys _ amount =>
     let sink := s!"public Counter mutation path '{state}'"
     .publicEffect "counterAdjust" .stateWrite .publicActivity sink

@@ -5,9 +5,9 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium
 
-/-- A call starts without recorded unshielded transfers. -/
+/-- A call starts with empty token totals and claims. -/
 abbrev entering (state : LedgerState) : LedgerState :=
-  { state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := [] }
+  state.resetCallEffects
 
 variable {ctx : EvalContext}
 
@@ -113,7 +113,7 @@ theorem run_iff {call : Entrypoint} (ok : observable call = Bool.true) {env outp
         observe ctx (call.effects.zip call.effectGuards) (made ++ env)
           (entering state) = .ok (last, next, log) ∧
         call.evalReturns ctx last = .ok returned ∧ outputs = made ++ returned := by
-  simp only [observable, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at ok
+  simp only [observable, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨aligned, disclosed⟩ := ok
   have effects := effects_observe (ctx := ctx) aligned
   unfold Entrypoint.run

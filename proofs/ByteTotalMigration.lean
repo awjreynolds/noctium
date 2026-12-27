@@ -1,3 +1,4 @@
+import Noctium.Backend.Migration
 import Noctium.Frontend
 import Noctium.Verification.Migration
 
@@ -110,7 +111,7 @@ theorem run_without_inputs (operation : Entrypoint) (state : LedgerState)
     operation.run context [] state = (do
       let (env, next) ← runEffectsWithGuardsAndEnv context operation.effects
         operation.effectGuards []
-        {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+        state.resetCallEffects
       let returned ← operation.evalReturns context env
       pure (returned, next)) := by
   unfold Entrypoint.run
@@ -565,6 +566,30 @@ theorem migration_injective (left right after : Slots) (first : migrate left = s
     have high : highLeft = highRight := by omega
     exact Prod.ext (by rw [h1.1, h3.1, low]) (by rw [h2.1, h4.1, high])
 
+private def sumValue : Expr (.uint 65535) :=
+  .cast (.uint 65535) (.uadd (.ref "low" : Expr (.uint 255))
+    (.umul (.ref "high" : Expr (.uint 255)) (.uint 256 256)))
+
+private def layoutValue : Expr (.uint 65535) :=
+  .cast (.uint 65535) (.uint 512 512)
+
+theorem entrypoint_effects :
+    Step.ByteTotal.entrypoint.effects =
+      [.readCell "low" "low" (.uint 255), .readCell "high" "high" (.uint 255),
+       .writeCell "sum" (.uint 65535) sumValue, .writeCell "layout" (.uint 65535) layoutValue] := by
+  with_unfolding_all rfl
+
+set_option maxRecDepth 8192 in
+theorem impact_operations :
+    Step.ByteTotal.lowerPlan.toOption.map Backend.Impact.Plan.operations = some [
+      .dup, .index 0, .popeq (.sized 1 (.cast .native (.ref "low" : Expr (.uint 255)))),
+      .dup, .index 1, .popeq (.sized 1 (.cast .native (.ref "high" : Expr (.uint 255)))),
+      .push (.sized 1 (.native 0)), .push (.sized 2 (.cast .native sumValue)) Bool.true, .insert 1,
+      .push (.sized 1 (.native 1)), .push (.sized 2 (.cast .native layoutValue)) Bool.true, .insert 1] := by
+  with_unfolding_all rfl
+
+#print axioms entrypoint_effects
+#print axioms impact_operations
 #print axioms migration_preserves_total
 #print axioms migration_requires_prior
 #print axioms versions_disjoint

@@ -78,6 +78,7 @@ inductive Term where
   | foreignConstant (kind : Foreign.Kind) (encoding : List Nat)
   | curve (operation : Helpers.CurveOp) (arguments : List Term)
   | bytes (operation : Helpers.BytesOp) (arguments : List Term)
+  | ult (left right : Term)
   | eq (left right : Term)
   | cast (target : GenericType) (value : Term)
   | disclose (span : SourceSpan) (value : Term)
@@ -613,7 +614,7 @@ private def sourceChildren (limits : Limits) (span : SourceSpan) :
     | .unit | .native _ | .bool _ | .ref _ | .foreignConstant .. => pure []
     | .uint maximum _ => pure [.natural maximum]
     | .binary _ left right | .boolAnd left right | .boolOr left right
-    | .boolXor left right | .eq left right | .poseidon2 _ left right
+    | .boolXor left right | .ult left right | .eq left right | .poseidon2 _ left right
     | .andThen left right | .orElse left right | .index left right =>
       pure [.term left, .term right]
     | .cast target value => pure [.typeExpr target, .term value]
@@ -1043,6 +1044,9 @@ mutual
       .curve operation <$> arguments.mapM (convertTerm limits declaration types naturals values)
     | .bytes operation arguments =>
       .bytes operation <$> arguments.mapM (convertTerm limits declaration types naturals values)
+    | .ult left right =>
+      .ult <$> convertTerm limits declaration types naturals values left <*>
+        convertTerm limits declaration types naturals values right
     | .eq left right =>
       .eq <$> convertTerm limits declaration types naturals values left <*>
         convertTerm limits declaration types naturals values right
@@ -1218,7 +1222,7 @@ def specializeRequestsWithLimits (limits : Limits) (source : Program)
           compositeInputs := compositeInputs ++ [concreteInput]
       generatedExports := generatedExports ++ [
         ⟨entry.name, targetInstance.target, scalarInputs, compositeInputs,
-          entry.packedByteReturnPaths, entry.span⟩]
+          entry.packedByteReturnPaths, [], entry.span⟩]
     pure generatedExports
   let (generatedExports, state) ← action.run initial
   let concrete : Helpers.Program := {
@@ -1354,7 +1358,7 @@ private partial def collectWitnessTerms (providers : List Helpers.WitnessSignatu
   match term with
   | .witness name type => result.push {name, type := signatureType (.scalar type)}
   | .binary _ left right | .boolAnd left right | .boolOr left right
-  | .boolXor left right | .eq left right | .poseidon2 _ left right
+  | .boolXor left right | .ult left right | .eq left right | .poseidon2 _ left right
   | .andThen left right | .orElse left right | .index left right =>
     collectWitnessTerms providers right (collectWitnessTerms providers left result)
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value
@@ -1377,7 +1381,7 @@ private partial def collectWitnessStatements (providers : List Helpers.WitnessSi
   | [], result => result
   | statement :: rest, result =>
     let result := match statement with
-      | .bind _ _ value | .evaluate value | .assert value | .stage _ _ _ value =>
+      | .bind _ _ value | .evaluate value | .assert value _ | .stage _ _ _ value =>
         collectWitnessTerms providers value result
       | .return value => value.toList.foldl (fun acc item => collectWitnessTerms providers item acc) result
       | .branch condition yes no =>

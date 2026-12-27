@@ -279,7 +279,7 @@ def runProjectionControls (zkirPath : System.FilePath) : IO Unit := do
     if impactSkip observedAssignment zeroRow ≠ some (some inputs.length) then
       throw (IO.userError "decoded zero Impact skip changed")
   | _ => throw (IO.userError "decoded zero Impact changed instruction kind")
-  if (decode (alterGuard "0x02")).isOk then
+  let .error "Impact literal guard must be zero or one" := decode (alterGuard "0x02") |
     throw (IO.userError "non-Boolean Impact guard decoded")
   let swapped := { program with
     rows := program.rows.set 90 (.bytesIntoNatives "%v11" "%v13" "%v12") }

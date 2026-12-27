@@ -47,7 +47,11 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "entrypoint").toOption == some "claim" &&
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "TypedWitness.PairWitness.claim.zkir" &&
   (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
-  NativeRelationJson.currentPlan raw [] &&
+  NativeRelationJson.currentPlan raw ["constructor"] &&
+  NativeRelationJson.sameJson 3 (raw.getObjValD "constructor")
+    (json% {"parameters":[],"initializers":[]}) &&
+  NativeRelationJson.sameJson 5 (raw.getObjValD "state")
+    (json% [{"name":"total","kind":{"cell":"UIntRange<256>"}}]) &&
   !(raw.getObjVal? "callInputs").isOk && !(raw.getObjVal? "returns").isOk
 
 def Matches (raw : Json) : Prop :=

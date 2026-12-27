@@ -279,7 +279,14 @@ private def rejectChange (raw : Json) (position : Nat) (replacement : Json) : IO
   let altered := Json.obj (fields.insert "operations" (.arr (ops.setIfInBounds position replacement)))
   let bytes := altered.compress.toUTF8.data.toList
   let plan ← IO.ofExcept ((ArtifactBytes.parse bytes).bind projectImpact)
-  let _ ← IO.ofExcept (decodePlanOperations plan)
+  discard <| IO.ofExcept (decodePlanOperations plan)
+  let decoded ← IO.ofExcept (NativeRelationJson.arrayField plan "operations")
+  let expected ← IO.ofExcept (NativeRelationJson.arrayField expectedPlan "operations")
+  let single := fun op => Json.mkObj [("operations", .arr #[op])]
+  let differences := (decoded.toList.zip expected.toList).zipIdx 54 |>.filterMap fun ((a, b), i) =>
+    if ImpactScheduleComparison.«matches» 4 (single a) (single b) then none else some i
+  unless decoded.size == expected.size && differences == [position] do
+    throw (IO.userError s!"expected only changed mint supply operation {position}")
   if checkImpact bytes then
     throw (IO.userError s!"mint Impact check accepted altered operation {position}")
 

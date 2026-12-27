@@ -467,6 +467,8 @@ def gateAll (c : Expr .bool) : Effect → Effect
   | .counterRead name dst keys => .counterRead name dst (gateKeys c keys)
   | .counterLessThan name dst keys limit =>
     .counterLessThan name dst (gateKeys c keys) (gate c limit)
+  | .counterBound name keys bound threshold =>
+    .counterBound name (gateKeys c keys) bound (gate c threshold)
   | .counterAdjust name keys subtract amount =>
     .counterAdjust name (gateKeys c keys) subtract (gate c amount)
   | .writeCell name ty value => .writeCell name ty (gate c value)
@@ -539,7 +541,7 @@ theorem gateAll_act (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     unfold_evaluator counterLessThanValue
     simp only [keys, value]
   case readMap | readMember | readPath | memberPath | mapSize | mapIsEmpty | counterRead |
-      «counterAdjust» | writeCell | writeMap | insertPath | writePath |
+      counterBound | «counterAdjust» | writeCell | writeMap | insertPath | writePath |
       setInsert | emptyMapPath | counterReset | removePath | «emitEvent» | writeCompositePath |
       listLength | listPushFront | listPopFront | listReset | readCompositePath | listHead =>
     unfold act
@@ -587,6 +589,7 @@ def operands : Effect → List (Sigma Expr)
   | .readCompositePath _ _ keys _ _ | .listHead _ _ keys _ _ => paths keys
   | .blockTimeCompare _ _ deadline => [⟨_, deadline⟩]
   | .counterLessThan _ _ keys limit => ⟨_, limit⟩ :: paths keys
+  | .counterBound _ keys _ threshold => ⟨_, threshold⟩ :: paths keys
   | .counterAdjust _ keys _ amount => ⟨_, amount⟩ :: paths keys
   | .writeCell _ ty value => [⟨ty, value⟩]
   | .writeMap _ kt vt key value => [⟨kt, key⟩, ⟨vt, value⟩]

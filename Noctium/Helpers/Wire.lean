@@ -188,7 +188,10 @@ def declarations (compiled : Types.CompiledType) (name : String) (width : Nat)
         Term.bytesAt (.ref "frame") offset
       else
         let bytes := Term.bytes (.sliceBytes width offset (offset + leafWidth)) [.ref "frame"]
-        Term.bytes (.decode leaf.type leafWidth) [bytes]
+        match leaf.type with
+        | .jubjubScalar | .foreign (.base _) | .foreign (.scalar _) =>
+          Term.bytes (.fromBytes leaf.type leafWidth) [bytes]
+        | _ => Term.bytes (.decode leaf.type leafWidth) [bytes]
     decoded := (if leaf.nativeLeaf then Term.cast .native value else value) :: decoded
     offset := offset + leafWidth
   unless offset ≤ width do throw s!"aggregate wire layout requires at least {offset} bytes"
@@ -197,13 +200,16 @@ def declarations (compiled : Types.CompiledType) (name : String) (width : Nat)
   let fields := if padding == 0 then fields else
     fields ++ [(padding, .bytes (.bytesLiteral padding (List.replicate padding 0)) [])]
   let (_, result) := concatenate fields
+  let tail := Term.bytes (.sliceBytes width offset width) [.ref "frame"]
+  let checks : List Statement := if padding == 0 then [] else
+    [.evaluate (.bytes (.fromBytes (.uint 0) padding) [tail])]
   pure [
     {id := encoder, name := name ++ encoderSuffix, parameters := [⟨"value", .native⟩],
       compositeParameters := [("value", compiled.type)], result := .scalar (.bytes width),
       body := [.return (some result)]},
     {id := decoder, name := name ++ "Decode", parameters := [⟨"frame", .bytes width⟩],
       result := .composite compiled.type,
-      body := [.return (some (.composite compiled.type decoded.reverse))]}]
+      body := checks ++ [.return (some (.composite compiled.type decoded.reverse))]}]
 
 /-- Build a fixed-frame codec for a nominal `Maybe<T>` record. The tag leads
 the record and the payload retains the exact type and declarations from its

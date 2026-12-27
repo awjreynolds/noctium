@@ -220,6 +220,7 @@ structure EvalContext where
   The default rejects, so evaluation never substitutes a placeholder hash. -/
   persistentHash32 : List Nat → Except String (List Nat) :=
     fun _ => .error "qualified Bytes32 persistent-hash oracle is unavailable"
+  compactBinaryKeys : Bool := false
   /-- Qualified FAB Compress projection for canonical raw opaque bytes. -/
   opaqueBytesCompress : List Nat → Except String Nat :=
     fun _ => .error "qualified FAB Compress oracle is unavailable"
@@ -713,7 +714,10 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let bytes ← value.eval ctx env
     unless canonicalOpaqueBytes bytes do
       throw "invalid opaque byte input"
-    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress (encodeOpaqueBytes bytes)
+    if ctx.compactBinaryKeys && (bytes.length ≥ 2^19 || bytes.getLast? == some 0) then
+      throw "noncanonical binary key"
+    let atom := if ctx.compactBinaryKeys then bytes else encodeOpaqueBytes bytes
+    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress atom
     if projected < ctx.modulus then pure projected
     else throw "FAB Compress oracle returned a noncanonical field"
   | .opaqueBytesEmpty => pure []
@@ -1018,6 +1022,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let result ← ctx.transientHash inputs
     if result >= ctx.modulus then throw "transient_hash oracle returned noncanonical value"
     pure result
+  | .ult a b => do pure (decide ((← a.eval ctx env) < (← b.eval ctx env)))
 
 termination_by value => sizeOf value
 decreasing_by
@@ -1299,6 +1304,9 @@ private def evaluateRecordKey (ctx : EvalContext) (env : EvalEnv)
       | .native n | .uint _ n => pure [n]
       | .bool b => pure [if b then 1 else 0]
       | .bytes _ bytes => pure bytes
+      | .opaqueBytes bytes => pure bytes
+      | .opaqueString text => pure (text.toUTF8.data.toList.map UInt8.toNat)
+      | .jubjubScalar n => pure [n]
       | .jubjubPoint x y => pure [x, y]
       | _ => throw "unsupported record Set key field"
     pure (value.ty, payload)
@@ -1482,6 +1490,20 @@ private def adjustCounter (current amount : Nat) (subtract : Bool) : Except Stri
   else
     if current > maximum - amount then throw "Counter addition overflow"
     pure (current + amount)
+
+private def insertNumbered (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (key : PathKey) (advance : Bool) : Except String LedgerState := do
+  let some root := state.trees.lookup name | throw "missing NumberedSet"
+  let path := Value.uint 255 1 :: (← evaluatePath ctx env [key])
+  if ← treeMember root path then return state
+  let counter := [Value.uint 255 0]
+  let current ← counterValueAt ctx root counter
+  let some inserted := treeSet root path (.scalar (.uint (2 ^ 64 - 1) current))
+    | throw "missing NumberedSet map"
+  let next ← adjustCounter current (if advance then 1 else 0) false
+  let some updated := treeSet inserted counter (.scalar (.uint (2 ^ 64 - 1) next))
+    | throw "missing NumberedSet counter"
+  return {state with trees := updateAssoc name updated state.trees}
 
 private def callerValues (names : CallerBindings) (caller : Option CallerAddress) : Except String EvalEnv := do
   let blank := List.replicate 32 0
@@ -1668,6 +1690,18 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       env := (destination, .uint (2 ^ 64 - 1) value) :: env
     | .counterLessThan name destination keys threshold =>
       env := (destination, ← counterLessThanValue ctx env next name keys threshold) :: env
+    | .numberedInsert name key advance => next ← insertNumbered ctx env next name key advance
+    | .counterBound name keys bound threshold => do
+      let evaluated ← evaluatePath ctx env keys
+      let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
+      let current ← counterValueAt ctx root evaluated
+      let limit ← threshold.eval ctx env
+      unless canonical ctx (.uint (2 ^ 64 - 1)) limit do
+        throw "noncanonical Counter bound threshold"
+      let value := bound.select current limit
+      let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
+        | throw s!"nested Counter parent is missing or not a map '{name}'"
+      next := {next with trees := updateAssoc name updated next.trees}
     | .counterAdjust name keys subtract amount => do
       let evaluated ← evaluatePath ctx env keys
       let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
@@ -1905,6 +1939,68 @@ theorem runEffectWithEnv_listReset_bytes32
     Except.bind, Bind.bind]
   rfl
 
+theorem runEffectWithEnv_numberedInsert_present
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (key : Expr ty) (value : ty.Denote) (advance : Bool)
+    (current : Nat) (entries : List (Value × LedgerValue)) (assigned : LedgerValue)
+    (lookup : state.trees.lookup name = some (.map [
+      (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) current)), (.uint 255 1, .map entries)]))
+    (evaluated : key.eval ctx env = .ok value)
+    (valid : canonical ctx ty value = true)
+    (present : entries.lookup (Value.pack ty value) = some assigned) :
+    runEffectWithEnv ctx (.numberedInsert name (.mk ty key) advance) env state =
+      .ok (env, state) := by
+  have path : evaluatePath ctx env [.mk ty key] = .ok [Value.pack ty value] := by
+    simp [evaluatePath, evaluated, valid, Except.bind, Bind.bind]
+    rfl
+  have member : treeMember (.map [
+      (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) current)), (.uint 255 1, .map entries)])
+      [.uint 255 1, Value.pack ty value] = .ok true := by
+    change (pure (entries.lookup (Value.pack ty value)).isSome : Except String Bool) = _
+    rw [present]
+    rfl
+  simp [runEffectWithEnv, insertNumbered, lookup, path, member, Except.bind, Bind.bind]
+  rfl
+
+theorem runEffectWithEnv_numberedInsert_fresh
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (key : Expr ty) (value : ty.Denote) (advance : Bool)
+    (current : Nat) (entries : List (Value × LedgerValue))
+    (lookup : state.trees.lookup name = some (.map [
+      (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) current)), (.uint 255 1, .map entries)]))
+    (evaluated : key.eval ctx env = .ok value)
+    (valid : canonical ctx ty value = true)
+    (absent : entries.lookup (Value.pack ty value) = none)
+    (canonicalCurrent : current < ctx.modulus)
+    (room : current + (if advance then 1 else 0) ≤ 2 ^ 64 - 1) :
+    runEffectWithEnv ctx (.numberedInsert name (.mk ty key) advance) env state =
+      .ok (env, {state with trees := updateAssoc name (.map [
+        (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) (current + (if advance then 1 else 0)))),
+        (.uint 255 1, .map (updateAssoc (Value.pack ty value)
+          (.scalar (.uint (2 ^ 64 - 1) current)) entries))]) state.trees}) := by
+  have path : evaluatePath ctx env [.mk ty key] = .ok [Value.pack ty value] := by
+    simp [evaluatePath, evaluated, valid, Except.bind, Bind.bind]
+    rfl
+  have member : treeMember (.map [
+      (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) current)), (.uint 255 1, .map entries)])
+      [.uint 255 1, Value.pack ty value] = .ok false := by
+    change (pure (entries.lookup (Value.pack ty value)).isSome : Except String Bool) = _
+    rw [absent]
+    rfl
+  have count : counterValueAt ctx (.map [
+      (.uint 255 0, .scalar (.uint (2 ^ 64 - 1) current)), (.uint 255 1, .map entries)])
+      [.uint 255 0] = .ok current := by
+    have inRange : current ≤ 2 ^ 64 - 1 := by omega
+    have uint64Policy : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by decide
+    have same : (Value.uint 255 0 == Value.uint 255 0) = true := by decide
+    simp [counterValueAt, treeLookup, canonical_eq, inRange, canonicalCurrent, same,
+      uint64Policy, Value.as, List.lookup]
+    rfl
+  have noOverflow : ¬ (2 ^ 64 - 1 - (if advance then 1 else 0)) < current := by omega
+  simp [runEffectWithEnv, insertNumbered, lookup, path, member, count, adjustCounter,
+    noOverflow, Except.bind, Bind.bind]
+  rfl
+
 /-- Execute ordered effects against a private tentative state and retain the
 ordered read environment for expressions evaluated after the effects. Returning
 an error never exposes that tentative state. -/
@@ -1936,6 +2032,20 @@ theorem runEffectsWithEnv_repeated_claim (ctx : EvalContext) (before after : Lis
   simp [List.foldlM_cons, runEffectWithEnv,
     claimShielded, evaluated, claimed, Except.bind, Bind.bind, Pure.pure, Except.pure,
     throw, throwThe, MonadExceptOf.throw]
+
+theorem recipientTag_eval (ctx : EvalContext) (env : EvalEnv) (isContract : Expr .bool)
+    (field : 1 < ctx.modulus) :
+    (Wire.recipientTag isContract).eval ctx env =
+      (Wire.selectedRecipientTag isContract).eval ctx env := by
+  have positive : 0 < ctx.modulus := by omega
+  have width : 1 ≤ maxByteLiteralLength := by decide
+  unfold Wire.recipientTag
+  split
+  · rename_i literal
+    cases literal <;>
+      simp [Wire.selectedRecipientTag, Expr.eval, bind, Except.bind, pure, Except.pure,
+        field, positive, width, nativeFieldBytesLE, nativeFieldBytesLE.go]
+  · rfl
 
 /-- A receive, a spend or a payment fails when the call has already claimed that coin in the same
 way, whichever effect recorded the claim. -/
@@ -2135,6 +2245,18 @@ private def runGuardedActiveEffect (ctx : EvalContext)
     env := (destination, .uint (2 ^ 64 - 1) value) :: env
   | .counterLessThan name destination keys threshold =>
     env := (destination, ← counterLessThanValue ctx env next name keys threshold) :: env
+  | .numberedInsert name key advance => next ← insertNumbered ctx env next name key advance
+  | .counterBound name keys bound threshold => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
+    let current ← counterValueAt ctx root evaluated
+    let limit ← threshold.eval ctx env
+    unless canonical ctx (.uint (2 ^ 64 - 1)) limit do
+      throw "noncanonical Counter bound threshold"
+    let value := bound.select current limit
+    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
+      | throw s!"nested Counter parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
   | .counterAdjust name keys subtract amount => do
     let evaluated ← evaluatePath ctx env keys
     let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
@@ -2295,7 +2417,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
         .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
         .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. |
         .counterLessThan .. |
-        .counterAdjust .. | .counterReset .. | .removePath .. |
+        .numberedInsert .. | .counterBound .. | .counterAdjust .. | .counterReset .. | .removePath .. |
         .listLength .. | .listHead .. | .listPushFront .. | .listPopFront .. | .listReset .. |
         .mapIsEmpty .. | .mapSize .. | .merkleTreeIsFull .. |
         .merkleTreeCheckRoot .. | .merkleTreeInsertHash .. |
@@ -2362,7 +2484,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
     | .merkleTreeIsFull _ destination | .merkleTreeCheckRoot _ _ destination |
         .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination =>
       env := (destination, .bool false) :: env
-    | .counterAdjust .. | .counterReset .. => pure ()
+    | .numberedInsert .. | .counterBound .. | .counterAdjust .. | .counterReset .. => pure ()
     | .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. |
         .merkleTreeReset .. | .merkleTreeResetHistory .. |
         .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
@@ -2592,6 +2714,22 @@ private theorem runGuardedEffectStep_active_writeCell (ctx : EvalContext)
   cases step : runGuardedActiveEffect ctx env state (.writeCell name ty value) with
   | error err => rfl
   | ok result => cases result <;> rfl
+
+theorem runGuardedEffectStep_unguarded_readMember (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) :
+    runGuardedEffectStep ctx env state (.readMember name destination keyTy valueTy key) none =
+      runEffectWithEnv ctx (.readMember name destination keyTy valueTy key) env state := by
+  rw [runGuardedEffectStep_unguarded]
+  simp [runGuardedActiveEffect, runEffectWithEnv, Except.bind, Bind.bind]
+
+theorem runGuardedEffectStep_writeCell_of_true (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (guard : Expr .bool) (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) (some guard) =
+      runEffectWithEnv ctx (.writeCell name ty value) env state := by
+  rw [runGuardedEffectStep_active_writeCell _ _ _ _ _ _ _ active,
+    runGuardedActiveEffect_writeCell]
 
 private theorem runGuardedEffectStep_active_writeMap (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String)
@@ -2826,6 +2964,15 @@ def Entrypoint.evalReturns (ctx : EvalContext) (entry : Entrypoint)
     if !canonical ctx output.ty value then throw s!"noncanonical entrypoint return '{output.name}'"
     pure (output.name, Value.pack output.ty value)
 
+def LedgerState.resetCallEffects (state : LedgerState) : LedgerState :=
+  {state with
+    shieldedClaims := []
+    shieldedMints := []
+    unshieldedMints := []
+    unshieldedInputs := []
+    unshieldedOutputs := []
+    unshieldedSpendClaims := []}
+
 /-- This is a specification evaluator, not a substitute for ledger proof checks. -/
 def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
     (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
@@ -2833,10 +2980,7 @@ def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
   let outputs ← entry.circuit.run ctx env
-  let state := {state with
-    unshieldedInputs := [],
-    unshieldedOutputs := [],
-    unshieldedSpendClaims := []}
+  let state := state.resetCallEffects
   let (finalEnv, next) ←
     runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ env) state
   let returned ← Entrypoint.evalReturns ctx entry finalEnv
@@ -2864,6 +3008,7 @@ theorem pruneTrue_preserves (ctx : EvalContext) (env : EvalEnv) (conditions : Li
     | boolXor left right => simp [pruneTrue, ConstraintsHold, ih]
     | copyValue value => simp [pruneTrue, ConstraintsHold, ih]
     | ref name => simp [pruneTrue, ConstraintsHold, ih]
+    | ult a b => simp [pruneTrue, ConstraintsHold, ih]
     | eq a b => simp [pruneTrue, ConstraintsHold, ih]
     | select condition a b => simp [pruneTrue, ConstraintsHold, ih]
     | cast target value => simp [pruneTrue, ConstraintsHold, ih]

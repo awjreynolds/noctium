@@ -185,7 +185,7 @@ correctness alone does not construct this native privacy obligation. -/
 def NativePrivacyObligation (candidate : Verification.NativePrivacy.Policy) : Prop :=
   candidate = policy ∧
   ∀ (commit : EmptyCommunicationCommitment) (binding : BindingFunction)
-    (host : HostContext) (budget : Budget) (ctx : EvalContext) (hash : Hash) (agreement : HashAgreement ctx hash)
+    (host : HostContext) (budget : Budget) (ctx : EvalContext) (hash : Hash) (_ : HashAgreement ctx hash)
     (left right : Inputs) (root campaign : Scalar) (entries : List (Scalar × _root_.Bool)),
     StateInvariant fixtureContext root.val campaign.val (sourceValues entries) →
     publicEquivalent left right →
@@ -286,17 +286,17 @@ theorem decoded_bound_privacy (planTree callTree : Lean.Json)
 
 def DecodedPrivacyObligation (planTree callTree : Lean.Json) : Prop :=
     ∀ (commit : EmptyCommunicationCommitment) (binding : BindingFunction)
-    (host : HostContext) (budget : Budget) (ctx : EvalContext) (hash : Hash) (agreement : HashAgreement ctx hash)
+    (host : HostContext) (budget : Budget) (ctx : EvalContext) (hash : Hash) (_ : HashAgreement ctx hash)
     (left right : Inputs) (root campaign : Scalar) (entries : List (Scalar × _root_.Bool))
-    (invariant : StateInvariant fixtureContext root.val campaign.val (sourceValues entries))
-    (same : publicEquivalent left right)
+    (_ : StateInvariant fixtureContext root.val campaign.val (sourceValues entries))
+    (_ : publicEquivalent left right)
     (lsr lsc lp rsr rsc rp : Scalar) (lw rw : Assignment)
     (ls rs : PublicStatement) (la ra : Machine)
-    (leftRun : DecodedAccepted planTree callTree commit host budget hash left lsr lsc lp lw root campaign entries ls la)
-    (rightRun : DecodedAccepted planTree callTree commit host budget hash right rsr rsc rp rw root campaign entries rs ra)
+    (_ : DecodedAccepted planTree callTree commit host budget hash left lsr lsc lp lw root campaign entries ls la)
+    (_ : DecodedAccepted planTree callTree commit host budget hash right rsr rsc rp rw root campaign entries rs ra)
     (leftBinding rightBinding : Scalar)
-    (leftAgreement : BindingAgrees binding host left lw root campaign entries ls la leftBinding)
-    (rightAgreement : BindingAgrees binding host right rw root campaign entries rs ra rightBinding),
+    (_ : BindingAgrees binding host left lw root campaign entries ls la leftBinding)
+    (_ : BindingAgrees binding host right rw root campaign entries rs ra rightBinding),
     policy.source.subject.execute (invocation ctx left root campaign entries) =
       policy.source.subject.execute (invocation ctx right root campaign entries) ∧
     actualObserve binding host left lw root campaign entries ls la leftBinding =

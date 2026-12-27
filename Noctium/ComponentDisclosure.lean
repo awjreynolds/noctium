@@ -186,7 +186,7 @@ private partial def analyzeTerm (fuel : Nat) (program : Program) (prepared : Pre
       let message := "missing component origin rule for reference '" ++ name ++ "'"
       throw {span := span, message := message}
   | .binary _ left right | .boolAnd left right | .boolOr left right
-  | .boolXor left right | .eq left right | .poseidon2 _ left right => do
+  | .boolXor left right | .ult left right | .eq left right | .poseidon2 _ left right => do
     let left ← analyzeTerm fuel program prepared scope env span left
     let right ← analyzeTerm fuel program prepared scope env span right
     pure (makeValue info.ty [merge (payloadOrigins left) (payloadOrigins right)]
@@ -352,7 +352,7 @@ private partial def analyzeBody (fuel : Nat) (program : Program) (prepared : Pre
   | .evaluate value :: rest => do
     discard (analyzeTerm fuel program prepared declaration.id.scope env span value)
     analyzeBody fuel program prepared declaration env rest
-  | .assert condition :: rest => do
+  | .assert condition _ :: rest => do
     discard (analyzeTerm fuel program prepared declaration.id.scope env span condition)
     analyzeBody fuel program prepared declaration env rest
   | .branch condition yes no :: rest => do

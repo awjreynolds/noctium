@@ -148,13 +148,12 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
           cases success
           cases frame
           simp [memoStepWithGuard, evaluated, Bind.bind, Except.bind, Pure.pure,
-            Except.pure, _root_.Bool.false_eq_true, ite_false]
+            Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
           cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
               ctx frame.1 frame.2 (.listReset name keys) with
           | error message =>
-            simp [evaluated, activeResult, Bind.bind, Except.bind,
-              Pure.pure, Except.pure] at success
+            simp [evaluated, activeResult, Bind.bind, Except.bind] at success
           | ok result =>
             simp [evaluated, activeResult, Bind.bind, Except.bind, Pure.pure, Except.pure]
               at success
@@ -175,13 +174,12 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
           cases success
           cases frame
           simp [memoStepWithGuard, evaluated, Bind.bind, Except.bind, Pure.pure,
-            Except.pure, _root_.Bool.false_eq_true, ite_false]
+            Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
           cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
               ctx frame.1 frame.2 (.counterReset name keys) with
           | error message =>
-            simp [evaluated, activeResult, Bind.bind, Except.bind,
-              Pure.pure, Except.pure] at success
+            simp [evaluated, activeResult, Bind.bind, Except.bind] at success
           | ok result =>
             simp [evaluated, activeResult, Bind.bind, Except.bind, Pure.pure, Except.pure]
               at success
@@ -258,14 +256,14 @@ private theorem memo_memberPath_step_shape (ctx : EvalContext) (env : EvalEnv)
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
   cases path : (mint_semantics_helper% evaluatePath) ctx env keys with
-  | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+  | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : state.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
       cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
       | error message =>
-        simp [path, rootLookup, memberResult, Except.bind, Bind.bind, Pure.pure, Except.pure]
+        simp [path, rootLookup, memberResult, Except.bind, Bind.bind]
           at success
       | ok value =>
         simp [path, rootLookup, memberResult, Except.bind, Bind.bind,
@@ -355,8 +353,7 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
             · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
               rw [hbeq] at typeEq
               contradiction
-            · simp [path, rootLookup, selected, typeEq, foundEq,
-                Bind.bind, Except.bind] at success
+            · simp [foundEq] at success
           | «true» =>
             have foundEq := eq_of_beq typeEq
             subst found
@@ -365,11 +362,9 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
                 (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
                 (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
             | error message =>
-              simp [path, rootLookup, selected, typeEq, recordResult,
-                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              simp [recordResult] at success
             | ok bindings =>
-              simp [path, rootLookup, selected, typeEq, recordResult,
-                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              simp [recordResult] at success
               cases success
               exact ⟨bindings, leaves, rfl, recordResult⟩
 
@@ -467,7 +462,7 @@ private theorem memo_decompose (ctx : EvalContext) (env : EvalEnv) (state : Ledg
       · exact stateKept
       · intro key value notInitialized notRegistered input
         have old := lookupKept key value notInitialized notRegistered input
-        simpa [List.lookup_append, old])
+        simp [List.lookup_append, old])
   refine ⟨f, keeps, ?_⟩
   apply memoLoop_success ctx run
   rintro ⟨effect, index⟩ belongs frame next stepped

@@ -47,7 +47,11 @@ private def supplyTransition (name : String) (total amount : Nat) :
     | _ => Bool.false
   | .error _ => Bool.false
 
-#guard (supplyTransition "addSupply" (2 ^ 128 - 1) 1).toOption.isNone
-#guard (supplyTransition "subSupply" 0 1).toOption.isNone
+#guard match (supplyTransition "addSupply" (2 ^ 128 - 1) 1) with
+  | .error e => e == "scalar conversion exceeds unsigned bound"
+  | .ok _ => _root_.Bool.false
+#guard match (supplyTransition "subSupply" 0 1) with
+  | .error e => e == "unsigned subtraction underflow"
+  | .ok _ => _root_.Bool.false
 
 end OpenZeppelinPort

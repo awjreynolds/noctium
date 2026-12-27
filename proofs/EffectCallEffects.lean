@@ -159,6 +159,12 @@ def revise (decls : List StateDecl) (name : String) (used more : Cells)
   return ⟨none, ⟨[], used.cells ++ more.cells, used.rows ++ more.rows, used.bits ++ more.bits⟩,
     .index Bool.true (slotSym i :: used.cells) :: body (used.cells.length + 1)⟩
 
+def boundSyms (bound : CounterBound) (a : Operand) (n : Nat) : List Sym :=
+  let copies : List Sym := match bound with
+    | .raiseTo => [.dup, .copy 2]
+    | .lowerTo => [.copy 1, .copy 1]
+  [.push Bool.true (countSym a)] ++ copies ++ [.less, .branch 1, .swap, .pop, .insert n]
+
 /-- Replace a list by its tail. The branch keeps a list whose head is null. -/
 def popSyms (n : Nat) : List Sym :=
   [.dup, .index Bool.false [itemSym 0], .typeOf, .branch 1, .index Bool.false [itemSym 1],
@@ -219,6 +225,10 @@ def compileEffect (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
     let used ← locateKeys steps Γ keys
     let (a, more) ← locateWord steps Γ limit
     loadLess steps decls name dst used a more
+  | .counterBound name keys bound threshold => do
+    let used ← locateKeys steps Γ keys
+    let (a, more) ← locateWord steps Γ threshold
+    revise decls name used more (· = .counter) (boundSyms bound a)
   | .counterAdjust name keys subtract amount => do
     let used ← locateKeys steps Γ keys
     let (a, more) ← locateWord steps Γ amount

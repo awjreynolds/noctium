@@ -405,7 +405,7 @@ theorem cell_ran {d : String} {p : Piece}
     tried
   · unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true, ite_false, Value.as, canonical_eq]
+    simp only [stored, Bind.bind, Except.bind, Value.as, canonical_eq]
     rfl
   · have cast_ : evaluate ctx host (.cast .native (.ref d)) = some (.native (bit u).val) := by
       rw [evaluate, value]
@@ -475,7 +475,7 @@ theorem amount_ran {d : String} {maximum : Nat} {p : Piece}
     (fun v eq => by cases eq; exact good) (fun u value => ?_) tried
   · unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true, ite_false, Value.as, beq_self_eq_true, ite_true, good]
+    simp only [stored, Bind.bind, Except.bind, Value.as, beq_self_eq_true, ite_true, good]
     rfl
   · have fine : ImpactScalarPrimitives.canonical ctx.modulus (.uint uint128Max u) = Bool.true := by
       rw [evaluate] at value

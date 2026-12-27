@@ -20,8 +20,7 @@ theorem lower_read_admission (state : List StateDecl) (ep : Entrypoint)
     (∀ readSpec ∈ reads, readSpec.components = [] ∧
       (scalarType? readSpec.ty).isSome = _root_.Bool.true ∧
       readSpec.ty.validate
-        {poseidon2 := _root_.Bool.true, stateCells := _root_.Bool.true,
-         stateMaps := _root_.Bool.true} = .ok ()) ∧
+        {poseidon2 := _root_.Bool.true, stateMaps := _root_.Bool.true} = .ok ()) ∧
     (∀ readSpec ∈ reads, readSpec.name ∉
       ep.circuit.inputs.map (·.name) ++ ep.circuit.outputs.map (·.name)) ∧
     reads.Pairwise (fun left right => left.name ≠ right.name) := by

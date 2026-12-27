@@ -11,10 +11,10 @@ private def keyReveals := (outputTrace.drop 34).take 2
 private def ownerAndMemo := outputTrace.drop 40
 
 private def spenderReveals : List Step := [
-  ⟨"$helper43", .native, reveal 480 37 (.jubjubCoordinate (.ref "$helper30") 0)⟩,
-  ⟨"$helper44", .native, reveal 481 37 (.jubjubCoordinate (.ref "$helper30") 1)⟩,
-  ⟨"$helper45", .native, reveal 482 37 (.jubjubCoordinate (.ref "$helper31") 0)⟩,
-  ⟨"$helper46", .native, reveal 483 37 (.jubjubCoordinate (.ref "$helper31") 1)⟩]
+  ⟨"$helper43", .native, reveal 480 44 (.jubjubCoordinate (.ref "$helper30") 0)⟩,
+  ⟨"$helper44", .native, reveal 481 44 (.jubjubCoordinate (.ref "$helper30") 1)⟩,
+  ⟨"$helper45", .native, reveal 482 44 (.jubjubCoordinate (.ref "$helper31") 0)⟩,
+  ⟨"$helper46", .native, reveal 483 44 (.jubjubCoordinate (.ref "$helper31") 1)⟩]
 
 private def outputSteps := limitSteps ++ (keyReveals ++ (spenderReveals ++ ownerAndMemo))
 
@@ -123,10 +123,10 @@ theorem burnFrom_spender_outputs (ctx : EvalContext) (env values finalEnv : Eval
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 private def ownerReveals : List Step := [
-  ⟨"$helper47", .native, reveal 484 35 (.jubjubCoordinate (.ref "$helper32") 0)⟩,
-  ⟨"$helper48", .native, reveal 485 35 (.jubjubCoordinate (.ref "$helper32") 1)⟩,
-  ⟨"$helper49", .native, reveal 486 35 (.jubjubCoordinate (.ref "$helper33") 0)⟩,
-  ⟨"$helper50", .native, reveal 487 35 (.jubjubCoordinate (.ref "$helper33") 1)⟩]
+  ⟨"$helper47", .native, reveal 484 42 (.jubjubCoordinate (.ref "$helper32") 0)⟩,
+  ⟨"$helper48", .native, reveal 485 42 (.jubjubCoordinate (.ref "$helper32") 1)⟩,
+  ⟨"$helper49", .native, reveal 486 42 (.jubjubCoordinate (.ref "$helper33") 0)⟩,
+  ⟨"$helper50", .native, reveal 487 42 (.jubjubCoordinate (.ref "$helper33") 1)⟩]
 
 private def beforeOwner := outputTrace.drop 34 |>.take 6
 private def memoReveals := outputTrace.drop 44

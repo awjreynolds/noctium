@@ -250,7 +250,7 @@ theorem lower_checked_guarded_call_artifacts
     have runAccepted : sourceEntry.run ctx values initial = .ok (result ++ returned, finalState) := by
       unfold Entrypoint.run
       simp only [disclosure, executed, Bind.bind, Except.bind, Pure.pure, Except.pure,
-        admittedState.unshielded_frame, sourceEffects,
+        admittedState.call_frame, sourceEffects,
         evaluatedReturns]
     refine ⟨returned, evaluatedReturns, runAccepted, ?_⟩
     apply (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp

@@ -69,7 +69,7 @@ def evaluateClaim (ctx : EvalContext) (env : EvalEnv) : Effect → Except String
   | _ => .error "expected a contract call claim"
 
 def initial (state : LedgerState) : LedgerState :=
-  {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  state.resetCallEffects
 
 /-- The source evaluator refuses cross-contract claims. A composition check
 provides the one missing step, a pure judgment on the evaluated claim. Only
@@ -238,11 +238,6 @@ structure Valid (ctx : EvalContext) (req : Request) (target : List Nat) (digest 
   hashed : ctx.transientHash req.preimage = .ok digest
   digestRange : digest < Field.modulus
 
-private theorem valid_effect_context (v : Valid ctx req target digest) :
-    Valid ctx req target digest := by
-  refine ⟨v.modulus, v.opening, v.recipient, v.value, v.destination, ?_, v.digestRange⟩
-  exact v.hashed
-
 variable {target : List Nat} {digest : Nat}
 
 theorem circuit_ok (v : Valid ctx req target digest) :
@@ -357,6 +352,19 @@ theorem claim_prepared (v : Valid ctx req target digest) :
     Bind.bind, Except.bind]
   rfl
 
+theorem prepared_nonvacuous :
+    ∃ ctx req target, Valid ctx req target 21 ∧
+      evaluateClaim ctx (bindings req target) claimEffect = .ok ⟨target, mintSelector, 21⟩ := by
+  let ctx : EvalContext := {
+    modulus := Field.modulus
+    poseidon2 := fun _ _ _ => .error "unused"
+    transientHash := fun xs => .ok xs.sum }
+  let req : Request := ⟨11, 9 :: List.replicate 31 0, 1⟩
+  let target := 2 :: List.replicate 31 0
+  have v : Valid ctx req target 21 := by
+    refine ⟨rfl, ?_, ?_, ?_, ?_, rfl, ?_⟩ <;> simp [ValidDigest, req, target, uint128Max, Field.modulus]
+  exact ⟨ctx, req, target, v, claim_prepared v⟩
+
 theorem read_route (v : Valid ctx req target digest)
     (route : state.cells.lookup "route" = some (.bytes 32 target)) :
     runEffectWithEnv ctx routeRead req.env (initial state) =
@@ -379,7 +387,7 @@ theorem prepared_steps (v : Valid ctx req target digest)
       return (⟨target, mintSelector, digest⟩, after)) := by
   rw [run_steps]
   simp only [circuit_ok v, List.nil_append, read_route v route,
-    claim_prepared (valid_effect_context v), Bind.bind, Except.bind]
+    claim_prepared v, Bind.bind, Except.bind]
 
 theorem rejection {message : String} (v : Valid ctx req target digest)
     (route : state.cells.lookup "route" = some (.bytes 32 target))

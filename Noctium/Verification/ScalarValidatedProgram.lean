@@ -238,7 +238,7 @@ theorem impactPayloads
   have countMatches : impactOpcodeCount rows.toList = expected.groups.length := by
     have rowsCount : impactOpcodeCount (rows.toList.zipIdx.map Prod.fst) =
         impactOpcodeCount rows.toList := by
-      simpa only [List.zipIdx_map_fst]
+      simp only [List.zipIdx_map_fst]
     rw [rowsCount, driver.groupCount, seedCount] at finalCount
     simpa using finalCount.symm
   have ordered := acceptedProfileOrderedImpactPayloads instructionsTrace seedMeaning

@@ -330,6 +330,7 @@ theorem run_active_scalarCell_read (ctx : EvalContext) (env : EvalEnv)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.readCell cell destination ty] [some guard] env ledger =
       runEffectWithEnv ctx (.readCell cell destination ty) env ledger := by
+  have _ := supported
   exact runEffectsWithGuardsAndEnv_singleton_active_readCell
     ctx env ledger cell destination ty guard active
 
@@ -369,6 +370,7 @@ theorem run_active_map_read (ctx : EvalContext) (env : EvalEnv)
     (guard : Expr .bool) (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key] [some guard]
       env ledger = runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env ledger := by
+  have _ := supported
   exact runEffectsWithGuardsAndEnv_singleton_active_readMap
     ctx env ledger name destination keyTy valueTy key guard active
 

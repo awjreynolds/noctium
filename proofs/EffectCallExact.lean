@@ -24,6 +24,7 @@ def validates (call : Entrypoint) : _root_.Bool :=
 /-- An empty container, a zero counter, a default scalar or a record of defaults. -/
 def initialTree : LedgerValueType → LedgerValue
   | .scalar ty => .scalar (Value.pack ty (defaultDenote ty))
+  | .numberedSet _ => .map [(.uint 255 0, .scalar (.uint (2 ^ 64 - 1) 0)), (.uint 255 1, .map [])]
   | .counter => .scalar (.uint (2 ^ 64 - 1) 0)
   | .composite env type => .composite type
     (((recordTypes env type).getD []).map fun ty => Value.pack ty (defaultDenote ty))

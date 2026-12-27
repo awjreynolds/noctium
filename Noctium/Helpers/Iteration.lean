@@ -29,7 +29,7 @@ private partial def termReferences (term : Term) : List String :=
   match term with
   | .ref name => [name]
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
-  | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right =>
+  | .ult left right | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right =>
     appendUnique (termReferences left) (termReferences right)
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => termReferences value
@@ -45,7 +45,7 @@ private partial def bodyFreeReferences (bound : List String) : List Statement â†
   | .bind name _ value :: rest =>
     appendUnique (termReferences value |>.filter fun ref => !bound.contains ref)
       (bodyFreeReferences (name :: bound) rest)
-  | .evaluate value :: rest | .assert value :: rest =>
+  | .evaluate value :: rest | .assert value _ :: rest =>
     appendUnique (termReferences value |>.filter fun ref => !bound.contains ref)
       (bodyFreeReferences bound rest)
   | .return value :: rest =>
@@ -98,7 +98,7 @@ private partial def termNames (term : Term) : List String :=
   | .composite type leaves => appendMany [compositeNames type, appendMany (leaves.map termNames)]
   | .project value projection => appendUnique (termNames value) (projectionNames projection)
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
-  | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right
+  | .ult left right | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right
   | .index left right => appendUnique (termNames left) (termNames right)
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .at _ value | .bytesAt value _ => termNames value
   | .select condition yes no | .ite condition yes no =>
@@ -109,7 +109,7 @@ private partial def termNames (term : Term) : List String :=
 private partial def statementNames : List Statement â†’ List String
   | [] => []
   | .bind name _ value :: rest => appendMany [[name], termNames value, statementNames rest]
-  | .evaluate value :: rest | .assert value :: rest => appendUnique (termNames value) (statementNames rest)
+  | .evaluate value :: rest | .assert value _ :: rest => appendUnique (termNames value) (statementNames rest)
   | .return value :: rest => appendUnique (appendMany (value.toList.map termNames)) (statementNames rest)
   | .branch condition yes no :: rest =>
     appendMany [termNames condition, statementNames yes, statementNames no, statementNames rest]
@@ -136,7 +136,7 @@ private partial def termCallsHiddenBy (hidden : List String) (span : SourceSpan)
   | .witnessCall _ _ arguments | .composite _ arguments | .curve _ arguments | .bytes _ arguments =>
     arguments.forM (termCallsHiddenBy hidden span)
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
-  | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right
+  | .ult left right | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right
   | .index left right => do
     termCallsHiddenBy hidden span left
     termCallsHiddenBy hidden span right
@@ -154,7 +154,7 @@ private partial def bodyCallsHiddenBy (span : SourceSpan) (outer : List String)
   | .bind name _ value :: rest => do
     termCallsHiddenBy (bound ++ outer.filter fun hidden => !bound.contains hidden) span value
     bodyCallsHiddenBy span outer (name :: bound) rest
-  | .evaluate value :: rest | .assert value :: rest => do
+  | .evaluate value :: rest | .assert value _ :: rest => do
     termCallsHiddenBy (bound ++ outer.filter fun hidden => !bound.contains hidden) span value
     bodyCallsHiddenBy span outer bound rest
   | .return value :: rest => do

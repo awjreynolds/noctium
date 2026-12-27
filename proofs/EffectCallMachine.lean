@@ -50,7 +50,7 @@ inductive Node where
   deriving Repr
 
 inductive Op where
-  | dup | new | member | remove | size | less | same | log | swap | typeOf
+  | dup | new | member | remove | size | less | same | log | swap | typeOf | pop
   | copy (depth : Nat)
   | push (storage : Bool) (value : Node)
   | popeq (c : Cell)
@@ -146,6 +146,7 @@ def decode : List Scalar → Option Op
     | 0x04 => plain .size args
     | 0x05 => plain .new args
     | 0x09 => plain .log args
+    | 0x0b => plain .pop args
     | 0x0c | 0x0d => whole .popeq (takeCell args)
     | 0x0e => immediate (.bump false) args
     | 0x0f => immediate (.bump true) args
@@ -225,6 +226,9 @@ def perform (m : Machine) : Op → Option Machine
   | .copy depth => m.stack[depth]?.map fun x => { m with stack := x :: m.stack }
   | .swap => match m.stack with
     | x :: y :: rest => some { m with stack := y :: x :: rest }
+    | _ => none
+  | .pop => match m.stack with
+    | _ :: rest => some { m with stack := rest }
     | _ => none
   | .typeOf => match m.stack with
     | (_, n) :: rest => n.code.map fun code =>

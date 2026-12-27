@@ -24,7 +24,7 @@ def sourceValue {ty : Ty} : ScalarType ty → Scalar → ty.Denote
   | .uint _, number => number.val
 
 theorem sourceValue_canonical {ty : Ty} (supported : ScalarType ty) (input : Scalar)
-    (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+    (typed : ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : input.val ≤ sourceMaximum ty) :
     Canonical ty (sourceValue supported input) ∧
       sourceScalar? ty (sourceValue supported input) = some input := by
@@ -44,11 +44,11 @@ theorem sourceValue_canonical {ty : Ty} (supported : ScalarType ty) (input : Sca
     rcases valueZeroOrOne with zero | one
     · subst number
       constructor
-      · simp [Canonical, sourceValue, ScalarNormalization.number, Field.modulus]
+      · simp [Canonical, sourceValue, Field.modulus]
       · simp [sourceScalar?, sourceNumber?, sourceValue, zero, Field.modulus]
     · subst number
       constructor
-      · simp [Canonical, sourceValue, ScalarNormalization.number, Field.modulus]
+      · simp [Canonical, sourceValue, Field.modulus]
       · simp [sourceScalar?, sourceNumber?, sourceValue, one, Field.modulus]
   | uint maximum =>
     have maximumBound : maximum ≤ ScalarPolicy.maxUint := by
@@ -129,16 +129,13 @@ theorem decodeReads_cons_success (read : Backend.Impact.Read)
   simp only [List.mapM_cons] at success
   cases firstSuccess : decodeRead read witness with
   | error message =>
-    simp [firstSuccess, Bind.bind, Except.bind, Except.map, Functor.map, bind,
-      pure, Except.pure] at success
+    simp [firstSuccess, Bind.bind, Except.bind, bind] at success
   | ok first =>
     cases tailSuccess : List.mapM (fun item => decodeRead item witness) rest with
     | error message =>
-      simp [firstSuccess, tailSuccess, Bind.bind, Except.bind, Except.map,
-        Functor.map, bind, pure, Except.pure] at success
+      simp [firstSuccess, tailSuccess, Bind.bind, Except.bind, bind] at success
     | ok tail =>
-      simp [firstSuccess, tailSuccess, Bind.bind, Except.bind, Except.map,
-        Functor.map, bind, pure, Except.pure] at success
+      simp [firstSuccess, tailSuccess, Bind.bind, Except.bind, bind, pure, Except.pure] at success
       cases success
       exact ⟨first, tail, rfl, tailSuccess, rfl⟩
 
@@ -223,7 +220,7 @@ theorem decodeReads_canonical (reads : List Backend.Impact.Read)
     (witness : Assignment) (values : EvalEnv)
     (success : decodeReads reads witness = .ok values)
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ sourceMaximum read.ty) :
     ∀ read ∈ reads,
@@ -246,7 +243,7 @@ theorem decodedReads_typedEnvironment (reads : List Backend.Impact.Read)
     (hash : Hash) (witness : Assignment) (values : EvalEnv)
     (success : decodeReads reads witness = .ok values)
     (typed : ∀ read ∈ reads,
-      read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
+      read.ty.validate {poseidon2 := true, stateMaps := true} = .ok ())
     (bounded : ∀ read ∈ reads,
       (witness ("%input_" ++ read.name)).val ≤ sourceMaximum read.ty) :
     TypedEnvironment hash witness (readAliases reads)
@@ -264,7 +261,7 @@ theorem decodedReads_typedEnvironment (reads : List Backend.Impact.Read)
     obtain ⟨first, tailValues, firstSuccess, tailSuccess, valuesEq⟩ :=
       decodeReads_cons_success read rest witness values success
     have restTyped : ∀ item ∈ rest,
-        item.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () := by
+        item.ty.validate {poseidon2 := true, stateMaps := true} = .ok () := by
       intro item member
       exact typed item (by simp [member])
     have restBounded : ∀ item ∈ rest,

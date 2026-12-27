@@ -210,18 +210,18 @@ def fixtureNativeSlots : List Slot :=
   [.cell (NativeState.field (NativeRelation.scalar 9))]
 
 theorem fixture_old_encoding : CellEncoding fixtureContext [42] (NativeRelation.scalar 9) := by
-  refine ⟨[42, 1], ⟨rfl, rfl, rfl, by decide, ?_⟩⟩
+  refine ⟨[42, 1], ⟨rfl, rfl, rfl, rfl, by decide, ?_⟩⟩
   simp [fixtureContext, NativeRelation.scalar]
   exact (Nat.mod_eq_of_lt (by decide : 9 < Field.modulus)).symm
 
 theorem fixture_trailing_zero_binding :
     OpaqueByteWitnessNative.RawBinding fixtureContext
       (.opaqueBytes [0, 255, 0]) [0, 255, 0, 1] [0, 255, 0] (NativeRelation.scalar 17) := by
-  exact OpaqueByteWitnessNative.trailing_zero_binding fixtureContext (NativeRelation.scalar 17) (by rfl)
+  exact OpaqueByteWitnessNative.trailing_zero_binding fixtureContext (NativeRelation.scalar 17) rfl (by rfl)
 
 theorem fixture_empty_binding :
     OpaqueByteWitnessNative.RawBinding fixtureContext (.opaqueBytes []) [] [] (NativeRelation.scalar 0) :=
-  OpaqueByteWitnessNative.empty_binding fixtureContext
+  OpaqueByteWitnessNative.empty_binding fixtureContext rfl
 
 theorem fixture_trailing_zero_encoding :
     CellEncoding fixtureContext [0, 255, 0] (NativeRelation.scalar 17) :=

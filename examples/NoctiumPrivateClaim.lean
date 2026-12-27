@@ -26,8 +26,8 @@ noctium_circuit claimRelation where
   let right1 : Native := select(direction1, node0, sibling1)
   let computedRoot : Native := poseidon2(2, left1, right1)
   let computedNullifier : Native := poseidon2(3, secret, campaign)
-  assert eq(disclose(computedRoot), root)
-  assert eq(disclose(computedNullifier), suppliedNullifier)
+  assert eq(disclose(computedRoot), root), "root mismatch"
+  assert eq(disclose(computedNullifier), suppliedNullifier), "nullifier mismatch"
   output nullifier : Native := disclose(computedNullifier)
 end
 
@@ -35,12 +35,16 @@ noctium_contract PrivateClaim where
   cell acceptedRoot : Native
   cell campaignId : Native
   map spent : Native => Bool
+  constructor(root : Native, campaign : Native) where
+    initialize acceptedRoot := root
+    initialize campaignId := campaign
+  end
   entry claim uses claimRelation where
     read acceptedRoot as storedRoot
-    require eq(storedRoot, root)
+    assert eq(storedRoot, root), "claim root changed"
     read campaignId as storedCampaign
-    require eq(storedCampaign, campaign)
-    absent spent[nullifier]
+    assert eq(storedCampaign, campaign), "campaign changed"
+    assert missing(spent[nullifier]), "nullifier already spent"
     insert spent[nullifier] := true
   end
 end

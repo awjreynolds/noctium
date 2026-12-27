@@ -71,7 +71,7 @@ theorem validateList_members {ty : Ty} (caps : Capabilities) (env : TypeEnv)
       cases result
       simp [valid, Functor.map, Except.map] at checked
       cases checked
-      exact ⟨rfl, by simpa using valid⟩
+      exact ⟨rfl, by simp⟩
   · exact success
 
 /-- Evaluate homogeneous child expressions in order. This isolates the list
@@ -142,7 +142,7 @@ theorem validateSigmaList_members (caps : Capabilities) (env : TypeEnv)
       cases result
       simp [valid, Functor.map, Except.map] at checked
       cases checked
-      exact ⟨rfl, by simpa using valid⟩
+      exact ⟨rfl, by simp⟩
   · exact success
 
 end Noctium.Verification.GenericStateExpressionChildren

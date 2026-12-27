@@ -149,6 +149,7 @@ def totalize (guard : Expr .bool) : Expr ty → Expr ty
   | .mul left right => .mul (totalize guard left) (totalize guard right)
   | .sub left right => .sub (totalize guard left) (totalize guard right)
   | .uadd left right => .uadd (totalize guard left) (totalize guard right)
+  | .ult left right => .ult (totalize guard left) (totalize guard right)
   | .usub (m := m) (n := n) left right =>
     .usub
       (.select guard (totalize guard left) (.uint m 0))

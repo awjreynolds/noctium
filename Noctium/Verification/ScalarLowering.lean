@@ -226,7 +226,7 @@ structure ExprStepResult (hash : Hash) (inputs initialWitness : Assignment)
 /-- Constructor closures share this contract. Its only resource premise is the
 actual end counter of the expression's current lowerer run. -/
 def ExprComplete (expression : Expr ty) : Prop :=
-  ∀ (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
+  ∀ (ctx : EvalContext) (hash : Hash) (_ : HashAgreement ctx hash)
     (inputs witness : Assignment) (state : Zkir.LowerState)
     (normalAliases : Backend.Native.AliasEnvironment) (values : EvalEnv) (types : TypeEnv)
     (value : ty.Denote),

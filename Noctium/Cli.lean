@@ -1,4 +1,7 @@
+import Noctium.Installation
+import Noctium.Verification
 import Noctium.Target
+import Noctium.Semantics
 import Noctium.ArtifactRole
 
 namespace Noctium.Cli
@@ -9,6 +12,9 @@ def version : String := "0.1.0"
 
 def usage : String := "Noctium " ++ version ++ "\n\
 Usage: noctium --version\n\
+       noctium new <project>\n\
+       noctium test [project]\n\
+       noctium cost <artifacts> [--save <new-file> | --baseline <file>]\n\
        noctium profiles\n\
        noctium check <file> [--target <manifest>]\n\
        noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
@@ -18,7 +24,10 @@ Omit --emit to generate all applicable roles.\n\
 Default target: " ++ manifest ++ "\n\
 Ordinary builds deduplicate range checks and repeated assertions.\n\
 Use --dedup-range-checks to also reuse identical comparisons.\n\
-The target is a release candidate and unqualified."
+The target is a release candidate and unqualified.\n\
+       noctium report <project> (--output <new-file> | --check <file>)\n\
+       noctium authority <project> [locked | <threshold> <public-key>...]\n\
+       noctium localnet <project> [--save-evidence]"
 
 def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
 Options:\n\
@@ -98,7 +107,13 @@ private def error (message : String) : IO UInt32 := do
   (← IO.getStderr).putStrLn s!"noctium: error: {message}"
   return 1
 
-private def runFrontend (input source command : String) : IO IO.Process.Output := do
+private def runFrontend (install : Option Installation) (input source command : String) (extra : Array String := #[]) : IO IO.Process.Output := do
+  if let some i := install then
+    return ← IO.Process.output {
+      cmd := i.lean.toString
+      args := extra ++ #["-D", "Elab.async=false", "--stdin", input]
+      env := #[("LEAN_PATH", some i.library.toString), ("LEAN_SYSROOT", none)]
+    } (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
   -- Only load a library Lake considers current for this workspace.
   let shared ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "Noctium:shared"]}
   -- A second Lake environment prepends the workspace cache and shadows
@@ -110,10 +125,10 @@ private def runFrontend (input source command : String) : IO IO.Process.Output :
     if let .ok (.str path) := Lean.Json.parse shared.stdout then
       args := args.push ("--load-dynlib=" ++ path)
   IO.Process.output
-    {cmd := (if isolated then "lean" else "lake"), args := args ++ #["-D", "Elab.async=false", "--stdin", input]}
+    {cmd := (if isolated then "lean" else "lake"), args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]}
     (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
 
-private def compile (opts : Options) (source profileLiteral : String) : IO IO.Process.Output := do
+private def compile (install : Option Installation) (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
   let path : System.FilePath := opts.output
   let path := System.FilePath.mk
     ((path.normalize.toString.dropEndWhile (· == System.FilePath.pathSeparator)).toString)
@@ -133,8 +148,8 @@ private def compile (opts : Options) (source profileLiteral : String) : IO IO.Pr
     let bindings := reprStr opts.bindings
     let optimization := if opts.dedupRangeChecks then "\"dedup-range-checks\"" else "\"\""
     let ledgerReadBound := (Lean.toJson (opts.ledgerReadBound.getD "")).compress
-    let result ← runFrontend opts.input source
-      s!"#noctium_compile_target {directory} {profileLiteral} {display} {roles} {bindings} {optimization} {ledgerReadBound}"
+    let result ← runFrontend install opts.input source
+      s!"#noctium_compile_target {directory} {profileLiteral} {display} {roles} {bindings} {optimization} {ledgerReadBound}" extra
     if result.exitCode == 0 then
       unless ← (stage / "noctium.json").pathExists do
         throw (IO.userError "Lean exited before producing Noctium artifacts")
@@ -145,8 +160,50 @@ private def compile (opts : Options) (source profileLiteral : String) : IO IO.Pr
     if ← stage.pathExists then IO.FS.removeDirAll stage
   return result
 
-private def process (opts : Options) (compiling : Bool) : IO UInt32 := do
-  let profile ← match ← TargetProfile.load opts.target with
+private def authorHelp (message line : String) : Option String := do
+  let code := line.trimAscii.toString
+  if message.startsWith "unexpected token '+'" then
+    return "Use add(a, b) in a contract expression instead of a + b."
+  if message.startsWith "unexpected token '-'" then
+    return "Use sub(a, b) in a contract expression instead of a - b."
+  if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
+    return "'set' is reserved. Rename the entry, for example to 'update'."
+  if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
+    return "Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration."
+  if message == "unsigned width exceeds target maximum" then
+    return "Use UInt 248 or fewer bits for numbers. Use Bytes32 for 32 bytes of data."
+  if message == "unsigned constant exceeds its type" then
+    return "Lower the literal or widen its type. For example, 256 needs at least UInt 9."
+  if message == "write requires a declared state cell" then
+    return "Match the name after write to a cell declaration, for example 'cell total : Native' and 'write total := result'. Use insert for maps."
+  if message == "entrypoint requires a registered Noctium circuit" then
+    return "Declare the name after uses above the contract, for example 'noctium_circuit request where ... end' and 'entry claim uses request where'."
+  none
+
+private def explainFirstError (input source output : String) : String := Id.run do
+  let lines := output.splitOn "\n"
+  for (diagnostic, index) in lines.zipIdx do
+    let [location, message] := diagnostic.splitOn ": error: " | continue
+    unless location.startsWith (input ++ ":") do continue
+    let [row, _] := (location.drop (input.length + 1)).toString.splitOn ":" | continue
+    let some number := row.toNat? | continue
+    let line := (source.splitOn "\n")[number - 1]?.getD ""
+    if message == "unexpected token '#noctium_check_target'; expected 'end'" ||
+        message == "unexpected token '#noctium_compile_target'; expected 'end'" then
+      return String.intercalate "\n" (lines.set index
+        s!"{location}: error: Unclosed block. Add 'end' on a new line after the last declaration.")
+    let some help := authorHelp message line | return output
+    let explained := lines.take (index + 1) ++ [s!"{location}: help: {help}"]
+    if message == "unexpected identifier; expected command" then
+      return String.intercalate "\n" explained ++ "\n"
+    return String.intercalate "\n" (explained ++ lines.drop (index + 1))
+  return output
+
+private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[]) : IO UInt32 := do
+  let path := match install with
+    | some i => if opts.target == manifest then i.root / manifest else System.FilePath.mk opts.target
+    | none => System.FilePath.mk opts.target
+  let profile ← match ← TargetProfile.load path with
   | .error message => return ← error message
   | .ok profile => pure profile
   let profileJson := (Lean.toJson profile).compress
@@ -159,21 +216,115 @@ private def process (opts : Options) (compiling : Bool) : IO UInt32 := do
   -- avoids a temporary source file, and preserves line numbers by placing the extra import
   -- on the original first line. Inputs are trusted Lean source, like `lake env lean` itself.
   let result ← try
-    if compiling then compile opts source profileLiteral
-    else runFrontend opts.input source s!"#noctium_check_target {profileLiteral}"
+    if compiling then compile install opts source profileLiteral extra
+    else runFrontend install opts.input source s!"#noctium_check_target {profileLiteral}"
   catch e => return ← error e.toString
-  (← IO.getStdout).putStr result.stdout
+  let output := if result.exitCode == 1 then explainFirstError opts.input source result.stdout else result.stdout
+  (← IO.getStdout).putStr output
   (← IO.getStderr).putStr result.stderr
   if result.exitCode > 1 then
     return ← error (s!"Lean stopped with exit code {result.exitCode} in '{opts.input}'. " ++
       "Check the macros and commands that this source defines")
   return result.exitCode
 
-def run (args : List String) : IO UInt32 := do
+private def newUsage := "Usage: noctium new <project>\nCreate a SharedPrice project in a new directory. Use an uppercase initial and ASCII letters or digits."
+
+private def newProject (install : Option Installation) (project : System.FilePath) : IO UInt32 := do
+  let some name := project.fileName | return ← error newUsage
+  unless name.toList.head?.any Char.isUpper && name.toList.all Char.isAlphanum do
+    return ← error newUsage
+  try
+    if ← project.pathExists then return ← error s!"project already exists: {project}"
+    let template : System.FilePath := match install with
+      | some i => i.root / "template"
+      | none => "examples/SharedPrice"
+    let contract ← IO.FS.readFile (template / "Contract.lean")
+    let tests ← IO.FS.readFile (template / "Tests.lean")
+    let brief ← IO.FS.readFile ((install.map (·.root / "template/Brief.json")).getD "scripts/Brief.json")
+    let pins := s!"noctium_require_source_api \"{sourceApiVersion}\"\nnoctium_require_target \"{TargetProfile.current.name}\"\n#guard Lean.versionString == \"{Lean.versionString}\""
+    IO.FS.createDir project
+    try
+      IO.FS.writeFile (project / "Contract.lean") ((contract.replace "SharedPrice" name) ++ "\n" ++ pins ++ "\n")
+      IO.FS.writeFile (project / "Brief.json") brief
+      IO.FS.writeFile (project / "Tests.lean") (tests.replace "SharedPrice" name)
+      if let some i := install then i.create project name
+    catch e =>
+      IO.FS.removeDirAll project
+      throw e
+    IO.println s!"Created {project}. Fill in Brief.json. Run noctium test {project}"
+    IO.println s!"Before deployment choose who may replace circuits. Run noctium authority {project}"
+    return 0
+  catch e => error e.toString
+
+private def testUsage := "Usage: noctium test [project]\nBuild Contract.lean and run Tests.lean in a trusted project. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could."
+
+private def testProject (install : Option Installation) (project : System.FilePath) : IO UInt32 := do
+  try
+    if let some i := install then i.check project
+    IO.FS.withTempDir fun dir => do
+      let input := (project / "Contract.lean").toString
+      let tests := project / "Tests.lean"
+      let source ← IO.FS.readFile tests
+      let opts := { input, output := (dir / "artifacts").toString : Options }
+      let status ← process install opts true #[s!"--root={project}", "-o", (dir / "Contract.olean").toString]
+      if status != 0 then return ← error s!"build failed for {input}"
+      IO.println s!"PASS build {input}"
+      IO.println "Lean source tests and compiled circuit checks. No simulation, proof generation or ledger run."
+      let path ← match install with
+        | some i => pure i.library.toString
+        | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}
+      let search := System.SearchPath.toString (dir :: System.SearchPath.parse path.trimAscii.toString)
+      let doneFile := dir / "passed"
+      let native ← match install with
+        | some i => pure i.runner
+        | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
+      let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress}\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
+      let result ← IO.Process.output {
+        cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
+        env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
+      } (some s!"{source}\n{runner}\n")
+      (← IO.getStdout).putStr result.stdout
+      (← IO.getStderr).putStr result.stderr
+      if result.exitCode != 0 then return ← error s!"tests failed in {tests} (Lean exit {result.exitCode})"
+      unless ← doneFile.pathExists do return ← error s!"{tests} exited before completing the suite"
+      return 0
+  catch e => error e.toString
+
+private def hostCommand (cmd : String) (args : List String) : IO UInt32 := do
+  try
+    let child ← IO.Process.spawn { cmd, args := args.toArray }
+    child.wait
+  catch _ => error s!"cannot start {cmd}, check the project build instructions"
+
+def run (args : List String) (install : Option Installation := none) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] =>
     IO.println usage
     return 0
+  | ["new", "-h"] | ["new", "--help"] =>
+    IO.println newUsage
+    return 0
+  | ["new", project] => newProject install project
+  | "new" :: _ => error newUsage
+  | "authority" :: rest | "localnet" :: rest | "report" :: rest =>
+    try
+      if let some i := install then
+        if let project :: _ := rest then
+          unless ["-h", "--help"].contains project do i.check project
+      let node := (install.map (fun i => (i.root / "libexec/node").toString)).getD "node"
+      let script := (install.map (fun i => (i.root / "scripts/project-report.ts").toString)).getD "scripts/project-report.ts"
+      hostCommand node (script :: args)
+    catch e => error e.toString
+  | ["test", "-h"] | ["test", "--help"] =>
+    IO.println testUsage
+    return 0
+  | ["test"] => testProject install "."
+  | ["test", project] => testProject install project
+  | "test" :: _ => error testUsage
+  | ["cost", "-h"] | ["cost", "--help"] =>
+    IO.println usage
+    return 0
+  | "cost" :: rest => hostCommand ((install.map (·.runner.toString)).getD "runtime/target/debug/noctium-replay") ("cost" :: rest)
   | ["--version"] =>
     IO.println s!"Noctium {version} (Lean {Lean.versionString})"
     return 0
@@ -198,7 +349,7 @@ def run (args : List String) : IO UInt32 := do
     if input.startsWith "--" then return ← error "expected a source path"
     match parseOptions input rest (command == "compile") with
     | .error message => return ← error message
-    | .ok opts => process opts (command == "compile")
+    | .ok opts => process install opts (command == "compile")
   | ["check"] | ["compile"] => error "expected a source path"
   | command :: _ => error s!"unknown command '{command}'"
 

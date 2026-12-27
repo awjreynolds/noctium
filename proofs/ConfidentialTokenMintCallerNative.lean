@@ -80,14 +80,26 @@ theorem compiler_native_operations_claim_row :
         (.claimContractCall (.ref "target") (.bytes32Literal mintSelector) commitment) := by
   with_unfolding_all rfl
 
+def ledgerPlan : Lean.Json :=
+  Compiler.nativePlanJson TargetProfile.current `OpenZeppelinPort.TokenMinter
+    TokenMinter.state TokenMinter.constructor compilerEntry compilerPlan Bool.false
+
+theorem production_plan_json_arguments :
+    ledgerPlan = Compiler.nativePlanJson TargetProfile.current `OpenZeppelinPort.TokenMinter
+      TokenMinter.state (some {}) compilerEntry compilerPlan Bool.false := by
+  with_unfolding_all rfl
+
+#guard ledgerPlan.getObjValD "constructor" ==
+  Lean.Json.mkObj [("parameters", .arr #[]), ("initializers", .arr #[])]
+
+#guard ((ledgerPlan.getObjValD "circuit").getObjVal? "file").toOption.isNone
+
 theorem production_plan_json_operations :
-    (Compiler.nativePlanJson TargetProfile.current
-      `OpenZeppelinPort.TokenMinter OpenZeppelinPort.TokenMinter.state none
-      compilerEntry compilerPlan).getObjVal? "operations" =
-        .ok (Compiler.nativeOperationsJson compilerPlan) := by
+    ledgerPlan.getObjVal? "operations" =
+      .ok (Compiler.nativeOperationsJson compilerPlan) := by
   exact Compiler.nativePlanJson_operations TargetProfile.current
-    `OpenZeppelinPort.TokenMinter OpenZeppelinPort.TokenMinter.state none
-    compilerEntry compilerPlan Bool.true []
+    `OpenZeppelinPort.TokenMinter OpenZeppelinPort.TokenMinter.state OpenZeppelinPort.TokenMinter.constructor
+    compilerEntry compilerPlan Bool.false []
 
 theorem source_claim_prepared_visible_tuple (v : Valid ctx req target digest) :
     evaluateClaim ctx (bindings req target) claimEffect =

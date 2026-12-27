@@ -8,7 +8,7 @@ open Backend
 
 /-- The operations of the step, before they are placed in the contract's root. -/
 def lowerPlan (migration : Migration) : Except Diagnostic Impact.Plan := do
-  migration.validate {Capabilities.crypto with stateCells := true}
+  migration.validate Capabilities.crypto
   let entry := migration.entrypoint
   Impact.finishPlan entry do
     if migration.prior.any (·.name.startsWith "_noctium_") then

@@ -321,7 +321,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
         ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
         (outputs ++ values,
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) = .ok (records, (finalEnv, next)) ∧
+          initial.resetCallEffects) = .ok (records, (finalEnv, next)) ∧
       InputFrame (seedReadValues inputs records) assignment ∧
       CanonicalInputs sourceEntry.circuit values assignment ∧
       call.arguments.map assignment = expected.rawInputs.map (fun input =>

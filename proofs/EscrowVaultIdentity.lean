@@ -39,14 +39,15 @@ def reference (tailPlan : Json) : Json :=
   let amount := toJson "UIntRange<18446744073709551616>"
   let limb := toJson ("UIntRange<" ++ toString (2^248 : Nat) ++ ">")
   json% {
-    "schemaVersion":1,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "schemaVersion":2,"target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EscrowVault","entrypoint":"release","nativeCircuitFile":"EscrowVault.release.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
+    "constructor":{"parameters":[],"initializers":[]},
     "state":[{"kind":{"cell":"Bytes<32>"},"name":"registry"},
       {"kind":{"cell":$(amount)},"name":"locked"},{"kind":{"cell":$(amount)},"name":"credited"},
       {"kind":{"cell":"Native"},"name":"payee"}],
-    "circuit":{"name":"escrowClaimInputs","inputs":$(toJson inputs),"outputs":[],"constraints":[]},
+    "circuit":{"sharedBindings":[],"name":"escrowClaimInputs","inputs":$(toJson inputs),"outputs":[],"constraints":[]},
     "guards":[{"tag":"eq","left":$(zeroTest "funded"),"right":{"tag":"bool","value":false}},
       $(zeroTest "previousCredit")],
     "reads":[{"name":"target","type":"Bytes<32>","projections":[

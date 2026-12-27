@@ -39,7 +39,7 @@ theorem concrete_privacy (authority : Authority) (build : BuildIdentity) (source
 /-- Exact-byte target preservation for arbitrary native assignments/traces.
 Source success is derived through the previously checked scalar/state chain. -/
 def FunctionalPreservation (planTree callTree : Lean.Json) : Prop :=
-  ∀ (ctx : EvalContext) (hash : NativeRelation.Hash) (agreement : NativeRelation.HashAgreement ctx hash)
+  ∀ (ctx : EvalContext) (hash : NativeRelation.Hash) (_ : NativeRelation.HashAgreement ctx hash)
     (input : Inputs) (sr sc presence : NativeRelation.Scalar) (w : NativeRelation.Assignment)
     (root campaign : NativeRelation.Scalar) (entries : List (NativeRelation.Scalar × _root_.Bool))
     (publicGroups : List (List NativeRelation.Scalar)) (after : NativeState.Machine),
@@ -61,7 +61,7 @@ theorem concrete_preservation (authority : Authority) (build : BuildIdentity) (s
 def EligibleCompleteness (planTree callTree : Lean.Json) : Prop :=
   ∀ (ctx : EvalContext) (hash : NativeRelation.Hash) (agreement : NativeRelation.HashAgreement ctx hash)
     (input : PrivateClaimProofs.InputValues) (canonical : PrivateClaimProofs.CanonicalInputs ctx input)
-    (leaf node : Nat) (hashes : PrivateClaimProofs.HashTrace ctx input leaf node)
+    (leaf node : Nat) (_ : PrivateClaimProofs.HashTrace ctx input leaf node)
     (entries : List (NativeRelation.Scalar × _root_.Bool)),
     (PrivateClaimProofs.typedEntries (sourceValues entries)).lookup (.native input.nullifier) = none →
     let native := Inputs.ofSource ctx input canonical agreement.modulus

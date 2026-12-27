@@ -14,7 +14,7 @@ namespace Noctium.Backend.Impact
 private def expressionCapabilities : Capabilities := Capabilities.crypto
 
 private def ledgerCapabilities : Capabilities :=
-  {Capabilities.crypto with stateCells := true, stateMaps := true}
+  {Capabilities.crypto with stateMaps := true}
 
 /-- Symbols in the ledger public-input sequence are source expressions, not
 free transcript values. Each symbol must be computed or publicly read by ZKIR. -/
@@ -136,6 +136,9 @@ inductive Op where
   | listLength (slot : Nat) (keys : List Aligned) (value : Expr (.uint (2 ^ 64 - 1)))
   | mapSize (slot : Nat) (keys : List Aligned) (value : Expr (.uint (2 ^ 64 - 1)))
   | mapIsEmpty (slot : Nat) (keys : List Aligned) (destination : String)
+  | numberedInsert (slot : Nat) (keys : List Aligned) (key : Aligned) (advance : Bool)
+  | counterBound (slot : Nat) (keys : List Aligned) (bound : CounterBound)
+      (threshold : Expr (.uint (2 ^ 64 - 1)))
   | counterLessThan (slot : Nat) (keys : List Aligned)
       (threshold : Expr (.uint (2 ^ 64 - 1))) (destination : String)
   | merkleTreeIsFull (slot depth : Nat) (destination : String)
@@ -265,6 +268,25 @@ private def mapIsEmptyFieldGroups (slot : Nat) (keys : List Aligned)
   [[.native 0x30], indexPathFields slot false keys, [.native 0x04],
     [.native 0x10, .native 1] ++ (Aligned.counter (.uint (2 ^ 64 - 1) 0)).fields,
     [.native 0x02], [.native 0x0d] ++ (Aligned.bitExpr (.ref destination)).fields]
+
+private def numberedInsertGroups (slot : Nat) (keys : List Aligned) (key : Aligned)
+    (advance : Bool) : List (List Scalar) :=
+  let write : List (List Scalar) := [[.native 0x70, .native 1, .native 1, .native 1], pushAlignedFields key,
+    [.native 0x33], listIndexFields 0, [.native 0x91], [.native 0xa1]] ++
+    if advance then [[.native 0x70, .native 1, .native 1, .native 0],
+      [.native 0x0e, .native 1], [.native 0xa1]] else []
+  [indexPathFields slot true keys, [.native 0x30], listIndexFields 1, pushAlignedFields key,
+    [.native 0x18], [.native 0x12, .native write.length]] ++ write ++
+    [[.native (0xa1 + keys.length)]]
+
+private def counterBoundFieldGroups (slot : Nat) (keys : List Aligned) (bound : CounterBound)
+    (threshold : Expr (.uint (2 ^ 64 - 1))) : List (List Scalar) :=
+  let copies : List (List Scalar) := match bound with
+    | .raiseTo => [[.native 0x30], [.native 0x32]]
+    | .lowerTo => [[.native 0x31], [.native 0x31]]
+  [indexPathFields slot true keys, [.native 0x11, .native 1] ++ (Aligned.counter threshold).fields] ++
+    copies ++ [[.native 0x01], [.native 0x12, .native 1], [.native 0x40], [.native 0x0b],
+      [.native (0x90 + keys.length + 1)]]
 
 private def counterLessThanFieldGroups (slot : Nat) (keys : List Aligned)
     (threshold : Expr (.uint (2 ^ 64 - 1))) (destination : String) : List (List Scalar) :=
@@ -503,6 +525,7 @@ private def standaloneInputFieldGroups (color : Expr (.bytes 32))
     ([.native 3, .native 1, .native 32, .native 32] ++ tokenChoiceValues color isUnshielded)
     (pushAmount amount)
 
+/-- Encode the transcript fields of one operation in ledger order. -/
 def Op.fields : Op → List Scalar
   | .dup => [.native 0x30]
   | .index slot pushPath => [.native (if pushPath then 0x70 else 0x50)] ++
@@ -532,6 +555,9 @@ def Op.fields : Op → List Scalar
       [.native 0x04, .native 0x0c] ++ (Aligned.counter value).fields
   | .mapIsEmpty slot keys destination =>
       (mapIsEmptyFieldGroups slot keys destination).flatten
+  | .numberedInsert slot keys key advance => (numberedInsertGroups slot keys key advance).flatten
+  | .counterBound slot keys bound threshold =>
+      (counterBoundFieldGroups slot keys bound threshold).flatten
   | .counterLessThan slot keys threshold destination =>
       (counterLessThanFieldGroups slot keys threshold destination).flatten
 
@@ -624,9 +650,7 @@ def Op.fields : Op → List Scalar
       (blockTimeFieldGroups destination before deadline).flatten
   | .emitEvent kind payload => (eventFieldGroups kind payload).flatten
 
-/-- Native transcript groups correspond one-to-one with VM operations. List
-macros remain one typed source effect, but their field vectors split at each
-elementary opcode so activity schedules match the ledger VM. -/
+/-- Return one transcript field group per native opcode in execution order. -/
 def Op.fieldGroups : Op → List (List Scalar)
   | .listLength slot keys value =>
       [[.native 0x30], indexPathFields slot false keys, listIndexFields 2,
@@ -636,6 +660,9 @@ def Op.fieldGroups : Op → List (List Scalar)
         [.native 0x0c] ++ (Aligned.counter value).fields]
   | .mapIsEmpty slot keys destination =>
       mapIsEmptyFieldGroups slot keys destination
+  | .numberedInsert slot keys key advance => numberedInsertGroups slot keys key advance
+  | .counterBound slot keys bound threshold =>
+      counterBoundFieldGroups slot keys bound threshold
   | .counterLessThan slot keys threshold destination =>
       counterLessThanFieldGroups slot keys threshold destination
 
@@ -888,6 +915,12 @@ private def Op.nestRoot (total : Nat) (operation : Op) : Except String Op := do
   | .mapIsEmpty slot keys destination => do
     let (slot, keys) ← place slot keys
     pure (.mapIsEmpty slot keys destination)
+  | .numberedInsert slot keys key advance => do
+    let (slot, keys) ← place slot keys
+    pure (.numberedInsert slot keys key advance)
+  | .counterBound slot keys bound threshold => do
+    let (slot, keys) ← place slot keys
+    pure (.counterBound slot keys bound threshold)
   | .counterLessThan slot keys threshold destination => do
     let (slot, keys) ← place slot keys
     pure (.counterLessThan slot keys threshold destination)
@@ -1151,7 +1184,8 @@ private def nativeAligned : (ty : Ty) → Expr ty → Except String Aligned
   | .opaqueBytes, value => pure (.compress value)
   | .opaqueString, value => pure (.compressString value)
   | .foreign kind, value => pure (.foreignKey kind value)
-  | .jubjubScalar, _ | .jubjubPoint, _ => throw "opaque values require explicit encoding projections"
+  | .jubjubScalar, value => pure (.field (.jubjubScalarToNative value))
+  | .jubjubPoint, value => pure (.nativeFields [.jubjubCoordinate value 0, .jubjubCoordinate value 1])
 
 private def nativeRead (ty : Ty) (name : String) : Except String Scalar :=
   match ty with
@@ -1329,6 +1363,7 @@ private def pathWriteOps (slot : Nat) (keys : List Aligned) (value : List Op)
   if levels >= 16 then throw "nested map insertion exceeds native Ins depth"
   pure ([.indexPath slot true parents, pushKey finalKey] ++ value ++ [.insert levels])
 
+/-- Produce a keyed record insertion or reject an empty path or a depth above fifteen. -/
 private def pathWriteCompositeOps (slot : Nat) (keys : List Aligned)
     (schema : Lean.Json) (values : List LedgerFieldExpr) : Except String (List Op) := do
   let (parents, finalKey) ← splitPath keys
@@ -1429,6 +1464,7 @@ private def recordMapCompositeSchemas (state : List StateDecl) (name : String)
   let valueSchema ← cellRecordSchema valueEnvironment valueType
   pure (slot, keySchema, valueSchema, valueType)
 
+/-- Return record write operations or reject a mismatched record type or field type sequence. -/
 private def compositeWritePathOps (state : List StateDecl) (name : String)
     (keys : List PathKey) (type : Types.CompositeType) (values : List LedgerFieldExpr) :
     Except String (List Op) := do
@@ -1655,6 +1691,7 @@ private def totalizeActivityKey (guard : Expr .bool) (avoid : List String) :
 private def totalizePathKeys (condition : Expr .bool) (keys : List PathKey) : List PathKey :=
   let avoid := pathExpressionNames keys
   keys.map fun key => match key with
+    | .mk (.uint _) (.uint _ _) => key
     | .mk .native value =>
       let guardName := freshActivityName (avoid ++ expressionNames condition ++ expressionNames value)
       let guardedValue := Noctium.GuardedExpression.totalize (.ref guardName) value
@@ -1728,6 +1765,7 @@ def valueWithin (guard : Expr .bool) (value : Expr ty) : Expr ty :=
   .letE name guard (.select (.ref name) (Noctium.GuardedExpression.totalize (.ref name) value)
     (Noctium.GuardedExpression.zeroValue ty))
 
+/-- Extend the plan for one effect or return a lowering error. -/
 def appendEffect (state : List StateDecl) (effect : Effect)
     (plan : Plan) : Except String Plan := do
   match effect with
@@ -2037,6 +2075,16 @@ def appendEffect (state : List StateDecl) (effect : Effect)
   | .writeCompositePath name keys type values => do
     let operations ← compositeWritePathOps state name keys type values
     pure {plan with operations := plan.operations ++ operations}
+  | .numberedInsert name key advance => do
+    let slot ← stateSlot state name
+    let .mk ty expr := key
+    let aligned ← nativeAligned ty expr
+    pure {plan with operations := plan.operations ++ [.numberedInsert slot [] aligned advance]}
+  | .counterBound name keys bound threshold => do
+    let slot ← stateSlot state name
+    resolveCounterState state name keys
+    pure {plan with operations := plan.operations ++
+      [.counterBound slot (← nativePathKeys keys) bound threshold]}
   | .counterAdjust name keys subtract amount => do
     let slot ← stateSlot state name
     resolveCounterState state name keys
@@ -2132,7 +2180,8 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
         (totalizeActivityValue condition avoid commitment))
     | some condition, .shielded action nonce color amount address =>
       let action := match action with
-        | .output tag => ShieldedAction.output (totalizeActivityValue condition (expressionNames tag) tag)
+        | .output (.bool isContract) => .output (.bool isContract)
+        | .output tag => .output (totalizeActivityValue condition (expressionNames tag) tag)
         | .receive | .input => action
       pure (.shielded action
         (totalizeActivityValue condition (expressionNames nonce) nonce)
@@ -2241,6 +2290,13 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
     | some condition, .counterLessThan name destination keys threshold =>
       let avoid := pathExpressionNames keys ++ expressionNames threshold
       pure (.counterLessThan name destination (totalizePathKeys condition keys)
+        (totalizeActivityValue condition avoid threshold))
+    | some condition, .numberedInsert name key advance =>
+      let .mk ty value := key
+      pure (.numberedInsert name (.mk ty (totalizeActivityKey condition (expressionNames value) ty value)) advance)
+    | some condition, .counterBound name keys bound threshold =>
+      let avoid := pathExpressionNames keys ++ expressionNames threshold
+      pure (.counterBound name (totalizePathKeys condition keys) bound
         (totalizeActivityValue condition avoid threshold))
     | some condition, .counterAdjust name keys subtract amount =>
       let amount := match amount with
@@ -2373,6 +2429,7 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
     pure {result with reads, activityGuards := priorGuards ++ List.replicate added (some condition)}
   | some condition, .insertPath .. | some condition, .writePath .. |
       some condition, .writeCompositePath .. | some condition, .emptyMapPath .. |
+      some condition, .numberedInsert .. | some condition, .counterBound .. |
       some condition, .counterAdjust .. | some condition, .counterReset .. |
       some condition, .listPushFront .. | some condition, .listPopFront .. |
       some condition, .listReset .. | some condition, .removePath .. |
@@ -3134,8 +3191,7 @@ def sourceNames (entry : Entrypoint) : List String :=
     | .listHead _ _ _ _ destinations => destinations.map Prod.fst
     | _ => [])
 
-/-- Lower a typed entrypoint and return the exclusive operation end after each
-source effect. Public-input operations precede the first boundary. -/
+/-- Return a checked plan with the exclusive operation end for each effect or reject the entry. -/
 def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
     Except Diagnostic (Plan × List Nat) := do
   entry.validate ledgerCapabilities state
@@ -3155,7 +3211,7 @@ effect boundaries used by host callback compilation. -/
 def lowerWithEffectBoundariesWithCapabilities (caps : Capabilities)
     (state : List StateDecl) (entry : Entrypoint) :
     Except Diagnostic (Plan × List Nat) := do
-  entry.validate {caps with stateCells := true, stateMaps := true} state
+  entry.validate {caps with stateMaps := true} state
   Disclosure.entrypoint entry
   let result : Except String (Plan × List Nat) := do
     let mut plan : Plan := {}
@@ -3242,10 +3298,7 @@ theorem lowerWithEffectBoundaries_inputPrefix (state : List StateDecl)
     rw [rawPlanEq, boundariesEq] at effectsAccepted
     exact ⟨inputPlan, inputAccepted, effectsAccepted⟩
 
-/-- Lower a typed entrypoint to a symbolic native VM program. The state layout
-is a root array with one slot per declaration. Membership results use the VM's
-byte-aligned boolean.
-The plan is not deployable until its fields are bound by the relation producer. -/
+/-- Return the validated logical plan for an entry or its diagnostic. -/
 def lower (state : List StateDecl) (entry : Entrypoint) : Except Diagnostic Plan :=
   (lowerWithEffectBoundaries state entry).map Prod.fst
 
@@ -3327,7 +3380,7 @@ theorem lower_guards_validate (state : List StateDecl) (entry : Entrypoint)
       .ok () := by
   exact Plan.validate_guardConstraints_success plan entry (lower_validated state entry plan lowered)
 
-/-- Place a plan in the root of its contract. -/
+/-- Place logical operations in the contract root or report a layout error. -/
 def nestPlan (state : List StateDecl) (entry : Entrypoint) (plan : Plan) : Except Diagnostic Plan :=
   (plan.nestRoot state.length).mapError fun message => {span := entry.span, message}
 
@@ -3412,7 +3465,9 @@ def Aligned.toJson (ctx : EvalContext) (env : EvalEnv) (value : Aligned) : Excep
         throw "opaque string is not in canonical UTF-8 Compress form"
       pure (Lean.Json.arr #[Lean.Json.arr (bytes.toArray.map Lean.toJson)],
         [Lean.Json.mkObj [("tag", Lean.toJson ("compress" : String))]])
-    | .nativeFields _ => throw "grouped Native fields serialize through pushFields/popeqFields"
+    | .nativeFields expressions => do
+      let atoms ← expressions.mapM fun expression => do pure (natBytes (← expression.eval ctx env))
+      pure (Lean.toJson atoms, List.replicate atoms.length fieldAlignmentJson)
     | .counter expression => do
       let value ← expression.eval ctx env
       pure (Lean.toJson [natBytes value], [bytesAlignmentJson 8])
@@ -3482,6 +3537,8 @@ def Op.toJson (ctx : EvalContext) (env : EvalEnv) : Op → Except String Lean.Js
       ("value", Lean.toJson (← value.eval ctx env))])])
   | .mapSize .. => throw "mapSize uses its dedicated native-plan operation JSON"
   | .mapIsEmpty .. => throw "mapIsEmpty uses its dedicated native-plan operation JSON"
+  | .numberedInsert .. => throw "numberedInsert uses its dedicated native-plan operation JSON"
+  | .counterBound .. => throw "counterBound uses its dedicated native-plan operation JSON"
   | .counterLessThan .. => throw "counterLessThan uses its dedicated native-plan operation JSON"
   | .merkleTreeIsFull .. | .merkleTreeIsFullAt .. =>
     throw "merkleTreeIsFull uses its dedicated native-plan operation JSON"

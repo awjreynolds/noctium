@@ -90,7 +90,7 @@ def stateEffectCaps : Capabilities :=
     keccak256 := true, typedBoolean := true, hashToCurve := true,
     foreignValues := true, foreignArithmetic := true,
     foreignByteConversions := true, jubjub := true,
-    stateCells := true, stateMaps := true}
+    stateMaps := true}
 
 def HasDeclaration (state : List StateDecl) (name : String)
     (kind : StateKind) : Prop :=
@@ -797,7 +797,7 @@ private theorem validateEffectPrechecks_guard_metadata_valid (state : List State
     rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
     cases metadata : (ep.effectGuards.isEmpty || ep.effectGuards.length == ep.effects.length) with
     | true => rfl
-    | false => simp [metadata, bind, Except.bind, throw, throwThe] at accepted
+    | false => simp [metadata, throw, throwThe] at accepted
 
 private theorem validateEffectPrefix_circuit_valid (state : List StateDecl)
     (ep : Entrypoint) (initial : TypeEnv)

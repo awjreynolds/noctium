@@ -327,6 +327,7 @@ inductive Term where
   | boolAnd (left right : Term)
   | boolOr (left right : Term)
   | boolXor (left right : Term)
+  | ult (left right : Term)
   | eq (left right : Term)
   | cast (target : Ty) (value : Term)
   | castNominalUInt (target : NominalUIntType) (value : Term)
@@ -362,7 +363,7 @@ inductive Term where
 inductive Statement where
   | bind (name : String) (ty : ResultType) (value : Term)
   | evaluate (value : Term)
-  | assert (condition : Term)
+  | assert (condition : Term) (message : Option String := none)
   | «return» (value : Option Term := none)
   | branch (condition : Term) (yes no : List Statement)
   /-- A half-open source range. Preparation expands general loops to
@@ -420,6 +421,7 @@ structure Export where
   /-- Opt-in named fixed-byte fields emitted in canonical packed Native chunks
   instead of one Native return per logical byte. Paths traverse struct fields. -/
   packedByteReturnPaths : List (List String) := []
+  scalarReturnBindings : List String := []
   span : SourceSpan := {}
   deriving Repr
 
@@ -602,7 +604,7 @@ private def textMetadata (text : String) : Except Diagnostic Unit := do
 private partial def staticAssertionTerm : Term → Bool
   | .native _ | .bool _ | .uint _ _ | .ref _ => true
   | .binary _ left right | .boolAnd left right | .boolOr left right
-  | .boolXor left right | .eq left right =>
+  | .boolXor left right | .ult left right | .eq left right =>
     staticAssertionTerm left && staticAssertionTerm right
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .at _ value => staticAssertionTerm value
   | _ => false
@@ -610,7 +612,7 @@ private partial def staticAssertionTerm : Term → Bool
 private def flatStaticAssertionSequence : List Statement → Bool
   | [] => false
   | body => body.all fun
-    | .assert condition => staticAssertionTerm condition
+    | .assert condition _ => staticAssertionTerm condition
     | _ => false
 
 private partial def flatReferenceName : Term → Option String
@@ -729,15 +731,15 @@ private partial def replaceFlatWitnessAssertion (alias index : String)
   | _ => none
 
 private def flatFieldWitnessAssertion (program : Program) (index : String) :
-    List Statement → Option (String × String × Term × Term × Term)
-  | [.bind alias (.scalar .native) witnessValue, .assert condition] =>
+    List Statement → Option (String × String × Term × Term × Term × Option String)
+  | [.bind alias (.scalar .native) witnessValue, .assert condition message] =>
     match stripTermAt witnessValue with
     | .witnessCall _ name [argument] =>
       if alias != index && flatNativeWitnessProvider program name &&
           flatTypedIndexArgument program index name argument then
         match replaceFlatWitnessAssertion alias index (.native 0) (.native 0) condition with
         | some _ =>
-          some (alias, name, argument, witnessValue, condition)
+          some (alias, name, argument, witnessValue, condition, message)
         | none => none
       else none
     | _ => none
@@ -788,7 +790,7 @@ private def flatGeneratedWitnessAssertionInfo (program : Program) (condition : T
 
 def isGeneratedWitnessAssertion (program : Program) (statement : Statement) : Bool :=
   match statement with
-  | .assert condition => (flatGeneratedWitnessAssertionInfo program condition).isSome
+  | .assert condition _ => (flatGeneratedWitnessAssertionInfo program condition).isSome
   | _ => false
 
 private partial def rejectLoopReturns (span : SourceSpan) (fuel : Nat)
@@ -876,7 +878,7 @@ private def flatWitnessAssertionPrefix (program : Program) : List Statement →
   | [] => ([], [])
   | statement :: rest =>
     match statement with
-    | .assert condition =>
+    | .assert condition _ =>
       match flatGeneratedWitnessAssertionInfo program condition with
       | none => ([], statement :: rest)
       | some _ =>
@@ -944,7 +946,7 @@ private def statementMetadata : Statement → Except Diagnostic Unit
   | _ => pure ()
 
 private def statementTerms : Statement → List Term
-  | .bind _ _ value | .evaluate value | .assert value | .stage _ _ _ value => [value]
+  | .bind _ _ value | .evaluate value | .assert value _ | .stage _ _ _ value => [value]
   | .writeCell _ _ value => [value]
   | .readCell .. => []
   | .readMap _ _ _ _ key | .readMember _ _ _ _ key => [key]
@@ -986,7 +988,7 @@ where
       termMetadata term
       let children ← match term with
         | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-        | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
+        | .ult a b | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
         | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
         | .project value _ | .bytesAt value _ => pure [value]
         | .composite _ leaves => pure leaves
@@ -1038,7 +1040,7 @@ where
           termMetadata value
           let terms ← match value with
             | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-            | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
+            | .ult a b | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
             | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
             | .project value _ | .bytesAt value _ => pure [value]
             | .composite _ leaves => pure leaves
@@ -1089,7 +1091,7 @@ where
           | .curve _ arguments => (arguments, none)
           | .bytes _ arguments => (arguments, none)
           | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-            | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b
+            | .ult a b | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b
           | .index a b => ([a, b], none)
           | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
           | .project value _ | .bytesAt value _ => ([value], none)
@@ -1359,7 +1361,7 @@ private partial def bodyHasEmptyForRange : List Statement → Bool
 
 private def traversalTermChildren : Term → List Term
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
-  | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right => [left, right]
+  | .ult left right | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right => [left, right]
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => [value]
   | .select condition yes no | .ite condition yes no => [condition, yes, no]
@@ -1446,6 +1448,7 @@ private partial def freshenTermWitnessSites (term : Term) : ExpansionM Term := d
   | .boolAnd left right => return .boolAnd (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
   | .boolOr left right => return .boolOr (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
   | .boolXor left right => return .boolXor (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
+  | .ult left right => return .ult (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
   | .eq left right => return .eq (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
   | .cast target value => return .cast target (← freshenTermWitnessSites value)
   | .castNominalUInt target value =>
@@ -1482,7 +1485,7 @@ private partial def freshenStatementWitnessSites (statement : Statement) : Expan
   match statement with
   | .bind name type value => return .bind name type (← freshenTermWitnessSites value)
   | .evaluate value => return .evaluate (← freshenTermWitnessSites value)
-  | .assert condition => return .assert (← freshenTermWitnessSites condition)
+  | .assert condition message => return .assert (← freshenTermWitnessSites condition) message
   | .return value => return .return (← value.mapM freshenTermWitnessSites)
   | .branch condition yes no =>
     return .branch (← freshenTermWitnessSites condition)
@@ -1524,7 +1527,7 @@ private partial def expandRangeStatement (program : Program) (statement : Statem
         let site ← freshLoopWitnessSite
         reversed := .evaluate (.witnessCall site name [.native value]) :: reversed
       return reversed.reverse
-    if let some (alias, name, argument, witnessValue, condition) :=
+    if let some (alias, name, argument, witnessValue, condition, message) :=
         flatFieldWitnessAssertion program index body then
       let mut reversed := []
       for value in [start:stop] do
@@ -1535,7 +1538,7 @@ private partial def expandRangeStatement (program : Program) (statement : Statem
           (.witnessCall site name [witnessArgument])
         let some condition := replaceFlatWitnessAssertion alias index call indexLiteral condition
           | panic! "checked flat witness assertion changed shape during expansion"
-        reversed := .assert condition :: reversed
+        reversed := .assert condition message :: reversed
       return reversed.reverse
     let mut reversed := []
     for value in [start:stop] do
@@ -2023,6 +2026,14 @@ private def inferPartialTerm (fuel : Nat) (program : Program) (scope : Nat)
       unless left.ty == some (.scalar .bool) && right.ty == some (.scalar .bool) do
         fail span "eager Boolean operands require Bool"
       pure (combine (some (.scalar .bool)) [left, right])
+    | .ult left right =>
+      let left ← inferPartialTerm fuel program scope env span left nominals
+      let right ← inferPartialTerm fuel program scope env span right nominals
+      checkNominalUInt span left.nominalUInt right.nominalUInt
+      match left.ty, right.ty with
+      | some (.scalar (.uint _)), some (.scalar (.uint _)) =>
+        pure (combine (some (.scalar .bool)) [left, right])
+      | _, _ => fail span "order comparison requires UInt operands"
     | .eq left right =>
       let left ← inferPartialTerm fuel program scope env span left nominals
       let right ← inferPartialTerm fuel program scope env span right nominals
@@ -2295,7 +2306,7 @@ private def checkBody (limits : Limits) (program : Program) (declaration : Decla
           locals := name :: locals
           pure info
         | .evaluate value => inferPartialTerm limits.maxSourceDepth program declaration.id.scope env span value (some nominals)
-        | .assert condition => do
+        | .assert condition _ => do
           let info ← inferPartialTerm limits.maxSourceDepth program declaration.id.scope env span condition (some nominals)
           unless info.ty == some (.scalar .bool) do fail span "helper assertion requires Bool"
           pure {info with effects := (.assertion :: info.effects).eraseDups}
@@ -2954,7 +2965,7 @@ private partial def expressionUsesName (name : String) : Expr ty → Bool
     values.any (fun ⟨_, value⟩ => expressionUsesName name value)
   | .concatBytes left right | .foreignBinary _ left right | .jubjubMul left right
   | .jubjubAdd left right | .add left right | .mul left right | .sub left right
-  | .uadd left right | .usub left right | .umul left right | .eq left right
+  | .ult left right | .uadd left right | .usub left right | .umul left right | .eq left right
   | .poseidon2 _ left right => expressionUsesName name left || expressionUsesName name right
   | .jubjubFromCoordinates left right => expressionUsesName name left || expressionUsesName name right
   | .boolAnd left right | .boolOr left right | .boolXor left right =>
@@ -2989,9 +3000,10 @@ private partial def expressionIsTotal (env : TypeEnv) : Expr ty → Bool
     | _ => false
   | _ => false
 
-private def sequence (types : TypeEnv) (name : String) (value body : Lowered) : Lowered :=
+private def sequence (types : TypeEnv) (name : String) (value body : Lowered)
+    (outputBinding : Bool := false) : Lowered :=
   let bind {ty : Ty} (expression : Expr ty) : Expr ty :=
-    if !expressionUsesName name expression && expressionIsTotal types value.scalar.value then
+    if !expressionUsesName name expression && (outputBinding || expressionIsTotal types value.scalar.value) then
       expression
     else .letE name value.scalar.value expression
   {body with
@@ -3081,6 +3093,7 @@ private structure LowerState where
   privateOrigins : List (String × PrivateOriginKind) := []
   witnessCalls : List WitnessCallBinding := []
   witnessConstraints : List (Expr .bool) := []
+  scalarOutputs : List String := []
   ledgerMode : Bool := false
   ledgerEffects : List Effect := []
   ledgerGuards : List (Option (Expr .bool)) := []
@@ -3236,6 +3249,49 @@ private def scalarEquality : {ty : Ty} → Expr ty → Expr ty → LowerM (Expr 
         Expr.select accumulated next (.bool false)) first)
   | _, left, right => pure (.eq left right)
 
+private def scalarReturnLayout (program : Program) (declaration : Declaration)
+    (bindings : List String) : Except Diagnostic (List (String × String × Ty)) := do
+  if bindings.isEmpty then return []
+  let .composite (.structure id) := declaration.result
+    | fail declaration.span "scalar output group requires a structure"
+  let some layout := program.composites.structures.find? (·.id == id)
+    | fail declaration.span "missing scalar output layout"
+  let some (.return (some (.composite (.structure result) leaves))) := declaration.body.getLast?
+    | fail declaration.span "expected a final scalar output group"
+  unless result == id && layout.fields.length == bindings.length do
+    fail declaration.span "scalar output layout mismatch"
+  unless (rejectLoopReturns declaration.span ({} : Limits).maxExecutionSteps declaration.body.dropLast).isOk do
+    fail declaration.span "scalar output group requires a single final return"
+  let mut remaining := leaves
+  let mut outputs := []
+  for (field, binding) in layout.fields.zip bindings do
+    let ty ← match field.type with
+      | .bytes length => do
+        for i in [:length] do
+          let .cast .native (.bytesAt (.ref name) index) :: rest := remaining
+            | fail field.span "expected a scalar byte output"
+          unless name == binding && index == i do fail field.span "scalar byte output order mismatch"
+          remaining := rest
+        pure (Ty.bytes length)
+      | .scalar ty => do
+        let .ref name :: rest := remaining | fail field.span "expected a scalar output reference"
+        unless name == binding do fail field.span "scalar output binding mismatch"
+        remaining := rest
+        pure ty
+      | _ => fail field.span "unexpected aggregate in scalar output group"
+    outputs := outputs ++ [(field.name, binding, ty)]
+  unless remaining.isEmpty do fail declaration.span "unexpected trailing scalar output fields"
+  return outputs
+
+private def scalarReturns (span : SourceSpan) (type : ResultType)
+    (layout : List (String × String × Ty)) (env : LowerEnv) : LowerM Lowered := do
+  let .composite group := type | liftD (fail span "expected a scalar output group")
+  let values ← layout.mapM fun (_, binding, ty) => do
+    let some value := env.lookup binding | liftD (fail span "missing scalar output binding")
+    unless value.ty == .scalar ty do liftD (fail span "scalar output type mismatch")
+    pure value.scalar
+  pure (aggregateValue group values)
+
 mutual
   private partial def lowerProjectionData (program : Program) (scope : Nat)
       (env : LowerEnv) (span : SourceSpan) (value : Term)
@@ -3336,6 +3392,13 @@ mutual
         | .boolXor .. => pure (Expr.boolXor leftExpr rightExpr)
         | _ => liftD (fail span "invalid eager Boolean term")
       pure {scalarValue result with constraints}
+    | .ult left right =>
+      let left ← lowerTerm program scope env span left
+      let right ← lowerTerm program scope env span right
+      match left.scalar, right.scalar with
+      | ⟨.uint _, a⟩, ⟨.uint _, b⟩ =>
+        pure {scalarValue (.ult a b) with constraints := left.constraints ++ right.constraints}
+      | _, _ => liftD (fail span "order comparison requires UInt operands")
     | .eq left right =>
       let left ← lowerTerm program scope env span left
       let right ← lowerTerm program scope env span right
@@ -3776,7 +3839,8 @@ mutual
     | .at span value => lowerTerm program scope env span value
 
   private partial def lowerCall (program : Program) (declaration : Declaration)
-      (values : List Lowered) (span : SourceSpan) : LowerM Lowered := do
+      (values : List Lowered) (span : SourceSpan)
+      (returns : List (String × String × Ty) := []) : LowerM Lowered := do
     spendLower span
     let initial ← get
     let callerPath := initial.callPath
@@ -3806,7 +3870,8 @@ mutual
       env := (parameter.name, reference) :: env
     let argumentConstraints := values.flatMap (·.constraints)
     if (← get).ledgerMode then appendLedgerConstraints span argumentConstraints
-    let body ← lowerBody program declaration env declaration.body
+    let body ← if returns.isEmpty then lowerBody program declaration env declaration.body
+      else lowerBodyWith program declaration env declaration.body.dropLast (scalarReturns span declaration.result returns)
     modify fun state => {state with
       callPath := callerPath
       guard := initial.guard
@@ -3905,6 +3970,12 @@ mutual
       | .bind name ty value =>
         let value ← lowerTerm program declaration.id.scope env declaration.span value
         let value ← liftD (coerce declaration.span value ty)
+        if value.constraints.isEmpty && expressionIsTotal (← get).types value.scalar.value then
+          match value.scalar with
+          | ⟨_, .bytesLiteral ..⟩ | ⟨_, .bytes32Literal ..⟩ =>
+            if let .scalar (.bytes _) := ty then
+              return ← lowerBodyWith program declaration ((name, value) :: env) rest continuation
+          | _ => pure ()
         if (← get).ledgerMode then appendLedgerConstraints declaration.span value.constraints
         let mut references : List Scalar := []
         let mut bindings := []
@@ -3924,8 +3995,10 @@ mutual
         let body ← lowerBodyWith program declaration ((name, reference) :: env) rest continuation
         let body := {body with constraints := if (← get).ledgerMode then [] else value.constraints ++ body.constraints}
         let types := (← get).types
+        let state ← get
+        let outputBinding := state.callPath == [declaration.id] && state.scalarOutputs.contains name
         pure (bindings.foldr (fun (localName, component) body =>
-          sequence types localName {ty := .scalar component.ty, scalar := component} body) body)
+          sequence types localName {ty := .scalar component.ty, scalar := component} body outputBinding) body)
       | .evaluate value =>
         let value ← lowerTerm program declaration.id.scope env declaration.span value
         if (← get).ledgerMode then appendLedgerConstraints declaration.span value.constraints
@@ -3941,7 +4014,7 @@ mutual
         let types := (← get).types
         pure (bindings.foldr (fun (name, component) body =>
           sequence types name {ty := .scalar component.ty, scalar := component} body) body)
-      | .assert condition =>
+      | .assert condition _ =>
         let condition ← lowerTerm program declaration.id.scope env declaration.span condition
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
@@ -3952,8 +4025,10 @@ mutual
         else do
           let body ← lowerBodyWith program declaration env rest continuation
           if let .composite _ := body.ty then
-            pure {body with constraints := condition.constraints ++
-              [Expr.eq conditionExpr (.bool true)] ++ body.constraints}
+            let state ← get
+            let direct := state.callPath == [declaration.id] && !state.scalarOutputs.isEmpty
+            let check := if direct then conditionExpr else Expr.eq conditionExpr (.bool true)
+            pure {body with constraints := condition.constraints ++ [check] ++ body.constraints}
           else
             pure {body with
               scalar := ⟨body.scalar.ty, .assertE conditionExpr body.scalar.value⟩
@@ -4094,7 +4169,7 @@ mutual
           let loopEnv := (index, indexValue) :: env
           for loopStatement in loopBody do
             match loopStatement with
-            | .assert condition => do
+            | .assert condition _ => do
               spendLower declaration.span
               let condition ← lowerTerm program declaration.id.scope loopEnv declaration.span condition
               let conditionExpr ← liftD (boolExpr declaration.span condition)
@@ -4118,6 +4193,15 @@ mutual
       | .stage .. => liftD (fail declaration.span "native helper capability unavailable: private state")
       | .return _ => liftD (fail declaration.span "invalid helper statement sequence")
 end
+
+private def unitConstraints : Expr .bool → List (Expr .bool)
+  | .bool true => []
+  | .assertE condition body => condition :: unitConstraints body
+  | .letE name value body =>
+    match unitConstraints body with
+    | [] => [.letE name value (.bool true)]
+    | checks => checks.map (.letE name value ·)
+  | value => [.letE "$unit" value (.bool true)]
 
 /-- Compilation always performs typing, call-graph/purity analysis and DF-00.
 No caller-supplied summary or disclosure exemption is accepted. -/
@@ -4170,14 +4254,18 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
       values := values ++ [scalarValue (ty := input.ty) (Expr.ref input.name)]
   unless scalarInputs.isEmpty && aggregateInputs.isEmpty do
     fail entry.span "helper entrypoint input signature mismatch"
-  let (body, lowering) ← (lowerCall program declaration values entry.span).run
+  let returns ← scalarReturnLayout program declaration entry.scalarReturnBindings
+  let (body, lowering) ← (lowerCall program declaration values entry.span returns).run
     {reserved := inputs.map (·.name), types := inputTypes,
-      allowGuardedWitnesses, remaining := limits.maxExecutionSteps}
+      scalarOutputs := entry.scalarReturnBindings, allowGuardedWitnesses, remaining := limits.maxExecutionSteps}
   let inputs := inputs ++ lowering.witnessInputs
   let outputName := ((List.range (inputs.length + 1)).map fun n =>
     if n == 0 then "result" else s!"result{n}").find?
       (fun name => !(inputs.map (·.name)).contains name) |>.getD "result"
-  let outputValues ← match declaration.result with
+  let outputValues ← if !returns.isEmpty then do
+      unless body.components.length == returns.length do fail entry.span "scalar output count mismatch"
+      pure ((returns.map (·.1)).zip body.components)
+    else match declaration.result with
     | .unit => pure []
     | .scalar _ => pure [(outputName, body.scalar)]
     | .composite type => do
@@ -4191,17 +4279,22 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
     name, ty := component.ty, value := component.value, span := entry.span : Output}
   let mut outputConstraints := []
   if let .composite type := declaration.result then
-    let compiled ← checkedComposite program entry.span type
-    unless body.components.length == compiled.checked.expandedLeaves do
-      fail entry.span "aggregate helper result leaf count mismatch"
-    let leaves ← body.components.mapM (nativeAggregateField entry.span)
-    let checked ← liftError entry.span ((Types.checkNativeExpression compiled lowering.types leaves).mapError id)
-    outputConstraints := checked.constraints
+    if returns.isEmpty then
+      let compiled ← checkedComposite program entry.span type
+      unless body.components.length == compiled.checked.expandedLeaves do
+        fail entry.span "aggregate helper result leaf count mismatch"
+      let leaves ← body.components.mapM (nativeAggregateField entry.span)
+      let checked ← liftError entry.span ((Types.checkNativeExpression compiled lowering.types leaves).mapError id)
+      outputConstraints := checked.constraints
   let circuit : Circuit := {
     name := entry.name, inputs, outputs, span := entry.span
     privateOrigins := lowering.privateOrigins
     constraints := inputConstraints ++ lowering.witnessConstraints ++ body.constraints ++ outputConstraints ++
-      (if outputValues.isEmpty then [.letE "$unit" body.scalar.value (.bool true)] else [])
+      (if outputValues.isEmpty then
+        match body.scalar with
+        | ⟨.bool, value⟩ => unitConstraints value
+        | ⟨_, value⟩ => [.letE "$unit" value (.bool true)]
+      else [])
   }
   circuit.validate capabilities
   Disclosure.circuit circuit
@@ -4397,7 +4490,7 @@ private def compileEntrypointForState (capabilities : Capabilities) (allowWitnes
     name := exported.name, circuit, effects := lowering.ledgerEffects, returns, returnViews,
     span := exported.span, effectSpans := lowering.ledgerSpans,
     effectGuards := lowering.ledgerGuards}
-  let capabilities := {capabilities with stateCells := true, stateMaps := true}
+  let capabilities := {capabilities with stateMaps := true}
   match result.validate capabilities ledger with
   | .error diagnostic => .error diagnostic
   | .ok _ => pure ()
@@ -4605,6 +4698,10 @@ mutual
     | .castNominalField _ value => do
       let value ← traceTerm program ctx scope env span value
       traceCast span value (.scalar .native)
+    | .ult left right =>
+      let left ← traceTerm program ctx scope env span left >>= traceScalar span
+      let right ← traceTerm program ctx scope env span right >>= traceScalar span
+      pure (some ⟨.bool, if left.number < right.number then 1 else 0⟩)
     | .eq left right =>
       let left ← traceTerm program ctx scope env span left
       let right ← traceTerm program ctx scope env span right
@@ -4696,7 +4793,7 @@ mutual
     | .evaluate value :: rest =>
       discard (traceTerm program ctx declaration.id.scope env declaration.span value)
       traceBlock program ctx declaration env rest
-    | .assert condition :: rest =>
+    | .assert condition _ :: rest =>
       let condition ← traceTerm program ctx declaration.id.scope env declaration.span condition >>= traceScalar declaration.span
       unless condition.number == 1 do liftM (fail declaration.span "helper assertion failed")
       traceBlock program ctx declaration env rest
@@ -4718,7 +4815,7 @@ mutual
         let loopEnv := (index, indexValue) :: env
         for loopStatement in loopBody do
           match loopStatement with
-          | .assert condition => do
+          | .assert condition _ => do
             spendTrace declaration.span
             let condition ← traceTerm program ctx declaration.id.scope loopEnv
               declaration.span condition >>= traceScalar declaration.span

@@ -195,6 +195,9 @@ def run (zkirPath : System.FilePath) : IO Unit := do
   let decoded ← IO.ofExcept ((ArtifactBytes.parse mutated).bind project)
   unless decoded.body.instructions[11]? = some (.bits (.reference "%v137") 129) do
     throw (IO.userError "mint ZKIR weakening did not reach the projected result constraint")
+  let narrowed := decoded.body.instructions.set 11 (.bits (.reference "%v137") 128)
+  unless {decoded with body := {decoded.body with instructions := narrowed}} = supplyCall do
+    throw (IO.userError "widening changed more than the mint result width")
   if check mutated then throw (IO.userError "mint ZKIR accepted widened result width")
 
 end OpenZeppelinPort.ConfidentialTokenMintNativeSupply

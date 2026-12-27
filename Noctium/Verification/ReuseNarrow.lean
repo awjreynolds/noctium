@@ -1573,6 +1573,15 @@ private theorem bool_step (fab : FabLayouts layout) {size : Nat}
     obtain ⟨first, _, one⟩ := go left here
     obtain ⟨second, grown, other⟩ := go right first
     exact bit_xor first second (one.mono grown.next) other
+  | @ult m n left right =>
+    simp only [lowerExpr]
+    let first := (lowerExpr left).run state
+    let second := (lowerExpr right).run first.2
+    refine .inr (.compared (a := first.1) (b := second.1) (bits := (max m n).log2 + 1)
+      ⟨second.2.next, rfl⟩ ?_)
+    show _ ∈ (second.2.instructions.push _).toList
+    rw [Array.toList_push]
+    exact List.mem_append_right _ (List.mem_singleton_self _)
   | @eq ty left right =>
     cases ty with
     | opaqueBytes =>

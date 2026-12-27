@@ -69,7 +69,7 @@ theorem outputFold_bindings (ctx : EvalContext) (hash : Hash)
         (fun item member => valid item (by simp [member]))
         (fun item member => unused item (by simp [member])) later
     refine ⟨(output.name, Value.pack output.ty value) :: tail, ?_, ?_⟩
-    · simp [List.mapM_cons, evalOutput, evaluated, tailRun, Except.map, Functor.map,
+    · simp [List.mapM_cons, evalOutput, evaluated, tailRun,
         bind, pure, Except.bind, Except.pure]
     · simpa [List.reverse_cons, List.append_assoc] using tailEnvironment
 

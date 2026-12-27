@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintPreservation
 import proofs.ConfidentialTokenMintTranscript
 import proofs.ConfidentialTokenMintAssignment
 import proofs.ConfidentialTokenMintCandidate
@@ -63,5 +64,42 @@ def run (zkirPath impactPath : System.FilePath) : IO Unit := do
      valid w capArguments capStreams [groups.flatten] then
     throw (IO.userError "accepted changed call, input tape or public transcript")
   IO.println "Mint cap example matched 317 rows and 75 independent Impact groups, 12 changes rejected"
+
+open ConfidentialTokenMintInputCompleteness (Inputs)
+open ConfidentialTokenMintImpactMachine (encode execute)
+open ConfidentialTokenMintNativeMemo (readOutputs)
+open ConfidentialTokenMintPlanEvaluation (trace)
+open ConfidentialTokenMintSoundness (checked_layout)
+open ConfidentialTokenMintTranscript (instantiateTranscript)
+open ConfidentialTokenMintPreservation (source_execution)
+
+def capInputs : Inputs :=
+  ⟨9 :: List.replicate 31 0, 1, (5, 7), (1, 5), (3, 4), 6, 17 :: List.replicate 31 0⟩
+
+set_option maxRecDepth 8192 in
+theorem cap_execution (verified : ConfidentialTokenMintSoundness.check zkir impact = Bool.true)
+    (hash : Hash) :
+    ∃ before after w groups ops,
+      encode (initial (uint128Max - 1)) = some before ∧ encode expectedState = some after ∧
+      Satisfies testContext hash ConfidentialTokenMintLayout.expected w capInputs.arguments
+        (capInputs.streams w) groups ∧
+      readOutputs groups = some expectedOutputs ∧
+      instantiateTranscript testContext ConfidentialTokenMintImpactPlan.expected
+        capInputs.arguments (capInputs.streams w) groups = some ops ∧
+      execute before ops = some ⟨after, (trace w.native).reads⟩ := by
+  have encoded : (encode (initial (uint128Max - 1))).isSome = Bool.true := by
+    with_unfolding_all rfl
+  obtain ⟨before, start⟩ := Option.isSome_iff_exists.mp encoded
+  have history : MintHistory (initial (uint128Max - 1)) capInputs.recipient
+      (some [[.native 11, .native 12, .native 13]]) (some 5) := by
+    refine ⟨[(.bytes 32 capInputs.recipient, .list [[.native 11, .native 12, .native 13]])],
+      [(.bytes 32 capInputs.recipient, .scalar (.uint (2^64 - 1) 5))], ?_, ?_, ?_, ?_⟩ <;>
+      with_unfolding_all rfl
+  obtain ⟨program, plan⟩ := checked_layout verified
+  obtain ⟨after, finish, w, groups, ops, sat, _, _, out, projected, ran⟩ :=
+    source_execution verified program plan ConfidentialTokenMintOracles.example_laws hash
+      capInputs expectedOutputs history (by decide) (supply := scalar (uint128Max - 1))
+      (by with_unfolding_all rfl) (by decide) start mint_run_at_cap
+  exact ⟨before, after, w, groups, ops, start, finish, sat, out, projected, ran⟩
 
 end OpenZeppelinPort.ConfidentialTokenMintCap

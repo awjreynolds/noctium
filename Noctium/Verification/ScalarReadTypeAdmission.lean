@@ -70,7 +70,7 @@ target type metadata, including the bounded UInt maximum. -/
 theorem scalarCellType_decoder_and_validation {ty : Ty}
     (admitted : ScalarCellType ty) :
     (GenericStateInputValues.scalarType? ty).isSome = true ∧
-      ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () := by
+      ty.validate {poseidon2 := true, stateMaps := true} = .ok () := by
   cases admitted with
   | native =>
     constructor

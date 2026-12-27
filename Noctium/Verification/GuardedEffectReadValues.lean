@@ -110,7 +110,7 @@ private theorem singleton_chunk_reads
       simp only [List.mapM_cons, List.mapM_nil, alignmentValue, Pure.pure,
         Except.pure, Bind.bind, Except.bind] at tape
       rw [← Except.ok.inj tape]
-      simp [activeReadValues, NativeState.field, bit]
+      simp [activeReadValues, bit]
 
 private theorem no_read_chunk_of_comparisons
     (ctx : EvalContext) (assignment : Assignment) (values : EvalEnv)

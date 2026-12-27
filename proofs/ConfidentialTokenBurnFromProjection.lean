@@ -20,8 +20,8 @@ def deriveKey : List Step := [
   ⟨"$helper15", .jubjubPoint, .jubjubMulGenerator (.ref "$helper14")⟩]
 
 private def coordinates : List Step := [
-  ⟨"$helper41", .native, reveal 478 34 (.jubjubCoordinate (.ref "$helper15") 0)⟩,
-  ⟨"$helper42", .native, reveal 479 34 (.jubjubCoordinate (.ref "$helper15") 1)⟩]
+  ⟨"$helper41", .native, reveal 478 41 (.jubjubCoordinate (.ref "$helper15") 0)⟩,
+  ⟨"$helper42", .native, reveal 479 41 (.jubjubCoordinate (.ref "$helper15") 1)⟩]
 
 private def keySteps : List Step :=
   beforeSecret ++ (deriveKey ++ (afterKey ++ (coordinates ++ afterCoordinates)))
