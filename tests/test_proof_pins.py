@@ -222,3 +222,7 @@ check python3 -B tests/control.py
 check python3 -B production.py
 """], cwd=self.root, check=True, capture_output=True, text=True)
         self.assertEqual(result.stdout.splitlines(), ["ordinary refusal", "review"])
+
+
+if __name__ == "__main__":
+    unittest.main()
