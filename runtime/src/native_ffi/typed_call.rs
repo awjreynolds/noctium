@@ -283,6 +283,7 @@ fn a_returned_value_reaches_only_the_private_handle() {
 #[cfg(all(test, feature = "localnet"))]
 #[test]
 fn call_buffers_reject_ambiguous_inputs_before_loading_material() {
+    let _turn = super::tests::turn_with_the_work_slots();
     let descriptor = serde_json::to_vec(&json!({
         "abiVersion":1, "endpoint":"", "ttl":1,
         "policy":{"networkId":"undeployed","genesis":"0".repeat(64),"specVersion":1,

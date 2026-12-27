@@ -1969,6 +1969,7 @@ pub(crate) mod tests {
 
     #[test]
     fn bundle_reason_is_thread_local_and_cleared_before_parsing_the_next_descriptor() {
+        let _turn = turn_with_the_work_slots();
         let reason = || {
             let mut bytes = [0; 64];
             let length = unsafe { noctium_native_bundle_reason(bytes.as_mut_ptr(), bytes.len()) };
