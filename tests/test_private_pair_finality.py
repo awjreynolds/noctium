@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("pairs")
 DRIVER = runpy.run_path(str(ROOT / "scripts/proofs/replay-private-pair-finality.py"))
 OLD = runpy.run_path(str(ROOT / "tests/test_sdk_pair_finality.py"))
@@ -31,7 +32,7 @@ def bundle(root, operation, source, compiler=COMPILER):
         destination.parent.mkdir(exist_ok=True)
         destination.write_bytes(raw)
         files[name] = SDK["digest"](raw)
-        entries.append({"name": name, "path": path, "sha256": files[name], "size": len(raw)})
+        entries.append({"role": "source" if name == source else "artifact", "name": name, "path": path, "sha256": files[name], "size": len(raw)})
     raw = SDK["encoded"]({"compiler": {"sourceDigest": compiler}, "entries": entries})
     (root / "manifest.json").write_bytes(raw)
     return {"bundle": str(root), "manifestSha256": SDK["digest"](raw)}, files
@@ -41,6 +42,7 @@ class PrivatePairReplay(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         self.root = Path(directory).resolve()
+        self.enterContext(FIXTURE["inventory"](PAIR["IDENTITY"]))
         self.work = self.root / "work"
         self.work.mkdir()
         self.config, settings, pins = OLD["synthetic_config"](self.root)
@@ -127,7 +129,7 @@ class PrivatePairReplay(unittest.TestCase):
         self.private.write_bytes(SDK["encoded"]({CALLER: private}))
         with (
             patch.dict(DRIVER["run"].__globals__, CALLER_MANIFEST=private["manifestSha256"]),
-            self.assertRaisesRegex(ValueError, CALLER + " and .* name different compilers"),
+            self.assertRaisesRegex(ValueError, "the bundles name compiler 6+, but commit "),
         ):
             DRIVER["run"](self.work, self.config, self.registry, self.private, {}, True)
 

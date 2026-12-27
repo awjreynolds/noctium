@@ -98,6 +98,9 @@ def assemble(name, parts, compiler_digest, scratch, assembler, environment):
     bundle = scratch / "bundles" / name
     result = run(str(assembler), "assemble", str(recipe), str(bundle), env=environment)
     pin = json.loads(result.stdout)["manifestSha256"]
+    if pin != ALL_PINS.get(name):
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](name, ALL_PINS[name], pin, after=(bundle / "manifest.json").read_bytes(),
+            sources=("tests/layout-migration", "Noctium", "runtime/include/noctium_native.h"))
     require(pin == ALL_PINS.get(name), f"changed {name} manifest: {pin}")
     run(str(assembler), "verify", str(bundle), pin, env=environment)
 

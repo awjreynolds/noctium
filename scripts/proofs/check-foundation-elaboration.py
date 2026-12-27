@@ -30,6 +30,7 @@ def export_digest(path: Path) -> str:
 
 def require_export_pin(path: Path, pin: str) -> None:
     if export_digest(path) != pin:
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, pin, export_digest(path), after=path.read_bytes(), sources=("proofs", "Noctium"))
         raise ValueError(f"Foundation elaboration export pin mismatch: {path.name}")
 
 

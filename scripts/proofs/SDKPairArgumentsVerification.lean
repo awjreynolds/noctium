@@ -1,3 +1,4 @@
+import proofs.SDKPairArgumentsImpact
 import proofs.SDKPairArgumentsVerification
 
 open Lean Noctium Noctium.Verification Noctium.SDKPairArgumentsVerification
@@ -83,6 +84,8 @@ def main (args : List String) : IO Unit := do
     let path := System.FilePath.mk dir / ("TypedWitness.PairCallArguments.claim." ++ suffix)
     IO.ofExcept (Json.parse (← IO.FS.readFile path))
   let plan ← readArtifact "impact.json"
+  unless Noctium.SDKPairArgumentsImpact.matchesPlan plan do
+    throw (IO.userError "unexpected PairArguments plan")
   let binding ← readArtifact "witness.json"
   let control ← readArtifact "witness.control.json"
   let call ← readArtifact "zkir"

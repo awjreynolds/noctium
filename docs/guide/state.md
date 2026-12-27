@@ -29,7 +29,9 @@ end
 noctium check Contract.lean
 ```
 
-`balances[7]` selects account 7. After account 7 claims 12, the balance is 12 and the reserve is 88. A missing key differs from a stored zero.
+`balances[7]` selects account 7. After account 7 claims 12, the balance is 12 and the reserve is 88. A missing key differs from a stored zero. Unlike a Solidity mapping, `read balances[account] as old` refuses a missing key.
+
+For a first deposit, write `member balances[account] as known`, then `when known read balances[account] as old` on the next line. If the key is missing, `old` is zero and `known` is false. A stored zero gives the same number with `known` true.
 
 Find the bug before moving on. A second claim of 5 for account 7 replaces 12 with 5 and drops the reserve to 83. We lost 12 tokens. We’ll refuse repeat claims after deciding what to publish.
 

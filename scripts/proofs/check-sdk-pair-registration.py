@@ -26,7 +26,7 @@ REPORT = "ecfd8c8b70bdc6a955cad1caf90083c60ab49c8f3bdc78da2bf104632efcae6d"
 MODEL = VERIFY["MODEL"]
 PROOFS = "bdfcd773d86fe4afe06bbd732618da531a6f6d1e82183114c0d28f299e28298b"
 REPLAY_RECEIPT = "docs/development/sdk-pair-registration-replay.json"
-REPLAY_RECEIPT_SHA256 = "b5ed65748f14968d3dd2c5a99668addbedd42ca1be6ccd792120a97d53c45012"
+REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-pair-registration-replay"]
 REPLAY_FILENAME = "replay.json"
 DIAGNOSTIC = b"Pair registration checked both claims, compiled controls, five changes and four refusals.\n"
 SUPPORT = {
@@ -90,6 +90,10 @@ def check_replay_receipt(root, artifact_sha256_by_operation):
     raw = path.read_bytes()
     if digest(raw) != REPLAY_RECEIPT_SHA256:
         raise ValueError("unexpected pair registration replay receipt")
+    return validate_receipt(path, raw, artifact_sha256_by_operation)
+
+
+def validate_receipt(path, raw, artifact_sha256_by_operation):
     receipt = json.loads(raw)
     expected = receipt_bytes(artifact_sha256_by_operation, {
         "sourceReportSha256": PAIR_SOURCE["REPORT"],
@@ -101,7 +105,7 @@ def check_replay_receipt(root, artifact_sha256_by_operation):
     return receipt
 
 
-def replay(directory, artifacts, exporter):
+def replay(directory, artifacts, exporter, *, produce=False):
     directory = directory.resolve()
     artifacts = artifacts.absolute()
     run = NAMED["committed_identity"](ROOT)
@@ -138,12 +142,17 @@ def replay(directory, artifacts, exporter):
             "diagnosticSha256": digest(diagnostic),
             "proofReportSha256": verified_report,
         }, run))
+    if produce:
+        if NAMED["run_identity"](receipt, json.loads(receipt.read_bytes()), ROOT) != run:
+            raise ValueError("registration receipt names another run")
+        return
     check_replay_receipt(ROOT, snapshot)
     NAMED["repeated"](receipt, ROOT / REPLAY_RECEIPT, ROOT)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    produce = len(sys.argv) == 5 and sys.argv[4] == "--produce"
+    if len(sys.argv) != 4 and not produce:
         raise SystemExit("usage: check-sdk-pair-registration.py DIRECTORY ARTIFACTS LEANEXPORT")
-    replay(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])
+    replay(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], produce=produce)
     print("Pair registration matched both compiled claims and kernel replay.")

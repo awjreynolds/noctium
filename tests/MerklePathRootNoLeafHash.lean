@@ -70,7 +70,7 @@ noctium_witness_circuit merklePathRootInputs using merklePathWire
     with merklePathRootNoLeafHashProgram where
   let proof := witness proofPath()
   let path := field(proof, path)
-  let currentRoot := invoke(merklePathRootNoLeafHash, [field(proof, leaf), path])
+  let currentRoot := merklePathRootNoLeafHash(field(proof, leaf), path)
   output root := disclose(currentRoot)
 end
 
@@ -80,7 +80,7 @@ noctium_witness_circuit rejectsUndisclosedMerklePathRoot
     using merklePathWire with merklePathRootNoLeafHashProgram where
   let proof := witness proofPath()
   let path := field(proof, path)
-  let currentRoot := invoke(merklePathRootNoLeafHash, [field(proof, leaf), path])
+  let currentRoot := merklePathRootNoLeafHash(field(proof, leaf), path)
   output root := currentRoot
 end
 
@@ -90,7 +90,7 @@ noctium_witness_circuit merklePathZeroRootInputs using merklePathZeroWire
     with merklePathZeroProgram where
   let proof := witness proofPathZero()
   let path := field(proof, path)
-  let currentRoot := invoke(merklePathRootNoLeafHash, [field(proof, leaf), path])
+  let currentRoot := merklePathRootNoLeafHash(field(proof, leaf), path)
   output root := disclose(currentRoot)
 end
 
@@ -100,7 +100,7 @@ noctium_witness_circuit merklePathThreeRootInputs using merklePathThreeWire
     with merklePathThreeProgram where
   let proof := witness proofPathThree()
   let path := field(proof, path)
-  let currentRoot := invoke(merklePathRootNoLeafHash, [field(proof, leaf), path])
+  let currentRoot := merklePathRootNoLeafHash(field(proof, leaf), path)
   output root := disclose(currentRoot)
 end
 
@@ -183,7 +183,7 @@ noctium_witness spendPath() : Payload merklePathWire
 noctium_witness_circuit spendInputs using merklePathWire with merklePathRootNoLeafHashProgram where
   let proof := witness spendPath()
   let leaf := field(proof, leaf)
-  let currentRoot := invoke(merklePathRootNoLeafHash, [leaf, field(proof, path)])
+  let currentRoot := merklePathRootNoLeafHash(leaf, field(proof, path))
   output spentLeaf : Native := disclose(leaf)
   output candidateRoot : Native := disclose(field(currentRoot, field))
 end

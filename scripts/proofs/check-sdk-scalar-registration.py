@@ -24,7 +24,7 @@ RETAINED = "docs/development/sdk-scalar-registration.json"
 REPORT = "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
 DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control, five changes and five refusals.\n"
 REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
-REPLAY_RECEIPT_SHA256 = "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13"
+REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-scalar-registration-replay"]
 REPLAY_FILENAME = "replay.json"
 INPUTS = {
     RETAINED: REPORT,
@@ -86,6 +86,10 @@ def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != REPLAY_RECEIPT_SHA256:
         raise ValueError(f"unexpected registration replay receipt {path.name}")
+    return validate_receipt(path, raw, operation, entrypoint_index, artifact_sha256)
+
+
+def validate_receipt(path, raw, operation, entrypoint_index, artifact_sha256):
     receipt = json.loads(raw)
     expected = receipt_bytes(operation, entrypoint_index, artifact_sha256, {
         "wrapperReportSha256": WRAPPER["REPORT"],
@@ -108,7 +112,7 @@ def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
     return receipt
 
 
-def replay(directory, artifacts, exporter):
+def replay(directory, artifacts, exporter, *, produce=False):
     artifacts = artifacts.resolve()
     directory = directory.resolve()
     run = NAMED["committed_identity"](ROOT)
@@ -158,12 +162,17 @@ def replay(directory, artifacts, exporter):
         stream.write(receipt_bytes(OPERATION, *subject, reports, run))
     if changed is not None:
         raise changed
+    if produce:
+        if NAMED["run_identity"](receipt, json.loads(receipt.read_bytes()), ROOT) != run:
+            raise ValueError("registration receipt names another run")
+        return
     check_replay_receipt(ROOT, OPERATION, *subject)
     NAMED["repeated"](receipt, ROOT / REPLAY_RECEIPT, ROOT)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    produce = len(sys.argv) == 5 and sys.argv[4] == "--produce"
+    if len(sys.argv) != 4 and not produce:
         raise SystemExit("usage: check-sdk-scalar-registration.py DIRECTORY ARTIFACTS LEANEXPORT")
-    replay(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])
+    replay(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], produce=produce)
     print("ScalarWitness registration matched both source decoders, compiled claim and kernel replay.")

@@ -1,9 +1,11 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import re
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,53 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
+        for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
+                            ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),
+                            ("CARGO_PROFILE_DEV_DEBUG", "2"), ("CARGO_INCREMENTAL", "1"),
+                            ("CARGO_BUILD_INCREMENTAL", "true"), ("RUSTFLAGS", "-C opt-level=0"),
+                            ("CARGO_ENCODED_RUSTFLAGS", "-C\x1fopt-level=0"),
+                            ("CARGO_BUILD_RUSTFLAGS", "-Cdebug-assertions=no"),
+                            ("CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS", "-Copt-level=0")):
+            with self.subTest(name=name), patch.dict(os.environ, {name: value}, clear=True), \
+                    patch.object(sys, "argv", ["refresh-evidence.py"]), \
+                    patch.object(Path, "read_bytes", side_effect=AssertionError("read graph before profile")):
+                with self.assertRaisesRegex(ValueError, name):
+                    RUN["main"]()
+
+    def test_standalone_measurements_and_records_share_the_profile_guard(self):
+        import compiler_identity
+        import record_pins
+        import run_identity
+        from cargo_target import use_checkout_target
+
+        name = "CARGO_PROFILE_TEST_OPT_LEVEL"
+        defaults = {"CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0",
+                    "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_BUILD_JOBS": "2"}
+        use_checkout_target(ROOT, defaults)
+        with patch.dict(os.environ, {name: "0"}):
+            with self.assertRaisesRegex(ValueError, name):
+                use_checkout_target(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                compiler_identity.committed_compiler(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                compiler_identity.bundled_compiler(ROOT, {})
+            with self.assertRaisesRegex(ValueError, name):
+                run_identity.committed_head(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                run_identity.checkout(ROOT)
+            with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, name):
+                record_pins.save("bounded", {}, Path(folder))
+            for script in ("replay-inspect-payment-cost.sh", "replay-bounded-scalars-cost.sh"):
+                with self.subTest(script=script), tempfile.TemporaryDirectory() as empty:
+                    env = os.environ | {"NOCTIUM_ZKIR_BUILD_DIR": empty}
+                    env.pop("NOCTIUM_BOUNDED_SCALARS_PROOF_SRS", None)
+                    args = [empty] if "bounded" in script else []
+                    result = subprocess.run(["bash", ROOT / "scripts/proofs" / script, *args],
+                                            env=env, text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(name, result.stderr)
+
     def test_a_replay_with_differences_never_counts_as_equal(self):
         step = RUN["DRIVER"].read_text().split("  R1)")[1].split(";;")[0]
         pattern = re.search(r"measure '([^']+)' replay committed", step)[1]
@@ -30,19 +79,74 @@ class EvidenceRefresh(unittest.TestCase):
                 found = subprocess.run(["grep", "-Eq", pattern], input=line, text=True)
                 self.assertEqual(found.returncode, code)
 
+    def test_live_program_sources_and_observer_imports(self):
+        import live_inputs
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
+        guide = (ROOT / "docs/development/live-receipt-inputs.md").read_text()
+        targets = [live_inputs.program(recipes[name]) for name in graph["R9b"]["outputs"]
+                   if name != live_inputs.LIVE_PIN]
+        for target in set(targets):
+            self.assertIn(f"| `{target}` | {targets.count(target)} |", guide)
+        paths = live_inputs.driver_files(ROOT, {})
+        for name in ("localnet/partial-call.mjs", "localnet/call-entries.mjs", "replay-native-220.py",
+                     "midnight_targets.py", "compiler_identity.py", "zkir/published_tool.py"):
+            self.assertIn(ROOT / "scripts" / name, paths)
+
+    def test_only_exclusive_r4_gets_twelve_jobs(self):
+        board = RUN["Board"]()
+        flag = "NOCTIUM_R4_ALONE"
+        for name, alone, busy, enabled in (("R4", True, False, True), ("R4", False, False, False),
+                                           ("R4", True, True, False), ("R5", True, False, False)):
+            board.running = {"R2": {}} if busy else {name: {}}
+            with patch.dict(RUN["os"].environ, {flag: "1"}):
+                _, env = RUN["step_command"](name, node(exclusive=alone), ROOT, ROOT, board)
+            self.assertEqual(env.get(flag), "1" if enabled else None)
+
+    def test_live_step_never_schedules_the_pin_or_loses_a_receipt(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        node = graph["R9b"]
+        command, env = RUN["step_command"]("R9b", node, ROOT, ROOT, RUN["Board"]())
+        self.assertNotIn(RUN["LIVE_PIN"], command)
+        self.assertEqual(command[7:], [p for p in node["outputs"] if p != RUN["LIVE_PIN"]])
+        self.assertIn('--ledger-helper "$helpers/ledger.py"', RUN["DRIVER"].read_text())
+        node["outputs"].remove(command[-1])
+        with self.assertRaisesRegex(ValueError, "every active live receipt"):
+            RUN["validate"](graph, graph.keys())
+
+    def test_indexer_reads_the_current_helper_receipt(self):
+        import live_inputs
+        recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
+        name, = [key for key, value in recipes.items() if value.get("indexer")]
+        reference = live_inputs.INDEXER_REFERENCE
+        driver = (ROOT / "scripts/localnet/check-standard-helper-events-indexer.mjs").read_text()
+        self.assertIn(f"const reference = '{reference}'", driver)
+        self.assertIn(reference, live_inputs.run_files(ROOT, recipes[name], {}))
+        self.assertNotIn(reference, live_inputs.run_files(ROOT, recipes[reference], {}))
+        self.assertLess(live_inputs.run_order(reference), live_inputs.run_order(name))
+
+    def test_live_compiled_records_require_their_producer(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        graph["R9b"]["after"].remove("R7-c2")
+        with self.assertRaisesRegex(ValueError, "R9b .* reads .* before R7-c"):
+            RUN["validate"](graph, graph.keys())
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 72)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 671)
+        self.assertEqual(len(order), 74)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 676)
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))
         self.assertEqual(graph["R5"]["after"], ["R4"])
+        for producer, consumer in (("R6-deployment", "R6-i0"), ("R6-i0", "R6-records"),
+                                   ("R6-records", "R6-i"), ("R6-i", "R9d-Initializer"), ("R6-i", "R9d-Pairs")):
+            self.assertIn(producer, graph[consumer]["after"])
         self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
         for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
                      "tests/project-dishonest.py", "tests/test_guide_examples.py"):
@@ -58,6 +162,29 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(graph["R9b"]["port"], 41944)
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
         subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
+
+    def test_traced_commands_match_the_export_inventory(self):
+        from proof_replay import LIST, OWNERS, command_for
+        inventory = json.loads((ROOT / LIST).read_bytes())["replays"]
+        self.assertEqual(set(inventory) - OWNERS.keys(), {
+            "observer-historical", "sdk-terminal-persistence", "foundation-source-profile"})
+        driver = RUN["DRIVER"].read_text()
+        work = Path("work")
+        for name, (step, _) in OWNERS.items():
+            with self.subTest(name=name):
+                body = driver.split(f"  {step})\n")[1].split(";;")[0]
+                self.assertIn(f"    traced {name} ", body)
+                line = next(line for line in body.splitlines() if line.startswith(f"    traced {name} "))
+                args = shlex.split(line.split(" >")[0].replace("$P", "scripts/proofs").replace("$work", str(work)))
+                self.assertEqual(args[2:], command_for(name, inventory[name], work))
+
+    def test_scalar_replay_waits_for_proof_inputs(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        parents = set(graph["R8"]["after"])
+        for name in reversed(RUN["dependency_order"](graph)):
+            if name in parents:
+                parents.update(graph[name]["after"])
+        self.assertTrue({"R6-a", "R6-f", "R9d-deployment"} <= parents, parents)
 
     def test_k9_comparison_uses_the_staged_bundle_and_srs(self):
         step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
@@ -81,7 +208,8 @@ class EvidenceRefresh(unittest.TestCase):
     def test_every_sdk_consumer_checks_the_archive_before_use(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
-        check = shell.split('case "$step" in')[1]
+        check, = (block for block in shell.split('case "$step" in')
+                  if "require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256" in block)
         consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
                      "R9d-All", "R13a", "R13c", "R14"}
         self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
@@ -115,7 +243,8 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1335)
+        self.assertEqual(len(owners), 1336)
+        self.assertEqual(owners["docs/guide/owner.md"], "R16-review")
         self.assertEqual(len(groups["port"]), 652)
         for name in ("R16-quick", "R16-review"):
             self.assertEqual(graph[name]["after"], ["R13"])
@@ -144,6 +273,17 @@ class EvidenceRefresh(unittest.TestCase):
             self.assertNotIn("pipx install", command)
             self.assertNotIn("rustup toolchain install", command)
             subprocess.run(["bash", "-n", "-c", command], check=True)
+
+    def test_linux_quick_runs_the_same_job_and_returns_its_failure(self):
+        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
+        launcher = ROOT / "scripts/rehearse-quick-linux.sh"
+        with tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "call", return_value=7) as call:
+            self.assertEqual(quick["main"](["--linux", folder]), 7)
+            call.assert_called_once_with(["bash", launcher, Path(folder).resolve()])
+        script = launcher.read_text()
+        self.assertIn("python3 -B scripts/rehearse-quick.py /logs", script)
+        self.assertIn("--network none", script)
+        subprocess.run(["bash", "-n", launcher], check=True)
 
     def test_unknown_cycles_overlaps_and_paused_inputs(self):
         validate = RUN["validate"]
@@ -215,6 +355,9 @@ class EvidenceRefresh(unittest.TestCase):
         still_open = gate["open_evidence"](owners, graph)
         self.assertEqual(set(still_open["records"]),
                          {*graph["R10"]["outputs"], *graph["R13"]["outputs"]})
+        paused = "docs/development/private-claim-hosts-all-2026-12-26.json"
+        self.assertEqual(still_open["pausedHosts"][paused], "not renewed")
+        self.assertTrue(all(paused not in node["outputs"] for node in graph.values()))
         self.assertEqual(still_open["steps"]["R12"], ["R10"])
         self.assertEqual(still_open["steps"]["R16-review"], ["R10", "R13"])
         with patch.dict(gate["inventory"].__globals__, assignments=lambda *args: owners):
@@ -405,6 +548,50 @@ class EvidenceRefresh(unittest.TestCase):
                 self.assertFalse(RUN["reason"](folder/"R1.json", "a", RUN["digest"]([])))
                 (folder / "R2.pending").write_text("in progress")
                 self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")
+
+
+    def test_wrong_pin_writer(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        pin = "scripts/record-pins/elaboration.json"
+        graph["R6-a1"]["outputs"].remove(pin)
+        graph["R6-a"]["outputs"].append(pin)
+        with self.assertRaisesRegex(ValueError, "wrong writer"):
+            RUN["validate"](graph, set(graph))
+
+    def test_undeclared_product(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        graph["R6-deployment"]["outputs"].remove("docs/development/sdk-deployment-corpus.json")
+        with self.assertRaisesRegex(ValueError, "undeclared outputs"):
+            RUN["validate"](graph, set(graph))
+
+    def test_producer_and_reader_converge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "state"
+            state.mkdir()
+            driver = root / "driver.sh"
+            driver.write_text('if [[ "$1" == R6-a1 ]]; then printf "{}\\n" > "$4"\n'
+                              'python3 -B - "$4" "$5" "$6" <<\'PY\'\n'
+                              'import hashlib,json,sys,pathlib\n'
+                              'a,b,p=sys.argv[1:]\n'
+                              'pathlib.Path(p).write_text(json.dumps({n:hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in (a,b)}))\n'
+                              'PY\nfi\necho completed "$1"\n')
+            names = json.loads(RUN["GRAPH"].read_bytes())["R6-a1"]["outputs"]
+            graph = {"R6-a1": node(light=True, outputs=names), "R6-a": node("R6-a1", light=True)}
+            for name in names:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("{}")
+            def git(*args):
+                return "\n".join([*names, "driver.sh"]) if args[0] == "ls-files" else "head"
+            with patch.dict(SCOPE, ROOT=root, STATE=state, DRIVER=driver, changed=set, git=git):
+                for expected in ("PASS", "SKIP"):
+                    with redirect_stdout(io.StringIO()) as log:
+                        self.assertEqual(RUN["schedule"](graph, graph, RUN["sources"](graph), root, False), 0)
+                    for step in graph:
+                        self.assertIn(f"{step}\t{expected}\t", log.getvalue())
+                (root / names[0]).write_text('{"changed":true}')
+                with self.assertRaisesRegex(ValueError, "products differ"):
+                    RUN["verify_products"]("R6-a1", root)
 
 
 if __name__ == "__main__":

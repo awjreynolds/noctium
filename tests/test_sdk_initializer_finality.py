@@ -10,9 +10,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-initializer-finality.py"))
 GENESIS = CHECK["AUDIT"]["GENESIS"]
-COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+COMPILER = FIXTURE["digest"](CHECK["IDENTITY"], ROOT)
 RECEIPT = runpy.run_path(str(ROOT / "tests/test_private_counter_finality.py"))["receipt"]
 
 
@@ -58,6 +59,7 @@ class InitializerFinality(unittest.TestCase):
 
     def test_a_run_names_the_compiler_that_it_built(self):
         work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
         external, report = subprocess.run, sample()
         programs, stale = [], False
 

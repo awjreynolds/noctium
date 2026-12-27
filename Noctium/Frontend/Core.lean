@@ -870,7 +870,11 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
   let current := ((← getCurrNamespace) ++ name).toString
   match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
   | some (_, declaration) => pure declaration
-  | none => throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
+  | none =>
+    let width := (name.toString.drop 4).toString
+    if name.toString.toLower.startsWith "uint" && width.toNat?.isSome then
+      throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
+    throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
 private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM NominalEnumType := do
   let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
@@ -2217,7 +2221,14 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let encodedValues ← sourceValues.mapM (typedLeaf env)
     let valueList ← sigmaExprListTerm encodedValues
     pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurveFab $environmentTerm $typeTerm $valueList))
-  | _ => throwErrorAt stx "unsupported Noctium expression"
+  | _ =>
+    if stx.raw[0].isIdent && stx.raw[1].isToken "(" then
+      let name := stx.raw[0].getId.toString
+      let hint := if name.toLower.contains "hash" then
+          "\nhelp: For a hash of Bytes32 use persistentHash32(...)."
+        else ""
+      throwErrorAt stx.raw[0] s!"Unknown function '{name}'.{hint}"
+    throwErrorAt stx "unsupported Noctium expression"
 where
   nativeOperand (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
     if let `(nlexpr| $n:num) := stx then return (.native, ← numeralTerm n .native)
@@ -2776,33 +2787,8 @@ private def statePathSchema (schema : List (String × StateKind)) (storage : TSy
     | throwErrorAt storage "state path requires a declared map or recursive tree"
   pure value
 
-private def lowerListPath (schema : List (String × StateKind)) (env : Bindings)
-    (path : TSyntax `nlpath) :
-    CommandElabM (TSyntax `ident × TSyntax `term × Types.CompositeEnv ×
-      Types.CompositeType × List (String × Ty)) := do
-  let (storage, sourceKeys) ← sourcePathParts path
-  unless sourceKeys.length ≤ 13 do
-    throwErrorAt path "List paths support at most 13 map keys"
-  let treeSchema ← treeStateSchema schema storage
-  let (keys, value) ← lowerTreePath env treeSchema sourceKeys
-  let .«list» environment type := value
-    | throwErrorAt path "List operation path must select a List value"
-  let fields ← match LedgerValueType.listElementFields environment type with
-    | .ok fields => pure fields
-    | .error message => throwErrorAt path message
-  pure (storage, ← pathKeysTerm keys, environment, type, fields)
-
 private def numberedComponent (index : Nat) : CommandElabM (TSyntax `term) :=
   `(Noctium.PathKey.mk (Noctium.Ty.uint 255) (Noctium.Expr.uint 255 $(natTerm index)))
-
-private def counterPathTerm (env : Bindings) (schema : LedgerValueType)
-    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term) := do
-  if let .numberedSet _ := schema then
-    unless keys.isEmpty do throwError "NumberedSet counter requires a root path"
-    return ← pathKeysTerm [← numberedComponent 0]
-  let (path, result) ← lowerTreePath env schema keys
-  let .counter := result | throwError "Counter operation path must select a Counter value"
-  pathKeysTerm path
 
 private def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
   if env.any (fun p => p.1 == id.getId.toString) then
@@ -3055,6 +3041,10 @@ where
       _root_.Bool.true
     | _ => _root_.Bool.false
 
+private def withContractAddresses (refs : List (String × Name)) (traces : List (String × LeafTrace)) :
+    List (String × LeafTrace) :=
+  refs.map (fun (name, _) => (name, .ofRole (.nominal .contractAddress))) ++ traces
+
 private def namedTraces (env : Bindings) (traces : List (String × LeafTrace)) : NamedTraces :=
   env.map fun (name, type, _) => (name, (traces.lookup name).getD .raw, some type)
 
@@ -3291,7 +3281,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
           | _ =>
             constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
-        traces := (id.getId.toString, (← leafTrace (namedTraces env traces) source).1) :: traces
+        traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) source).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
         nominalEnumEnv := bindNominalEnum nominalEnumEnv id.getId.toString sourceType.nominalEnum
@@ -3311,7 +3301,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
-        let (trace, _) ← leafTrace (namedTraces env traces) value
+        let (trace, _) ← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) value
         unless trace matches .raw do
           outputTraces := (id.getId.toString, trace) :: outputTraces
         let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
@@ -3485,6 +3475,9 @@ private structure EntryEffects where
   callerValues : List (TSyntax `term) := []
   ownAddresses : List (TSyntax `term) := []
 
+private def EntryEffects.addressTraces (state : EntryEffects) : List (String × LeafTrace) :=
+  withContractAddresses state.contractRefBindings state.traces
+
 private def elaborateLedgerFieldValues (state : EntryEffects) (payload : TSyntax `nlleaves)
     (fields : List (String × Ty)) (fieldTypes : List (String × CircuitSourceType) := []) :
     CommandElabM (TSyntax `term) := do
@@ -3567,6 +3560,31 @@ private def lowerMapPath (state : EntryEffects) (storage : TSyntax `ident) (sche
     (state.collectionNominals storage).pathKeys (state.collectionNominals storage).pathFieldKeys
     state.nominalFieldBindings
 
+private def lowerListPath (schema : List (String × StateKind)) (state : EntryEffects)
+    (path : TSyntax `nlpath) :
+    CommandElabM (TSyntax `ident × TSyntax `term × Types.CompositeEnv ×
+      Types.CompositeType × List (String × Ty)) := do
+  let (storage, sourceKeys) ← sourcePathParts path
+  unless sourceKeys.length ≤ 13 do
+    throwErrorAt path "List paths support at most 13 map keys"
+  let treeSchema ← treeStateSchema schema storage
+  let (keys, value) ← lowerMapPath state storage treeSchema sourceKeys
+  let .«list» environment type := value
+    | throwErrorAt path "List operation path must select a List value"
+  let fields ← match LedgerValueType.listElementFields environment type with
+    | .ok fields => pure fields
+    | .error message => throwErrorAt path message
+  pure (storage, ← pathKeysTerm keys, environment, type, fields)
+
+private def counterPathTerm (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
+    (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term) := do
+  if let .numberedSet _ := schema then
+    unless keys.isEmpty do throwError "NumberedSet counter requires a root path"
+    return ← pathKeysTerm [← numberedComponent 0]
+  let (path, result) ← lowerMapPath state storage schema keys
+  let .counter := result | throwError "Counter operation path must select a Counter value"
+  pathKeysTerm path
+
 private def lowerMapEntryPath (state : EntryEffects) (storage : TSyntax `ident) (schema : LedgerValueType)
     (keys : List (TSyntax `nlexpr)) : CommandElabM (TSyntax `term × LedgerValueType) :=
   if let .numberedSet ty := schema then do
@@ -3588,7 +3606,7 @@ private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
 /-- The address type of an expression, or `none` for raw Bytes32. -/
 private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexpr)
     (operation : String) : CommandElabM (Option NominalBytes32) := do
-  match (← leafTrace (namedTraces state.env state.traces) expression).1.role with
+  match (← leafTrace (namedTraces state.env state.addressTraces) expression).1.role with
   | .nominal type => pure (some type)
   | .raw => pure none
   | .undetermined => throwErrorAt expression
@@ -3897,7 +3915,7 @@ private def elaborateCounterLessThan (schema : List (String × StateKind))
     CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let keys ← counterPathTerm state.env treeSchema sourceKeys
+  let keys ← counterPathTerm state storage treeSchema sourceKeys
   let threshold ← checkedExpression state.env threshold (.uint (2 ^ 64 - 1))
   let (readName, updated) ← freshReadName depth state destination
   let term ← `(Noctium.Effect.counterLessThan
@@ -3968,7 +3986,7 @@ private def elaborateCounterBound (schema : List (String × StateKind))
     (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let keys ← counterPathTerm state.env treeSchema sourceKeys
+  let keys ← counterPathTerm state storage treeSchema sourceKeys
   let threshold ← checkedExpression state.env threshold (.uint (2 ^ 64 - 1))
   let term ← `(Noctium.Effect.counterBound
     $(stringTerm storage.getId.toString) $keys $bound $threshold)
@@ -3988,7 +4006,7 @@ private def elaborateCounterAdjust (schema : List (String × StateKind))
       `(Noctium.Expr.cast $(← tyTerm (.uint maximum)) $value)
   let (storage, keys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let path ← counterPathTerm state.env treeSchema keys
+  let path ← counterPathTerm state storage treeSchema keys
   let direction ← if subtract then `(Bool.true) else `(Bool.false)
   let term ← `(Noctium.Effect.counterAdjust
     $(stringTerm storage.getId.toString) $path $direction $value)
@@ -3997,7 +4015,7 @@ private def elaborateCounterAdjust (schema : List (String × StateKind))
 private def elaborateListLength (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (destinationId : TSyntax `ident)
     (depth : Nat) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, _, _) ← lowerListPath schema state.env path
+  let (storage, keys, _, _, _) ← lowerListPath schema state path
   let (readName, updated) ← freshReadName depth state destinationId
   let term ← `(Noctium.Effect.listLength
     $(stringTerm storage.getId.toString) $(stringTerm readName) $keys)
@@ -4014,7 +4032,7 @@ private def listElementTypeTerm (source : Syntax) (type : Types.CompositeType) :
 private def elaborateListHead (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (destination : TSyntax `ident) (depth : Nat)
     (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, _, type, fields) ← lowerListPath schema state path
   let (readName, updated) ← freshReadName depth state destination
   let (updated, destinations) ← match type with
     | .scalar ty => do
@@ -4054,7 +4072,7 @@ private def listLengthIsZero (storage : TSyntax `ident) (keys : TSyntax `term)
 private def elaborateListHeadOrDefault (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (present record : TSyntax `ident) (depth : Nat)
     (guard span : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, environment, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, environment, type, fields) ← lowerListPath schema state path
   ensureFresh state.env present
   let (state, isZero) ← listLengthIsZero storage keys "noctiumOptionalHeadLength" state
   let presentValue ← `(Noctium.Expr.eq $isZero (Noctium.Expr.bool Bool.false))
@@ -4090,7 +4108,7 @@ private def elaborateListHeadOrDefault (schema : List (String × StateKind))
 private def elaborateListPushFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (payload : TSyntax `nlledgervalue)
     (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, type, fields) ← lowerListPath schema state.env path
+  let (storage, keys, _, type, fields) ← lowerListPath schema state path
   let valuesTerm ← match payload with
     | `(nlledgervalue| $item:nlexpr) => do
       let .scalar ty := type
@@ -4113,7 +4131,7 @@ private def elaborateListPushFront (schema : List (String × StateKind))
 
 private def elaborateListPopFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (state : EntryEffects) : CommandElabM EntryEffects := do
-  let (storage, keys, _, _, _) ← lowerListPath schema state.env path
+  let (storage, keys, _, _, _) ← lowerListPath schema state path
   let term ← `(Noctium.Effect.listPopFront $(stringTerm storage.getId.toString) $keys)
   pure {state with terms := state.terms.push term}
 
@@ -4617,6 +4635,9 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
       elaborateTreeRead storage destination sourceKeys treeSchema depth state
     | some .opaqueString =>
       throwErrorAt storage "OpaqueString constructor metadata cannot be read by entrypoints"
+    | none =>
+      let name := storage.getId.toString
+      throwErrorAt storage s!"Unknown state '{name}'.{spellingHint name (schema.map Prod.fst)}"
     | _ => throwErrorAt storage "read requires a declared state cell or recursive tree"
   | "member" =>
     match schema.lookup storage.getId.toString with
@@ -4869,7 +4890,7 @@ private def EntryEffects.takeCoin (state : EntryEffects) (name : TSyntax `ident)
       | throwErrorAt name "coin '{key}' is not in scope"
     pure value
   let [nonce, color, amount] := values | throwErrorAt name "invalid coin '{key}'"
-  let trace := fun field => (state.traces.lookup s!"{key}_{field}").getD .raw
+  let trace := fun field => (state.addressTraces.lookup s!"{key}_{field}").getD .raw
   let everyPath := condition.isNone || (conditionName.isSome && conditionName == binding.condition)
   pure (if everyPath then state.dropUnused key else state,
     {nonce, color, amount, nonceTrace := trace "nonce", colorTrace := trace "color",
@@ -4973,8 +4994,10 @@ private def coinRecipient (state : EntryEffects) (recipient : TSyntax `nlcoinrec
     CommandElabM CoinRecipient := do
   match recipient with
   | `(nlcoinrecipient| contractOrUser($tag:nlexpr, $address:nlexpr)) =>
-    if (← nominalBytes32Of state address "contractOrUser").isSome then
-      throwErrorAt address "this value already has an address type. Give it as the recipient"
+    if let some role ← nominalBytes32Of state address "contractOrUser" then
+      unless role == .contractAddress && boolLiteralValue? tag == some _root_.Bool.true do
+        throwErrorAt address "this value already has an address type. Give it as the recipient"
+      if state.isOwnAddress address then return .own
     let value ← checkedExpression state.env address (.bytes 32)
     match tag with
     | `(nlexpr| false) => pure (.user value)
@@ -5037,7 +5060,7 @@ private def elaborateReceiveCoin (state : EntryEffects) (span guard : TSyntax `t
     | `(nlledgervalue| $value:nlexpr) => offeredCoinFields state value pure
     | `(nlledgervalue| $payload:nlleaves) => pure ([], ← leafExpressions payload)
     | _ => throwErrorAt offered "expected an offered coin"
-  let coin ← plainCoinTerms (bindings ++ state.env) state.traces values offered
+  let coin ← plainCoinTerms (bindings ++ state.env) state.addressTraces values offered
   let state := {state with callerValues := bindings.map (·.2.2) ++ state.callerValues}
   let anyColor ← match accepted with
     | `(nlexpr| $name:ident) => do
@@ -5068,7 +5091,7 @@ private def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term
   let whole := match amount with
     | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
     | _ => _root_.Bool.false
-  let (amountTrace, _) ← leafTrace (namedTraces state.env state.traces) amount
+  let (amountTrace, _) ← leafTrace (namedTraces state.env state.addressTraces) amount
   let amount ← checkedExpression state.env amount (.uint coinMaximum)
   let recipient ← coinRecipient state recipient
   let (state, coin) ← state.takeSpendable name
@@ -5118,7 +5141,7 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
   let domainValue ← checkedExpression state.env domain (.bytes 32)
   let amountSource := amount
   let amount ← checkedExpression state.env amount (.uint (2 ^ 64 - 1))
-  let names := namedTraces state.env state.traces
+  let names := namedTraces state.env state.addressTraces
   let (nonceTrace, _) ← leafTrace names nonce
   let (amountTrace, _) ← leafTrace names amountSource
   let nonce ← checkedExpression state.env nonce (.bytes 32)
@@ -6080,7 +6103,7 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
       $recipient:nlcoinrecipient) as $result:ident) =>
     elaborateMintCoin state span guard domain amount nonce (some recipient) result
   | `(nleffect| knownCoin($record:nlleaves) as $result:ident) =>
-    state.bindCoin result (← plainCoinTerms state.env state.traces (← leafExpressions record) record)
+    state.bindCoin result (← plainCoinTerms state.env state.addressTraces (← leafExpressions record) record)
       {owned := _root_.Bool.true} _root_.Bool.false
   | `(nleffect| $word:ident $coin:ident) =>
     unless word.getId == `discard do throwErrorAt word "unknown statement '{word.getId}'"
@@ -6104,7 +6127,7 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     else do
       let (ty, value, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings source
       pure (ty, value, ordinal, none)
-  let (trace, _) ← leafTrace (namedTraces state.env state.traces) source
+  let (trace, _) ← leafTrace (namedTraces state.env state.addressTraces) source
   let bound := {state with
     env := (name, ty, value) :: state.env
     nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
@@ -6150,7 +6173,7 @@ private def bindLedgerIteration (state : EntryEffects) (id : Ident) (item : Nat 
       | throwErrorAt id "ledger loop requires a readable input field"
     let ordinal := (state.nominalUIntBindings.lookup field).join
     let nominal := (state.nominalFieldBindings.lookup field).join
-    let trace := (state.traces.lookup field).getD .raw
+    let trace := (state.addressTraces.lookup field).getD .raw
     return {state with
       env := (name, ty, term) :: state.env
       nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
@@ -6297,7 +6320,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
           (← `(nlexpr| $arg:ident)) ty state.nominalFieldBindings
         bindings := (param, ty.type, value) :: bindings
-        traces := (param, (state.traces.lookup arg.getId.toString).getD .raw) :: traces
+        traces := (param, (state.addressTraces.lookup arg.getId.toString).getD .raw) :: traces
       let after ← elaborateStatements schema parent (depth + 1) fn.body {state with
         env := bindings
         sequences := []

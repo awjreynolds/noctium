@@ -520,7 +520,8 @@ def settled_sale(report):
 def run_live(work, output):
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     compiler = committed_compiler(
-        ROOT, *(source for _, _, source in OPERATIONS.values()), PROFILE.relative_to(ROOT))
+        ROOT, *(source for _, _, source in OPERATIONS.values()), PROFILE.relative_to(ROOT),
+        proof_imports=("tests/exercises/start/Terms.lean",), proof=True)
     env = environment(work, {}, cache)
     lean_env, emitted, artifacts = certify(work, env)
     check_receipt(lean_env, emitted)

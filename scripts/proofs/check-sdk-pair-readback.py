@@ -53,12 +53,12 @@ PROFILES = {
         "b43e12b226efc5dbeb996d56af7fced246ef7fab407bda34a69171552b31a110",
         "5342f82cb6f7be4d6de1007902ab6492dd722b460961e1c3a2c67a171e26db1b",
         "07239e6ab1e284ff7bbecd2203b9cf37accaae3f56c15209b5c952c3122ab7ad",
-        "ba27ddc1b1d1c2c05279fff1a9f326a9516a096683507f06b9ce229918b75d94"),
+        runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-pair-witness-readback"]),
     "arguments": profile("arguments",
         "6e20b0871fac4611d86626fab66f9c89541ede65ba068e0f36620973be788be2",
         "ca3df6b70cb687710340d98554ae4cab3e46ba0e989d78f338f67a2f9072e4d4",
         "b56e3c9a7f212e7189265a9d6c9e357671c4af13b645cb3ba850b04e34a1069c",
-        "eb0a7546602bf7c579d438fec5ea39f9298f8f61c79c9b175bf2d3e6a7a6eed2"),
+        runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-pair-arguments-readback"]),
 }
 
 

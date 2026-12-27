@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 
 SCHEDULES = "266c95b034c3f09d25941fe45e30bc6e2cf2271c59f1da31ff694a4ca32626c9"
@@ -18,6 +19,7 @@ def check(path, expected):
     with path.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
     if actual != expected:
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](str(path), expected, actual, after=path.read_bytes(), sources=("proofs", "scripts/proofs"))
         raise ValueError(f"Changed observer input {path.name} ({actual}). Review before updating the pin.")
 
 

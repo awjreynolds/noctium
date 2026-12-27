@@ -86,7 +86,7 @@ end
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitFieldInvoke with echoNativeProgram where
   private count : Count
-  let result := invoke(echoNative, [count])
+  let result := echoNative(count)
   output value : Count := disclose(result)
 end
 
@@ -99,7 +99,7 @@ end
 
 noctium_witness_circuit acceptsExplicitFieldInvokeErase with echoNativeProgram where
   private amount : Amount
-  let result := invoke(echoNative, [cast(Native, amount)])
+  let result := echoNative(cast(Native, amount))
   output value : Native := disclose(result)
 end
 
@@ -117,7 +117,7 @@ private def amountIdentityProgram : Helpers.Program := {
 
 noctium_witness_circuit fieldHelperIdentity with amountIdentityProgram where
   private amount : Amount
-  output value : Amount := disclose(invoke(identityAmount, [amount]))
+  output value : Amount := disclose(identityAmount(amount))
 end
 
 private def explicitFieldReturnProgram : Helpers.Program := {
@@ -133,12 +133,12 @@ private def explicitFieldReturnProgram : Helpers.Program := {
 
 noctium_witness_circuit explicitFieldHelperReturn with explicitFieldReturnProgram where
   private raw : Native
-  output value : Amount := disclose(invoke(rebrandAmount, [raw]))
+  output value : Amount := disclose(rebrandAmount(raw))
 end
 
 noctium_witness_circuit acceptsExplicitFieldHelperCast with amountIdentityProgram where
   private raw : Native
-  output value : Amount := disclose(invoke(identityAmount, [cast(Amount, raw)]))
+  output value : Amount := disclose(identityAmount(cast(Amount, raw)))
 end
 
 noctium_contract NominalFieldHelperContract where
@@ -169,7 +169,7 @@ private def mismatchedFieldHelperProgram : Helpers.Program := {
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMismatchedFieldHelperBody with mismatchedFieldHelperProgram where
   private count : Count
-  let result := invoke(mismatchedFieldHelper, [count])
+  let result := mismatchedFieldHelper(count)
   output value : Amount := disclose(result)
 end
 

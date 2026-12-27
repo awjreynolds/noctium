@@ -309,6 +309,27 @@ lean --run scripts/Driver.lean
         self.assertEqual(self.faults(script), [])
         self.assertEqual(len(self.faults(script.replace(",Final", ""))), 1)
 
+    def test_nested_jobs_after_an_empty_array_follow_each_invocation(self):
+        script = """launch() {
+  local -a pids=()
+  for job in "$@"; do
+    ("$job") &
+    pids+=("$!")
+  done
+}
+group() {
+  base() {
+    lean -o examples/Base.olean examples/Base.lean
+  }
+  launch base
+}
+launch group
+lean proofs/Left.lean
+"""
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(self.faults(script.replace("  launch base", "")), [
+            "scripts/replay.sh: proofs/Left.lean imports examples.Base, which is not compiled before it"])
+
     def test_functions_arrays_and_called_scripts_are_followed(self):
         self.write("scripts/base.sh", 'lean -o "$1/examples/Base.olean" examples/Base.lean\n')
         script = """bash scripts/base.sh "$scratch"

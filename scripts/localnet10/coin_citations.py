@@ -48,7 +48,7 @@ def citations(text, collection, field, expected):
 def promote(root):
     record = json.loads((root / RECORD).read_bytes(), object_pairs_hook=unique)
     current = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=unique)
-    verified(record, current, compiler_digest(root, "HEAD"))
+    verified(record, current, compiler_digest(root, "HEAD", SOURCE))
     matrix = root / "docs/compatibility/compact-feature-matrix.json"
     native = root / "docs/compatibility/native-220.json"
     features = citations(matrix.read_text(), "features", "observedEvidence", COIN_ROWS)

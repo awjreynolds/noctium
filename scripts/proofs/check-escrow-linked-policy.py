@@ -92,6 +92,24 @@ def check(candidate: Path, candidate_pin: str, artifacts: Path, *, report_path: 
             "theoremRoots": len(roots), "independentPolicyReviewVerified": False, "releaseApproved": False}
 
 
+def review_candidate(path, approved, artifacts):
+    review = runpy.run_path(str(HERE / "pin_review.py"))["review"]
+    baseline = path.read_bytes()
+    data = ARTIFACT["strict_json"](baseline, "candidate")
+    require(data["sourceSha256"].keys() == SOURCE_FILES, "candidate_source_inventory_mismatch")
+    for names, folder in (("sourceSha256", ROOT), ("artifactSha256", artifacts)):
+        for name in data[names]:
+            _, raw = ARTIFACT["safe_artifact"](folder, name, "candidate_input")
+            data[names][name] = sha(raw)
+    data["evidence"]["reportSha256"] = sha(REPORT_PATH.read_bytes())
+    candidate = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
+    review("escrow policy", sha(baseline), sha(candidate), before=baseline, after=candidate)
+    review("escrow approval", approved or "no reader digest supplied", sha(baseline),
+           after=baseline, sources=(str(path),))
+    review("escrow manifest", MANIFEST_PIN, sha((artifacts / "noctium.json").read_bytes()),
+           after=(artifacts / "noctium.json").read_bytes(), sources=("examples/EligibilityEscrowComposition.lean", "Noctium"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--candidate", type=Path, required=True)
@@ -99,6 +117,7 @@ def main() -> None:
     parser.add_argument("--artifacts", type=Path, required=True)
     args = parser.parse_args()
     try:
+        review_candidate(args.candidate, args.candidate_sha256, args.artifacts)
         report = check(args.candidate, args.candidate_sha256, args.artifacts)
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"{OPERATION}: {error}\n")

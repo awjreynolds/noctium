@@ -1,3 +1,4 @@
+import proofs.SDKConstructorInspectImpact
 import proofs.SDKConstructorInspectVerification
 
 open Lean Noctium Noctium.Verification Noctium.SDKConstructorInspectVerification
@@ -85,6 +86,8 @@ def main (args : List String) : IO Unit := do
   let [dir] := args | throw (IO.userError "expected ConstructorPreflight artifact directory")
   let path := System.FilePath.mk dir / "ConstructorPreflight.inspect.impact.json"
   let plan ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+  unless Noctium.SDKConstructorInspectImpact.matchesPlan plan do
+    throw (IO.userError "unexpected ConstructorInspect plan")
   IO.ofExcept checkSource
   IO.ofExcept (layout plan)
   let cells ← IO.ofExcept (plan.getObjValAs? (Array Json) "state")

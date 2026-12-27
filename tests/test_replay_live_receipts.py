@@ -351,7 +351,7 @@ class Bundles(unittest.TestCase):
                 {"role": "verifierKey", "sha256": OTHER}, {"role": "abi", "sha256": STATE}]}))
             asked = []
             runner = SimpleNamespace(assembled=lambda part: asked.append(part) or made)
-            recipe = {"roles": ["ledger"], "entries": {"tip": "tests/A.lean#A.tip"}}
+            recipe = {"roles": ["ledger"], "entries": {"tip": "tests/A.lean#A.tip", "other": "tests/B.lean#B.run"}}
             log = Path(folder) / "step.log"
             log.write_text('{"status": "assembled", "k": 13, "rows": 6646}\n')
             step = {"ok": True, "files": {"A.other.witness.json": STATE}, "log": "a.log"}
@@ -373,6 +373,7 @@ class Bundles(unittest.TestCase):
                 "compilerDigest": PLAN, "nativeZkirRevision": "0" * 40, "k": 13, "rows": 6646,
                 "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN, "verifierKeySha256": OTHER})
         self.assertEqual(asked, [{"assemble": "A.tip", "source": "tests/A.lean",
+                                  "contracts": ["tests/A.lean", "tests/B.lean"],
                                   "roles": ["ledger"], "witness": has} for has in (False, True)])
 
     def test_new_receipt_binds_current_artifacts_only(self):
@@ -381,7 +382,7 @@ class Bundles(unittest.TestCase):
                              "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN}}
         with patch.dict(SCOPE, program_record=lambda _: {"path": "p"}):
             rows = {"C-ADT-COUNTER-INCREMENT": ["tip"]}
-            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(runtime=OTHER),
+            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(live_compiled=OTHER),
                                     artifacts, observed(CALL), {"transactionId": CALL})
         self.assertEqual(value["rows"], rows)
         emitted = {CIRCUIT: [source, "A.tip.zkir"], PLAN: [source, "A.tip.impact.json"]}
@@ -405,7 +406,7 @@ class Runs(unittest.TestCase):
 
     def attempt(self, report, seen, recorded=None, **changes):
         with tempfile.TemporaryDirectory() as folder:
-            runner = SimpleNamespace(scratch=folder, runtime=OTHER)
+            runner = SimpleNamespace(scratch=folder, live_compiled=OTHER)
             recipe = {"test": "t", "entries": {"tip": "s#e"}, "expect": {}, "prefix": "X",
                       **changes}
             content = json.dumps({"compiler": {"sourceDigest": PLAN}}).encode()
@@ -533,6 +534,147 @@ class Runs(unittest.TestCase):
         self.assertEqual(written[0]["report"]["network"], "preview")
 
 
+class RunInputs(unittest.TestCase):
+    def test_live_run_refuses_profile_overrides_before_build(self):
+        with patch.dict(os.environ, CARGO_PROFILE_TEST_OPT_LEVEL="0"), patch.dict(
+                live["replay"], head_revision=lambda: self.fail("live run reached revision selection")):
+            with self.assertRaisesRegex(ValueError, "CARGO_PROFILE_TEST_OPT_LEVEL"):
+                live["run"](SimpleNamespace(draft=True), {})
+
+    def test_live_run_refuses_lean_overrides_before_build(self):
+        for name in ("LEAN_PATH", "LEAN_SYSROOT", "ELAN_TOOLCHAIN", "NOCTIUM_USE_LEAN_PATH"):
+            with self.subTest(name=name), patch.dict(os.environ, {name: "1"}), patch.dict(
+                    live["replay"], head_revision=lambda: self.fail("live run reached revision selection")):
+                with self.assertRaisesRegex(ValueError, name):
+                    live["run"](SimpleNamespace(draft=True), {})
+
+
+    def test_current_checkout_rechecks_each_run_input(self):
+        execution = receipts.live_execution
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+
+            def put(name, value="initial"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(value)
+                return path
+            for name in ("scripts/replay-live-receipts.py", "scripts/replay-native-220.py",
+                         "scripts/live_operations.py", "scripts/live_execution.py", "scripts/development_chain.py",
+                         "scripts/check-native-220.py", "scripts/compiler_identity.py", "scripts/zkir/published_tool.py",
+                         "scripts/record_opens.c", "scripts/preview/package.json", "scripts/preview/package-lock.json",
+                         "lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock", "runtime/Cargo.toml",
+                         "runtime/rust-toolchain.toml", ".lake/build/bin/noctium", "profile", "file", "import.lean",
+                         "build/verified-params/bls_midnight_2p9", "build/verified-params/transaction",
+                         "compiled", "tests/read.json", "tests/unread.json"):
+                put(name)
+            put("scripts/replay-native-220.py", "import midnight_targets")
+            put("scripts/midnight_targets.py")
+            put("scripts/localnet/observe-contracts.mjs", "import './child.mjs'")
+            put("scripts/localnet/child.mjs", "import './grandchild.mjs'")
+            put("scripts/localnet/grandchild.mjs")
+            put("scripts/preview/node_modules/@polkadot/api/index.js")
+            put("runtime/src/lib.rs", 'include_bytes!("../../compiled"); std::fs::read("../tests/read.json");')
+            put("runtime/tests/other.rs", 'std::fs::read("../tests/unread.json");')
+            binary = put("build/native-220/target/test")
+            recipe = FRESH_RECIPE | {"expect": {}, "roles": []}
+            artifact = FRESH["artifacts"]["op"] | {"k": 9}
+            def identify(checkout, source):
+                self.assertEqual((checkout, source), (root, "file"))
+                return SimpleNamespace(digest=OTHER)
+
+            replay = live["replay"] | {"PROFILE": "profile", "lean_closure": lambda _: [root / "import.lean"],
+                                       "committed_compiler": identify}
+            versions = {"node": "v1", "docker": "1/1"}
+            scope = live | {"ROOT": root, "replay": replay, "CHAIN": dict(live["CHAIN"]),
+                            "OBSERVER_PACKAGES": root / "scripts/preview", "given_inputs": lambda *_: {},
+                            "bundle": lambda *_: (root, artifact), "docker": lambda *_: versions["docker"],
+                            "program_record": lambda _: {"sha256": replay["digest_path"](binary)}}
+            raw = put(RECEIPT, json.dumps(FRESH | {"program": scope["program_record"](recipe) | {"path": "test"}}))
+            proof = "build/evidence-refresh/checked/" + execution.digest(RECEIPT)
+
+            def accepted():
+                return execution.current_authorization(root, RECEIPT, recipe, OTHER, BUILT) is not None
+            with patch.dict(replay["digest_files"].__globals__, ROOT=root), \
+                    patch.dict(os.environ, MIDNIGHT_PP=str(root / "build/verified-params")), \
+                    patch.object(execution.runpy, "run_path", side_effect=lambda _: dict(scope)), \
+                    patch.object(execution, "payload", return_value=execution_inputs(OTHER)["bundles"]["op"]), \
+                    patch.object(subprocess, "check_output", side_effect=lambda cmd, **kw: versions.get(cmd[0], "1")):
+                subject = execution.subject_for(RECEIPT, recipe, {"op": (root, artifact)},
+                                                root / "build/verified-params", BUILT, scope, execution.SHARED_LEDGER)
+                record = {"inputs": subject, "receipt": replay["digest_path"](raw)}
+                put(proof, json.dumps({"recorded": record, "current": subject}))
+                self.assertTrue(accepted())
+                for name in ("compiled", "tests/read.json", "tests/unread.json", "scripts/replay-native-220.py",
+                             "scripts/midnight_targets.py", "scripts/localnet/grandchild.mjs", "import.lean",
+                             "scripts/preview/node_modules/@polkadot/api/index.js", "profile", ".lake/build/bin/noctium",
+                             "build/verified-params/bls_midnight_2p9", "build/verified-params/transaction"):
+                    with self.subTest(name=name):
+                        previous = (root / name).read_text()
+                        put(name, previous + "\n")
+                        self.assertEqual(accepted(), name == "tests/unread.json")
+                        put(name, previous)
+                for mapping, key in ((versions, "node"), (versions, "docker"), (scope["CHAIN"], "NODE_IMAGE"),
+                                     (scope["CHAIN"], "GENESIS"), (scope["CHAIN"], "SPEC_VERSION")):
+                    with self.subTest(key=key), patch.dict(mapping, {key: STATE}):
+                        self.assertFalse(accepted())
+                self.assertTrue(accepted())
+
+    def test_compiler_and_open_log_refuse_a_missing_read(self):
+        inputs = live["live_inputs"]
+        recipe = {"entries": {}}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for check in (lambda: inputs.check_compiled(root, {"a": recipe}, {"omitted"}),
+                          lambda: inputs.check_trace(root, recipe, {"omitted": OTHER}, root / "cache")):
+                with self.assertRaisesRegex(ValueError, "unlisted live inputs.*omitted"):
+                    check()
+
+    def test_only_deployment_audit_reads_the_wide_compiler(self):
+        inputs = live["live_inputs"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            module = root / "Noctium/Verification/SourceEffects.lean"
+            module.parent.mkdir(parents=True)
+            module.write_text("before")
+            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py",
+                         *set(inputs.SOURCES) - {"Noctium"}):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+
+            def subject(program):
+                paths = inputs.run_files(root, {"program": program, "entries": {}}, {})
+                return receipts.live_execution.digest([(p, (root / p).read_text()) for p in sorted(paths)])
+
+            audit, library = subject("deployment_audit"), subject("--lib")
+            module.write_text("after")
+            self.assertNotEqual(audit, subject("deployment_audit"))
+            self.assertEqual(library, subject("--lib"))
+
+    def test_compiled_and_read_files_follow_each_program(self):
+        inputs = live["live_inputs"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "runtime/tests").mkdir(parents=True)
+            (root / "tests").mkdir()
+            (root / "runtime/tests/a.rs").write_text(
+                'include_bytes!("../../compiled"); std::fs::read("../tests/read.json");')
+            (root / "runtime/tests/b.rs").write_text('std::fs::read("../tests/unread.json");')
+            for name in ("compiled", "tests/read.json", "tests/unread.json"):
+                (root / name).write_text("before")
+            recipe = {"program": "a", "entries": {}}
+
+            def runtime():
+                paths = inputs.run_files(root, recipe, {})
+                return {name: (root / name).read_bytes() for name in paths}
+            original = runtime()
+            for name in ("compiled", "tests/read.json", "tests/unread.json"):
+                with self.subTest(name=name):
+                    (root / name).write_text("after")
+                    self.assertEqual(original == runtime(), name == "tests/unread.json")
+                    (root / name).write_text("before")
+
+
 class Phases(unittest.TestCase):
     """`--prepare` builds without a node, and `--prepared` runs exactly what it built."""
 
@@ -554,7 +696,7 @@ class Phases(unittest.TestCase):
                         compiled_in=lambda: {"a"}, disposable_ledger=ledger,
                         program_record=lambda _: {"sha256": program},
                         repeat=lambda used, name, *rest: steps.append(name)
-                        or self.assertEqual(used.runtime, "runtime")), \
+                        or self.assertEqual(used.live_compiled, [compiled, str(ROOT / "a")])), \
                 redirect_stdout(io.StringIO()):
             live["run"](options, {name: {} for name in names})
         return steps
@@ -595,8 +737,8 @@ class Processes(unittest.TestCase):
             program.write_text(f"#!{sys.executable}\n{script}\n")
             program.chmod(0o700)
             with patch.dict(live["replay"], programs_for=lambda *_: {"--lib": {"path": str(program)}},
-                            exact_tests=lambda _, names: names):
-                return live["run_test"]({"test": "t", **recipe}, {"cache": "/c"}, folder,
+                            exact_tests=lambda _, names: names, recording=lambda _: {}, opened_files=lambda _: {}):
+                return live["run_test"]({"test": "t", "entries": {}, **recipe}, {"cache": "/c"}, folder,
                                         Path(folder) / "logs/t.log")
 
     def test_longer_or_missing_test_names_do_not_count(self):
@@ -616,6 +758,15 @@ class Processes(unittest.TestCase):
                                 (passed, "no report")):
             with self.assertRaisesRegex(ReplayError, message):
                 self.run_test(script)
+
+    def test_funded_child_only_receives_declared_settings(self):
+        script = """import json, os
+print(json.dumps({k: os.getenv(k) for k in ("NOCTIUM_X", "RAYON_NUM_THREADS", "NOCTIUM_RECIPE")}))
+print("test t ... ok")
+print("test result: ok. 1 passed")"""
+        with patch.dict(os.environ, NOCTIUM_X="stray", RAYON_NUM_THREADS="8"):
+            self.assertEqual(self.run_test(script, env={"NOCTIUM_RECIPE": "{cache}"}),
+                             {"NOCTIUM_X": None, "RAYON_NUM_THREADS": None, "NOCTIUM_RECIPE": "/c"})
 
     def test_a_test_makes_its_keys_from_the_given_parameters(self):
         script = ("import json, os;print(json.dumps({'found': os.environ['MIDNIGHT_PP']}));"
@@ -726,7 +877,8 @@ class Processes(unittest.TestCase):
         tools = {**live["replay"], "Inventory": lambda: None, "Runner": lambda *_: BUILT,
                  "committed_revision": committed, "write_json": lambda *_: None}
         with patch.dict(SCOPE, replay=tools, clean_runtime=lambda: None, prepare=lambda *_: None,
-                        compiled_in=lambda: {KEY_RECEIPT, "runtime/src/lib.rs"}):
+                        compiled_in=lambda: {KEY_RECEIPT, "runtime/src/lib.rs"}), patch.object(
+                            live["live_inputs"], "check_compiled"):
             live["run"](SimpleNamespace(draft=False, prepare=True, prepared=False), {})
         self.assertEqual(asked, [set(RECIPES), set(RECIPES) - {KEY_RECEIPT}])
 
@@ -824,9 +976,11 @@ class Processes(unittest.TestCase):
 
     def accepted(self, root, runtime=OTHER):
         with patch.dict(receipts.LIVE_RECIPES, {RECEIPT: FRESH_RECIPE}), \
-                patch.object(receipts, "compiler_digest", return_value=OTHER):
+                patch.object(receipts, "compiler_digest", return_value=OTHER), \
+                patch.object(receipts.live_execution, "checkout_subject",
+                             return_value=execution_inputs(self.binary) | {"runtimeInputs": runtime}):
             return receipts.holds(receipts.check_execution(
-                root, RECEIPT, {"state": "identical", "live": True}, runtime=runtime))
+                root, RECEIPT, {"state": "identical", "live": True}, runner=BUILT))
 
     def test_a_fresh_run_gives_the_line_of_the_step_and_an_accepted_authorization(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -866,8 +1020,10 @@ class Processes(unittest.TestCase):
                  "BUILD_OPTIONS": live["BUILD_OPTIONS"], "given_inputs": lambda *_: {},
                  "program_record": lambda _: {"sha256": OTHER}}
         recipe = {"test": "t", "entries": {}, "expect": {}, "rows": {}, "roles": {}}
-        own, shared = (states["subject_for"]("a", recipe, {}, "/c", BUILT, scope, states[ledger])
-                       for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
+        subject = states["subject_for"]
+        with patch.dict(subject.__globals__, tool_inputs=lambda *_: OTHER):
+            own, shared = (subject("a", recipe, {}, "/c", BUILT, scope, states[ledger])
+                           for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
         self.assertEqual({key for key in own if own[key] != shared[key]}, {"initialState"})
 
     def test_a_client_run_starts_the_built_program(self):
@@ -919,6 +1075,93 @@ class Processes(unittest.TestCase):
             choose(known, ["x-receipt", "z-receipt"])
 
 
+class Workers(unittest.TestCase):
+    def test_docker_budget_and_port_pairs(self):
+        workers = live["ledger_workers"]
+        self.assertEqual([workers.capacity(n << 30) for n in (2, 7, 9, 12)], [1, 2, 3, 4])
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        ports = workers.ports_for(4, graph)
+        self.assertEqual(len({p + i for p in ports for i in (0, 1)}), 8)
+        for port in (ports[-1], ports[-1] + 1):
+            with self.assertRaisesRegex(ValueError, "overlaps"):
+                workers.ports_for(4, {"step": {"port": port}})
+        for count in (0, 5):
+            with self.assertRaisesRegex(ValueError, "one to four live workers"):
+                workers.ports_for(count, graph)
+
+    def test_ledger_group_holds_both_slots_and_all_ports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            helper = root / "ledger.py"
+            helper.write_text("""import os
+from pathlib import Path
+DIRECTORY = Path(__file__).parent
+SLOTS = 2
+def hold_port():
+    return (DIRECTORY / os.environ["LEDGER_PORT"]).open("x")
+def acquire():
+    return (DIRECTORY / f"slot-{len(list(DIRECTORY.glob('slot-*')))}").open("x")
+""")
+            with live["ledger_workers"].reserve(helper, [2, 4, 6, 8]):
+                self.assertEqual(len(list(root.glob("slot-*"))), 2)
+                self.assertEqual({int(p.name) for p in root.glob("[0-9]*")}, set(range(2, 10)))
+
+    def test_helper_precedes_indexer_on_same_worker(self):
+        ref = live["live_inputs"].INDEXER_REFERENCE
+        indexer, = [n for n in RECIPES if RECIPES[n].get("indexer")]
+        for workers in range(1, 5):
+            names, groups = live["assignments"](RECIPES, set(), range(workers))
+            self.assertEqual(sorted(n for group in groups for n in group), sorted(RECIPES))
+            group, = [g for g in groups if ref in g]
+            self.assertIn(indexer, group)
+            self.assertLess(group.index(ref), group.index(indexer))
+
+    def test_wrong_chain_crossed_port_and_dead_node(self):
+        for port, running, genesis, reason in (("5", "true", OTHER, "genesis"),
+                                                ("6", "true", live["GENESIS"], "relay"),
+                                                ("5", "false", live["GENESIS"], "dead")):
+            def docker(action, *_):
+                return running if action == "inspect" else f"127.0.0.1:{port}"
+            with patch.dict(SCOPE, docker=docker, rpc=lambda *_: "0x" + genesis), self.assertRaisesRegex(
+                    ReplayError, reason):
+                live["verify_ledger"](("http://127.0.0.1:5", "a"), 5, False)
+
+    def test_duplicate_and_missing_assignment_before_start(self):
+        for groups in ([["a"], ["a"]], [["a"], []]):
+            with patch.dict(SCOPE, assignments=lambda *_: (["a", "b"], groups)), patch.dict(
+                    live["replay"], recorder=lambda: None), self.assertRaisesRegex(ReplayError, "duplicate or missing"):
+                live["run_workers"](None, {"a": {}, "b": {}}, None, None, set(), [5, 7])
+
+    def test_failed_node_replaced_and_results_ordered(self):
+        import threading
+        started, seen = [], {}
+        finished = threading.Event()
+
+        def ledger(port, _):
+            started.append(port)
+            return nullcontext((port, len(started)))
+
+        def record(local, name, recipe, node, *_):
+            seen[name] = (node, local.scratch)
+            if name == "b":
+                finished.set()
+            if name == "a":
+                self.assertTrue(finished.wait(5))
+                raise ConnectionError("node died")
+
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output, patch.dict(
+                SCOPE, disposable_ledger=ledger, verify_ledger=lambda *_: None, record_shared=record,
+                checked_file=lambda n: Path(folder) / n), patch.dict(live["replay"], recorder=lambda: None):
+            runner = SimpleNamespace(scratch=Path(folder), shim_environment=lambda: {})
+            result = live["run_workers"](runner, dict.fromkeys("dcba", {}), None, lambda: None, set(), [5, 7])
+            self.assertEqual(result, ["a"])
+            self.assertEqual(output.getvalue().splitlines(),
+                             ["FAILED a: node died", "recorded b", "recorded c", "recorded d"])
+            self.assertNotEqual(seen["a"][0], seen["c"][0])
+            self.assertNotEqual(seen["a"][1], seen["b"][1])
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+
 class Ledger(unittest.TestCase):
     def containers(self, indexer, fail=None):
         """Record the docker commands of one ledger, with an optional failing start."""
@@ -952,10 +1195,12 @@ class Ledger(unittest.TestCase):
         self.assertEqual(str(refused.exception), "the node has another genesis")
 
     def test_everything_that_started_is_removed_in_reverse(self):
-        for indexer, fail, count in ((False, None, 3), (True, None, 4), (True, "-relay", 2)):
+        for indexer, fail, count in ((False, None, 3), (True, None, 4), (True, "-relay", 3)):
             made, removed = self.containers(indexer, fail)
             name = made[0][-1]
             started = [w[w.index("--name") + 1] for w in made if "--name" in w]
+            if fail:
+                started.append(name + fail)
             expected = [["rm", "-f", "-v", item] for item in reversed(started)]
             self.assertEqual(removed, [*expected, ["network", "rm", name]])
             self.assertEqual(len(removed), count)

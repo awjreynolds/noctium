@@ -127,6 +127,14 @@ def transcript(body):
 
 
 class InstalledScratch(unittest.TestCase):
+    def test_project_commands_resolve_temporary_paths_before_use(self):
+        resolved = r"\brealpathSync\s*\(\s*(?:os\s*\.\s*)?tmpdir\s*\(\s*\)\s*\)"
+        for path in (ROOT / "scripts").glob("project-*"):
+            if path.suffix in {".ts", ".mjs", ".js"}:
+                with self.subTest(script=path.name):
+                    source = re.sub(resolved, "", path.read_text())
+                    self.assertNotRegex(source, r"\btmpdir\s*(?:\(|as\b)")
+
     def test_installed_host_resolves_linked_tmpdir(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -156,6 +164,7 @@ class TokenGuide(unittest.TestCase):
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
+        "owner": ["sh", "lean", "lean tests", "sh"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
         "localnet": ["sh"],
@@ -194,6 +203,15 @@ class TokenGuide(unittest.TestCase):
                 for item in (".lake", "examples", "scripts", "runtime", "lean-toolchain", "lakefile.lean",
                              "lake-manifest.json", "Noctium", "Noctium.lean", "NoctiumMain.lean", "profiles"):
                     (work / item).symlink_to(ROOT / item)
+
+            def project(name):
+                folder = home / "work" / name
+                if not release:
+                    for item in folder.parent.iterdir():
+                        if item.is_symlink():
+                            (folder / item.name).symlink_to(item.resolve())
+                return folder
+
             for name, expected in self.pages.items():
                 page = (guide / f"{name}.md").read_text()
                 fences = FENCE.findall(page)
@@ -209,6 +227,8 @@ class TokenGuide(unittest.TestCase):
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)
+                    elif kind == "lean tests":
+                        (work / "Tests.lean").write_text(body)
                     elif kind == "lean":
                         path.write_text(body)
                         if name == "first":
@@ -234,7 +254,19 @@ class TokenGuide(unittest.TestCase):
                             self.assertNotIn("PASS compiled circuit replay", output)
                             continue
                         self.assertEqual(result.returncode, 0, f"{name}: {body}\n{output}")
-                        if "noctium check" in body:
+                        if name == "owner" and index == 0:
+                            faucet = work
+                            work = project("Owned")
+                            path = work / "Contract.lean"
+                        if name == "owner" and index == 3:
+                            self.assertIn("checked 2 circuit(s), 1 contract(s)", output)
+                            self.assertIn("PASS unit self transfer", output)
+                            self.assertIn("3 passed, 0 failed", output)
+                            self.assertIn("PASS compiled circuit replay (11 calls)", output)
+                            self.assertIn("Mine.mint compiled replay: 4 accepted, 2 refused", output)
+                            self.assertIn("Mine.transfer compiled replay: 2 accepted, 3 refused", output)
+                            work = faucet
+                        elif "noctium check" in body:
                             count = 2 if name == "calls" else 1
                             self.assertIn(f"checked {count} circuit(s), {count} contract(s)", output)
                         if name == "testing" and index == 1:
@@ -242,15 +274,12 @@ class TokenGuide(unittest.TestCase):
                             self.assertIn("PASS compiled circuit replay (6 calls)", output)
                             self.assertIn("Token.claim compiled replay: 2 accepted, 4 refused", output)
                         if name == "proof":
+                            self.assertIn("proof registered: payout", output)
                             self.assertNotIn("warning:", output)
                 if name == "README":
                     self.assertIn("3 passed, 0 failed", output)
                     self.assertIn("PASS compiled circuit replay (21 calls)", output)
-                    if not release:
-                        for item in work.iterdir():
-                            if item.is_symlink():
-                                (work / "Faucet" / item.name).symlink_to(item.resolve())
-                    work = work / "Faucet"
+                    work = project("Faucet")
                 if name == "checks":
                     self.assertTrue((work / "build/token-guide/noctium.json").is_file())
                     self.assertEqual((work / "TokenForReview.lean").read_text(), path.read_text())

@@ -24,7 +24,7 @@ MODULE = "proofs.SDKInspectConformance"
 SOURCE_SHA256 = "920ec2a56d4c58ce814927004bd28e611a48fb628bd6956608f2586c1d365fae"
 REPORT = "fbac2ceb9db7ddf47fe7a5c4b2d0b59b68dcf6258ebf47d1793411c95a46a1c0"
 PROOFS = "e1ae53cfe88774e281567a708905f77f0c43d2c67fb32d543ca1c1f8e9a7c295"
-READBACK = "12b3533ac555e4f51624d916b78885346b0c655dcc2ef98d65df5c1692abcfd8"
+READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-inspect-readback"]
 INSPECTION_FRAMES = "72d5dd46aa84ad27808aca7f00a05390f10b7a70904d99940fcf272ed09f0324"
 SUPPORT = {
     **CTOR["SUPPORT"],

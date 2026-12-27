@@ -13,5 +13,5 @@ private def ambiguousHelpers : Helpers.Program := {
 
 noctium_witness_circuit ambiguousHelperCall with ambiguousHelpers where
   public value : UInt 3
-  output result : Native := disclose(invoke(selected, [value]))
+  output result : Native := disclose(selected(value))
 end

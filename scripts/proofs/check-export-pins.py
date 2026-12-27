@@ -121,6 +121,12 @@ def changed(root, record):
     for name in record["filesWithoutExportPin"] + record["records"]:
         if not (root / name).is_file() or not DIGEST.search((root / name).read_text()):
             yield f"{name}: the file has no digest, remove it from the list"
+        elif name == "scripts/record-pins/private-claim-manifest.sha256":
+            pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"](root)
+            fixture = root / "tests/fixtures/claim-manifests/deployment.json"
+            if ((root / name).read_text() != pins["nativeManifest"] or not fixture.is_file()
+                    or hashlib.sha256(fixture.read_bytes()).hexdigest() != pins["nativeManifest"]):
+                yield f"{name}: the manifest differs from its reviewed digest"
         elif name == "tests/deployment57-public/deployment.json":
             pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"](root)
             if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins["deployment"]:
@@ -202,13 +208,15 @@ def run_replay(root, replay, new, log):
     return None
 
 
-def rebuild(root, record, names):
+def rebuild(root, record, names, passes=None):
     """Run each replay, also after a failure, and return the names that failed."""
     scratch = root / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     failed = []
     with tempfile.TemporaryDirectory(prefix="export-pins.", dir=scratch) as directory:
         for name in names:
+            if passes and passes(name, record["replays"][name]):
+                continue
             start = time.monotonic()
             reason = run_replay(root, record["replays"][name], Path(directory, name),
                                 Path(directory, name + ".log"))
@@ -223,6 +231,7 @@ def rebuild(root, record, names):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--rebuild", nargs="*", metavar="NAME")
+    parser.add_argument("--proof-passes", type=Path)
     args = parser.parse_args()
     record = json.loads((ROOT / LIST).read_text())
     faults = [*unlisted(ROOT, record), *changed(ROOT, record), *unreached(ROOT, record)]
@@ -236,7 +245,12 @@ def main():
         return
     if unknown := set(args.rebuild) - record["replays"].keys():
         raise SystemExit(f"unknown replay {min(unknown)}")
-    if failed := rebuild(ROOT, record, args.rebuild or record["replays"]):
+    passes = None
+    if args.proof_passes:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from proof_replay import approved
+        passes = approved(ROOT, args.proof_passes)
+    if failed := rebuild(ROOT, record, args.rebuild or record["replays"], passes):
         raise SystemExit(f"{len(failed)} replays failed: {', '.join(failed)}")
 
 

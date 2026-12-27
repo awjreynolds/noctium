@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -113,7 +114,7 @@ class Runtime(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
-        for name in (PROGRAM, BUNDLER):
+        for name in (PROGRAM, BUNDLER, "scripts/cargo_target.py", "runtime/Cargo.toml"):
             shutil.copy(ROOT / name, self.root / name)
         self.tools.mkdir()
         for name in ("lake", "cargo"):
@@ -193,6 +194,13 @@ class Runtime(unittest.TestCase):
         for value in (assembled["MIDNIGHT_PP"], live["MIDNIGHT_PP"],
                       live["NOCTIUM_TEST_PARAMETER_CACHE"]):
             self.assertEqual(value, "/pinned/parameters")
+
+    def test_profile_override_stops_standalone_recording_before_build(self):
+        for words in ([], ["prepare", str(self.root / "build")]):
+            with self.subTest(words=words):
+                result = self.run_program(*words, CARGO_PROFILE_DEV_OPT_LEVEL="0")
+                self.assert_refused("CARGO_PROFILE_DEV_OPT_LEVEL", result)
+                self.assertFalse(self.log.exists())
 
     def test_a_changed_tracked_file_is_refused_before_anything_is_built(self):
         source = self.root / "examples/PrivateClaim.lean"
@@ -298,7 +306,8 @@ class Coins(unittest.TestCase):
         self.test_binary = folder / "tools/coin-test"
         self.args = folder / "args"
         self.config = json.loads((ROOT / "scripts/localnet10/coin-run.json").read_bytes())
-        for name in (COINS, "scripts/localnet10/coin-receipt.mjs", NODE_REASONS, BUNDLER, IDENTITY,
+        for name in (COINS, "scripts/localnet10/coin-receipt.mjs", NODE_REASONS, BUNDLER,
+                     "scripts/cargo_target.py", "runtime/Cargo.toml",
                      "scripts/localnet10/coin-run.json", "scripts/localnet10/service-release.mjs",
                      "midnight-releases.json"):
             self.write(self.root / name, (ROOT / name).read_text())
@@ -310,6 +319,17 @@ class Coins(unittest.TestCase):
                    "import json\nprint(json.dumps({'status': 'sealed', 'artifacts': 24}))\n")
         self.write(self.root / "scripts/localnet10/stack.mjs", COIN_STACK)
         self.write(self.root / "tests/CoinClaims.lean", "coin source")
+        self.write(self.root / "scripts/identity.py", (ROOT / IDENTITY).read_text())
+        self.write(self.root / "scripts/compiler_fixture.py", (ROOT / "tests/compiler_fixture.py").read_text())
+        self.write(self.root / IDENTITY, """import sys
+from pathlib import Path
+import identity
+from compiler_fixture import inputs
+identity.emission_inputs = inputs
+if sys.argv[1] != "bundled":
+    sys.exit("expected bundle check")
+print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]}))
+""")
         self.write(self.root / "docs/development/kept", "")
         for name in ("Noctium/IR.lean", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean",
                      "lake-manifest.json", "lean-toolchain"):
@@ -318,9 +338,10 @@ class Coins(unittest.TestCase):
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
                  "commit.gpgsign=false", "commit", "--quiet", "--no-verify", "-m", "one")
-        self.compiler = subprocess.run([sys.executable, "-B", IDENTITY, "at", "HEAD"],
-                                       cwd=self.root, check=True, capture_output=True,
-                                       text=True).stdout.strip()
+        identity = runpy.run_path(str(ROOT / IDENTITY))
+        fixture = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
+        with fixture["inventory"](identity):
+            self.compiler = identity["compiler_digest"](self.root, "HEAD", self.config["source"])
         self.work.mkdir(parents=True)
         self.write(self.work / "compiled/noctium.json", "metadata")
         manifests = {}

@@ -325,6 +325,8 @@ class Order(unittest.TestCase):
                 ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "names an output of R7-a"),
                 ("R9a", "R7-a", "clean tree")):
             self.assertIn(reason, plan.apart(one, two))
+        self.assertIn("R9d-deployment", plan.owners("R6-h"))
+        self.assertNotIn("R9b", plan.owners("R6-h"))
         for pair in (("R9b", "R6-b"), ("R9b", "R6-g"), ("R9b", "R6-h"), ("R6-e", "R9d-Bounded"), ("R6-g", "R6-a4")):
             self.assertEqual(plan.apart(*pair), "")
         for name, step in graph.items():
@@ -406,14 +408,35 @@ class Tools(unittest.TestCase):
             holder.stdout.readline()
             with self.assertRaisesRegex(RuntimeError, "measured step failed"), overlap.Quiet(slots):
                 self.assertEqual(holder.wait(.3), 0)
-                self.assertTrue((slots / "QUIET").exists())
+                self.assertEqual((slots / "QUIET").read_bytes(), (str(Path.cwd().resolve()) + "\n").encode())
                 raise RuntimeError("measured step failed")
             holder.stdout.close()
             self.assertFalse((slots / "QUIET").exists())
-            (slots / "QUIET").touch()
-            with overlap.Quiet(slots):
-                pass
-            self.assertTrue((slots / "QUIET").exists())
+
+    def test_quiet_preserves_an_existing_owner(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_QUIET="1"):
+            flag = Path(tmp) / "QUIET"
+            owner = b"/another/worktree\n"
+            flag.write_bytes(owner)
+            with overlap.Quiet(flag.parent):
+                self.assertEqual(flag.read_bytes(), owner)
+            self.assertEqual(flag.read_bytes(), owner)
+
+    def test_quiet_removes_its_file_when_writing_fails(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_QUIET="1"):
+            flag = Path(tmp) / "QUIET"
+            original = Path.open
+
+            def fail_write(path, mode):
+                self.assertEqual((path, mode), (flag, "x"))
+                stream = original(path, mode)
+                self.enterContext(patch.object(stream, "write", side_effect=OSError("disk full")))
+                return stream
+
+            with patch.object(Path, "open", fail_write), self.assertRaisesRegex(RuntimeError, "cannot write QUIET"):
+                with overlap.Quiet(flag.parent):
+                    self.fail("measurement started without a QUIET owner")
+            self.assertFalse(flag.exists())
 
 
 if __name__ == "__main__":

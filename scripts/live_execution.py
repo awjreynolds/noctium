@@ -1,8 +1,12 @@
 import hashlib
 import json
+import os
+import runpy
+import subprocess
 from pathlib import Path
 
 from execution_identity import reusable_run
+from live_inputs import driver_files, run_files, tool_inputs
 
 BASE = {"abi", "source", "circuit", "plan", "metadata", "profile", "toolchain", "proverKey", "verifierKey"}
 WITNESS = {"witnessBinding", "witnessControl"}
@@ -121,25 +125,45 @@ def authorization(root, name, recipe, current_compiler, proof, binary_root=None)
         return None
 
 
-def current_authorization(root, name, recipe, current_compiler, runtime):
+def checkout_subject(root, name, recipe, runner):
+    live = runpy.run_path(str(root / "scripts/replay-live-receipts.py"))
+    record = json.loads((root / name).read_bytes(), object_pairs_hook=unique)
+    target = root / "build/native-220/target"
+    binary = target / record["program"]["path"]
+    if binary.is_symlink() or not binary.resolve().is_relative_to(target.resolve()):
+        raise ValueError("unbound live program")
+    live["program_record"] = lambda _: {"sha256": live["replay"]["digest_path"](binary)}
+    cache = Path(os.environ.get("MIDNIGHT_PP", root / "build/verified-params"))
+    built = {label: live["bundle"](runner, recipe, label) for label in recipe["entries"]}
+    return subject_for(name, recipe, built, cache, runner, live, SHARED_LEDGER)
+
+
+def current_authorization(root, name, recipe, current_compiler, runner):
     path = root / "build/evidence-refresh/checked" / digest(name)
     try:
         proof = json.loads(path.read_bytes(), object_pairs_hook=unique)
-        if proof["current"]["runtimeInputs"] != runtime:
+        if (proof["recorded"]["inputs"] != proof["current"] or
+                not authorization(root, name, recipe, current_compiler, proof, root / "build/native-220/target")):
             return None
-    except (ValueError, KeyError, TypeError, OSError):
+        if proof["current"] != checkout_subject(root, name, recipe, runner):
+            return None
+        return proof
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, subprocess.SubprocessError):
         return None
-    return authorization(root, name, recipe, current_compiler, proof, root / "build/native-220/target")
 
 
 FRESH_LEDGER, SHARED_LEDGER = "fresh-development-ledger", "shared-development-ledger"
+
+
+def contract_sources(recipe):
+    return sorted({entry.split("#")[0] for entry in recipe["entries"].values()})
 
 
 def subject_for(name, recipe, built, cache, runner, live, ledger=FRESH_LEDGER):
     if recipe.keys() - RECIPE or not {"test", "entries", "expect", "rows", "roles"} <= recipe.keys():
         return None
     replay, root, chain = live["replay"], live["ROOT"], live["CHAIN"]
-    compiler = replay["committed_compiler"](root).digest
+    compiler = replay["committed_compiler"](root, *contract_sources(recipe)).digest
     sources = set()
     payloads, parameters = {}, {}
     for label, (folder, artifact) in built.items():
@@ -148,26 +172,17 @@ def subject_for(name, recipe, built, cache, runner, live, ledger=FRESH_LEDGER):
         sources.update(replay["lean_closure"](artifact["source"]))
         payloads[label] = payload(folder, artifact, compiler, live["PROFILE"])
         parameters[label] = replay["digest_path"](Path(cache) / f"bls_midnight_2p{artifact['k']}")
-    drivers = ["scripts/" + f for f in ("replay-live-receipts.py", "live_execution.py",
-               "execution_identity.py", "native_220_receipts.py", "live_operations.py",
-               "development_chain.py", "localnet/observe-contracts.mjs", "preview/package-lock.json")]
-    if "compare" in recipe:
-        comparator = recipe["compare"][0]
-        if comparator not in ("scripts/zkir/check-verifier-key-maintenance.mjs", "scripts/zkir/check-ir-maintenance.mjs"):
-            return None
-        drivers.extend([comparator, "scripts/zkir/package-lock.json"])
-    if recipe.get("indexer"):
-        drivers.append("scripts/localnet/check-standard-helper-events-indexer.mjs")
     other = auxiliary_files(live["given_inputs"](runner, recipe))
     manifests = {label: item["manifestSha256"] for label, (_, item) in built.items()}
     return {
         "compiler": compiler, "runtimeBinary": live["program_record"](recipe)["sha256"],
-        "runtimeInputs": runner.runtime, "sourceClosure": replay["digest_files"](sources),
+        "runtimeInputs": replay["digest_files"](root / f for f in run_files(root, recipe, {})),
+        "sourceClosure": replay["digest_files"](sources),
         "test": digest(recipe["test"]), "recipe": recipe_digest(recipe, manifests),
-        "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest([parameters, other]),
+        "driver": replay["digest_files"](driver_files(root, recipe)),
+        "parameters": digest([parameters, replay["digest_path"](Path(cache)), other]),
         "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest([chain["NODE_IMAGE"], chain["RELAY_IMAGE"], chain["INDEXER_IMAGE"] if recipe.get("indexer") else None]),
         "genesis": chain["GENESIS"], "network": digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"]]),
-        "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": replay["digest_files"](
-            root / f for f in ("lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock")),
+        "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": digest(tool_inputs(live, recipe, runner)),
         "initialState": digest([ledger, chain["GENESIS"]]),
         "receiptPath": digest(name), "bundles": payloads}

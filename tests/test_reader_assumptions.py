@@ -23,6 +23,17 @@ class ReaderAssumptions(unittest.TestCase):
             (self.root / name).mkdir()
         (self.root / "README.md").write_text("")
 
+    def test_direct_library_import_still_requires_a_reached_reader(self):
+        module = "scripts.proofs.Replay"
+        library = "Noctium.Witness.Semantics"
+        theorem = ("Witness.sound", library, {"Noctium.Witness.record"})
+        for reads in (set(), theorem[2]):
+            rows = [("imports", module, {library, "proofs.Claim"}), ("main", module, reads)]
+            with mock.patch.object(assumptions, "analyse", return_value=rows):
+                checks = assumptions.driver_readers([], self.root, [module], 1)
+            self.assertEqual(checks[module], ({library, "proofs.Claim"}, reads))
+            self.assertEqual(bool(assumptions.unsupported([theorem], [checks[module]])), not reads)
+
     def test_a_checker_must_import_the_theorem_and_run_its_reader(self):
         for checkers, expected in (
             ([({"proofs.Claim"}, {"Noctium.Verification.Json.decode"})], []),

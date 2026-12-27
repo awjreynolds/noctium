@@ -182,6 +182,13 @@ class States(unittest.TestCase):
         with patch.dict(replay["step_reads"].__globals__, load_step=steps.get):
             self.assertEqual(replay["step_reads"](steps), {"docs/a.json": "1", "docs/b.json": None})
 
+    def test_resume_rechecks_live_execution_inputs(self):
+        result = {"ok": True, "inputs": "current", "reads": {}}
+        completed = replay["skip_completed"]
+        self.assertTrue(completed(result, "current", {"evidence": []}))
+        for name in (*receipts.LIVE_RECIPES, receipts.COIN_RECORD):
+            self.assertFalse(completed(result, "current", {"evidence": [name]}), name)
+
     def test_a_row_is_stale_when_a_file_that_its_test_opened_changes(self):
         with tempfile.TemporaryDirectory() as folder, \
                 patch.dict(replay["is_current"].__globals__, ROOT=Path(folder)):
@@ -911,7 +918,7 @@ class ExternalInputs(unittest.TestCase):
                                ({"external": "K13_SRS"}, 13), ("${K17_SRS:?}", 17)):
             with self.subTest(recipe=recipe), patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.directory)), \
                     patch.dict(runner.__init__.__globals__, ROOT=self.directory, DOWNLOADS=self.directory,
-                               runtime_digest=lambda: self.fail("runtime build inputs read before preflight")):
+                               replay_cache_digest=lambda: self.fail("runtime build inputs read before preflight")):
                 with self.assertRaisesRegex(replay["ReplayError"], f"missing pinned parameters K{degree}_SRS") as error:
                     runner(inventory, self.directory, [recipe])
                 self.assertIn(str(self.directory / "build" / external[f"K{degree}_SRS"]["path"]), str(error.exception))
@@ -1172,11 +1179,16 @@ class Commands(unittest.TestCase):
         part = {"assemble": "A.one", "source": "tests/ShieldedReceive.lean", "roles": []}
         roles = {}
         compiler = SimpleNamespace(digest="c" * 64, header=ROOT / "runtime/include/noctium_native.h")
+
+        def identify(root, source, profile, toolchain, *contracts):
+            self.assertEqual(contracts, ("tests/Other.lean",))
+            return compiler
+
         for witness in (True, False):
-            with patch.dict(assemble.__globals__, committed_compiler=lambda *_: compiler,
+            with patch.dict(assemble.__globals__, committed_compiler=identify,
                             emit=lambda *_: ({}, ROOT), digest_json=found,
                             digest_path=lambda _: "d"), self.assertRaises(Found) as caught:
-                assemble(runner, {**part, "witness": witness})
+                assemble(runner, {**part, "witness": witness, "contracts": ["tests/Other.lean"]})
             [roles[witness]] = caught.exception.args
         self.assertEqual(roles[True] - roles[False], {"witnessBinding", "witnessControl"})
 
@@ -1337,7 +1349,7 @@ class Commands(unittest.TestCase):
 
     def test_stored_outcomes_belong_to_one_target(self):
         shared = replay["shared_inputs"]
-        with patch.dict(shared.__globals__, compiler_digest=lambda: "", runtime_digest=lambda: ""):
+        with patch.dict(shared.__globals__, compiler_digest=lambda: "", replay_cache_digest=lambda: ""):
             before = shared()
             self.assertEqual(shared(), before)
             with patch.dict(shared.__globals__, BUILD_OPTIONS=["--features", "other"]):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check relative links and heading anchors in tracked Markdown files.
+"""Check Lean modules, relative links and heading anchors in tracked Markdown files.
 
 A target must be a tracked file or directory, with the same letter case. An
 anchor on a Markdown page must match a heading as GitHub names it, or an HTML
@@ -73,12 +73,37 @@ def links(text: str) -> list[tuple[int, str]]:
     return sorted(found)
 
 
+MODULE = re.compile(r"\bNoctium(?:\.\w+)+")
+NAMED_MODULE = re.compile(rf"\b(?:import|module|building)\s+`?({MODULE.pattern})")
+MODULE_LABEL = re.compile(rf"`({MODULE.pattern})`\s+module\b")
+BUILD = re.compile(r"\blake\s+build\s+([^`;&|]+)")
+SOURCE = re.compile(r"\bNoctium/[\w/]+\.lean\b")
+LOCAL_SOURCE = re.compile(r"`([\w.-]+\.lean)#")
+
+
+def lean_references(page: str, text: str):
+    for number, line in enumerate(text.splitlines(), 1):
+        names = NAMED_MODULE.findall(line) + MODULE_LABEL.findall(line)
+        for build in BUILD.finditer(line):
+            names.extend(MODULE.findall(build[1]))
+        for name in names:
+            if not name.endswith(".lean"):
+                yield number, name.replace(".", "/") + ".lean"
+        for name in SOURCE.findall(line):
+            yield number, name
+        for name in LOCAL_SOURCE.findall(line):
+            yield number, str(Path(page).parent / name)
+
+
 def check(pages: dict[str, str], tracked: set[str]) -> list[str]:
-    """Return one message for each broken link in the pages."""
+    """Report missing Lean modules, link targets and anchors by page and line."""
     directories = {"."} | {str(parent) for name in tracked for parent in Path(name).parents}
     named: dict[str, set[str]] = {}
     broken = []
     for page, text in sorted(pages.items()):
+        for line, name in sorted(set(lean_references(page, text))):
+            if name not in tracked:
+                broken.append(f"{page}:{line}: missing Lean module: {name}")
         for line, target in links(text):
             if EXTERNAL.match(target):
                 continue
@@ -101,13 +126,14 @@ def main() -> int:
         ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True
     )
     tracked = {name for name in listed.stdout.split("\0") if name}
+    tracked = {name for name in tracked if not name.endswith(".lean") or (ROOT / name).is_file()}
     pages = {
         name: (ROOT / name).read_text()
         for name in tracked
         if name.endswith(".md")
     }
     broken = check(pages, tracked)
-    print("\n".join(broken) or f"Checked links in {len(pages)} Markdown files")
+    print("\n".join(broken) or f"Checked links and Lean modules in {len(pages)} Markdown files")
     return 1 if broken else 0
 
 

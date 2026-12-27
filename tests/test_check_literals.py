@@ -137,6 +137,33 @@ class Literals(unittest.TestCase):
             self.assertRegex(reason, r"^no checker (imports it|uses \S+)$")
             self.assertTrue((ROOT / path).is_file(), path)
 
+    def test_a_driver_ignoring_one_result_fails_even_when_a_sibling_is_checked(self):
+        check = CHECK["changed_plan_fault"]
+        with tempfile.TemporaryDirectory() as empty:
+            root = Path(empty)
+            original = root / "helpers"
+            original.mkdir()
+            before = '{"entrypoint":"transfer","value":7}\n'
+            for name in ("transfer", "batch"):
+                (original / f"{name}.impact.json").write_text(before)
+
+            def ignores_transfer(lean, name, arguments):
+                folder = Path(arguments[0])
+                self.assertEqual((folder / "transfer.impact.json").read_text(),
+                                 before.replace("transfer", "transfer_changed"))
+                self.assertEqual((folder / "batch.impact.json").read_text(), before)
+                return name, 0, "", 0
+
+            with mock.patch.dict(check.__globals__, {"run_checker": ignores_transfer}):
+                fault = check([], {"helpers": original}, root, ("HelperArtifactReaders", "helpers/transfer"))
+            self.assertIn("accepts a changed entrypoint in helpers/transfer.impact.json", fault)
+            self.assertEqual((original / "transfer.impact.json").read_text(), before)
+
+    def test_a_counter_driver_without_its_elaboration_check_fails(self):
+        with mock.patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="")), \
+                self.assertRaisesRegex(RuntimeError, "counter artifact check did not run"):
+            CHECK["run_checker"](["lean"], "CounterArtifactReaders", ["artifacts"])
+
     def test_every_checker_and_exception_is_a_file(self):
         outputs = {name.split("/")[0]: "" for name in CHECK["EMISSIONS"]}
         for name, arguments in CHECK["CHECKERS"].items():

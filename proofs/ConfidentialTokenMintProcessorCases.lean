@@ -334,6 +334,30 @@ private theorem startCaseAdmission (program : MintProgram)
   · rfl
   · rfl
 
+theorem initialMemory (program : MintProgram) (names : program.arguments = argumentNames)
+    (hi lo amount : Scalar) (pub priv active : List Scalar) :
+    let initial := startCase hi lo amount pub priv active
+    Admission program initial [hi, lo, amount] ⟨pub, priv⟩ active ∧
+    (∀ k, ConfidentialTokenMintTaggedMemory.emptyAux initial k) ∧
+    ConfidentialTokenMintWireStep.Bound initial program.arguments := by
+  refine ⟨startCaseAdmission program hi lo amount pub priv active names,
+    fun _ => ⟨rfl, rfl, rfl⟩, ?_⟩
+  intro k outside
+  refine ⟨?_, rfl, rfl, rfl⟩
+  simp [names, argumentNames] at outside
+  simp [startCase, outside.1, outside.2.1, outside.2.2]
+
+def checkInitialMemory (bytes : ArtifactBytes.Bytes) : Except String Unit := do
+  let program ← ConfidentialTokenMintRelation.decode (← ArtifactBytes.parse bytes)
+  unless program.arguments == argumentNames do throw "wrong mint processor arguments"
+  let values := [scalar 3, scalar 5, scalar 7]
+  let initial := startCase (scalar 3) (scalar 5) (scalar 7) [] [] []
+  unless program.arguments.mapM initial.scalar.memory == some values do
+    throw "wrong stored mint arguments"
+  for name in program.arguments do
+    unless (initial.exponent name).isNone && (initial.point name).isNone &&
+        (initial.digest name).isNone do throw "nonempty initial auxiliary lane"
+
 private def requireRejected {α : Type} (label : String) (candidate : Option α) : IO Unit := do
   unless candidate.isNone do throw (IO.userError s!"accepted {label} mutation")
 
@@ -405,9 +429,8 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   let privateTape ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "privateTape")))
   let activeTape ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "activeTape")))
   let initial := startCase recipientHi recipientLo amount publicTape privateTape activeTape
-  let _admitted : Admission program initial [recipientHi, recipientLo, amount]
-      ⟨publicTape, privateTape⟩ activeTape :=
-    startCaseAdmission program recipientHi recipientLo amount publicTape privateTape activeTape names
+  have facts :=
+    initialMemory program names recipientHi recipientLo amount publicTape privateTape activeTape
   let collected ← collect sidecar {} initial program.rows
   let trace := collected.trace
   have start : ConfidentialTokenMintTaggedMemory.Separate initial := by
@@ -415,12 +438,7 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
     have aux : ConfidentialTokenMintTaggedMemory.emptyAux initial k := ⟨rfl, rfl, rfl⟩
     cases h : initial.scalar.memory k <;>
       simp [ConfidentialTokenMintTaggedMemory.count, h, aux.1, aux.2.1, aux.2.2]
-  have bound : ConfidentialTokenMintWireStep.Bound initial program.arguments := by
-    intro k outside
-    refine ⟨?_, rfl, rfl, rfl⟩
-    simp [names, argumentNames] at outside
-    simp [initial, startCase, outside.1, outside.2.1, outside.2.2]
-  let acceptedRun ← finished decoded collected (fun _ => ⟨rfl, rfl, rfl⟩) start bound
+  let acceptedRun ← finished decoded collected facts.2.1 start facts.2.2
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))

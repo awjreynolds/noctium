@@ -269,7 +269,7 @@ noctium_witness_circuit total with steps where
   public c : UInt 8
   let first : UInt 8 := uint(0)
   let parts := vector(a, b, c)
-  let sum : UInt 8 := fold(first, [parts], fun acc part => invoke(step, [acc, part]))
+  let sum : UInt 8 := fold(first, [parts], fun acc part => step(acc, part))
   output total : UInt 8 := disclose(sum)
 end
 

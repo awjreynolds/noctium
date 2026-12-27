@@ -311,6 +311,7 @@ def main() -> None:
     parser.add_argument("--native-only", action="store_true", help="check no sizes or keys")
     parser.add_argument("--keys", type=Path, metavar="SRS_DIR", help="also derive verifier keys")
     args = parser.parse_args()
+    runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["check_runtime_profile"]()
     if args.native_only == bool(args.program or args.keys) or (args.keys and not args.program):
         parser.error("give the published zkir-v4 program, or --native-only alone")
     scratch = ROOT / "build/experiments"

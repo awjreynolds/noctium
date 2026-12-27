@@ -114,6 +114,9 @@ def main (args : List String) : IO Unit := do
   let plan := (← IO.FS.readBinFile planPath).data.toList
   unless EscrowVaultIdentity.check EscrowVaultSchedule.referencePlan plan call do
     throw (IO.userError "vault circuit or plan rejected")
+  let expected := EscrowVaultPayout.operations (scalar 33) (scalar 7) (scalar 42)
+  unless decide (EscrowVaultOperation.evaluate plan (scalar 33) (scalar 7) (scalar 42) =
+      some expected) do throw (IO.userError "wrong evaluated vault payout")
   IO.ofExcept (controls call)
   IO.ofExcept (planControls plan call)
   checkHistory

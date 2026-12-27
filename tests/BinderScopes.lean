@@ -158,7 +158,7 @@ private partial def valueSyntax : Value → CommandElabM (TSyntax `nlexpr)
       $(← valueSyntax second):nlexpr)], fun $(identifier accumulator) $(identifier item) =>
         $(← valueSyntax body)))
   | .call function left right => do
-    `(nlexpr| invoke($(identifier function), [$(← valueSyntax left), $(← valueSyntax right)]))
+    `(nlexpr| $(identifier function):ident($(← valueSyntax left), $(← valueSyntax right)))
 
 private partial def conditionSyntax : Condition → CommandElabM (TSyntax `nlexpr)
   | .eq left right => do `(nlexpr| eq($(← valueSyntax left), $(← valueSyntax right)))

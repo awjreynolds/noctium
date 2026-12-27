@@ -79,11 +79,18 @@ private def printTheorems (words : Std.HashSet String) : MetaM Unit := do
         if ← isProp type then assumed type seen found
     printRow name (← found.get)
 
-private def printDriver : MetaM Unit := do
+private def printDriver (driver : Name) : MetaM Unit := do
+  let root := if driver == `scripts.proofs.CounterArtifactReaders then `checkCounterArtifacts else `main
+  unless (← moduleOf root) == driver do throwError "missing driver entry point {root} in {driver}"
   let mut readers : NameSet := {}
-  for name in (← reached [`main] {}).toList do
+  for name in (← reached [root] {}).toList do
     if (← isLocal name) && (← isReader name) then readers := readers.insert name
-  printRow `main readers
+  let env ← getEnv
+  for name in env.header.moduleNames, data in env.header.moduleData do
+    if name == driver then
+      let modules := data.imports.toList.map (·.module.toString)
+      IO.println ("\t".intercalate ("imports" :: driver.toString :: modules))
+  printRow root readers
 
 unsafe def main (arguments : List String) : IO Unit := do
   initSearchPath (← findSysroot)
@@ -95,5 +102,5 @@ unsafe def main (arguments : List String) : IO Unit := do
   | ["theorems", words, modules] =>
     let words ← IO.FS.lines words
     run (← IO.FS.lines modules).toList (printTheorems (Std.HashSet.ofArray words))
-  | "drivers" :: modules => for name in modules do run [name] printDriver
+  | "drivers" :: modules => for name in modules do run [name] (printDriver name.toName)
   | _ => throw (IO.userError "expected theorems WORDS MODULES or drivers MODULE...")

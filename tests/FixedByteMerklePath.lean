@@ -23,14 +23,14 @@ noctium_witness readPath() : Payload pathWire
 
 noctium_witness_circuit fixedByteMerklePathInputs using pathWire with rootProgram where
   let proofPath := witness readPath()
-  output root := disclose(invoke(merklePathRootTypedLeaf, [proofPath]))
+  output root := disclose(merklePathRootTypedLeaf(proofPath))
 end
 
 /-- undisclosed private provider result 'readPath' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedFixedByteRoot using pathWire with rootProgram where
   let proofPath := witness readPath()
-  output root := invoke(merklePathRootTypedLeaf, [proofPath])
+  output root := merklePathRootTypedLeaf(proofPath)
 end
 
 noctium_contract FixedByteMerklePath where
@@ -58,7 +58,7 @@ noctium_witness readZeroPath() : Payload zeroPathWire
 
 noctium_witness_circuit fixedByteMerklePathZeroInputs using zeroPathWire with zeroRootProgram where
   let proofPath := witness readZeroPath()
-  output root := disclose(invoke(merklePathRootTypedLeaf, [proofPath]))
+  output root := disclose(merklePathRootTypedLeaf(proofPath))
 end
 
 noctium_contract FixedByteMerklePathZero where

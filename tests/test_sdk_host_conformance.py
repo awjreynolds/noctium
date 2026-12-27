@@ -18,13 +18,14 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/sdk_host_conformance.py"))
 from paused_hosts import GROUP
 with mock.patch.object(sys, "path", [str(ROOT / "sdk/typescript/test"), *sys.path]):
     import synthetic_run
 SOURCES = runpy.run_path(str(ROOT / "tests/followed_sources.py"))
 HOSTS = CHECK["HOSTS"]
-COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+COMPILER = FIXTURE["digest"](CHECK["IDENTITY"], ROOT)
 
 
 def load_tests(loader, tests, pattern):
@@ -35,7 +36,9 @@ def load_tests(loader, tests, pattern):
 def write_bundle(folder, compiler=COMPILER):
     """Write the manifest of a bundle that this compiler made."""
     folder.mkdir(exist_ok=True)
-    (folder / "manifest.json").write_text(json.dumps({"compiler": {"sourceDigest": compiler}}))
+    (folder / "manifest.json").write_text(json.dumps({
+        "entries": [{"role": "source", "name": "tests/WitnessSource.lean"}],
+        "compiler": {"sourceDigest": compiler}}))
     return folder
 
 
@@ -352,6 +355,9 @@ class ReplayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.replay = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-host-conformance.py"))
+
+    def setUp(self):
+        self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
 
     def test_every_host_has_a_runner(self):
         self.assertEqual(self.replay["RUNNERS"].keys(), HOSTS.keys())

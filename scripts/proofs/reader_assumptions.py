@@ -57,12 +57,15 @@ def analyse(lean: list[str], root: Path, *arguments: str) -> list[tuple[str, str
 
 
 def driver_readers(lean: list[str], root: Path, modules: list[str],
-                   workers: int) -> dict[str, set[str]]:
+                   workers: int) -> dict[str, tuple[set[str], set[str]]]:
     """Map each checker module to the readers that it runs, in processes of six modules."""
     groups = [modules[start:start + 6] for start in range(0, len(modules), 6)]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         rows = pool.map(lambda group: analyse(lean, root, "drivers", *group), groups)
-        return {module: readers for group in rows for _, module, readers in group}
+        records = [(name, module, values) for group in rows for name, module, values in group]
+    imports = {module: values for name, module, values in records if name == "imports"}
+    readers = {module: values for name, module, values in records if name != "imports"}
+    return {module: (imports[module], readers[module]) for module in modules}
 
 
 def cited_theorems(lean: list[str], root: Path, sources: set[str], words: set[str],
@@ -110,3 +113,15 @@ def add_unknown_field(directory: Path) -> None:
     """Add one field to each compiled ledger plan."""
     for path in directory.rglob("*.impact.json"):
         path.write_text(json.dumps(json.loads(path.read_text()) | {"unknownField": None}))
+
+
+def change_entrypoint(path: Path) -> None:
+    """Change the entrypoint without changing the serialization of any other field."""
+    text = path.read_text()
+    plan = json.loads(text)
+    name = plan["entrypoint"]
+    replacement = name + "_changed"
+    changed = text.replace(f'"entrypoint":"{name}"', f'"entrypoint":"{replacement}"', 1)
+    if json.loads(changed) != plan | {"entrypoint": replacement}:
+        raise ValueError(f"failed to change the entrypoint in {path}")
+    path.write_text(changed)

@@ -866,7 +866,7 @@
 "scripts/proofs/replay-sdk-pair-finality.py": {"comment": 5},
 "scripts/proofs/replay-sdk-rewrites.sh": {"comment": 4},
 "scripts/proofs/replay-sdk-scalar-linux.py": {"comment": 2},
-"scripts/proofs/replay-sdk-scalar.sh": {"comment": 3},
+"scripts/proofs/replay-sdk-scalar.sh": {"comment": 2},
 "scripts/proofs/replay-shipped-operations.sh": {"comment": 3},
 "scripts/proofs/replay-staged-upgrade.py": {"comment": 5},
 "scripts/proofs/replay-swift-rust-k7.sh": {"comment": 2},

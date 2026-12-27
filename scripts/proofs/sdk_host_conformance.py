@@ -55,6 +55,7 @@ COMMON_SOURCE = (
     "scripts/development_chain.py",
     "scripts/proving_parameters.py",
     "scripts/proofs/sdk_host_conformance.py",
+    "scripts/proofs/pin_review.py",
     "scripts/proofs/replay-sdk-host-conformance.py",
     "scripts/proofs/check-sdk-scalar-finality.py",
     "scripts/proofs/replay-native-k7-audit.py",

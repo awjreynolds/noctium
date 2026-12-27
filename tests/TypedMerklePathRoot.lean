@@ -83,7 +83,7 @@ noctium_witness proofPath() : Payload typedPathWire
 noctium_witness_circuit typedMerklePathRootInputs using typedPathWire
     with typedMerklePathRootProgram where
   let proof := witness proofPath()
-  output root := disclose(invoke(merklePathRootTypedLeaf, [proof]))
+  output root := disclose(merklePathRootTypedLeaf(proof))
 end
 
 /-- undisclosed private provider result 'proofPath' -/
@@ -91,7 +91,7 @@ end
 noctium_witness_circuit rejectsUndisclosedTypedMerklePathRoot using typedPathWire
     with typedMerklePathRootProgram where
   let proof := witness proofPath()
-  output root := invoke(merklePathRootTypedLeaf, [proof])
+  output root := merklePathRootTypedLeaf(proof)
 end
 
 noctium_contract TypedMerklePathRootSource where

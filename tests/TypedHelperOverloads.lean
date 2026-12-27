@@ -16,8 +16,8 @@ private def selectedHelpers : Helpers.Program := {
 noctium_witness_circuit typedHelperOverloads with selectedHelpers where
   public flag : Bool
   public count : UInt 8
-  output selectedBool : Native := disclose(invoke(selected, [flag]))
-  output selectedUint : Native := disclose(invoke(selected, [count]))
+  output selectedBool : Native := disclose(selected(flag))
+  output selectedUint : Native := disclose(selected(count))
 end
 
 noctium_contract TypedHelperOverloads where
@@ -26,3 +26,12 @@ noctium_contract TypedHelperOverloads where
     return second : Native := selectedUint
   end
 end
+
+run_cmd do
+  let parse := Lean.Parser.runParserCategory (← Lean.getEnv) `nlexpr
+  unless (parse "selected(flag)").isOk do throwError "direct helper call did not parse"
+  match parse "invoke(selected, [flag])" with
+  | .ok _ => throwError "obsolete helper call parsed"
+  | .error message =>
+    unless message == "<input>:1:17: expected identifier" do
+      throwError "unexpected helper syntax error: {message}"

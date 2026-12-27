@@ -21,5 +21,5 @@ noctium_witness_circuit invalidNamedFoldOverloads with foldHelpers where
   public seed : Bytes 1
   public flag : Bool
   output folded : Bytes 1 := fold(seed, [vector(flag)],
-    fun acc item => invoke(step, [acc, item]))
+    fun acc item => step(acc, item))
 end

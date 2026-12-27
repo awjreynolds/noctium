@@ -1,3 +1,4 @@
+import proofs.SDKScalarImpact
 import proofs.SDKScalarFinality
 
 open Lean Noctium.SDKScalarFinality
@@ -69,6 +70,10 @@ private def verify (control : Json) : Except String Unit := do
 
 def main (args : List String) : IO Unit := do
   let [dir] := args | throw (IO.userError "expected SDK artifact directory")
+  let planPath := System.FilePath.mk dir / "TypedWitness.ScalarWitness.claim.impact.json"
+  let rawPlan ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile planPath))
+  unless Noctium.SDKScalarImpact.matchesPlan rawPlan do
+    throw (IO.userError "unexpected ScalarWitness plan")
   let text ← IO.FS.readFile (System.FilePath.mk dir /
     "TypedWitness.ScalarWitness.claim.witness.control.json")
   IO.ofExcept (verify (← IO.ofExcept (Json.parse text)))

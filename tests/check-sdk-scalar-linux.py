@@ -35,10 +35,12 @@ def main():
     args = launch.call_args.args[0]
     for argument in ("--pull=never", "--rm", "--network=none", "--read-only", "--memory=2g",
                      "--memory-swap=2g", "--cpus=1", "--volume=/tmp", "CARGO_NET_OFFLINE=true",
-                     "CARGO_PROFILE_DEV_OPT_LEVEL=0", "RAYON_NUM_THREADS=1",
+                     "RAYON_NUM_THREADS=1",
                      "type=bind,source=/isolated-inputs,target=/inputs,readonly"):
         if args.count(argument) != 1:
             raise ValueError(f"missing isolated build option {argument}")
+    if any(arg.startswith("CARGO_PROFILE_") and "_OPT_LEVEL=" in arg for arg in args):
+        raise ValueError("Linux replay overrides runtime/Cargo.toml optimization")
     if "--jobs 1" not in REPLAY["RUN"] or args.count("--mount") != 1:
         raise ValueError("expected a single Cargo job and a single mount")
     for guard in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.swap.max",

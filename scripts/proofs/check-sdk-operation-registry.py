@@ -151,6 +151,9 @@ def main():
     args = parser.parse_args()
     try:
         data = report(args.registry, args.witness, args.constructor)
+        if digest(data) != registry_pin:
+            runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"]("SDK registry", registry_pin, digest(data), after=data,
+                sources=("tests/WitnessSource.lean", "tests/ConstructorPreflight.lean", "scripts/proofs/SDKOperationRegistry.lean"))
         require(digest(data) == registry_pin, "SDK fixture identity changed. Review all declarations and bytes.")
         if args.summary:
             with args.summary.open("x", encoding="utf-8") as output:

@@ -26,7 +26,7 @@ SOURCE_SHA256 = "ada3b3e039d375d88bc1a859d64e5f6e236f6e8749c19a06f96e02cdc749b53
 REPORT = "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
 PROOFS = "b7b275502fc693228550fdd2e0d6a9c603cbf04b6c7b7ea7f612434c3b7ed741"
 FRAMES = "e7539872d206b70305edd49859cdff47b2ea3dad9e9dff1562f9a8db37881564"
-READBACK = "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d"
+READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-scalar-readback"]
 SUPPORT = {
     **HOST["SUPPORT"],
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],

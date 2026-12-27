@@ -21,7 +21,7 @@ AUDIT = COUNTER["AUDIT"]
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 BUILDER = runpy.run_path(str(HERE / "check-sdk-initializer-deployment.py"))
 DEPLOYMENTS = ROOT / "docs/development/sdk-initializer-deployment.json"
-DEPLOYMENT_PIN = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
+DEPLOYMENT_PIN = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-deployment")["sdk-initializer-deployment"]
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline",
          "--manifest-path", "runtime/Cargo.toml",
          "--features", "localnet", "--test", "sdk_initializer_finality"]
@@ -160,7 +160,7 @@ def prepare(work, env, *, inspect=False, generated=False):
     assets = work / "assets"
     subprocess.run(["bash", HERE / "build-sdk-initializer-finality.sh", assets, srs],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
-    compiler = IDENTITY["committed_compiler"](ROOT).digest
+    compiler = IDENTITY["committed_compiler"](ROOT, "tests/WitnessSource.lean").digest
     actions = assets / "initializer-deployment/deploy-actions"
     env.update(NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS=str(actions),
                NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),

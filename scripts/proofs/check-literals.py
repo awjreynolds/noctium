@@ -50,8 +50,14 @@ EMISSIONS = {
     "constructor": ("tests/ConstructorPreflight.lean", *LEDGER, "--bindings", "typescript"),
     "composition": ("examples/EligibilityEscrowComposition.lean", *WITNESS),
     "escrow": ("examples/EligibilityEscrow.lean", *LEDGER),
+    "claim-standalone": ("examples/PrivateClaim.lean", "--emit", "standalone"),
     "claim": ("examples/PrivateClaim.lean", *LEDGER),
+    "bounded-dedup": ("examples/BoundedScalars.lean", *LEDGER, "--dedup-range-checks"),
+    "bounded-standalone": ("examples/BoundedScalars.lean", "--emit", "standalone"),
     "bounded": ("examples/BoundedScalars.lean", *LEDGER),
+    "guarded-cell": ("tests/GuardedScalarCellAdmission.lean", *LEDGER),
+    "counter": ("examples/PrivateStateCounter.lean", *WITNESS),
+    "helpers": ("tests/HelperLowering.lean", *WITNESS),
     "opaque": ("tests/OpaqueByteWitnessCell.lean",),
     "guarded/baseline": ("tests/GuardedWitness.lean", *WITNESS),
     "guarded/optimized": ("tests/GuardedWitness.lean", *WITNESS, "--dedup-range-checks"),
@@ -63,11 +69,13 @@ CHECKERS = {
     "BoundedScalarsABI": ("{bounded}", "/dev/null"),
     "BoundedScalarsHistoryReplay": ("{bounded}", "/dev/null"),
     "BoundedScalarsReconstruction": ("{bounded}",),
+    "CacheArtifactReaders": (),
     "ConfidentialTokenMintFreshSupply": (f"{{token}}/{MINT}.impact.json",),
     "ConfidentialTokenMintNativeObservers": (),
     "ConfidentialTokenMintReplay": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
     "ConfidentialTokenMintSuccessor": (),
     "ConfidentialTokenRewriteChecks": (),
+    "CounterArtifactReaders": ("{counter}",),
     "EligibilityEscrowArtifactCheck": (
         "{escrow}/EligibilityEscrow.release.impact.json",
         "{escrow}/EligibilityEscrow.release.zkir",
@@ -77,11 +85,17 @@ CHECKERS = {
         "{composition}/EscrowVault.release.zkir",
         "{composition}/EscrowVault.release.impact.json",
     ),
+    "GuardedArtifactReaders": ("{guarded-cell}",),
     "GuardedWitnessComparison": ("{guarded}",),
+    "HelperArtifactReaders": ("{helpers}",),
+    "MintInitialMemory": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
     "MintCommittedReleaseControls": (),
     "OpaqueByteWitnessReplay": ("{opaque}",),
+    "PrivateClaimArtifactReaders": ("{claim-standalone}", "{claim}", TARGET),
     "PrivateClaimImpactLowering": ("{claim}",),
     "PrivateClaimNativeHistory": ("{claim}",),
+    "ScalarArtifactReaders": ("{bounded}", "{bounded-dedup}", "{bounded-standalone}"),
+    "SDKArtifactReaders": ("{constructor}", "{scalar}"),
     "SDKCallerObservers": ("{scalar}",),
     "SDKCommitRecovery": ("{scalar}",),
     "SDKConstructorInspectOperation": ("{constructor}",),
@@ -115,6 +129,32 @@ CHECKERS = {
     "SDKScalarStagedRefusal": ("{scalar}",),
     "SDKScalarStatement": ("{scalar}",),
     "SDKScalarStatementJoin": ("{scalar}",),
+    "TokenArtifactReaders": ("{token}",),
+}
+PLAN_CONTROLS = {
+    **{name: ("scalar/TypedWitness.ScalarWitness.claim",) for name in (
+        "SDKCommitRecovery", "SDKScalarControl", "SDKScalarControlElaboration",
+        "SDKScalarElaborationJoin", "SDKScalarFinality", "SDKScalarRefusal",
+        "SDKScalarSecondRecovery", "SDKScalarStagedRefusal")},
+    "SDKConstructorInspectVerification": ("constructor/ConstructorPreflight.inspect",),
+    "SDKPairArgumentsVerification": ("scalar/TypedWitness.PairCallArguments.claim",),
+    "SDKPairCallerVerification": ("scalar/TypedWitness.PairCaller.forward",),
+    "SDKPairWitnessVerification": ("scalar/TypedWitness.PairWitness.claim",),
+    "CounterArtifactReaders": ("counter/NoctiumExamples.PrivateStateCounter.advance",),
+    "GuardedArtifactReaders": ("guarded-cell/GuardedScalarCellAdmission.update",),
+    "HelperArtifactReaders": tuple(f"helpers/HelperLowering.Vault.{entry}"
+                                   for entry in ("transfer", "batch", "settle")),
+    "MintInitialMemory": (f"token/{MINT}",),
+    "PrivateClaimArtifactReaders": ("claim/PrivateClaim.claim",),
+    "ScalarArtifactReaders": ("bounded/BoundedScalars.apply", "bounded-dedup/BoundedScalars.apply"),
+    "TokenArtifactReaders": tuple(f"token/OpenZeppelinPort.ConfidentialToken.{entry}" for entry in (
+        "approve", "transfer", "registerWithKey", "sweep", "transferFrom", "_move", "clearMemos",
+        "burn", "burnFrom")),
+    "SDKArtifactReaders": (
+        "constructor/ConstructorPreflight.inspect", "scalar/TypedWitness.PairCallArguments.claim",
+        "scalar/TypedWitness.PairCaller.forward", "scalar/TypedWitness.PairWitness.claim",
+        "scalar/TypedWitness.ScalarWitness.claim",
+    ),
 }
 REPLAYED = {
     "BurnFromNative": "replay-confidential-token-transfer.sh",
@@ -241,15 +281,35 @@ def coverage_faults(
     return compare_with_list(faults, json.loads(UNCHECKED.read_text()))
 
 
+def changed_plan_fault(lean: list[str], emitted: dict[str, Path], scratch: Path,
+                       case: tuple[str, str]) -> str | None:
+    """Change one plan per run so a successful sibling cannot hide an ignored reader result."""
+    name, stem = case
+    key, file = stem.split("/", 1)
+    with TemporaryDirectory(dir=scratch) as directory:
+        target = Path(directory) / key
+        shutil.copytree(emitted[key], target)
+        assumptions.change_entrypoint(target / f"{file}.impact.json")
+        paths = emitted | {key: target}
+        arguments = [argument.format_map(paths) for argument in CHECKERS[name]]
+        _, code, _, _ = run_checker(lean, name, arguments)
+        if code == 0:
+            return f"{name}: accepts a changed entrypoint in {stem}.impact.json"
+    return None
+
+
 def assumption_faults(lean: list[str], graph: dict[str, dict[str, str]], cited: set[str],
                       words: set[str], names: list[str], emitted: dict[str, Path],
                       scratch: Path, workers: int) -> list[str]:
     """Return each assumption about compiler output that no checker tests."""
     modules = {name: f"scripts.proofs.{name}" for name in names}
     readers = assumptions.driver_readers(lean, ROOT, list(modules.values()), workers)
-    checkers = [({source[:-5].replace("/", ".")
-                  for source in imported(graph, {f"scripts/proofs/{name}.lean"})},
-                 readers[module]) for name, module in modules.items()]
+    checkers = []
+    for name, module in modules.items():
+        driver = f"scripts/proofs/{name}.lean"
+        direct, reached_readers = readers[module]
+        dependencies = {path[:-5].replace("/", ".") for path in imported(graph, {driver})}
+        checkers.append((dependencies | direct, reached_readers))
     theorems = assumptions.cited_theorems(lean, ROOT, cited, words, scratch)
     faults = assumptions.unsupported(theorems, checkers)
     changed = {}
@@ -263,6 +323,9 @@ def assumption_faults(lean: list[str], graph: dict[str, dict[str, str]], cited: 
                 lean, name, [argument.format_map(changed) for argument in CHECKERS[name]]), plans):
             if code == 0:
                 faults.append(f"{name}: accepts a compiled plan with an unknown field")
+        cases = [(name, stem) for name in names for stem in PLAN_CONTROLS.get(name, ())]
+        results = pool.map(lambda case: changed_plan_fault(lean, emitted, scratch, case), cases)
+        faults.extend(fault for fault in results if fault)
     return compare_with_list(faults, json.loads(UNSUPPORTED.read_text()), UNSUPPORTED.name)
 
 
@@ -284,10 +347,19 @@ def emit_for(names: list[str], scratch: Path, workers: int) -> dict[str, Path]:
 
 
 def run_checker(lean: list[str], name: str, arguments: list[str]) -> tuple[str, int, str, float]:
-    command = [*lean, "--root=.", "--run", f"scripts/proofs/{name}.lean", *arguments]
+    source = f"scripts/proofs/{name}.lean"
+    env = os.environ.copy()
+    if name == "CounterArtifactReaders":
+        env["NOCTIUM_COUNTER_ARTIFACTS"], = arguments
+        command = [*lean, "--root=.", source]
+    else:
+        command = [*lean, "--root=.", "--run", source, *arguments]
     started = time.monotonic()
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            check=False)
+                            check=False, env=env)
+    if name == "CounterArtifactReaders" and result.returncode == 0 and (
+            "PrivateStateCounter.advance certificate matched" not in result.stdout.splitlines()):
+        raise RuntimeError("counter artifact check did not run")
     return name, result.returncode, result.stdout.strip(), time.monotonic() - started
 
 

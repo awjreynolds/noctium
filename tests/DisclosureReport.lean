@@ -207,6 +207,6 @@ elab "#report_form " expr:nlexpr : command => do
 #report_form curveFromCoordinates(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form foreignToBytes(assert(disclose(flag), "flag", x))
 #report_form item(assert(disclose(flag), "flag", x))
-#report_form invoke(item, [assert(disclose(flag), "flag", x)])
+#report_form item(assert(disclose(flag), "flag", x))
 #report_form witness item(assert(disclose(flag), "flag", x))
 end every_witness_form_has_a_report_name

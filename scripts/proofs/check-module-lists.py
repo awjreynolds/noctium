@@ -78,6 +78,9 @@ def commands(text: str, name: str) -> list[list[str]]:
     for word in words:
         if current and current[-1].endswith("=") and word.startswith("("):
             depth = 1
+            if word.startswith("()"):
+                found.append(["array", *current])
+                current, depth = [], 0
         elif depth and word.strip("\n") == "":
             continue
         elif depth and word.startswith(")"):
@@ -127,7 +130,7 @@ class Script:
         opening, closing = ({"do"}, "done") if loop else ({"{"}, "}")
         depth = sum(word in opening for word in rows[start])
         for index in range(start + 1, len(rows)):
-            depth += sum(word in opening for word in rows[index][:2])
+            depth += sum(word in opening for word in rows[index][:3])
             depth -= rows[index][0] == closing
             if not depth and rows[index][0] == closing:
                 return index
@@ -201,8 +204,11 @@ class Script:
             self.lean(row, scope["name"])
 
     def function(self, row: list[str], values: dict, scope: dict) -> None:
-        if row[0] not in scope["running"]:
-            running = scope["running"] | {row[0]}
+        call = tuple(row)
+        if call not in scope["running"]:
+            if len(scope["running"]) >= MAX_DEPTH:
+                raise Unreadable(f"{scope['name']}: functions call each other")
+            running = scope["running"] | {call}
             self.run(scope["functions"][row[0]], {**values, "@": row[1:]},
                      {**scope, "running": running})
 

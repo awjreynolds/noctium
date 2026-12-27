@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintProcessorWhole
 import proofs.ConfidentialTokenMintRelease
 import proofs.ConfidentialTokenMintFailureRelease
 import proofs.ConfidentialTokenMintPairRelease
@@ -80,6 +81,8 @@ def main (args : List String) : IO Unit := do
   let impact := System.FilePath.mk (base ++ ".impact.json")
   unless ConfidentialTokenMintSoundness.check baseline.relation.toList baseline.impact.toList do
     throw (IO.userError "mint preservation checks failed")
+  unless ConfidentialTokenMintProcessorWhole.checkedArtifact optimized.relation.toList do
+    throw (IO.userError "optimized mint processor certificate failed")
   unless ConfidentialTokenMintProcessorTyped.checkCoverage optimized.relation.toList do
     throw (IO.userError "optimized mint processor coverage failed")
   ConfidentialTokenMintNativeSupply.run zkir

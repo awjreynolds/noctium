@@ -60,6 +60,9 @@ def main():
         fcntl.flock(handle, fcntl.LOCK_EX)
         os.set_inheritable(handle, True)
         os.environ["NOCTIUM_LAKE_LOCKED"] = "1"
+    if program.name == "lake" and (recorder := os.environ.get("NOCTIUM_PROOF_RECORDER")):
+        if Path(recorder).parent == program.parent.parent and Path(recorder).suffix == ".dylib":
+            os.environ["DYLD_INSERT_LIBRARIES"] = recorder
     os.execv(real, [real, *arguments])
 
 

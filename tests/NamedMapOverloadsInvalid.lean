@@ -16,6 +16,6 @@ private def selectedMapHelpers : Helpers.Program := {
 noctium_witness_circuit invalidMapOverloads with selectedMapHelpers where
   public firstCount : Native
   public secondCount : Native
-  let counts := map([vector(firstCount, secondCount)], fun value => invoke(selected, [value]))
+  let counts := map([vector(firstCount, secondCount)], fun value => selected(value))
   output first : Native := disclose(elementAt(counts, 0))
 end

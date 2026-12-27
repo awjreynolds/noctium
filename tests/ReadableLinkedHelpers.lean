@@ -66,7 +66,7 @@ noctium_field_type OtherAmount := Field
 
 noctium_witness_circuit linkedNominalFieldHelper with linkedAmountFacade, linkedAmountIdentity where
   private amount : Amount
-  output result : Amount := disclose(invoke(forwardAmount, [amount]))
+  output result : Amount := disclose(forwardAmount(amount))
 end
 
 /-- error: nominal Field helper arguments require the declared alias or an explicit cast -/
@@ -74,13 +74,13 @@ end
 noctium_witness_circuit rejectsLinkedDistinctNominalFieldHelper with
     linkedAmountFacade, linkedAmountIdentity where
   private amount : OtherAmount
-  output result : OtherAmount := disclose(invoke(forwardAmount, [amount]))
+  output result : OtherAmount := disclose(forwardAmount(amount))
 end
 
 noctium_witness_circuit linkedHelpers with linkedOuter, linkedCombine, linkedWeighted where
   public x : Native
   public y : Native
-  output answer : Native := disclose(invoke(calculate, [x, y]))
+  output answer : Native := disclose(calculate(x, y))
 end
 
 noctium_contract LinkedHelperContract where
@@ -110,7 +110,7 @@ noctium_witness_circuit rejectsAmbiguousHelper with linkedOuter, linkedCombine,
     linkedWeighted, duplicateWeighted where
   public x : Native
   public y : Native
-  output answer : Native := disclose(invoke(calculate, [x, y]))
+  output answer : Native := disclose(calculate(x, y))
 end
 
 #guard LinkedHelperContract.entrypoints.length == 1

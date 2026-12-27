@@ -23,7 +23,7 @@ private def fieldHelpers : Helpers.Program := {
 noctium_witness_circuit qualifiedFieldComparison with fieldHelpers where
   private units : UInt 8
   private amount : QualifiedAmount
-  output result : QualifiedAmount := disclose(invoke(addUnits, [units, amount]))
+  output result : QualifiedAmount := disclose(addUnits(units, amount))
 end
 
 noctium_contract QualifiedFieldHelper where
@@ -37,5 +37,5 @@ end
 noctium_witness_circuit rejectsWrongNominalAmount with fieldHelpers where
   private units : UInt 8
   private amount : OtherQualifiedAmount
-  output result : QualifiedAmount := disclose(invoke(addUnits, [units, amount]))
+  output result : QualifiedAmount := disclose(addUnits(units, amount))
 end

@@ -33,6 +33,8 @@ def check(directory: Path, selected: Path) -> None:
     for name, pin in pins.items():
         base = Path.cwd() if name in (source, profile) else directory
         _, data = tools["safe_artifact"](base, name, name)
+        if tools["sha256"](data) != pin:
+            runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](name, pin, tools["sha256"](data), after=data, sources=(source, "Noctium"))
         require(tools["sha256"](data) == pin, f"changed_file:{name}")
         if name != source:
             documents[name] = data
@@ -44,7 +46,12 @@ def check(directory: Path, selected: Path) -> None:
     # binds compact plans by digest in the schema 3 manifest.
     for entry in ("publish", "readBytes"):
         bound = tools["bind_operation"](selected, Path(profile), pins[profile], contract, entry)
-        require(bound["manifest"]["sha256"] == "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df",
+        manifest_pin = "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df"
+        if bound["manifest"]["sha256"] != manifest_pin:
+            runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](
+                "opaque ledger manifest", manifest_pin, bound["manifest"]["sha256"],
+                after=(selected / "noctium.json").read_bytes(), sources=(source, "Noctium"))
+        require(bound["manifest"]["sha256"] == manifest_pin,
                 "changed_ledger_manifest")
         for item in bound["artifacts"]:
             name = item["file"]

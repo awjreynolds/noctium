@@ -14,7 +14,8 @@
 | Credit an account | `insert balances[account] := amount` | Replaces an existing balance |
 | Spend | `write reserve := sub(left, amount)` | Refuse underflow |
 | Name a public result | `output amount : UInt 16 := disclose(add(base, bonus))` | Publish the total |
-| Check membership | `member balances[account] as claimed` | Bind a Boolean |
+| Check membership | `member balances[account] as known` | True even for a stored zero |
+| Read or start at zero | `when known read balances[account] as old` | Put this after the membership check. A plain read refuses a missing key. |
 | Skip an unsafe write | `when amount <= left write reserve := sub(left, amount)` | Evaluate only when covered |
 | Fix an address | `sealed cell registry : Bytes32` | Set once in the constructor |
 | Run tests | `noctium test` | Run source tests and replay from page 5 |

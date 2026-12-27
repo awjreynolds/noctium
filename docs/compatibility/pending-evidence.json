@@ -1,5 +1,5 @@
 {
-  "sources": "ba88cf8c2b1ffb5c3ad88e9b3c7e9410d1bde4a92353e9d5085b112c7c048753",
+  "sources": "5e438dd28a8f03ecd1af68708b1d4a50f00d04e9b96e731ae06cfefd8d9b0ad5",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -35,14 +35,14 @@
     "docs/designs/code-map.md": "6fced2e17e978319483f1660e5e28114d5bab03846e1d53915019d6bff69257c",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
     "docs/designs/foreign-types.md": "e36058936a03417a1336048713d4eae70361e6fbde6ef0b9d678ce171c0d88e1",
-    "docs/designs/inner-proofs.md": "7f17e4c0c2e39d364efdaee2d6b7a3245157ca268dfd736f826c9464bb38abba",
+    "docs/designs/inner-proofs.md": "10385f398d31720d757f4b70a28b08f1598a6ab20c5d88659a6228a65a65d4ab",
     "docs/designs/portable-runtime.md": "7235b443e87ff169e579a5f00c7b2e32b48cf10927600d2914029c0d2f1ddddd",
     "docs/designs/private-state-lifecycle.md": "23a6886ec7264ef545fe88900a9b93a37e88bca0d769d09d79b0665de3669063",
     "docs/designs/scalar-types.md": "f647c1a82e20ea1da9d47907942495501a0a8cac29b0e0469dc759197ced30f9",
     "docs/development/aggregate-serialization.md": "7d3dad59816815d80f165a73c72ed7c5f1a2054440f27418e47942df8b11ac24",
     "docs/development/assurance.md": "b03e43ef2461db3b0109f951735097c08543b40fd70e3d4ec28f4e4d0e02fbbe",
     "docs/development/big-bang-10-handoff.md": "21d20ac73bbf00a2824ae861c7d5ebe984f677987df0b8ac9faf40d1bd487f2e",
-    "docs/development/big-bang-11-handoff.md": "6e97005e1124d5bb80e48082818e86230284177f5ffab9f42509bc943a0924cb",
+    "docs/development/big-bang-11-handoff.md": "d17d22522d6343dbba2424e3b51bb0974ff2935bd709b8edb76ecb144e85b01b",
     "docs/development/big-bang-11-mutations.md": "306557286081c7fba16a667e9e7900073b7734120f3247cc63bb85f0a862dd8d",
     "docs/development/big-bang-12-handoff.md": "6f0ff5f291cdaa456189b1c44145c064e085bd64869bcd306d2b4a67842196c2",
     "docs/development/big-bang-13-handoff.md": "f3813dfa5ff29575172d61d0be1dc73887a9ce3d9f1425f9e96bf3a1fd395106",
@@ -52,7 +52,7 @@
     "docs/development/bounded-scalars-cold-proof-replay.md": "71ae946e1d61421602d5e7263c681a45a2fda5a2dc5dd6c972165a2ac45e826b",
     "docs/development/bounded-scalars-completeness.md": "054a0222c5388171f91ec0525e93d6ea1f6a36cbf22d417531879865caa3d48d",
     "docs/development/bounded-scalars-finality.md": "5defe2d289bbfcaf5fe6c5cd0a98b200992a81bfebf0e3642f8e854d5a363cad",
-    "docs/development/bounded-scalars-policy.md": "a6176bc4ac9f5acc90ecb642a6fa539ae95cf83e7ff029913b1bcaf6f86f0e04",
+    "docs/development/bounded-scalars-policy.md": "f08414273999de1b895e2f3e6b0e10dd12a87d7db84e08f9cfdd20fb53af39ae",
     "docs/development/bounded-scalars-proof-binding.md": "64943628403187a8234fbe3cedfd49966029069ec9527ccbc104a3db38f95e64",
     "docs/development/byte-hashes.md": "4dd2cbd58dfc61286077c2212d765cc68d16e97f1b768a750c037cc7d616092c",
     "docs/development/byte-storage.md": "c87e7b4b1cc127b44e0d801ab6d13fe7d1bd6e6b4940c9489850f0a09ee79001",
@@ -145,7 +145,7 @@
     "docs/development/packed-composite-returns.md": "4975c40fff6b7a70a4e73afb5a724a919c55b444a89c1892f2bae4b4a1971c6e",
     "docs/development/paused-hosts.md": "903aa6b77da1502aa8f65c7e48dbdce638cec8bed09289027812e3fb51c1a3b0",
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
-    "docs/development/portable-artifacts.md": "6fcde3e4ae62367f58edec9ea32fc624b70043ab6870d6d96ef9e3844842bd79",
+    "docs/development/portable-artifacts.md": "d88c90040c83c45ea098a75c9950fee42a3610d2e796f620882ced3cf1f13d44",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
     "docs/development/private-claim-artifact-certificates.md": "5add9b04b02a2c372c09bf9c5287c481a2a68d665741369f9ebe73eae576ccd2",
     "docs/development/private-claim-deployment-audit.md": "01611d6039ddb2240ffa4232067600be284ba0101b9614367e0a06630dcbe1df",
@@ -156,21 +156,21 @@
     "docs/development/private-claim-model-review-2026-12-15.md": "e2913f50f2b15eaa757f349262b2f3210d33a4ae6f66d38de19cd3c7b58721cc",
     "docs/development/private-claim-native-privacy-proofs.md": "bd13fec4e2a72cab44956cd11738bac35c92f6e49ad742f250d648294757cfbb",
     "docs/development/private-claim-native-state-proofs.md": "3b57996cfcebea86f5af571f55a39ad9d1860c687118aa6a05884a0300179b56",
-    "docs/development/private-claim-proofs.md": "571a900cdf7d67de8affb6c7d9f056806066bc981bab60b731ffc3d70864cbe9",
+    "docs/development/private-claim-proofs.md": "eb6af3aa65ad4321ed7f23c7650db3f9702ae22be4de1d9f4c9e9bd61dc9cacb",
     "docs/development/private-claim-reachability.md": "a369728c8f22f448a154431041922d0cb625f9e1da2de7d748102f045fee5415",
     "docs/development/private-claim-receipt-replay.md": "ad26e92bd125d2000543c61f22d067b3bee7ec19164f278760626886067d91eb",
-    "docs/development/proof-profiles.md": "b95eeec3fb730bd91f861712a6f672c2ffcf84f7e551e3343a1d1bc5d816c84b",
+    "docs/development/proof-profiles.md": "769a1a6499a08ce1a2ed623d7b4cd9277f03763105a30157b427a21948e8de27",
     "docs/development/proof-registration.md": "f4d10cd3fba31fe1b8c2b6fdebd46557aa4348543bc6bc506eb9a15f9a86a420",
     "docs/development/public-bytes32.md": "95f303ee8795828a645b771a1e6c6011b3ac6a37e95abd65112918375221846b",
     "docs/development/release-manifest.md": "84d2298eca4856d51907021c7685f4e43751d1cdc169e048cb7cbf5c39c19def",
-    "docs/development/roadmap-local-qualification-2026-12-15.md": "bffeb6a4e000fbcf30ce61e17a7926391e017a304efe446488bcbc5be1d9211c",
+    "docs/development/roadmap-local-qualification-2026-12-15.md": "bd39f8fe9327fdf6928a34879ffff00d049c3a16c92e8518e3ebd0b8fbdc9130",
     "docs/development/scalar-cell-transcript.md": "fbe50b43fdbd69da3694aeaa741eb846143648181f11e57f12faaf354c7117c3",
     "docs/development/scalar-from-bytes.md": "412d35e14568154b072f9f74b764b6188c598188d82067937e58e62a8d82db63",
     "docs/development/scalar-serialization.md": "7e090eef43e61bf836eee442d88673e3db77ce1a06f2ee6877b829869376603a",
     "docs/development/sdk-clean-build.md": "ebe66c3ea6f9860d7953358e206707e862e2de3bca45253c68920886bf68a009",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
     "docs/development/sdk-linux-key.md": "8ebe5904c48c3628c9f762dc59eb4d652c042a4742cb6fb05d8ab8cab6ffe1e9",
-    "docs/development/sdk-operation-coverage.md": "feede0bcb6a3c943df93eded783ed4fdf2e3c95582f4527c3c1e50e0ec195102",
+    "docs/development/sdk-operation-coverage.md": "85c9c1c3c656bec285cbf1a4523be510a6bb1cb7c94491e629519b121cf96937",
     "docs/development/sdk-pair-deployment-replay.md": "69e315328dafcaafed6a1d61f712f5868a11d35895d977d2e5946f617bcf9a87",
     "docs/development/sdk-rewrite-measurements.md": "eabfb68cb564dd46d61928da0e03fb2f9eab2b4c855dc1ee91c0814db79c7afc",
     "docs/development/sdk-scalar-builders.md": "a1278aeac0e241bce9b710b7d9f3c42e99edfb795e89076810652d2efb1194d3",
@@ -189,26 +189,27 @@
     "docs/development/transient-hash.md": "e2a1a1539a42a4fae7cf0bea2b5884662ac9db6cc4f838633c032d9f75d4d039",
     "docs/development/typed-witness-qualification.md": "6d3ecbf049d203de8e3db990d924913b708a4fed2f086bc90419acac059ebafa",
     "docs/development/typed-witnesses.md": "6bb7fb58d2be8d0961ce4a79a07461034f89dcdba6e7aa819789f1378fadeae8",
-    "docs/development/typescript-sdk-replay.md": "9d0d54cf08d554d9168460d678156a84f7d06064cc8470aad045ec44f3581676",
+    "docs/development/typescript-sdk-replay.md": "9ab56260d1d52f980a1b842725ce1f3ab9a2c0c0978f432a4c71aba77b8c84ab",
     "docs/development/unsigned-localnet.md": "7e264baa8ff617390b8734a5ecb873d3bfbe782ae40bd3ec0e0c4f14b94157f5",
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "2d6345c5e7c4790b732b8df9a062f9cbe316aeecaeb61c241a3c0bfad521ea45",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/development/zkir-missing-overloads.md": "a6719b49c07c26d9925945af2326285480fa35243acc0f95fa35c87dfb6f0193",
     "docs/development/zkir-optimization-readiness.md": "2bfa2ecc29225650a91186b63be5b6798180d7b82d1b7993e83105973d0e0f15",
-    "docs/guide/README.md": "e3cea8d5a190ffcef9df834e109486eb40efd3684fb131aaec8d010b8d44f3c2",
+    "docs/guide/README.md": "a9594445a3158aef68993cefe49f758f46db58f426af042f1c9767c3c9b8f130",
     "docs/guide/audit.md": "8bc5143cf45e04e9354a7754bd447170e346e3f79ba55269fb12d41a95ac4e5a",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
-    "docs/guide/cheat-sheet.md": "8e90dcab6001f759be14df841399009391320cb23cf1a550e78e812f718793df",
+    "docs/guide/cheat-sheet.md": "27873e1f64026f3db21209e82ebd2cc6b85603d9d12aa9ab6b53ea145fb65dd7",
     "docs/guide/checks.md": "ebaf5c803d80a4d9198ec367118c9a0c69dd3831aa0bea70fac65ab9b0c59a14",
     "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
     "docs/guide/localnet.md": "2b0f55c81fdd71b7e103bcef2c80c8e63b3788259b29ef8a66f08b2b3f7f7a90",
+    "docs/guide/owner.md": "af78373f85143253eb036791ef280f7b8c6651be49337a678a672d01d4eb03c6",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
-    "docs/guide/proof.md": "b1d3baf412e1aaf06050104d39e27b3f2f645f30ceaed2c678a2fe1c306b42b0",
-    "docs/guide/state.md": "ffb1d55138bc9613523ad566ec0c98e02224cab584aa8c0f3cc1161cbcc38d7d",
-    "docs/guide/testing.md": "5b7d42c471b5b3810e1622d320814a9b0a4e4d9f1cae3fdc6619368b0712cdc3",
+    "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
+    "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
+    "docs/guide/testing.md": "07c246ab56f39fd3e4cfb8222554ba3bb09b071c3ad65a99bd56ab50bce2aa91",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "770896c7a9b72efed7445b0d0de70c6e239b38c275e532a5ce82ec5313dd14d1",
     "docs/research/compiler-optimisation-strategy.md": "676c5b353697b695aa5b75846a341cc864d6277df5b0273d80eee2638baf71d5",
@@ -768,7 +769,6 @@
     "scripts/proofs/check-linked-escrow-sequence.py": "3cf7dd903562b4fda6b9aa6721d90f5b672ef5eea852f3b2e9d25ca34de6f579",
     "scripts/proofs/check-private-claim-deployment.py": "773c89558a3f6b2620ab1828cd92a02de328201e240d1630d0cb20fa51ef0e99",
     "scripts/proofs/check-private-claim-sequence.py": "04478f260cc77589dcaa9dbd4a85456ca5901bf349a8756e24789c3894086fbd",
-    "scripts/proofs/check-sdk-deployment-corpus.py": "3c3e46fa52271896658e69caf1ce4eb3f836604dd63a10dc0ea483002387b5d5",
     "scripts/proofs/check-sdk-rewrite-cost.py": "07da2c99d27715822e756659256f85803a7fb65f77a79ebc1a93584140bf3f52",
     "scripts/proofs/diff-escrow-linked-policy.py": "7495e8524d416b6444c42b4323509be18c02e8ba4f29e41172589d4e277f089f",
     "scripts/proofs/native/burn_from_proof.rs": "839d485373a624cf01adeb7c304b025971c2e1a228c5d91e07c6274b445b7ada",
@@ -777,21 +777,15 @@
     "scripts/proofs/native/mint.rs": "23875960238d81201b5908a08562a12bbfdcdb57e7f1b4a37de131900e5debf9",
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
-    "scripts/proofs/replay-bounded-scalars-cost.sh": "5501a324f0a4ab251ec8c2e6887f2842e9e436aa7e891ebe2193b4d70bc94e83",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
-    "scripts/proofs/replay-confidential-token-funded-public.py": "f34412da278cb02174e1b5c43e078f82579f29c19e16aae2104caaa83a895a7b",
     "scripts/proofs/replay-effect-calls.sh": "d9d404afa5bf23010843c39c730a25d0d6f1182e4a0f382cc00570a0bbd06e95",
-    "scripts/proofs/replay-guarded-witness-comparison.sh": "dd9f6ffd88c67c55656ed54dc24f3bde4b3b79a7b81daa08327ee676ea2ca4e8",
     "scripts/proofs/replay-helper-lowering.sh": "5bbc927524aaf3a3d9fd6c089d37003fbec4f3e2caddc4801dddc4d954213108",
     "scripts/proofs/replay-journal-lifecycle.sh": "bf7badabae672b9384c8c6a77d72faf0036921156f0a15e3dec362ca45d33615",
     "scripts/proofs/replay-mint-processor-histories.sh": "8443554034bd13444d2e4c13393fac45c47ae3bb2f875ac0f66f8c0912cdc70b",
     "scripts/proofs/replay-rewrite-identities.py": "1755a903dc87bf88c38442dafb0dce817cc3b580d1a653503c56dfad38ec00e7",
-    "scripts/proofs/replay-sdk-scalar-linux.py": "75e326650073fd1053a2626042004e461db5e8fc02543840cbe4c7ced64ebccc",
     "scripts/proofs/replay-shipped-operations.sh": "db8df2a3ecce0326e3155427dbdc7e8ef78d1a043c581756b66b6b73d208974e",
-    "scripts/proofs/replay-token-rewrite-cost.py": "110ba75101bbf397b9a75d72940449df4c23de6f4a573486b1b819e3322a93df",
     "scripts/proofs/run-native-assurance.py": "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c",
     "scripts/proofs/sdk-gate-records.py": "27c92f575364c54141a23440c6f39c3bea6f2e299663cb5639593faef2532214",
-    "scripts/proofs/unchecked-literals.json": "13b12b198bc12024305776b69126f6cff2dc8223d50f1f17a09eb12e0b48ba0e",
     "scripts/proving_parameters.py": "5c76a616be9cf4896df2f4260538632c7dd58a6213ffa70e7ec797dc62a6de2b",
     "scripts/zkir/check-second-authority-rotation.mjs": "aa2142e6a403b21a5a156b000b18cb56b80e1e6146c3afc1a7ad4d68c11185a6",
     "scripts/zkir/check-staged-upgrade.mjs": "37b331b602af8c33991e0c15a51d469d9c3ae5f9737ccbad8395cb567f2d3c27",
@@ -820,7 +814,6 @@
     "sdk/typescript/tsconfig.json": "63f101036d8afff7b6c5228ed11f79d843156870e73e656288cdc01b537356da",
     "sdk/web/tests/maintenance-replay.mjs": "99ae70cea1b782e8cbe77b84b691eab7bc6c369d78d1bcfe0b3b814cf1854ebb",
     "tests/ForeignStorage.lean": "7cac21132d03bce5648b5962f58a0813cb565f77bf154ad253d31d97a4eca319",
-    "tests/InnerProofs.lean": "e6ec6cb7ce5d8f74ea0acf4331630734885f8965edb9e83736a0af4fd8443b7d",
     "tests/NativeRelationJson.lean": "8238112aed3e41ad66a88e9190c80fb004cbaad0561c3a4e2535183dee25ab17",
     "tests/WideFabVectors.lean": "8a98d1aa177a3bc10a0c2728669975b867f791f7aa78810c272d6ccd5a337d3e",
     "tests/compact/FixedByteIndexDiagnostic.expected.json": "e8517411460ffed757aae910dcb7c74ffe87f4cd6b0d29f5ab562e0c8362543e",
@@ -908,7 +901,6 @@
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
     "tests/standard-event-flag-branches-compact.json": "b984111c32d6ff25fc0709b2e3d00f0edfe4fc62e68292aced2b8b74fc008057",
     "tests/strict-deserialize.json": "421f29a013503db7ff89e436dd2b42c32ac8195ccec432404c9052f28a14ebda",
-    "tests/test_confidential_token_funded_public.py": "7aa62d4249f9b07d4bd2705245e806f4c67ea73559bd73ed5e0abd13082c180b",
     "tests/test_escrow_linked_evidence.py": "d60f04e70fde35aecaad2908accc2a26f22ff9b5d25c8c05d7ebb351d5873d69",
     "tests/test_funded_mint_settled_release.py": "ed6a9ab2583c92b404ad5282d18d6b9fd4b01ebe61c9a0ab837ae5fa763838ca",
     "tests/test_list_source_pin_consumers.py": "517cb67eebbbecbf10e85b59ff3ab157d7082a149d993ffd6ee5a21196711464",
@@ -1010,7 +1002,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "No completed run of R6-j on the current compiler and runtime. Retained for comparison only.",
-      "digest": "a2711e3fbca056c24f03f9a62e8cfc16108fe07b45322f4926df8d8acd3528ba"
+      "digest": "b1705b9ff31dbaa61c586db5ab030e70bdcfb2194d1634d1977aa4a809bb0587"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -1032,7 +1024,7 @@
     },
     {
       "record": "docs/development/bounded-scalars-elaboration.json",
-      "step": "R6-a",
+      "step": "R6-a1",
       "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
       "digest": "85a4b3c696ad832df0d0a49ff16dfd04d3af2ff963d7d17ab15f12c7c1eb7cb9"
     },
@@ -1440,7 +1432,7 @@
     },
     {
       "record": "docs/development/private-claim-elaboration.json",
-      "step": "R6-a",
+      "step": "R6-a1",
       "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
       "digest": "6a105683098e6177c9a51b26dae1d703ef6311a40fce0dade3f04664d536d01c"
     },
@@ -1530,7 +1522,7 @@
     },
     {
       "record": "docs/development/sdk-caller-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "80ef9456df4f014147324cfc13a43012200594771c0d1721dc4b615168138778"
     },
@@ -1554,7 +1546,7 @@
     },
     {
       "record": "docs/development/sdk-constructor-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "a5effe45e4510c781d56161d5bb012482fe1c9b3d99ab87cb8d3fd8384bb6d00"
     },
@@ -1566,7 +1558,7 @@
     },
     {
       "record": "docs/development/sdk-deployment-corpus.json",
-      "step": "R6-i",
+      "step": "R6-deployment",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "d753cc066430dd051e13e5702411b66cb9339f02d5e9f062dd9e76cc9a750c52"
     },
@@ -1584,7 +1576,7 @@
     },
     {
       "record": "docs/development/sdk-initializer-deployment.json",
-      "step": "R6-i",
+      "step": "R6-deployment",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
     },
@@ -1620,7 +1612,7 @@
     },
     {
       "record": "docs/development/sdk-inspect-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "12b3533ac555e4f51624d916b78885346b0c655dcc2ef98d65df5c1692abcfd8"
     },
@@ -1662,7 +1654,7 @@
     },
     {
       "record": "docs/development/sdk-pair-arguments-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "eb0a7546602bf7c579d438fec5ea39f9298f8f61c79c9b175bf2d3e6a7a6eed2"
     },
@@ -1698,7 +1690,7 @@
     },
     {
       "record": "docs/development/sdk-pair-registration-replay.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "b5ed65748f14968d3dd2c5a99668addbedd42ca1be6ccd792120a97d53c45012"
     },
@@ -1734,7 +1726,7 @@
     },
     {
       "record": "docs/development/sdk-pair-witness-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "ba27ddc1b1d1c2c05279fff1a9f326a9516a096683507f06b9ce229918b75d94"
     },
@@ -1836,13 +1828,13 @@
     },
     {
       "record": "docs/development/sdk-scalar-readback.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d"
     },
     {
       "record": "docs/development/sdk-scalar-registration-replay.json",
-      "step": "R6-i",
+      "step": "R6-records",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
       "digest": "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13"
     },
@@ -2336,7 +2328,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "2e088454b9e9d07809a418250d5a962c062f5a872e83f06bc808c174f9ab4c3e"
+      "digest": "9e85c03ea1c8904213a402c014b27babd00acee05c770a11f789c344e1ec407a"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -2372,7 +2364,7 @@
       "record": "scripts/proofs/build-layout-migration-bundles.py",
       "step": "R9d-Layout",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1d3074477d678257ba0cc1394d2c425092a2906275956e89656b54479c86b6ee"
+      "digest": "2fe59e7259aff0d9eb243eae036bb6a67eb4aaca0e8e22a8335e9d6bd5b5eb5d"
     },
     {
       "record": "scripts/proofs/build-private-counter-bundle.sh",
@@ -2390,7 +2382,7 @@
       "record": "scripts/proofs/build-sdk-pair-deployments.py",
       "step": "R9d-Pairs",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c231e1ca34c70387925292bf906861f6772958eccf430a7cbf86f62fd049d44b"
+      "digest": "73da96b00fe61f0185aa1f8fc28d1e287c0fb5a6308ab47e67813b38a5b73f93"
     },
     {
       "record": "scripts/proofs/check-bounded-observed-history.py",
@@ -2402,7 +2394,7 @@
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
       "step": "R16-review",
       "reason": "The review did not establish which current run supports this reference.",
-      "digest": "cd388e93a03cef03ac3feffdaab8ff23e9261fe31cf74261c26fbcfcb4c2dd80"
+      "digest": "f484a67c0977a9da5355681e794db4fb6aa221d5178f8027c9646e423b936618"
     },
     {
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
@@ -2420,13 +2412,13 @@
       "record": "scripts/proofs/check-escrow-linked-policy.py",
       "step": "R6-c2",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7fee9b1e2ccc04ff90fd247ab8c0fe8a30930562ed86dcf184fa49e51affd74d"
+      "digest": "88cd0f285be00147da670a3558af5e94169ad830b48b0a3d79d3b49719452aec"
     },
     {
       "record": "scripts/proofs/check-foundation-elaboration.py",
       "step": "R16-review",
       "reason": "The review did not establish which current run supports this reference.",
-      "digest": "6de3093ff6104f5beaa61d860647fe04eb32df47c30f16c2bb38246cfa9b6bef"
+      "digest": "922ebc948433fa6f1fffd7a7ff000fcba2d4445f96a75142781c27ad29b21aa8"
     },
     {
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
@@ -2438,7 +2430,7 @@
       "record": "scripts/proofs/check-foundation-source-profile.py",
       "step": "R6-a",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ecd0e2f70530d4df4a0b2ab5974498b53816954cee6b1eaf87cef2177bdbe63e"
+      "digest": "f1c1335729109fa321223d9f1ff127372029e61b03fee9b6f4e57d37d5dface9"
     },
     {
       "record": "scripts/proofs/check-foundation-supplement.py",
@@ -2498,25 +2490,25 @@
       "record": "scripts/proofs/check-observer-export.py",
       "step": "R16-review",
       "reason": "The review did not establish which current run supports this reference.",
-      "digest": "d01d86e0386a829cee51f4b43c53a3eeca34ea697f76089758bce08db8e34254"
+      "digest": "287ade91f2a26959b9ef1642f274fd7ec4e43c38143d80c683f3fcc0c3e47b59"
     },
     {
       "record": "scripts/proofs/check-opaque-byte-kernel.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7873b0fd4e9df3d1362b8b6f1265af365d8408ce78c029b2780af1a904bd9531"
+      "digest": "64bb3d50db860176092dbc76778d368698ac303ce9407cc84aa9fe72d93af65e"
     },
     {
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "6afc4a5a3d6f39e97a2ae940460ba171d5ffd2c8f536527fc41ae9101dc84e4e"
+      "digest": "c87f6dffecf6c3633f79fec7966b936c538a1cd26e0a6335fa0260a53ca14783"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "93937d723bd5582df4defd154344a9f0277fa163fb948991512f1c354db57610"
+      "digest": "efb548491a5cc1a6d219d2841283625e4cc41fa5394c055e53c9086a40d7a15e"
     },
     {
       "record": "scripts/proofs/check-private-claim-replay.py",
@@ -2534,13 +2526,13 @@
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "0b5b71605b96e2e010475660ef29c360de844664e217b7ba24ecbfbd6103290a"
+      "digest": "ae2307f147275f2e98801bdbcaf5c1d7756cc0cbb8fcd043eccc9c2dbda1e99d"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ff6a6b22cfa9bf9672bc17ddd9ac5530797ab1145eea3d4410057a8fde5f078e"
+      "digest": "49b1ab7973561fbbaaa49312fa28798bcf82c5c4dc82b8be27f2f5ce60115e07"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -2559,6 +2551,12 @@
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
       "digest": "affe34cf3c7130536d31fd5db11b762555d4c38868d22b398ca84809ae4aa97e"
+    },
+    {
+      "record": "scripts/proofs/check-sdk-deployment-corpus.py",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "551a4ac7c0012890060fdcd20950d445a3cc7418c59e60de5db7ca9185a90210"
     },
     {
       "record": "scripts/proofs/check-sdk-finalized-identity.py",
@@ -2600,13 +2598,13 @@
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "5b80d049aae8aa913398cb1b4d77ae76b37b21d38ff6359cb6782d025dff023d"
+      "digest": "2c711a52fe66261314e09b356e4cc6745a027f1b886d717967836a808c2c5d25"
     },
     {
       "record": "scripts/proofs/check-sdk-operation-registry.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "556e5a8db924448f449e2977abc165613259804ed4ac6e46235367097a5b700c"
+      "digest": "d8e323febf45b65ab472287fbc92d71785f65d78c6d3096d7b1ffb99ba93952e"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-abi.py",
@@ -2648,13 +2646,13 @@
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "09544170477ad6976e8fa721fa6f480c5f15e17c70ae013b6d4019bceec65d1c"
+      "digest": "24f89b9c333427cf250abaadd6d2892184bf43dea415be31603ce35f6a2bc3f7"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e85d781e8f806679afa82385001784228517edf35ebe6cd7d887b897ae450ae9"
+      "digest": "853132e3b3386e024e69bf3c7b97cc92ed0e3817a24b452175998b214b61cbd6"
     },
     {
       "record": "scripts/proofs/check-sdk-pair.py",
@@ -2732,13 +2730,13 @@
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "ddcff3ab5e01a6cb1d1fbee3b07254533af716f1f01a6e6fa9a1a2e489e20261"
+      "digest": "ac4fdea0804453cf93d07ca267bcefe64afe5894979525a0e235a9394a22b968"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "dc403752245eb6b2d28dd7e93ddfe5c41199961c266203d8d77ec397d74a1fec"
+      "digest": "058d2c32bc2e3c274f11787dd243d55eb40b2110e1e737e620aaf0655ea28d2b"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
@@ -2825,10 +2823,22 @@
       "digest": "af07c7e64f0adb0e5f752c2c9f4fe0816df92e79941ec1d63cdae098472fd5d9"
     },
     {
+      "record": "scripts/proofs/replay-bounded-scalars-cost.sh",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "fba0fe717b45e744edcfed5e0a0d70a579901020833a0c4cd2425d69fe912e1c"
+    },
+    {
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "e3e62a039605bdca31811c3550f5c9c6f8042878d59c6371b831c7c6ee692683"
+      "digest": "6c20ed32e063fc8c261a66ed255f19b30736e8dccda00bf1179c5e2085caa753"
+    },
+    {
+      "record": "scripts/proofs/replay-confidential-token-funded-public.py",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-mint-case.py",
@@ -2846,13 +2856,19 @@
       "record": "scripts/proofs/replay-eligibility-escrow-funded.py",
       "step": "R9d-Bounded",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "01041cc2fa96312d3af851a3b04b2e46c07a5743bd3f882aabd2e7f9a45b0596"
+      "digest": "6f4704a5838d45e887e3d9ebc2548fd02a3cd1b4c1668ea79f9194b725b05349"
     },
     {
       "record": "scripts/proofs/replay-foundation-syntax.sh",
       "step": "R16-review",
       "reason": "The review did not establish which current run supports this reference.",
       "digest": "dcf357fe3631d4ecfb5dd24ed9b60c5daaf9de623ccb7403a20fcdcf5db81be4"
+    },
+    {
+      "record": "scripts/proofs/replay-guarded-witness-comparison.sh",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "625f90128973eccd66a979d61b762430ac173a256e12100dad1395f348548a13"
     },
     {
       "record": "scripts/proofs/replay-layout-migration.py",
@@ -2876,7 +2892,7 @@
       "record": "scripts/proofs/replay-private-pair-finality.py",
       "step": "R9d-Pairs",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "73a234b2ccfe3e52498d4bbf4592708c4d3ec54c4845c5b9762143fee38ffeb3"
+      "digest": "6effae9ce98f0a5ecd8491b6557c732208246bf93aa486b441bb582e25fb30cb"
     },
     {
       "record": "scripts/proofs/replay-sdk-counter-finality.py",
@@ -2888,7 +2904,7 @@
       "record": "scripts/proofs/replay-sdk-initializer-finality.py",
       "step": "R9d-Initializer",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7441259c786c8e2063f85490f226af4aad0a78d16fce03a1e21d66df9f0688d8"
+      "digest": "76767ba564e8e61ccf92f5a3cb5e8f0f7702ad32ba85d8dbf2fdb190b3c65927"
     },
     {
       "record": "scripts/proofs/replay-sdk-pair-finality.py",
@@ -2903,6 +2919,12 @@
       "digest": "51897e84ab625e1bc57239ede8649f27e8ebc10c8d61feacf21068c01c23eef9"
     },
     {
+      "record": "scripts/proofs/replay-sdk-scalar-linux.py",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "9fa639063f04193f5862cc6da9cf332a6404f87bd4035f9eae87894bda2d4d97"
+    },
+    {
       "record": "scripts/proofs/replay-staged-upgrade.py",
       "step": "R9d-Staged-upgrade",
       "reason": "The retained reference needs a new comparison with the current inputs.",
@@ -2912,7 +2934,13 @@
       "record": "scripts/proofs/replay-ticket-pair.py",
       "step": "R9d-Ticket-pair",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "462dded15fb0470d0e4f3871ba91beb190d61de3d913c54d030fe840e1b397c0"
+      "digest": "30ec7b3a37da9f6a826e12d9d9e2f3a41853b92dbfaf8e486cb68d2ed0ce469d"
+    },
+    {
+      "record": "scripts/proofs/replay-token-rewrite-cost.py",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "b359143e9c3259706300f67329acdcdd85812f962b4ffb60ff07df492d2f4722"
     },
     {
       "record": "scripts/proofs/report-bounded-scalars.py",
@@ -2936,13 +2964,13 @@
       "record": "scripts/proofs/sdk-operation-coverage.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b2a90a07415bbfe9dc40902554681ea95f17badc6f853b0631a40717e9df9198"
+      "digest": "44ca2e7ef3941cf9c5524f84e2a1ef24d5ee5f04447d3c26127d236f268c4c0e"
     },
     {
       "record": "scripts/proofs/sdk_host_conformance.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "dea3286dade6fcd515fabed075001c1fbc4b101c509247563b0e96a716494e5b"
+      "digest": "03532361426b2f88f697f23382e1557ac8aa5c6a0e953aa12527e6796369c025"
     },
     {
       "record": "scripts/proofs/sdk_named_readback.py",
@@ -2957,6 +2985,12 @@
       "digest": "a21b5e11651f91a14d057fabdd9088f04e480afd9ba93b21328597e6a87dbe13"
     },
     {
+      "record": "scripts/proofs/unchecked-literals.json",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "ab668d004b8023205fdec78a921af4db9d69d41c99a140204ce73c0e9d1ceb42"
+    },
+    {
       "record": "scripts/proofs/verify-proof-profile.py",
       "step": "R6-i",
       "reason": "The retained reference needs a new comparison with the current inputs.",
@@ -2967,6 +3001,12 @@
       "step": "R9d-Bounded",
       "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
       "digest": "ecacd04b7919de51f16a7ffb85ef28eef1a93b3c17a336ac81313ede5a84bb01"
+    },
+    {
+      "record": "scripts/record-pins/claim-fixtures.json",
+      "step": "R9d-receipts",
+      "reason": "No completed run of R9d-receipts on the current compiler and runtime. Retained for comparison only.",
+      "digest": "db7b4504061b5bfb2f76682ea7c3ef7ff9d6bc2f91f6576e0d8264a4d760846a"
     },
     {
       "record": "scripts/record-pins/claim-recovery.json",
@@ -2985,6 +3025,12 @@
       "step": "R9d-Counters",
       "reason": "No completed run of R9d-Counters on the current compiler and runtime. Retained for comparison only.",
       "digest": "78353da787d6b77885f6c710fa2d7a452ab2de9f477ab4666f79f07dde7a9c05"
+    },
+    {
+      "record": "scripts/record-pins/elaboration.json",
+      "step": "R6-a1",
+      "reason": "No completed run of R6-a1 on the current compiler and runtime. Retained for comparison only.",
+      "digest": "9db3d7598f99a70638154cc2f669bcb4b997cf8024e3397e8ba5c60ef5e1ba1c"
     },
     {
       "record": "scripts/record-pins/initializer.json",
@@ -3027,6 +3073,24 @@
       "step": "R9d-deployment",
       "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
       "digest": "05809a72c5c17fda69e9986ad7ae901155f9f0b240f58e8603999b01da32899a"
+    },
+    {
+      "record": "scripts/record-pins/sdk-deployment.json",
+      "step": "R6-deployment",
+      "reason": "No completed run of R6-deployment on the current compiler and runtime. Retained for comparison only.",
+      "digest": "b16e322331b9bef76e40565af33e16e7bbed249fdc826684d880fd65df852774"
+    },
+    {
+      "record": "scripts/record-pins/sdk-readbacks.json",
+      "step": "R6-records",
+      "reason": "No completed run of R6-records on the current compiler and runtime. Retained for comparison only.",
+      "digest": "5d7aceedd239f274dd83f44d67ab9eaaeab6a8a69f9d6e574c7849310ce113e1"
+    },
+    {
+      "record": "scripts/record-pins/sdk-registrations.json",
+      "step": "R6-records",
+      "reason": "No completed run of R6-records on the current compiler and runtime. Retained for comparison only.",
+      "digest": "853faf49c4b81bb41853a06724e75991b36c542155b008ae084b772e0a749c62"
     },
     {
       "record": "scripts/record-pins/staged-upgrade.json",
@@ -3098,7 +3162,7 @@
       "record": "sdk/typescript/test/prepare-qualification.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4064cf9ae5952f5f4eae297a0b2635b458eea2ca7b9447a0d613adba5b1bf37f"
+      "digest": "39e7dec586dd6b931848057b3c98ad884ebf81042ced662e5dee454871cea78e"
     },
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
@@ -3183,6 +3247,12 @@
       "step": "R14",
       "reason": "No completed run of R14 on the current compiler and runtime. Retained for comparison only.",
       "digest": "b4df8c3d5771ea7e592ac42c525f321e2152ba8c128f15c06124869e6b8449e8"
+    },
+    {
+      "record": "tests/InnerProofs.lean",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "0df9a30566d5e968fd748bcb7376acdd29c287eee7b631d3ce5da2dfb6ec23e4"
     },
     {
       "record": "tests/bounded-scalars-audit-evidence.json",
@@ -3425,6 +3495,12 @@
       "digest": "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8"
     },
     {
+      "record": "tests/test_confidential_token_funded_public.py",
+      "step": "R16-review",
+      "reason": "The input changed since the last review. Check the current digest and its consumers.",
+      "digest": "3734ec3e731fa2f965bf955d61a9a5d62a7c680152de46723c95647d86d775ca"
+    },
+    {
       "record": "tests/test_foundation_source_profile.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
@@ -3434,25 +3510,25 @@
       "record": "tests/test_native_k9_android.py",
       "step": "R9d-receipts",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "17affd3a3c9e2451266e0879d225b4852fdc14410232607913c8c84fc1dbf8ef"
+      "digest": "c0cabf9b4111e3c5d2177502043f95b37b360b628df3830a17c39bc9c43f4b92"
     },
     {
       "record": "tests/test_private_counter_finality.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "5ccfdb7def1a5a88ec26bd2cd22b27dc22e5664e3c605e757c82156230304a1d"
+      "digest": "08b249915b2348a4b647a05b8fd9355f782ec2dcd523042a36caff6acdfe0f54"
     },
     {
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "5a41af9ef7094af77e80e0234916af4e2ee1d42ed10f15a959e10170ecf7ce68"
+      "digest": "1ea7b7af662fd67aec452df54fb4b139264856d6946443a55f13c3758d9c92a0"
     },
     {
       "record": "tests/test_sdk_initializer_finality.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "dc7b5da2eaa5e1e9d3579e4a6140c29e4ca859b80f682fb3e1a1bfb05141a0c6"
+      "digest": "32fc9e9763944bb14be99553a83e159ae373be5e4504ec7dd70f9cc3878ca056"
     },
     {
       "record": "tests/test_sdk_inspection_finality.py",
@@ -3467,156 +3543,6 @@
       "digest": "1937a18227fd80dfe699093bbd6272b4a27b15c4edcc87f28552b2b40353452c"
     },
     {
-      "record": "theorem:Noctium.BoundedScalarsABI.unique_frame",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.BoundedScalarsOperation.decode accepts fresh compiler output",
-      "digest": "587edf3df21b67acc74c3fa6093228c2f4ba2e0544ed665778b15c19166a7af0"
-    },
-    {
-      "record": "theorem:Noctium.BoundedScalarsOperation.soundness",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.BoundedScalarsOperation.decode accepts fresh compiler output",
-      "digest": "587edf3df21b67acc74c3fa6093228c2f4ba2e0544ed665778b15c19166a7af0"
-    },
-    {
-      "record": "theorem:Noctium.BoundedScalarsRawABI.checkRaw_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.BoundedScalarsIdentity.check accepts fresh compiler output",
-      "digest": "f355886c34c04fcce48a867cf1e49287ab56f95daddc6e93dd0741b4f0d84d06"
-    },
-    {
-      "record": "theorem:Noctium.BoundedScalarsRawABI.checkRaw_native_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.BoundedScalarsIdentity.check accepts fresh compiler output",
-      "digest": "f355886c34c04fcce48a867cf1e49287ab56f95daddc6e93dd0741b4f0d84d06"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.check_applicable",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
-      "digest": "f9ba04321be0e0fa56d417521ef105a10905af241f9c2d2818c04d163ae15866"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.constraints_suffice",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output\nno checker shows that Noctium.EffectCall.circuitRows accepts fresh compiler output",
-      "digest": "2f6cda7ba0a3b373ae1ed006014813c0ef1477ae66301c79ad255d423824104c"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.decides",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
-      "digest": "f9ba04321be0e0fa56d417521ef105a10905af241f9c2d2818c04d163ae15866"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.decides_in",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.checkIn accepts fresh compiler output",
-      "digest": "d2439f28872950b9afbfb9ecacc2072f1540ce1c269589ed654d5e3127fff5eb"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
-      "digest": "f9ba04321be0e0fa56d417521ef105a10905af241f9c2d2818c04d163ae15866"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.iff_source_in",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.checkIn accepts fresh compiler output",
-      "digest": "d2439f28872950b9afbfb9ecacc2072f1540ce1c269589ed654d5e3127fff5eb"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.to_accepted",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
-      "digest": "f9ba04321be0e0fa56d417521ef105a10905af241f9c2d2818c04d163ae15866"
-    },
-    {
-      "record": "theorem:Noctium.EffectCall.to_called",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output\nno checker shows that Noctium.EffectCall.circuitRows accepts fresh compiler output",
-      "digest": "2f6cda7ba0a3b373ae1ed006014813c0ef1477ae66301c79ad255d423824104c"
-    },
-    {
-      "record": "theorem:Noctium.EligibilityEscrowPair.atomic_pair",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EscrowVaultOperation.evaluate accepts fresh compiler output",
-      "digest": "60e6802318db51118765f3dfeaa13d5c2df68941ca40b8b95b4d91ee4eb448f7"
-    },
-    {
-      "record": "theorem:Noctium.EligibilityEscrowPair.native_successors",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EscrowVaultOperation.evaluate accepts fresh compiler output",
-      "digest": "60e6802318db51118765f3dfeaa13d5c2df68941ca40b8b95b4d91ee4eb448f7"
-    },
-    {
-      "record": "theorem:Noctium.GuardedWitnessJournal.issuance_possible_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Witness.HostCasCorrelation.canonicalHash accepts fresh compiler output\nno checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
-      "digest": "47e37b7317c9559f73ef43d6f990b66dd2905e035d19be62b088c4eb26c161f8"
-    },
-    {
-      "record": "theorem:Noctium.HelperCalls.bytes_follow_helper",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.EffectCall.check accepts fresh compiler output\nno checker shows that Noctium.Verification.HelperCertificate.inspect accepts fresh compiler output",
-      "digest": "4c3653441208ea7a5a67b52af2358ced536286baf0b71431346012d81d3d6059"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimArtifacts.concrete_complete",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactCertificate.decodePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProfile accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProgram accepts fresh compiler output",
-      "digest": "91ca0d8dd70edafa8bd86a9b6be39f2f0de9be5e9a6fe8a03625679aed1acde4"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimArtifacts.concrete_functional",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactCertificate.decodePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProfile accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProgram accepts fresh compiler output",
-      "digest": "91ca0d8dd70edafa8bd86a9b6be39f2f0de9be5e9a6fe8a03625679aed1acde4"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimArtifacts.concrete_preservation",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactCertificate.decodePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProfile accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProgram accepts fresh compiler output",
-      "digest": "91ca0d8dd70edafa8bd86a9b6be39f2f0de9be5e9a6fe8a03625679aed1acde4"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimArtifacts.concrete_privacy",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactCertificate.decodePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProfile accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProgram accepts fresh compiler output",
-      "digest": "91ca0d8dd70edafa8bd86a9b6be39f2f0de9be5e9a6fe8a03625679aed1acde4"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimArtifacts.exact_byte_build_binding",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactCertificate.decodePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProfile accepts fresh compiler output\nno checker shows that Noctium.Verification.ArtifactCertificate.decodeProgram accepts fresh compiler output",
-      "digest": "91ca0d8dd70edafa8bd86a9b6be39f2f0de9be5e9a6fe8a03625679aed1acde4"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimNativePrivacy.decoded_bound_privacy",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeStateJson.decode accepts fresh compiler output",
-      "digest": "bd506e7a6c737950d2590b252e271b8d7137bd049ba1efd5dc8e5c99cfd39e30"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimNativePrivacy.decoded_obligation",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeStateJson.decode accepts fresh compiler output",
-      "digest": "bd506e7a6c737950d2590b252e271b8d7137bd049ba1efd5dc8e5c99cfd39e30"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimNativePrivacy.decoded_privacy",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeStateJson.decode accepts fresh compiler output",
-      "digest": "bd506e7a6c737950d2590b252e271b8d7137bd049ba1efd5dc8e5c99cfd39e30"
-    },
-    {
-      "record": "theorem:Noctium.PrivateClaimNativePrivacy.exact_artifact_composition",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeStateJson.decode accepts fresh compiler output",
-      "digest": "bd506e7a6c737950d2590b252e271b8d7137bd049ba1efd5dc8e5c99cfd39e30"
-    },
-    {
       "record": "theorem:Noctium.SDKApprovalIdentity.asked_once",
       "step": "R6-i3",
       "reason": "Needs evidence. no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
@@ -3627,18 +3553,6 @@
       "step": "R6-i3",
       "reason": "Needs evidence. no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
       "digest": "f6cbad3ad6325132f549404ad873f3d3bc761876fe82b5c9e2ebc9332cdc1f4c"
-    },
-    {
-      "record": "theorem:Noctium.SDKConstructorConformance.malformed_refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKInitializerABI.decode accepts fresh compiler output",
-      "digest": "5882af8310c3f54f2864a967bb3c1a04fe11861313475e017af0fce64408359f"
-    },
-    {
-      "record": "theorem:Noctium.SDKConstructorInspectReconstruction.reconstruct",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output",
-      "digest": "fe2efb7da685b2fc609e603d5721af4637d528bc7f48a32f52ec85b83db7077c"
     },
     {
       "record": "theorem:Noctium.SDKDeploymentReceipt.crossed_node_rejected",
@@ -3657,516 +3571,6 @@
       "step": "R6-i3",
       "reason": "Needs evidence. no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output\nno checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
       "digest": "34722b80c1f03137a4dd2027a7f64afec185f13fabf50b3ca38fcb94265c5401"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerABI.malformed_refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKInitializerABI.decode accepts fresh compiler output",
-      "digest": "5882af8310c3f54f2864a967bb3c1a04fe11861313475e017af0fce64408359f"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.crossed_seed_rejected",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.inspection_two_run",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.next_inspection",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.release_trace",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.seed_bound",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "b74204a28bab5d9cd3f131979490f868445e8ea651fa205a7080bbdd63366a03"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.source_and_spent",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "b74204a28bab5d9cd3f131979490f868445e8ea651fa205a7080bbdd63366a03"
-    },
-    {
-      "record": "theorem:Noctium.SDKInitializerInspection.trace_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectABI.agreement",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKInspectABI.decodePrivate accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodePublic accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodeState accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "bbdc83b76eb7d4eba08405a16dcc3cb899efd6902cf1e14e02b9c836daae0ec6"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectABI.malformed_refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKInspectABI.decodePrivate accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodePublic accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodeState accepts fresh compiler output",
-      "digest": "0083770674648d0f232d550faf7b074200a1cbc59ef3d008af014ad1918561ef"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectABI.refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKInspectABI.decodePrivate accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodePublic accepts fresh compiler output\nno checker shows that Noctium.SDKInspectABI.decodeState accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "bbdc83b76eb7d4eba08405a16dcc3cb899efd6902cf1e14e02b9c836daae0ec6"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectConformance.agreement",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectConformance.native_readback",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "b74204a28bab5d9cd3f131979490f868445e8ea651fa205a7080bbdd63366a03"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectConformance.no_private_witnesses",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "b74204a28bab5d9cd3f131979490f868445e8ea651fa205a7080bbdd63366a03"
-    },
-    {
-      "record": "theorem:Noctium.SDKInspectConformance.refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairABI.decoded_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKPairABI.decode accepts fresh compiler output",
-      "digest": "cc3a9ff6f86b5c17fc4f830915eee951e568fa7cd2d0fbfc50b17a86af791d05"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsConformance.agreement",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsConformance.refused",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsConformance.tampered_header",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKPairABI.projectFrame accepts fresh compiler output",
-      "digest": "7e48d0fd6145737dccf8f08e8c20af41bc20f15671c3b98225a32c34d834592f"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsFrame.crossed_header",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "fb97153f5a55805a62173f903a2881933e2155c6415d93b590758cd737722851"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsFrame.crossed_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "fb97153f5a55805a62173f903a2881933e2155c6415d93b590758cd737722851"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairArgumentsFrame.frame_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairNativeJoin.check_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairNativeJoin.preserves",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairPending.value_ready",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKPairPending.decodeReply accepts fresh compiler output",
-      "digest": "08f7f28e8643ac3cf5be8931c2ff4da1360561f7139758cf5f28ca55f59e1ce9"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairProvider.decoded_observation",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKPairABI.decode accepts fresh compiler output",
-      "digest": "cc3a9ff6f86b5c17fc4f830915eee951e568fa7cd2d0fbfc50b17a86af791d05"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairProvider.decoded_observers_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKPairABI.decode accepts fresh compiler output",
-      "digest": "cc3a9ff6f86b5c17fc4f830915eee951e568fa7cd2d0fbfc50b17a86af791d05"
-    },
-    {
-      "record": "theorem:Noctium.SDKPairWitnessConformance.agreement",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactScheduleComparison.matches accepts fresh compiler output",
-      "digest": "70888f4ea179d8f5492cd9977772ed92415858f7e93dba2b11a7bffe1b402452"
-    },
-    {
-      "record": "theorem:Noctium.SDKScalarABI.unique_frame",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ImpactPlanAgreement.evaluatePlan accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactTranscriptSchedule.evaluateSchedule accepts fresh compiler output",
-      "digest": "f18c9d7147e4be8c6242ee8a92d2f215dd65f215aa2eb3497e3ec67d253d256c"
-    },
-    {
-      "record": "theorem:Noctium.SDKScalarGeneral.preservation",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKScalarGeneral.validates accepts fresh compiler output",
-      "digest": "fa2b20da25e1c97540c18c73f5b959c2c6d6e88e1156f0e9d3b1dd676a6032ac"
-    },
-    {
-      "record": "theorem:Noctium.SDKScalarGeneral.refusal_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKScalarGeneral.validates accepts fresh compiler output",
-      "digest": "fa2b20da25e1c97540c18c73f5b959c2c6d6e88e1156f0e9d3b1dd676a6032ac"
-    },
-    {
-      "record": "theorem:Noctium.SDKScalarGeneral.success_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.SDKScalarGeneral.validates accepts fresh compiler output",
-      "digest": "fa2b20da25e1c97540c18c73f5b959c2c6d6e88e1156f0e9d3b1dd676a6032ac"
-    },
-    {
-      "record": "theorem:Noctium.ShippedOperations.counter_advance_exact",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-      "digest": "d248ab831d0c1421d12105e2a7df6407c16c749b35e82916ff6b05da544a18f4"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ArtifactBytes.validated_tree",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ArtifactBytes.parse accepts fresh compiler output",
-      "digest": "1a3f2c83f5f9e20fdeecba372b4d9ddd70026df55d712e5be01463162c7012d5"
-    },
-    {
-      "record": "theorem:Noctium.Verification.GenericStateAcceptedSoundness.accepted_entrypoint_run_sound",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "d298c576f70852ce05645bcad3bcbe1e0c668c33f425d4b919762cb8e8d0d5b5"
-    },
-    {
-      "record": "theorem:Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "7ee9a3cbe3cec255000848a8f7dd8746baf5bf50fa148c335a22a808f794635f"
-    },
-    {
-      "record": "theorem:Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.GuardedZkirArtifact.check accepts fresh compiler output\nno checker shows that Noctium.Verification.ImpactPlanStatementAgreement.matchesBytes accepts fresh compiler output",
-      "digest": "a5fd117886f06031200ed2a8a2784c19c93eef4c47e04528fc45a62871c73874"
-    },
-    {
-      "record": "theorem:Noctium.Verification.HelperCertificate.checked_circuit",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.HelperCertificate.inspectCircuit accepts fresh compiler output",
-      "digest": "acd342f10f3cf417f3d4deaca9573d6d43d23c4d42e111f2fe5b401d4644612c"
-    },
-    {
-      "record": "theorem:Noctium.Verification.HelperCertificate.checked_entrypoint",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.HelperCertificate.inspect accepts fresh compiler output",
-      "digest": "2cb141bee1d6c3f4494fdce7964c72aea9a8743a0518959a26962b411533979d"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedup.removeDuplicateAssertions_preserves_decoded",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-      "digest": "c9dd963d4119c70c05a278f4baf31ab6100a6ae22f07b11c3174e0a741832024"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedup.reuseComparisons_preserves_decoded",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-      "digest": "c9dd963d4119c70c05a278f4baf31ab6100a6ae22f07b11c3174e0a741832024"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_bytes",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output\nno checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output",
-      "digest": "f3f5aabab50367a144eb90c68078872f04b7060b5946339e55629aca6d7d51d2"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_kernel",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "d298c576f70852ce05645bcad3bcbe1e0c668c33f425d4b919762cb8e8d0d5b5"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_sourceRequirements",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-      "digest": "d298c576f70852ce05645bcad3bcbe1e0c668c33f425d4b919762cb8e8d0d5b5"
-    },
-    {
-      "record": "theorem:Noctium.Verification.RangeDedupKernel.parsed_range_run_preserves_kernel",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-      "digest": "c9dd963d4119c70c05a278f4baf31ab6100a6ae22f07b11c3174e0a741832024"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarCache.cached_hash_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarCache.cached_neg_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarCache.cached_not_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarCache.cached_select_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarCache.cached_testEq_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarLowering.cached_add_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarLowering.cached_mul_meaning",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "e063ecc9abef7bfa89e2fbccf6843982a12c7cc6fdb1af944f69ba65e5cd4af8"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "42026dae2f88081cf03f479cb46741af92c68c1d7ff1679e11248ca30ee6d246"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ScalarWitnessConstruction.lowerCircuit_complete",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-      "digest": "42026dae2f88081cf03f479cb46741af92c68c1d7ff1679e11248ca30ee6d246"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedCertificate.Certified.accepted_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output\nno checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output",
-      "digest": "f3f5aabab50367a144eb90c68078872f04b7060b5946339e55629aca6d7d51d2"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedCertificate.check_applicable",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-      "digest": "d248ab831d0c1421d12105e2a7df6407c16c749b35e82916ff6b05da544a18f4"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-      "digest": "d248ab831d0c1421d12105e2a7df6407c16c749b35e82916ff6b05da544a18f4"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedCertificate.checked_bytes_canonical",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output\nno checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-      "digest": "a7f0c4d958269d4c854a808c57abf79f873affae4b5f069183e284e25ecee000"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.GuardedZkirArtifact.check accepts fresh compiler output\nno checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-      "digest": "4027d3c6baf240949b04f3367b7f6620e17b7eeca979ad6e4401ab9ea0a6c1b7"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedGuardedCertificate.check_applicable",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
-      "digest": "5467ac83e025bded857bc69145ea047fcc112fec23dc27875891019a1b973013"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedGuardedCertificate.checked_bytes_accepted_iff",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
-      "digest": "5467ac83e025bded857bc69145ea047fcc112fec23dc27875891019a1b973013"
-    },
-    {
-      "record": "theorem:Noctium.Verification.ShippedGuardedCertificate.checked_bytes_canonical",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Verification.GuardedStatementConsumption.consumeArtifact accepts fresh compiler output\nno checker shows that Noctium.Verification.GuardedZkirArtifact.decodeBytes accepts fresh compiler output\nno checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
-      "digest": "32058e5622c6884a0d7f8bd510395a138d11596d3c3463bc82b8fc7091377e2a"
-    },
-    {
-      "record": "theorem:Noctium.Witness.JournalLifecycle.failure_drops_writes",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
-      "digest": "2205ba363db75b6e09a605f9cd14d9d1ec510b3e001502771594bf598c010585"
-    },
-    {
-      "record": "theorem:Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that Noctium.Witness.Semantics.admitNativeReplay accepts fresh compiler output\nno checker shows that Noctium.Witness.Semantics.recordInvocation accepts fresh compiler output\nno checker shows that _private.Noctium.Witness.Semantics.0.Noctium.Witness.Semantics.entryEnvironment accepts fresh compiler output\nno checker shows that _private.Noctium.Witness.Semantics.0.Noctium.Witness.Semantics.entrypoint accepts fresh compiler output",
-      "digest": "a023a6129f3aca1206d263f54d95f2ae70fd116c98b7b9cce678b0d12adaee31"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenApprove.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenApprove.Native.checked accepts fresh compiler output",
-      "digest": "bcbe980670d89c61155d2ccdfe037911bf0a94089422638c460edac3a3344a58"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenApprove.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenApprove.Native.checked accepts fresh compiler output",
-      "digest": "bcbe980670d89c61155d2ccdfe037911bf0a94089422638c460edac3a3344a58"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenBurn.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenBurn.Native.checked accepts fresh compiler output",
-      "digest": "0a15d087efcdc98717b47e09005d70d89e436ba9ba87111b08bee7c1692ebd22"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenBurn.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenBurn.Native.checked accepts fresh compiler output",
-      "digest": "0a15d087efcdc98717b47e09005d70d89e436ba9ba87111b08bee7c1692ebd22"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenBurnFrom.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.Native.checked accepts fresh compiler output",
-      "digest": "ad24a00aa05a68c03e11018363f62d4504a1d2e01b2531609f09b4789fa69255"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenBurnFrom.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.Native.checked accepts fresh compiler output",
-      "digest": "ad24a00aa05a68c03e11018363f62d4504a1d2e01b2531609f09b4789fa69255"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenClearMemos.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenClearMemos.Native.checked accepts fresh compiler output",
-      "digest": "ae1bdc1f091825fe4066206cf8aacac0750a8f8321f260f2d01dcbe02865e193"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenClearMemos.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenClearMemos.Native.checked accepts fresh compiler output",
-      "digest": "ae1bdc1f091825fe4066206cf8aacac0750a8f8321f260f2d01dcbe02865e193"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
-      "digest": "348d966065d577b9d1f1b7946fb2844dec17b94cd0ff2301e52d9eff4e748d14"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
-      "digest": "348d966065d577b9d1f1b7946fb2844dec17b94cd0ff2301e52d9eff4e748d14"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.digest accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.exponent accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.point accepts fresh compiler output\nno checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
-      "digest": "4ed15d43bf7678f5e90578370215fd472f22f07eb092c7fc055d7b4545e93d48"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenMove.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenMove.Native.checked accepts fresh compiler output",
-      "digest": "636cc3e44891cd8b2b9dd9f9e728d698e1214478df0d9f6afb0db8e456e33a0c"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenMove.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenMove.Native.checked accepts fresh compiler output",
-      "digest": "636cc3e44891cd8b2b9dd9f9e728d698e1214478df0d9f6afb0db8e456e33a0c"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenRegister.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenRegister.Native.checked accepts fresh compiler output",
-      "digest": "070f83593367564d98a24b0cf6635d6a3dfa766d1fc24b3dc478f10ab4cc3bef"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenRegister.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenRegister.Native.checked accepts fresh compiler output",
-      "digest": "070f83593367564d98a24b0cf6635d6a3dfa766d1fc24b3dc478f10ab4cc3bef"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenSweep.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenSweep.Native.checked accepts fresh compiler output",
-      "digest": "85559e1d629aa4360745c7fc9c7dae51afae40689f81c0628467c2f6cd9514ed"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenSweep.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenSweep.Native.checked accepts fresh compiler output",
-      "digest": "85559e1d629aa4360745c7fc9c7dae51afae40689f81c0628467c2f6cd9514ed"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenTransfer.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenTransfer.Native.checked accepts fresh compiler output",
-      "digest": "9d6a0e64e28064e57bdd2e76485965b08a2103e1108cdf0afb6360fd7c62aecb"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenTransfer.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenTransfer.Native.checked accepts fresh compiler output",
-      "digest": "9d6a0e64e28064e57bdd2e76485965b08a2103e1108cdf0afb6360fd7c62aecb"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenTransferFrom.Native.iff_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenTransferFrom.Native.checked accepts fresh compiler output",
-      "digest": "5e14a6cafaa27a6d6e495e2656e4c93ab0097e49f59f9ff751eeae1c27c5fe57"
-    },
-    {
-      "record": "theorem:OpenZeppelinPort.ConfidentialTokenTransferFrom.Native.native_to_source",
-      "step": "R6-i3",
-      "reason": "Needs evidence. no checker shows that OpenZeppelinPort.ConfidentialTokenTransferFrom.Native.checked accepts fresh compiler output",
-      "digest": "5e14a6cafaa27a6d6e495e2656e4c93ab0097e49f59f9ff751eeae1c27c5fe57"
     }
   ]
 }

@@ -15,6 +15,7 @@ export const cargo = (command, ...args) =>
 
 /** The commit of a checkout without changes. */
 export function commit() {
+  run('python3', ['-B', 'scripts/cargo_target.py']);
   const changed = read('git', ['status', '--porcelain', '--untracked-files=no']).trim();
   if (changed) throw new Error(`Commit these changes before a recorded run:\n${changed}`);
   return read('git', ['rev-parse', 'HEAD']).trim();
@@ -22,6 +23,7 @@ export function commit() {
 
 /** Compile a contract and build what a run needs, without a stack. */
 export function prepare(work, source) {
+  run('python3', ['-B', 'scripts/cargo_target.py']);
   run('lake', ['exe', 'noctium', 'compile', source, '--emit', 'ledger', '--output', `${work}/compiled`]);
   run(process.execPath, ['scripts/zkir/bootstrap-native.mjs', `${work}/zkir`]);
   run('cargo', cargo('build', '--bin', 'noctium-bundle'));

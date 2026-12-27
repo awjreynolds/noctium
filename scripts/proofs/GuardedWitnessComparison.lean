@@ -208,13 +208,31 @@ private def checkRelation (files : Files) : Except String Unit := do
         throw s!"wrong decoded relation at row {i}"
     if GuardedWitnessRelation.checked mutant then throw s!"accepted changed row {i}"
 
+open Witness.JournalLifecycle in
+private def checkJournal (control : Json) : Except String Unit := do
+  let ctx := {fixtureContext with
+    entrypoint := "claim"
+    capabilities := fixtureContext.capabilities.map fun grant => {grant with keyPrefix := "guarded/"}}
+  unless ctx.valid && ctx.mayStage "guarded/last" && Witness.HostCasCorrelation.canonicalHash fixtureDigest do
+    throw "invalid guarded journal inputs"
+  let x := Verification.NativeRelation.scalar 7
+  let y := Verification.NativeRelation.scalar 8
+  let process := GuardedWitnessJournal.process control ctx fixtureDigest
+  unless decide (process ⟨Bool.true, x, x, x⟩ =
+      some (GuardedWitnessJournal.frozen ctx fixtureDigest x, .none)) do
+    throw "wrong frozen journal"
+  unless decide (process ⟨Bool.true, x, x, y⟩ = some (failedState ctx, .dropJournal)) do
+    throw "failed tail retained the staged write"
+
 def replay (root : System.FilePath) : IO Unit := do
   let before ← readFiles (root / "baseline")
   let after ← readFiles (root / "optimized")
   unless check before after do
     throw (IO.userError "GuardedWitness.claim differs from source emission or between modes")
   IO.ofExcept (checkRelation before)
-  IO.ofExcept (GuardedWitnessRecorder.check (← IO.ofExcept (parse before.control)))
+  let control ← IO.ofExcept (parse before.control)
+  IO.ofExcept (GuardedWitnessRecorder.check control)
+  IO.ofExcept (checkJournal control)
   for (name, mutant) in ← IO.ofExcept (controls before) do
     if check mutant mutant || check mutant after || check before mutant then
       throw (IO.userError s!"accepted {name}")

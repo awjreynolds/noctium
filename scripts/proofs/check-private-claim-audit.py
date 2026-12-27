@@ -495,6 +495,9 @@ end PrivateClaimAuditNegative
         pin = args.trusted_model_sha256
         if pin is None:
             pin = MODEL_PIN.read_text().strip() if args.report else hashlib.sha256(model.read_bytes()).hexdigest()
+        if args.report and hashlib.sha256(model.read_bytes()).hexdigest() != pin:
+            runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"]("PrivateClaim model", pin, hashlib.sha256(model.read_bytes()).hexdigest(),
+                after=model.read_bytes(), sources=("proofs/PrivateClaim.lean", "proofs/PrivateClaimVerification.lean", "examples/PrivateClaim.lean"))
         (output / "trusted-model.sha256").write_text(pin + "\n")
 
         def audit(candidate: Path, expected_error: str | None = None,

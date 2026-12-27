@@ -104,6 +104,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         env.pop("FAIL_LAKE_MATCH", None)
         env.pop("FAIL_NOCTIUM_MATCH", None)
         env.pop("FAIL_SWEEP", None)
+        env.pop("NOCTIUM_R4_ALONE", None)
         env.update(overrides)
         result = subprocess.run(
             ["bash", str(self.root / "scripts/check-lean.sh")],
@@ -122,6 +123,11 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
             for index, record in enumerate(records)
             if record["kind"] == "lake" and record["args"] == list(args)
         ]
+
+    def test_exclusive_refresh_sweeps_all_files_with_twelve_jobs(self):
+        result, records = self.run_script(NOCTIUM_R4_ALONE="1", FAIL_SWEEP="1")
+        self.assertEqual(result.returncode, 31)
+        self.assertEqual([r["args"] for r in records if r["kind"] == "sweep"], [["--all", "--jobs", "12"]])
 
     def test_generated_check_runs_once_after_artifacts_and_preserves_sweep(self):
         result, records = self.run_script()

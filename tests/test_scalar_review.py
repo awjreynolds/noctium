@@ -364,6 +364,28 @@ TOOL = r'''#!/bin/sh
 tool=${0##*/}
 call="$tool $*"
 echo "$call" >> "$CALLS"
+if [ -n "${RENDEZVOUS:-}" ]; then
+  marker=
+  case "$call" in
+    *" proofs/SDKScalarFinality.lean") marker=scalar ;;
+    "leanexport proofs.SDKPairWitnessPolicy "*) marker=witness ;;
+    *" proofs/SDKPairArgumentsElaboration.lean") marker=arguments ;;
+    *" proofs/SDKPairCallerPolicy.lean") marker=caller ;;
+    "leanexport proofs.SDKConstructorInspectPolicy "*) marker=inspect ;;
+    *" proofs/SDKInitializerPolicy.lean") marker=initializer ;;
+  esac
+  if [ -n "$marker" ]; then
+    touch "$RENDEZVOUS.$marker"
+    for name in scalar witness arguments caller inspect initializer; do
+      attempts=0
+      until [ -f "$RENDEZVOUS.$name" ]; do
+        attempts=$((attempts + 1))
+        [ "$attempts" -lt 150 ] || exit 64
+        sleep .02
+      done
+    done
+  fi
+fi
 for last; do
   if [ "$tool" = cargo ]; then echo "test $last ... ok"; fi
 done
@@ -401,7 +423,7 @@ class CollectingPass(unittest.TestCase):
             (self.root / tool).write_text(TOOL)
             (self.root / tool).chmod(0o755)
 
-    def replay(self, *options, fail=()):
+    def replay(self, *options, fail=(), rendezvous=False):
         calls, report = self.root / "calls", self.root / "report"
         calls.write_text("")
         env = {**os.environ, "PATH": f"{self.root}/tools:{os.environ['PATH']}", "CALLS": str(calls),
@@ -409,6 +431,8 @@ class CollectingPass(unittest.TestCase):
                    "NOCTIUM_PAIR_WITNESS_PROOF_SRS", "NOCTIUM_PAIR_CALLER_PROOF_SRS",
                    "NOCTIUM_SDK_BOUNDARY_REPORT"), str(self.root / "input"))}
         env.pop("NOCTIUM_SCALAR_EDITION", None)
+        if rendezvous:
+            env["RENDEZVOUS"] = str(self.root / "ready")
         result = subprocess.run([shutil.which("bash"), self.script, report, *options],
                                 capture_output=True, text=True, check=False, env=env)
         kept = list((self.root / "build/experiments").iterdir())
@@ -418,6 +442,36 @@ class CollectingPass(unittest.TestCase):
         for folder in (*kept, *([report] if made else ())):
             shutil.rmtree(folder)
         return result, calls.read_text().splitlines(), failed, made
+
+    def test_six_operations_meet_before_their_shared_checks(self):
+        result, calls, failed, made = self.replay(rendezvous=True)
+        self.assertEqual((result.returncode, failed, made), (0, [], True), result.stderr)
+        self.assertEqual(len(list(self.root.glob("ready.*"))), 6)
+
+        def index(fragment):
+            matches = [i for i, call in enumerate(calls) if fragment in call]
+            self.assertTrue(matches, fragment)
+            return matches[0]
+
+        for consumer, producers in (
+            ("proofs/SDKPairNativeJoin.lean", ("SDKCallerObservers.lean", "SDKPairArgumentsFrame.lean")),
+            ("check-sdk-inspect-runtime.sh", ("check-sdk-initializer-abi.py", "check-sdk-inspect-abi.py")),
+            ("check-named-sdk-readbacks.py", ("check-sdk-scalar-readback.py", "check-sdk-pair-readback.py",
+                                              "check-sdk-caller-readback.py", "check-sdk-inspect-readback.py")),
+        ):
+            for producer in producers:
+                self.assertLess(index(producer), index(consumer), producer)
+
+    def test_record_production_waits_for_all_six_operations(self):
+        result, calls, failed, made = self.replay("--produce-records", rendezvous=True)
+        self.assertEqual((result.returncode, failed, made), (0, [], False), result.stderr)
+        self.assertIn("write-sdk-readbacks.py", calls[-1])
+        self.assertEqual(sum(call.endswith(" --produce") for call in calls), 2)
+        self.assertFalse(any("check-named-sdk-readbacks.py" in call for call in calls))
+        self.assertFalse(any("sdk-operation-coverage.py" in call for call in calls))
+        result, calls, _, _ = self.replay("--produce-records", fail=("check-sdk-caller-readback.py",))
+        self.assertEqual(result.returncode, 3)
+        self.assertFalse(any("write-sdk-readbacks.py" in call for call in calls))
 
     def test_without_a_failed_check_only_the_ordinary_pass_passes(self):
         result, calls, failed, made = self.replay()
@@ -436,7 +490,11 @@ class CollectingPass(unittest.TestCase):
             with self.subTest(check=check):
                 result, calls, failed, made = self.replay(fail=(check,))
                 self.assertEqual((result.returncode, failed, made), (3, [], False))
-                self.assertTrue(any(check in call for call in calls[-4:]), calls[-4:])
+                self.assertTrue(any(check in call for call in calls), check)
+                self.assertFalse(any("sdk-operation-coverage.py" in call for call in calls))
+                if check in ("--run scripts/proofs/SDKScalarABI.lean", "check-sdk-scalar-body.py",
+                             "inspection_matches_lean_histories", "emitted_pair_pending_responses"):
+                    self.assertFalse(any("check-named-sdk-readbacks.py" in call for call in calls))
                 result, calls, failed, made = self.replay("--first-pass", fail=(check,))
                 self.assertEqual((result.returncode, made), (1, False))
                 self.assertTrue(failed)

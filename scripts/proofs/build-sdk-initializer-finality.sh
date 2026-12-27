@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 
-if [[ $# != 2 || -e "$1" || -L "$1" || ! -f "$2" ]]; then
+if [[ ( $# != 2 && ( $# != 3 || $3 != --produce ) ) || -e "$1" || -L "$1" || ! -f "$2" ]]; then
   echo "usage: $0 NEW_OUTPUT_DIRECTORY K9_SRS_FILE" >&2
   exit 2
 fi
@@ -28,4 +28,4 @@ mkdir "$inspect"
 bash scripts/proofs/build-sdk-inspect-client.sh "$output/ctor" "$inspect/client"
 binding="$inspect/client/dist/ConstructorPreflight.inspect.js"
 node sdk/typescript/test/generated/constructor-frames.mjs "$binding" > "$inspect/constructor.ndjson"
-bash scripts/proofs/check-sdk-initializer-deployment.sh "$output" "$srs"
+bash scripts/proofs/check-sdk-initializer-deployment.sh "$output" "$srs" "${@:3}"

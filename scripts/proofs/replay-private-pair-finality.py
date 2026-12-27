@@ -164,9 +164,11 @@ def run(work, config, registry, private_config, env, preflight=False, *, interru
         snapshots[destination] = data
     deployments = deployment_evidence(staged, private_staged, source)
     check_files(snapshots)
-    settings = PAIR["load"](staged) | PAIR["load"](private_staged)
-    compiler = PAIR["IDENTITY"]["bundled_compiler"](
-        ROOT, {operation: item["bundle"] for operation, item in settings.items()})
+    identity = PAIR["IDENTITY"]
+    for config_path in (staged, private_staged):
+        settings = PAIR["load"](config_path)
+        identity["bundled_compiler"](ROOT, {op: item["bundle"] for op, item in settings.items()})
+    compiler = identity["compiler_digest"](ROOT, "HEAD", "tests/WitnessSource.lean", "tests/PairPrivateCaller.lean")
     env.update({CONFIG_ENV: str(staged), PRIVATE_CONFIG_ENV: str(private_staged)})
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
     USE_CHECKOUT_TARGET(ROOT, env)

@@ -11,9 +11,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-pair-finality.py"))
 GLOBALS = CHECK["run"].__globals__
-COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+COMPILER = FIXTURE["digest"](CHECK["IDENTITY"], ROOT)
 OPS = (
     "TypedWitness.PairWitness.claim",
     "TypedWitness.PairCallArguments.claim",
@@ -67,6 +68,7 @@ def synthetic_config(root, compilers=None):
         bundle = root / f"bundle-{index}"
         (bundle / "keys").mkdir(parents=True)
         manifest = json.dumps({
+            "entries": [{"role": "source", "name": "tests/WitnessSource.lean"}],
             "operation": op, "compiler": {"sourceDigest": (compilers or {}).get(op, COMPILER)}}).encode()
         verifier = f"test verifier {index}".encode()
         (bundle / "manifest.json").write_bytes(manifest)
@@ -191,6 +193,7 @@ class PairFinalityReplay(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
+        self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
         self.config, self.settings, self.pins = synthetic_config(self.root)
         self.enterContext(patch.dict(GLOBALS, PINS=self.pins))
 

@@ -285,9 +285,9 @@ def node_image():
     return chain["NODE_IMAGE"]
 
 
-def runpy_chain():
+def runpy_chain(root=ROOT):
     import runpy
-    return runpy.run_path(str(ROOT / "scripts/development_chain.py"))
+    return runpy.run_path(str(root / "scripts/development_chain.py"))
 
 
 def build_inputs(work, runtime_binary, parameters, compiler):
@@ -314,18 +314,26 @@ def build_inputs(work, runtime_binary, parameters, compiler):
         if artifact["manifestSha256"] != sha256(manifest_raw):
             raise ValueError(f"fresh manifest digest differs for {label}")
         bundle_inputs[label] = execution_payload(folder, artifact, compiler, profile["name"])
-    chain = runpy_chain()
-    driver_paths = [
-        "scripts/localnet10/coins.mjs", "scripts/localnet10/bundle.mjs", "scripts/localnet10/coin-receipt.mjs",
-        "scripts/localnet10/service-release.mjs", "scripts/localnet10/node-reasons.mjs",
-                     "scripts/localnet10/stack.mjs", "scripts/localnet10/coin_readiness.py",
-                     "scripts/localnet10/coin-run.json",
-        "scripts/live_execution.py", "scripts/execution_identity.py", "scripts/compiler_identity.py",
-        "scripts/zkir/bootstrap-native.mjs", "scripts/development_chain.py",
-    ]
-    runtime_paths = [path for path in (ROOT / "runtime").rglob("*") if path.is_file() and "target" not in path.parts]
+    return checkout_inputs(ROOT, parameters) | {
+        "compiler": compiler, "runtimeBinary": sha256(binary.read_bytes()), "bundles": bundle_inputs,
+    }
+
+
+DRIVERS = (
+    "scripts/localnet10/coins.mjs", "scripts/localnet10/bundle.mjs", "scripts/localnet10/coin-receipt.mjs",
+    "scripts/localnet10/service-release.mjs", "scripts/localnet10/node-reasons.mjs",
+    "scripts/localnet10/stack.mjs", "scripts/localnet10/coin_readiness.py",
+    "scripts/localnet10/coin-run.json", "scripts/cargo_target.py",
+    "scripts/live_execution.py", "scripts/execution_identity.py", "scripts/compiler_identity.py",
+    "scripts/zkir/bootstrap-native.mjs", "scripts/development_chain.py",
+)
+
+
+def checkout_inputs(root, parameters):
+    chain = runpy_chain(root)
+    runtime_paths = [path for path in (root / "runtime").rglob("*") if path.is_file() and "target" not in path.parts]
     tool_paths = ["runtime/Cargo.lock", "runtime/Cargo.toml", "midnight-releases.json", "lean-toolchain"]
-    rust_toolchain = ROOT / "runtime/rust-toolchain.toml"
+    rust_toolchain = root / "runtime/rust-toolchain.toml"
     if rust_toolchain.is_file():
         tool_paths.append("runtime/rust-toolchain.toml")
     test_name_digest = canonical_digest(TEST)
@@ -337,19 +345,17 @@ def build_inputs(work, runtime_binary, parameters, compiler):
                                    "--features", "localnet", "--lib", "--no-run", "--message-format=json"],
                      "testRun": [TEST, "--ignored", "--exact", "--nocapture"]}
     parameter_digest = digest_tree(parameters)
-    tools = {"files": digest_files([ROOT / path for path in tool_paths]),
+    tools = {"files": digest_files(tool_paths, root),
              "cargo": subprocess.check_output(["cargo", "+1.100.0", "--version"], text=True).strip(),
              "node": subprocess.check_output(["node", "--version"], text=True).strip()}
     return {
-        "compiler": compiler,
-        "runtimeBinary": sha256(binary.read_bytes()),
-        "runtimeInputs": digest_files(runtime_paths),
-        "sourceClosure": digest_files([SOURCE]),
+        "runtimeInputs": digest_files(runtime_paths, root),
+        "sourceClosure": digest_files([SOURCE], root),
         "test": test_name_digest,
         "recipe": canonical_digest(recipe),
-        "driver": digest_files([ROOT / path for path in driver_paths]),
+        "driver": digest_files(DRIVERS, root),
         "parameters": parameter_digest,
-        "profile": sha256((ROOT / PROFILE).read_bytes()),
+        "profile": sha256((root / PROFILE).read_bytes()),
         "nodeImage": sha256(chain["NODE_IMAGE"].encode()),
         "genesis": chain["GENESIS"],
         "network": canonical_digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"], "undeployed"]),
@@ -357,7 +363,6 @@ def build_inputs(work, runtime_binary, parameters, compiler):
         "tools": canonical_digest(tools),
         "initialState": canonical_digest([chain["GENESIS"], "fresh-development-ledger"]),
         "receiptPath": canonical_digest(RECORD),
-        "bundles": bundle_inputs,
     }
 
 

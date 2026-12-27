@@ -1,0 +1,8 @@
+{
+  "docs/development/sdk-caller-readback.json": "80ef9456df4f014147324cfc13a43012200594771c0d1721dc4b615168138778",
+  "docs/development/sdk-constructor-readback.json": "a5effe45e4510c781d56161d5bb012482fe1c9b3d99ab87cb8d3fd8384bb6d00",
+  "docs/development/sdk-inspect-readback.json": "12b3533ac555e4f51624d916b78885346b0c655dcc2ef98d65df5c1692abcfd8",
+  "docs/development/sdk-pair-arguments-readback.json": "eb0a7546602bf7c579d438fec5ea39f9298f8f61c79c9b175bf2d3e6a7a6eed2",
+  "docs/development/sdk-pair-witness-readback.json": "ba27ddc1b1d1c2c05279fff1a9f326a9516a096683507f06b9ce229918b75d94",
+  "docs/development/sdk-scalar-readback.json": "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d"
+}

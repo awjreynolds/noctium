@@ -29,6 +29,7 @@ def audit(work):
         if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 256 * 1024**2:
             raise ValueError("expected bounded declaration data")
     if digest(model) != MODEL:
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"]("OpaqueBytes model", MODEL, digest(model), after=model.read_bytes(), sources=("proofs", "Noctium"))
         raise ValueError("unreviewed OpaqueBytes policy model")
     proof_pin = digest(proofs)
     result = subprocess.run(

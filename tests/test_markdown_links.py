@@ -15,6 +15,28 @@ def broken(source, *files, **pages):
 
 
 class MarkdownLinks(unittest.TestCase):
+    def test_missing_lean_modules_in_examples_and_prose(self):
+        source = """```lean
+import Noctium.Backend.Removed
+```
+Run `lake build Noctium.Backend.Zkir Noctium.Missing`.
+See `Gone.lean#lower` or `Noctium/Old.lean`.
+The module `Noctium.Absent` moved.
+Build the `Noctium.Old` module.
+"""
+        self.assertEqual(broken(source, "Noctium/Backend/Zkir.lean"), [
+            "docs/page.md:2: missing Lean module: Noctium/Backend/Removed.lean",
+            "docs/page.md:4: missing Lean module: Noctium/Missing.lean",
+            "docs/page.md:5: missing Lean module: Noctium/Old.lean",
+            "docs/page.md:5: missing Lean module: docs/Gone.lean",
+            "docs/page.md:6: missing Lean module: Noctium/Absent.lean",
+            "docs/page.md:7: missing Lean module: Noctium/Old.lean",
+        ])
+
+    def test_modules_are_distinct_from_declarations(self):
+        self.assertEqual(broken("import Noctium.Compiler\nSee `Local.lean#lower` and `Noctium.Compiler.lower`.",
+                                "Noctium/Compiler.lean", "docs/Local.lean"), [])
+
     def test_accepts_files_directories_and_other_sites(self):
         text = """[a](other.md) [b](../src/a.py#L3) [c](../src) [d](<../src/two words.py>)
 [e](https://example.com/none.md) [f](mailto:a@example.com) ![g](../src/a.py "title")

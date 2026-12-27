@@ -210,7 +210,7 @@ def replay(work):
                "--mount", f"type=bind,source={work},target=/inputs,readonly", "--workdir=/inputs",
                "-e", "HOME=/tmp", "-e", "CARGO_HOME=/tmp/cargo", "-e", "CARGO_TARGET_DIR=/tmp/target",
                "-e", "CARGO_INCREMENTAL=0", "-e", "CARGO_PROFILE_DEV_DEBUG=0", "-e", "CARGO_NET_OFFLINE=true",
-               "-e", "CARGO_PROFILE_DEV_OPT_LEVEL=0", "-e", "RAYON_NUM_THREADS=1",
+               "-e", "RAYON_NUM_THREADS=1",
                "-e", "RUSTUP_AUTO_INSTALL=0", IMAGE, "timeout", "-k", "10s", "1200s",
                "sh", "-c", RUN, "replay", CASE]
     result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
@@ -233,10 +233,12 @@ def main():
         work = Path(directory)
         summary = inputs(work, args)
         prepared = dependencies(work, Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo"))
+        with (work / "source/runtime/Cargo.toml").open("rb") as manifest:
+            opt_level = tomllib.load(manifest)["profile"]["dev"]["opt-level"]
         replay(work)
     print(json.dumps({"schemaVersion": 1, "scope": "offline-linux-arm64-sdk-key",
                       "releaseApproved": False, "compilerRebuiltInContainer": False,
-                      "memoryLimitBytes": 2147483648, "cargoDevOptLevel": 0,
+                      "memoryLimitBytes": 2147483648, "cargoDevOptLevel": opt_level,
                       "macSummarySha256": SUMMARY, "image": IMAGE, "rust": RUST, **prepared,
                       "commit": summary["commit"], "operation": summary["operation"],
                       "emissionFilesChecked": len(summary["emissionSha256"]),

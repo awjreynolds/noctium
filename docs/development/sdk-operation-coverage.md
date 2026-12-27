@@ -1,6 +1,6 @@
 # SDK operation coverage
 
-> Current qualification needs evidence from R16-review, R5, R6-i, R6-i4, R8, R9d-Initializer, R9d-Pairs. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R5, R6-deployment, R6-i, R6-i4, R6-records, R8, R9d-Initializer, R9d-Pairs. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.

@@ -35,6 +35,7 @@ BROWSER
   chmod 700 "$CHROME"
 fi
 proof() { python3 -B "$P/$1.py" "${@:2}"; }
+traced() { python3 -B scripts/proof_replay.py "$work" "$step" "$@"; }
 replay() { python3 -B scripts/replay-native-220.py "$@"; }
 require_input() {
   local name
@@ -72,6 +73,12 @@ publish() {
 }
 staged=()
 record_pins() { python3 -B scripts/record_pins.py "$@"; }
+export NOCTIUM_RECORD_STEP="$step"
+NOCTIUM_PIN_REVIEW="$work/review-pins" python3 -B "$P/pin_review.py" "$step"
+case "$step" in
+  R1|R6-a0|R6-a1|R6-a4|R6-c|R6-c2|R6-e|R6-g|R6-h|R6-deployment|R6-records|R6-i|R6-i0|R9d-Bounded|R9d-Layout|R9d-Pairs)
+    export NOCTIUM_PIN_REVIEW="$work/review-pins" ;;
+esac
 case "$step" in
   R8|R9d-ScalarWitness|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13a|R13c|R14)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
@@ -80,6 +87,8 @@ esac
 case "$step" in
   R1)
     lake build noctium
+    mkdir "$work/emissions"
+    python3 -B "$P/pin_review.py" emissions "$work/emissions"
     replay committed --update
     measure ', 0 differed, 0 to correct' replay committed ;;
   R1a)
@@ -117,6 +126,7 @@ case "$step" in
     measure '^0 of ' proof write-scalar-states --check "$work/prepared/fixture" ;;
   R6-a0)
     proof check-bounded-scalars-policy --export-model "$work/model"
+    python3 -B "$P/pin_review.py" model BOUNDED_POLICY_SHA256 "$work/model"
     require_input BOUNDED_POLICY_SHA256
     capture audit proof check-bounded-scalars-policy --trusted-model-sha256 "$BOUNDED_POLICY_SHA256" ;;
   R6-a4)
@@ -131,12 +141,15 @@ case "$step" in
     measure '^Wrote ' proof record-private-claim-evidence --lowering "$work/lowering" --privacy "$work/privacy" --claim-proof "$work/proof.log" ;;
   R6-a1)
     capture claim proof check-private-claim-audit --report
-    proof check-foundation-elaboration BoundedScalars.apply
-    proof check-foundation-elaboration PrivateClaim.claim
+    capture bounded-scalars-elaboration.json proof check-foundation-elaboration BoundedScalars.apply
+    capture private-claim-elaboration.json proof check-foundation-elaboration PrivateClaim.claim
     proof check-bounded-scalars-operation --export-model-only --output-dir "$work/model"
+    python3 -B "$P/pin_review.py" model BOUNDED_OPERATION_SHA256 "$work/model/baseline-model.ndjson"
     require_input BOUNDED_OPERATION_SHA256
     capture audit proof check-bounded-scalars-operation --trusted-model-export "$work/model/baseline-model.ndjson" \
-      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit" ;;
+      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit"
+    cp "$work/bounded-scalars-elaboration.json" "$work/private-claim-elaboration.json" "$D/"
+    record_pins write elaboration ;;
   R6-a5)
     require_input CLAIM_AUTHORITY CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_SOURCE_REPORT
     capture review proof review-private-claim-ledger --authority "$CLAIM_AUTHORITY" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
@@ -145,8 +158,8 @@ case "$step" in
   R6-a2)
     bash "$P/replay-private-claim-comparison.sh" build/zkir ;;
   R6-b)
-    bash "$P/replay-foundation-syntax.sh"
-    bash "$P/replay-foundation-supplement.sh" ;;
+    traced foundation-syntax bash "$P/replay-foundation-syntax.sh"
+    traced foundation-supplement bash "$P/replay-foundation-supplement.sh" ;;
   R6-c1)
     mkdir "$work/escrow"
     bash "$P/build-eligibility-escrow.sh" "$work/escrow"
@@ -154,13 +167,14 @@ case "$step" in
   R6-d2)
     measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
   R6-e)
-    bash "$P/replay-observer-policy.sh" ;;
+    traced observer bash "$P/replay-observer-policy.sh" ;;
   R6-g)
-    bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
+    traced mint-profile-model bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
+    python3 -B "$P/pin_review.py" model MINT_MODEL_SHA256 "$work/model"
     require_input MINT_MODEL_SHA256
     bash "$P/replay-mint-proof-profile.sh" --trusted-model-sha256 "$MINT_MODEL_SHA256" "$work/report" ;;
   R6-h)
-    bash "$P/replay-opaque-byte-witness.sh" --require-native ;;
+    traced opaque-byte bash "$P/replay-opaque-byte-witness.sh" --require-native ;;
   R6-k)
     bash "$P/replay-bounded-scalars-cost.sh" build/zkir ;;
   R6-processor)
@@ -186,8 +200,9 @@ case "$step" in
   R9b)
     live=(python3 -B scripts/replay-live-receipts.py --cache "$MIDNIGHT_PP")
     "${live[@]}" --prepare "$@"
-    "${live[@]}" --prepared "$@" | tee "$work/live"
-    for path in "$@"; do grep -Fx "recorded $path" "$work/live"; done
+    "${live[@]}" --prepared --ledger-helper "$helpers/ledger.py" "$@" | tee "$work/live"
+    for path in "$@"; do grep -Fx "recorded $path" "$work/live" >/dev/null; done
+    diff -u <(printf 'recorded %s\n' "$@" | LC_ALL=C sort) <(grep '^recorded ' "$work/live" | LC_ALL=C sort)
     record_pins write live-receipts ;;
   R9c)
     export NOCTIUM_COIN_INPUTS="$work/inputs.json"
@@ -232,19 +247,30 @@ case "$step" in
     record_pins write layout-migration
     proof replay-layout-migration --check ;;
   R6-c2)
-    require_input ESCROW_POLICY_SHA256
-    capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "$ESCROW_POLICY_SHA256" --artifacts "$work/../R6-c1.current/escrow/artifacts"
+    capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "${ESCROW_POLICY_SHA256:-}" --artifacts "$work/../R6-c1.current/escrow/artifacts"
     proof diff-escrow-linked-policy "$1" ;;
   R6-c)
-    bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
+    traced linked-escrow bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
+  R6-deployment)
+    bash "$P/build-sdk-initializer-finality.sh" "$work/deployment" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --produce
+    cp "$work/deployment/initializer-deployment/report.json" "$1"
+    cp "$work/deployment/initializer-deployment/corpus.json" "$2"
+    record_pins write sdk-deployment ;;
   R6-i0)
     if ! python3 -B "$T/scalar_review.py"; then
       bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
       exit 1
     fi ;;
+  R6-records)
+    bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
+    export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
+    bash "$P/replay-sdk-scalar.sh" "$work/records" --produce-records
+    for record in "${@:1:8}"; do cp "$work/records/${record##*/}" "$record"; done
+    record_pins write sdk-readbacks
+    record_pins write sdk-registrations ;;
   R6-i)
     proof check-sdk-source-pins
-    bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
+    traced sdk-boundaries bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
     bash "$P/replay-sdk-scalar.sh" "$work/report" ;;
   R9d-Initializer)
@@ -288,7 +314,7 @@ case "$step" in
     fi
     proof check-sdk-source-pins ;;
   R8)
-    bash "$P/replay-sdk-scalar.sh" "$work/report"
+    traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
   R9d-ScalarWitness)
     require_input CHROME
@@ -351,6 +377,8 @@ case "$step" in
     capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
     cp "$work/recovery" "$1"
     cp "$work/suffix" "$2"
+    python3 -B scripts/claim_fixtures.py
+    record_pins write claim-fixtures
     record_pins write claim-recovery --program auditor "$CLAIM_AUDITOR_SHA256" --program rustTests "$CLAIM_RUST_SHA256" ;;
   R9d-claim)
     python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"
@@ -363,15 +391,15 @@ case "$step" in
     proof replay-confidential-token-funded-public --include-dust | tee "$work/funded"
     proof record-mint-replays --case "$work/case" --funded "$work/funded" --artifacts "$work/mint" ;;
   R6-d)
-    bash "$P/replay-mint-pair-history.sh" --with-native ;;
+    traced mint-pair bash "$P/replay-mint-pair-history.sh" --with-native ;;
   R6-f)
-    python3 -B tests/operation-policy/edits.py mint
-    python3 -B tests/operation-policy/edits.py claim
-    python3 -B tests/proof-corpus/corpus.py
+    traced mint-record python3 -B tests/operation-policy/edits.py mint
+    traced claim-record python3 -B tests/operation-policy/edits.py claim
+    traced corpus python3 -B tests/proof-corpus/corpus.py
     python3 -B tests/operation-sequences/sequences.py --write
     measure '^operation sequences: .* checked' python3 -B tests/operation-sequences/sequences.py ;;
   R6-j)
-    measure '^ok ' proof check-export-pins --rebuild ;;
+    measure '^ok ' proof check-export-pins --proof-passes "$work/passes.json" --rebuild ;;
   R10)
     require_input SDK_LINUX_BUILD SDK_MACOS_BUILD
     python3 -B "$T/check-scalar-runs.py" "$work/../R8.current/report"

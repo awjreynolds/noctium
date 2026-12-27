@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 
+from cargo_target import check_runtime_profile
 from code_rules.sources import generated_binding
 from midnight_targets import CURRENT
 from paused_hosts import active, paused
@@ -202,8 +203,8 @@ def compiler_digest():
     return digest_files(compiler_files())
 
 
-def runtime_digest():
-    """Bind the Rust workspace and the repository files that its sources include."""
+def replay_cache_digest():
+    """Invalidate local script, command and assembly caches for any possible workspace input."""
     files = {p for p in (ROOT / "runtime").rglob("*") if p.is_file()
              and "target" not in p.relative_to(ROOT).parts}
     files |= repository_reads(p for p in files if p.suffix == ".rs")
@@ -1018,7 +1019,7 @@ class Runner:
         self.prebuilt = set()
         self.external = self.find_external()
         require_parameters(selected, inventory.recipes["external"], self.external)
-        self.runtime = runtime_digest()
+        self.runtime = replay_cache_digest()
         build_compiler({s for key in inventory.rows for s in inventory.contract_sources(key)}
                        | origin_sources(inventory.origins))
         self.compiler = os.environ["NATIVE220_COMPILER"]
@@ -1193,7 +1194,7 @@ class Runner:
         names = {"source": part["source"], "profile": "target.json"}
         toolchain = "tests/fixtures/caller-artifact/native-zkir.json"
         try:
-            compiler = committed_compiler(ROOT, part["source"], PROFILE, toolchain)
+            compiler = committed_compiler(ROOT, part["source"], PROFILE, toolchain, *part.get("contracts", ()))
         except SystemExit as error:
             raise ReplayError(str(error)) from error
         _, output = emit(part["source"], part["roles"])
@@ -1479,7 +1480,7 @@ class RowReplay:
             match = receipts.compare(name, receipts.load(ROOT, name), emitted,
                                      self.inventory.recipes["receiptChecks"].get(name))
             if name in receipts.LIVE_RECIPES or name == receipts.COIN_RECORD:
-                match = receipts.check_execution(ROOT, name, match, runtime=self.runner.runtime)
+                match = receipts.check_execution(ROOT, name, match, runner=self.runner)
             results[name] = match
         return results
 
@@ -1571,7 +1572,7 @@ def select_rows(inventory, arguments):
 
 def shared_inputs():
     runner = [digest_path(module) for module in (__file__, receipts.__file__)]
-    return digest_json([runner, BUILD_OPTIONS, compiler_digest(), runtime_digest(),
+    return digest_json([runner, BUILD_OPTIONS, compiler_digest(), replay_cache_digest(),
                         digest_path(REJECTIONS), json.loads(RECIPES.read_bytes())["external"]])
 
 
@@ -1603,6 +1604,11 @@ def require_bound_files(inventory, rows):
         raise ReplayError(f"rows name files that do not exist:\n{listed}")
 
 
+def skip_completed(outcome, inputs, row):
+    return (not (receipts.LIVE_RECIPES.keys() | {receipts.COIN_RECORD}) & set(row["evidence"])
+            and is_current(outcome, inputs) and outcome["ok"])
+
+
 def run(arguments):
     """Replay the selected rows until they are done or the budget runs out."""
     inventory = Inventory()
@@ -1615,7 +1621,7 @@ def run(arguments):
         evaluator = RowReplay(Runner(inventory, Path(scratch), selected))
         for index, key in enumerate(rows):
             earlier, inputs = row_outcome(key), row_inputs(inventory, key, shared)
-            if is_current(earlier, inputs) and earlier["ok"]:
+            if skip_completed(earlier, inputs, inventory.rows[key]["row"]):
                 continue
             if arguments.budget and time.monotonic() - started > arguments.budget:
                 print(f"budget spent before {key}, {index} of {len(rows)} rows visited", flush=True)
@@ -1800,6 +1806,7 @@ def committed_revision(records=()):
 
     `records` names files that the caller itself writes as results.
     """
+    check_runtime_profile()
     listing = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True,
                              capture_output=True, check=True).stdout.splitlines()
     changed = [line[3:] for line in listing if line[3:] not in records]
@@ -1881,6 +1888,7 @@ def own_cargo_target():
     Cargo names a program by its path in the workspace, so in a shared target directory it can
     take the program of another checkout for a current one.
     """
+    check_runtime_profile()
     os.environ["CARGO_TARGET_DIR"] = str(STATE / "target")
 
 

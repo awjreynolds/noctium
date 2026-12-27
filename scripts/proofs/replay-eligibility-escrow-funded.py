@@ -108,10 +108,14 @@ def prepare(env, work):
     env["LEAN_PATH"] = str(work) + os.pathsep + base
     profile = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
     run("lake", "build", "noctium", env=env)
-    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), profile)
+    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), profile, proof=True)
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
         plan = artifacts / (entry + ".impact.json")
+        for path, expected in ((circuit, circuit_pin), (plan, plan_pin)):
+            if digest(path) != expected:
+                runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, expected, digest(path), after=path.read_bytes(),
+                    sources=("examples/EligibilityEscrowComposition.lean", "Noctium"))
         if digest(circuit) != circuit_pin or digest(plan) != plan_pin:
             raise RuntimeError(f"{role} circuit or Impact digest changed")
         prover = work / (role + ".prover")

@@ -49,7 +49,7 @@ end
 
 noctium_witness_circuit unitHelperArgument with unitIdentityHelperProgram where
   public allowed : Bool
-  let checked := invoke(identityUnit, [assert(allowed, "helper argument denied")])
+  let checked := identityUnit(assert(allowed, "helper argument denied"))
   let result : Native := 11
   output value : Native := disclose(result)
 end

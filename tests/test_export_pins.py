@@ -158,6 +158,23 @@ class ExportPins(unittest.TestCase):
         self.write(name, data.replace(PIN, NEW))
         self.refuse(f"{name}: the deployment differs from its reviewed digest")
 
+    def test_manifest_record_matches_both_its_owner_and_its_fixture(self):
+        name = "scripts/record-pins/private-claim-manifest.sha256"
+        owner = "scripts/record-pins/private-claim.json"
+        fixture = "tests/fixtures/claim-manifests/deployment.json"
+        pins = json.loads((ROOT / owner).read_bytes())
+        pins["nativeManifest"] = hashlib.sha256(b"manifest").hexdigest()
+        self.record["records"].append(name)
+        self.write(name, pins["nativeManifest"])
+        self.write(owner, json.dumps(pins))
+        self.write(fixture, "manifest")
+        self.refuse()
+        for path in (name, fixture, owner):
+            previous = (self.root / path).read_text()
+            self.write(path, NEW if path != owner else json.dumps(pins | {"nativeManifest": NEW}))
+            self.refuse(f"{name}: the manifest differs from its reviewed digest")
+            self.write(path, previous)
+
     def test_workflow_without_schedule(self):
         run = "run: bash scripts/proofs/replay-vault.sh\n"
         for start in ("on:\n  workflow_dispatch:\n", SCHEDULE.replace("  ", "  # ")):

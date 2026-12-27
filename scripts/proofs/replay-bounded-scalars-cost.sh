@@ -7,9 +7,10 @@ if [[ $# != 1 ]]; then
   exit 2
 fi
 tool=$(cd "$1" && pwd)
-: "${NOCTIUM_BOUNDED_SCALARS_PROOF_SRS:?Supply the official local K9 SRS file}"
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/noctium-dev-env.sh
+python3 -B scripts/cargo_target.py
+: "${NOCTIUM_BOUNDED_SCALARS_PROOF_SRS:?Supply the official local K9 SRS file}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/bounded-scalars-cost.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT

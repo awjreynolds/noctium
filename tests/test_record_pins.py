@@ -19,6 +19,7 @@ class RecordPins(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        self.enterContext(patch.dict(SCOPE, compiler_digest=lambda *_: "a"))
         for names in PINS["OWNERS"].values():
             for name in names:
                 (self.root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -52,6 +53,22 @@ class RecordPins(unittest.TestCase):
         path.write_text(path.read_text().replace(hashlib.sha256(record.read_bytes()).hexdigest(), "0" * 64))
         with self.assertRaisesRegex(SystemExit, record.name):
             self.run_main("check", "pairs")
+
+    def test_mixed_steps_require_each_checkout_scope(self):
+        witness = ("tests/WitnessSource.lean",)
+        scopes = {(): "proof", ("examples/BoundedScalars.lean",): "bounded",
+                  witness: "single", (*witness, "tests/PairPrivateCaller.lean"): "private"}
+        with patch.dict(SCOPE, compiler_digest=lambda root, commit, *paths: scopes[paths]):
+            for owner, values in (("bounded", ["bounded", "proof"]), ("pairs", ["single"] * 5 + ["private"] * 2)):
+                names = PINS["OWNERS"][owner]
+                for name, value in zip(names, values, strict=True):
+                    self.write(name, value)
+                self.run_main("write", owner)
+                self.run_main("check", owner)
+                for name in names:
+                    self.write(name, values[0])
+                with self.assertRaisesRegex(ValueError, "compiler differs from the checkout"):
+                    self.run_main("write", owner)
 
     def test_the_records_of_one_step_come_from_one_compiler(self):
         name = PINS["OWNERS"]["pairs"][3]
