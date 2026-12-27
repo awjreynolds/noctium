@@ -95,8 +95,10 @@ class Change:
             self.lost = []
 
 
-def is_mark(key: str, path: str, value: object) -> bool:
+def is_mark(key: str, path: str, value: object, siblings: dict | None = None) -> bool:
     """Tell whether a value names the time, commit, transaction or length of a run."""
+    if key == "nonce" and siblings is not None and "color" in siblings and "value" in siblings:
+        return False
     if isinstance(value, bool) or value is None or value is MISSING:
         return False
     if isinstance(value, str) and DATE.match(value):
@@ -194,7 +196,7 @@ def compare(old: object, new: object, key: str, path: str, siblings: dict) -> Ch
             found.refused += found.lost
             found.lost = []
         return found.settle()
-    found.marked = is_mark(key, path, new)
+    found.marked = is_mark(key, path, new, siblings)
     if old != new or type(old) is not type(new):
         found.renewed = found.marked
         found.ran = found.marked or is_result(key, old, new, siblings)
@@ -217,13 +219,13 @@ def relabelled(old: object, new: object) -> list[str]:
     return [edit.path for edit in found.refused]
 
 
-def has_mark(value: object, key: str = "", path: str = "") -> bool:
+def has_mark(value: object, key: str = "", path: str = "", siblings: dict | None = None) -> bool:
     """Tell whether a record holds any mark of its run."""
     if isinstance(value, dict):
-        return any(has_mark(child, name, f"{path}.{name}") for name, child in value.items())
+        return any(has_mark(child, name, f"{path}.{name}", value) for name, child in value.items())
     if isinstance(value, list):
         return any(has_mark(child, key, path) for child in value)
-    return is_mark(key, path, value)
+    return is_mark(key, path, value, siblings)
 
 
 def is_record(path: str) -> bool:

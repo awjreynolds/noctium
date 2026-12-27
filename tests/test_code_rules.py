@@ -782,6 +782,27 @@ class RunRecords(unittest.TestCase):
         change(new)
         return RUNS.relabelled(record, new)
 
+    def test_coin_color_needs_a_fresh_call(self):
+        coin = {"nonce": "1f" * 32, "color": "a9" * 32, "value": "5"}
+        finality = {"blockHash": "aa" * 32, "transactionId": "bb" * 32}
+        call = {"list": {"before": [coin]}, "finality": finality}
+        changed = {**coin, "color": "96" * 32}
+        recolored = {**call, "list": {"before": [changed]}}
+        fresh = {**recolored, "finality": {"blockHash": "cc" * 32, "transactionId": "dd" * 32}}
+        self.assertEqual(RUNS.relabelled([call], [fresh]), [])
+        self.assertFalse(RUNS.has_mark(coin))
+        for nonce in (coin["nonce"], "2f" * 32):
+            edited = {**call, "list": {"before": [{**changed, "nonce": nonce}]}}
+            self.assertIn("[].list.before[].color", RUNS.relabelled([call], [edited]))
+
+    def test_nonce_outside_a_coin_marks_a_run(self):
+        for other in ({}, {"color": "a9" * 32}, {"value": "5"}):
+            record = {**other, "nonce": "1f" * 32, "command": "a"}
+            self.assertTrue(RUNS.has_mark(record))
+            self.assertEqual(RUNS.relabelled(record, {**record, "command": "b"}), ["command"])
+            renewed = {**record, "command": "b", "nonce": "2f" * 32}
+            self.assertEqual(RUNS.relabelled(record, renewed), [])
+
     def test_a_relabelled_record_is_refused(self):
         for key, value in (("target", "midnight-ledger-10-zkir-4.0.0"), ("command", "b")):
             with self.subTest(key):
