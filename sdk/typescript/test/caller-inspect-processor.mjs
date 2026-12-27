@@ -7,7 +7,7 @@ assert.equal(process.argv.length, 3, "pass the prepared SDK directory")
 const fixture = resolve(process.argv[2])
 const caller = await loadPairBinding(fixture,
   join(fixture, "compiled/bindings/typescript/TypedWitness.PairCaller.forward.ts"),
-  "bcb40638cf9a5e79c281bc943d5a72553f0099293d0e8fb976119eb1b6ff9937")
+  "7a5f34df25e4295ff4b7b19fe53a2dca071a68c217ed4ffd250ee87c7781e82a")
 const inspect = await loadPairBinding(fixture,
   join(fixture, "ctor/bindings/typescript/ConstructorPreflight.inspect.ts"),
   "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a")

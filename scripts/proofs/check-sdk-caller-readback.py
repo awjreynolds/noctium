@@ -47,7 +47,7 @@ SUPPORT = {
 }
 CLIENT = {
     **NAMED["CLIENT"],
-    "dist/TypedWitness.PairCaller.forward.js": "6b767e0d878c70f0bbbcd3381ccadcf5ed23e736d376fceea902dfa6b5166af6",
+    "dist/TypedWitness.PairCaller.forward.js": "6e44f4278bd91c12523cc3c77cec9c7225b6958ce5a68178cdcdf1212407f888",
 }
 
 

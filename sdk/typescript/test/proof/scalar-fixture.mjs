@@ -3,7 +3,7 @@ const namespace = "noctium"
 const read = "private_state.read.v1"
 const lookup = "noctium.lookup.v1"
 export const scalarFixture = {
-  trustedManifestSha256: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+  trustedManifestSha256: "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563",
   proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
   k: 9, ttl: 2000000000, state: {},
   hostContext: {

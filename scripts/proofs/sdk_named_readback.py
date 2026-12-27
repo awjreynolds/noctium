@@ -21,9 +21,9 @@ CLIENT = {
     "node_modules/@noctium/sdk/package.json":
         "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
     "node_modules/@noctium/sdk/dist/index.js":
-        "0d9a93b67ed8037988ae1c320c23a9a028ccb1bb4db83ee73c11c478512bde09",
+        "b7b59511e070af7cdae152e277bad28447b100b94fc69b103e77486b822cd1ee",
     "node_modules/@noctium/sdk/dist/binding.js":
-        "4820a2ac3d6c07981fc7d1e5d2e3f9db411d7204e5894b1862b1d58f5bb688cc",
+        "3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49",
 }
 
 
