@@ -1,6 +1,6 @@
 # Jubjub scalar and point storage
 
-JubjubScalar and JubjubPoint use the existing typed scalar storage path for direct cells, map values and nested ledger leaves. Keys retain their existing Native or Bytes32 types. Composite record leaves remain separate work.
+JubjubScalar and JubjubPoint use the existing typed scalar storage path for direct cells, map values and nested ledger leaves. Map, tree and Set keys also support JubjubPoint and JubjubScalar, as covered by the opaque map-key tests. Composite record leaves remain separate work.
 
 ```lean
 import Noctium.Frontend
@@ -35,7 +35,7 @@ The compiler and runtime reuse the existing `pushFields` and `popeqFields` opera
 
 ## Qualification
 
-[JubjubStorage.lean](../../tests/JubjubStorage.lean) spans cells, maps and nested trees for both types. Its [native case](../../runtime/tests/jubjub_storage.rs) checks three invocations, all 12 old/new results, defaults, overwrite and sibling preservation. It rejects changed transcript data, wrong leaf roles, malformed widths, a modulus-sized scalar, an order-two point and unsupported Jubjub key schemas. The compiler build, source checks, guide snippet, native case and legacy runtime compilation pass. The existing foreign-tree case also passes after the shared codec change.
+[JubjubStorage.lean](../../tests/JubjubStorage.lean) spans cells, maps and nested trees for both types. Its [native case](../../runtime/tests/jubjub_storage.rs) checks three invocations, all 12 old/new results, defaults, overwrite and sibling preservation. It rejects changed transcript data, wrong leaf roles, malformed widths, a modulus-sized scalar, and an order-two point. [Key declarations](../../tests/OpaqueMapKeys.lean) and [native key checks](../../runtime/tests/map_keys.rs) cover Jubjub points and scalars separately.
 
 This scope is tracked in [issue 78](https://github.com/awjreynolds/noctium/issues/78). Runtime control parsing did not change, so this package adds no repeated witness Session campaign.
 
