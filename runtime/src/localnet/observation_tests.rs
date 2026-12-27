@@ -662,8 +662,8 @@ fn observed_inclusion_and_snapshot_follow_one_client_and_one_committed_receipt()
         observed.snapshot.height = height;
         observed.snapshot.finalized_hash = hash;
         assert_eq!(
-            operation.finalized_data(&current, &observed).is_ok(),
-            expected,
+            operation.finalized_data(&current, &observed).err(),
+            (!expected).then_some(crate::proof::Error::BindingMismatch),
             "height {height}, hash {}",
             observed.finalized_hash
         );

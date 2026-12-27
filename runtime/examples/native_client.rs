@@ -809,7 +809,12 @@ mod tests {
         assert_eq!(types["noctium/a"], "Native");
         assert_eq!(types["noctium/b"], "Bool");
         control["functions"][0]["body"][0]["key"] = json!("noctium/a");
-        assert!(register_private_types(&control, &mut types).is_err());
+        assert_eq!(
+            register_private_types(&control, &mut types)
+                .unwrap_err()
+                .to_string(),
+            "conflicting private types for noctium/a"
+        );
         Ok(())
     }
 

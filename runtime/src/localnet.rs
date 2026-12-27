@@ -4494,7 +4494,6 @@ mod tests {
             Self::connect_wallet(endpoint, cache, 1).await
         }
 
-        /// Connect one of the wallets that the development genesis funds.
         async fn connect_wallet(
             endpoint: &str,
             cache: &ProofCache,
