@@ -304,7 +304,7 @@
   "reason": "requires fresh NativeCaller.lookup artifacts in NOCTIUM_CALLER_DIR"
  },
  "runtime/tests/native_composition.rs": {
-  "count": 12,
+  "count": 9,
   "reason": "Overlaps codex/batch20-client-answers."
  },
  "runtime/tests/native_field_arithmetic.rs": {

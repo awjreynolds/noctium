@@ -8,7 +8,7 @@ fn bytes32(value: HashOutput) -> Json {
 
 #[test]
 fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
-    use crate::{check, prepare, prepare_with_context};
+    use crate::{check, prepare, prepare_with_context, refusal::refused};
     use coin_structure::coin::{PublicAddress, UserAddress};
 
     let child_plan: Plan = serde_json::from_slice(include_bytes!(
@@ -55,14 +55,14 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
         Some(PublicAddress::User(UserAddress(parent.0))),
         Some(PublicAddress::Contract(wrong_parent)),
     ] {
-        assert!(
+        refused(
             prepare_with_context(
                 &child_plan,
                 &child_inputs,
                 query(imposter),
-                &INITIAL_PARAMETERS
-            )
-            .is_err()
+                &INITIAL_PARAMETERS,
+            ),
+            "required contract caller mismatch",
         );
     }
     let claimed_child = query(Some(PublicAddress::Contract(parent)));
@@ -103,7 +103,10 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
     let assemble = |calls: &[CheckedNativeCall<'_>]| {
         assemble_checked_calls(calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
     };
-    assert!(assemble(&[child_call()]).is_err());
+    refused(
+        assemble(&[child_call()]),
+        "supplied caller context does not match the contract call forest",
+    );
     let data = create_state(
         &parent_plan,
         &BTreeMap::from([("marker".into(), json!("0"))]),
