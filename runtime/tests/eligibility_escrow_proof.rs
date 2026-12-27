@@ -17,7 +17,7 @@ use transient_crypto::{
 };
 
 const ZKIR_SHA: &str = "c479d2b7ae27c52dabfd9f8a53a564d94a182f2ef7374e9c47c4d0897377fae3";
-const IMPACT_SHA: &str = "fd442ecd1492522ddce35ce161904839bc531fc492fe9b7bc99d48827b8971c2";
+const IMPACT_SHA: &str = "605f03bc722c1bfb018d5ad0c4000b4ee4d1898bb358b3cebcbcfebedb00e77f";
 
 fn srs_pin(k: u8) -> &'static str {
     match k {

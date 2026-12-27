@@ -16,7 +16,7 @@
   ["R6-e", "runtime/tests/confidential_token.rs", "48771becb32c2490b167ff31f3c6b8e58c7f270396e02bd459582edffd80e597", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.mint.witness.control.json", "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.mint.witness.control.json", "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5", "scripts/proofs/check-confidential-token-mint.py"],
-  ["R6-e", "scripts/proofs/native/harness.patch", "3f00e0176a659ae079a64458102bc076e35bf5e6d5be49f7b833fe8cc2d087e8", "scripts/proofs/check-confidential-token-mint-case.py"],
+  ["R6-e", "scripts/proofs/native/harness.patch", "3b5e4380a90bf4c015f2da3e4f645855f3c6f86ab0fca639c7d0405296179e13", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "scripts/proofs/native/history.rs", "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "scripts/proofs/native/receipts.rs", "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5", "scripts/proofs/check-confidential-token-mint-case.py"],
   ["R6-e", "scripts/proofs/run-native-assurance.py", "6a0f0d7c53643ccb197b62304242f37a2f8f9d754880e1b860ba5c42921aea8c", "scripts/proofs/check-confidential-token-mint-case.py"],

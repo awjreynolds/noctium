@@ -23,7 +23,7 @@ PINS = {
         "contract": "OpenZeppelinPort.TokenMinter",
         "entrypoint": "claimMint",
         "circuitSha256": "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
-        "impactSha256": "126e3869a73d614b6f96a6a7fe15a93987d71e3c81b0d30fa96a7f3ef3c66ba1",
+        "impactSha256": "bdc24fbd7908976e7235b4042bd009a4f61c66531cfb407f778f87bce78b1f42",
         "proverSha256": "79bafcae613e732c1049f471a3644f0cb4b702075846785daba1e9b972da5e61",
         "verifierSha256": "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc",
         "k": 9,

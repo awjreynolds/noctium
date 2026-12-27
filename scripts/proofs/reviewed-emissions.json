@@ -141,7 +141,7 @@
           "runtime/tests/eligibility_escrow_proof_pair.rs",
           "scripts/proofs/replay-eligibility-escrow-funded.py"
         ],
-        "sha256": "9c495964afc8f82854157842423fec6ec6739ddbfd3133d423a07df0619561af"
+        "sha256": "29166ffcbd19ee24561d7366f30aeaf86a243df375bbc4a5f1e617ffbfa68fc9"
       },
       "EscrowVault.release.impact.json": {
         "holders": [
@@ -149,13 +149,13 @@
           "runtime/tests/eligibility_escrow_proof_pair.rs",
           "scripts/proofs/replay-eligibility-escrow-funded.py"
         ],
-        "sha256": "182360fe3fb15e8dff2d91207ac10c30249cc3681e5c0f209ae3ead367008cc5"
+        "sha256": "daabe77389e8c7dd176623d5ed89623ac39d07d6614375b45cf14a44ba84e62b"
       },
       "noctium.json": {
         "holders": [
           "scripts/proofs/check-escrow-linked-policy.py"
         ],
-        "sha256": "cd69cf7a3e9cfe6a665f5016f3f438d28c09e5d69b018a108b2be196d29b52b8"
+        "sha256": "eb62f1c0ae2bedafae8e77760fce018980948b983ddec975e9e276b24a725163"
       }
     },
     "source": "examples/EligibilityEscrowComposition.lean"
@@ -215,7 +215,7 @@
           "scripts/proofs/check-funded-mint-evidence-join.py",
           "scripts/proofs/native/mint_seed_owners.rs"
         ],
-        "sha256": "126e3869a73d614b6f96a6a7fe15a93987d71e3c81b0d30fa96a7f3ef3c66ba1"
+        "sha256": "bdc24fbd7908976e7235b4042bd009a4f61c66531cfb407f778f87bce78b1f42"
       }
     },
     "source": "examples/openzeppelin/ConfidentialTokenComposition.lean"
@@ -364,7 +364,7 @@
         "holders": [
           "runtime/tests/eligibility_escrow_proof.rs"
         ],
-        "sha256": "fd442ecd1492522ddce35ce161904839bc531fc492fe9b7bc99d48827b8971c2"
+        "sha256": "605f03bc722c1bfb018d5ad0c4000b4ee4d1898bb358b3cebcbcfebedb00e77f"
       }
     },
     "source": "examples/EligibilityEscrow.lean"
