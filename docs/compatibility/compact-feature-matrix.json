@@ -4473,7 +4473,7 @@
         "docs/development/native-counter.md",
         "LEDGER"
       ],
-      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Sources/Noctium/LedgerSnapshot.swift", "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift", "docs/development/swift-counter-snapshot-receipt.json"], "receiptTarget": "midnight-ledger-9-zkir-3.2.1"},
+      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Sources/Noctium/LedgerSnapshot.swift", "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift", "docs/development/swift-counter-snapshot-receipt.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "ledger", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": ["midnight-ledger-10-zkir-4.0.0-rc.2"], "ledgerCall": "program-only"},
       "compactRun": {"result": "same"}
@@ -5453,7 +5453,7 @@
         "tests/compact/native-collection-pages.mjs",
         "tests/compact/swift-nested-field-bool-map.mjs"
       ],
-      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift", "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/NestedFixedByteRecordMapPageTests.swift", "runtime/tests/swift_generic_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/GenericRecordMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json", "runtime/tests/swift_bytes33_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/Bytes33MapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/populated.state", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state", "tests/swift-nested-field-bool-map-evidence.json"], "receiptTarget": "midnight-ledger-9-zkir-3.2.1"},
+      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift", "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/NestedFixedByteRecordMapPageTests.swift", "runtime/tests/swift_generic_record_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/GenericRecordMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json", "runtime/tests/swift_bytes33_map_fixture.rs", "sdk/swift/Tests/NoctiumTests/Bytes33MapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/populated.state", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json", "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state", "tests/swift-nested-field-bool-map-evidence.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
@@ -6009,7 +6009,7 @@
         "runtime/tests/deep_opaque_bytes_list.rs",
         "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
       ],
-      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift", "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"], "receiptTarget": "midnight-ledger-9-zkir-3.2.1"},
+      "pausedHosts": {"status": "paused", "evidence": ["sdk/swift/Tests/NoctiumTests/LedgerSnapshotTests.swift", "docs/development/swift-witness-sdk.md", "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift", "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
       "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}

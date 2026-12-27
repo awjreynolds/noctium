@@ -477,7 +477,7 @@
         "evidence": [
           "docs/development/swift-counter-snapshot-receipt.json"
         ],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
         "statement": "Swift Counter snapshot reads",
         "files": {
           "docs/development/swift-counter-snapshot-receipt.json": "ed39dfca3b7338738d63c977f0ca5b7eb15bd116509e733d509f195394469a18"
@@ -2840,7 +2840,7 @@
         "evidence": [
           "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
         ],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
         "statement": "Swift List page iteration",
         "files": {
           "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": "7a690ba514675affab00a3c410aeb9e6441a748193a5885ba5a7cbc0cb8747e8"
@@ -3454,7 +3454,7 @@
           "runtime/tests/swift_bytes33_map_fixture.rs",
           "tests/swift-nested-field-bool-map-evidence.json"
         ],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
         "statement": "Swift Map page iteration",
         "files": {
           "runtime/tests/swift_bytes33_map_fixture.rs": "17e12d2d82d7703f236f660b0be097c6e2399b052276d54dce9ac77cd6cc85b6",
@@ -8306,7 +8306,7 @@
       "pausedHosts": {
         "status": "paused",
         "evidence": [],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {
@@ -11551,7 +11551,7 @@
         "evidence": [
           "runtime/tests/public_address_control_smoke.c"
         ],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {
@@ -14371,7 +14371,7 @@
         "evidence": [
           "runtime/tests/public_address_control_smoke.c"
         ],
-        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
       }
     },
     {

@@ -109,6 +109,7 @@ class PausedHosts(unittest.TestCase):
             paused = row["pausedHosts"]
             self.assertEqual(paused["status"], "paused")
             self.assertTrue(paused["statement"].startswith("Swift "))
+            self.assertEqual(paused["profileSha256"], REPLAY["GATE"]["PROFILE_SHA"])
             self.assertTrue(paused["evidence"])
             self.assertTrue(all(map(policy.paused, paused["evidence"])))
             self.assertFalse(any(map(policy.paused, row["result"]["files"])))

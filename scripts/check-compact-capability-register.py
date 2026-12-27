@@ -177,7 +177,8 @@ def proof_tests(path: Path) -> frozenset[str]:
         parent = path.parent.with_suffix(".rs")
         source = parent.read_text(encoding="utf-8")
         if f'include!("localnet/{path.name}");' in source:
-            text += "\n" + source[source.index("    impl FundedLedgerTest {"):]
+            start = source.index("    impl FundedLedgerTest {")
+            text += "\n" + source[start:source.index("\n    }", start)]
     found = list(RUST_FUNCTION.finditer(text))
     ends = [item.start() for item in found[1:]] + [len(text)]
     bodies: dict[str, str] = {}
