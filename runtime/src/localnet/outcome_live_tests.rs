@@ -53,7 +53,7 @@ impl Bench {
         let parameters = cache.parameters(circuit.k()).await?;
         let target = WitnessContractTarget::from_state_config(
             artifacts::ContractBundleSet::new(vec![bundle])?,
-            br#"{"state":{"value":"0"}}"#,
+            br#"{"state":{}}"#,
             chain_time(&owner.node)? + LIFETIME,
             &mut StdRng::from_entropy(),
         )?;
@@ -110,8 +110,9 @@ impl Bench {
         );
         let approve = |_: &UnsealedTransaction, _: &NetworkPolicy| true;
         let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-        let native = proved.native();
-        Ok(BoundTransaction::prepare(native, policy, &wallet.node, &funding, &signer).await?)
+        Ok(crate::client::TransactionSource::Call(&proved)
+            .bind(policy, &wallet.node, &funding, &signer)
+            .await?)
     }
 
     /// The relay's report for the public request, sent through its wire form and decoded again.

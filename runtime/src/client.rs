@@ -9,6 +9,7 @@ use crate::{
     lifecycle::{Event, Lifecycle, Phase},
     proof::ProvedNativeIntent,
 };
+use coin_structure::contract::ContractAddress;
 use ledger::{
     semantics::{TransactionContext, TransactionResult},
     structure::{
@@ -37,6 +38,7 @@ pub enum Error {
     Approval,
     AlteredTransaction,
     InvalidTransaction,
+    OutsideTimeToDismiss,
     Identity,
     Receipt,
     StaleReceipt,
@@ -360,6 +362,28 @@ fn check_before_signing(
         return Err(Error::Funding);
     };
     require(dust_spent(standard)? <= policy.max_dust, Error::Funding)?;
+    let with_signatures = standard
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .is_some_and(|intent| {
+            intent
+                .guaranteed_unshielded_offer
+                .as_ref()
+                .is_some_and(|offer| !offer.inputs.is_empty())
+        })
+        .then(|| crate::funding::caller_signature_fee_candidate(funded))
+        .transpose()
+        .map_err(|_| Error::InvalidTransaction)?;
+    let priced = with_signatures
+        .as_ref()
+        .unwrap_or(funded)
+        .seal(rand::rngs::OsRng);
+    if matches!(
+        priced.cost_with_state(&snapshot.state.parameters, &snapshot.state, true),
+        Err(ledger::error::FeeCalculationError::OutsideTimeToDismiss { .. })
+    ) {
+        return Err(Error::OutsideTimeToDismiss);
+    }
     let mut strictness = WellFormedStrictness::default();
     strictness.enforce_balancing = false;
     strictness.verify_native_proofs = false;
@@ -462,6 +486,7 @@ struct BoundData {
 /// Exact signed native bytes and expected execution state. No mutation or private key access.
 #[derive(Clone)]
 pub struct BoundTransaction {
+    finalized_hash: Option<String>,
     data: BoundData,
 }
 
@@ -473,9 +498,67 @@ pub(crate) struct ShieldedFunding {
 }
 
 /// What a proved call was prepared from.
-pub(crate) struct CallOrigin<'a> {
-    pub(crate) state: Option<&'a [u8]>,
-    pub(crate) chain_parameters: &'a ledger::structure::LedgerParameters,
+pub struct CallOrigin<'a> {
+    pub states: BTreeMap<ContractAddress, Vec<u8>>,
+    pub chain_parameters: &'a ledger::structure::LedgerParameters,
+}
+
+impl<'a> CallOrigin<'a> {
+    pub fn from_snapshot(intent: &ProvedNativeIntent, state: &'a LedgerState<Db>) -> Result<Self> {
+        let mut states = BTreeMap::new();
+        for call in intent.calls() {
+            let current = state.contract.get(&call.address).ok_or(Error::StaleState)?;
+            states.insert(call.address, encode(&*current)?);
+        }
+        Ok(Self {
+            states,
+            chain_parameters: &state.parameters,
+        })
+    }
+}
+
+pub enum TransactionSource<'a> {
+    Action(&'a ProvedNativeIntent),
+    Call(&'a crate::proof::ProvedIntent),
+}
+
+impl<'a> From<&'a ProvedNativeIntent> for TransactionSource<'a> {
+    fn from(intent: &'a ProvedNativeIntent) -> Self {
+        Self::Action(intent)
+    }
+}
+
+impl<'a> From<&'a crate::proof::ProvedIntent> for TransactionSource<'a> {
+    fn from(proved: &'a crate::proof::ProvedIntent) -> Self {
+        Self::Call(proved)
+    }
+}
+
+impl TransactionSource<'_> {
+    pub async fn bind(
+        self,
+        policy: NetworkPolicy,
+        chain: &impl ChainAdapter,
+        funding: &impl FundingAdapter,
+        signer: &impl SigningAdapter,
+    ) -> Result<BoundTransaction> {
+        match self {
+            Self::Action(intent) => {
+                BoundTransaction::prepare(intent, policy, chain, funding, signer).await
+            }
+            Self::Call(proved) => {
+                BoundTransaction::prepare_proved_call(
+                    proved.native(),
+                    proved.origin(),
+                    policy,
+                    chain,
+                    funding,
+                    signer,
+                )
+                .await
+            }
+        }
+    }
 }
 
 enum ContractFunding<'a> {
@@ -484,8 +567,8 @@ enum ContractFunding<'a> {
     ProvedCall(CallOrigin<'a>),
     #[cfg(feature = "localnet")]
     Shielded(ShieldedFunding),
-    UnshieldedCaller,
-    UnshieldedMint,
+    UnshieldedCaller(CallOrigin<'a>),
+    UnshieldedMint(CallOrigin<'a>),
     #[cfg(all(test, feature = "localnet"))]
     SyntheticUnshielded,
 }
@@ -512,7 +595,7 @@ impl BoundTransaction {
     /// Refuse before funding when the chain moved on. `StaleState` means that the contract no
     /// longer has the state that the call was proved against, so its predicted successor could
     /// never match the binding. `ChainParametersChanged` means that the gas is out of date.
-    pub(crate) async fn prepare_proved_call(
+    pub async fn prepare_proved_call(
         contract: &ProvedNativeIntent,
         origin: CallOrigin<'_>,
         policy: NetworkPolicy,
@@ -528,6 +611,7 @@ impl BoundTransaction {
     /// The caller inputs must still exist in the fresh funding snapshot.
     pub async fn prepare_unshielded_caller(
         contract: &ProvedNativeIntent,
+        origin: CallOrigin<'_>,
         policy: NetworkPolicy,
         chain: &impl ChainAdapter,
         funding: &impl FundingAdapter,
@@ -539,7 +623,7 @@ impl BoundTransaction {
             chain,
             funding,
             signer,
-            ContractFunding::UnshieldedCaller,
+            ContractFunding::UnshieldedCaller(origin),
         )
         .await
     }
@@ -548,6 +632,7 @@ impl BoundTransaction {
     /// The transaction pays the exact derived output and takes no unshielded inputs.
     pub async fn prepare_unshielded_mint(
         contract: &ProvedNativeIntent,
+        origin: CallOrigin<'_>,
         policy: NetworkPolicy,
         chain: &impl ChainAdapter,
         funding: &impl FundingAdapter,
@@ -571,7 +656,7 @@ impl BoundTransaction {
             chain,
             funding,
             signer,
-            ContractFunding::UnshieldedMint,
+            ContractFunding::UnshieldedMint(origin),
         )
         .await
     }
@@ -653,10 +738,17 @@ impl BoundTransaction {
             require(current.as_deref() == Some(proved), Error::StaleState)
         };
         match &offer {
-            ContractFunding::ProvedCall(origin) => {
+            ContractFunding::Offerless => {
+                require(event != ContractEvent::Call, Error::InvalidTransaction)?
+            }
+            ContractFunding::ProvedCall(origin)
+            | ContractFunding::UnshieldedCaller(origin)
+            | ContractFunding::UnshieldedMint(origin) => {
+                require(event == ContractEvent::Call, Error::InvalidTransaction)?;
                 alike(origin.chain_parameters)?;
-                if let Some(proved) = origin.state {
-                    proved_from(&address, proved)?;
+                for call in contract.calls() {
+                    let proved = origin.states.get(&call.address).ok_or(Error::StaleState)?;
+                    proved_from(&call.address, proved)?;
                 }
             }
             #[cfg(feature = "localnet")]
@@ -666,17 +758,18 @@ impl BoundTransaction {
                     proved_from(address, proved)?;
                 }
             }
-            _ => {}
+            #[cfg(all(test, feature = "localnet"))]
+            ContractFunding::SyntheticUnshielded => {}
         }
         let funded = match &offer {
-            ContractFunding::UnshieldedCaller => {
+            ContractFunding::UnshieldedCaller(_) => {
                 crate::unshielded_caller::validate_guaranteed_caller_offer(&snapshot, contract)
                     .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "caller_offer"))?;
                 funding
                     .fund_unshielded_caller(contract, &snapshot, &policy)
                     .await
             }
-            ContractFunding::UnshieldedMint => {
+            ContractFunding::UnshieldedMint(_) => {
                 crate::unshielded_mint::validate_user_output_offer(contract)
                     .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "mint_offer"))?;
                 funding.fund(contract, &snapshot, &policy).await
@@ -807,8 +900,12 @@ impl BoundTransaction {
             WellFormedStrictness::default(),
             snapshot.block.tblock,
         );
-        let verified =
-            verified.map_err(|_| prepare_gate_error(Error::InvalidTransaction, "well_formed"))?;
+        let verified = verified.map_err(|error| match error {
+            ledger::error::MalformedTransaction::FeeCalculation(
+                ledger::error::FeeCalculationError::OutsideTimeToDismiss { .. },
+            ) => Error::OutsideTimeToDismiss,
+            _ => prepare_gate_error(Error::InvalidTransaction, "well_formed"),
+        })?;
         let context = TransactionContext {
             ref_state: snapshot.state.clone(),
             block_context: snapshot.block.clone(),
@@ -894,6 +991,7 @@ impl BoundTransaction {
         );
         let transaction_id = hex::encode(approved.transaction_hash().0.0);
         Ok(Self {
+            finalized_hash: Some(snapshot.finalized_hash.clone()),
             data: BoundData {
                 policy,
                 transaction,
@@ -1231,6 +1329,7 @@ impl PublicTransactionReference {
     }
     pub(crate) fn bound_view(&self) -> BoundTransaction {
         BoundTransaction {
+            finalized_hash: None,
             data: self.data.clone(),
         }
     }
@@ -1398,6 +1497,8 @@ impl RecoveryKind {
 }
 
 mod composed_pair;
+mod public_pair;
+pub use public_pair::PublicPairStore;
 mod outcome;
 pub use composed_pair::ComposedPair;
 #[cfg(feature = "localnet")]
@@ -1769,6 +1870,7 @@ impl SubmissionAttempt {
     }
     pub fn transaction(&self) -> BoundTransaction {
         BoundTransaction {
+            finalized_hash: None,
             data: self.record.bound.clone(),
         }
     }
@@ -1996,6 +2098,32 @@ impl SubmissionAttempt {
         }
         Ok(())
     }
+    #[cfg(feature = "localnet")]
+    pub fn committed_contract_state(
+        &self,
+        target: &crate::proof::WitnessContractTarget,
+        receipt: &FinalizedReceipt,
+    ) -> Result<crate::proof::CurrentStateContext> {
+        self.transaction().check_receipt(receipt)?;
+        let cas = self.record().cas_receipt().ok_or(Error::State)?;
+        require(
+            self.phase()? == Phase::Committed
+                && cas.committed
+                && &cas.identity == self.record().identity(),
+            Error::State,
+        )?;
+        let binding = target.recovery_binding(self).map_err(|_| Error::Receipt)?;
+        binding
+            .admit_committed_state_on_chain(
+                &receipt.contract_state,
+                self.transaction().expected_state(),
+                &receipt.finalized_hash,
+                self.transaction().event() == ContractEvent::Deploy,
+                &receipt.chain,
+            )
+            .map_err(|_| Error::Receipt)
+    }
+
     pub async fn submit_once(
         &mut self,
         runtime: &mut host::Runtime,
@@ -2347,6 +2475,7 @@ pub(crate) mod tests {
                 .0,
         );
         BoundTransaction {
+            finalized_hash: None,
             data: BoundData {
                 policy: policy(),
                 transaction_id: hex::encode(sealed.transaction_hash().0.0),
@@ -2460,6 +2589,7 @@ pub(crate) mod tests {
         (attempt, runtime, context, finalized)
     }
     struct FakeChain {
+        state: LedgerState<Db>,
         identity: RefCell<ChainIdentity>,
         submission: Cell<Submission>,
         sent: RefCell<Vec<Vec<u8>>>,
@@ -2470,6 +2600,7 @@ pub(crate) mod tests {
     impl FakeChain {
         fn new() -> Self {
             Self {
+                state: LedgerState::new("undeployed"),
                 identity: RefCell::new(chain_identity()),
                 submission: Cell::new(Submission::Uncertain),
                 sent: RefCell::new(Vec::new()),
@@ -2641,7 +2772,7 @@ pub(crate) mod tests {
                 chain: self.identity.borrow().clone(),
                 finalized_hash: "2".repeat(64),
                 height: 20,
-                state: LedgerState::new("undeployed"),
+                state: self.state.clone(),
                 block: self.block.clone(),
             })
         }
@@ -3135,6 +3266,7 @@ pub(crate) mod tests {
                     .unwrap()
                     .committed
             );
+            assert_eq!(store.cas_calls.get(), 1);
             assert_eq!(store.applies.get(), 1);
             let mut recovered = SubmissionAttempt::recover(&store, &"a".repeat(64))
                 .await
@@ -3374,6 +3506,54 @@ pub(crate) mod tests {
             assert_eq!(store.applies.get(), 1);
             assert_eq!(chain.sent.borrow().len(), 1);
         });
+    }
+
+    #[test]
+    fn a_changed_record_cannot_skip_a_revision() {
+        block_on(async {
+            let (mut attempt, _) = prepared_driver_fixture();
+            let store = MemoryStore::default();
+            attempt.persist(&store).await.unwrap();
+            attempt.record.phase = DurablePhase::Submitted;
+            store.next_ack_revision.set(Some(3));
+            assert_eq!(attempt.persist(&store).await, Err(Error::Identity));
+        });
+    }
+
+    #[test]
+    fn zero_is_neither_a_persisted_nor_a_recoverable_revision() {
+        block_on(async {
+            let (mut attempt, _) = prepared_driver_fixture();
+            let id = attempt.record.identity.attempt_id.clone();
+            let store = MemoryStore::default();
+            store.next_ack_revision.set(Some(0));
+            assert_eq!(attempt.persist(&store).await, Err(Error::Identity));
+            assert!(attempt.last_persisted.is_none());
+            store.versions.borrow_mut().insert(id.clone(), 0);
+            assert_eq!(
+                SubmissionAttempt::recover(&store, &id).await.err(),
+                Some(Error::Persistence)
+            );
+        });
+    }
+
+    #[test]
+    fn recovery_checks_the_record_version_and_bound_transaction_id() {
+        let (mut attempt, _) = prepared_driver_fixture();
+        let decode = |record: &RecoveryRecord| {
+            SubmissionAttempt::decode_record(
+                &record.private_bytes().unwrap(),
+                1,
+                RecoveryKind::Single,
+            )
+            .err()
+        };
+        assert_eq!(decode(attempt.record()), None);
+        attempt.record.version = RecoveryKind::ComposedCallee.version();
+        assert_eq!(decode(attempt.record()), Some(Error::Persistence));
+        attempt.record.version = RecoveryKind::Single.version();
+        attempt.record.bound.transaction_id = "f".repeat(64);
+        assert_eq!(decode(attempt.record()), Some(Error::Identity));
     }
 
     #[test]
@@ -3950,6 +4130,80 @@ pub(crate) mod tests {
             assert_eq!(store.applies.get(), 1);
         });
     }
+    #[test]
+    fn rust_calls_compare_the_proof_origin_before_funding() {
+        struct Funding(Cell<usize>);
+        impl FundingAdapter for Funding {
+            async fn fund(
+                &self,
+                _: &ProvedNativeIntent,
+                _: &Snapshot,
+                _: &NetworkPolicy,
+            ) -> std::result::Result<UnsealedTransaction, HostFailure> {
+                self.0.set(self.0.get() + 1);
+                Err(HostFailure)
+            }
+        }
+        let mut chain = FakeChain::new();
+        let intent = unbound(&synthetic_public_call_transaction());
+        let address = intent.calls().next().unwrap().address;
+        let mut state = ContractState::<Db>::default();
+        chain.state.contract = chain.state.contract.insert(address, state.clone());
+        let original = chain.state.clone();
+        let funding = Funding(Cell::new(0));
+        let signer = CountingSigner::default();
+        let prepare = |chain: &FakeChain| {
+            funding.0.set(0);
+            let origin = CallOrigin::from_snapshot(&intent, &original).unwrap();
+            let result = block_on(BoundTransaction::prepare_proved_call(
+                &intent,
+                origin,
+                policy(),
+                chain,
+                &funding,
+                &signer,
+            ));
+            (result.err(), funding.0.get())
+        };
+        assert_eq!(prepare(&chain), (Some(Error::Funding), 1));
+        funding.0.set(0);
+        assert_eq!(
+            block_on(BoundTransaction::prepare(
+                &intent,
+                policy(),
+                &chain,
+                &funding,
+                &signer
+            ))
+            .err(),
+            Some(Error::InvalidTransaction)
+        );
+        assert_eq!(funding.0.get(), 0);
+        let mut changed = (*original.parameters).clone();
+        changed.cost_model.validation_factor = base_crypto::cost_model::FixedPoint::ZERO;
+        chain.state.parameters = Sp::new(changed);
+        assert_eq!(prepare(&chain), (Some(Error::ChainParametersChanged), 0));
+        chain.state.parameters = original.parameters.clone();
+        state.maintenance_authority.counter += 1;
+        chain.state.contract = chain.state.contract.insert(address, state);
+        assert_eq!(prepare(&chain), (Some(Error::StaleState), 0));
+        let origin = CallOrigin::from_snapshot(&intent, &original).unwrap();
+        assert_eq!(
+            block_on(BoundTransaction::prepare_unshielded_caller(
+                &intent,
+                origin,
+                policy(),
+                &chain,
+                &funding,
+                &signer
+            ))
+            .err(),
+            Some(Error::StaleState)
+        );
+        assert_eq!(funding.0.get(), 0);
+        assert_eq!(signer.0.get(), 0);
+    }
+
     /// Adds one fee spend of a chosen amount to the approved contract intent.
     struct FixedFee(Option<u128>);
     impl FundingAdapter for FixedFee {
@@ -4040,6 +4294,23 @@ pub(crate) mod tests {
             binding_commitment: StdRng::from_seed([9; 32]).r#gen(),
             ttl: intent.ttl,
         }
+    }
+    #[test]
+    fn the_in_memory_ledger_time_limit_is_checked_before_signing() {
+        let mut chain = FakeChain::new();
+        chain.block.tblock = signing_time();
+        let mut snapshot = block_on(chain.snapshot()).unwrap();
+        let intent = unbound(bound().bytes());
+        let funded = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, intent);
+        assert_eq!(check_before_signing(&funded, &snapshot, &policy()), Ok(()));
+        let mut parameters = (*snapshot.state.parameters).clone();
+        parameters.limits.min_time_to_dismiss = base_crypto::cost_model::CostDuration::ZERO;
+        parameters.limits.time_to_dismiss_per_byte = base_crypto::cost_model::CostDuration::ZERO;
+        snapshot.state.parameters = Sp::new(parameters);
+        assert_eq!(
+            check_before_signing(&funded, &snapshot, &policy()),
+            Err(Error::OutsideTimeToDismiss)
+        );
     }
     #[test]
     fn a_fee_above_the_budget_never_reaches_the_signer() {

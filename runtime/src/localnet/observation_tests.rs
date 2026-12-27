@@ -95,9 +95,9 @@ fn an_absent_attempt_is_rejected_only_past_its_ttl_and_the_margin() {
 #[test]
 fn an_unread_extrinsic_keeps_an_expired_attempt_uncertain() {
     let transaction = transaction();
+    let malformed = Block::at(TTL).with_native(b"not a transaction");
     let unread = [
         Block::at(TTL).with(vec![0xff; 9]),
-        Block::at(TTL).with_native(b"not a transaction"),
         Block::at(TTL)
             .with_signed()
             .outcome([9; 32], Outcome::Applied),
@@ -114,8 +114,21 @@ fn an_unread_extrinsic_keeps_an_expired_attempt_uncertain() {
         Block::at(TTL).outcome([9; 32], Outcome::Applied),
         Block::at(TTL).with_unreadable_events(),
     ];
-    for block in unread {
-        assert!(observe(&transaction, vec![block, Block::at(EXPIRED)]).is_err());
+    for (block, reason) in unread
+        .into_iter()
+        .map(|block| (block, "noctium_localnet_Metadata"))
+        .chain([(malformed, "noctium_localnet_State")])
+    {
+        let node = node(
+            &transaction,
+            vec![Some(block), Some(Block::at(EXPIRED))],
+            100,
+        );
+        assert!(matches!(
+            block_on(node.observe(&transaction)),
+            Err(client::HostFailure)
+        ));
+        crate::refusal::refused(node.finalized_observation(&transaction), reason);
     }
     // An extrinsic that the ledger ignored cannot hold the intent.
     for ignored in [
@@ -134,15 +147,27 @@ fn an_incomplete_scan_never_rejects_an_expired_attempt() {
     let early = || Some(Block::at(TTL));
     let late = || Some(Block::at(EXPIRED));
     let observe = |blocks, limit| block_on(node(&transaction, blocks, limit).observe(&transaction));
+    let refused_scan = |blocks, limit, reason: &str| {
+        let node = node(&transaction, blocks, limit);
+        assert!(matches!(
+            block_on(node.observe(&transaction)),
+            Err(client::HostFailure)
+        ));
+        crate::refusal::refused(node.finalized_observation(&transaction), reason);
+    };
     // The scan reaches the replay limit before a block that is too late for the attempt.
-    assert!(observe(vec![early(), early(), late()], 2).is_err());
+    refused_scan(vec![early(), early(), late()], 2, "noctium_localnet_Limit");
     assert!(matches!(
         observe(vec![early(), early(), late()], 3),
         Ok(Observation::Rejected)
     ));
-    assert!(observe(vec![early(), early(), early()], 2).is_err());
+    refused_scan(vec![early(), early(), early()], 2, "noctium_localnet_Limit");
     // The node does not have one block of the range.
-    assert!(observe(vec![early(), None, late()], 100).is_err());
+    refused_scan(
+        vec![early(), None, late()],
+        100,
+        "noctium_localnet_Response",
+    );
     // The range has no block, or its head has no readable time.
     assert!(matches!(observe(vec![], 100), Ok(Observation::Pending)));
     assert!(matches!(
@@ -195,7 +220,15 @@ fn a_scan_ends_at_the_first_block_that_is_too_late_for_the_attempt() {
         // A runtime change before the end of the scan leaves the attempt uncertain.
         for first in [AFTER + 1, AFTER + 2] {
             chain.lock().unwrap().upgraded_at = Some(first);
-            assert!(node.finalized_report(&transaction).is_err(), "{first}");
+            crate::refusal::refused_in(
+                format_args!("{first}"),
+                node.finalized_report(&transaction),
+                if first == AFTER + 1 {
+                    "noctium_localnet_Network"
+                } else {
+                    "noctium_localnet_Metadata"
+                },
+            );
         }
     }
 }
@@ -214,7 +247,10 @@ fn other_runtime_code_is_refused_with_and_without_new_blocks() {
         let report = node.finalized_report(&transaction).unwrap();
         assert!(matches!(report, ObservationReport::Pending));
         chain.lock().unwrap().recoded = true;
-        assert!(node.finalized_report(&transaction).is_err());
+        crate::refusal::refused(
+            node.finalized_report(&transaction),
+            "noctium_localnet_Metadata",
+        );
     }
 }
 
@@ -240,8 +276,11 @@ fn a_scan_that_reads_the_head_requires_the_finalized_hash() {
         assert!(node.finalized_report(&transaction).is_ok());
         chain.lock().unwrap().forked_head = true;
         let forked = node.finalized_report(&transaction);
-        assert_eq!(matches!(forked, Err(Error::Replay)), fork_matters);
-        assert_eq!(forked.is_ok(), !fork_matters);
+        if fork_matters {
+            assert!(matches!(forked, Err(Error::Replay)));
+        } else {
+            forked.unwrap();
+        }
     }
 }
 
@@ -483,7 +522,7 @@ fn an_expired_attempt_becomes_durably_rejected() {
         let recovered = SubmissionAttempt::recover(&store, &id).await.unwrap();
         assert_eq!(recovered.phase(), Ok(Phase::Rejected));
         let commit = attempt.commit_private(&mut runtime, &store, 1).await;
-        assert!(commit.is_err());
+        crate::refusal::refused(commit, "noctium_client_State");
     });
     assert_eq!(store.private_value("test", "claims/used").unwrap(), None);
 }

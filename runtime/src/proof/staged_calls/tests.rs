@@ -18,8 +18,8 @@ fn plan(total: usize, shift: usize) -> Plan {
         })
         .collect();
     serde_json::from_value(serde_json::json!({
-        "schemaVersion": 1, "entrypoint": "update", "state": state,
-        "circuit": {"inputs": [], "outputs": []}, "operations": [], "reads": []
+        "schemaVersion": 2, "entrypoint": "update", "state": state,
+        "circuit": {"inputs": [], "sharedBindings": [], "outputs": []}, "operations": [], "reads": []
     }))
     .unwrap()
 }

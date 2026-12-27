@@ -1,0 +1,357 @@
+use anyhow::{Context, Result, bail, ensure};
+use noctium_runtime::{
+    CompilerRecord, Plan, check, construct_state, environment, prepare, replay_state,
+    zkir::IrSource,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::Path,
+};
+use transient_crypto::proofs::Zkir;
+
+#[path = "noctium-replay/dishonest.rs"]
+mod dishonest;
+#[path = "noctium-replay/hosted.rs"]
+mod hosted;
+type Operations = BTreeMap<String, (Plan, IrSource, Option<hosted::Hosted>)>;
+type Fields = BTreeMap<String, Json>;
+
+fn replay_limits(plan: &Json) -> BTreeSet<String> {
+    let mut limits = BTreeSet::new();
+    fn rows(value: &Json) -> impl Iterator<Item = &Json> {
+        value.as_array().into_iter().flatten()
+    }
+    for state in rows(&plan["state"]) {
+        let kind = &state["kind"];
+        if kind["cell"].is_string() || kind["map"].is_array() {
+            continue;
+        }
+        let schema = kind.get("tree").unwrap_or(kind);
+        let name = schema
+            .as_object()
+            .and_then(|fields| fields.keys().find(|key| *key != "historic"))
+            .map(String::as_str)
+            .unwrap_or("storage");
+        if !matches!(
+            name,
+            "set" | "counter" | "list" | "map" | "composite" | "scalar"
+        ) {
+            limits.insert(format!("state {name}"));
+        }
+    }
+    for instruction in rows(&plan["operations"]) {
+        let mut step = instruction;
+        while step["op"] == "guarded" {
+            step = &step["operation"];
+        }
+        let op = step["op"].as_str().unwrap_or("unknown");
+        if !matches!(
+            op,
+            "dup"
+                | "index"
+                | "push"
+                | "popeq"
+                | "insert"
+                | "new"
+                | "member"
+                | "indexPath"
+                | "pushFields"
+                | "popeqFields"
+                | "mapSize"
+                | "mapIsEmpty"
+                | "mapRemove"
+                | "addImmediate"
+                | "subImmediate"
+                | "listLength"
+                | "listHead"
+                | "listPushFront"
+                | "listPopFront"
+                | "listReset"
+        ) {
+            limits.insert(format!("operation {op}"));
+        }
+    }
+    let constructor = &plan["constructor"];
+    for action in rows(&constructor["actions"]) {
+        let kind = action["kind"].as_str().unwrap_or("unknown");
+        let name = action["effect"]["op"].as_str().unwrap_or(kind);
+        if !matches!(
+            kind,
+            "mapInsert"
+                | "counterIncrement"
+                | "initializeNestedMap"
+                | "insertNestedScalarMap"
+                | "initializeRecordCell"
+                | "insertRecordMap"
+        ) {
+            limits.insert(format!("constructor {name}"));
+        }
+    }
+    if !constructor["witness"].is_null() {
+        limits.insert("constructor witness".into());
+    }
+    limits
+}
+
+fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
+    let bytes = fs::read(dir.join("noctium.json"))?;
+    let metadata: Json = serde_json::from_slice(&bytes)?;
+    let mut inventory = BTreeSet::new();
+    for row in metadata["artifacts"].as_array().context("inventory")? {
+        if row["role"] == "ledger" {
+            ensure!(
+                inventory.insert(row["file"].as_str().context("file")?),
+                "duplicate artifact"
+            );
+        }
+    }
+    let mut operations = Operations::new();
+    for contract in metadata["contracts"].as_array().context("contracts")? {
+        let name = contract["name"].as_str().context("contract name")?;
+        for entry in contract["entrypoints"].as_array().context("entrypoints")? {
+            let op = entry["name"].as_str().context("operation")?;
+            let mut read = |key: &str| -> Result<Vec<u8>> {
+                let file = entry[key].as_str().context("artifact name")?;
+                ensure!(
+                    Path::new(file).file_name() == Some(file.as_ref()),
+                    "artifact path"
+                );
+                ensure!(inventory.remove(file), "missing artifact");
+                Ok(fs::read(dir.join(file))?)
+            };
+            let plan = read("nativePlanFile")?;
+            let identity: Json = serde_json::from_slice(&plan)?;
+            ensure!(
+                identity["contractName"] == name
+                    && identity["entrypoint"] == op
+                    && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
+                "plan identity"
+            );
+            let circuit = read("nativeCircuitFile")?;
+            let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
+            let (plan, circuit) =
+                CompilerRecord::from_metadata(&bytes, name, op)?.load(&plan, &circuit)?;
+            for limit in replay_limits(&identity) {
+                limits.insert(format!("{name}.{op}: {limit}"));
+            }
+            ensure!(
+                operations
+                    .insert(format!("{name}.{op}"), (plan, circuit, witness))
+                    .is_none(),
+                "duplicate operation"
+            );
+        }
+    }
+    ensure!(inventory.is_empty(), "extra artifact");
+    ensure!(!operations.is_empty(), "no operations");
+    Ok(operations)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Size {
+    operation: String,
+    rows: usize,
+    k: u8,
+}
+
+fn cost(ops: &Operations, args: &[String]) -> Result<()> {
+    println!("Circuit size is not a ledger fee.");
+    let mut sizes = Vec::new();
+    for (name, (_, circuit, _)) in ops {
+        let rows = circuit.model().rows();
+        let k = circuit.k();
+        println!("{name} rows={rows} k={k}");
+        sizes.push(Size {
+            operation: name.clone(),
+            rows,
+            k,
+        });
+    }
+    match args {
+        [] => (),
+        [flag, file] if flag == "--save" => {
+            serde_json::to_writer_pretty(fs::File::create_new(file)?, &sizes)?;
+        }
+        [flag, file] if flag == "--baseline" => {
+            let previous: Vec<Size> = serde_json::from_slice(&fs::read(file)?)?;
+            let mut limits = BTreeMap::new();
+            for size in &previous {
+                ensure!(
+                    limits.insert(&size.operation, size).is_none(),
+                    "duplicate baseline operation"
+                );
+            }
+            for size in sizes {
+                let name = size.operation;
+                let old = limits
+                    .remove(&name)
+                    .with_context(|| format!("extra operation {name}"))?;
+                ensure!(
+                    size.rows <= old.rows,
+                    "{name} rows exceed baseline {}",
+                    old.rows
+                );
+                ensure!(size.k <= old.k, "{name} k exceeds baseline {}", old.k);
+            }
+            if let Some(name) = limits.keys().next() {
+                bail!("missing operation {name}");
+            }
+        }
+        _ => bail!("usage: noctium cost <artifacts> [--save <new-file> | --baseline <file>]"),
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Call {
+    operation: String,
+    inputs: Fields,
+    constructor: Option<Fields>,
+    #[serde(default)]
+    wallet: Fields,
+    #[serde(default, rename = "walletAfter")]
+    wallet_after: Fields,
+    before: Fields,
+    after: Fields,
+    outputs: Fields,
+    refused: bool,
+    changes: Option<Vec<dishonest::Change>>,
+}
+
+fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
+    let before = replay_state(plan, &call.before).context("starting state")?;
+    if let Some(args) = &call.constructor {
+        let deployed = construct_state(plan, args).context("constructor arguments")?;
+        ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
+    }
+    let env = environment(plan, &call.inputs).context("inputs")?;
+    let execution = prepare(
+        plan,
+        &call.inputs,
+        &before,
+        &ledger::structure::INITIAL_PARAMETERS,
+        Default::default(),
+    )
+    .map_err(|error| {
+        if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
+            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard the write with `{}`.", guard.0)
+        } else if error.chain().any(|e| e.to_string() == "unsigned subtraction underflow") {
+            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`.")
+        } else {
+            error.context("preparation")
+        }
+    })?;
+    if let Err(error) = execution.preimage.check(circuit) {
+        ensure!(
+            error
+                .chain()
+                .any(|e| e.to_string() == "Failed direct assertion"),
+            "preimage"
+        );
+        ensure!(call.refused, "refusal");
+        ensure!(call.outputs.is_empty(), "outputs");
+        ensure!(call.before == call.after, "state after refusal");
+        return Ok(());
+    }
+    check(&execution, circuit).context("preimage")?;
+    ensure!(!call.refused, "refusal");
+    let mut outputs = execution.returns_json();
+    for output in &plan.circuit.outputs {
+        outputs.insert(
+            output.name.clone(),
+            env.get(&output.name).context("outputs")?.public_json(),
+        );
+    }
+    ensure!(outputs == call.outputs, "outputs");
+    let after = replay_state(plan, &call.after).context("state after call")?;
+    ensure!(
+        execution.after.state.get_ref() == after.get_ref(),
+        "state after call"
+    );
+    Ok(())
+}
+
+fn run() -> Result<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [command, dir, rest @ ..] = args.as_slice() else {
+        bail!("expected artifact directory")
+    };
+    let mut limits = BTreeSet::new();
+    let ops = operations(Path::new(dir), &mut limits)
+        .context("malformed artifact or plan/circuit mismatch")?;
+    if command == "cost" {
+        return cost(&ops, rest);
+    }
+    ensure!(
+        limits.is_empty(),
+        "unsupported native replay: {}",
+        limits.into_iter().collect::<Vec<_>>().join(", ")
+    );
+    if command == "check-replay" && rest.is_empty() {
+        return Ok(());
+    }
+    let summary = rest == ["--summary"];
+    ensure!(
+        command == "replay" && (rest.is_empty() || summary),
+        "expected replay or cost"
+    );
+    let calls: Vec<Call> =
+        serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
+    ensure!(!calls.is_empty(), "empty replay");
+    let mut tallies = BTreeMap::new();
+    for (index, call) in calls.iter().enumerate() {
+        let mut matches = ops
+            .iter()
+            .filter(|(_, (plan, _, _))| plan.entrypoint == call.operation);
+        let Some((name, (plan, circuit, witness))) = matches.next() else {
+            bail!("call {} unknown operation", index + 1)
+        };
+        ensure!(
+            matches.next().is_none(),
+            "call {} ambiguous operation",
+            index + 1
+        );
+        if let Some(host) = witness {
+            host.check(call, index + 1)
+                .with_context(|| format!("call {} {name}: private state", index + 1))?;
+        } else {
+            ensure!(
+                call.wallet == call.wallet_after,
+                "unexpected private state change"
+            );
+        }
+        if let Err(error) = replay(call, plan, circuit) {
+            bail!("call {} {name}: {error}", index + 1);
+        }
+        if let Some(changes) = &call.changes {
+            let tally = tallies.entry(name.clone()).or_default();
+            if let Err(error) = dishonest::check(call, changes, plan, circuit, tally) {
+                bail!("call {} {name}: changed values: {error}", index + 1);
+            }
+        }
+    }
+    println!(
+        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
+        calls.len()
+    );
+    if !tallies.is_empty() || summary || calls.iter().all(|call| call.refused) {
+        dishonest::report(ops.keys(), &tallies)?;
+        if summary {
+            eprintln!("{}", serde_json::to_string(&tallies)?);
+        }
+    }
+    Ok(())
+}
+
+fn main() {
+    std::panic::set_hook(Box::new(|_| println!("native project check failed")));
+    if let Err(error) = run() {
+        println!("{error}");
+        std::process::exit(1);
+    }
+}

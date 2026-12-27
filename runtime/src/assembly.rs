@@ -3,6 +3,8 @@
 mod composition_gas_tests;
 #[cfg(test)]
 mod mint_parent_replay;
+pub mod continuation;
+pub(crate) mod prepared_callee;
 
 use crate::artifacts::{Role, VerifiedBundle};
 use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
@@ -704,7 +706,7 @@ pub fn prepare_constructor_deployment(
 pub(crate) fn prepare_operation_map_deployment_target(
     plan: &Plan,
     contract: &str,
-    state: &BTreeMap<String, Json>,
+    arguments: &BTreeMap<String, Json>,
     expected_operations: &[String],
     operations: Vec<(String, ContractOperation)>,
     ttl: u64,
@@ -722,7 +724,7 @@ pub(crate) fn prepare_operation_map_deployment_target(
         "selected operation missing from contract"
     );
 
-    let data = crate::constructor::deployment_state(plan, state)?;
+    let data = crate::constructor::deployment_state(plan, arguments)?;
     let deployment = deployment_with_operations(data, operations, rng);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
@@ -735,7 +737,7 @@ pub(crate) fn prepare_operation_map_deployment_target(
 
 fn contract_initial_state(
     plan: &Plan,
-    state: &BTreeMap<String, Json>,
+    arguments: &BTreeMap<String, Json>,
     operation: &ContractOperation,
 ) -> Result<(ContractState<Db>, EntryPointBuf)> {
     ensure!(
@@ -750,21 +752,21 @@ fn contract_initial_state(
     );
     let entry = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
     let mut initial = ContractState::<Db>::default();
-    initial.data = crate::constructor::deployment_state(plan, state)?;
+    initial.data = crate::constructor::deployment_state(plan, arguments)?;
     initial.operations = initial.operations.insert(entry.clone(), operation.clone());
     Ok((initial, entry))
 }
 
 pub(crate) fn prepare_deployment_target(
     plan: &Plan,
-    state: &BTreeMap<String, Json>,
+    arguments: &BTreeMap<String, Json>,
     verifier: &CircuitVerifier,
     ttl: u64,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<PreparedDeployment> {
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
     let operation = verifier.operation();
-    let (initial, _) = contract_initial_state(plan, state, &operation)?;
+    let (initial, _) = contract_initial_state(plan, arguments, &operation)?;
     let deployment = ContractDeploy::new(rng, initial);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
@@ -1407,7 +1409,7 @@ fn assemble_with_keys(
 pub fn check_submitted_files(
     plan: &Plan,
     circuit: &IrSource,
-    state: &BTreeMap<String, Json>,
+    arguments: &BTreeMap<String, Json>,
     address: &str,
     parameters: &impl ParamsProverProvider,
     read: impl Fn(&str) -> Result<Vec<u8>>,
@@ -1424,7 +1426,7 @@ pub fn check_submitted_files(
     )?;
 
     let operation = keys.verifier_key.operation();
-    let (expected, _) = contract_initial_state(plan, state, &operation)?;
+    let (expected, _) = contract_initial_state(plan, arguments, &operation)?;
     let deploy: NativeIntent =
         decode(&read("deploy-intent.bin")?).context("invalid deployment intent")?;
     let mut actions = deploy.actions.iter_deref();
@@ -1553,14 +1555,19 @@ mod tests {
         circuit.to_string().into_bytes()
     }
     fn sample() -> (Plan, Config, IrSource) {
-        (selected_fixture_plan(),
-         serde_json::from_value(json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{"total":"0"}})).unwrap(),
-         IrSource::load(fixture_circuit().as_slice()).unwrap())
+        (
+            selected_fixture_plan(),
+            serde_json::from_value(
+                json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{}}),
+            )
+            .unwrap(),
+            IrSource::load(fixture_circuit().as_slice()).unwrap(),
+        )
     }
     fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
         let (plan, config, circuit) = sample();
         let initial_context = QueryContext::new(
-            create_state(&plan, &config.state).unwrap(),
+            crate::constructor::deployment_state(&plan, &config.state).unwrap(),
             coin_structure::contract::ContractAddress::default(),
         );
         let execution = crate::prepare_with_context(
@@ -1748,7 +1755,7 @@ mod tests {
     fn invalid_assembly_leaves_destination_absent() {
         let path =
             std::env::temp_dir().join(format!("noctium-assembly-invalid-{}", OsRng.r#gen::<u64>()));
-        assert!(
+        crate::refusal::refused(
             assemble(
                 Inputs {
                     metadata: b"{}",
@@ -1756,12 +1763,12 @@ mod tests {
                     circuit: b"{}",
                     chain_parameters: b"",
                     config: b"{}",
-                    ttl_unix: 2_000_000_000
+                    ttl_unix: 2_000_000_000,
                 },
                 &NoParameters,
-                &path
-            )
-            .is_err()
+                &path,
+            ),
+            "source plan lacks contractName",
         );
         assert!(!path.exists());
     }
@@ -2067,26 +2074,35 @@ mod tests {
                 .is_some()
         );
 
-        for (names, entries) in [
+        for (names, entries, reason) in [
             (
                 vec!["apply".to_owned(), "apply".to_owned()],
                 operation_entries(&["apply", "apply"]),
+                "duplicate operation name",
             ),
             (
                 vec!["apply".to_owned(), "alias".to_owned()],
                 operation_entries(&["apply", "apply"]),
+                "duplicate operation name",
             ),
             (
                 vec!["apply".to_owned(), "alias".to_owned()],
                 operation_entries(&["apply"]),
+                "operation map does not match the complete operation list",
             ),
             (
                 vec!["apply".to_owned(), "bad-name".to_owned()],
                 operation_entries(&["apply", "bad-name"]),
+                "invalid entrypoint",
             ),
-            (vec!["alias".to_owned()], operation_entries(&["alias"])),
+            (
+                vec!["alias".to_owned()],
+                operation_entries(&["alias"]),
+                "selected operation missing from contract",
+            ),
         ] {
-            assert!(
+            crate::refusal::refused_in(
+                format_args!("{names:?}"),
                 prepare_operation_map_deployment_target(
                     &plan,
                     "BoundedScalars",
@@ -2095,8 +2111,8 @@ mod tests {
                     entries,
                     2_000_000_000,
                     &mut rng,
-                )
-                .is_err()
+                ),
+                reason,
             );
         }
 
@@ -2122,13 +2138,12 @@ mod tests {
 
     #[test]
     fn current_state_call_keeps_original_deployment_and_uses_current_data() {
-        let (mut plan, mut config, circuit) = sample();
+        let (mut plan, config, circuit) = sample();
         plan.state.push(crate::StateDecl {
             name: "unused".into(),
             kind: json!({"cell":"UIntRange<511>"}),
             sealed: false,
         });
-        config.state.insert("unused".into(), json!("0"));
         let names = vec!["apply".to_owned(), "alias".to_owned()];
         let entries = operation_entries(&["apply", "alias"]);
         let mut rng = ConstantRng(1, 0);
@@ -2151,7 +2166,7 @@ mod tests {
         let original_address = target.address.clone();
         let operation = ContractOperation::new(None, None);
 
-        let mut changed_state = config.state.clone();
+        let mut changed_state = BTreeMap::from([("total".into(), json!("0"))]);
         changed_state.insert("unused".into(), json!("7"));
         let mut current = initial_state.clone();
         current.data = create_state(&plan, &changed_state).unwrap();
@@ -2181,7 +2196,7 @@ mod tests {
         );
         assert_eq!(
             crate::read_state_cell(
-                plan.state.len(),
+                &plan,
                 &QueryContext::new(predicted.data.clone(), deployment.address()),
                 1,
                 &[],

@@ -335,3 +335,117 @@ include!("composed_pair_refusals.rs");
 
 #[cfg(all(feature = "localnet", unix))]
 include!("composed_pair_dispatch.rs");
+
+#[test]
+fn public_pair_crash_boundaries_and_exact_recovery() {
+    use std::fs;
+    block_on(async {
+        let chain = FakeChain::new();
+        let mut tx = composed_bound();
+        tx.finalized_hash = Some("2".repeat(64));
+        let id = tx.transaction_id();
+        let hosts = || {
+            [
+                prepared_runtime(caller_address(), "claim", None),
+                prepared_runtime(callee_address(), "advance", None),
+            ]
+        };
+        for stage in 0..=3 {
+            let folder = crate::bundles::Fixture::new();
+            let records = folder.path("records");
+            let pins = folder.path("pins");
+            fs::create_dir(&records).unwrap();
+            fs::create_dir(&pins).unwrap();
+            let restart = || PublicPairStore::new(&records, &pins).unwrap();
+            let store = restart();
+            chain.unaccepted.set(Some(|| Observation::Pending));
+            let marker = pins.join(format!("{id}.dispatched"));
+            if stage == 0 {
+                for index in 0..2 {
+                    let mut writers = hosts();
+                    writers[index] = if index == 0 {
+                        prepared_runtime(caller_address(), "claim", Some("1"))
+                    } else {
+                        prepared_runtime(callee_address(), "advance", Some("1"))
+                    };
+                    assert_eq!(
+                        store.submit_once(&chain, tx.clone(), writers).await,
+                        Err(Error::State)
+                    );
+                }
+                assert_eq!(
+                    restart().observe(&chain, id).await.err(),
+                    Some(Error::NoRecord)
+                );
+                assert_eq!(fs::read_dir(&records).unwrap().count(), 0);
+                store.mark(id).unwrap();
+                assert_eq!(
+                    store.submit_once(&chain, tx.clone(), hosts()).await,
+                    Err(Error::StorageConflict)
+                );
+                assert!(chain.sent.borrow().is_empty());
+                continue;
+            }
+            if stage < 3 {
+                store.persist(&tx, hosts().each_ref()).unwrap();
+                if stage == 2 {
+                    store.mark(id).unwrap();
+                }
+            } else {
+                assert_eq!(
+                    store.submit_once(&chain, tx.clone(), hosts()).await,
+                    Ok(Submission::Uncertain)
+                );
+            }
+            assert_eq!(fs::read_dir(&records).unwrap().count(), 1);
+            assert_eq!(
+                fs::read_to_string(pins.join(id)).unwrap(),
+                hash(&fs::read(records.join(id)).unwrap())
+            );
+            assert_eq!(marker.try_exists().unwrap(), stage >= 2);
+            if stage >= 2 {
+                assert_eq!(restart().mark(id), Err(Error::StorageConflict));
+            }
+            assert!(restart().observe(&chain, id).await.unwrap().is_none());
+            assert_eq!(
+                restart().submit_once(&chain, tx.clone(), hosts()).await,
+                Err(Error::StorageConflict)
+            );
+            chain.unaccepted.set(Some(|| Observation::Rejected));
+            assert_eq!(
+                restart().observe(&chain, id).await.err(),
+                Some(Error::Rejected)
+            );
+            assert_eq!(chain.sent.borrow().len(), usize::from(stage == 3));
+            if stage == 3 {
+                chain.unaccepted.set(Some(|| {
+                    let mut wrong = receipt(&composed_bound());
+                    wrong.secondary_states.get_mut(callee_address()).unwrap()[0] ^= 1;
+                    Observation::Finalized(wrong)
+                }));
+                assert_eq!(
+                    restart().observe(&chain, id).await.err(),
+                    Some(Error::Receipt)
+                );
+                chain.unaccepted.set(None);
+                assert_eq!(
+                    restart()
+                        .observe(&chain, id)
+                        .await
+                        .unwrap()
+                        .unwrap()
+                        .transaction_id,
+                    id
+                );
+                let mut bytes = fs::read(records.join(id)).unwrap();
+                bytes.push(b' ');
+                fs::write(records.join(id), bytes).unwrap();
+                assert_eq!(
+                    restart().observe(&chain, id).await.err(),
+                    Some(Error::Identity)
+                );
+                assert_eq!(chain.sent.borrow().as_slice(), &[tx.bytes()]);
+            }
+        }
+    });
+}

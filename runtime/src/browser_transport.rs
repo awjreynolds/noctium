@@ -404,19 +404,28 @@ mod tests {
             for name in evidence.as_object().unwrap().keys() {
                 let mut incomplete = reply.clone();
                 incomplete.as_object_mut().unwrap().remove(name);
-                assert!(decode(incomplete).is_err(), "{status} without {name}");
+                crate::refusal::refused_in(
+                    format_args!("{status} without {name}"),
+                    decode(incomplete),
+                    "noctium_client_InvalidTransaction",
+                );
             }
             for extra in ["segments", "entrypoint", "checkpoint", "reason"] {
                 let mut crossed = reply.clone();
                 crossed[extra] = json!({});
-                assert!(decode(crossed).is_err(), "{status} with {extra}");
+                crate::refusal::refused_in(
+                    format_args!("{status} with {extra}"),
+                    decode(crossed),
+                    "noctium_client_InvalidTransaction",
+                );
             }
         }
         // A relay has no word that ends an attempt.
         let bare = json!({"kind": "observed", "status": "rejected"});
         let mut supported = bare.clone();
         supported["absence"] = absence.clone();
-        assert!(decode(bare).is_err() && decode(supported).is_err());
+        crate::refusal::refused(decode(bare), "noctium_client_InvalidTransaction");
+        crate::refusal::refused(decode(supported), "noctium_client_InvalidTransaction");
         let pending = json!({"kind": "observed", "status": "pending"});
         assert!(matches!(
             decode(pending.clone()),
@@ -427,7 +436,7 @@ mod tests {
             pending
         );
         let crossed = json!({"kind": "observed", "status": "pending", "receipt": receipt});
-        assert!(decode(crossed).is_err());
+        crate::refusal::refused(decode(crossed), "noctium_client_InvalidTransaction");
     }
 
     #[test]
@@ -489,7 +498,15 @@ mod tests {
             ("empty", String::new()),
             ("oversized", "0".repeat(4096)),
         ] {
-            assert!(decode_bootstrap_key(&refused).is_err(), "{label}");
+            crate::refusal::refused_in(
+                label,
+                decode_bootstrap_key(&refused),
+                if label == "oversized" {
+                    "noctium_witness_execution_limit"
+                } else {
+                    "noctium_client_InvalidTransaction"
+                },
+            );
         }
     }
 }

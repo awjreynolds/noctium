@@ -4,7 +4,7 @@ use crate::{
     ScalarType, Value, canonical_field, host, host::private_json::wipe_json, input_value, max_uint,
     scalars, witness,
 };
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -617,7 +617,26 @@ fn scalar_wire_operation(
                     end,
                 })
             };
-            let value = raw_decoding(&ty, token, width, width, part(version, version + width))?;
+            let end = version + width;
+            let payload = part(version, end);
+            let value = match ty {
+                JubjubScalar | Foreign(_) => canonical_decoding(&ty, token, width, payload)?,
+                _ => raw_decoding(&ty, token, width, width, payload)?,
+            };
+            let value = if end == length {
+                value
+            } else {
+                Expr::AssertThen {
+                    condition: Box::new(Expr::Eq {
+                        left: part(end, length),
+                        right: Box::new(Expr::BytesLiteral {
+                            length: length - end,
+                            values: vec![0; length - end],
+                        }),
+                    }),
+                    body: Box::new(value),
+                }
+            };
             let number = |value| {
                 Box::new(Expr::FromBytes {
                     ty: "Native".into(),
@@ -1185,7 +1204,7 @@ fn shape(v: &Json, required: &[&str], span: bool) -> Result<()> {
     }
     Ok(())
 }
-fn assertion_shape(v: &Json) -> Result<Option<String>> {
+fn assertion_shape(v: &Json) -> Result<Option<AuthoredAssertionFailure>> {
     let object = v
         .as_object()
         .ok_or_else(|| anyhow!("invalid control descriptor"))?;
@@ -1198,16 +1217,20 @@ fn assertion_shape(v: &Json) -> Result<Option<String>> {
                 .all(|key| ["tag", "condition", "message", "span"].contains(&key.as_str())),
         "invalid control fields"
     );
-    if let Some(span) = object.get("span") {
-        ensure!(span.is_object(), "invalid control span");
-    }
+    let span = object
+        .get("span")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .context("invalid control span")?;
     object
         .get("message")
-        .map(|message| {
-            message
+        .map(|value| {
+            let message = value
                 .as_str()
-                .map(str::to_owned)
-                .ok_or_else(|| anyhow!("invalid control assertion message"))
+                .context("invalid control assertion message")?
+                .to_owned();
+            Ok(AuthoredAssertionFailure { message, span })
         })
         .transpose()
 }
@@ -1258,6 +1281,7 @@ enum ExprKind {
     BoolAnd(Arc<Expr>, Arc<Expr>),
     BoolOr(Arc<Expr>, Arc<Expr>),
     BoolXor(Arc<Expr>, Arc<Expr>),
+    Ult(Arc<Expr>, Arc<Expr>),
     Eq(Type, Arc<Expr>, Arc<Expr>),
     Cast(Arc<Expr>),
     Disclose(Arc<Expr>),
@@ -1300,7 +1324,7 @@ enum ExprKind {
 enum Stmt {
     Bind(String, Type, Arc<Expr>),
     Evaluate(Arc<Expr>),
-    Assert(Arc<Expr>, Option<String>),
+    Assert(Arc<Expr>, Option<AuthoredAssertionFailure>),
     Return(Option<Arc<Expr>>),
     If(Arc<Expr>, Arc<Block>, Arc<Block>),
     Stage(String, String, String, Arc<Expr>),
@@ -1876,7 +1900,7 @@ impl Parser<'_> {
                 };
                 (Type::Scalar(ScalarType::Bool), kind)
             }
-            "binary" | "eq" | "and" | "or" => {
+            "binary" | "ult" | "eq" | "and" | "or" => {
                 if tag == "binary" {
                     shape(v, &["tag", "operation", "left", "right"], true)?;
                 } else {
@@ -1885,6 +1909,14 @@ impl Parser<'_> {
                 let a = self.expr(field(v, "left")?, env, depth + 1)?;
                 let b = self.expr(field(v, "right")?, env, depth + 1)?;
                 match tag {
+                    "ult" => {
+                        ensure!(
+                            matches!(a.ty, Type::Scalar(ScalarType::UInt(_)))
+                                && matches!(b.ty, Type::Scalar(ScalarType::UInt(_))),
+                            "order comparison requires UInt operands"
+                        );
+                        (Type::Scalar(ScalarType::Bool), ExprKind::Ult(a, b))
+                    }
                     "eq" => {
                         let t = match (&a.ty, &b.ty) {
                             (Type::Scalar(_), Type::Scalar(_)) => join(&a.ty, &b.ty)?,
@@ -3139,7 +3171,7 @@ fn guard_is_bool(
                     .map(|ty| ScalarType::parse(ty).is_ok_and(|ty| ty == ScalarType::Bool))
             })
             .unwrap_or(false),
-        Expr::Eq { .. } => true,
+        Expr::Eq { .. } | Expr::Ult { .. } => true,
         Expr::BoolAnd { left, right }
         | Expr::BoolOr { left, right }
         | Expr::BoolXor { left, right } => {
@@ -4774,6 +4806,10 @@ impl Abstractor<'_> {
                     _ => None,
                 }
             }
+            ExprKind::Ult(a, b) => match (self.expression(a, env)?, self.expression(b, env)?) {
+                (Some(Some(a)), Some(Some(b))) => Some(Some(crate::unsigned_less_than(&a, &b)?)),
+                _ => None,
+            },
             ExprKind::Eq(ty, a, b) => {
                 let a = known_cast(ty, self.expression(a, env)?);
                 let b = known_cast(ty, self.expression(b, env)?);
@@ -5327,6 +5363,7 @@ enum Task {
     Merge(Type, bool),
     Binary(String, Type),
     Boolean(BooleanOperation),
+    Ult,
     Eq(Type),
     Hash(String),
     Curve(String, usize),
@@ -5346,7 +5383,7 @@ enum Task {
     Body(Arc<Block>, usize, Env, bool, Type),
     Bind(String, Type, Arc<Block>, usize, Env, bool, Type, Arc<Expr>),
     Discard,
-    Assert(Option<String>),
+    Assert(Option<AuthoredAssertionFailure>),
     Return(Type, bool),
     Boundary(Type, bool, Option<String>),
     Finish,
@@ -5468,14 +5505,17 @@ enum Phase {
     Ready,
     Waiting,
     Complete(Json),
-    Failed(Option<String>),
+    Failed(Option<AuthoredAssertionFailure>),
     Cancelled,
 }
-#[derive(Debug)]
-struct AuthoredAssertionFailure(String);
+#[derive(Clone, Debug)]
+struct AuthoredAssertionFailure {
+    message: String,
+    span: Option<crate::compiler_record::AssertionSpan>,
+}
 impl std::fmt::Display for AuthoredAssertionFailure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(&self.message)
     }
 }
 impl std::error::Error for AuthoredAssertionFailure {}
@@ -6103,7 +6143,7 @@ impl Session {
     fn reject(&mut self) {
         self.reject_with_message(None);
     }
-    fn reject_with_message(&mut self, message: Option<String>) {
+    fn reject_with_message(&mut self, message: Option<AuthoredAssertionFailure>) {
         self.clear_writes();
         self.clear_native_guard_values();
         self.tasks.clear();
@@ -6738,7 +6778,10 @@ impl Session {
             Phase::Failed(message) => {
                 let mut error = json!({"code":"execution_rejected"});
                 if let Some(message) = message {
-                    error["message"] = json!(message);
+                    error["message"] = json!(message.message);
+                    if let Some(span) = &message.span {
+                        error["span"] = json!(span);
+                    }
                 }
                 return Ok(AccountedJson::new(
                     json!({"abiVersion":1,"status":"failed","error":error}),
@@ -6760,9 +6803,7 @@ impl Session {
             }
             self.remaining -= 1;
             if let Err(error) = self.step(task) {
-                let message = error
-                    .downcast_ref::<AuthoredAssertionFailure>()
-                    .map(|failure| failure.0.clone());
+                let message = error.downcast_ref::<AuthoredAssertionFailure>().cloned();
                 self.reject_with_message(message);
                 return self.advance_accounted();
             }
@@ -6839,6 +6880,11 @@ impl Session {
                         _ => return Err(anyhow!("invalid eager Boolean operation")),
                     };
                     self.tasks.push(Task::Boolean(operation));
+                    self.tasks.push(Task::Eval(b.clone(), env.clone()));
+                    self.tasks.push(Task::Eval(a.clone(), env));
+                }
+                ExprKind::Ult(a, b) => {
+                    self.tasks.push(Task::Ult);
                     self.tasks.push(Task::Eval(b.clone(), env.clone()));
                     self.tasks.push(Task::Eval(a.clone(), env));
                 }
@@ -7032,6 +7078,18 @@ impl Session {
                     _ => bail!("control arithmetic type"),
                 };
                 self.values.push(Tracked::scalar(value, taint));
+            }
+            Task::Ult => {
+                let b = self.pop()?;
+                let a = self.pop()?;
+                let taint = a.is_tainted() || b.is_tainted();
+                let (Some(left), Some(right)) = (&a.value, &b.value) else {
+                    bail!("order comparison requires UInt operands")
+                };
+                self.values.push(Tracked::scalar(
+                    crate::unsigned_less_than(left, right)?,
+                    taint,
+                ));
             }
             Task::Eq(ty) => {
                 let b = self.pop()?;
@@ -7617,7 +7675,7 @@ impl Session {
             Task::Assert(message) => {
                 if !self.pop()?.boolean()? {
                     if let Some(message) = message {
-                        return Err(anyhow::Error::new(AuthoredAssertionFailure(message)));
+                        return Err(anyhow::Error::new(message));
                     }
                     bail!("control assertion failed");
                 }
@@ -7816,7 +7874,10 @@ mod aggregate_budget_tests {
     fn aggregate_node_and_storage_caps_reject_before_retaining_values() {
         let node_budget = AggregateBudget::with_limits(4096, 4096, 2);
         let too_many_nodes = json!([{"value":0}]);
-        assert!(AggregatePayload::from_borrowed(&too_many_nodes, &node_budget).is_err());
+        crate::refusal::refused(
+            AggregatePayload::from_borrowed(&too_many_nodes, &node_budget),
+            "control aggregate JSON node limit exceeded",
+        );
         assert_eq!(
             node_budget.used.load(std::sync::atomic::Ordering::Acquire),
             0
@@ -7824,7 +7885,10 @@ mod aggregate_budget_tests {
 
         let storage_budget = AggregateBudget::with_limits(4096, 96, 16);
         let too_large = json!({"value":"a string larger than the configured test storage bound"});
-        assert!(AggregatePayload::from_borrowed(&too_large, &storage_budget).is_err());
+        crate::refusal::refused(
+            AggregatePayload::from_borrowed(&too_large, &storage_budget),
+            "control aggregate value limit exceeded",
+        );
         assert_eq!(
             storage_budget
                 .used
@@ -7851,7 +7915,10 @@ mod aggregate_budget_tests {
             },
         ];
         let before = budget.used.load(std::sync::atomic::Ordering::Acquire);
-        assert!(reserve_witness_arguments(&budget, &values, &parameters).is_err());
+        crate::refusal::refused(
+            reserve_witness_arguments(&budget, &values, &parameters),
+            "control aggregate value budget exceeded",
+        );
         assert_eq!(
             budget.used.load(std::sync::atomic::Ordering::Acquire),
             before
@@ -8433,13 +8500,22 @@ mod completed_invocation_tests {
             json!({"kind":"jubjubScalar","value":"0"})
         );
 
-        for malformed in [
-            direct("JubjubPoint", 0, literal(Vec::new())),
-            direct("Native", 1, literal(Vec::new())),
+        for (malformed, reason) in [
+            (
+                direct("JubjubPoint", 0, literal(Vec::new())),
+                "reduceBytes requires a prime field type",
+            ),
+            (
+                direct("Native", 1, literal(Vec::new())),
+                "fromBytes operand length mismatch",
+            ),
         ] {
-            assert!(Plan::parse(&host_plan("Native", malformed), None).is_err());
+            crate::refusal::refused(Plan::parse(&host_plan("Native", malformed), None), reason);
         }
-        assert!(super::bytes_operation("reduceBytes:Native:1025", 1).is_err());
+        crate::refusal::refused(
+            super::bytes_operation("reduceBytes:Native:1025", 1),
+            "control byte length exceeds the source limit",
+        );
     }
 
     #[test]
@@ -8504,14 +8580,26 @@ mod completed_invocation_tests {
         };
         assert_eq!(limit(999), "completed");
         assert_eq!(limit(1000), "failed");
-        for refused in [
-            "fromBytes:Native:0",
-            "fromBytes:Bool:1",
-            "fromBytes:JubjubPoint:31",
-            "reduceBytes:JubjubPoint:32",
-            "reduceBytes:UIntRange<1000>:2",
+        for (refused, reason) in [
+            ("fromBytes:Native:0", "fromBytes requires at least one byte"),
+            (
+                "fromBytes:Bool:1",
+                "reduceBytes requires a prime field type",
+            ),
+            (
+                "fromBytes:JubjubPoint:31",
+                "fromBytes requires 32 bytes for JubjubPoint",
+            ),
+            (
+                "reduceBytes:JubjubPoint:32",
+                "reduceBytes requires a prime field type",
+            ),
+            (
+                "reduceBytes:UIntRange<1000>:2",
+                "reduceBytes requires a prime field type",
+            ),
         ] {
-            assert!(super::bytes_operation(refused, 1).is_err(), "{refused}");
+            crate::refusal::refused_in(refused, super::bytes_operation(refused, 1), reason);
         }
     }
 
@@ -8583,11 +8671,26 @@ mod completed_invocation_tests {
             )
         );
 
-        assert!(super::bytes_operation("sha256:03", 1).is_err());
-        assert!(super::bytes_operation("sha512:3", 0).is_err());
-        assert!(super::bytes_operation("sha512:1025", 1).is_err());
-        assert!(super::bytes_operation("keccak256:03", 1).is_err());
-        assert!(super::bytes_operation("keccak256:0", 2).is_err());
+        crate::refusal::refused(
+            super::bytes_operation("sha256:03", 1),
+            "noncanonical control index",
+        );
+        crate::refusal::refused(
+            super::bytes_operation("sha512:3", 0),
+            "sha512 argument count",
+        );
+        crate::refusal::refused(
+            super::bytes_operation("sha512:1025", 1),
+            "control byte length exceeds the source limit",
+        );
+        crate::refusal::refused(
+            super::bytes_operation("keccak256:03", 1),
+            "noncanonical control index",
+        );
+        crate::refusal::refused(
+            super::bytes_operation("keccak256:0", 2),
+            "keccak256 argument count",
+        );
     }
 
     #[test]
@@ -8651,24 +8754,40 @@ mod completed_invocation_tests {
             crate::Value::JubjubPoint(expected).public_json()
         );
 
-        for (operation, arguments) in [
-            ("hashToCurve:01", vec![native(3)]),
-            ("hashToCurve:1025", vec![]),
-            ("hashToCurve:2", vec![native(3)]),
-            ("hashToCurve:1", vec![json!({"tag":"bool","value":true})]),
+        for (operation, arguments, reason) in [
+            (
+                "hashToCurve:01",
+                vec![native(3)],
+                "noncanonical control hashToCurve arity",
+            ),
+            (
+                "hashToCurve:1025",
+                vec![],
+                "control hashToCurve field limit",
+            ),
+            (
+                "hashToCurve:2",
+                vec![native(3)],
+                "control curve argument count",
+            ),
+            (
+                "hashToCurve:1",
+                vec![json!({"tag":"bool","value":true})],
+                "control curve argument type",
+            ),
         ] {
             let plan = host_plan(
                 "JubjubPoint",
                 json!({"tag":"curve","operation":operation,"arguments":arguments}),
             );
-            assert!(Plan::parse(&plan, None).is_err(), "accepted {operation}");
+            crate::refusal::refused_in(operation, Plan::parse(&plan, None), reason);
         }
     }
 
     #[test]
     fn schnorr_challenge_reserves_exactly_two_affine_points() {
         let challenge = |count| super::bytes_operation("jubjubSchnorrChallenge", count);
-        assert!(challenge(1).is_err());
+        crate::refusal::refused(challenge(1), "invalid Jubjub Schnorr challenge arity");
         assert!(challenge(2).is_ok());
         let bound = crate::MAX_SCHNORR_MESSAGE_FIELDS;
         refused(
@@ -8898,12 +9017,24 @@ mod completed_invocation_tests {
         assert_eq!(projected["status"], "completed");
         assert_eq!(projected["result"], expected_native);
 
-        for malformed in [
-            json!({"tag":"foreignConstant","type":"Native","encoding":["0"]}),
-            json!({"tag":"foreignConstant","type":foreign_type.source_name(),"encoding":["0"]}),
-            json!({"tag":"foreignConstant","type":foreign_type.source_name(),"encoding":["00","0"]}),
+        for (malformed, reason) in [
+            (
+                json!({"tag":"foreignConstant","type":"Native","encoding":["0"]}),
+                "foreign constant requires a foreign source type",
+            ),
+            (
+                json!({"tag":"foreignConstant","type":foreign_type.source_name(),"encoding":["0"]}),
+                "wrong native field count for foreign constant",
+            ),
+            (
+                json!({"tag":"foreignConstant","type":foreign_type.source_name(),"encoding":["00","0"]}),
+                "Native input must be a canonical decimal string",
+            ),
         ] {
-            assert!(Plan::parse(&host_plan(foreign_type.source_name(), malformed), None).is_err());
+            crate::refusal::refused(
+                Plan::parse(&host_plan(foreign_type.source_name(), malformed), None),
+                reason,
+            );
         }
     }
 
@@ -9052,23 +9183,26 @@ mod completed_invocation_tests {
             "left":literal(&three),
             "right":literal(&ForeignValue::from_bytes_reducing(other_family, &[5]).unwrap())
         });
-        assert!(Plan::parse(&host_plan(base_type.source_name(), mismatched_curve), None).is_err());
+        crate::refusal::refused(
+            Plan::parse(&host_plan(base_type.source_name(), mismatched_curve), None),
+            "foreign curve family mismatch",
+        );
         let wrong_point_length = json!({
             "tag":"foreignFromBytes",
             "type":point_type.source_name(),
             "length":32,
             "value":{"tag":"bytesLiteral","length":32,"values":vec![0;32]}
         });
-        assert!(
+        crate::refusal::refused(
             Plan::parse(
                 &host_plan(point_type.source_name(), wrong_point_length),
-                None
-            )
-            .is_err()
+                None,
+            ),
+            "foreign point decoding requires exactly 33 bytes",
         );
-        assert!(
-            super::curve_operation(&format!("foreignUnary:inv:{}", point_type.source_name()))
-                .is_err()
+        crate::refusal::refused(
+            super::curve_operation(&format!("foreignUnary:inv:{}", point_type.source_name())),
+            "cannot invert a foreign point",
         );
     }
 
@@ -9210,7 +9344,10 @@ mod completed_invocation_tests {
                 "value":{"tag":"bytesLiteral","length":31,"values":vec![0;31]}
             }),
         );
-        assert!(Plan::parse(&wrong_point_length, None).is_err());
+        crate::refusal::refused(
+            Plan::parse(&wrong_point_length, None),
+            "foreign point decoding requires exactly 32 bytes",
+        );
 
         let wrong_helper_point_length = host_plan(
             point_type.source_name(),
@@ -9220,7 +9357,96 @@ mod completed_invocation_tests {
                 "arguments":[{"tag":"bytesLiteral","length":31,"values":vec![0;31]}]
             }),
         );
-        assert!(Plan::parse(&wrong_helper_point_length, None).is_err());
+        crate::refusal::refused(
+            Plan::parse(&wrong_helper_point_length, None),
+            "fromBytes requires 32 bytes for Curve25519Point",
+        );
+    }
+
+    #[test]
+    fn failed_assertion_clears_pending_host_writes() {
+        let source = json!({
+            "schemaVersion":1,"kind":"host-control","name":"rollback","inputs":[],"witnesses":[],
+            "functions":[{"id":"main","name":"main","parameters":[],"resultType":"Native","body":[
+                {"tag":"assert","condition":{"tag":"bool","value":false},"message":"zero delta"},
+                {"tag":"return","value":{"tag":"constant","value":"0"}}
+            ]}],"entry":"main","limits":{"maxSteps":256}
+        });
+        let parsed = Plan::parse(&source, None).unwrap();
+        let mut session = Session::from_json(
+            source,
+            BTreeMap::new(),
+            source_context(&parsed, &"d".repeat(64)),
+        )
+        .unwrap();
+        session
+            .stage(
+                serde_json::from_value(json!({
+                    "abiVersion":1,"operation":"private_state.stage.v1","capability":"private",
+                    "key":"cache/item","type":"Native","value":"9"
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(session.invocation_writes["cache/item"]["value"], "9");
+        let result = session.advance().unwrap();
+        assert_eq!(result["error"]["message"], "zero delta");
+        assert!(session.invocation_writes.is_empty());
+        assert!(session.invocation_write_reservations.is_empty());
+        assert!(session.host.is_none());
+        assert_eq!(session.advance().unwrap(), result);
+    }
+
+    #[test]
+    fn unsigned_order_is_strict_across_widths_in_native_and_host_plans() {
+        let uint = |maximum: u32, value: u32| json!({"tag":"uint","maximum":maximum.to_string(),"value":value.to_string()});
+        let order = |left: Json, right: Json| json!({"tag":"ult","left":left,"right":right});
+        let native = |v: &Json| {
+            crate::evaluate(
+                &serde_json::from_value(v.clone()).unwrap(),
+                &crate::Environment::new(),
+            )
+        };
+        for (a, b) in [
+            (0, 0),
+            (0, 65535),
+            (255, 255),
+            (255, 0),
+            (255, 256),
+            (7, 6),
+            (6, 7),
+        ] {
+            for (left, right, expected) in [
+                (uint(255, a), uint(65535, b), a < b),
+                (uint(65535, b), uint(255, a), b < a),
+            ] {
+                let comparison = order(left, right);
+                assert_eq!(native(&comparison).unwrap(), crate::Value::Bool(expected));
+                let result = run_host_plan(host_plan("Bool", comparison));
+                assert_eq!(result["result"], json!(expected));
+            }
+        }
+        for invalid in [
+            json!({"tag":"bool","value":true}),
+            json!({"tag":"constant","value":"1"}),
+        ] {
+            for expr in [
+                order(invalid.clone(), uint(255, 1)),
+                order(uint(255, 1), invalid),
+            ] {
+                crate::refusal::refused(native(&expr), "order comparison requires UInt operands");
+                crate::refusal::refused(
+                    Plan::parse(&host_plan("Bool", expr), None),
+                    "order comparison requires UInt operands",
+                );
+            }
+        }
+        let overflow = order(uint(255, 256), uint(65535, 257));
+        crate::refusal::refused(native(&overflow), "unsigned value outside declared type");
+        crate::refusal::refused(
+            Plan::parse(&host_plan("Bool", overflow), None),
+            "unsigned value outside declared type",
+        );
     }
 
     #[test]
@@ -9307,15 +9533,17 @@ mod completed_invocation_tests {
                 json!({"tag":"constant","value":"1"}),
             ),
         );
-        assert!(Plan::parse(&invalid_type, None).is_err());
+        crate::refusal::refused(
+            Plan::parse(&invalid_type, None),
+            "control eager Boolean operands require Bool",
+        );
         let invalid_arity = host_plan(
             "Bool",
             json!({"tag":"boolXor","left":{"tag":"bool","value":true}}),
         );
-        assert!(Plan::parse(&invalid_arity, None).is_err());
+        crate::refusal::refused(Plan::parse(&invalid_arity, None), "invalid control fields");
     }
 
-    // SOURCE_PLAN carries a recorded 3.2 relation.
     fn authenticated_scalar_session(
         context_id: u64,
         address: &str,
@@ -9386,11 +9614,9 @@ mod completed_invocation_tests {
         let pending = first_lookup(&mut session, &attempt);
         let request = &pending["request"];
         let private = session.private_request().unwrap();
-        assert!(
-            session
-                .resume_typed(scalar_response(request, &retry_attempt, None))
-                .is_err(),
-            "an error for a different attempt must leave the live call waiting"
+        crate::refusal::refused(
+            session.resume_typed(scalar_response(request, &retry_attempt, None)),
+            "invalid typed control host response",
         );
         assert_eq!(session.advance().unwrap(), pending);
         assert_eq!(session.private_request().unwrap(), private);
@@ -9413,10 +9639,9 @@ mod completed_invocation_tests {
             session.private_completion(&relation),
             "native witness inputs require a completed bound execution",
         );
-        assert!(
-            session
-                .resume_typed(scalar_response(request, &attempt, Some(json!("14"))))
-                .is_err()
+        crate::refusal::refused(
+            session.resume_typed(scalar_response(request, &attempt, Some(json!("14")))),
+            "invalid control lifecycle state",
         );
         assert_eq!(session.advance().unwrap(), failed);
 
@@ -9431,14 +9656,16 @@ mod completed_invocation_tests {
                 &relation,
             )
         };
-        assert!(peek(&session).is_err());
+        crate::refusal::refused(
+            peek(&session),
+            "native witness inputs require a completed bound execution",
+        );
 
         let (mut retry, _, _) = authenticated_scalar_session(context_id, &address, &retry_attempt);
         let retry_pending = first_lookup(&mut retry, &retry_attempt);
-        assert!(
-            retry
-                .resume_typed(scalar_response(request, &attempt, None))
-                .is_err()
+        crate::refusal::refused(
+            retry.resume_typed(scalar_response(request, &attempt, None)),
+            "invalid typed control host response",
         );
         assert_eq!(retry.advance().unwrap(), retry_pending);
         complete_source(&mut retry, &retry_attempt);
@@ -9460,7 +9687,10 @@ mod completed_invocation_tests {
                 "claim",
             )
         };
-        assert!(take(&mut session).is_err());
+        crate::refusal::refused(
+            take(&mut session),
+            "native witness inputs require a completed bound execution",
+        );
         assert!(
             take(&mut retry)
                 .unwrap()
@@ -9713,4 +9943,44 @@ mod completed_invocation_tests {
         let completion = session.private_completion(&relation).unwrap();
         assert_eq!(completion["inputs"]["$helper7"], "14");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn strict_deserialize_control_frames() -> anyhow::Result<()> {
+    let cases: Vec<Json> =
+        serde_json::from_str(include_str!("../../tests/strict-deserialize.json"))?;
+    let published: Json =
+        serde_json::from_str(include_str!("../../tests/compact/serialization-v0.json"))?;
+    let mut accepted = Vec::new();
+    for row in &cases {
+        let name = row["entry"].as_str().unwrap();
+        if name.starts_with("struct") {
+            continue;
+        }
+        let token = if name == "booleanPadded" {
+            "Bool".to_string()
+        } else {
+            name[..1].to_uppercase() + &name[1..]
+        };
+        let source = published["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == row["id"])
+            .unwrap_or(row);
+        let bytes = hex::decode(source["bytes"].as_str().unwrap())?;
+        let op = format!("deserialize:{token}:{}", bytes.len());
+        let run = |frame| evaluate_operation(bytes_operation(&op, 1)?, vec![Value::Bytes(frame)]);
+        run(vec![0; bytes.len()])?;
+        match run(bytes) {
+            Ok(_) => accepted.push(&row["id"]),
+            Err(error) => assert!(
+                format!("{error:#}").contains("helper assertion failed"),
+                "{error:#}"
+            ),
+        }
+    }
+    assert!(accepted.is_empty(), "{accepted:?}");
+    Ok(())
 }

@@ -406,6 +406,7 @@ impl WitnessExecution {
         &self.entrypoint
     }
 
+    /// Resume pending ledger calls until the session yields a private result or an error.
     pub fn advance(&mut self) -> Result<PrivateJson> {
         let session = self.session.as_mut().ok_or(Error::State)?;
         loop {
@@ -730,7 +731,7 @@ impl WitnessContractTarget {
         &self,
         store: &impl client::JournalStore,
         attempt_id: &str,
-        transaction_id: Option<&str>,
+        transaction_id: &str,
         descriptor_json: &[u8],
         context_json: &[u8],
     ) -> Result<WitnessClient> {
@@ -788,7 +789,7 @@ impl WitnessContractTarget {
         descriptor_json: &[u8],
         context_json: &[u8],
     ) -> Result<WitnessClient> {
-        let scope = RecoveryScope::call(Some(transaction_id)).map_err(Error::Client)?;
+        let scope = RecoveryScope::call(transaction_id).map_err(Error::Client)?;
         self.recover_scope_via_service(scope, descriptor_json, context_json)
     }
 
@@ -1131,6 +1132,18 @@ impl WitnessProvedCall {
             .ok_or(Error::State)?
             .encode()
             .map_err(Error::Proof)
+    }
+
+    pub fn intent_sha256(&self) -> String {
+        crate::artifacts::digest(self.proved.serialized())
+    }
+
+    pub fn deployment_intent_sha256(&self) -> Result<Option<String>> {
+        self.deployment
+            .as_ref()
+            .map(native_client::intent_sha256)
+            .transpose()
+            .map_err(Error::Client)
     }
 
     /// Public proof projection. The unsealed binding randomness and source Runtime stay here.
@@ -2053,7 +2066,7 @@ mod tests {
         let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
         let contract = WitnessContractTarget::from_state_config(
             bundles,
-            br#"{"state":{"total":"0"}}"#,
+            br#"{"state":{}}"#,
             TTL,
             &mut OsRng,
         )
@@ -2192,7 +2205,7 @@ mod tests {
         let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
         let contract = WitnessContractTarget::from_state_config(
             bundles,
-            br#"{"state":{"total":"0"}}"#,
+            br#"{"state":{}}"#,
             TTL,
             &mut OsRng,
         )

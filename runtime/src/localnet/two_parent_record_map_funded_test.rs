@@ -114,7 +114,7 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
             .context("funded replay TTL overflow")?;
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(bundles)?,
-            br#"{"state":{"memos":[]}}"#,
+            br#"{"state":{}}"#,
             ttl,
             &mut StdRng::from_entropy(),
         )?;

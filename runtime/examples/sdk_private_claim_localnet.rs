@@ -212,6 +212,7 @@ struct Transaction {
     client: Handle,
     attempt: String,
     address: String,
+    intent_sha256: String,
     event: ContractEvent,
 }
 
@@ -288,6 +289,10 @@ impl Transaction {
             client,
             attempt,
             address: address.into(),
+            intent_sha256: status["intentSha256"]
+                .as_str()
+                .context("missing_intent_sha256")?
+                .into(),
             event,
         })
     }
@@ -333,6 +338,10 @@ impl Transaction {
             let signing = op == "approval.sign.v1";
             let funding = op == "funding.native.v1";
             if signing || funding {
+                let digest = pending["intentSha256"]
+                    .as_str()
+                    .context("missing_intent_sha256")?;
+                ensure!(digest == self.intent_sha256, "intent_sha256_mismatch");
                 check_wallet_subject(
                     &pending,
                     command,
@@ -361,7 +370,8 @@ impl Transaction {
             let metadata = serde_json::to_vec(&json!({
                 "abiVersion": pending["abiVersion"], "requestId": pending["requestId"],
                 "operation": pending["operation"], "capability": pending["capability"],
-                "schema": pending["schema"], "profile": pending["profile"]
+                "schema": pending["schema"], "profile": pending["profile"],
+                "intentSha256": pending["intentSha256"]
             }))?;
             let request = Handle::new(ffi::noctium_client_service_free, |out| unsafe {
                 ffi::noctium_client_request(self.client.0, out)
@@ -492,6 +502,7 @@ impl Transaction {
             client,
             attempt,
             address,
+            intent_sha256,
             event,
         } = self;
         client.close()?;
@@ -522,6 +533,7 @@ impl Transaction {
             client,
             attempt,
             address,
+            intent_sha256,
             event,
         };
         let pending =
@@ -836,6 +848,7 @@ mod tests {
             client: Handle(0, ffi::noctium_client_detach),
             attempt: ATTEMPT.into(),
             address: ADDRESS.into(),
+            intent_sha256: "9".repeat(64),
             event: ContractEvent::Call,
         }
     }

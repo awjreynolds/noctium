@@ -2083,6 +2083,10 @@ mod tests {
         include!("localnet/opaque_byte_witness_cell_test.rs");
     }
 
+    mod prepared_move {
+        include!("localnet/prepared_move.rs");
+    }
+
     mod outcome_live_tests {
         include!("localnet/outcome_live_tests.rs");
     }
@@ -2141,6 +2145,10 @@ mod tests {
 
     mod live_contract {
         include!("localnet/live_contract.rs");
+    }
+
+    mod aggregate_state {
+        include!("localnet/aggregate_state_test.rs");
     }
 
     mod record_cell_guards {
@@ -2343,7 +2351,7 @@ mod tests {
                     .await
                     .map_err(|error| anyhow::anyhow!("deployment proof: {error:?}"))?;
                 let (_, deployment_receipt) = funded.finalize(&deployment).await?;
-                let (_, call_receipt) = funded.finalize(proved_call.native()).await?;
+                let (_, call_receipt) = funded.finalize(&proved_call).await?;
                 ensure!(
                     call_receipt.contract_address == address,
                     "finalized checkTime call targets another contract"
@@ -2479,7 +2487,7 @@ mod tests {
             let ttl = snapshot.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"members":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut StdRng::from_entropy(),
             )?;
@@ -2644,7 +2652,7 @@ mod tests {
             let ttl = snapshot.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"members":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut StdRng::from_entropy(),
             )?;
@@ -2824,7 +2832,7 @@ mod tests {
             let ttl = snapshot.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"receipts":[],"profiles":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut StdRng::from_entropy(),
             )?;
@@ -3056,7 +3064,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                br#"{"state":{"registered":[],"groups":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -3542,7 +3550,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![seed_bundle, clear_bundle])?,
-                br#"{"state":{"amount":"0","nonce":"0","active":false,"memo":{"kind":"bytes","values":[0,0,0,0]}}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -3933,7 +3941,7 @@ mod tests {
         use crate::{
             artifacts,
             client::{
-                BoundTransaction, ChainAdapter, ContractEvent, Error as ClientError, Submission,
+                ChainAdapter, ContractEvent, Error as ClientError, Submission,
                 SubmissionAttempt,
             },
             proof::{LocalProver, PreparedProof},
@@ -4110,10 +4118,13 @@ mod tests {
                     },
                     rand::rngs::StdRng::from_entropy(),
                 );
-                let bound =
-                    BoundTransaction::prepare(intent, policy.clone(), &node, &funding, &signing)
-                        .await
-                        .unwrap();
+                let bound = match kind {
+                    ContractEvent::Call => crate::client::TransactionSource::Call(&call),
+                    _ => crate::client::TransactionSource::Action(intent),
+                }
+                .bind(policy.clone(), &node, &funding, &signing)
+                .await
+                .unwrap();
                 assert_eq!(bound.event(), kind);
                 if kind == ContractEvent::Call {
                     refusals = node_refusals::of_changed_transactions(&node, &bound);
@@ -4324,541 +4335,7 @@ mod tests {
         });
     }
 
-    #[test]
-    #[ignore = "requires authenticated NativeMapReset bundles and the funded development node"]
-    fn native_map_reset_finalizes_an_exact_empty_state() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::{ContractState, StateValue};
-        use rand::{SeedableRng, rngs::StdRng};
-        use std::{env, path::Path};
-        use storage::storage::HashMap;
-        use transient_crypto::{curve::Fr, proofs::Zkir};
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let directory = setting("NOCTIUM_MAP_RESET_BUNDLES")?;
-            let pins: BTreeMap<String, String> =
-                serde_json::from_str(&setting("NOCTIUM_MAP_RESET_MANIFESTS")?)?;
-            let bundle = |operation: &str| {
-                let pin = pins
-                    .get(operation)
-                    .with_context(|| format!("missing {operation} manifest pin"))?;
-                Ok::<_, anyhow::Error>(artifacts::verify(
-                    &Path::new(&directory).join(operation),
-                    Some(pin),
-                )?)
-            };
-            let seed_bundle = bundle("seed")?;
-            let clear_bundle = bundle("clearMap")?;
-            let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let clear_degree = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
-            let cache = ProofCache::new(
-                setting("NOCTIUM_MAP_RESET_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded =
-                FundedLedgerTest::connect(&setting("NOCTIUM_MAP_RESET_NODE")?, &cache).await?;
-            let seed_parameters = cache.parameters(seed_degree).await?;
-            let clear_parameters = cache.parameters(clear_degree).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![seed_bundle, clear_bundle])?,
-                br#"{"state":{"values":[]}}"#,
-                ttl,
-                &mut rng,
-            )?;
-            let seed = target.operation("seed", &seed_parameters, ttl)?;
-            let clear_map = target.operation("clearMap", &clear_parameters, ttl)?;
-            let (deployed, deployment) = funded.deploy(&target, "seed").await?;
-            let mut current = Some(deployed);
-            let seed_inputs = |key: u64, amount: u64| {
-                BTreeMap::from([
-                    ("key".into(), json!(key.to_string())),
-                    ("amount".into(), json!(amount.to_string())),
-                ])
-            };
-            let first = funded
-                .call(&seed, &mut current, &seed_parameters, seed_inputs(1, 19))
-                .await?;
-            let seeded = funded
-                .call(&seed, &mut current, &seed_parameters, seed_inputs(2, 23))
-                .await?;
-            let seeded_state: ContractState<Db> = native_decode(&seeded.contract_state)?;
-            let StateValue::Array(slots) = seeded_state.data.get_ref() else {
-                anyhow::bail!("expected native state slots")
-            };
-            let Some(StateValue::Map(values)) = slots.get(0) else {
-                anyhow::bail!("expected seeded Map")
-            };
-            ensure!(values.size() == 2, "expected two seeded Map entries");
-            for (key, expected) in [(1u64, 19u64), (2, 23)] {
-                let entry = values.get(&crate::field_value(Fr::from(key)));
-                let Some(StateValue::Cell(value)) = entry.as_deref() else {
-                    anyhow::bail!("expected seeded Map cell for key {key}")
-                };
-                ensure!(
-                    **value == crate::field_value(Fr::from(expected)),
-                    "seeded Map value differs for key {key}"
-                );
-            }
-
-            let cleared = funded
-                .call(
-                    &clear_map,
-                    &mut current,
-                    &clear_parameters,
-                    BTreeMap::from([("key".into(), json!("1"))]),
-                )
-                .await?;
-            let final_state: ContractState<Db> = native_decode(&cleared.contract_state)?;
-            let expected_empty: StateValue<Db> =
-                StateValue::Array(vec![StateValue::Map(HashMap::new())].into());
-            ensure!(
-                *final_state.data.get_ref() == expected_empty,
-                "clearMap did not finalize the exact empty Map state"
-            );
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "deploymentHeight": deployment.height,
-                    "seedHeights": [first.height, seeded.height],
-                    "clearMapHeight": cleared.height,
-                    "transactionIds": [first.transaction_id, seeded.transaction_id, cleared.transaction_id],
-                    "seededEntries": 2,
-                    "finalEntries": 0,
-                    "exactEmptyStateAccepted": true,
-                    "bundleManifestSha256": pins,
-                    "k": {"seed": seed_degree, "clearMap": clear_degree},
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "requires the authenticated RecordMapCollections update bundle and funded development node"]
-    fn record_map_collections_finalize_distinct_keys_noop_and_reset() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use sha2::Digest;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_RECORD_MAP_COLLECTIONS_NODE")?;
-            let manifest = setting("NOCTIUM_RECORD_MAP_COLLECTIONS_MANIFEST")?;
-            let bundle = artifacts::verify(
-                Path::new(&setting("NOCTIUM_RECORD_MAP_COLLECTIONS_BUNDLE")?),
-                Some(&manifest),
-            )?;
-            let bundle_digest = bundle
-                .authenticated_manifest_sha256()
-                .context("verified bundle omitted its authenticated manifest pin")?
-                .to_owned();
-            let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(
-                plan.entrypoint == "update",
-                "expected RecordMapCollections.update"
-            );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-            let degree = circuit.k();
-            let cache = ProofCache::new(
-                setting("NOCTIUM_RECORD_MAP_COLLECTIONS_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let parameters = cache.parameters(degree).await?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"scalars":[],"records":[]}}"#,
-                ttl,
-                &mut rng,
-            )?;
-            let update = target.operation("update", &parameters, ttl)?;
-            let empty_config = BTreeMap::from([
-                ("scalars".to_owned(), json!([])),
-                ("records".to_owned(), json!([])),
-            ]);
-            let mut model_state = crate::create_state(&plan, &empty_config)?;
-            let (deployed, deployment) = funded.deploy(&target, "update").await?;
-            let deployed_state: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.contract_address == target.contract_address(),
-                "deployment receipt belongs to another contract address"
-            );
-            ensure!(
-                deployed_state.data.get_ref() == model_state.get_ref(),
-                "deployed RecordMapCollections state differs from the exact empty constructor state"
-            );
-            let mut current = Some(deployed);
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid target contract address"))?,
-            ));
-
-            let call_inputs = |active, amount: u16, adding, clear| {
-                BTreeMap::from([
-                    ("active".into(), json!(active)),
-                    ("amount".into(), json!(amount.to_string())),
-                    ("adding".into(), json!(adding)),
-                    ("clear".into(), json!(clear)),
-                ])
-            };
-            let simulate = |before: &ChargedState<Db>,
-                            inputs: &BTreeMap<String, Json>,
-                            expected_size: u64| {
-                let snapshot = funded.node.sync()?;
-                let execution =
-                    crate::prepare(&plan, inputs, before, &snapshot.state.parameters, address)?;
-                ensure!(
-                    crate::check(&execution, &circuit)? == execution.activity_schedule,
-                    "native RecordMapCollections relation did not check"
-                );
-                let expected_returns = BTreeMap::from([
-                    ("scalarSize".into(), json!(expected_size.to_string())),
-                    ("scalarEmpty".into(), json!(expected_size == 0)),
-                    ("recordSize".into(), json!(expected_size.to_string())),
-                    ("recordEmpty".into(), json!(expected_size == 0)),
-                ]);
-                ensure!(
-                    execution.returns_json() == expected_returns,
-                    "native RecordMapCollections return values differ from the expected size and emptiness"
-                );
-                Ok::<_, anyhow::Error>(execution)
-            };
-            let verify_receipt = |bound: &BoundTransaction,
-                                  receipt: &FinalizedReceipt,
-                                  execution: &crate::Execution|
-             -> anyhow::Result<()> {
-                bound.check_receipt(receipt)?;
-                ensure!(
-                    receipt.chain.genesis == DEVELOPMENT_GENESIS,
-                    "finalized receipt belongs to another genesis"
-                );
-                ensure!(
-                    receipt.contract_address == target.contract_address(),
-                    "finalized receipt belongs to another contract address"
-                );
-                ensure!(
-                    receipt.contract_state == bound.expected_state(),
-                    "finalized receipt bytes differ from the bound expected state"
-                );
-                let decoded: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                ensure!(
-                    decoded.data.get_ref() == execution.after.state.get_ref(),
-                    "decoded finalized RecordMap data differs from checked native execution"
-                );
-                Ok(())
-            };
-            let receipt_record = |receipt: &FinalizedReceipt| {
-                json!({
-                    "height": receipt.height,
-                    "finalizedHeight": receipt.finalized_height,
-                    "blockHash": receipt.block_hash,
-                    "finalizedHash": receipt.finalized_hash,
-                    "extrinsicHash": receipt.extrinsic_hash,
-                    "transactionId": receipt.transaction_id,
-                    "intentId": receipt.intent_id,
-                    "stateBytes": receipt.contract_state.len(),
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                })
-            };
-
-            let mut receipts = Vec::new();
-            let mut previous_receipt_state = deployment.contract_state.clone();
-            let mut reset_finalized = false;
-            for (active, adding, clear, size) in [
-                (true, true, false, 1u64),
-                (true, true, false, 1),
-                (false, true, false, 2),
-                (false, false, false, 2),
-                (true, false, true, 0),
-            ] {
-                let inputs = call_inputs(active, 513, adding, clear);
-                let execution = simulate(&model_state, &inputs, size)?;
-                let (bound, receipt) = funded
-                    .call_with_bound(&update, &mut current, &parameters, inputs)
-                    .await?;
-                verify_receipt(&bound, &receipt, &execution)?;
-                if !adding && !clear {
-                    ensure!(
-                        receipt.contract_state == previous_receipt_state,
-                        "inactive update changed finalized state bytes"
-                    );
-                }
-                if clear {
-                    let reset_state: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                    let StateValue::Array(slots) = reset_state.data.get_ref() else {
-                        anyhow::bail!("expected finalized native state slots")
-                    };
-                    ensure!(
-                        slots.len() == 2
-                            && matches!(slots.get(0), Some(StateValue::Map(map)) if map.size() == 0)
-                            && matches!(slots.get(1), Some(StateValue::Map(map)) if map.size() == 0),
-                        "reset did not finalize two empty root Maps"
-                    );
-                    reset_finalized = true;
-                }
-                let checked_returns = execution.returns_json();
-                model_state = execution.after.state;
-                previous_receipt_state = receipt.contract_state.clone();
-                let mut record = receipt_record(&receipt);
-                record["checkedReturns"] = json!(checked_returns);
-                receipts.push(record);
-            }
-            ensure!(reset_finalized, "reset receipt was not checked");
-
-            println!(
-                "{}",
-                json!({
-                    "profile": crate::profile::NAME,
-                    "genesis": funded.node.policy.genesis,
-                    "contractAddress": target.contract_address(),
-                    "bundleManifestSha256": bundle_digest,
-                    "degree": degree,
-                    "deployment": receipt_record(&deployment),
-                    "calls": receipts,
-                    "distinctKeysDifferByActiveBool": true,
-                    "inactiveUpdatePreservedExactFinalizedBytes": true,
-                    "resetFinalizedBothMapsEmpty": true,
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "submits funded NestedRecordMap calls to the authorized isolated localnet"]
-    fn nested_record_map_finalizes_and_preserves_outer_and_inner_siblings() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::{ContractState, StateValue};
-        use rand::{SeedableRng, rngs::StdRng};
-        use sha2::Digest;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = live_endpoint()?;
-            let directory = setting("NOCTIUM_NESTED_RECORD_MAP_BUNDLES")?;
-            let pins: BTreeMap<String, String> =
-                serde_json::from_str(&setting("NOCTIUM_NESTED_RECORD_MAP_MANIFESTS")?)?;
-            let entries = ["initializeOwner", "upsert", "lookup", "removeMemo"];
-            let mut bundles = Vec::with_capacity(entries.len());
-            let mut degrees = BTreeMap::new();
-            let mut plans = BTreeMap::new();
-            let mut circuits = BTreeMap::new();
-            for entry in entries {
-                let pin = pins
-                    .get(entry)
-                    .with_context(|| format!("missing {entry} manifest pin"))?;
-                let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
-                let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(
-                    plan.entrypoint == entry,
-                    "unexpected NestedRecordMap entrypoint"
-                );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-                degrees.insert(entry.to_owned(), circuit.k());
-                plans.insert(entry.to_owned(), plan);
-                circuits.insert(entry.to_owned(), circuit);
-                bundles.push(bundle);
-            }
-
-            let cache = ProofCache::new(
-                setting("NOCTIUM_NESTED_RECORD_MAP_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let mut parameters = BTreeMap::new();
-            for entry in entries {
-                parameters.insert(entry, cache.parameters(degrees[entry]).await?);
-            }
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(bundles)?,
-                br#"{"state":{"memos":[]}}"#,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let mut operations = BTreeMap::new();
-            for entry in entries {
-                operations.insert(entry, target.operation(entry, &parameters[entry], ttl)?);
-            }
-            let state_config = BTreeMap::from([("memos".to_owned(), json!([]))]);
-            let mut model_state = crate::create_state(&plans["initializeOwner"], &state_config)?;
-            let (deployed_state, deployment) = funded.deploy(&target, "initializeOwner").await?;
-            let mut current = Some(deployed_state);
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.contract_address == target.contract_address()
-                    && deployed.data.get_ref() == model_state.get_ref(),
-                "deployed NestedRecordMap state differs from its empty constructor"
-            );
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid target contract address"))?,
-            ));
-            let bytes = |byte: u8| json!({"kind":"bytes", "values":vec![byte; 32]});
-            let key_inputs = |owner: u8, active: bool, amount: u16| {
-                BTreeMap::from([
-                    ("owner".into(), bytes(owner)),
-                    ("active".into(), json!(active)),
-                    ("amount".into(), json!(amount.to_string())),
-                ])
-            };
-            let init_inputs = |owner| BTreeMap::from([("owner".into(), bytes(owner))]);
-            let mut steps: Vec<(&str, BTreeMap<String, Json>, BTreeMap<String, Json>)> = Vec::new();
-            for owner in [1, 2] {
-                steps.push(("initializeOwner", init_inputs(owner), BTreeMap::new()));
-            }
-            for (owner, active, value) in [(1, true, 11u16), (1, false, 22), (2, true, 99)] {
-                let mut inputs = key_inputs(owner, active, 513);
-                inputs.insert("value".into(), json!(value.to_string()));
-                steps.push((
-                    "upsert",
-                    inputs,
-                    BTreeMap::from([
-                        ("presentBefore".into(), json!(false)),
-                        ("presentAfter".into(), json!(true)),
-                        ("storedValue".into(), json!(value.to_string())),
-                    ]),
-                ));
-            }
-            let mut lookup_inputs = key_inputs(1, true, 513);
-            lookup_inputs.insert("shouldRead".into(), json!(true));
-            steps.push((
-                "lookup",
-                lookup_inputs,
-                BTreeMap::from([
-                    ("present".into(), json!(true)),
-                    ("storedValue".into(), json!("11")),
-                ]),
-            ));
-            let mut removal_inputs = key_inputs(1, false, 513);
-            removal_inputs.insert("removeIt".into(), json!(true));
-            steps.push((
-                "removeMemo",
-                removal_inputs,
-                BTreeMap::from([
-                    ("presentBefore".into(), json!(true)),
-                    ("presentAfter".into(), json!(false)),
-                ]),
-            ));
-
-            let receipt_record = |receipt: &FinalizedReceipt| {
-                json!({
-                    "height": receipt.height,
-                    "finalizedHeight": receipt.finalized_height,
-                    "finalizedHash": receipt.finalized_hash,
-                    "transactionId": receipt.transaction_id,
-                    "stateBytes": receipt.contract_state.len(),
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                })
-            };
-            let mut calls = Vec::with_capacity(steps.len());
-            for (entry, inputs, expected_returns) in steps {
-                let snapshot = funded.node.sync()?;
-                let execution = crate::prepare(
-                    &plans[entry],
-                    &inputs,
-                    &model_state,
-                    &snapshot.state.parameters,
-                    address,
-                )?;
-                ensure!(
-                    crate::check(&execution, &circuits[entry])? == execution.activity_schedule,
-                    "native NestedRecordMap {entry} relation did not check"
-                );
-                ensure!(
-                    execution.returns_json() == expected_returns,
-                    "native NestedRecordMap {entry} returns differ from expectations"
-                );
-                let (bound, receipt) = funded
-                    .call_with_bound(&operations[entry], &mut current, &parameters[entry], inputs)
-                    .await?;
-                bound.check_receipt(&receipt)?;
-                ensure!(
-                    receipt.chain.genesis == DEVELOPMENT_GENESIS
-                        && receipt.contract_address == target.contract_address()
-                        && receipt.contract_state == bound.expected_state(),
-                    "finalized NestedRecordMap receipt has the wrong chain, contract, or state bytes"
-                );
-                let decoded: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                ensure!(
-                    decoded.data.get_ref() == execution.after.state.get_ref(),
-                    "decoded finalized NestedRecordMap state differs from checked native execution"
-                );
-                let mut record = receipt_record(&receipt);
-                record["entrypoint"] = json!(entry);
-                record["checkedReturns"] = json!(execution.returns_json());
-                calls.push(record);
-                model_state = execution.after.state;
-            }
-
-            let snapshot = funded.node.sync()?;
-            let stored = snapshot.state.contract.get(&address);
-            let stored = stored.context("the node has no NestedRecordMap contract")?;
-            let StateValue::Array(slots) = stored.data.get_ref() else {
-                anyhow::bail!("expected final NestedRecordMap state slots")
-            };
-            let owners = match slots.get(0) {
-                Some(StateValue::Map(owners)) if slots.len() == 1 => owners,
-                _ => anyhow::bail!("expected one NestedRecordMap field"),
-            };
-            ensure!(owners.size() == 2, "the node must hold exactly two owners");
-            let removed = stored_memo(owners, 1, (false, 513));
-            let kept = [1, 2].map(|owner| stored_memo(owners, owner, (true, 513)));
-            ensure!(
-                removed.is_none() && kept == [Some(11), Some(99)],
-                "the node holds other memos: {removed:?} {kept:?}"
-            );
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "genesis": funded.node.policy.genesis,
-                    "bundleManifestSha256": pins,
-                    "k": degrees,
-                    "deployment": receipt_record(&deployment),
-                    "calls": calls,
-                    "finalOwners": owners.size(),
-                    "nativeStateMatchedEveryFinalizedReceipt": true,
-                    "memosAfterRemoval": {
-                        "ownerOne": kept[0], "ownerOneRemoved": removed, "ownerTwo": kept[1],
-                    },
-                })
-            );
-            Ok(())
-        })
-    }
+    include!("localnet/record_map_updates.rs");
 
     enum TestFunding {
         Ordinary,
@@ -4976,17 +4453,17 @@ mod tests {
             })
         }
 
-        async fn finalize(
+        async fn finalize<'a>(
             &self,
-            intent: &crate::proof::ProvedNativeIntent,
+            intent: impl Into<crate::client::TransactionSource<'a>>,
         ) -> anyhow::Result<(BoundTransaction, FinalizedReceipt)> {
             self.finalize_with_funding(intent, TestFunding::Ordinary)
                 .await
         }
 
-        async fn finalize_with_funding(
+        async fn finalize_with_funding<'a>(
             &self,
-            intent: &crate::proof::ProvedNativeIntent,
+            intent: impl Into<crate::client::TransactionSource<'a>>,
             mode: TestFunding,
         ) -> anyhow::Result<(BoundTransaction, FinalizedReceipt)> {
             let bound = self.bind(intent, mode).await?;
@@ -4994,9 +4471,9 @@ mod tests {
             Ok((bound, receipt))
         }
 
-        async fn bind(
+        async fn bind<'a>(
             &self,
-            intent: &crate::proof::ProvedNativeIntent,
+            intent: impl Into<crate::client::TransactionSource<'a>>,
             mode: TestFunding,
         ) -> anyhow::Result<BoundTransaction> {
             use crate::funding::{FeePolicy, UnsealedTransaction};
@@ -5017,12 +4494,17 @@ mod tests {
             );
             let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
             let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
+            let source = intent.into();
+            let proved = || match source {
+                crate::client::TransactionSource::Call(call) => Ok(call),
+                _ => Err(anyhow::anyhow!("unshielded funding requires a proved call")),
+            };
             Ok(match mode {
                 TestFunding::Caller(key) => {
                     ensure!(
                         matches!(
                             BoundTransaction::prepare(
-                                intent,
+                                proved()?.native(),
                                 policy.clone(),
                                 &self.node,
                                 &funding,
@@ -5035,7 +4517,8 @@ mod tests {
                     );
                     let signer = signer.with_unshielded_caller_key(key);
                     BoundTransaction::prepare_unshielded_caller(
-                        intent,
+                        proved()?.native(),
+                        proved()?.origin(),
                         policy.clone(),
                         &self.node,
                         &funding,
@@ -5045,7 +4528,8 @@ mod tests {
                 }
                 TestFunding::Mint => {
                     BoundTransaction::prepare_unshielded_mint(
-                        intent,
+                        proved()?.native(),
+                        proved()?.origin(),
                         policy.clone(),
                         &self.node,
                         &funding,
@@ -5054,7 +4538,8 @@ mod tests {
                     .await?
                 }
                 TestFunding::Ordinary => {
-                    BoundTransaction::prepare(intent, policy.clone(), &self.node, &funding, &signer)
+                    source
+                        .bind(policy.clone(), &self.node, &funding, &signer)
                         .await?
                 }
             })
@@ -5166,7 +4651,7 @@ mod tests {
                     futures::future::pending(),
                 )
                 .await?;
-            let (bound, receipt) = self.finalize(proved.native()).await?;
+            let (bound, receipt) = self.finalize(&proved).await?;
             *current = Some(
                 proved
                     .contract_binding()
@@ -5250,7 +4735,7 @@ mod tests {
                 .checked_add(1800)
                 .context("Merkle proof TTL overflows UInt64")?;
             let mut rng = StdRng::from_entropy();
-            let state_config = br#"{"state":{"claims":[]}}"#;
+            let state_config = br#"{"state":{}}"#;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
                 state_config,
@@ -6124,7 +5609,7 @@ mod tests {
                     TestFunding::Mint
                 };
                 let (bound, receipt) = funded
-                    .finalize_with_funding(proved.native(), funding)
+                    .finalize_with_funding(&proved, funding)
                     .await
                     .with_context(|| format!("finalize {recipient_tag}-tagged mint"))?;
                 ensure!(
@@ -6273,12 +5758,10 @@ mod tests {
             let parameters = cache.parameters(circuit.k()).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
-            let state_config = serde_json::to_vec(
-                &json!({"state":{"lastAddress":{"kind":"bytes","values":vec![0u8;32]}}}),
-            )?;
+            let state_config = br#"{"state":{}}"#;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
-                &state_config,
+                state_config,
                 ttl,
                 &mut rng,
             )?;
@@ -6396,19 +5879,7 @@ mod tests {
             let default_parameters = cache.parameters(default_degree).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
-            let empty_state_config = br#"{
-                "state": {
-                    "values": [],
-                    "nestedValues": [],
-                    "nestedMaps": [],
-                    "sets": [],
-                    "lists": [],
-                    "counters": [],
-                    "ordinary": [],
-                    "historic": [],
-                    "records": []
-                }
-            }"#;
+            let empty_state_config = br#"{"state":{}}"#;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
                 empty_state_config,
@@ -6566,7 +6037,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                br#"{"state":{"total":"0","epochs":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -6715,7 +6186,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                br#"{"state":{"total":"10","epochs":[]}}"#,
+                br#"{"state":{"initial":"10"}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -6873,7 +6344,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![seed_bundle, remove_bundle, subtree_bundle])?,
-                br#"{"state":{"escrow":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -7077,7 +6548,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                br#"{"state":{"total":"0","epochs":[]}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -7255,747 +6726,9 @@ mod tests {
         })
     }
 
-    #[test]
-    #[ignore = "requires authenticated NativeNestedMapReset bundles and the funded development node"]
-    fn nested_map_reset_retains_initialized_empty_parent_and_sibling() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::{ContractState, StateValue};
-        use rand::{SeedableRng, rngs::StdRng};
-        use std::{env, path::Path};
-        use storage::{arena::Sp, storage::HashMap};
-        use transient_crypto::{curve::Fr, proofs::Zkir};
+    include!("localnet/reset_and_sealed_state.rs");
 
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let directory = setting("NOCTIUM_NESTED_MAP_RESET_BUNDLES")?;
-            let pins: BTreeMap<String, String> =
-                serde_json::from_str(&setting("NOCTIUM_NESTED_MAP_RESET_MANIFESTS")?)?;
-            let bundle = |operation: &str| {
-                let pin = pins
-                    .get(operation)
-                    .with_context(|| format!("missing {operation} manifest pin"))?;
-                Ok::<_, anyhow::Error>(artifacts::verify(
-                    &Path::new(&directory).join(operation),
-                    Some(pin),
-                )?)
-            };
-            let seed_bundle = bundle("seedNested")?;
-            let clear_bundle = bundle("clearInner")?;
-            let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let clear_degree = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
-            let cache = ProofCache::new(
-                setting("NOCTIUM_NESTED_MAP_RESET_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded =
-                FundedLedgerTest::connect(&setting("NOCTIUM_NESTED_MAP_RESET_NODE")?, &cache)
-                    .await?;
-            let seed_parameters = cache.parameters(seed_degree).await?;
-            let clear_parameters = cache.parameters(clear_degree).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![seed_bundle, clear_bundle])?,
-                br#"{"state":{"nestedValues":[]}}"#,
-                ttl,
-                &mut rng,
-            )?;
-            let seed = target.operation("seedNested", &seed_parameters, ttl)?;
-            let clear = target.operation("clearInner", &clear_parameters, ttl)?;
-            let (deployed, deployment) = funded.deploy(&target, "seedNested").await?;
-            let mut current = Some(deployed);
-            let seed_inputs = BTreeMap::from([
-                ("owner".into(), json!("10")),
-                ("targetA".into(), json!("1")),
-                ("amountA".into(), json!("19")),
-                ("targetB".into(), json!("2")),
-                ("amountB".into(), json!("23")),
-                ("siblingOwner".into(), json!("20")),
-                ("siblingKey".into(), json!("3")),
-                ("siblingAmount".into(), json!("31")),
-            ]);
-            let clear_inputs = |owner: u64, active: bool| {
-                BTreeMap::from([
-                    ("owner".into(), json!(owner.to_string())),
-                    ("active".into(), json!(active)),
-                ])
-            };
-            let key = |value| crate::field_value(Fr::from(value));
-            let cell = |value| StateValue::Cell(Sp::new(key(value)));
-            let expected = |reset_owner: bool, initialize_missing: bool| {
-                let mut owner = HashMap::new();
-                if !reset_owner {
-                    owner = owner
-                        .insert(key(1u64), cell(19u64))
-                        .insert(key(2u64), cell(23u64));
-                }
-                let sibling = HashMap::new().insert(key(3u64), cell(31u64));
-                let mut parents = HashMap::new()
-                    .insert(key(10u64), StateValue::Map(owner))
-                    .insert(key(20u64), StateValue::Map(sibling));
-                if initialize_missing {
-                    parents = parents.insert(key(30u64), StateValue::Map(HashMap::new()));
-                }
-                parents
-            };
-            let assert_state = |receipt: &FinalizedReceipt,
-                                reset_owner: bool,
-                                initialize_missing: bool|
-             -> anyhow::Result<()> {
-                let state: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                let StateValue::Array(slots) = state.data.get_ref() else {
-                    anyhow::bail!("expected native state slots")
-                };
-                let Some(StateValue::Map(outer)) = slots.get(0) else {
-                    anyhow::bail!("expected outer Map in native slot zero")
-                };
-                ensure!(
-                    *outer == expected(reset_owner, initialize_missing),
-                    "nested Map state differs from exact expected parent and sibling entries"
-                );
-                Ok(())
-            };
-
-            let seeded = funded
-                .call(&seed, &mut current, &seed_parameters, seed_inputs)
-                .await?;
-            assert_state(&seeded, false, false)?;
-            let inactive = funded
-                .call(
-                    &clear,
-                    &mut current,
-                    &clear_parameters,
-                    clear_inputs(30, false),
-                )
-                .await?;
-            ensure!(
-                inactive.contract_state == seeded.contract_state,
-                "inactive reset of missing parent changed finalized state"
-            );
-            let initialized = funded
-                .call(
-                    &clear,
-                    &mut current,
-                    &clear_parameters,
-                    clear_inputs(30, true),
-                )
-                .await?;
-            assert_state(&initialized, false, true)?;
-            let cleared = funded
-                .call(
-                    &clear,
-                    &mut current,
-                    &clear_parameters,
-                    clear_inputs(10, true),
-                )
-                .await?;
-            assert_state(&cleared, true, true)?;
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "deploymentHeight": deployment.height,
-                    "seedHeight": seeded.height,
-                    "inactiveMissingParentHeight": inactive.height,
-                    "activeMissingParentHeight": initialized.height,
-                    "resetHeight": cleared.height,
-                    "transactionIds": [seeded.transaction_id, inactive.transaction_id, initialized.transaction_id, cleared.transaction_id],
-                    "finalValues": {"owner10": {}, "owner20": {"3": 31}, "owner30": {}},
-                    "inactiveMissingParentWasNoOp": true,
-                    "activeMissingParentInitializedEmptyMap": true,
-                    "selectedInnerMapResetAndSiblingPreserved": true,
-                    "bundleManifestSha256": pins,
-                    "k": {"seedNested": seed_degree, "clearInner": clear_degree},
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "requires the authenticated SealedSetConstructor inspect bundle and a funded development node"]
-    fn sealed_root_set_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        futures::executor::block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let directory = setting("NOCTIUM_SEALED_SET_FUNDED_BUNDLE")?;
-            let manifest = setting("NOCTIUM_SEALED_SET_FUNDED_MANIFEST")?;
-            let bundle = artifacts::verify(Path::new(&directory), Some(&manifest))?;
-            let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(
-                plan.entrypoint == "inspect",
-                "expected sealed Set inspect bundle"
-            );
-            let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
-            let arguments = BTreeMap::from([("key".into(), json!("17"))]);
-            let expected = crate::constructor::construct_state(&plan, &arguments)?;
-
-            let cache = ProofCache::new(
-                setting("NOCTIUM_SEALED_SET_FUNDED_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded =
-                FundedLedgerTest::connect(&setting("NOCTIUM_SEALED_SET_FUNDED_NODE")?, &cache)
-                    .await?;
-            let parameters = cache.parameters(k).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
-                &serde_json::to_vec(&json!({"state": arguments}))?,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let inspect = target.operation("inspect", &parameters, ttl)?;
-            let (state, deployment) = funded.deploy(&target, "inspect").await?;
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployed.data.get_ref() == expected.get_ref(),
-                "deployed sealed Sets differ from native construction"
-            );
-
-            let mut current = Some(state);
-            let receipt = funded
-                .call(
-                    &inspect,
-                    &mut current,
-                    &parameters,
-                    BTreeMap::from([("key".into(), json!("17"))]),
-                )
-                .await?;
-            ensure!(
-                receipt.contract_state == deployment.contract_state,
-                "sealed Set inspect changed finalized state bytes"
-            );
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "bundleManifestSha256": manifest,
-                    "k": k,
-                    "deploymentHeight": deployment.height,
-                    "deploymentTransactionId": deployment.transaction_id,
-                    "height": receipt.height,
-                    "blockHash": receipt.block_hash,
-                    "finalizedHeight": receipt.finalized_height,
-                    "finalizedHash": receipt.finalized_hash,
-                    "transactionId": receipt.transaction_id,
-                    "constructStateMatchedDeployment": true,
-                    "inspectPreservedExactStateBytes": true,
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "requires the authenticated SealedCounterListConstructor inspect bundle and funded development node"]
-    fn sealed_counter_list_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let directory = setting("NOCTIUM_SEALED_ADTS_FUNDED_BUNDLE")?;
-            let manifest = setting("NOCTIUM_SEALED_ADTS_FUNDED_MANIFEST")?;
-            let bundle = artifacts::verify(Path::new(&directory), Some(&manifest))?;
-            let bundle_digest = bundle
-                .authenticated_manifest_sha256()
-                .context("verified bundle did not retain its manifest pin")?
-                .to_owned();
-            let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(plan.entrypoint == "inspect", "expected inspect bundle");
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-            let degree = circuit.k();
-            let constructor_arguments =
-                BTreeMap::from([("amount".into(), json!("5")), ("first".into(), json!("17"))]);
-            let expected_state =
-                crate::constructor::construct_state(&plan, &constructor_arguments)?;
-
-            let cache = ProofCache::new(
-                setting("NOCTIUM_SEALED_ADTS_FUNDED_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded =
-                FundedLedgerTest::connect(&setting("NOCTIUM_SEALED_ADTS_FUNDED_NODE")?, &cache)
-                    .await?;
-            let parameters = cache.parameters(degree).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"amount":"5","first":"17"}}"#,
-                ttl,
-                &mut rng,
-            )?;
-            let inspect = target.operation("inspect", &parameters, ttl)?;
-            let (deployed, deployment) = funded.deploy(&target, "inspect").await?;
-            let deployed_state: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployed_state.data.get_ref() == expected_state.get_ref(),
-                "deployed constructor state differs from native construct_state"
-            );
-
-            let mut current = Some(deployed);
-            let inspected = funded
-                .call(&inspect, &mut current, &parameters, BTreeMap::new())
-                .await?;
-            ensure!(
-                inspected.contract_state == deployment.contract_state,
-                "no-input inspect changed the exact finalized state bytes"
-            );
-            let inspected_state: ContractState<Db> = native_decode(&inspected.contract_state)?;
-            ensure!(
-                inspected_state.data.get_ref() == expected_state.get_ref(),
-                "inspected state differs from native construct_state"
-            );
-
-            println!(
-                "{}",
-                json!({
-                    "scope": "deploy SealedCounterListConstructor(amount=5, first=17), then one no-input inspect",
-                    "contractAddress": target.contract_address(),
-                    "bundleManifestSha256": bundle_digest,
-                    "degree": degree,
-                    "deploymentReceipt": {
-                        "height": deployment.height,
-                        "finalizedHeight": deployment.finalized_height,
-                        "blockHash": deployment.block_hash,
-                        "finalizedHash": deployment.finalized_hash,
-                        "transactionId": deployment.transaction_id
-                    },
-                    "inspectReceipt": {
-                        "height": inspected.height,
-                        "finalizedHeight": inspected.finalized_height,
-                        "blockHash": inspected.block_hash,
-                        "finalizedHash": inspected.finalized_hash,
-                        "transactionId": inspected.transaction_id
-                    },
-                    "constructStateMatchedDeployment": true,
-                    "inspectPreservedExactStateBytes": true
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "submits a funded GenericJubjubPointCell update to the authorized isolated localnet"]
-    fn generic_jubjub_point_cell_finalizes_funded_update() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use sha2::Digest;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_JUBJUB_POINT_FUNDED_NODE")?;
-
-            let entries = [
-                (
-                    "read",
-                    "NOCTIUM_JUBJUB_POINT_FUNDED_READ_BUNDLE",
-                    "NOCTIUM_JUBJUB_POINT_FUNDED_READ_SHA256",
-                ),
-                (
-                    "update",
-                    "NOCTIUM_JUBJUB_POINT_FUNDED_UPDATE_BUNDLE",
-                    "NOCTIUM_JUBJUB_POINT_FUNDED_UPDATE_SHA256",
-                ),
-            ];
-            let mut bundles = Vec::with_capacity(entries.len());
-            let mut plans = BTreeMap::new();
-            let mut circuits = BTreeMap::new();
-            let mut degrees = BTreeMap::new();
-            let mut pins = BTreeMap::new();
-            for (entry, bundle_env, digest_env) in entries {
-                let bundle = artifacts::verify(
-                    Path::new(&setting(bundle_env)?),
-                    Some(&setting(digest_env)?),
-                )?;
-                let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(
-                    plan.entrypoint == entry,
-                    "unexpected GenericJubjubPointCell {entry} plan"
-                );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-                degrees.insert(entry.to_owned(), circuit.k());
-                plans.insert(entry.to_owned(), plan);
-                circuits.insert(entry.to_owned(), circuit);
-                pins.insert(entry.to_owned(), setting(digest_env)?);
-                bundles.push(bundle);
-            }
-
-            let cache = ProofCache::new(
-                setting("NOCTIUM_JUBJUB_POINT_FUNDED_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let mut parameters = BTreeMap::new();
-            for entry in ["read", "update"] {
-                parameters.insert(entry, cache.parameters(degrees[entry]).await?);
-            }
-
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let initial = json!({"kind": "jubjubPoint", "x": "0", "y": "1"});
-            let next = json!({
-                "kind": "jubjubPoint",
-                "x": "28336281903124990867587793011069573392383982287722241916350956173377953689573",
-                "y": "39385640392217313770878525135509063452020585410343666726093009378539878503883"
-            });
-            let constructor_inputs = BTreeMap::from([("initial".to_owned(), initial.clone())]);
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(bundles)?,
-                &serde_json::to_vec(&json!({"state": &constructor_inputs}))?,
-                ttl,
-                &mut rng,
-            )?;
-            target.operation("read", &parameters["read"], ttl)?;
-            let update = target.operation("update", &parameters["update"], ttl)?;
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid GenericJubjubPointCell address"))?,
-            ));
-            let model_state = crate::construct_state(&plans["read"], &constructor_inputs)?;
-            let (deployed_context, deployment) = funded.deploy(&target, "read").await?;
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.contract_address == target.contract_address()
-                    && deployment.chain.genesis == DEVELOPMENT_GENESIS
-                    && deployed.data.get_ref() == model_state.get_ref(),
-                "deployed GenericJubjubPointCell state differs from native construction"
-            );
-
-            let snapshot = funded.node.sync()?;
-            let update_inputs = BTreeMap::from([("next".to_owned(), next.clone())]);
-            let update_execution = crate::prepare(
-                &plans["update"],
-                &update_inputs,
-                &model_state,
-                &snapshot.state.parameters,
-                address,
-            )?;
-            ensure!(
-                crate::check(&update_execution, &circuits["update"])?
-                    == update_execution.activity_schedule
-                    && update_execution.returns_json().get("result") == Some(&next),
-                "native GenericJubjubPointCell update differs from the requested generator"
-            );
-
-            let mut current = Some(deployed_context);
-            let (bound, receipt) = funded
-                .call_with_bound(&update, &mut current, &parameters["update"], update_inputs)
-                .await?;
-            bound.check_receipt(&receipt)?;
-            let updated: ContractState<Db> = native_decode(&receipt.contract_state)?;
-            ensure!(
-                receipt.chain.genesis == DEVELOPMENT_GENESIS
-                    && receipt.contract_address == target.contract_address()
-                    && receipt.contract_state == bound.expected_state()
-                    && updated.data.get_ref() == update_execution.after.state.get_ref(),
-                "finalized GenericJubjubPointCell update differs from checked native state"
-            );
-
-            let fetched = funded
-                .node
-                .finalized_contract_state(&target.contract_address())?;
-            ensure!(
-                fetched.chain.genesis == DEVELOPMENT_GENESIS
-                    && fetched.bytes == receipt.contract_state,
-                "fetched GenericJubjubPointCell canonical state differs from the finalized update"
-            );
-            let fetched_state: ContractState<Db> = native_decode(&fetched.bytes)?;
-            let mut replay_cache = None;
-            let fetched_snapshot =
-                funded
-                    .node
-                    .replay_to(&fetched.block_hash, &mut replay_cache, None)?;
-            ensure!(
-                fetched_snapshot.finalized_hash == fetched.block_hash,
-                "fetched GenericJubjubPointCell state is not at its replayed finalized block"
-            );
-            let read_execution = crate::prepare(
-                &plans["read"],
-                &BTreeMap::new(),
-                &fetched_state.data,
-                &fetched_snapshot.state.parameters,
-                address,
-            )?;
-            ensure!(
-                crate::check(&read_execution, &circuits["read"])?
-                    == read_execution.activity_schedule
-                    && read_execution.returns_json().get("result") == Some(&next),
-                "native GenericJubjubPointCell read differs from fetched canonical state"
-            );
-            let read_returns_sha256 = hex::encode(sha2::Sha256::digest(serde_json::to_vec(
-                &read_execution.returns_json(),
-            )?));
-
-            let (runtime_code_hash, metadata_sha256) = funded.node.runtime_fingerprint();
-            let receipt_evidence = |receipt: &FinalizedReceipt| {
-                json!({
-                    "blockHash": receipt.block_hash,
-                    "finalizedHash": receipt.finalized_hash,
-                    "transactionId": receipt.transaction_id,
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                })
-            };
-            println!(
-                "{}",
-                json!({
-                    "scope": "funded generic Jubjub point Cell deploy, update, fetched-state native read",
-                    "contractAddress": target.contract_address(),
-                    "genesis": DEVELOPMENT_GENESIS,
-                    "runtimeCodeHash": runtime_code_hash,
-                    "metadataSha256": metadata_sha256,
-                    "profile": crate::profile::NAME,
-                    "bundleManifestSha256": pins,
-                    "deployment": receipt_evidence(&deployment),
-                    "update": receipt_evidence(&receipt),
-                    "fetchedCanonicalState": {
-                        "blockHash": fetched.block_hash,
-                        "stateSha256": hex::encode(sha2::Sha256::digest(&fetched.bytes)),
-                        "readReturnsSha256": read_returns_sha256,
-                        "readCircuitChecked": true,
-                        "readMatchesUpdatedPoint": true,
-                    },
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[test]
-    #[ignore = "requires pinned ListIsEmptyParity bundles and the funded development node"]
-    fn list_is_empty_finalizes_zero_width_and_nested_record_reads() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use sha2::Sha256;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_LIST_EMPTY_NODE")?;
-            let directory = setting("NOCTIUM_LIST_EMPTY_BUNDLES")?;
-            let pins: BTreeMap<String, String> =
-                serde_json::from_str(&setting("NOCTIUM_LIST_EMPTY_SHA256")?)?;
-            ensure!(
-                pins.len() == 2 && pins.contains_key("seed") && pins.contains_key("inspect"),
-                "expected exactly the seed and inspect bundle pins"
-            );
-            let mut bundles = Vec::new();
-            let mut plans = BTreeMap::new();
-            let mut circuits = BTreeMap::new();
-            for name in ["seed", "inspect"] {
-                let bundle =
-                    artifacts::verify(&Path::new(&directory).join(name), Some(&pins[name]))?;
-                let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(plan.entrypoint == name, "unexpected List.isEmpty plan");
-                circuits.insert(name, IrSource::load(bundle.file(Role::Circuit)?)?);
-                plans.insert(name, plan);
-                bundles.push(bundle);
-            }
-            let degrees = BTreeMap::from([
-                ("seed", circuits["seed"].k()),
-                ("inspect", circuits["inspect"].k()),
-            ]);
-            let cache = ProofCache::new(
-                setting("NOCTIUM_LIST_EMPTY_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let seed_parameters = cache.parameters(degrees["seed"]).await?;
-            let inspect_parameters = cache.parameters(degrees["inspect"]).await?;
-            let snapshot = funded.node.sync()?;
-            let ttl = snapshot.block.tblock.to_secs() + 1800;
-            let state_values = BTreeMap::from([
-                ("emptyBytes".into(), json!([])),
-                ("oneEmptyByte".into(), json!([])),
-                ("memos".into(), json!([])),
-            ]);
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(bundles)?,
-                &serde_json::to_vec(&json!({"state":&state_values}))?,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid List.isEmpty address"))?,
-            ));
-            let seed_operation = target.operation("seed", &seed_parameters, ttl)?;
-            let inspect_operation = target.operation("inspect", &inspect_parameters, ttl)?;
-            let bytes = |byte: u8| json!({"kind":"bytes","values":vec![byte;32]});
-            let seed_inputs = BTreeMap::from([
-                ("owner".into(), bytes(1)),
-                ("emptySpender".into(), bytes(2)),
-                ("populatedSpender".into(), bytes(3)),
-            ]);
-            let inspect_inputs = |probe_missing| {
-                let mut inputs = seed_inputs.clone();
-                inputs.extend([
-                    ("missingOwner".into(), bytes(4)),
-                    ("missingSpender".into(), bytes(5)),
-                    ("probeMissing".into(), json!(probe_missing)),
-                ]);
-                inputs
-            };
-            let initial = crate::create_state(&plans["seed"], &state_values)?;
-            let seeded = crate::prepare(
-                &plans["seed"],
-                &seed_inputs,
-                &initial,
-                &snapshot.state.parameters,
-                address,
-            )?;
-            crate::check(&seeded, &circuits["seed"])?;
-            let inspected = crate::prepare(
-                &plans["inspect"],
-                &inspect_inputs(false),
-                &seeded.after.state,
-                &snapshot.state.parameters,
-                address,
-            )?;
-            let expected_returns = BTreeMap::from([
-                ("emptyBytesResult".into(), json!(true)),
-                ("oneEmptyByteResult".into(), json!(false)),
-                ("emptyRecordListResult".into(), json!(true)),
-                ("populatedRecordListResult".into(), json!(false)),
-                ("missingRecordListResult".into(), json!(false)),
-            ]);
-            ensure!(
-                crate::check(&inspected, &circuits["inspect"])? == inspected.activity_schedule
-                    && inspected.returns_json() == expected_returns
-                    && inspected.after.state == seeded.after.state,
-                "List.isEmpty preparation differs from the Compact oracle"
-            );
-            ensure_refused(
-                "an active read of an absent List",
-                crate::prepare(
-                    &plans["inspect"],
-                    &inspect_inputs(true),
-                    &seeded.after.state,
-                    &snapshot.state.parameters,
-                    address,
-                ),
-                "missing map path key",
-            )?;
-
-            let receipt_json = |receipt: &FinalizedReceipt| {
-                json!({
-                    "height":receipt.height, "blockHash":receipt.block_hash,
-                    "finalizedHeight":receipt.finalized_height,
-                    "finalizedHash":receipt.finalized_hash,
-                    "transactionId":receipt.transaction_id,
-                    "stateBytes":receipt.contract_state.len(),
-                    "stateSha256":hex::encode(Sha256::digest(&receipt.contract_state)),
-                })
-            };
-            let (deployed, deployment) = funded.deploy(&target, "seed").await?;
-            println!(
-                "{}",
-                json!({"stage":"deployment","receipt":receipt_json(&deployment)})
-            );
-            let initial_state: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                initial_state.data == initial,
-                "List deployment did not start empty"
-            );
-            let mut current = Some(deployed);
-            let (seed_binding, seed_receipt) = funded
-                .call_with_bound(
-                    &seed_operation,
-                    &mut current,
-                    &seed_parameters,
-                    seed_inputs.clone(),
-                )
-                .await?;
-            println!(
-                "{}",
-                json!({"stage":"seed","receipt":receipt_json(&seed_receipt)})
-            );
-            seed_binding.check_receipt(&seed_receipt)?;
-            let seeded_state: ContractState<Db> = native_decode(&seed_receipt.contract_state)?;
-            ensure!(
-                seeded_state.data == seeded.after.state,
-                "finalized List seed differs"
-            );
-            let (inspect_binding, inspect_receipt) = funded
-                .call_with_bound(
-                    &inspect_operation,
-                    &mut current,
-                    &inspect_parameters,
-                    inspect_inputs(false),
-                )
-                .await?;
-            println!(
-                "{}",
-                json!({"stage":"inspect","receipt":receipt_json(&inspect_receipt)})
-            );
-            inspect_binding.check_receipt(&inspect_receipt)?;
-            ensure!(
-                inspect_receipt.contract_state == seed_receipt.contract_state,
-                "finalized List.isEmpty read changed seeded state bytes"
-            );
-            println!(
-                "{}",
-                json!({
-                    "contractAddress":target.contract_address(),"genesis":DEVELOPMENT_GENESIS,
-                    "bundleManifestSha256":pins,"k":degrees,
-                    "deployment":receipt_json(&deployment),"seed":receipt_json(&seed_receipt),
-                    "inspect":receipt_json(&inspect_receipt),"returns":expected_returns,
-                    "activeAbsentPathRejectedBeforeSubmission":true,
-                })
-            );
-            Ok(())
-        })
-    }
+    include!("localnet/point_and_list_cells.rs");
 
     #[test]
     #[ignore = "requires authenticated OpaqueCells bundles and a funded development node"]
@@ -8061,7 +6794,7 @@ mod tests {
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                &serde_json::to_vec(&json!({"state": &defaults}))?,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -8149,7 +6882,7 @@ mod tests {
                         futures::future::pending(),
                     )
                     .await?;
-                let (bound, receipt) = funded.finalize(proved.native()).await?;
+                let (bound, receipt) = funded.finalize(&proved).await?;
                 ensure!(
                     receipt.contract_state == stored.contract_state,
                     "opaque read changed finalized state"
@@ -8249,7 +6982,7 @@ mod tests {
             ]);
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(bundles)?,
-                &serde_json::to_vec(&json!({"state": &empty_values}))?,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -8349,7 +7082,7 @@ mod tests {
                         futures::future::pending(),
                     )
                     .await?;
-                let (bound, receipt) = funded.finalize(proved.native()).await?;
+                let (bound, receipt) = funded.finalize(&proved).await?;
                 ensure!(
                     receipt.contract_state == expected.contract_state,
                     "{name} reset state changed unexpectedly"

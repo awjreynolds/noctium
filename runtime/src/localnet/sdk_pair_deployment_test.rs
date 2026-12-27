@@ -303,7 +303,8 @@ async fn deploy(
     funded: &FundedLedgerTest,
     bundle: BoundBundle,
     operation: &Operation,
-    state: &BTreeMap<String, Json>,
+    constructor_arguments: &BTreeMap<String, Json>,
+    expected_state: &BTreeMap<String, Json>,
     summary: Json,
 ) -> anyhow::Result<(FinalizedReceipt, Json)> {
     let BoundBundle {
@@ -316,7 +317,7 @@ async fn deploy(
         .context("missing authenticated entrypoint")?
         .file(Role::VerifierKey)?
         .to_vec();
-    let config = serde_json::to_vec(&json!({"state": state}))?;
+    let config = serde_json::to_vec(&json!({"state": constructor_arguments}))?;
     let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
     let target = WitnessContractTarget::from_state_config(
         bundles,
@@ -339,7 +340,7 @@ async fn deploy(
         encode(&actual)? == receipt.contract_state,
         "noncanonical finalized state bytes"
     );
-    check_cells(&actual, &plan, state)?;
+    check_cells(&actual, &plan, expected_state)?;
     check_initial_cell(&actual, &summary)?;
     evidence["installedVerifierSha256"] = json!(check_installed_operation(
         &actual,
@@ -387,14 +388,17 @@ fn sdk_pair_deployed_identity() -> anyhow::Result<()> {
         let (code, metadata) = funded.node.runtime_fingerprint();
         funded.node.check_development_runtime()?;
         let zero = BTreeMap::from([("total".into(), json!("0"))]);
-        let (witness, first) = deploy(&funded, witness, &WITNESS, &zero, json!(zero)).await?;
+        let empty = BTreeMap::new();
+        let (witness, first) =
+            deploy(&funded, witness, &WITNESS, &empty, &zero, json!(zero)).await?;
         let (arguments, second) =
-            deploy(&funded, arguments, &ARGUMENTS, &zero, json!(zero)).await?;
+            deploy(&funded, arguments, &ARGUMENTS, &empty, &zero, json!(zero)).await?;
         let route = caller_state(&arguments.contract_address)?;
         let (caller, third) = deploy(
             &funded,
             caller,
             &CALLER,
+            &route,
             &route,
             json!({"route": arguments.contract_address}),
         )

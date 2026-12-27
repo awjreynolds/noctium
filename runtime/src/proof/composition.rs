@@ -74,6 +74,22 @@ pub struct PreparedComposition<'a> {
     intent: NativeIntent,
     calls: Vec<FrozenCall<'a>>,
     chain_parameters: LedgerParameters,
+    proved_from: BTreeMap<coin_structure::contract::ContractAddress, Vec<u8>>,
+}
+
+fn call_states(
+    addresses: impl Iterator<Item = coin_structure::contract::ContractAddress>,
+    snapshot: &LedgerState<Db>,
+) -> Result<BTreeMap<coin_structure::contract::ContractAddress, Vec<u8>>> {
+    addresses
+        .map(|address| {
+            let state = snapshot
+                .contract
+                .get(&address)
+                .ok_or(Error::BindingMismatch)?;
+            Ok((address, super::encode(&*state)?))
+        })
+        .collect()
 }
 
 impl<'a> PreparedComposition<'a> {
@@ -249,6 +265,7 @@ impl<'a> PreparedComposition<'a> {
             });
         }
         Ok(Self {
+            proved_from: call_states(intent.calls().map(|call| call.address), snapshot)?,
             intent,
             calls,
             chain_parameters: (*snapshot.parameters).clone(),
@@ -308,7 +325,9 @@ impl<'a> PreparedComposition<'a> {
                 )
                 .map_err(|_| Error::InvalidProof)?;
         }
-        ProvedIntent::checked_encoding(proved, None, &self.chain_parameters)
+        let mut result = ProvedIntent::checked_encoding(proved, None, &self.chain_parameters)?;
+        result.proved_from.clone_from(&self.proved_from);
+        Ok(result)
     }
 
     /// Prove every call on the host, with fresh entropy for each request.
@@ -677,7 +696,10 @@ impl IndependentComposition {
             ttl: self.draft.public.ttl,
             binding_commitment: self.opening,
         };
-        ProvedIntent::checked_encoding(intent, None, &snapshot.parameters)
+        let mut result = ProvedIntent::checked_encoding(intent, None, &snapshot.parameters)?;
+        result.proved_from =
+            call_states(result.native().calls().map(|call| call.address), snapshot)?;
+        Ok(result)
     }
 }
 

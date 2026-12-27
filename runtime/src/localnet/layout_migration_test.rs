@@ -43,7 +43,7 @@ fn layout_versions(owner: VerifyingKey, ttl: u64) -> anyhow::Result<LayoutMigrat
         load(&["prior-store", "prior-total"])?,
         load(&["migration-migrate"])?,
         load(&["next-increase", "next-total"])?,
-        br#"{"state":{"low":"0","high":"0"}}"#,
+        br#"{"state":{}}"#,
         owner,
         ttl,
         &mut StdRng::from_entropy(),

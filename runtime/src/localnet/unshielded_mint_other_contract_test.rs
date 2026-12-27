@@ -165,7 +165,7 @@ fn funded_mint_to_second_contract_settles_both_balances() -> anyhow::Result<()> 
         ensure!(proved.native().actions.len() == 2
             && proved.native().actions.iter_deref().all(|action| matches!(action, ContractAction::Call(_))),
             "proved transaction omitted a call");
-        let (bound, receipt) = funded.finalize(proved.native()).await?;
+        let (bound, receipt) = funded.finalize(&proved).await?;
         bound.check_receipt(&receipt)?;
         let issuer_after: ContractState<Db> = native_decode(&receipt.contract_state)?;
         let recipient_bytes = receipt.secondary_states.get(recipient.contract_address())

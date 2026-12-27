@@ -91,7 +91,7 @@ mod dual_pair_restart {
 
     pub(super) async fn finalize_dual_pair(
         funded: &FundedLedgerTest,
-        intent: &crate::proof::ProvedNativeIntent,
+        intent: &crate::proof::ProvedIntent,
         caller: Runtime,
         caller_id: &str,
         callee: Runtime,
@@ -116,9 +116,9 @@ mod dual_pair_restart {
             |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy,
             StdRng::from_entropy(),
         );
-        let bound =
-            BoundTransaction::prepare(intent, policy.clone(), &funded.node, &funding, &signer)
-                .await?;
+        let bound = crate::client::TransactionSource::Call(intent)
+            .bind(policy.clone(), &funded.node, &funding, &signer)
+            .await?;
         let contexts = [caller.recovery_context()?, callee.recovery_context()?];
         let mut pair = ComposedPair::new(bound.clone(), caller_id, caller, callee_id, callee)?;
         let resume = Resume {
@@ -522,9 +522,9 @@ mod dual_pair_restart {
 
     #[cfg(unix)]
     mod tests {
-        use crate::refusal::{refused, refused_in};
         use super::*;
         use crate::client::{JournalIdentity, tests::prepared_driver_fixture};
+        use crate::refusal::{refused, refused_in};
         use std::os::unix::fs::OpenOptionsExt;
 
         struct TestJournal {

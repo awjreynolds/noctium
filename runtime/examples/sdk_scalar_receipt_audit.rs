@@ -578,7 +578,15 @@ mod tests {
         encoded.extend(envelope);
         assert_eq!(native_bytes(&encoded).unwrap(), payload);
         for n in 0..encoded.len() {
-            assert!(native_bytes(&encoded[..n]).is_err());
+            refusal::refused_in(
+                n,
+                native_bytes(&encoded[..n]),
+                if n < 2 {
+                    "Not enough data to fill buffer"
+                } else {
+                    "extrinsic envelope"
+                },
+            );
         }
         let mut extra = encoded.clone();
         extra.push(0);
@@ -601,27 +609,36 @@ mod tests {
             "call":row("Call", "2", 12, &STATES.call_sha256)});
         let bytes = serde_json::to_vec(&pair).unwrap();
         assert_eq!(serde_json::to_value(parse(&bytes).unwrap()).unwrap(), pair);
-        for (field, value) in [
-            ("transactionId", json!("1".repeat(64))),
-            ("event", json!("Deploy")),
-            ("height", json!("11")),
-            ("height", json!("012")),
-            ("height", json!(12)),
-            ("contractAddress", json!("e".repeat(64))),
-            ("blockHash", json!("B".repeat(64))),
-            ("finalizedHeight", json!("12")),
-            ("finalizedHeight", json!("10")),
-            ("finalizedHash", json!("b".repeat(64))),
-            ("extrinsicIndex", json!(-1)),
-            ("contractStateSha256", json!(STATES.deployment_sha256)),
-            ("unexpected", json!(true)),
+        for (field, value, reason) in [
+            ("transactionId", json!("1".repeat(64)), "crossed pair"),
+            ("event", json!("Deploy"), "event or state"),
+            ("height", json!("11"), "crossed pair"),
+            ("height", json!("012"), "height"),
+            (
+                "height",
+                json!(12),
+                "invalid type: integer `12`, expected a string",
+            ),
+            ("contractAddress", json!("e".repeat(64)), "crossed pair"),
+            ("blockHash", json!("B".repeat(64)), "digest"),
+            ("finalizedHeight", json!("12"), "head"),
+            ("finalizedHeight", json!("10"), "head"),
+            ("finalizedHash", json!("b".repeat(64)), "head"),
+            (
+                "extrinsicIndex",
+                json!(-1),
+                "invalid value: integer `-1`, expected u32",
+            ),
+            (
+                "contractStateSha256",
+                json!(STATES.deployment_sha256),
+                "event or state",
+            ),
+            ("unexpected", json!(true), "unknown field `unexpected`"),
         ] {
             let mut changed = pair.clone();
             changed["call"][field] = value;
-            assert!(
-                parse(&serde_json::to_vec(&changed).unwrap()).is_err(),
-                "{field}"
-            );
+            refusal::refused_in(field, parse(&serde_json::to_vec(&changed).unwrap()), reason);
         }
     }
 
@@ -647,22 +664,43 @@ mod tests {
             serde_json::to_value(parse(&encode(&report)).unwrap()).unwrap(),
             report
         );
-        for (field, value) in [
-            ("contractAddress", json!("e".repeat(64))),
-            ("transactionId", report["call"]["transactionId"].clone()),
+        for (field, value, reason) in [
+            (
+                "contractAddress",
+                json!("e".repeat(64)),
+                "crossed continuation",
+            ),
+            (
+                "transactionId",
+                report["call"]["transactionId"].clone(),
+                "reused continuation identity",
+            ),
             (
                 "extrinsicHash",
                 report["deployment"]["extrinsicHash"].clone(),
+                "reused continuation identity",
             ),
-            ("blockHash", report["call"]["finalizedHash"].clone()),
-            ("event", json!("Deploy")),
-            ("height", report["call"]["finalizedHeight"].clone()),
-            ("contractStateSha256", json!(STATES.call_sha256)),
-            ("unexpected", json!(true)),
+            (
+                "blockHash",
+                report["call"]["finalizedHash"].clone(),
+                "reused continuation identity",
+            ),
+            ("event", json!("Deploy"), "event or state"),
+            (
+                "height",
+                report["call"]["finalizedHeight"].clone(),
+                "crossed continuation",
+            ),
+            (
+                "contractStateSha256",
+                json!(STATES.call_sha256),
+                "event or state",
+            ),
+            ("unexpected", json!(true), "unknown field `unexpected`"),
         ] {
             let mut changed = report.clone();
             changed["secondCall"][field] = value;
-            assert!(parse(&encode(&changed)).is_err(), "{field}");
+            refusal::refused_in(field, parse(&encode(&changed)), reason);
         }
         let mut null = report;
         null["secondCall"] = Value::Null;

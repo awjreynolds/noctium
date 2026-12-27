@@ -232,6 +232,7 @@ impl LayoutMigration {
             inputs: BTreeMap::new(),
             state: BTreeMap::new(),
             negative_cases: Vec::new(),
+            replay_reason: Default::default(),
         };
         let (_, after, _) = crate::assembly::prepare_call_for_ready_state(
             &plan(&self.step)?,

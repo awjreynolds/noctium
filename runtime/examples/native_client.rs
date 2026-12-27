@@ -5,7 +5,10 @@ use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, Role},
-    client::{NetworkPolicy, ObservedReceipt, SubmissionAttempt},
+    client::{
+        BoundTransaction, ChainAdapter, HostFailure, NetworkPolicy, Observation, ObservedReceipt,
+        Snapshot, Submission, SubmissionAttempt, TransactionSource,
+    },
     funding::FeePolicy,
     host,
     lifecycle::Phase,
@@ -13,7 +16,7 @@ use noctium_runtime::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
     },
-    proof::{LocalProver, PreparedProof},
+    proof::{CurrentStateContext, LocalProver, PreparedProof, WitnessContractTarget},
     zkir::IrSource,
 };
 use onchain_runtime::state::ContractState;
@@ -49,6 +52,8 @@ struct Configuration {
     approve: bool,
     wait_seconds: u64,
     resume_attempt: Option<String>,
+    #[serde(default)]
+    sequence: bool,
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -116,22 +121,84 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
     )?;
     Ok(runtime)
 }
+type Fields = BTreeMap<String, Json>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Step {
+    inputs: Fields,
+    refused: bool,
+    before: Fields,
+    after: Fields,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Sequence {
+    state: Fields,
+    calls: Vec<Step>,
+}
+
+struct SubmissionNode<'a> {
+    node: &'a Node,
+    lose_reply: bool,
+}
+
+impl ChainAdapter for SubmissionNode<'_> {
+    async fn snapshot(&self) -> Result<Snapshot, HostFailure> {
+        self.node.snapshot().await
+    }
+
+    async fn submit(&self, tx: &BoundTransaction) -> Result<Submission, HostFailure> {
+        println!("{}", json!({"submitted":tx.transaction_id()}));
+        let reply = self.node.submit(tx).await?;
+        if self.lose_reply {
+            Err(HostFailure)
+        } else {
+            Ok(reply)
+        }
+    }
+
+    async fn observe(&self, tx: &BoundTransaction) -> Result<Observation, HostFailure> {
+        self.node.observe(tx).await
+    }
+}
+
 async fn finish(
     mut attempt: SubmissionAttempt,
     mut runtime: host::Runtime,
     node: &Node,
     store: &DirectoryJournal,
     wait: Duration,
-) -> Result<()> {
+    target: Option<&WitnessContractTarget>,
+    lose_reply: bool,
+) -> Result<Option<CurrentStateContext>> {
     println!(
         "{}",
         json!({"attemptId":attempt.record().identity().attempt_id,"transactionId":attempt.transaction().transaction_id(),"contractAddress":attempt.transaction().contract_address(),"phase":format!("{:?}",attempt.phase()?)})
     );
-    if matches!(
-        attempt.phase()?,
-        Phase::Prepared | Phase::Submitted | Phase::Uncertain
-    ) {
-        attempt.submit_once(&mut runtime, node, store).await?;
+    if attempt.phase()? == Phase::Prepared {
+        let transport = SubmissionNode { node, lose_reply };
+        let result = attempt.submit_once(&mut runtime, &transport, store).await?;
+        if lose_reply {
+            let id = attempt.record().identity().attempt_id.clone();
+            let transaction = attempt.transaction().transaction_id().to_owned();
+            ensure!(
+                matches!(result, Submission::Uncertain),
+                "expected lost submission reply"
+            );
+            drop(attempt);
+            drop(runtime);
+            attempt = SubmissionAttempt::recover(store, &id).await?;
+            ensure!(
+                attempt.phase()? == Phase::Uncertain
+                    && attempt.transaction().transaction_id() == transaction,
+                "recovery mismatch"
+            );
+            runtime = recovered_runtime(&attempt)?;
+            attempt.restore_runtime(&mut runtime)?;
+            println!("{}", json!({"recovered":transaction,"attemptId":id}));
+        }
     }
     let deadline = Instant::now() + wait;
     let receipt = loop {
@@ -155,7 +222,7 @@ async fn finish(
                             "privateCommitted": false
                         })
                     );
-                    return Ok(());
+                    return Err(anyhow!("partial acceptance"));
                 }
             }
         }
@@ -184,7 +251,10 @@ async fn finish(
             "privateRevision": cas.revision,
         })
     );
-    Ok(())
+    target
+        .map(|target| attempt.committed_contract_state(target, &receipt))
+        .transpose()
+        .map_err(Into::into)
 }
 async fn run(configuration: Configuration) -> Result<()> {
     ensure!(configuration.approve, "explicit host approval is required");
@@ -212,8 +282,11 @@ async fn run(configuration: Configuration) -> Result<()> {
             &node,
             &store,
             Duration::from_secs(configuration.wait_seconds),
+            None,
+            false,
         )
-        .await;
+        .await
+        .map(|_| ());
     }
     let seed = match configuration.seed {
         Seed::PublicDevelopmentGenesis => {
@@ -249,37 +322,26 @@ async fn run(configuration: Configuration) -> Result<()> {
     let call_srs = cache.parameters(k).await?;
     bundle.check_keys(&call_srs)?;
     let private = read(&configuration.private_config, 1_048_576)?;
-    let prepared = PreparedProof::from_config_in_block(
-        &bundle,
-        &private,
-        &snapshot.state.parameters,
-        snapshot.block.tblock.to_secs() + 1800,
-        &snapshot.block,
-        &mut OsRng,
-    )?;
-    let call = prepared
-        .prove(
-            &LocalProver::new(StdRng::from_entropy()),
-            &call_srs,
-            1_048_576,
-            pending(),
-        )
-        .await?;
     let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
         resolver: &material,
         params: &dust_srs,
     };
-    let (_, deploy) = prepared
-        .deployment_intent()
-        .ok_or_else(|| anyhow!("deployment material missing"))?
-        .prove(
-            noctium_runtime::funding::CONTRACT_SEGMENT,
-            provider,
-            &snapshot.state.parameters.cost_model.runtime_cost_model,
-        )
-        .await?;
-    for intent in [&deploy, call.native()] {
+    let ttl = snapshot.block.tblock.to_secs() + 1800;
+    let prove_call = async |prepared: &PreparedProof| {
+        prepared
+            .prove(
+                &LocalProver::new(StdRng::from_entropy()),
+                &call_srs,
+                1_048_576,
+                pending(),
+            )
+            .await
+    };
+    let submit = async |source: TransactionSource<'_>,
+                        target: Option<&WitnessContractTarget>,
+                        lose_reply: bool|
+           -> Result<Option<CurrentStateContext>> {
         let funding = DevelopmentFunding::new(
             &node,
             &material,
@@ -297,14 +359,9 @@ async fn run(configuration: Configuration) -> Result<()> {
             },
             StdRng::from_entropy(),
         );
-        let bound = noctium_runtime::client::BoundTransaction::prepare(
-            intent,
-            configuration.policy.clone(),
-            &node,
-            &funding,
-            &signing,
-        )
-        .await?;
+        let bound = source
+            .bind(configuration.policy.clone(), &node, &funding, &signing)
+            .await?;
         let namespace = format!("native-client-{}", &bound.contract_address()[..16]);
         let base = store
             .revision(&namespace)
@@ -326,8 +383,115 @@ async fn run(configuration: Configuration) -> Result<()> {
             &node,
             &store,
             Duration::from_secs(configuration.wait_seconds),
+            target,
+            lose_reply,
+        )
+        .await
+    };
+    if !configuration.sequence {
+        let prepared = PreparedProof::from_config_in_block(
+            &bundle,
+            &private,
+            &snapshot.state.parameters,
+            ttl,
+            &snapshot.block,
+            &mut OsRng,
+        )?;
+        let call = prove_call(&prepared).await?;
+        let (_, deploy) = prepared
+            .deployment_intent()
+            .ok_or_else(|| anyhow!("deployment material missing"))?
+            .prove(
+                noctium_runtime::funding::CONTRACT_SEGMENT,
+                provider,
+                &snapshot.state.parameters.cost_model.runtime_cost_model,
+            )
+            .await?;
+        submit(TransactionSource::Action(&deploy), None, false).await?;
+        submit(TransactionSource::Call(&call), None, false).await?;
+        return Ok(());
+    }
+    let Sequence {
+        state,
+        calls: steps,
+    } = serde_json::from_slice(&private)?;
+    ensure!(!steps.is_empty(), "empty localnet sequence");
+    let target = WitnessContractTarget::from_state_config(
+        artifacts::ContractBundleSet::new(vec![bundle])?,
+        &serde_json::to_vec(&json!({"state": state}))?,
+        ttl,
+        &mut OsRng,
+    )?;
+    let operation = target.operation(&plan.entrypoint, &call_srs, ttl)?;
+    let (_, deploy) = target
+        .deployment_intent()?
+        .prove(
+            noctium_runtime::funding::CONTRACT_SEGMENT,
+            provider,
+            &snapshot.state.parameters.cost_model.runtime_cost_model,
         )
         .await?;
+    let mut current: Option<CurrentStateContext> = None;
+    let mut lose_reply = true;
+    for (index, step) in std::iter::once(None)
+        .chain(steps.iter().map(Some))
+        .enumerate()
+    {
+        let call;
+        let source = if let Some(step) = step {
+            let snapshot = node.sync()?;
+            let state = current
+                .as_ref()
+                .ok_or_else(|| anyhow!("missing committed state"))?;
+            let data = operation.finalized_data(state, &snapshot)?;
+            ensure!(
+                data.get_ref() == noctium_runtime::replay_state(&plan, &step.before)?.get_ref(),
+                "call {index} starting ledger state mismatch"
+            );
+            let ledger = noctium_runtime::ledger_fields(&plan, data)?;
+            let prepared = operation.prepare_call_in_block(
+                &mut current,
+                &call_srs,
+                step.inputs.clone(),
+                &snapshot.state.parameters,
+                &snapshot.block,
+                &mut OsRng,
+            );
+            if step.refused {
+                ensure!(
+                    matches!(
+                        prepared,
+                        Err(noctium_runtime::proof::Error::InvalidPrivateInput)
+                    ) && current.is_some()
+                        && step.before == step.after,
+                    "call {index} expected a local refusal"
+                );
+                println!("{}", json!({"refused":index,"ledger":ledger}));
+                continue;
+            }
+            call = prove_call(&prepared?).await?;
+            TransactionSource::Call(&call)
+        } else {
+            TransactionSource::Action(&deploy)
+        };
+        current = submit(source, Some(&target), step.is_some() && lose_reply).await?;
+        if step.is_some() {
+            lose_reply = false;
+        }
+        let expected = step.map_or(&steps[0].before, |step| &step.after);
+        let snapshot = node.sync()?;
+        let state = current
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing finalized state"))?;
+        let data = operation.finalized_data(state, &snapshot)?;
+        ensure!(
+            data.get_ref() == noctium_runtime::replay_state(&plan, expected)?.get_ref(),
+            "step {index} finalized ledger state mismatch"
+        );
+        println!(
+            "{}",
+            json!({"step":index,"ledger":noctium_runtime::ledger_fields(&plan, data)?})
+        );
     }
     Ok(())
 }

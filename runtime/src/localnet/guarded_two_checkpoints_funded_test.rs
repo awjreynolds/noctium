@@ -79,7 +79,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             let bundles = ContractBundleSet::new(vec![artifacts::verify(root, Some(&pin))?])?;
             let target = WitnessContractTarget::from_state_config(
                 bundles,
-                br#"{"state":{"firstMark":"0","middleMark":"0","lastMark":"0"}}"#,
+                br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
             )?;
@@ -195,7 +195,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             let mut strictness = WellFormedStrictness::default();
             strictness.enforce_balancing = false;
             intent.well_formed(&call_snapshot.state, strictness, call_snapshot.block.tblock)?;
-            let (bound, call) = funded.finalize(proved.native()).await?;
+            let (bound, call) = funded.finalize(&proved).await?;
             ensure!(
                 call.event == ContractEvent::Call
                     && call.contract_state == bound.expected_state()

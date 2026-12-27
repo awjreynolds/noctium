@@ -28,7 +28,7 @@ fn journal_root() -> anyhow::Result<PathBuf> {
 
 async fn finalize_journaled_pair(
     funded: &FundedLedgerTest,
-    intent: &crate::proof::ProvedNativeIntent,
+    intent: &crate::proof::ProvedIntent,
     mut runtime: crate::host::Runtime,
     attempt_id: &str,
 ) -> anyhow::Result<(BoundTransaction, FinalizedReceipt)> {
@@ -55,8 +55,9 @@ async fn finalize_journaled_pair(
         |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy,
         StdRng::from_entropy(),
     );
-    let bound =
-        BoundTransaction::prepare(intent, policy.clone(), &funded.node, &funding, &signer).await?;
+    let bound = crate::client::TransactionSource::Call(intent)
+        .bind(policy.clone(), &funded.node, &funding, &signer)
+        .await?;
     let context = runtime.recovery_context()?;
     let mut attempt = SubmissionAttempt::new_composed_callee(bound, attempt_id, &mut runtime)?;
     let resume = PairResume {

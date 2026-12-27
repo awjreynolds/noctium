@@ -136,6 +136,11 @@ impl Parser<'_> {
         Ok((index, compound))
     }
 }
+#[cfg(feature = "localnet")]
+pub(crate) fn validate_call_arguments(bytes: &[u8]) -> Result<()> {
+    JsonTree::parse(bytes).map(drop)
+}
+
 impl JsonTree {
     fn parse(bytes: &[u8]) -> Result<Self> {
         ensure!(
@@ -2946,15 +2951,13 @@ mod tests {
                 {"kind":"uint","maximum":"10","value":"8"}
             ]})
         );
-        assert!(
-            schema
-                .from_native_leaves_json(&[json!("2"), json!("8")])
-                .is_err()
+        crate::refusal::refused(
+            schema.from_native_leaves_json(&[json!("2"), json!("8")]),
+            "noncanonical aggregate Boolean return",
         );
-        assert!(
-            schema
-                .from_native_leaves_json(&[json!("1"), json!("11")])
-                .is_err()
+        crate::refusal::refused(
+            schema.from_native_leaves_json(&[json!("1"), json!("11")]),
+            "aggregate scalar outside declared range",
         );
 
         for (schema_json, expected) in [
@@ -3018,17 +3021,19 @@ mod tests {
                 {"kind":"jubjubPoint","x":"0","y":"0"}
             ]
         });
-        assert!(
-            schema
-                .validate_value_json(&serde_json::to_vec(&invalid_point).unwrap())
-                .is_err()
+        crate::refusal::refused(
+            schema.validate_value_json(&serde_json::to_vec(&invalid_point).unwrap()),
+            "invalid Jubjub point",
         );
         let mut invalid_wire = wire;
         let last_field = invalid_wire.len() - 32;
         invalid_wire[last_field..].fill(0);
-        assert!(schema.decode_wire(&invalid_wire).is_err());
+        crate::refusal::refused(schema.decode_wire(&invalid_wire), "invalid Jubjub point");
 
         let wrong_curve_type = br#"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;sNNoctiumCompositeLayoutV1;0;0;","layout":{"kind":"curve","type":"Native"},"counts":{"leaves":1,"expandedNodes":2,"layoutNodes":1}}"#;
-        assert!(Schema::from_json(wrong_curve_type).is_err());
+        crate::refusal::refused(
+            Schema::from_json(wrong_curve_type),
+            "unsupported aggregate curve type",
+        );
     }
 }

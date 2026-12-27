@@ -40,8 +40,8 @@ fn a_cell_is_read_from_its_own_field() {
     let state = (0..17)
         .map(|index| json!({"name": format!("c{index}"), "kind": {"cell": "UIntRange<256>"}}));
     let plan: Plan = serde_json::from_value(json!({
-        "schemaVersion": 1, "entrypoint": "update", "state": state.collect::<Vec<_>>(),
-        "circuit": {"inputs": [], "outputs": []}, "operations": [], "reads": []
+        "schemaVersion": 2, "entrypoint": "update", "state": state.collect::<Vec<_>>(),
+        "circuit": {"inputs": [], "sharedBindings": [], "outputs": []}, "operations": [], "reads": []
     }))
     .unwrap();
     let values = (0..17).map(|index| (format!("c{index}"), json!(index.to_string())));

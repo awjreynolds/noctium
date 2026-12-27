@@ -12,8 +12,8 @@ use crate::{
     prepare_with_context,
     proof::{
         CompositionMaterial, ContractStateBinding, CurrentStateCompositionCall,
-        CurrentStateContext, LocalProver, PreparedComposition, PreparedProof, ProvedIntent,
-        TrustedParameters, WitnessContractTarget,
+        CurrentStateContext, PreparedComposition, ProvedIntent, TrustedParameters,
+        WitnessContractTarget,
     },
     zkir::IrSource,
 };
@@ -608,43 +608,6 @@ impl Live<'_> {
             .with_context(|| format!("{entry}: bind"))
     }
 
-    async fn bind_without_coins(
-        &self,
-        contract: &Contract,
-        entry: &str,
-        inputs: &Json,
-    ) -> Result<(BoundTransaction, ContractStateBinding)> {
-        let parameters = &contract.operations[entry].parameters;
-        let operation = contract.target.operation(entry, parameters, self.ttl()?)?;
-        let node = &self.funded.node;
-        let costs = node.sync()?.state.parameters;
-        let current = contract.current.borrow();
-        let current = current.as_ref().context("current state")?;
-        let inputs = serde_json::from_value(inputs.clone())?;
-        let proved = PreparedProof::from_contract_witness_inputs(
-            &operation,
-            current,
-            inputs,
-            &costs,
-            &mut rng(),
-        )?
-        .prove(&LocalProver::new(rng()), parameters, 1_048_576, pending())
-        .await?;
-        let binding = proved
-            .contract_binding()
-            .context("contract binding")?
-            .clone();
-        let approve = |_: &crate::funding::UnsealedTransaction, policy: &NetworkPolicy| {
-            policy == &node.policy
-        };
-        let signer = ExplicitSeal::new(approve, rng());
-        let policy = node.policy.clone();
-        let funding = self.funding();
-        let bound =
-            BoundTransaction::prepare(proved.native(), policy, node, &funding, &signer).await?;
-        Ok((bound, binding))
-    }
-
     fn reserve_fee(&self, bound: &BoundTransaction) -> Result<()> {
         let sealed: SealedTransaction = tagged_deserialize(bound.bytes())?;
         let Transaction::Standard(sealed) = sealed else {
@@ -773,7 +736,9 @@ impl Live<'_> {
         let mut randomness = transient_crypto::commitment::PedersenRandomness::from(0);
         for coins in coins.chunks(1) {
             let wallet = wallet.take().unwrap_or_default();
-            let proved = prove_offers(coins, &snapshot, wallet, self.cache, &mut rng()).await?;
+            let proved = prove_offers(coins, &snapshot, wallet, self.cache, &mut rng())
+                .await?
+                .context("expected shielded movement")?;
             randomness = randomness + proved.randomness;
             offers.guaranteed = offers.guaranteed.or(proved.offers.guaranteed);
             offers.fallible = offers.fallible.or(proved.offers.fallible);
@@ -1117,7 +1082,12 @@ async fn correct_calls_in_each_part(test: &Fixture<'_>) -> Result<()> {
         );
         let from = live.height()?;
         let sent = live
-            .send(&test.contract, std::slice::from_ref(&call), &coins, test.keys())
+            .send(
+                &test.contract,
+                std::slice::from_ref(&call),
+                &coins,
+                test.keys(),
+            )
             .await?;
         ensure!(sent.answer["error"].is_null(), "{part:?}: {}", sent.answer);
         let block = live.included(from, &sent.transaction, &sent.extrinsic)?;
@@ -1361,7 +1331,7 @@ async fn containers(test: &Fixture<'_>) -> Result<()> {
 
     let coins = live.observe(&test.contract)?;
     let (reset, binding) = live
-        .bind_without_coins(&test.contract, "resetPot", &json!({}))
+        .bind(&test.contract, "resetPot", &json!({}), test.keys())
         .await?;
     live.settle(&test.contract, "resetPot", &reset, &binding)
         .await?;
@@ -1426,7 +1396,7 @@ async fn conditional_coins(test: &Fixture<'_>) -> Result<()> {
     test.accept("save", &offered(VALUE, &[("a", &a)])).await?;
     let saved = live.observe(&test.contract)?;
     let (kept, binding) = live
-        .bind_without_coins(&test.contract, "paySaved", &choice(false))
+        .bind(&test.contract, "paySaved", &choice(false), test.keys())
         .await?;
     live.settle(&test.contract, "paySaved", &kept, &binding)
         .await?;
@@ -1521,7 +1491,12 @@ async fn changed_offers(test: &Fixture<'_>) -> Result<()> {
     let call = Call::new("twoParts", &execution)?;
     let coins = [call.coins(test.contract.address, execution.shielded_actions())];
     let (proved, shielded) = live
-        .prove(&test.contract, std::slice::from_ref(&call), &coins, test.keys())
+        .prove(
+            &test.contract,
+            std::slice::from_ref(&call),
+            &coins,
+            test.keys(),
+        )
         .await?;
     let node = &live.funded.node;
     for (keep, keep_later) in [(true, true), (false, true), (true, false)] {
@@ -1881,20 +1856,15 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
             cache: &cache,
             record: RefCell::default(),
         };
-        let zero = bytes(HashOutput([0; 32]));
-        let zero = json!({"nonce":zero, "color":zero, "value":"0"});
+        let empty = br#"{"state":{}}"#;
         let relays = ["passOn", "receiveEach"];
-        let held = json!({"state":{"held":zero}}).to_string();
-        let kept = json!({"state":{"queue":[], "bag":[], "places":[], "pot":zero}}).to_string();
-        let state =
-            json!({"state":{"credited":"0", "coins":[], "others":[], "work":"0"}}).to_string();
         let contract = live
             .deploy(
                 "CoinClaims",
                 bundles,
                 &manifests,
                 &ENTRIES,
-                state.as_bytes(),
+                empty,
             )
             .await?;
         let sender = live
@@ -1907,7 +1877,7 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
             )
             .await?;
         let inbox = live
-            .deploy("CoinInbox", bundles, &manifests, &["take"], held.as_bytes())
+            .deploy("CoinInbox", bundles, &manifests, &["take"], empty)
             .await?;
         let places = live
             .deploy(
@@ -1915,7 +1885,7 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
                 bundles,
                 &manifests,
                 &PLACES_ENTRIES,
-                kept.as_bytes(),
+                empty,
             )
             .await?;
         let conditions = live
@@ -1924,7 +1894,7 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
                 bundles,
                 &manifests,
                 &CONDITIONS_ENTRIES,
-                br#"{"state":{"saved":[]}}"#,
+                empty,
             )
             .await?;
         let test = Fixture {

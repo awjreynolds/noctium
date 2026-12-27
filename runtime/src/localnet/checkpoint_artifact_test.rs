@@ -88,7 +88,7 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
         let mut rng = StdRng::from_entropy();
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(vec![bundle])?,
-            br#"{"state":{"firstMark":"0","secondMark":"0"}}"#,
+            br#"{"state":{}}"#,
             ttl,
             &mut rng,
         )?;
@@ -161,7 +161,7 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             matches!(failure, MalformedTransaction::InvalidProof(_)),
             "wrong statement rejection: {failure:?}"
         );
-        let (bound, call) = funded.finalize(proved.native()).await?;
+        let (bound, call) = funded.finalize(&proved).await?;
         ensure!(
             call.event == ContractEvent::Call
                 && call.contract_state == bound.expected_state()

@@ -123,51 +123,10 @@ struct MapLookupRequest {
     key: Json,
 }
 
-// A read needs only the state declarations, even if the plan uses newer execution opcodes.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ReadPlan {
-    schema_version: u32,
-    target: Option<String>,
-    target_profile: Option<Json>,
-    #[serde(default)]
-    opaque_bytes_codec: Option<String>,
+struct ReadLayout {
     state_layout: StateLayout,
-    state: Vec<StateDecl>,
-    #[serde(default)]
-    circuit: Json,
-    #[serde(default)]
-    reads: Vec<Json>,
-    #[serde(default)]
-    returns: Vec<Json>,
-    #[serde(default)]
-    return_views: Vec<Json>,
-}
-
-fn read_plan_uses_opaque_bytes(plan: &ReadPlan) -> bool {
-    let direct = |item: &Json| item.get("type").and_then(Json::as_str) == Some("OpaqueBytes");
-    crate::stored_opaque_bytes(&plan.state)
-        || plan
-            .circuit
-            .get("inputs")
-            .and_then(Json::as_array)
-            .is_some_and(|items| items.iter().any(direct))
-        || plan
-            .circuit
-            .get("outputs")
-            .and_then(Json::as_array)
-            .is_some_and(|items| items.iter().any(direct))
-        || plan.reads.iter().any(|item| {
-            direct(item)
-                || item
-                    .get("schema")
-                    .is_some_and(crate::json_uses_opaque_bytes)
-        })
-        || plan.returns.iter().any(direct)
-        || plan.return_views.iter().any(|item| {
-            item.get("schema")
-                .is_some_and(crate::json_uses_opaque_bytes)
-        })
 }
 
 fn valid_digest(value: &str) -> bool {
@@ -189,13 +148,13 @@ fn decode_state(bytes: &[u8]) -> Result<ContractState<Db>, i32> {
 }
 
 struct AdmittedSnapshot {
-    plan: ReadPlan,
+    plan: crate::Plan,
     state: ContractState<Db>,
     keys: Vec<Value>,
 }
 
 enum SnapshotRead {
-    SchemaV1,
+    Collection,
     RootCell,
     MapLookup,
 }
@@ -214,40 +173,14 @@ fn admit_snapshot<'a>(
         return Err(INVALID_ARGUMENT);
     }
 
-    let plan: ReadPlan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
-    if !plan.state_layout.is_supported() {
+    let layout: ReadLayout = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    if !layout.state_layout.is_supported() {
         return Err(INVALID_ARGUMENT);
     }
-    let uses_opaque_bytes = read_plan_uses_opaque_bytes(&plan);
-    crate::validate_opaque_bytes_codec_marker(
-        plan.opaque_bytes_codec.as_deref(),
-        uses_opaque_bytes,
-    )
-    .map_err(|_| INVALID_ARGUMENT)?;
-    if uses_opaque_bytes != plan.opaque_bytes_codec.is_some() {
+    let plan: crate::Plan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    crate::validate_environment_schema(&plan).map_err(|_| INVALID_ARGUMENT)?;
+    if matches!(read, SnapshotRead::Collection) && !plan.circuit.shared_bindings.is_empty() {
         return Err(INVALID_ARGUMENT);
-    }
-    if !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()) {
-        return Err(INVALID_ARGUMENT);
-    }
-    match (plan.schema_version, read) {
-        (1, SnapshotRead::SchemaV1) => {}
-        (1, SnapshotRead::RootCell | SnapshotRead::MapLookup) => {
-            if plan
-                .circuit
-                .get("sharedBindings")
-                .is_some_and(|bindings| !bindings.as_array().is_some_and(Vec::is_empty))
-            {
-                return Err(INVALID_ARGUMENT);
-            }
-        }
-        // Schema 2 carries circuit bindings the lightweight read schema cannot validate.
-        (2, SnapshotRead::RootCell | SnapshotRead::MapLookup) => {
-            let parsed: crate::Plan =
-                serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
-            crate::validate_environment_schema(&parsed).map_err(|_| INVALID_ARGUMENT)?;
-        }
-        _ => return Err(INVALID_ARGUMENT),
     }
     if plan.state.len() > MAX_FIELDS {
         return Err(LIMIT);
@@ -489,18 +422,35 @@ enum CollectionSchema {
 
 fn collection_record_key_schema(key: &Json) -> Result<crate::CheckedRecordSchema, i32> {
     let record = crate::ordinary_record_key_schema(key).ok_or(INVALID_ARGUMENT)?;
-    let schema = crate::checked_typed_record_schema(record).map_err(|_| INVALID_ARGUMENT)?;
-    if schema
-        .fields
-        .iter()
-        .any(|field| field.ty == ScalarType::JubjubPoint)
-    {
+    crate::checked_record_key_schema(record).map_err(|_| INVALID_ARGUMENT)
+}
+
+fn numbered_entries<'a>(
+    schema: &Json,
+    state: &'a StateValue<Db>,
+) -> Result<&'a StateValue<Db>, i32> {
+    if schema.get("numberedSet").is_none() {
+        return Ok(state);
+    }
+    let StateValue::Array(parts) = state else {
+        return Err(INVALID_ARGUMENT);
+    };
+    let Some(StateValue::Cell(counter)) = parts.get(0) else {
+        return Err(INVALID_ARGUMENT);
+    };
+    crate::decode_state_cell(counter, "UIntRange<18446744073709551616>", "u64")
+        .map_err(|_| INVALID_ARGUMENT)?;
+    if parts.len() != 2 {
         return Err(INVALID_ARGUMENT);
     }
-    Ok(schema)
+    parts.get(1).ok_or(INVALID_ARGUMENT)
 }
 
 fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
+    if let Some(key) = schema.get("numberedSet") {
+        crate::validate_tree_schema(schema, 0, true).map_err(|_| INVALID_ARGUMENT)?;
+        return collection_schema(&json!({"map":[key,"UIntRange<18446744073709551616>"]}));
+    }
     if let Some(set) = schema.get("set") {
         let key = if let Some(key_name) = set.as_str() {
             let key_name = key_name.to_owned();
@@ -612,12 +562,18 @@ fn collection_map_key(key: &CollectionValueSchema, value: &Json) -> Result<Align
     match key {
         CollectionValueSchema::Scalar { ty, name } => {
             let value = crate::input_value(name, value).map_err(|_| INVALID_ARGUMENT)?;
+            let value = crate::binary_key_value(value).map_err(|_| INVALID_ARGUMENT)?;
             crate::aligned(&value, crate::stored_alignment(ty).as_ref())
                 .map_err(|_| INVALID_ARGUMENT)
         }
         CollectionValueSchema::Record(schema) => {
             let values =
                 crate::record_values_from_json(schema, value).map_err(|_| INVALID_ARGUMENT)?;
+            let values = values
+                .into_iter()
+                .map(crate::binary_key_value)
+                .collect::<anyhow::Result<Vec<_>>>()
+                .map_err(|_| INVALID_ARGUMENT)?;
             crate::aligned_record_value(schema, &values).map_err(|_| INVALID_ARGUMENT)
         }
     }
@@ -703,10 +659,14 @@ fn key_order(value: &Value) -> Result<Vec<u8>, i32> {
         }
         Value::Bytes(bytes) => Ok(bytes.clone()),
         Value::Foreign(value) => value.to_bytes().map_err(|_| INVALID_ARGUMENT),
-        Value::OpaqueBytes(_)
-        | Value::OpaqueString(_)
-        | Value::JubjubScalar(_)
-        | Value::JubjubPoint(_) => Err(INVALID_ARGUMENT),
+        Value::OpaqueBytes(bytes) | Value::BinaryKey(bytes) => Ok(bytes.clone()),
+        Value::OpaqueString(text) => Ok(text.as_bytes().to_vec()),
+        Value::JubjubScalar(scalar) => Ok(scalar.as_le_bytes().into_iter().rev().collect()),
+        Value::JubjubPoint(point) => Ok(crate::jubjub::coordinates(*point)
+            .map_err(|_| INVALID_ARGUMENT)?
+            .into_iter()
+            .flat_map(|field| field.as_le_bytes().into_iter().rev())
+            .collect()),
     }
 }
 
@@ -737,7 +697,7 @@ fn collection_page(
             | CollectionSchema::Set {
                 key: CollectionValueSchema::Scalar { ty, name },
             } => {
-                let key = crate::decode_state_cell(key, name, crate::stored_alignment(ty).as_ref())
+                let key = crate::decode_map_key(key, name, crate::stored_alignment(ty).as_ref())
                     .map_err(|_| INVALID_ARGUMENT)?;
                 let order = key_order(&key)?;
                 (order, key.public_json())
@@ -750,10 +710,14 @@ fn collection_page(
                 key: CollectionValueSchema::Record(record_schema),
             } => {
                 let values =
-                    crate::decode_record_value(record_schema, key).map_err(|_| INVALID_ARGUMENT)?;
+                    crate::decode_record_key(record_schema, key).map_err(|_| INVALID_ARGUMENT)?;
                 let mut order = Vec::new();
                 for value in &values {
-                    order.extend(key_order(value)?);
+                    let part = key_order(value)?;
+                    if matches!(value, Value::BinaryKey(_) | Value::OpaqueString(_)) {
+                        order.extend((part.len() as u64).to_be_bytes());
+                    }
+                    order.extend(part);
                 }
                 let key = record_values_json(record_schema, &values)?;
                 (order, key)
@@ -979,7 +943,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
         let snapshot_bytes =
             unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -999,7 +963,12 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
                         CollectionSchema::List { element } => {
                             list_page(&selected, element, offset, limit)?
                         }
-                        _ => collection_page(&selected, &schema, offset, limit)?,
+                        _ => collection_page(
+                            numbered_entries(final_schema, &selected)?,
+                            &schema,
+                            offset,
+                            limit,
+                        )?,
                     }
                 }
                 None => {
@@ -1044,15 +1013,110 @@ mod opaque_marker_tests {
     const RAW_VALUE_BYTES: usize = 1_048_576;
     const MAX_COMPRESSED_RAW_CHUNK: usize = 32_700;
 
+    #[test]
+    fn numbered_insert_replays_on_live_state_and_pages_by_key() -> anyhow::Result<()> {
+        use coin_structure::contract::ContractAddress;
+        use ledger::structure::INITIAL_PARAMETERS;
+        let mut plan: crate::Plan = serde_json::from_value(json!({
+            "schemaVersion":2, "entrypoint":"add", "target":crate::profile::NAME,
+            "targetProfile":crate::profile::target_json(),
+            "circuit":{"inputs":[{"name":"x","type":"UIntRange<256>","visibility":"public"}],
+                "outputs":[],"sharedBindings":[]},
+            "state":[{"name":"members","kind":{"tree":{"numberedSet":"UIntRange<256>"}}}],
+            "operations":[{"op":"numberedInsert","slot":0,"advance":true,
+                "key":{"alignment":"bytes:1","expression":{"tag":"reference","name":"x"}}}],
+            "reads":[]
+        }))?;
+        let blank = crate::constructor::deployment_state(&plan, &Default::default())?;
+        let prepare = |p: &crate::Plan, x: &str, state: &_| {
+            crate::prepare(
+                p,
+                &std::collections::BTreeMap::from([("x".into(), json!(x))]),
+                state,
+                &INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )
+        };
+        let delayed = prepare(&plan, "7", &blank)?;
+        assert!(delayed.preimage.public_transcript_outputs.is_empty());
+        let first = prepare(&plan, "9", &blank)?;
+        let replay = first.after.query(
+            &delayed.program,
+            None,
+            &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
+        )?;
+        let twice = prepare(&plan, "7", &replay.context.state)?;
+        assert_eq!(twice.after.state, replay.context.state);
+        let crate::Instruction::NumberedInsert { advance, .. } = &mut plan.operations[0] else {
+            unreachable!()
+        };
+        *advance = false;
+        let kept = prepare(&plan, "3", &twice.after.state)?;
+        let kept = prepare(&plan, "4", &kept.after.state)?;
+        let root = crate::root_layout::split_root(kept.after.state.get_ref(), 1)?;
+        let schema = &plan.state[0].kind["tree"];
+        let entries = numbered_entries(schema, &root[0]).unwrap();
+        let schema = collection_schema(schema).unwrap().unwrap();
+        let page = collection_page(entries, &schema, 0, 2).unwrap();
+        assert_eq!(
+            page["entries"],
+            json!([{"key":"3","value":"2"},{"key":"4","value":"2"}])
+        );
+        assert_eq!(page["nextOffset"], 2);
+        let page = collection_page(entries, &schema, 2, 2).unwrap();
+        assert_eq!(
+            page["entries"],
+            json!([{"key":"7","value":"1"},{"key":"9","value":"0"}])
+        );
+        assert!(page["nextOffset"].is_null());
+        plan.state[0].kind = json!({"tree":{"counter":true}});
+        crate::refusal::refused(prepare(&plan, "7", &blank), "expected NumberedSet state");
+        Ok(())
+    }
+
+    #[test]
+    fn typed_set_pages_preserve_distinct_compact_keys() {
+        for (name, entries) in [
+            (
+                "OpaqueBytes",
+                json!([{"kind":"opaqueBytes","values":[]},{"kind":"opaqueBytes","values":[97]},{"kind":"opaqueBytes","values":[97,1]}]),
+            ),
+            (
+                "OpaqueString",
+                json!([{"kind":"opaqueString","value":""},{"kind":"opaqueString","value":"é"}]),
+            ),
+            ("JubjubScalar", json!([{"kind":"jubjubScalar","value":"7"}])),
+            (
+                "JubjubPoint",
+                json!([{"kind":"jubjubPoint","x":"0","y":"1"}]),
+            ),
+        ] {
+            let schema = collection_schema(&json!({"set":name})).unwrap().unwrap();
+            let CollectionSchema::Set { key } = &schema else {
+                panic!()
+            };
+            let map = entries
+                .as_array()
+                .unwrap()
+                .iter()
+                .rev()
+                .map(|value| (collection_map_key(key, value).unwrap(), StateValue::Null))
+                .collect();
+            let state = StateValue::Map(map);
+            let page = collection_page(&state, &schema, 0, 10).unwrap();
+            assert_eq!(page["entries"], entries, "{name}");
+        }
+    }
+
     fn plan_json() -> Json {
         let plan = json!({
-            "schemaVersion":1,
+            "schemaVersion":2,
             "target":crate::profile::NAME,
             "targetProfile":crate::profile::target_json(),
             "stateLayout":crate::state_layout::supported_json(),
             "opaqueBytesCodec":"suffix-01-v1",
             "entrypoint":"read",
-            "circuit":{"inputs":[],"outputs":[]},
+            "circuit":{"inputs":[],"outputs":[],"sharedBindings":[]},
             "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
             "operations":[],"reads":[]
         });
@@ -1112,7 +1176,7 @@ mod opaque_marker_tests {
         ]);
         let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
         let admitted = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             &plan_bytes,
             &state,
             &artifacts::digest(&plan_bytes),
@@ -1139,7 +1203,7 @@ mod opaque_marker_tests {
         let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
         let admit = |plan_bytes: &[u8], state: &[u8]| {
             admit_snapshot(
-                SnapshotRead::SchemaV1,
+                SnapshotRead::Collection,
                 plan_bytes,
                 state,
                 &artifacts::digest(plan_bytes),
@@ -1197,7 +1261,7 @@ mod opaque_marker_tests {
         let valid = encode(&plan_json);
         assert!(admit(SnapshotRead::RootCell, &valid).is_ok());
         assert_eq!(
-            admit(SnapshotRead::SchemaV1, &valid).err(),
+            admit(SnapshotRead::Collection, &valid).err(),
             Some(INVALID_ARGUMENT)
         );
 
@@ -1241,6 +1305,17 @@ mod opaque_marker_tests {
             .map(drop)
         };
         assert_eq!(admit(&supported), Ok(()));
+        let mut missing = supported.clone();
+        missing["circuit"]
+            .as_object_mut()
+            .unwrap()
+            .remove("sharedBindings");
+        assert_eq!(admit(&missing), Err(INVALID_ARGUMENT));
+        for version in [1, 3] {
+            let mut other = supported.clone();
+            other["schemaVersion"] = json!(version);
+            assert_eq!(admit(&other), Err(INVALID_ARGUMENT));
+        }
         let mut unmarked = supported.clone();
         unmarked.as_object_mut().unwrap().remove("stateLayout");
         assert_eq!(admit(&unmarked), Err(INVALID_ARGUMENT));
@@ -1285,7 +1360,7 @@ mod opaque_marker_tests {
         let admit = |plan: &Json| {
             let plan_bytes = serde_json::to_vec(plan).unwrap();
             admit_snapshot(
-                SnapshotRead::SchemaV1,
+                SnapshotRead::Collection,
                 &plan_bytes,
                 &state,
                 &artifacts::digest(&plan_bytes),
@@ -1336,7 +1411,7 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
         let snapshot_bytes =
             unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1462,7 +1537,7 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
         let snapshot_bytes =
             unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1520,7 +1595,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
         let snapshot_bytes =
             unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,
@@ -1542,7 +1617,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
                 .all(|key| key.scalar_type() == ScalarType::Bytes32);
             crate::validate_tree_schema(final_schema, keys.len(), bytes32_parents)
                 .map_err(|_| INVALID_ARGUMENT)?;
-            if final_schema.get("map").is_some() {
+            if final_schema.get("map").is_some() || final_schema.get("numberedSet").is_some() {
                 CollectionSizeSchema::Map
             } else if final_schema.get("set").is_some() {
                 CollectionSizeSchema::Set
@@ -1563,7 +1638,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
                 None => return Err(INVALID_ARGUMENT),
             }
         };
-        let result = collection_size(&selected, size_schema)?;
+        let result = collection_size(numbered_entries(final_schema, &selected)?, size_schema)?;
         let result =
             native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
         unsafe { out_result.write(result) };
@@ -1616,7 +1691,7 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
             request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
         )?;
 
-        if plan.schema_version == 2
+        if !plan.circuit.shared_bindings.is_empty()
             && (!keys.is_empty()
                 || !plan.state.iter().any(|decl| {
                     decl.name == request.name && decl.kind == json!({"map":["Native","Bool"]})
@@ -1635,7 +1710,12 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
         else {
             return Err(INVALID_ARGUMENT);
         };
-        let result = collection_map_lookup(&*selected, &key_schema, &value_schema, &request.key)?;
+        let result = collection_map_lookup(
+            numbered_entries(final_schema, &selected)?,
+            &key_schema,
+            &value_schema,
+            &request.key,
+        )?;
         let result =
             native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
         unsafe { out_result.write(result) };
@@ -1679,7 +1759,7 @@ pub unsafe extern "C" fn noctium_ledger_set_member(
         let snapshot_bytes =
             unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::SchemaV1,
+            SnapshotRead::Collection,
             plan_bytes,
             snapshot_bytes,
             &request.plan_sha256,

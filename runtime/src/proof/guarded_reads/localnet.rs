@@ -8,12 +8,10 @@ use std::{
 use crate::{
     Db,
     assembly::NativeIntent,
-    client::{
-        BoundTransaction, ChainAdapter, FinalizedReceipt, NetworkPolicy, Snapshot, Submission,
-    },
+    client::{ChainAdapter, FinalizedReceipt, NetworkPolicy, Snapshot, Submission},
     funding::{CONTRACT_SEGMENT, DustMaterial, FeePolicy, UnsealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-    proof::{ProvedNativeIntent, TrustedParameters},
+    proof::TrustedParameters,
 };
 use onchain_runtime::state::{ContractState, StateValue};
 use rand::{SeedableRng, rngs::StdRng};
@@ -65,7 +63,10 @@ pub(super) async fn connect(endpoint: &str) -> Result<Localnet> {
     })
 }
 
-async fn submit(context: &Localnet, intent: &ProvedNativeIntent) -> Result<FinalizedReceipt> {
+async fn submit<'a>(
+    context: &Localnet,
+    intent: impl Into<crate::client::TransactionSource<'a>>,
+) -> Result<FinalizedReceipt> {
     let funding = DevelopmentFunding::new(
         &context.node,
         &context.dust,
@@ -81,14 +82,10 @@ async fn submit(context: &Localnet, intent: &ProvedNativeIntent) -> Result<Final
         |_: &UnsealedTransaction, requested: &NetworkPolicy| requested == &context.policy,
         StdRng::from_entropy(),
     );
-    let bound = BoundTransaction::prepare(
-        intent,
-        context.policy.clone(),
-        &context.node,
-        &funding,
-        &signing,
-    )
-    .await?;
+    let bound = intent
+        .into()
+        .bind(context.policy.clone(), &context.node, &funding, &signing)
+        .await?;
     ensure!(
         matches!(context.node.submit(&bound).await, Ok(Submission::Broadcast)),
         "guarded-read transaction did not broadcast"
@@ -125,7 +122,7 @@ fn public_receipt(receipt: &FinalizedReceipt) -> Json {
 pub(super) async fn finalize(
     context: &Localnet,
     deployment: &NativeIntent,
-    call: &ProvedNativeIntent,
+    call: &crate::proof::ProvedIntent,
 ) -> Result<Json> {
     let (_, deployment) = deployment
         .prove(

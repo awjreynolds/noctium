@@ -40,7 +40,7 @@ fn a_live_endpoint_is_an_explicit_loopback_origin() {
     for accepted in ["http://127.0.0.1:24117", "http://[::1]:24117"] {
         assert_eq!(checked(Ok(accepted.into())).unwrap(), accepted);
     }
-    for refused in [
+    for endpoint in [
         "",
         "http://",
         "127.0.0.1:24117",
@@ -49,8 +49,6 @@ fn a_live_endpoint_is_an_explicit_loopback_origin() {
         "HTTP://127.0.0.1:24117",
         "http://127.0.0.1",
         "http://127.0.0.1:",
-        "http://127.0.0.1:0",
-        "http://127.0.0.1:024117",
         "http://127.0.0.1:65536",
         "http://127.0.0.1:24117/",
         "http://127.0.0.1:24117/rpc",
@@ -64,17 +62,39 @@ fn a_live_endpoint_is_an_explicit_loopback_origin() {
         "http://localhost:24117",
         "http://127.1:24117",
         "http://2130706433:24117",
-        "http://0.0.0.0:24117",
-        "http://192.0.2.1:24117",
         "http://127.0.0.1.example:24117",
         "http://midnight.example:24117",
-        "http://[::]:24117",
-        "http://[2001:db8::1]:24117",
-        "http://[::ffff:127.0.0.1]:24117",
+    ] {
+        crate::refusal::refused_in(
+            endpoint,
+            checked(Ok(endpoint.into())),
+            "NOCTIUM_LOCALNET_RPC must be http://127.0.0.1:PORT or http://[::1]:PORT",
+        );
+    }
+    for endpoint in [
+        "http://127.0.0.1:0",
+        "http://127.0.0.1:024117",
         "http://[::1%1]:24117",
         "http://[0:0:0:0:0:0:0:1]:24117",
     ] {
-        assert!(checked(Ok(refused.into())).is_err(), "accepted {refused:?}");
+        crate::refusal::refused_in(
+            endpoint,
+            checked(Ok(endpoint.into())),
+            "NOCTIUM_LOCALNET_RPC must have a canonical nonzero port",
+        );
+    }
+    for endpoint in [
+        "http://0.0.0.0:24117",
+        "http://192.0.2.1:24117",
+        "http://[::]:24117",
+        "http://[2001:db8::1]:24117",
+        "http://[::ffff:127.0.0.1]:24117",
+    ] {
+        crate::refusal::refused_in(
+            endpoint,
+            checked(Ok(endpoint.into())),
+            "NOCTIUM_LOCALNET_RPC must name a loopback address",
+        );
     }
 }
 

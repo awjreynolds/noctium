@@ -360,7 +360,7 @@ fn typed_bytes_callback_rejects_a_value_with_the_wrong_length() {
         &attempt_id,
         json!({"kind":"bytes", "values":vec![0; 32]}),
     ));
-    assert!(rejected.is_err());
+    crate::refusal::refused(rejected, "noctium_witness_execution_source");
     execution
         .resume_typed(typed_response(
             &request,

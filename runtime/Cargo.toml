@@ -125,3 +125,7 @@ required-features = ["localnet"]
 [[example]]
 name = "sdk_private_claim_receipt_audit"
 required-features = ["localnet"]
+
+[dev-dependencies]
+midnight-circuits = "=8.0.0-rc.2"
+midnight-curves = "=0.4.0-rc.2"

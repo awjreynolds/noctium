@@ -150,7 +150,7 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
         let mut rng = StdRng::from_entropy();
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(bundles)?,
-            br#"{"state":{"claims":[]}}"#,
+            br#"{"state":{}}"#,
             ttl,
             &mut rng,
         )?;

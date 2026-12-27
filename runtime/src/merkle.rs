@@ -306,7 +306,9 @@ fn typed_schema_path<'a>(
             key.scalar_type() == key_type,
             "ledger path key type mismatch"
         );
-        aligned_keys.push(if key_type.bytes_length().is_some() {
+        aligned_keys.push(if key_type == crate::ScalarType::OpaqueBytes {
+            crate::aligned_opaque_bytes(&crate::binary_key_value(key.clone())?)?
+        } else if key_type.bytes_length().is_some() {
             crate::aligned_bytes(key)?
         } else {
             crate::aligned(key, crate::stored_alignment(&key_type).as_ref())?
@@ -327,7 +329,16 @@ fn state_node_at_path(
     let root = split_root(state.get_ref(), entries).context("contract state schema mismatch")?;
     if stored_opaque_bytes {
         crate::validate_opaque_bytes_state(
-            Some(crate::OPAQUE_BYTES_CODEC),
+            Some(
+                if declarations
+                    .iter()
+                    .any(|d| crate::binary_key_schema(&d.kind))
+                {
+                    crate::BINARY_KEY_CODEC
+                } else {
+                    crate::OPAQUE_BYTES_CODEC
+                },
+            ),
             true,
             declarations.len(),
             state,

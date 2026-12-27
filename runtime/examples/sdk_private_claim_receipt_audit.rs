@@ -561,29 +561,38 @@ mod tests {
         });
         let input = serde_json::to_vec(&pair).unwrap();
         assert_eq!(serde_json::to_value(parse(&input).unwrap()).unwrap(), pair);
-        for (field, value) in [
-            ("event", json!("Deploy")),
-            ("intentId", json!("1".repeat(64))),
-            ("intentId", json!("0".repeat(64))),
-            ("extrinsicIndex", json!(-1)),
-            ("height", json!("012")),
-            ("height", json!(12)),
-            ("contractAddress", json!("e".repeat(64))),
-            ("blockHash", json!("B".repeat(64))),
-            ("blockHash", json!("1".repeat(64))),
-            ("finalizedHash", json!("c".repeat(64))),
-            ("finalizedHeight", json!("10")),
-            ("finalizedHeight", json!("12")),
-            ("contractStateSha256", json!(DEPLOY_SHA)),
-            ("contractStateBytes", json!(DEPLOY_BYTES)),
-            ("unexpected", json!(true)),
+        for (field, value, reason) in [
+            ("event", json!("Deploy"), "event or state"),
+            ("intentId", json!("1".repeat(64)), "crossed pair"),
+            ("intentId", json!("0".repeat(64)), "digest"),
+            (
+                "extrinsicIndex",
+                json!(-1),
+                "invalid value: integer `-1`, expected u32",
+            ),
+            ("height", json!("012"), "height"),
+            (
+                "height",
+                json!(12),
+                "invalid type: integer `12`, expected a string",
+            ),
+            ("contractAddress", json!("e".repeat(64)), "crossed pair"),
+            ("blockHash", json!("B".repeat(64)), "digest"),
+            ("blockHash", json!("1".repeat(64)), "crossed block hashes"),
+            (
+                "finalizedHash",
+                json!("c".repeat(64)),
+                "crossed block hashes",
+            ),
+            ("finalizedHeight", json!("10"), "head"),
+            ("finalizedHeight", json!("12"), "head"),
+            ("contractStateSha256", json!(DEPLOY_SHA), "event or state"),
+            ("contractStateBytes", json!(DEPLOY_BYTES), "event or state"),
+            ("unexpected", json!(true), "unknown field `unexpected`"),
         ] {
             let mut changed = pair.clone();
             changed["call"][field] = value;
-            assert!(
-                parse(&serde_json::to_vec(&changed).unwrap()).is_err(),
-                "{field}"
-            );
+            refusal::refused_in(field, parse(&serde_json::to_vec(&changed).unwrap()), reason);
         }
         let duplicate = String::from_utf8(input).unwrap().replacen(
             "\"extrinsicIndex\":2",
@@ -656,7 +665,15 @@ mod tests {
         encoded.extend(envelope);
         assert_eq!(native_bytes(&encoded).unwrap(), payload);
         for n in 0..encoded.len() {
-            assert!(native_bytes(&encoded[..n]).is_err());
+            refusal::refused_in(
+                n,
+                native_bytes(&encoded[..n]),
+                if n < 2 {
+                    "Not enough data to fill buffer"
+                } else {
+                    "extrinsic envelope"
+                },
+            );
         }
         let mut extra = encoded.clone();
         extra.push(0);

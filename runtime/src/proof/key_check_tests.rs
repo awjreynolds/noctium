@@ -320,7 +320,7 @@ fn a_layout_upgrade_needs_the_checked_keys_of_both_new_versions() {
             module(&prior, &["store", "total"]),
             module(&step, &["migrate"]),
             module(&next, &["increase", "total"]),
-            br#"{"state":{"low":"0","high":"0"}}"#,
+            br#"{"state":{}}"#,
             SigningKey::sample(&mut OsRng).verifying_key(),
             TTL,
             &mut OsRng,
@@ -534,6 +534,17 @@ fn a_private_proof_request_has_its_exact_size_or_is_a_limit() {
         PreparedProof::from_config(&bundle, config, &INITIAL_PARAMETERS, TTL, &mut OsRng).unwrap();
     let request = request_payload(&prepared, &parameters, MAX_BYTES).unwrap();
     assert_eq!(request.capacity(), request.len());
+    let mut preimage = prepared.preimage().unwrap().clone();
+    preimage.binding_input = prepared.statement[0];
+    let mut material = prepared.material.native.clone();
+    material.ir_source = super::encode(&crate::load_circuit(&material.ir_source).unwrap()).unwrap();
+    let original = super::encode(&(
+        super::ProofPreimageVersioned::V2(std::sync::Arc::new(preimage)),
+        Some(material),
+        Option::<super::Fr>::None,
+    ))
+    .unwrap();
+    assert!(request.as_slice() == original.as_slice());
     let too_large = request_payload(&prepared, &parameters, MAX_BYTES + 1);
     assert_eq!(too_large.err(), Some(LIMIT));
 }

@@ -221,3 +221,98 @@ impl LiveContract {
         Ok(())
     }
 }
+
+impl LiveContract {
+    async fn delayed_bound(
+        &mut self,
+        entry: &str,
+        prefix: &str,
+        intervening: &str,
+        limit: &str,
+    ) -> anyhow::Result<()> {
+        let inputs = |value: &str| Inputs::from([("limit".into(), json!(value))]);
+        self.refuses(
+            entry,
+            inputs("18446744073709551616"),
+            "unsigned value outside declared type",
+        )?;
+        let snapshot = self
+            .funded
+            .node
+            .finalized_contract_state(&self.target.contract_address())?;
+        let binding = self.target.deployment_binding(entry)?;
+        let mut earlier = Some(binding.admit_committed_state(
+            &snapshot.bytes,
+            binding.expected_state(),
+            &snapshot.block_hash,
+            true,
+        )?);
+        let parameters = &self.entry(entry)?.parameters;
+        let operation = self.target.operation(entry, parameters, self.ttl)?;
+        let prepared = operation.prepare_call(
+            &mut earlier,
+            parameters,
+            inputs(limit),
+            &self.funded.node.sync()?.state.parameters,
+            &mut StdRng::from_entropy(),
+        )?;
+        let proved = prepared
+            .prove(
+                &crate::proof::LocalProver::new(StdRng::from_entropy()),
+                parameters,
+                1_048_576,
+                futures::future::pending(),
+            )
+            .await?;
+        let cache = ProofCache::new(
+            env::var(format!("{prefix}_PARAMETER_CACHE"))?.into(),
+            "https://srs.midnight.network/".parse()?,
+        )?;
+        let earlier_wallet =
+            FundedLedgerTest::connect_wallet(&env::var(format!("{prefix}_NODE"))?, &cache, 2)
+                .await?;
+        let bound = earlier_wallet.bind(&proved, TestFunding::Ordinary).await?;
+        let first = self.call(entry, inputs(intervening)).await?;
+        assert!(first.changed);
+        let expected = |value: &str| {
+            crate::create_state(
+                self.plan(entry)?,
+                &Inputs::from([("total".into(), json!(value))]),
+            )
+        };
+        assert_eq!(first.state, expected(intervening)?);
+        let receipt = earlier_wallet.submit_and_finalize(&bound).await?;
+        bound.check_receipt(&receipt)?;
+        let finalized: ContractState<Db> = native_decode(&receipt.contract_state)?;
+        assert_eq!(finalized.data, expected(limit)?);
+        let live = self
+            .funded
+            .node
+            .finalized_contract_state(&self.target.contract_address())?;
+        assert_eq!(live.bytes, receipt.contract_state);
+        self.calls.push(json!({"entrypoint":entry,"preparedAt":snapshot.height,"receipt":receipt_record(&receipt)}));
+        self.report(json!({"intervening":intervening,"final":limit}))
+    }
+}
+
+#[test]
+#[ignore = "requires CounterRaise and a funded development node"]
+fn raise_after_an_intervening_call() -> anyhow::Result<()> {
+    futures::executor::block_on(async {
+        let mut contract = LiveContract::deploy("NOCTIUM_RAISE", &json!({})).await?;
+        contract
+            .delayed_bound("update", "NOCTIUM_RAISE", "3", "7")
+            .await
+    })
+}
+
+#[test]
+#[ignore = "requires CounterLower and a funded development node"]
+fn lower_after_an_intervening_call() -> anyhow::Result<()> {
+    futures::executor::block_on(async {
+        let mut contract = LiveContract::deploy("NOCTIUM_LOWER", &json!({})).await?;
+        contract
+            .delayed_bound("update", "NOCTIUM_LOWER", "15", "7")
+            .await
+    })
+}

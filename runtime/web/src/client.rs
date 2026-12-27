@@ -17,6 +17,15 @@ const MAX_WIRE_MESSAGE: usize = 70 * MAX_BYTES;
 /// A receipt holds a complete contract state, which has its own limit.
 const MAX_RECEIPT_STATE: usize = native_ffi::MAX_CONTRACT_STATE_BYTES;
 
+fn check_intent(expected: Option<&str>, supplied: Option<&str>) -> Result<(), i32> {
+    match (expected, supplied) {
+        (Some(_), None) => Err(native_ffi::MISSING_INTENT_SHA256),
+        (Some(a), Some(b)) if a != b => Err(native_ffi::INTENT_SHA256_MISMATCH),
+        (None, Some(_)) => Err(ffi::INVALID_RESPONSE),
+        _ => Ok(()),
+    }
+}
+
 fn check_length(value: &[u8], limit: usize) -> Result<(), i32> {
     if value.len() > limit {
         return Err(ffi::LIMIT);
@@ -139,15 +148,19 @@ impl BrowserClient {
         &mut self,
         request_id: &str,
         reply: &Uint8Array,
+        intent_sha256: Option<String>,
     ) -> Result<Uint8Array, JsValue> {
         let id = request_id
             .parse::<u64>()
             .ok()
             .filter(|id| *id > 0 && id.to_string() == request_id)
             .ok_or_else(|| JsValue::from(ffi::INVALID_RESPONSE))?;
-        if self.0.status()["requestId"].as_str() != Some(request_id) {
+        let pending = self.0.status();
+        if pending["requestId"].as_str() != Some(request_id) {
             return Err(JsValue::from(ffi::INVALID_RESPONSE));
         }
+        check_intent(pending["intentSha256"].as_str(), intent_sha256.as_deref())
+            .map_err(JsValue::from)?;
         let wire = input(reply, MAX_WIRE_MESSAGE)?;
         let reply =
             decode_reply(&wire, host_time()).map_err(|_| JsValue::from(ffi::INVALID_RESPONSE))?;
@@ -249,6 +262,25 @@ impl BrowserClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wallet_replies_must_name_the_pending_intent() {
+        let digest = "a".repeat(64);
+        assert_eq!(
+            check_intent(Some(&digest), None),
+            Err(native_ffi::MISSING_INTENT_SHA256)
+        );
+        assert_eq!(
+            check_intent(Some(&digest), Some(&"b".repeat(64))),
+            Err(native_ffi::INTENT_SHA256_MISMATCH)
+        );
+        assert_eq!(check_intent(Some(&digest), Some(&digest)), Ok(()));
+        assert_eq!(
+            check_intent(None, Some(&digest)),
+            Err(ffi::INVALID_RESPONSE)
+        );
+        assert_eq!(check_intent(None, None), Ok(()));
+    }
 
     #[test]
     fn a_receipt_state_has_the_contract_state_limit() {

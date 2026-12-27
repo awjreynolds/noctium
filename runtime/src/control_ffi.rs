@@ -578,6 +578,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn private_results_share_the_total_limit_and_release_their_slots() {
+        let mut registry = Registry::default();
+        let first = registry.result(Json::Null, true).unwrap();
+        for _ in 1..64 {
+            registry.result(Json::Null, true).unwrap();
+        }
+        assert_eq!(registry.result(Json::Null, true), Err(LIMIT));
+        registry.results.remove(&first).unwrap();
+        registry.result(Json::Null, true).unwrap();
+        for _ in 64..MAX_RESULTS {
+            registry.result(Json::Null, false).unwrap();
+        }
+        assert_eq!(registry.result(Json::Null, false), Err(LIMIT));
+    }
+
+    #[test]
+    fn private_copy_accepts_exact_capacity_and_release_clears_length_on_error() {
+        let token = with_registry(|r| r.result(Json::Null, true)).unwrap();
+        let mut bytes = [0; 4];
+        let mut length = 0;
+        assert_eq!(
+            unsafe {
+                noctium_control_private_copy(token, bytes.as_mut_ptr(), bytes.len(), &mut length)
+            },
+            OK
+        );
+        assert_eq!((&bytes, length), (b"null", 4));
+        assert_eq!(noctium_control_private_free(token), OK);
+        assert_eq!(
+            unsafe { noctium_control_private_length(token, &mut length) },
+            INVALID_HANDLE
+        );
+        assert_eq!(length, 0);
+    }
+
+    #[test]
+    fn exhausted_result_tokens_never_replace_a_live_result() {
+        let mut registry = Registry {
+            next: u64::MAX - 1,
+            ..Registry::default()
+        };
+        assert_eq!(registry.result(Json::Null, false), Ok(u64::MAX));
+        assert_eq!(registry.result(Json::Null, true), Err(LIMIT));
+        assert!(!registry.results[&u64::MAX].private);
+    }
+
+    #[test]
     fn a_refused_private_completion_clears_its_output() {
         let relations: [(&[u8], usize, i32); 3] = [
             (b"{", 1, INVALID_ARGUMENT),
