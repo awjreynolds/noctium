@@ -142,7 +142,7 @@ async function propose(input, askOwner) {
     async function refuseAttempt(probeClient, id, error, approve, nativeError) {
       try {
         const attempt = nativeMaintenanceAttempt({client: probeClient, localnet, profile, attemptId: id,
-          contractAddress, networkId, maxDust, approve, checkpoint: () => assert.fail('refused attempt reached a checkpoint')});
+          contractAddress, networkId, maxDust, intentSha256: JSON.parse(probeClient.advance()).intentSha256, approve, checkpoint: () => assert.fail('refused attempt reached a checkpoint')});
         await assert.rejects(attempt.submit(), error);
         if (nativeError) assert.equal(JSON.parse(probeClient.advance()).error, nativeError);
         assert.equal(journalDigest(), before);
@@ -208,7 +208,7 @@ async function propose(input, askOwner) {
       recoveryContext: () => client.recoveryContext(),
     };
     await nativeMaintenanceAttempt({client: losing, localnet, profile, attemptId, contractAddress,
-      networkId, maxDust,
+      networkId, maxDust, intentSha256: JSON.parse(client.advance()).intentSha256,
       approve: ({operation}) => { approvals.push(operation); return true; },
       checkpoint(record) {
         writeCheckpoint(checkpointPath, record);

@@ -104,7 +104,7 @@ for (const [{schema, binding, client}, resultWire, result] of [
       assert.deepEqual(observed, [])
       assert.deepEqual(await call.respond("pair", args, invocation), reply)
       assert.deepEqual(observed, [crossed])
-      return {result: resultWire, publicIntent: new Uint8Array()}
+      return {result: resultWire, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()}
     },
   })
   const proved = await generated.prove({

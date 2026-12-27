@@ -60,6 +60,7 @@ data class ApprovalSubject(
     val entrypoint: String?,
     val networkId: String,
     val maxDust: String,
+    val intentSha256: String,
 )
 
 /**
@@ -93,9 +94,12 @@ class ApprovalRequest internal constructor(
                 "Deploy", "Maintain" -> if (step.opt("entrypoint") == JSONObject.NULL) null else throw NoctiumFailure(4)
                 else -> throw NoctiumFailure(4)
             }
+            if (step.isNull("intentSha256")) throw NoctiumFailure(9)
+            val digest = step.opt("intentSha256") as? String ?: throw NoctiumFailure(10)
+            if (!digest.matches(Regex("[0-9a-f]{64}"))) throw NoctiumFailure(10)
             return ApprovalRequest(text("operation"), text("requestId"), text("capability"),
                 ApprovalSubject(text("profile"), text("attemptId"), text("contractAddress"), event, entrypoint,
-                    text("networkId"), text("maxDust")))
+                    text("networkId"), text("maxDust"), digest))
         }
     }
 }
@@ -123,6 +127,7 @@ class DevelopmentTransaction internal constructor(
          * fee prices alone is accepted. The wallet was not asked.
          * Read the parameters from the chain again and prove a new call.
          */
+        data object OutsideTimeToDismiss : Refusal()
         data object ChainParametersChanged : Refusal()
         /**
          * The journal holds no such attempt. Do not wait for this attempt.
@@ -170,6 +175,7 @@ class DevelopmentTransaction internal constructor(
                 return when (status.opt("status")) {
                     "step_error" -> when (status.opt("error")) {
                         "noctium_client_StaleState" -> StaleState
+                        "noctium_client_OutsideTimeToDismiss" -> OutsideTimeToDismiss
                         "noctium_client_ChainParametersChanged" -> ChainParametersChanged
                         "noctium_client_NoRecord" -> NoRecord
                         "noctium_client_IncludedElsewhere" -> IncludedElsewhere
@@ -221,6 +227,7 @@ class DevelopmentTransaction internal constructor(
         val copy = pending.copyOf()
         if (!advance().contentEquals(copy)) throw NoctiumFailure(4)
         val request = ApprovalRequest.read(JSONObject(copy.toString(Charsets.UTF_8))) ?: return null
+        if (request.subject.intentSha256 != expecting.intentSha256) throw NoctiumFailure(10)
         if (request.subject != expecting) throw NoctiumFailure(4)
         return request
     }
@@ -233,6 +240,8 @@ class DevelopmentTransaction internal constructor(
     fun resolve(pending: ByteArray, using: DevelopmentLocalnet, approving: ApprovalRequest? = null): ByteArray {
         val copy = pending.copyOf()
         val request = ApprovalRequest.read(JSONObject(copy.toString(Charsets.UTF_8)))
+        if (request != null && approving != null && request.subject.intentSha256 != approving.subject.intentSha256)
+            throw NoctiumFailure(10)
         if ((approving != null || request?.operation == ApprovalRequest.FUNDING) && approving != request) {
             throw NoctiumFailure(1)
         }
@@ -334,6 +343,7 @@ class DevelopmentTransaction internal constructor(
         for (key in listOf("abiVersion", "requestId", "operation", "capability", "schema", "profile")) {
             correlation.put(key, step.get(key))
         }
+        if (step.has("intentSha256")) correlation.put("intentSha256", step.get("intentSha256"))
         return action(correlation.bytes())
     }
 }

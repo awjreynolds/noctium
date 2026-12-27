@@ -60,7 +60,7 @@ export function proofAdvance() {
 export function proofRequest() { return 4 }
 export function localProve() { return 5 }
 export function proofResume() {
-  return encode({status: "proved", publicIntentHex: used.toString("hex"), publicIntentSha256: sha(used)})
+  return encode({status: "proved", intentSha256: "9".repeat(64), deploymentIntentSha256: other, publicIntentHex: used.toString("hex"), publicIntentSha256: sha(used)})
 }
 export function controlFree() { workerData.effects[0]++ }
 export function contextFree() {
@@ -154,7 +154,7 @@ if (isMainThread) test("Node checks pinned callback identity before requesting a
       })
     }
     assert.deepEqual(await start({}, {}, {}, 1, true), {
-      messages: [witness, {kind: "proving"}, {kind: "verified", publicIntent: new Uint8Array(Buffer.from("chain"))}],
+      messages: [witness, {kind: "proving"}, {kind: "verified", intentSha256: "9".repeat(64), deploymentIntentSha256: other, publicIntent: new Uint8Array(Buffer.from("chain"))}],
       effects: [0, 0, 1, 1]
     })
     for (const [refusal, code] of [[8, "invalid_value"], [7, "unavailable_capability"]]) {
@@ -193,6 +193,6 @@ if (isMainThread) test("the Node host asks for the chain parameters once in ever
     effects: new Uint8Array(new SharedArrayBuffer(4)), chainParameters: async () => sent[reads++]})
   t.after(() => adapter.close())
   for (const publicIntent of sent)
-    assert.deepEqual(await adapter.transport.prove(call), {publicIntent, result: null})
+    assert.deepEqual(await adapter.transport.prove(call), {intentSha256: "9".repeat(64), deploymentIntentSha256: other, publicIntent, result: null})
   assert.equal(reads, 2)
 })

@@ -129,7 +129,7 @@ async function checkContract({ name, directory, namedResult, bindingSha256, mani
           }
           assert.deepEqual(terminal.result, pairWire(expected, true), label)
           const result = namedResult ? { amount: terminal.result.fields[0].value.value } : null
-          return { result, publicIntent: new Uint8Array() }
+          return { result, intentSha256: "9".repeat(64), publicIntent: new Uint8Array() }
         } finally { witness.free() }
       }
     })

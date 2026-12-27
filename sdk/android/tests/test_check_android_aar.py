@@ -20,6 +20,7 @@ BASE_CLASSES = (
     "Native", "NoctiumFailure",
 )
 REFUSAL_CLASSES = (
+    "DevelopmentTransaction$Refusal$OutsideTimeToDismiss",
     "DevelopmentTransaction$Refusal", "DevelopmentTransaction$Refusal$ChainParametersChanged",
     "DevelopmentTransaction$Refusal$Companion", "DevelopmentTransaction$Refusal$Conflicted",
     "DevelopmentTransaction$Refusal$FailedInPart",

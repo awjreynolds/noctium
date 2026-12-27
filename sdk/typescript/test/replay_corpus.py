@@ -28,9 +28,9 @@ PUBLIC = {
 }
 
 
-def require(ok):
+def require(ok, reason):
     if not ok:
-        raise ValueError("invalid SDK audit corpus")
+        raise ValueError(f"invalid SDK audit corpus: {reason}")
 
 
 def digest(data):
@@ -59,8 +59,8 @@ def verify_replay_bootstrap(build):
         raise ValueError("unexpected browser restart controller")
 
 
-REPLAY_BROWSER_ADAPTER = "2b3a80d39d8a466f76768f2fd30b219a5b49fc0a27b60b985a87ce2afcbc7585"
-REPLAY_NODE_ADAPTER = "2aeb583241037f9e7ea9e9cdfd65892edcb35f36d77a62fc15baa71607ce54a8"
+REPLAY_BROWSER_ADAPTER = "8704479cfaaf01789db37dc4510094b90825045bdfef35d85f7adab29a1e3ad6"
+REPLAY_NODE_ADAPTER = "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139"
 
 
 def verify_replay_node_adapter(build):
@@ -82,7 +82,8 @@ def live_fields(summary):
     FINALITY["validate_fresh_corpus"](receipts, heads, starts)
     versions = validate_versions(summary["toolVersions"])
     protocols = summary["protocolVersions"]
-    require(protocols == PROTOCOLS and all(type(v) is int for v in protocols.values()))
+    require(protocols == PROTOCOLS, "protocol versions")
+    require(all(type(v) is int for v in protocols.values()), "protocol types")
     validate_live_build(summary["buildSha256"])
     return {"publicReceipts": receipts, "startHeads": starts, "toolVersions": versions,
             "protocolVersions": protocols, **followup_fields(summary)}
@@ -92,27 +93,28 @@ def validate_live_build(summary_build):
     build = dict(summary_build)
     files = validate_archive_pins(build.pop("installedFiles"))
     for field, expected in REPLAY_BOOTSTRAP.items():
-        require(build.pop(field, None) == expected)
+        require(build.pop(field, None) == expected, field)
     extras = build.keys() - PUBLIC
     # The live publication checker also requires the exact reviewed chunk names and bytes.
-    require(build.keys() >= PUBLIC and len(extras) == 2
-            and all(re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", name) for name in extras))
-    require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()))
-    require(all(build[k] == files[name] for k, name in PACKED.items()))
-    require(files["typescript/dist/binding.js"] == LIVE_GRAPH_SDK["typescript/dist/binding.js"])
-    require(build["proofParameters"] == FINALITY["SRS"]
-            and build["scalarDevelopmentEdition"] == EDITION["CURRENT_RECORD_PIN"]
-            == digest(EDITION["CURRENT_RECORD"].read_bytes())
-            and build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"])
+    require(build.keys() >= PUBLIC, "build fields")
+    require(len(extras) == 2, "chunk count")
+    require(all(re.fullmatch(r"web/chunk-[A-Z0-9]{8}\.js", name) for name in extras), "chunk names")
+    require(all(type(v) is str and re.fullmatch("[a-f0-9]{64}", v) for v in build.values()), "build digests")
+    require(all(build[k] == files[name] for k, name in PACKED.items()), "packed files")
+    require(files["typescript/dist/binding.js"] == LIVE_GRAPH_SDK["typescript/dist/binding.js"], "binding")
+    require(build["proofParameters"] == FINALITY["SRS"], "proofParameters")
+    require(build["scalarDevelopmentEdition"] == EDITION["CURRENT_RECORD_PIN"]
+            == digest(EDITION["CURRENT_RECORD"].read_bytes()), "scalarDevelopmentEdition")
+    require(build["sdkBoundaryReport"] == EDITION["BOUNDARY"]["REPORT"], "sdkBoundaryReport")
 
 
 def followup_fields(summary):
     """Join each new Call to its original deployment and first Call."""
     groups = summary.get("followupReceipts")
-    require(type(groups) is dict and set(groups) == {"normal", "dropped"})
+    require(type(groups) is dict and set(groups) == {"normal", "dropped"}, "followup scenarios")
     transactions, extrinsics, addresses = set(), set(), set()
     for scenario, hosts in groups.items():
-        require(type(hosts) is dict and set(hosts) == {"node", "browser"})
+        require(type(hosts) is dict and set(hosts) == {"node", "browser"}, "followup hosts")
         for name, receipt in hosts.items():
             pair = summary["publicReceipts"][scenario][name]
             triple = FINALITY["validate_continuation"]({**pair, "secondCall": receipt})
@@ -121,7 +123,9 @@ def followup_fields(summary):
             for row in triple.values():
                 transactions.add(row["transactionId"])
                 extrinsics.add(row["extrinsicHash"])
-    require(len(addresses) == 4 and len(transactions) == len(extrinsics) == 12)
+    require(len(addresses) == 4, "followup addresses")
+    require(len(transactions) == 12, "followup transactions")
+    require(len(extrinsics) == 12, "followup extrinsics")
     return {"followupReceipts": groups}
 
 
@@ -155,7 +159,8 @@ def live_scenario(raw, node, browser, drop, pins):
                 "preparedCancellationDurable", "preparedProgressInterrupted", "committedProgressInterrupted")
     claims = {key + "OnBothHosts": node[key] is True and browser[key] is True
               for key in (*keys, *REFUSALS, "recoveredTargetReused", "followupCommitted")}
-    require(all(claims.values()))
+    for name, verified in claims.items():
+        require(verified, name)
     if drop:
         claims[TERMINAL_LOSS_CLAIM] = True
     return result, claims

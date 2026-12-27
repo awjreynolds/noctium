@@ -241,7 +241,8 @@ final class WitnessSessionTests: XCTestCase {
             descriptor: proofDescriptor, configuration: configuration,
             chainParameters: chainParameters, parameters: parameters
         )
-        XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
+        provedIntents = try decode(proof.proveLocally())
+        XCTAssertEqual(provedIntents["status"] as? String, "proved")
         let deployment = try proof.startDevelopmentDeployment(
             descriptor: descriptor, setup: developmentSetup(namespace: "\(namespace)-deploy")
         )
@@ -323,7 +324,8 @@ final class WitnessSessionTests: XCTestCase {
         )
         let trace = try XCTUnwrap(captured)
         XCTAssertTrue(trace.staleReplyRejected)
-        XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
+        provedIntents = try decode(proof.proveLocally())
+        XCTAssertEqual(provedIntents["status"] as? String, "proved")
 
         let deploy = try proof.startDevelopmentDeployment(
             descriptor: descriptor, setup: developmentSetup(namespace: "\(namespace)-deployment")
@@ -408,7 +410,8 @@ final class WitnessSessionTests: XCTestCase {
             root: root, attemptID: attemptID, namespace: "swift-refused-\(attemptID.prefix(16))", revision: "r0",
             ttl: ttl, chainParameters: chainParameters
         )
-        XCTAssertEqual(try decode(proof.proveLocally())["status"] as? String, "proved")
+        provedIntents = try decode(proof.proveLocally())
+        XCTAssertEqual(provedIntents["status"] as? String, "proved")
         let call = try proof.startDevelopmentCall(descriptor: descriptor)
         let snapshot = try call.send(.prepare)
         XCTAssertEqual(try decode(snapshot)["operation"] as? String, "chain.snapshot.v1")
@@ -418,6 +421,7 @@ final class WitnessSessionTests: XCTestCase {
         return refusal
     }
 
+    private var provedIntents: [String: Any] = [:]
     private var clientPolicy: [String: Any]?
 
     @discardableResult
@@ -466,7 +470,8 @@ final class WitnessSessionTests: XCTestCase {
             contractAddress: try XCTUnwrap(step["contractAddress"] as? String),
             event: event, entrypoint: event == .call ? "claim" : nil,
             networkId: try XCTUnwrap(policy["networkId"] as? String),
-            maxDust: try XCTUnwrap(policy["maxDust"] as? String)
+            maxDust: try XCTUnwrap(policy["maxDust"] as? String),
+            intentSha256: try XCTUnwrap(provedIntents[event == .call ? "intentSha256" : "deploymentIntentSha256"] as? String)
         )
         let request = try transaction.approvalRequest(pending, expecting: subject)
         return try XCTUnwrap(request)
@@ -575,7 +580,7 @@ final class WitnessSessionTests: XCTestCase {
         } else {
             begin = try encode(beginFields(attemptID: attemptID, namespace: namespace, revision: revision))
         }
-        let state = Data(#"{"state":{"total":"0"}}"#.utf8)
+        let state = Data(#"{"state":{}}"#.utf8)
         var options = descriptor
         options.removeValue(forKey: "bundleDirectory")
         options["proofServiceCapability"] = "host.prover"
@@ -651,7 +656,7 @@ final class WitnessSessionTests: XCTestCase {
         )
         for path in [linkedBundle, linkedParent.appendingPathComponent(target.lastPathComponent)] {
             XCTAssertThrowsError(try open(path.path)) {
-                XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+                XCTAssertEqual($0 as? WitnessSession.Failure, .bundle(status: 1, reason: "unsafe_path"))
             }
             XCTAssertNoThrow(try open(realPath(path)))
         }

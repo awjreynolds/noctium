@@ -85,8 +85,8 @@ class InstalledArchive(unittest.TestCase):
         shutil.copytree(package_tree(self.base), self.package)
         shutil.copytree(self.base / "web", self.work / "web")
 
-    def refuse(self, path=None):
-        with self.assertRaisesRegex(ValueError, "^invalid SDK archive or installed files$"):
+    def refuse(self, reason, path=None):
+        with self.assertRaisesRegex(ValueError, f"^invalid SDK archive or installed files: {reason}$"):
             verify_archive(self.work, path or self.archive)
 
     def test_closed_public_map(self):
@@ -99,7 +99,8 @@ class InstalledArchive(unittest.TestCase):
                 self.assertEqual(pins[name], hashlib.file_digest(stream, "sha256").hexdigest())
         for bad in (None, pins | {MARKER: "0" * 64}, {k: v for k, v in pins.items() if k != "LICENSE"},
                     *(pins | {"LICENSE": v} for v in (False, "A" * 64, "0" * 63, MARKER))):
-            with self.assertRaisesRegex(ValueError, "invalid SDK archive or installed files"):
+            reason = "digest encoding" if bad and bad.keys() == FILES else "inventory"
+            with self.assertRaisesRegex(ValueError, f"^invalid SDK archive or installed files: {reason}$"):
                 validate_archive_pins(bad)
 
     def test_member_modes_are_independent_of_the_build_umask(self):
@@ -114,14 +115,14 @@ class InstalledArchive(unittest.TestCase):
                 if member.name == "package/package.json":
                     member.mode = 0o600
                 archive.addfile(member, original.extractfile(member))
-        self.refuse(changed)
+        self.refuse("member mode", changed)
 
     def test_an_incomplete_inventory_is_refused(self):
         pins = verify_archive(self.work, self.archive)
         for name in FILES:
             with (
                 self.subTest(name=name),
-                self.assertRaisesRegex(ValueError, "invalid SDK archive or installed files"),
+                self.assertRaisesRegex(ValueError, "^invalid SDK archive or installed files: inventory$"),
             ):
                 validate_archive_pins({key: value for key, value in pins.items() if key != name})
 
@@ -202,11 +203,11 @@ class InstalledArchive(unittest.TestCase):
         for root, names in [(self.package, FILES), (self.work, WASM)]:
             for name in names:
                 with self.subTest(name=name, installed=root == self.package), altered(root / name):
-                    self.refuse()
+                    self.refuse("file bytes")
         # Agreement between the two copies alone is insufficient.
         name = "web/noctium_witness_bg.wasm"
         with altered(self.package / name), altered(self.work / name):
-            self.refuse()
+            self.refuse("file bytes")
 
     def test_served_browser_adapter_requires_a_separate_replay_pin(self):
         from replay_corpus import verify_replay_browser_adapter
@@ -229,58 +230,58 @@ class InstalledArchive(unittest.TestCase):
     def test_missing_extra_and_linked_entries(self):
         for path in [self.package / "node/index.mjs", self.work / "web/noctium_witness.js"]:
             stored = path.rename(self.work / MARKER)
-            self.refuse()
+            self.refuse("package contents" if path.is_relative_to(self.package) else "served files")
             path.symlink_to(stored)
-            self.refuse()
+            self.refuse("file type")
             path.unlink()
             path.hardlink_to(stored)
-            self.refuse()
+            self.refuse("hard link")
             path.unlink()
             stored.rename(path)
         for path in [self.package / MARKER, self.work / "web" / ("noctium_witness" + MARKER)]:
             path.write_bytes(b"")
-            self.refuse()
+            self.refuse("package contents" if path.is_relative_to(self.package) else "served files")
             path.unlink()
         (self.package / "node" / MARKER).mkdir()
-        self.refuse()
+        self.refuse("package contents")
 
     def test_parent_links_are_not_installations(self):
         for path in [self.package / "typescript/dist", self.package, self.work / "node_modules",
                      self.work / "web"]:
             saved = path.rename(self.work / MARKER)
             path.symlink_to(saved, target_is_directory=True)
-            self.refuse()
+            self.refuse("package directory" if path.is_relative_to(self.package) else "installation directory")
             path.unlink()
             saved.rename(path)
 
     def test_archive_must_match_the_same_ordinary_members(self):
         tarball = self.work / "changed.tgz"
         pack(self.work, tarball, omit="README.md")
-        self.refuse(tarball)
+        self.refuse("member header", tarball)
         for name in ("package/README.md", "package/" + MARKER, "package/node/../README.md", "/README.md"):
             pack(self.work, tarball, extra=tarfile.TarInfo(name))
-            self.refuse(tarball)
+            self.refuse("end marker", tarball)
         for kind in [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE, tarfile.FIFOTYPE]:
             entry = tarfile.TarInfo("package/README.md")
             entry.type = kind
             if kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
                 entry.linkname = MARKER
             pack(self.work, tarball, omit="README.md", extra=entry)
-            self.refuse(tarball)
+            self.refuse("member type", tarball)
         with altered(self.package / "node/transaction.mjs"):
             pack(self.work, tarball)
-        self.refuse(tarball)
+        self.refuse("file bytes", tarball)
 
     def test_truncated_and_appended_streams(self):
         tarball = self.work / "changed.tgz"
         shutil.copyfile(self.archive, tarball)
         with tarball.open("r+b") as stream:
             stream.truncate(tarball.stat().st_size - 4)
-        self.refuse(tarball)
+        self.refuse("archive stream", tarball)
         shutil.copyfile(self.archive, tarball)
         with gzip.open(tarball, "ab") as more:
             more.write(tarfile.TarInfo("package/" + MARKER).tobuf())
-        self.refuse(tarball)
+        self.refuse("trailing data", tarball)
 
 
 if __name__ == "__main__":

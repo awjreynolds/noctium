@@ -143,19 +143,19 @@ class BrowserProcessDriver(unittest.TestCase):
         self.assertEqual(run_ids[0], run_ids[1])
 
     def test_bad_marker_or_phase_cleans_writer_without_transition(self):
-        for phase, marker in [
-            ("recover", MARKER),
-            ("write", {**MARKER, "stage": "beforeCommit"}),
-            ("write", {**MARKER, "transactionId": "A" * 64}),
-            ("write", {**MARKER, "transactionId": TRANSACTION[:-1]}),
-            ("write", {"passed": True}),
-            ("write", {**MARKER, "unexpected": True}),
-            ("write", None),
+        for phase, marker, reason in [
+            ("recover", MARKER, "phase"),
+            ("write", {**MARKER, "stage": "beforeCommit"}, "marker stage"),
+            ("write", {**MARKER, "transactionId": "A" * 64}, "transaction id"),
+            ("write", {**MARKER, "transactionId": TRANSACTION[:-1]}, "transaction id"),
+            ("write", {"passed": True}, "marker fields"),
+            ("write", {**MARKER, "unexpected": True}, "marker fields"),
+            ("write", None, "phase"),
         ]:
             with self.subTest(phase=phase, marker=marker):
                 run = Run()
                 run.writer_phase, run.marker = phase, marker
-                with self.assertRaisesRegex(RuntimeError, "browser writer report rejected"):
+                with self.assertRaisesRegex(RuntimeError, f"^browser writer report rejected: {reason}$"):
                     run.drive()
                 self.assertEqual(run.events, [
                     ("write", "start"), ("write", "terminate"), ("write", "reaped", -signal.SIGTERM),
@@ -178,7 +178,8 @@ class BrowserProcessDriver(unittest.TestCase):
                     run.writer.returncode = 0
                 else:
                     run.exit_after_report = "write"
-                with self.assertRaisesRegex(RuntimeError, "^browser writer report rejected$"):
+                reason = "exited before report" if exited_on_start else "exited after report"
+                with self.assertRaisesRegex(RuntimeError, f"^browser writer report rejected: {reason}$"):
                     run.drive()
                 self.assertEqual(run.events, [("write", "start")])
 
@@ -196,23 +197,23 @@ class BrowserProcessDriver(unittest.TestCase):
         ])
 
     def test_requires_matching_call_and_strict_recovery_flags(self):
-        for phase, recovered in [
-            ("write", RECOVERED),
-            ("recover", {**RECOVERED, "finality": {"call": {"transactionId": "b" * 64}}}),
-            ("recover", {**RECOVERED, "finality": {}}),
-            *[("recover", {**RECOVERED, flag: 1}) for flag in ("passed", "workerRestarted", "writerLockAvailableOnRestart")],
+        for phase, recovered, reason in [
+            ("write", RECOVERED, "phase"),
+            ("recover", {**RECOVERED, "finality": {"call": {"transactionId": "b" * 64}}}, "call transaction"),
+            ("recover", {**RECOVERED, "finality": {}}, "call receipt"),
+            *[("recover", {**RECOVERED, flag: 1}, flag) for flag in ("passed", "workerRestarted", "writerLockAvailableOnRestart")],
         ]:
             with self.subTest(phase=phase, recovered=recovered):
                 run = Run()
                 run.recovery_phase, run.recovered = phase, recovered
-                with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
+                with self.assertRaisesRegex(RuntimeError, f"^browser recovery report rejected: {reason}$"):
                     run.drive()
                 self.assertEqual(run.events[-2:], [("recover", "terminate"), ("recover", "reaped", -signal.SIGTERM)])
 
     def test_rejects_result_from_recovery_process_that_already_exited(self):
         run = Run()
         run.exit_after_report = "recover"
-        with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
+        with self.assertRaisesRegex(RuntimeError, "^browser recovery report rejected: exited after report$"):
             run.drive()
         self.assertEqual(run.events[-1], ("recover", "start"))
 
@@ -229,7 +230,7 @@ class BrowserProcessDriver(unittest.TestCase):
         run = Run()
         run.recovered = None
         run.recovery.stubborn = True
-        with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
+        with self.assertRaisesRegex(RuntimeError, "^browser recovery report rejected: timeout$"):
             run.drive()
         self.assertEqual(run.events[-5:], [
             ("recover", "start"),

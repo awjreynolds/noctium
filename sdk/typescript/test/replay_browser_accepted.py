@@ -27,7 +27,7 @@ def drivers():
 
 def writer(original, fragment):
     # Replace only the handoff to normal recovery. Keep the installed client and WASM unchanged.
-    require(original.count(TAIL.encode()) == 1)
+    require(original.count(TAIL.encode()) == 1, "writer tail count")
     pause = b'  return parkAccepted(resumed, query.get("runId"))'
     return original.replace(TAIL.encode(), pause) + b"\n" + fragment
 
@@ -35,10 +35,10 @@ def writer(original, fragment):
 def compare(previous, current):
     for row in (previous, current):
         worker.FINALITY["validate_row"](row, "Call", worker.FINALITY["SECOND_CALL_STATE"])
-    require(all(current[k] == v for k, v in previous.items() if k not in HEAD))
-    require(int(current["finalizedHeight"]) >= int(previous["finalizedHeight"]))
+    require(all(current[k] == v for k, v in previous.items() if k not in HEAD), "receipt identity")
+    require(int(current["finalizedHeight"]) >= int(previous["finalizedHeight"]), "head regression")
     require((previous["finalizedHeight"] == current["finalizedHeight"]) ==
-            (previous["finalizedHash"] == current["finalizedHash"]))
+            (previous["finalizedHash"] == current["finalizedHash"]), "head consistency")
 
 
 def head(row):
@@ -51,16 +51,16 @@ def check_blocks(start, rows, before, retry):
     blocks.extend((row["finalizedHeight"], row["finalizedHash"]) for row in (*rows.values(), before, retry))
     by_height, by_hash = {}, {}
     for height, digest in blocks:
-        require(by_height.setdefault(height, digest) == digest)
-        require(by_hash.setdefault(digest, height) == height)
+        require(by_height.setdefault(height, digest) == digest, "conflicting block height")
+        require(by_hash.setdefault(digest, height) == height, "reused block hash")
 
 
 def audited_heads(start, rows, before, retry):
     """Join the accepted and the terminal observation to the audited second Call."""
     rows = worker.FINALITY["validate_continuation"](rows)
     worker.FINALITY["after_start"](rows, start)
-    require(before.keys() == retry.keys() == set(HEAD))
-    require(int(before["finalizedHeight"]) < int(rows["secondCall"]["finalizedHeight"]))
+    require(before.keys() == retry.keys() == set(HEAD), "head fields")
+    require(int(before["finalizedHeight"]) < int(rows["secondCall"]["finalizedHeight"]), "accepted head order")
     compare({**rows["secondCall"], **before}, rows["secondCall"])
     compare(rows["secondCall"], {**rows["secondCall"], **retry})
     check_blocks(start, rows, before, retry)
@@ -81,7 +81,9 @@ def report(start, rows, before, retry, hashes, writer_pin, build):
 
 def projection(operation, pins, marker, recovery, observations):
     observed = recovery["observed"]
-    require(marker["stage"] == "durableAccepted" and len(observations) == 2 and observed == observations[0])
+    require(marker["stage"] == "durableAccepted", "projection stage")
+    require(len(observations) == 2, "projection count")
+    require(observed == observations[0], "projection observation")
     # The pinned follow-up recovery worker returns only after a fresh commit and terminal reload.
     host = {**marker["first"], **recovery["refusals"], "workerRestarted": True, "followupCommitted": True,
             "followupPrivateCommitInterrupted": True}
@@ -110,7 +112,7 @@ def served(web, assets):
             stream.write(data)
     yield
     for name, data in assets.items():
-        worker.checked(web / name, worker.sha(data))
+        worker.checked(web / name, worker.sha(data), "served asset")
         (web / name).unlink()
 
 
@@ -131,7 +133,7 @@ def run(work):
                 worker.FINALITY["check_chain"]({"secondCall": row})
             audited = worker.FINALITY["verify_continuation"](
                 endpoint, rows, target / "examples/sdk_scalar_receipt_audit", web / "srs", start=start)
-    require(drivers() == hashes)
+    require(drivers() == hashes, "driver hashes")
     return report(start, audited, head(marker["second"]), head(observations[-1]), hashes,
                   worker.sha(assets["accepted-writer.js"]), build)
 

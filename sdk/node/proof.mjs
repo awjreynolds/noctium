@@ -2,7 +2,7 @@ import { Worker } from "node:worker_threads"
 import { randomBytes } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { isAbsolute } from "node:path"
-import { protocolVersions, SdkError } from "../typescript/dist/index.js"
+import { checkedIntentDigests, protocolVersions, SdkError } from "../typescript/dist/index.js"
 
 async function readParameters(read) {
   let bytes
@@ -65,8 +65,9 @@ export function openProofHost(options) {
           onProgress?.({kind: message.kind})
           if (done) return
           if (message.kind === "verified") {
+            const digests = checkedIntentDigests(message)
             done = true
-            resolve({publicIntent: message.publicIntent, result: null})
+            resolve({...digests, publicIntent: message.publicIntent, result: null})
           } else if (message.kind === "witness") {
             const {request, name, args} = message
             const {requestId} = request

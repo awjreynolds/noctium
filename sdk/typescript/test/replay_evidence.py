@@ -51,47 +51,49 @@ def host_height(operation, name, host, drop):
     """Reject a failed recovery as soon as its worker exits."""
     if type(host) is not dict or type(drop) is not bool or name not in ("node", "browser"):
         raise ValueError("malformed host recovery report")
+
+    def check(field, valid):
+        if not valid:
+            raise ValueError(f"{name} recovery or finality mismatch: {field}")
+
     try:
-        valid = (
-            host["stagedWitnessRefused"] is True and host["stagedWitnessCancelled"] is True
-            and all(host[key] is True for key in REFUSALS)
-            and host["recoveredTargetReused"] is True and host["followupCommitted"] is True
-            and host["followupPrivateCommitInterrupted"] is drop
-            and all((key not in host if drop else host.get(key) is True)
-                for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"))
-            and host["committedProgressInterrupted"] is True
-            and all(host[key] is drop for key in (
-                "lostInitialPersistAcknowledgementRecovered", "lostPrivateCommitAcknowledgementRecovered",
-                "stalePrivateRevisionRejected", "staleJournalRevisionRejected"))
-        )
+        for key in ("stagedWitnessRefused", "stagedWitnessCancelled", *REFUSALS, "recoveredTargetReused",
+                    "followupCommitted", "committedProgressInterrupted"):
+            check(key, host[key] is True)
+        for key in ("followupPrivateCommitInterrupted", "lostInitialPersistAcknowledgementRecovered",
+                    "lostPrivateCommitAcknowledgementRecovered", "stalePrivateRevisionRejected",
+                    "staleJournalRevisionRejected"):
+            check(key, host[key] is drop)
+        for key in ("crossedApprovalsRefused", "preparedCancellationDurable", "preparedProgressInterrupted"):
+            check(key, key not in host if drop else host.get(key) is True)
         if name == "node":
             retry = host["retryCommit"]
             receipt = host["callReceipt"]
             included, observed = receipt["height"], receipt["finalizedHeight"]
-            valid &= (
-                host["finalizedStateSha256"] == receipt["contractStateSha256"] == STATE
-                and host["profile"] == PROFILE
-                and host["fixture"]["manifestSha256"] == operation["manifestSha256"]
-                and host["lostSubmissionAcknowledgementRecovered"] is drop
-                and host["privateCommitted"] is True and host["recoveredInFreshProcess"] is True
-                and retry["privateRevision"] == host["privateRevisionAfterCommit"] == "r2"
-                and retry["privateCommitted"] is True and retry["phase"] == "Committed"
-            )
+            check("contractStateSha256", host["finalizedStateSha256"] == receipt["contractStateSha256"] == STATE)
+            check("profile", host["profile"] == PROFILE)
+            check("manifestSha256", host["fixture"]["manifestSha256"] == operation["manifestSha256"])
+            check("lostSubmissionAcknowledgementRecovered", host["lostSubmissionAcknowledgementRecovered"] is drop)
+            check("privateCommitted", host["privateCommitted"] is True)
+            check("recoveredInFreshProcess", host["recoveredInFreshProcess"] is True)
+            check("retryCommit.privateRevision", retry["privateRevision"] == host["privateRevisionAfterCommit"] == "r2")
+            check("retryCommit.privateCommitted", retry["privateCommitted"] is True)
+            check("retryCommit.phase", retry["phase"] == "Committed")
         else:
             included, observed = host["finalizedHeight"], host["observedHead"]
-            valid &= (
-                host["digest"] == STATE and host["manifestSha256"] == operation["manifestSha256"]
-                and host["planSha256"] == operation["planSha256"]
-                and host["passed"] is True and host["workerRestarted"] is True
-                and host["recovered"] is True and host["staleRejected"] is drop
-                and host["dropAck"] is drop
-                and type(host["privateCommits"]) is int and host["privateCommits"] == 1
-            )
-        valid &= valid_heads(included, host["acknowledgedHead"], observed, drop)
-    except (KeyError, TypeError):
+            check("digest", host["digest"] == STATE)
+            for key in ("manifestSha256", "planSha256"):
+                check(key, host[key] == operation[key])
+            for key in ("passed", "workerRestarted", "recovered"):
+                check(key, host[key] is True)
+            for key in ("staleRejected", "dropAck"):
+                check(key, host[key] is drop)
+            check("privateCommits", type(host["privateCommits"]) is int and host["privateCommits"] == 1)
+        check("finalized heads", valid_heads(included, host["acknowledgedHead"], observed, drop))
+    except KeyError as error:
+        raise ValueError(f"malformed host recovery report: {name} missing {error.args[0]}") from None
+    except TypeError:
         raise ValueError("malformed host recovery report") from None
-    if not valid:
-        raise ValueError(f"{name} recovery or finality mismatch")
     return included
 
 
@@ -100,26 +102,34 @@ def check_live_host(raw, name, host, drop, pins, validate):
     included = host_height(operation_profile(raw), name, host, drop)
     try:
         pair = validate(host["finality"])
-        if name == "node":
-            rejection = host["alteredArtifactRejected"]
-            valid = (host["fixture"]["addonSha256"] == pins["nodeAddon"]
-                     and host["fixture"]["runtimeSha256"] == pins["nativeRuntime"]
-                     and host["fixture"]["srsSha256"] == pins["proofParameters"]
-                     and host["contractAddress"] == pair["deployment"]["contractAddress"]
-                     and host["providerCalls"] == ["cache", "cache", "lookup", "cache", "lookup"]
-                     and type(rejection["status"]) is int
-                     and rejection == {"status": 1, "message": "artifact_mismatch"})
-            for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
-                valid &= all(type(host[key][k]) is type(v) and host[key][k] == v
-                             for k, v in pair[label].items())
-        else:
-            call = pair["call"]
-            valid = (call["contractStateSha256"] == host["digest"] and call["height"] == included
-                     and call["finalizedHeight"] == host["observedHead"])
     except (KeyError, TypeError, ValueError):
         raise ValueError(f"malformed {name} finality report") from None
-    if not valid:
-        raise ValueError(f"inconsistent {name} receipt or build projection")
+
+    def check(field, valid):
+        if not valid:
+            raise ValueError(f"inconsistent {name} receipt or build projection: {field}")
+
+    try:
+        if name == "node":
+            rejection = host["alteredArtifactRejected"]
+            for key, pin in (("addonSha256", "nodeAddon"), ("runtimeSha256", "nativeRuntime"),
+                             ("srsSha256", "proofParameters")):
+                check(key, host["fixture"][key] == pins[pin])
+            check("contractAddress", host["contractAddress"] == pair["deployment"]["contractAddress"])
+            check("providerCalls", host["providerCalls"] == ["cache", "cache", "lookup", "cache", "lookup"])
+            check("status", type(rejection["status"]) is int and rejection["status"] == 1)
+            check("message", rejection == {"status": 1, "message": "artifact_mismatch"})
+            for label, key in (("deployment", "deploymentReceipt"), ("call", "callReceipt")):
+                for field, expected in pair[label].items():
+                    actual = host[key][field]
+                    check(field, type(actual) is type(expected) and actual == expected)
+        else:
+            call = pair["call"]
+            check("digest", call["contractStateSha256"] == host["digest"])
+            check("finalizedHeight", call["height"] == included)
+            check("observedHead", call["finalizedHeight"] == host["observedHead"])
+    except (KeyError, TypeError):
+        raise ValueError(f"malformed {name} finality report") from None
     return pair
 
 

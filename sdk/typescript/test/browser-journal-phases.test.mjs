@@ -63,3 +63,25 @@ test("the reference journal keeps a partial result and refuses to leave it", asy
     assert.deepEqual(rows.get("attempt/" + identity.attemptId), saved)
   }
 })
+
+test("journal retries bind the original body and never renew permission to submit", async t => {
+  const {journal, rows} = await openJournal(t)
+  const identity = {attemptId: "a".repeat(64), transactionId: "b".repeat(64), baseRevision: "r0", journalDigest: "c".repeat(64)}
+  const persist = (phase, expectedRevision, immutableDigest = identity.journalDigest) =>
+    journal.reply({operation: "journal.persist.v1", immutableDigest, expectedRevision},
+      new TextEncoder().encode(JSON.stringify({identity, phase, journal: []})))
+  await assert.rejects(persist("Prepared", null, "c"), /Missing journal version binding/)
+  await assert.rejects(persist("Prepared", "0"), /Unexpected first durable phase/)
+  assert.equal((await persist("Prepared", null)).revision, "1")
+  assert.equal((await persist("Prepared", null)).revision, "1")
+  await assert.rejects(persist("Submitted", "1", "d".repeat(64)), /Changed immutable journal/)
+  assert.equal((await persist("Submitted", "1")).revision, "2")
+  await assert.rejects(persist("Submitted", "1"), /Stale journal revision/)
+  const saved = rows.get("attempt/" + identity.attemptId)
+  for (const revision of [0n, 1n << 64n]) {
+    saved.revision = revision
+    await assert.rejects(persist("Accepted", String(revision)), /Invalid stored journal revision/)
+  }
+  saved.revision = (1n << 64n) - 1n
+  await assert.rejects(persist("Accepted", String(saved.revision)), /Stale journal revision/)
+})

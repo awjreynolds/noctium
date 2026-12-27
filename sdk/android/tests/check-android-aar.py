@@ -37,6 +37,7 @@ DEVELOPMENT_CLASSES = {
     "DevelopmentTransaction$Command.class",
     "DevelopmentTransaction$Companion.class",
     "DevelopmentTransaction$Refusal.class",
+    "DevelopmentTransaction$Refusal$OutsideTimeToDismiss.class",
     "DevelopmentTransaction$Refusal$ChainParametersChanged.class",
     "DevelopmentTransaction$Refusal$Companion.class",
     "DevelopmentTransaction$Refusal$Conflicted.class",

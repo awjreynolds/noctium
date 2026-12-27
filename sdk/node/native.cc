@@ -475,6 +475,17 @@ static napi_value check_chain_parameters(napi_env env, napi_callback_info info) 
   auto code = fn(chain.data, chain.length);
   return code ? status_error(env, code) : nullptr;
 }
+static napi_value prepare_call(napi_env env, napi_callback_info info) {
+  napi_value values[4]; Bytes inputs[4]; uint64_t session = 0;
+  if (!args(env, info, 4, values)) return nullptr;
+  for (size_t i = 0; i < 4; ++i) {
+    if (!bytes(env, values[i], &inputs[i])) return nullptr;
+  }
+  auto fn = SYM(noctium_native_prepare_call); if (!fn) return nullptr;
+  auto code = fn(inputs[0].data, inputs[0].length, inputs[1].data, inputs[1].length,
+                 inputs[2].data, inputs[2].length, inputs[3].data, inputs[3].length, &session);
+  return code ? status_error(env, code) : bigint(env, session);
+}
 static napi_value proof_begin(napi_env env, napi_callback_info info) {
   napi_value values[6]; uint64_t target, control, proof = 0;
   Bytes descriptor, chain, srs, coins;
@@ -527,6 +538,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     EXPORT("checkChainParameters", check_chain_parameters),
     EXPORT("proofAdvance", proof_advance), EXPORT("proofRequest", proof_request),
     EXPORT("localProve", local_prove), EXPORT("proofResume", proof_resume),
+    EXPORT("prepareCall", prepare_call),
     EXPORT("proofFree", proof_free),
     EXPORT("targetBegin", target_begin), EXPORT("targetRestore", target_restore),
     EXPORT("targetFree", target_free), EXPORT("targetCheckKeys", target_check_keys),

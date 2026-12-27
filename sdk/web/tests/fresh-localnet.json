@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "callbacks": 5,
+  "k": 9,
+  "proofMs": 554,
+  "publicIntentBytes": 3283,
+  "entrypoint": "TypedWitness.ScalarWitness.claim",
+  "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "manifestSha256": "4b76cc656b8af1d5e9fd41a26bda7bc64d4bba67104a468016b0dfe77c466e70",
+  "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+  "localnet": {
+    "deployment": {
+      "blockHash": "7a2cc46d68183712d5a7ca69dc0c32994fc130d1d8cbbd7625b995ba9f4ee239",
+      "contractAddress": "7096d45414528853a25c88860829fc47da41dd692a497474f3b65f815107980a",
+      "contractStateBytes": 1486,
+      "contractStateSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a",
+      "event": "Deploy",
+      "extrinsicHash": "f245292fa8a815d7b12532797c30ba64e04211f2831ccda40e3210f32371e510",
+      "extrinsicIndex": 4,
+      "finalizedHash": "7a2cc46d68183712d5a7ca69dc0c32994fc130d1d8cbbd7625b995ba9f4ee239",
+      "finalizedHeight": "4",
+      "height": "4",
+      "intentId": "5627d07cdddf34dfcce9e4aeb5c82536b8ce149543ab57a5376ed75431ba3bfe",
+      "transactionId": "46cb7e09a4268b66ec5383529ca1b3e9c61378b1b5fb030660b6974f7d46281f"
+    },
+    "receipt": {
+      "blockHash": "656cb4974961ec15828f23a53589cc190d90ddba00e267179a7dcad4aa68b942",
+      "contractAddress": "7096d45414528853a25c88860829fc47da41dd692a497474f3b65f815107980a",
+      "contractStateBytes": 1486,
+      "contractStateSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
+      "event": "Call",
+      "extrinsicHash": "ff573c42c4b2cc07e181a9181fa4fe897f34f73abd16ac1eb0751f129477edb9",
+      "extrinsicIndex": 4,
+      "finalizedHash": "656cb4974961ec15828f23a53589cc190d90ddba00e267179a7dcad4aa68b942",
+      "finalizedHeight": "7",
+      "height": "7",
+      "intentId": "6721fcbe7ab48597eb755b199a78381dd3496d0bbceebbf4dc1b7ee416070e06",
+      "transactionId": "afc0379e05312b909450991821b318af064d8d986cab1a51031d379bcddec651"
+    },
+    "approvalDenied": true,
+    "alteredStateRefused": true,
+    "maxDust": "10000000000000000000000",
+    "recoveredWithoutReproof": true,
+    "broadcasts": 1,
+    "privateCommits": 1,
+    "exactState": true
+  },
+  "workerRestarted": true,
+  "lostBroadcastReply": true,
+  "deploymentAndCallSubmissions": 2,
+  "observations": 97
+}

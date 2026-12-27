@@ -36,14 +36,17 @@ class VersionTests(unittest.TestCase):
             missing = self.record.copy()
             del missing[name]
             for invalid in (missing, {**self.record, name: True}, {**self.record, name: "private-marker"}):
-                with self.subTest(field=name), self.assertRaisesRegex(ValueError, "invalid SDK"):
+                reason = "fields" if invalid is missing else f"{name} type" if invalid[name] is True else name
+                with self.subTest(field=name), self.assertRaisesRegex(ValueError, f"^invalid SDK replay tool versions: {reason}$"):
                     versions.validate_versions(invalid)
         for changed in [{"extra": "unreviewed"}, {"node": "23.14.1"}, {"python": "3.10.9"},
                         {"chrome": "159.0.8154"}, {"npm": "11.011.0"}, {"node": "24.14.1\n"},
                         *[{key: "9.9.9"} for key in versions.PINNED]]:
+            name = next(iter(changed))
+            reason = {"extra": "fields", "python": "python minimum"}.get(name, name)
             with (
                 self.subTest(change=changed),
-                self.assertRaisesRegex(ValueError, "invalid SDK replay tool versions"),
+                self.assertRaisesRegex(ValueError, f"^invalid SDK replay tool versions: {reason}$"),
             ):
                 versions.validate_versions({**self.record, **changed})
 

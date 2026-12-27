@@ -59,8 +59,9 @@ function bindTarget(expected: Binding, metadata: Metadata, capabilities: HostInf
 
 const publicCodes: ReadonlySet<ErrorCode> = new Set([
   "unavailable_capability", "invalid_value", "artifact_mismatch", "invalid_reply", "provider_failed",
-  "cancelled", "proof_failed", "signing_refused", "rejected", "uncertain", "conflicted",
-  "stale_state", "chain_parameters_changed", "no_record", "included_elsewhere", "state_superseded",
+  "cancelled", "proof_failed", "missing_intent_sha256", "intent_sha256_mismatch", "signing_refused",
+  "rejected", "uncertain", "conflicted",
+  "stale_state", "outside_time_to_dismiss", "chain_parameters_changed", "no_record", "included_elsewhere", "state_superseded",
   "failed_in_part", "reported_expired"
 ])
 // These outcomes belong to one attempt that a journal or the chain has seen, or was asked for.

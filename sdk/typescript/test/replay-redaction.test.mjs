@@ -220,6 +220,7 @@ function checkFreshFailure(t, postCommit) {
       checkKeys() {}
       startDeployment() { return {
         status() {
+          if (!globalThis.deployedAttempt) return new TextEncoder().encode(JSON.stringify({intentSha256: "9".repeat(64)}))
           globalThis.effects.push("status read")
           throw Error(process.env.SECRET)
         },

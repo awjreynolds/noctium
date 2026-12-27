@@ -26,7 +26,7 @@ function checkAttemptRevision({revision}: Attempt) {
 type PrivateState = { revision: bigint, values: Record<string, { value: unknown }> }
 type Request = {
     operation: string, requestId: string, hasPrivateArguments: boolean,
-    expectedRevision?: string | null, immutableDigest?: string,
+    expectedRevision?: string | null, immutableDigest?: string, intentSha256?: string,
 }
 type Transaction = { transaction: string, expectedState: string, afterHeight: string }
 type Receipt = {
@@ -304,9 +304,10 @@ export class Journal {
 }
 
 type DriveOptions = {
-    approve: boolean,
+    approve: boolean, intentSha256?: string,
     requests?: string[],
     transaction?: (operation: string, transaction: Transaction) => Promise<void>,
+    lostBroadcast?: () => Promise<never>,
     alter?: (reply: ProviderReply) => ProviderReply,
 }
 
@@ -349,6 +350,11 @@ async function drive(client: BrowserClient, journal: Journal, options: DriveOpti
         }
         const request = parse<Request>(metadata)
         options.requests?.push(request.operation)
+        const wallet = request.operation === "funding.native.v1" || request.operation === "approval.sign.v1"
+        if (wallet) {
+            check(request.intentSha256 && options.intentSha256, "missing_intent_sha256")
+            check(request.intentSha256 === options.intentSha256, "intent_sha256_mismatch")
+        }
         const bytes = request.hasPrivateArguments ? client.privateRequest() : new Uint8Array()
         try {
             let reply: unknown
@@ -362,10 +368,14 @@ async function drive(client: BrowserClient, journal: Journal, options: DriveOpti
                 if (transaction) await options.transaction?.(request.operation, transaction)
                 const approval = request.operation === "funding.native.v1" || request.operation === "approval.sign.v1"
                 const answer = await providerReply(request.operation, transaction, bytes, approval)
+                if (options.lostBroadcast && request.operation === "chain.submit.v1") {
+                    check(answer.kind === "submitted" && answer.status === "broadcast", "Call broadcast failed")
+                    await options.lostBroadcast()
+                }
                 reply = options.alter ? options.alter(answer) : answer
             }
             const replyBytes = encode(reply)
-            try { client.complete(request.requestId, replyBytes) } finally { replyBytes.fill(0) }
+            try { client.complete(request.requestId, replyBytes, wallet ? options.intentSha256 : undefined) } finally { replyBytes.fill(0) }
         } finally {
             bytes.fill(0)
         }
@@ -432,7 +442,8 @@ export async function refuseAlteredState(client: BrowserClient, journal: Journal
     throw new Error("Timed out waiting for a finalized observation")
 }
 
-export async function submitLocalnet(proved: BrowserProvedCall, runId: string, attemptId: string, proof: ProofStats) {
+export async function submitLocalnet(proved: BrowserProvedCall, runId: string, attemptId: string, proof: ProofStats,
+    lostBroadcast?: () => Promise<never>) {
     const nativeDescriptor = await descriptor()
     const journal = await Journal.open(runId)
     try {
@@ -446,7 +457,9 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
         const deploy = proved.startDeploymentClient(nativeDescriptor, setup)
         let deployment: Receipt
         try {
-            const approve = { approve: true }
+            const intentSha256 = proved.deploymentIntentSha256()
+            check(intentSha256 && /^[0-9a-f]{64}$/.test(intentSha256), "Missing deployment intent")
+            const approve = { approve: true, intentSha256 }
             phase(await drive(deploy, journal, approve, "prepare"), "Prepared")
             phase(await drive(deploy, journal, approve, "submit"), "Submitted")
             deployment = await finalized(deploy, journal, approve)
@@ -456,16 +469,17 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
             deploy.free()
         }
 
+        const intentSha256 = proved.intentSha256()
         const call = proved.startCallClient(nativeDescriptor)
         try {
             const requests: string[] = []
-            const denied = await drive(call, journal, { approve: false, requests }, "prepare")
+            const denied = await drive(call, journal, { approve: false, intentSha256, requests }, "prepare")
             check(denied.status === "step_error" && requests.at(-1) === "approval.sign.v1"
                 && !requests.includes("chain.submit.v1") && !requests.includes("private_state.compare_exchange.v1")
                 && !await journal.read("attempt/" + attemptId) && !await journal.read("state/noctium"),
             "Declined approval submitted or changed private state")
 
-            const prepared = await drive(call, journal, { approve: true }, "prepare")
+            const prepared = await drive(call, journal, { approve: true, intentSha256 }, "prepare")
             phase(prepared, "Prepared")
             const transactionId = prepared.transactionId
             check(transactionId, "Missing prepared transaction ID")
@@ -474,6 +488,7 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
             try {
                 const submitted = await drive(call, journal, {
                     approve: true,
+                    ...(lostBroadcast ? { lostBroadcast } : {}),
                     transaction: async (operation, binding) => {
                         check(operation === "chain.submit.v1" && broadcasts.length === 0, "Unexpected transaction request")
                         broadcasts.push(binding)
@@ -504,6 +519,11 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
 }
 
 export async function resumeLocalnet(runId: string) {
+    const report = await recoverTransaction(runId)
+    return { ...report, result: 14, localnet: { ...report.localnet, pendingBeforeRestart: true } }
+}
+
+export async function recoverTransaction(runId: string) {
     const nativeDescriptor = await descriptor()
     const journal = await Journal.open(runId)
     try {
@@ -551,10 +571,10 @@ export async function resumeLocalnet(runId: string) {
             check(!requests.includes("chain.submit.v1") && privateCommits === 1,
                 "Restart repeated broadcast or private CAS")
             const { policy } = parse<{ policy: { maxDust: string } }>(nativeDescriptor)
-            return { passed: true, callbacks: 5, result: 14, ...checkpoint.proof,
+            return { passed: true, callbacks: 5, ...checkpoint.proof,
                 localnet: { deployment: checkpoint.deployment, receipt, approvalDenied: true,
                     alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: true,
-                    pendingBeforeRestart: true, broadcasts: 1, privateCommits, exactState: true } }
+                    broadcasts: 1, privateCommits, exactState: true } }
         } finally {
             call.free()
         }

@@ -23,6 +23,23 @@ static void fail(JNIEnv *env, int32_t status) {
     if (error) (*env)->Throw(env, error);
 }
 
+static void fail_open(JNIEnv *env, int32_t status) {
+    uint8_t code[65] = {0};
+    if (!noctium_native_bundle_reason(code, sizeof(code) - 1)) {
+        fail(env, status);
+        return;
+    }
+    if ((*env)->ExceptionCheck(env)) return;
+    jclass type = (*env)->FindClass(env, "org/noctium/sdk/NoctiumFailure");
+    if (!type) return;
+    jmethodID init = (*env)->GetMethodID(env, type, "<init>", "(ILjava/lang/String;)V");
+    if (!init) return;
+    jstring reason = (*env)->NewStringUTF(env, (const char *)code);
+    if (!reason) return;
+    jobject error = (*env)->NewObject(env, type, init, (jint)status, reason);
+    if (error) (*env)->Throw(env, error);
+}
+
 static jbyte *borrow_input(JNIEnv *env, jbyteArray input, jsize *length, jsize limit) {
     *length = input ? (*env)->GetArrayLength(env, input) : 0;
     if (*length <= 0 || *length > limit) {
@@ -209,7 +226,7 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_targetOpen(
         (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length,
         &target, &result);
     release_inputs(env, inputs, 4);
-    if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+    if (status != NOCTIUM_NATIVE_OK) fail_open(env, status);
     else noctium_native_result_free(result);
     return (jlong)target;
 }
@@ -252,7 +269,7 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_proofPrepare(
         (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length,
         (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length, &proof);
     release_inputs(env, inputs, 4);
-    if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+    if (status != NOCTIUM_NATIVE_OK) fail_open(env, status);
     return (jlong)proof;
 }
 
@@ -260,6 +277,29 @@ JNIEXPORT jbyteArray JNICALL Java_org_noctium_sdk_Native_proofAdvance(
         JNIEnv *env, jobject self, jlong proof) {
     (void)self;
     return step(env, proof, noctium_native_advance, &native_result);
+}
+
+JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_prepareCall(
+        JNIEnv *env, jobject self, jbyteArray descriptor, jbyteArray arguments,
+        jbyteArray caller, jbyteArray callee) {
+    (void)self;
+    Input inputs[] = {
+        {.array = descriptor, .limit = DESCRIPTOR_BYTES},
+        {.array = arguments, .limit = CONTROL_BYTES},
+        {.array = caller, .limit = SRS_BYTES},
+        {.array = callee, .limit = SRS_BYTES},
+    };
+    size_t count = callee && (*env)->GetArrayLength(env, callee) ? 4 : 3;
+    if (!borrow_inputs(env, inputs, count)) return 0;
+    uint64_t session = 0;
+    int32_t status = noctium_native_prepare_call(
+        (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length,
+        (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length,
+        (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length,
+        (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length, &session);
+    release_inputs(env, inputs, count);
+    if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+    return (jlong)session;
 }
 
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_proofOpen(
@@ -282,7 +322,7 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_proofOpen(
         (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length,
         (const uint8_t *)inputs[4].bytes, (size_t)inputs[4].length, &proof);
     release_inputs(env, inputs, 5);
-    if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+    if (status != NOCTIUM_NATIVE_OK) fail_open(env, status);
     return (jlong)proof;
 }
 

@@ -24,18 +24,23 @@ CHROME = rf"{VERSION}\.{PART}"
 def validate_versions(value):
     """Validate the closed public schema offline. The outer SHA pins unpinned tool patches."""
     fields = {"scope", "node", "platform", "arch", "npm", "chrome", "python", *PINNED}
-    if (type(value) is not dict or value.keys() != fields
-            or any(type(item) is not str for item in value.values())
-            or value["scope"] != "replay-environment"
-            or value["platform"] not in ("darwin", "linux")
-            or value["arch"] not in ("arm64", "x64")
-            or any(value[key] != version for key, version in PINNED.items())
-            or not re.fullmatch(rf"24\.{PART}\.{PART}", value["node"])
-            or not re.fullmatch(VERSION, value["npm"])
-            or not re.fullmatch(CHROME, value["chrome"])
-            or not re.fullmatch(rf"3\.{PART}\.{PART}", value["python"])
-            or int(value["python"].split(".")[1]) < 11):
-        raise ValueError("invalid SDK replay tool versions")
+    def require(condition, reason):
+        if not condition:
+            raise ValueError(f"invalid SDK replay tool versions: {reason}")
+
+    require(type(value) is dict and value.keys() == fields, "fields")
+    for name in sorted(fields):
+        require(type(value[name]) is str, f"{name} type")
+    require(value["scope"] == "replay-environment", "scope")
+    require(value["platform"] in ("darwin", "linux"), "platform")
+    require(value["arch"] in ("arm64", "x64"), "arch")
+    for name, version in PINNED.items():
+        require(value[name] == version, name)
+    require(re.fullmatch(rf"24\.{PART}\.{PART}", value["node"]), "node")
+    require(re.fullmatch(VERSION, value["npm"]), "npm")
+    require(re.fullmatch(CHROME, value["chrome"]), "chrome")
+    require(re.fullmatch(rf"3\.{PART}\.{PART}", value["python"]), "python")
+    require(int(value["python"].split(".")[1]) >= 11, "python minimum")
     return value
 
 

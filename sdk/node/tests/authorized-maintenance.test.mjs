@@ -76,7 +76,7 @@ const rejects = (promise, code) => assert.rejects(promise, error => {
 });
 
 const identity = {abiVersion: 1, profile, attemptId, contractAddress, event: 'Maintain'};
-const policy = {networkId: 'undeployed', maxDust: '1000000'};
+const policy = {intentSha256: '9'.repeat(64), networkId: 'undeployed', maxDust: '1000000'};
 const wallet = {...identity, ...policy, entrypoint: null, status: 'need_host', capability: 'wallet', schema: 'test', hasPrivateArguments: true};
 
 // Script the Rust client below the driver, including the host requests it resolves.
@@ -88,7 +88,7 @@ function maintenanceClient({funding = {}, lostAcknowledgement = false} = {}) {
   const replies = {
     prepare: [{...wallet, requestId: '1', operation: 'funding.native.v1', ...funding},
       {...wallet, requestId: '2', operation: 'approval.sign.v1'}, done('Prepared')],
-    submit: [{...wallet, requestId: '3', operation: 'chain.submit.v1'}, done('Submitted')],
+    submit: [{...identity, status: 'need_host', requestId: '3', operation: 'chain.submit.v1'}, done('Submitted')],
     observe: [done('AwaitingCas', {receipt})],
     commit: [done('Committed', {receipt, privateCommitted: true, privateAcknowledged: true})]
   };
@@ -105,7 +105,8 @@ function maintenanceClient({funding = {}, lostAcknowledgement = false} = {}) {
       delete replies[name];
       return next();
     },
-    resolve(pending, localnet, {approveSigning, entropy}) {
+    resolve(pending, localnet, {approveSigning, entropy, intentSha256}) {
+      assert.equal(intentSha256, read(pending).intentSha256);
       const {operation} = read(pending);
       assert.equal(localnet, this.localnet);
       assert.equal(approveSigning, operation === 'approval.sign.v1');

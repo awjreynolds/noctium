@@ -55,6 +55,27 @@ class NativeWitness private constructor(
     }
 }
 
+class PreparedCall(
+    descriptor: ByteArray, inputs: ByteArray, callerParameters: ByteArray,
+    calleeParameters: ByteArray = byteArrayOf(),
+) : AutoCloseable {
+    private var handle = Native.prepareCall(descriptor, inputs, callerParameters, calleeParameters)
+
+    @Synchronized
+    fun summary(): ByteArray {
+        check(handle != 0L) { "Prepared call is closed" }
+        return Native.proofAdvance(handle)
+    }
+
+    @Synchronized
+    override fun close() {
+        if (handle != 0L) {
+            Native.proofClose(handle)
+            handle = 0L
+        }
+    }
+}
+
 /** A native proof session. Run the synchronous prover on a worker thread. */
 class NativeProof internal constructor(private var handle: Long) : AutoCloseable {
     companion object {

@@ -30,6 +30,10 @@ def observed(n):
     }}
 
 
+def schedule(reason):
+    return f"^invalid browser process schedule: {reason}$"
+
+
 class AcceptedScheduleTests(unittest.TestCase):
     def setUp(self):
         self.trace = server.AcceptedSchedule()
@@ -62,7 +66,7 @@ class AcceptedScheduleTests(unittest.TestCase):
         for early in ({"operation": PARAMETERS}, {"operation": SNAPSHOT}, request(OBSERVE, 1)):
             with (
                 self.subTest(early=early),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("recovery transaction" if early["operation"] == OBSERVE else "recovery operation")),
             ):
                 self.trace.request(early)
         self.observe(2)
@@ -70,14 +74,14 @@ class AcceptedScheduleTests(unittest.TestCase):
         for wrong in ({"operation": SNAPSHOT}, request(OBSERVE, 1), request(OBSERVE, 2), request(SUBMIT, 3)):
             with (
                 self.subTest(wrong=wrong),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("recovery operation")),
             ):
                 self.trace.request(wrong)
         self.trace.request({"operation": PARAMETERS})
         for wrong in ({"operation": PARAMETERS}, {"operation": SNAPSHOT}, request(OBSERVE, 2)):
             with (
                 self.subTest(wrong=wrong),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("recovery transaction" if wrong["operation"] == OBSERVE else "recovery operation")),
             ):
                 self.trace.request(wrong)
         self.trace.response(OBSERVE, self.trace.request(request(OBSERVE, 1)), {"kind": "observed", "status": "pending"})
@@ -85,7 +89,7 @@ class AcceptedScheduleTests(unittest.TestCase):
         for funded in ("funding.native.v1", "approval.sign.v1", SUBMIT, OBSERVE):
             with (
                 self.subTest(funded=funded),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("recovery operation")),
             ):
                 self.trace.request(request(funded, 1))
 
@@ -94,21 +98,21 @@ class AcceptedScheduleTests(unittest.TestCase):
         self.observe(2)
         self.observe(2)
         self.refuse_calls(2)
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("missing refused calls")):
             self.trace.result(self.result)
         self.observe(1)
         self.trace.request({"operation": SNAPSHOT})
         for wrong in (request(OBSERVE, 1), {"operation": SNAPSHOT}, {"operation": PARAMETERS}):
             with (
                 self.subTest(wrong=wrong),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("unexpected recovery request")),
             ):
                 self.trace.request(wrong)
         for refusals in ({}, {**self.result["refusals"], "other": True},
                          *({**self.result["refusals"], name: 1} for name in server.RECOVERY_REFUSALS)):
             with (
                 self.subTest(refusals=refusals),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("refusal fields" if refusals.keys() != self.result["refusals"].keys() else "refusal result")),
             ):
                 self.trace.result({**self.result, "refusals": refusals})
         self.trace.result(self.result)
@@ -118,33 +122,34 @@ class AcceptedScheduleTests(unittest.TestCase):
         for op, n in ((SUBMIT, 3), ("approval.sign.v1", 2), ("funding.native.v1", 2), (OBSERVE, 1)):
             with (
                 self.subTest(op=op),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("recovery transaction" if op == OBSERVE else "recovery operation")),
             ):
                 self.trace.request(request(op, n))
         for _ in range(2):
-            with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+            with self.assertRaisesRegex(ValueError, schedule("observation count")):
                 self.trace.result(self.result)
             self.observe(2)
         self.refuse_calls()
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("first observation")):
             self.trace.result({**self.result, "observed": self.trace.before[0]})
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("writer lock")):
             self.trace.result({**self.result, "writerLockAvailableOnRestart": 1})
         self.trace.result(self.result)
 
     def test_incomplete_or_crossed_marker(self):
-        for replacement in [{"stage": "durableUncertain"}, {"second": self.trace.before[1]},
-                            {"attemptId": "private"}, {"second": {**self.marker["second"], "height": "11"}}]:
+        for replacement, reason in zip([{"stage": "durableUncertain"}, {"second": self.trace.before[1]},
+                            {"attemptId": "private"}, {"second": {**self.marker["second"], "height": "11"}}],
+                                       ("marker stage", "marker transactions", "marker fields", "marker observations"), strict=True):
             with (
                 self.subTest(keys=list(replacement)),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule(reason)),
             ):
                 self.trace.result({**self.marker, **replacement})
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("submission count")):
             sent(self.trace, 3)
         pending = server.AcceptedSchedule()
         sent(pending, 0)
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("pending submission")):
             sent(pending, 1)
 
     def test_recovery_must_distinguish_reload(self):
@@ -154,7 +159,7 @@ class AcceptedScheduleTests(unittest.TestCase):
         later["receipt"].update(finalizedHeight=9, finalizedHash="9" * 64)
         self.trace.response(OBSERVE, digest(2), later)
         self.refuse_calls()
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("first observation")):
             self.trace.result({**self.result, "observed": self.trace.after[-1]})
         self.trace.result(self.result)
 
@@ -189,7 +194,7 @@ class AcceptedScheduleTests(unittest.TestCase):
         with (
             patch.object(server.driver, "launch", return_value=writer) as launch,
             patch.object(server.driver, "receive", return_value=self.marker),
-            self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+            self.assertRaisesRegex(ValueError, schedule("writer exit")),
         ):
             advance = Mock()
             server.drive("chrome", "origin", "profile", self.trace, advance)
@@ -245,25 +250,26 @@ class AcceptedEvidenceTests(unittest.TestCase):
         for field in ("transactionId", "blockHash", "extrinsicHash", "contractAddress", "finalizedHash"):
             with (
                 self.subTest(field=field),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, schedule("head consistency" if field == "finalizedHash" else "receipt identity")),
             ):
                 audit.compare(self.second, {**self.second, field: "0" * 64})
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("head regression")):
             audit.compare(self.second, self.previous)
         reused = [{"finalizedHeight": "13", "finalizedHash": digest} for digest in (
             audit.worker.FINALITY["GENESIS"], self.start["blockHash"], self.rows["deployment"]["blockHash"])]
-        for change in ({"before": audit.head(self.second)}, {"retry": self.before},
+        for change, reason in zip(({"before": audit.head(self.second)}, {"retry": self.before},
                        {"before": {**self.before, "finalizedHash": "a" * 64}},
-                       {"before": {**self.before, "extra": "1"}}, *({"retry": head} for head in reused)):
+                       {"before": {**self.before, "extra": "1"}}, *({"retry": head} for head in reused)),
+                                  ("accepted head order", "head regression", None, "head fields", *["reused block hash"] * 3), strict=True):
             unknown = change.get("before", {}).get("finalizedHash") == "a" * 64
             text = (
-                "invalid ScalarWitness finality evidence"
+                "invalid ScalarWitness finality evidence: finalized block hash"
                 if unknown
-                else "invalid browser process schedule"
+                else schedule(reason)
             )
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, text):
                 self.report(**change)
-        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+        with self.assertRaisesRegex(ValueError, schedule("conflicting block height")):
             audit.check_blocks(self.start, self.rows, {**self.before, "finalizedHash": "a" * 64}, self.retry)
 
     def test_extra_files_are_served_once_and_removed_unchanged(self):
@@ -272,7 +278,7 @@ class AcceptedEvidenceTests(unittest.TestCase):
             with audit.served(web, {"page": b"page"}):
                 self.assertEqual((web / "page").read_bytes(), b"page")
             self.assertEqual(list(web.iterdir()), [])
-            with self.assertRaisesRegex(ValueError, "changed browser input"), audit.served(web, {"page": b"page"}):
+            with self.assertRaisesRegex(ValueError, "^changed browser input: served asset$"), audit.served(web, {"page": b"page"}):
                 (web / "page").write_bytes(b"changed")
             with (
                 self.assertRaisesRegex(FileExistsError, "/page'"),
@@ -282,7 +288,7 @@ class AcceptedEvidenceTests(unittest.TestCase):
 
     def test_writer_handoff_is_unique(self):
         for text in ("", audit.TAIL * 2):
-            with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
+            with self.assertRaisesRegex(ValueError, schedule("writer tail count")):
                 audit.writer(text.encode(), b"fragment")
         emitted = audit.writer(audit.TAIL.encode(), b"fragment")
         self.assertIn(b"return parkAccepted(resumed,", emitted)

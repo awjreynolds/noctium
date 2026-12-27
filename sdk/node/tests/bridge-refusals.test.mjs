@@ -10,12 +10,12 @@ import { openNoctium } from '../index.mjs';
 import { nativeAttempt } from '../transaction.mjs';
 
 // The Swift and Kotlin bridges read the same table in sdk/bridge.
-const {decisions: rows, stepErrors, observedPhases} =
+const {decisions: rows, stepErrors, observedPhases, submittedPhases} =
   JSON.parse(readFileSync(new URL('../../bridge/refusals.json', import.meta.url)));
 const decisions = {
   none: () => ({}),
-  funding: () => ({entropy: Buffer.alloc(32, 7)}),
-  signing: () => ({approveSigning: true, entropy: Buffer.alloc(32, 7)}),
+  funding: () => ({intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 7)}),
+  signing: () => ({approveSigning: true, intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 7)}),
 };
 const refusals = {
   none: 'Fresh 32-byte host entropy is required',
@@ -53,7 +53,7 @@ if (isMainThread) test('every host request accepts only its own owner decision',
   assert.deepEqual(native.recovered, ['{}', 'context', saved]);
   assert.deepEqual(client.command('discard'), [7n, 'discard']);
   assert.throws(() => Client.recover(Buffer.from('{}'), Buffer.from('context')),
-    {name: 'TypeError', code: 'ERR_INVALID_ARG_TYPE', message: /Received undefined$/});
+    {name: 'TypeError', message: 'transactionId must be a string'});
   const localnet = Localnet.open(Buffer.from('{}'));
 
   assert.equal(rows.length, 24);
@@ -61,7 +61,7 @@ if (isMainThread) test('every host request accepts only its own owner decision',
     const name = operation + ' with ' + decision;
     native.calls.length = 0;
     native.pending = Buffer.from(JSON.stringify({abiVersion: 1, status: 'need_host', requestId: '7', operation,
-      capability: 'dev.host', schema: 'native.v1', profile: 'midnight-ledger-10-zkir-4.0.0-rc.2'}));
+      intentSha256: '9'.repeat(64), capability: 'dev.host', schema: 'native.v1', profile: 'midnight-ledger-10-zkir-4.0.0-rc.2'}));
     const resolve = () => client.resolve(native.pending, localnet, decisions[decision]());
     if (dispatch === null) {
       assert.throws(resolve, {name: 'TypeError', message: refusals[decision]}, name);
@@ -126,8 +126,14 @@ async function checkStepErrors() {
   return checked;
 }
 
-async function checkObservedPhases() {
+async function checkFinishedPhases() {
   let checked = 0;
+  for (const row of submittedPhases) {
+    const {calls, thrown} = await run('submit', {...done(row.phase), durableAcknowledged: row.durableAcknowledged});
+    checkThrown(thrown, {command: 'submit', ...row}, row.phase);
+    assert.deepEqual(calls, ['prepare', 'submit']);
+    checked++;
+  }
   for (const row of observedPhases) {
     const {phase, durableAcknowledged} = row;
     const {calls, thrown} = await run('observe', {...done(phase), durableAcknowledged});
@@ -144,8 +150,8 @@ if (isMainThread) {
   test('every shared step error and phase reaches the application', async () => {
     const [checked] = await once(new Worker(new URL(import.meta.url)), 'message');
     // A row that is added or skipped changes these counts.
-    assert.deepEqual(checked, {stepErrors: 27, observedPhases: 14});
+    assert.deepEqual(checked, {stepErrors: 28, finishedPhases: 16});
   });
 } else {
-  parentPort.postMessage({stepErrors: await checkStepErrors(), observedPhases: await checkObservedPhases()});
+  parentPort.postMessage({stepErrors: await checkStepErrors(), finishedPhases: await checkFinishedPhases()});
 }

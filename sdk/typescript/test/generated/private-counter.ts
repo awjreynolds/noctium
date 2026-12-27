@@ -63,7 +63,7 @@ const client = counter.client(host, ["prove"], {
     check(previous === "254", "the private read reply must encode as a UInt8")
     const value = await call.respond(next, {previous}, nextRequest)
     check(value === "255", "the next value reply must encode the upper UInt8 endpoint")
-    return {result: null, publicIntent}
+    return {result: null, intentSha256: "9".repeat(64), publicIntent}
   }
 })
 const result = await client.prove(input)
@@ -82,7 +82,7 @@ const rejectClient = counter.client(host, ["prove"], {
       "accepted the next value alias")
     await refused("invalid_value", () => call.respond(next, {previous: "256"}, nextRequest),
       "accepted an out-of-range next value argument")
-    return {result: null, publicIntent}
+    return {result: null, intentSha256: "9".repeat(64), publicIntent}
   }
 })
 await rejectClient.prove(input)

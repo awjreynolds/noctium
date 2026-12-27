@@ -21,8 +21,10 @@ function config(returns = [{name: "answer", type: "string"}], witnesses = [], re
 }
 
 function completedWitness(proved, counts = {}) {
+  proved.intentSha256 = () => "1".repeat(64)
+  proved.deploymentIntentSha256 = () => undefined
   return {
-    advance() {
+    advanceTransaction() {
       counts.advances = (counts.advances ?? 0) + 1
       return encode({abiVersion: protocolVersions.abiVersion, status: "completed"})
     },
@@ -138,7 +140,7 @@ test("provider refusal resumes the witness as failed and never prepares a proof"
   const counts = {privateBytes: hidden}
   let advanced = 0
   const witness = {
-    advance() {
+    advanceTransaction() {
       advanced++
       return encode(advanced === 1 ? {abiVersion: protocolVersions.abiVersion, status: "need_host",
         request: {protocolVersion: protocolVersions.witnessProtocolVersion, attemptId, requestId: "1", name: signature.name,

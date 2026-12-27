@@ -17,13 +17,13 @@ function driver(phases) {
     async step(command) { calls.push(command); return done(phases[command]) }}
 }
 
-test("a pool refusal after submit is uncertain and keeps the attempt recoverable", async () => {
+test("a durable submit rejection ends fresh and prepared attempts", async () => {
   const io = driver({prepare: "Prepared", submit: "Rejected"})
-  await assert.rejects(transact(io), {code: "uncertain", attemptId})
+  await assert.rejects(transact(io), {code: "rejected", attemptId})
   assert.deepEqual(io.calls, ["prepare", "submit"])
   const prepared = {...driver({restore: "Prepared", submit: "Rejected"}), event: "Maintain"}
   prepared.step = async command => ({...done(command === "restore" ? "Prepared" : "Rejected"), event: "Maintain"})
-  await assert.rejects(submitPreparedMaintenance(prepared, transactionId), {code: "uncertain", attemptId})
+  await assert.rejects(submitPreparedMaintenance(prepared, transactionId), {code: "rejected", attemptId})
 })
 
 test("a correlated rejection from observation or a restored record stays final", async () => {

@@ -1,5 +1,6 @@
 """Check source-to-bundle identity without starting a local ledger."""
 import hashlib
+import re
 import json
 from pathlib import Path
 import shutil
@@ -65,11 +66,11 @@ class ReplayGraph(unittest.TestCase):
             "publicReceipts", "startHeads", "toolVersions", "protocolVersions", "followupReceipts")})
         verify_live_graph(run["buildSha256"])
         with patch.dict(EDITION, CURRENT_RECORD_PIN="0" * 64), \
-                self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+                self.assertRaisesRegex(ValueError, "invalid SDK audit corpus: scalarDevelopmentEdition$"):
             live_fields(run)
         run["buildSha256"]["scalarDevelopmentEdition"] = "0" * 64
         verify_live_graph(run["buildSha256"])
-        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus"):
+        with self.assertRaisesRegex(ValueError, "invalid SDK audit corpus: scalarDevelopmentEdition$"):
             live_fields(run)
 
     def test_graph_binds_sources_and_installed_modules(self):
@@ -77,11 +78,11 @@ class ReplayGraph(unittest.TestCase):
         verify_live_graph(inputs | LIVE_GRAPH_OUTPUTS)
         for name in LIVE_GRAPH_SOURCES:
             changed = inputs | {name: "0" * 64}
-            with self.subTest(source=name), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            with self.subTest(source=name), self.assertRaisesRegex(ValueError, rf"^unexpected live SDK application graph: {re.escape(name)}$"):
                 verify_live_graph(changed | LIVE_GRAPH_OUTPUTS)
         for name in LIVE_GRAPH_SDK:
             changed = inputs | {"installedFiles": LIVE_GRAPH_SDK | {name: "0" * 64}}
-            with self.subTest(sdk=name), self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+            with self.subTest(sdk=name), self.assertRaisesRegex(ValueError, rf"^unexpected live SDK application graph: {re.escape(name)}$"):
                 verify_live_graph(changed | LIVE_GRAPH_OUTPUTS)
 
     def test_rehashing_tampered_outputs_does_not_make_them_reviewed(self):
@@ -108,7 +109,7 @@ class ReplayGraph(unittest.TestCase):
                             with self.assertRaisesRegex(ValueError, "shared client changed after bundling"):
                                 checked_live_graph(work, inputs)
                             manifest.write_text(json.dumps(approved | {name: digest(changed)}))
-                            with self.assertRaisesRegex(ValueError, "unexpected live SDK application graph"):
+                            with self.assertRaisesRegex(ValueError, rf"^unexpected live SDK application graph: {re.escape(name)}$"):
                                 checked_live_graph(work, inputs)
                         finally:
                             path.write_bytes(original)

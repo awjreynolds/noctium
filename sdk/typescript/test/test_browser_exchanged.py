@@ -9,6 +9,12 @@ RUNS = runpy.run_path(str(audit.worker.ROOT / "tests/synthetic_scalar_runs.py"))
 
 
 class ExchangeTests(unittest.TestCase):
+    def test_replacement_requires_one_match(self):
+        self.assertEqual(audit.replace_once(b"ab", b"a", b"c"), b"cb")
+        for source in (b"b", b"aa"):
+            with self.assertRaisesRegex(ValueError, "^invalid browser process schedule: replacement count$"):
+                audit.replace_once(source, b"a", b"c")
+
     def test_recovery(self):
         original = (audit.HERE.parents[1] / "web/tests/transaction-replay.mjs").read_bytes()
         files = audit.assets(original)
@@ -35,7 +41,7 @@ class ExchangeTests(unittest.TestCase):
         for heads in ((audit.accepted.head(second), retry), (before, before)):
             with (
                 self.subTest(heads=heads),
-                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+                self.assertRaisesRegex(ValueError, "accepted head order$" if heads[1] == retry else "head regression$"),
             ):
                 audit.report(start, rows, *heads, assets, build)
 

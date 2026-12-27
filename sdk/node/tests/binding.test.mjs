@@ -66,10 +66,15 @@ test('Node binding keeps native handles and pending replies bound', () => {
       typeError('Entropy is not used by this host request'));
     assert.equal(Object.getOwnPropertyNames(Object.getPrototypeOf(client)).some(name => /drop/i.test(name)), false);
     assert.throws(() => client.resolve(pending, localnet, {
-      approveSigning: true, entropy: Buffer.alloc(32, 8),
+      approveSigning: true, intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 8),
     }), (error) => error.status === 4);
+    for (const [intentSha256, reason] of [[undefined, 'missing_intent_sha256'], ['8'.repeat(64), 'intent_sha256_mismatch']]) {
+      assert.throws(() => client.resolve(pending, localnet, {
+        approveSigning: true, intentSha256, entropy: Buffer.alloc(32, 7),
+      }), typeError(reason));
+    }
     const accepted = client.resolve(pending, localnet, {
-      approveSigning: true, entropy: Buffer.alloc(32, 7),
+      approveSigning: true, intentSha256: '9'.repeat(64), entropy: Buffer.alloc(32, 7),
     });
     assert.equal(JSON.parse(accepted.toString()).status, 'accepted');
     assert.equal(JSON.parse(client.reportServiceFailure(pending).toString()).status, 'accepted');

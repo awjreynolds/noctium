@@ -22,7 +22,7 @@ class ProcessReport(unittest.TestCase):
 
     def test_receipts_before_the_start_are_refused(self):
         late = {"height": self.rows["deployment"]["height"], "blockHash": "1" * 64}
-        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence: deployment before or at start$"):
             process.report(late, self.rows, {}, {}, BUILD)
 
     def test_flags_required_before_live_audit(self):

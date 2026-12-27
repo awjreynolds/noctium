@@ -44,9 +44,10 @@ async function start(config) {
 
 async function advance() {
   failure = "invalid_reply"
-  const step = decode(witness.advance())
+  const step = decode(witness.advanceTransaction())
   check(step?.abiVersion === 1)
   if (step.status === "completed") {
+    check(Object.keys(step).length === 2)
     stage = "proving"
     failure = "proof_failed"
     postMessage({kind: "proving"})
@@ -56,7 +57,8 @@ async function advance() {
       try {
         const publicIntent = proved.publicIntent().slice()
         check(publicIntent.length > 0)
-        finish({kind: "verified", publicIntent})
+        finish({kind: "verified", publicIntent, intentSha256: proved.intentSha256(),
+          deploymentIntentSha256: proved.deploymentIntentSha256()})
       } finally { proved.free() }
     } finally { proof.free() }
     return

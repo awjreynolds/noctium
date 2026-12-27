@@ -117,7 +117,7 @@ final class WitnessHandoffTests: XCTestCase {
         context["attemptId"] = attemptID
         begin["hostContext"] = context
         let target = try NativeWitness(
-            targetDescriptor: descriptor, initialState: Data(#"{"state":{"total":"0"}}"#.utf8),
+            targetDescriptor: descriptor, initialState: Data(#"{"state":{}}"#.utf8),
             chainParameters: ChainParameters.fromFile(), parameters: Data(contentsOf: root.appendingPathComponent("srs")),
             plan: Data(contentsOf: control), begin: encode(begin)
         )

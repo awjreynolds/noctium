@@ -44,11 +44,11 @@ test("PairWitness config pins the bundle and proof parameters with fresh state",
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd")
   assert.equal(config.k, 9)
   assert.ok(config.ttl >= startedAt + 1800 && config.ttl <= endedAt + 1800)
-  assert.deepEqual(config.state, {total: "0"})
+  assert.deepEqual(config.state, {})
   assert.deepEqual(config.hostContext, pairHostContext())
 
   config.state.total = "mutated"
-  assert.deepEqual(pairConfig(manifestPin).state, {total: "0"})
+  assert.deepEqual(pairConfig(manifestPin).state, {})
 })
 
 test("PairWitness host context carries the funded call identity and revision", () => {

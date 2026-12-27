@@ -1,7 +1,8 @@
 package org.noctium.sdk
 
 /** A status returned by the native runtime. */
-class NoctiumFailure(val status: Int) : IllegalStateException("Noctium status $status")
+class NoctiumFailure @JvmOverloads constructor(val status: Int, val bundleReason: String? = null) :
+    IllegalStateException("Noctium status $status" + (bundleReason?.let { ": $it" } ?: ""))
 
 /** Runs a compiler-emitted host-control plan. Keep all invocation data on your trusted host. */
 class WitnessSession private constructor(private var handle: Long) : AutoCloseable {
@@ -64,6 +65,7 @@ internal object Native {
     external fun targetClose(target: Long)
     external fun proofPrepare(target: Long, witness: Long, descriptor: ByteArray, chainParameters: ByteArray,
         srs: ByteArray, entropy: ByteArray): Long
+    external fun prepareCall(descriptor: ByteArray, inputs: ByteArray, caller: ByteArray, callee: ByteArray): Long
     external fun proofOpen(descriptor: ByteArray, configuration: ByteArray, chainParameters: ByteArray,
         srs: ByteArray, entropy: ByteArray): Long
     external fun proofAdvance(proof: Long): ByteArray

@@ -48,14 +48,21 @@ class KeptRuns(unittest.TestCase):
             code, output = self.run_command()
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output), {
-            "deployments": 12, "receipts": 28, "releaseApproved": False,
-            "runs": dict.fromkeys(("hosts", "native", "native-loss"), "signed")})
+            "deployments": 4, "receipts": 12, "releaseApproved": False,
+            "runs": {"hosts": "signed", "native": "paused", "native-loss": "paused"}})
 
     def test_an_unsigned_missing_or_changed_run_is_an_error(self):
         with synthetic.signed_parts(synthetic.UNSIGNED):
             self.assertIn("source part of the ScalarWitness review is not signed", self.run_command()[0])
         raws = self.raws()
         for run in raws:
+            if run != "hosts":
+                with synthetic.signed_runs(raws):
+                    Path(scalar_review.RUNS[run]).write_bytes(b"stale")
+                    self.assertEqual(self.run_command()[0], 0)
+                    with self.assertRaisesRegex(ValueError, "changed after it was signed"):
+                        self.compare_all()
+                continue
             others = {name: raw for name, raw in raws.items() if name != run}
             with self.subTest(unsigned=run), synthetic.signed_runs(others):
                 Path(scalar_review.RUNS[run]).write_bytes(raws[run])
@@ -78,8 +85,8 @@ class KeptRuns(unittest.TestCase):
                 Path(scalar_review.RUNS[run]).write_bytes(raw)
             code, output = self.run_command("--candidate")
             self.assertEqual(code, "run part not signed: these runs are no evidence")
-            self.assertEqual(json.loads(output)["runs"], dict.fromkeys(raws, "not signed"))
-            Path(scalar_review.RUNS["native"]).unlink()
+            self.assertEqual(json.loads(output)["runs"], {"hosts": "not signed", "native": "paused", "native-loss": "paused"})
+            Path(scalar_review.RUNS["hosts"]).unlink()
             code, output = self.run_command("--candidate")
             self.assertIn("no run yet", code)
             self.assertEqual(output, "")
@@ -98,11 +105,15 @@ class KeptRuns(unittest.TestCase):
             with self.subTest(field=field), synthetic.signed_runs(self.raws()):
                 self.assertIn("different programs", self.run_command()[0])
 
+    def compare_all(self):
+        return CHECKER["compare"](Path("report"), IDENTITY, scalar_review.signed_run, NATIVE["PACKAGES"])
+
     def test_no_run_reuses_a_receipt_of_another(self):
         copied = deepcopy(self.runs["native"])
         self.runs["native-loss"].update(receipts=copied["receipts"], starts=copied["starts"])
         with synthetic.signed_runs(self.raws()):
-            self.assertIn("reused contract", self.run_command()[0])
+            with self.assertRaisesRegex(ValueError, "reused contract"):
+                self.compare_all()
         chain = self.runs["native"]["receipts"]["rust"]
         for key in ("transactionId", "extrinsicHash"):
             self.runs["native-loss"] = synthetic.RUNS["native_audit"](
@@ -111,7 +122,8 @@ class KeptRuns(unittest.TestCase):
             before = second[key]
             second[key] = chain["call"][key]
             with self.subTest(key=key), synthetic.signed_runs(self.raws()):
-                self.assertIn(f"reused {key}", self.run_command()[0])
+                with self.assertRaisesRegex(ValueError, f"reused {key}"):
+                    self.compare_all()
             second[key] = before
 
 

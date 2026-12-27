@@ -218,7 +218,7 @@ open class WitnessSmoke : Instrumentation() {
         val options = JSONObject(File(directory, "target.json").readText())
         check(options.getInt("k") == 9)
         if (ttl != null) options.put("ttl", ttl)
-        val state = """{"state":{"total":"0"}}""".toByteArray(Charsets.UTF_8)
+        val state = """{"state":{}}""".toByteArray(Charsets.UTF_8)
         val targetDescriptor = JSONObject(options.toString()).put("bundleDirectory", bundle.canonicalPath)
         val wrongTarget = JSONObject(targetDescriptor.toString())
             .put("profile", "midnight-ledger-10").bytes()

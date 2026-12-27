@@ -7,7 +7,7 @@ import {submitPreparedMaintenance, transact} from "../dist/transaction.js"
 import {browserAttempt} from "../../web/transaction.mjs"
 
 // Swift, Kotlin and Node check the same rows.
-const {stepErrors, observedPhases} = JSON.parse(readFileSync(new URL("../../bridge/refusals.json", import.meta.url)))
+const {stepErrors, observedPhases, submittedPhases} = JSON.parse(readFileSync(new URL("../../bridge/refusals.json", import.meta.url)))
 const [attemptId, transactionId, contractAddress, other] = ["a", "b", "c", "d"].map(c => c.repeat(64))
 const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const identity = {profile, attemptId, contractAddress, event: "Call"}
@@ -36,7 +36,7 @@ function driver(command, status) {
 const run = (io, command) => command === "restore" ? transact(io, transactionId) : transact(io)
 
 test("each shared step error reaches the application with its own code", async () => {
-  assert.equal(stepErrors.filter(({refusal}) => refusal).length, 8)
+  assert.equal(stepErrors.filter(({refusal}) => refusal).length, 9)
   for (const {command, error, refusal, guaranteedPartApplied} of stepErrors) {
     const io = driver(command, failed(command, error, guaranteedPartApplied))
     await assert.rejects(run(io, command), thrown => {
@@ -60,6 +60,15 @@ test("each shared step error reaches the application with its own code", async (
   for (const applied of [undefined, null, "true", 1])
     await assert.rejects(run(driver("observe", failed("observe", "noctium_client_FailedInPart", applied)), "observe"),
       expected("observe", null))
+})
+
+test("only a durable rejection ends submission", async () => {
+  assert.equal(submittedPhases.length, 2)
+  for (const {phase, durableAcknowledged, refusal} of submittedPhases) {
+    const io = driver("submit", {...done(phase), durableAcknowledged})
+    await assert.rejects(transact(io), expected("submit", refusal))
+    assert.deepEqual(io.calls, ["prepare", "submit"])
+  }
 })
 
 test("only a journaled terminal phase ends an observed attempt", async () => {
@@ -138,11 +147,11 @@ const outcomes = [...new Map([...stepErrors, ...observedPhases.map(row => ({comm
   .filter(({refusal}) => refusal)
   .map(row => [`${row.refusal} ${row.guaranteedPartApplied}`, row])).values()]
 // Nothing took effect and nothing still can, so the application may submit again.
-const repeatable = ["stale_state", "chain_parameters_changed", "no_record", "rejected"]
+const repeatable = ["stale_state", "outside_time_to_dismiss", "chain_parameters_changed", "no_record", "rejected"]
 const unresolved = ["included_elsewhere", "state_superseded", "failed_in_part", "reported_expired", "conflicted"]
 
 test("a transaction host keeps each code and stops after a call that took effect or still can", async () => {
-  assert.equal(outcomes.length, 10)
+  assert.equal(outcomes.length, 11)
   assert.deepEqual(new Set(outcomes.map(({refusal}) => refusal)), new Set([...repeatable, ...unresolved]))
   for (const {command, refusal, guaranteedPartApplied} of outcomes) {
     let submissions = 0
@@ -155,6 +164,16 @@ test("a transaction host keeps each code and stops after a call that took effect
     const again = unresolved.includes(refusal) ? {code: "unavailable_capability"} : expected(command, refusal)
     await assert.rejects(transport.deploy({}), again, `a second submission after ${refusal}`)
     assert.equal(submissions, unresolved.includes(refusal) ? 1 : 2)
+  }
+})
+
+test("the public host preserves the exact intent refusal before submission", async () => {
+  for (const code of ["missing_intent_sha256", "intent_sha256_mismatch"]) {
+    const worker = {metadata, close() {}, openCall: assert.fail, openDeployment: async () => ({
+      attemptId, close() {}, transaction: {async submit() { throw new SdkError(code) }}
+    })}
+    const {transport} = openTransactionHost(generated, worker)
+    await assert.rejects(transport.deploy({}), {code, message: code, attemptId: undefined})
   }
 })
 

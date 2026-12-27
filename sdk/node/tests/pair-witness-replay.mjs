@@ -170,7 +170,7 @@ async function replay(scratch) {
           attemptId: deployId,
           transaction: nativeAttempt({
             client, localnet, profile, attemptId: deployId, contractAddress, event: 'Deploy',
-            networkId, maxDust, approve: approves, checkpoint: () => {},
+            networkId, maxDust, intentSha256: parse(client.advance()).intentSha256, approve: approves, checkpoint: () => {},
           }),
           close() {
             try {
@@ -249,7 +249,7 @@ async function replay(scratch) {
             attemptId: id, result: null,
             transaction: nativeAttempt({
               client: guarded, localnet, profile, attemptId: id, contractAddress, event: 'Call',
-              entrypoint, networkId, maxDust, approve: approves,
+              entrypoint, networkId, maxDust, intentSha256: parse(client.advance()).intentSha256, approve: approves,
               async checkpoint({context: bytes, transactionId: submitted}) {
                 assert.equal(transactionId, undefined);
                 await writeFile(checkpoint, bytes, {flag: 'wx', mode: 0o600});

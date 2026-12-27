@@ -8,6 +8,7 @@ static const char pending[] =
     R"("profile":"midnight-ledger-10-zkir-4.0.0-rc.2","hasPrivateArguments":true,)"
     R"("attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)"
     R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
+    R"("intentSha256":"9999999999999999999999999999999999999999999999999999999999999999",)"
     R"("event":"Deploy"})";
 static const char accepted[] = "{\"status\":\"accepted\"}";
 static const char maintenance_accepted[] = R"({"status":"accepted","event":"Maintain"})";
@@ -218,6 +219,7 @@ int32_t noctium_client_resume(uint64_t client, const uint8_t *meta, size_t lengt
   uint64_t reply, uint64_t *result) {
   if (client != 99 || !request_live || !reply_live || reply_reject ||
       (reply != 88 && reply != 89) ||
+      !contains(meta, length, "\"intentSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"") ||
       !contains(meta, length, "\"requestId\":\"123\"")) return NOCTIUM_NATIVE_INVALID_RESPONSE;
   request_live = 0;
   reply_live = 0;

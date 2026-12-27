@@ -102,7 +102,7 @@ async function deploy({config, descriptor}, journal, target) {
         target.checkKeys(config.srs, config.k, config.proofParametersSha256)
         try { client = target.startDeployment(binding.entrypoint, descriptor, setup) }
         finally { setup.fill(0) }
-        const attempt = browserAttempt({client, event: "Deploy", attemptId, contractAddress,
+        const attempt = browserAttempt({client, intentSha256: decode(client.status()).intentSha256, event: "Deploy", attemptId, contractAddress,
           profile: binding.profile, ...spending(descriptor), approve, provider: providerReply, journal,
           checkpoint: record => journal.saveTransaction("deployment", record)})
         return {
@@ -164,7 +164,7 @@ async function submit({config, descriptor}, journal, target, state, previous, ke
         }, signal)
         proved = call.proved
         client = proved.startCallClient(descriptor)
-        const attempt = browserAttempt({client, event: "Call", attemptId, contractAddress,
+        const attempt = browserAttempt({client, intentSha256: call.intentSha256, event: "Call", attemptId, contractAddress,
           profile: binding.profile, entrypoint: binding.entrypoint, ...spending(descriptor), approve,
           async checkpoint(record) {
             check(!transactionId && record.attemptId === attemptId && record.contractAddress === contractAddress &&

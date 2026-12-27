@@ -24,7 +24,7 @@ class BrowserInterruption(unittest.TestCase):
 
     def test_finality_and_start(self):
         late = {"height": self.rows["deployment"]["height"], "blockHash": "1" * 64}
-        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+        with self.assertRaisesRegex(ValueError, "deployment before or at start$"):
             browser.report(late, self.rows, {}, BUILD)
         crossed = [{**self.rows, "call": self.rows["secondCall"], "secondCall": self.rows["call"]}]
         for role in self.rows:
@@ -32,7 +32,7 @@ class BrowserInterruption(unittest.TestCase):
             changed[role]["contractStateSha256"] = "0" * 64
             crossed += [changed, {key: row for key, row in self.rows.items() if key != role}]
         for rows in crossed:
-            with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
+            with self.assertRaisesRegex(ValueError, "state digest$" if len(rows) == 3 else "continuation fields$"):
                 browser.report(self.start, rows, {}, BUILD)
 
     def test_live_projection_requires_all_flags(self):
@@ -71,7 +71,7 @@ class BrowserInterruption(unittest.TestCase):
             target.write_bytes(b"original")
             browser.verify_stage(web, expected)
             target.write_bytes(b"changed")
-            with self.assertRaisesRegex(ValueError, "changed browser input"):
+            with self.assertRaisesRegex(ValueError, "^changed browser input: served asset$"):
                 browser.verify_stage(web, expected)
             target.write_bytes(b"original")
             extra = web / "extra"
@@ -99,7 +99,7 @@ class BrowserInterruption(unittest.TestCase):
                     path = root / source
                     original = path.read_bytes()
                     path.write_bytes(original + b" ")
-                    with self.assertRaisesRegex(ValueError, "changed browser input"):
+                    with self.assertRaisesRegex(ValueError, "^changed browser input: driver$"):
                         browser.stage_drivers(web, drivers)
                     path.write_bytes(original)
 

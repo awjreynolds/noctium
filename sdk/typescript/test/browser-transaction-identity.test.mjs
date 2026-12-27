@@ -8,7 +8,7 @@ const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const artifact = suffix => readFileSync(new URL(
   "../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim." + suffix, import.meta.url))
-const proved = {free() { assert.fail("a successful proof was freed") }}
+const proved = {intentSha256: () => "9".repeat(64), deploymentIntentSha256: () => undefined, free() { assert.fail("a successful proof was freed") }}
 const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "TypedWitness.ScalarWitness", entrypoint: "claim"}
 const attemptId = "a".repeat(64)
 const other = "b".repeat(64)
@@ -31,7 +31,7 @@ function replay({identity = lookup, publicChange, privateChange, startup, abiVer
   const effects = [], buffers = []
   let callback, reply
   const witness = {
-    advance() { return encode(reply ? {status: "completed", ...completion} : {abiVersion, status: "need_host", request}) },
+    advanceTransaction() { return encode(reply ? {status: "completed", ...completion} : {abiVersion, status: "need_host", request}) },
     privateRequest() {
       effects.push("private")
       const bytes = encode(hidden)
@@ -64,7 +64,7 @@ function replay({identity = lookup, publicChange, privateChange, startup, abiVer
 test("browser transaction dispatches only the authenticated key or named arguments", async () => {
   for (const identity of [cache, lookup]) {
     const run = replay({identity})
-    assert.deepEqual(await run.result, {proved, result: null})
+    assert.deepEqual(await run.result, {proved, intentSha256: "9".repeat(64), result: null})
     const {name, requestId, operation, capability} = identity
     const args = identity === cache ? {key: "cache/last"} : {seed: "7"}
     assert.deepEqual(run.observed(), {
@@ -110,4 +110,13 @@ test("browser transaction rejects crossed private requests before callback and r
     await reject({privateChange}, true)
   for (const args of [{}, {key: "cache/other"}, {key: "cache/last", seed: "7"}])
     await reject({identity: cache, privateChange: {arguments: args}}, true)
+})
+
+test("browser proof and transaction adapters forbid raw witness advancement", () => {
+  const raw = /\.\s*advance\s*\(/
+  assert.match("witness.advance()", raw)
+  for (const path of ["transaction.mjs", "proof-worker.mjs", "tests/transaction-replay.mjs"]) {
+    const source = readFileSync(new URL("../../web/" + path, import.meta.url), "utf8")
+    assert.doesNotMatch(source, raw, path)
+  }
 })

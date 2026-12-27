@@ -253,7 +253,7 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
       beginWitness(_state, _descriptor, parameters, _srs, bytes) {
         const {hostContext} = decode(bytes)
         assert.equal(parameters.length, 791)
-        return {advance: () => encode({status: "need_host", request: {attemptId: hostContext.attemptId,
+        return {advanceTransaction: () => encode({status: "need_host", request: {attemptId: hostContext.attemptId,
           operation: "private_state.read.v1", capability: "private", name: "cache"}}),
         cancelToState: () => state, free() {}}
       }
@@ -286,7 +286,7 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
         digest: createHash("sha256").update(bytes).digest("hex"), bytes})
     }
     globalThis.fixture = {
-      prove() { return {proved: {startCallClient: () => call, free() {}}, result: null} },
+      prove() { return {proved: {intentSha256: () => "9".repeat(64), startCallClient: () => call, free() {}}, result: null} },
       async continue(worker, attemptId, options) {
         assert.equal(options !== undefined, dropAck)
         activeId = attemptId
@@ -423,7 +423,7 @@ test("each refused browser attempt fails under its own code", async t => {
       },
       provider(operation) { requests.push(operation) },
       askParameters() { requests.push("chain.parameters.v1") },
-      prove: () => ({proved: {startCallClient: () => ({free() {}}), free() {}}, result: null}),
+      prove: () => ({proved: {intentSha256: () => "9".repeat(64), startCallClient: () => ({free() {}}), free() {}}, result: null}),
       async continue(worker, attemptId) {
         const call = await worker.openCall({public: {expected: "18"}, private: {seed: "9"}})
         assert.equal(call.attemptId, attemptId)

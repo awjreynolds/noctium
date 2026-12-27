@@ -1,6 +1,7 @@
 """Check the public summary of a live run on a synthetic run, without a ledger or a proof replay."""
 from copy import deepcopy
 import hashlib
+import re
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
@@ -69,8 +70,8 @@ class Publication(unittest.TestCase):
     def test_a_run_says_that_its_run_part_is_not_signed(self):
         self.verify(self.summary)
         self.assertEqual(self.summary["runReview"], "not signed")
-        self.refuse("unexpected live SDK summary", lambda run: run.update(runReview="signed"))
-        self.refuse("unexpected live SDK summary", lambda run: run.pop("runReview"))
+        self.refuse("unexpected live SDK summary: runReview$", lambda run: run.update(runReview="signed"))
+        self.refuse("unexpected live SDK summary: missing runReview$", lambda run: run.pop("runReview"))
 
     def test_an_unsigned_source_part_stops_the_check(self):
         with patch.object(scalar_review, "verify_source_review", side_effect=scalar_review.NotSigned("not signed")), \
@@ -83,18 +84,20 @@ class Publication(unittest.TestCase):
         for summary, terminated in ((crash, False), (self.summary, True),
                                     *((dict(crash, nodeTerminatedAfterAcceptance=bad), True)
                                       for bad in (False, 1, "true", None))):
-            with self.subTest(terminated=terminated), self.assertRaisesRegex(ValueError, "unexpected live SDK summary"):
+            reason = ("extra fields" if not terminated else "missing nodeTerminatedAfterAcceptance"
+                      if summary is self.summary else "nodeTerminatedAfterAcceptance") + "$"
+            with self.subTest(terminated=terminated), self.assertRaisesRegex(ValueError, reason):
                 self.verify(summary, terminated=terminated)
 
     def test_every_claim_is_required_and_exact(self):
         for control in (*CHECKER["CONTROLS"], *REFUSALS):
             for bad in (False, 1, "true", None):
-                self.refuse("unexpected live SDK summary",
+                self.refuse(f"unexpected live SDK summary: {control}OnBothHosts$",
                             lambda run, bad=bad: run.update({control + "OnBothHosts": bad}))
-            self.refuse("unexpected live SDK summary", lambda run: run.pop(control + "OnBothHosts"))
+            self.refuse(f"unexpected live SDK summary: missing {control}OnBothHosts$", lambda run: run.pop(control + "OnBothHosts"))
         for field, value in (("private", "private-marker"), ("releaseApproved", 0),
                              ("localnetProjectionSha256", "0" * 64), ("sourceReviewSha256", "0" * 64)):
-            self.refuse("unexpected live SDK summary", lambda run: run.update({field: value}))
+            self.refuse("unexpected live SDK summary: " + ("extra fields" if field == "private" else field) + "$", lambda run: run.update({field: value}))
 
     def test_another_build_is_refused(self):
         def pin(name, value="0" * 64, member=None):
@@ -104,31 +107,31 @@ class Publication(unittest.TestCase):
                     run["buildSha256"]["installedFiles"][member] = value
             return change
 
-        graph = "unexpected live SDK application graph"
+        graph = "unexpected live SDK application graph: "
         for name in LIVE_GRAPH_OUTPUTS:
-            self.refuse(graph, pin(name))
+            self.refuse(graph + re.escape(name) + "$", pin(name))
         for name in corpus.REPLAY_WORKERS:
             self.refuse("unexpected SDK replay worker", pin(name))
-        self.refuse(graph, pin("transactionHost", member="typescript/dist/transaction-host.js"))
+        self.refuse(graph + r"typescript/dist/transaction-host\.js$", pin("transactionHost", member="typescript/dist/transaction-host.js"))
         self.refuse("unexpected SDK replay Node adapter", pin("nodeAdapter", member="node/transaction.mjs"))
         self.refuse("unexpected browser adapter", pin("browserAdapter"))
         for name in ("scalarDevelopmentEdition", "sdkBoundaryReport", "browserController", "proofParameters"):
-            self.refuse("invalid SDK audit corpus", pin(name))
-        for change in (lambda run: run["buildSha256"].pop("nodeRunner"),
-                       lambda run: run["buildSha256"].update(nodeContractRequest="1" * 64)):
-            self.refuse("invalid SDK audit corpus", change)
-        self.refuse("invalid SDK archive", lambda run: run["buildSha256"]["installedFiles"].pop("LICENSE"))
+            self.refuse(f"invalid SDK audit corpus: {name}$", pin(name))
+        for reason, change in (("build fields", lambda run: run["buildSha256"].pop("nodeRunner")),
+                       ("chunk count", lambda run: run["buildSha256"].update(nodeContractRequest="1" * 64))):
+            self.refuse(f"invalid SDK audit corpus: {reason}$", change)
+        self.refuse("invalid SDK archive or installed files: inventory$", lambda run: run["buildSha256"]["installedFiles"].pop("LICENSE"))
         [chunk, _] = [name for name in LIVE_GRAPH_OUTPUTS if name.startswith("web/chunk-")]
 
         def rename(run):
             run["buildSha256"]["web/chunk-01234567.js"] = run["buildSha256"].pop(chunk)
 
-        self.refuse(graph, rename)
+        self.refuse(graph + "output names$", rename)
 
     def test_another_operation_or_other_heights_are_refused(self):
         self.refuse("unexpected development operation profile",
                     lambda run: run["operationProfile"].update(entrypointIndex=1))
-        self.refuse("invalid ScalarWitness finality evidence",
+        self.refuse("invalid ScalarWitness finality evidence: inclusion height$",
                     lambda run: run["finalizedHeads"]["normal"].update(node=["7", "8", "9"]))
 
     def test_heights_that_the_scenario_forbids_are_refused(self):
@@ -154,28 +157,28 @@ class Publication(unittest.TestCase):
         for change, text in (
             (
                 {"transactionId": followups["dropped"]["browser"]["transactionId"]},
-                "invalid SDK audit corpus",
+                "invalid SDK audit corpus: followup transactions$",
             ),
             (
                 {"extrinsicHash": followups["dropped"]["browser"]["extrinsicHash"]},
-                "invalid SDK audit corpus",
+                "invalid SDK audit corpus: followup extrinsics$",
             ),
             (
                 {"blockHash": genesis, "finalizedHash": genesis},
-                "invalid ScalarWitness finality evidence",
+                "invalid ScalarWitness finality evidence: finalized block hash$",
             ),
-            ({"private": "private-marker"}, "invalid ScalarWitness finality evidence"),
+            ({"private": "private-marker"}, "invalid ScalarWitness finality evidence: receipt fields$"),
         ):
             changed = deepcopy(self.summary)
             changed["followupReceipts"]["normal"]["node"].update(change)
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, text):
                 corpus.followup_fields(changed)
         for rows, text in (
-            ({"node": followups["normal"]["node"]}, "invalid SDK audit corpus"),
-            ({**followups["normal"], "extra": {}}, "invalid SDK audit corpus"),
+            ({"node": followups["normal"]["node"]}, "invalid SDK audit corpus: followup hosts$"),
+            ({**followups["normal"], "extra": {}}, "invalid SDK audit corpus: followup hosts$"),
             (
                 {**followups["normal"], "node": followups["normal"]["browser"]},
-                "invalid ScalarWitness finality evidence",
+                "invalid ScalarWitness finality evidence: second call address$",
             ),
         ):
             with self.assertRaisesRegex(ValueError, text):
