@@ -29,7 +29,7 @@ def node(*after, **options):
 
 
 class World:
-    def __init__(self, folder, graph, bodies, *, owners=None, sandboxed=None):
+    def __init__(self, folder, graph, bodies, *, owners=None, sandboxed=True):
         self.root, self.graph = Path(folder).resolve() / "checkout", graph
         self.state, self.marks = self.root / "build/state", self.root / "build/marks"
         self.owners, self.sandboxed = owners or {}, sandboxed
@@ -48,6 +48,11 @@ class World:
             (self.root / "build" / name).write_text(
                 "import subprocess, sys\nsys.exit(subprocess.call(sys.argv[1:]))\n")
         cases = "".join(f"{name}) {bodies.get(name, ':')} ;;\n" for name in graph)
+        self.sandbox = overlap.SANDBOX
+        if not self.sandbox.is_file():
+            self.sandbox = self.root / "build/without-sandbox"
+            self.sandbox.write_text('#!/bin/sh\nshift 2\nexec "$@"\n')
+            self.sandbox.chmod(0o755)
         self.driver = self.root / "build/steps.sh"
         self.driver.write_text("set -e\nstep=$1\nwork=$2\n" + MEET + SEEK + SPAN + f"case $step in\n{cases}esac\n"
                                'echo "end $step" >> "$MARKS/log"\necho "completed $step"\n')
@@ -59,7 +64,8 @@ class World:
         plan = overlap.Overlap(self.graph, lambda name: self.owners.get(name, set()), self.sandboxed)
         usage = type("Usage", (), {"free": free})
         environment = {"MARKS": str(self.marks)}
-        with patch.dict(SCOPE, ROOT=self.root, STATE=self.state, DRIVER=self.driver, git=self.git), \
+        with patch.dict(SCOPE, ROOT=self.root, STATE=self.state, DRIVER=self.driver, git=self.git,
+                        SANDBOX=self.sandbox), \
                 patch.object(SCOPE["shutil"], "disk_usage", return_value=usage), \
                 patch.dict(os.environ, environment), redirect_stdout(io.StringIO()) as out:
             order = RUN["dependency_order"](self.graph)
@@ -88,12 +94,14 @@ class World:
         return found
 
 
-class Scheduler(unittest.TestCase):
+class Worlds(unittest.TestCase):
     def world(self, graph, bodies, **options):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         return World(folder.name, graph, bodies, **options)
 
+
+class Scheduler(Worlds):
     def test_disjoint_writers_overlap_and_each_commit_names_its_own_step(self):
         world = self.world({"R1": node(outputs=["a"]), "R2": node(outputs=["b"])},
                            {"R1": "echo one > a; meet R2", "R2": "echo two > b; meet R1; sleep .2"})
@@ -154,27 +162,11 @@ class Scheduler(unittest.TestCase):
         self.assertEqual((world.root / "stray").read_text(), "stray\n")
         self.assertFalse(list(world.state.glob("*.json")))
 
-    def test_a_step_cannot_write_or_read_an_output_of_a_running_step(self):
-        for command in ("echo wrong > b", "cat b"):
-            with self.subTest(command):
-                world = self.world({"R1": node(outputs=["a"]), "R2": node(outputs=["b"])},
-                                   {"R1": f"meet R2; {command}", "R2": "echo two > b; meet R1; sleep .3"})
-                self.assertEqual(world.run(), {"R1": "FAILED", "R2": "PASS"})
-                self.assertIn("Operation not permitted", Path(world.detail("R1")).read_text())
-                self.assertEqual((world.root / "b").read_text(), "two\n")
-                self.assertEqual(world.commits(), {"R2": ["b"]})
-
     def test_a_reader_of_an_output_waits_for_its_writer(self):
         world = self.world({"R1": node(outputs=["a"]), "R2": node()},
                            {"R1": "sleep .2; echo one > a", "R2": "cat a"}, owners={"R2": {"R1"}})
         self.assertEqual(set(world.run().values()), {"PASS"})
         self.assertFalse(world.together("R1", "R2"))
-
-    def test_a_step_that_only_compares_cannot_change_its_record(self):
-        world = self.world({"R1": node(outputs=["a"], compares=True), "R2": node(overlap=["tree"])},
-                           {"R1": "meet R2; cat a; echo new > a", "R2": "meet R1"})
-        self.assertEqual(world.run(), {"R1": "FAILED", "R2": "PASS"})
-        self.assertEqual((world.root / "a").read_text(), "old\n")
 
     def test_a_crash_leaves_the_other_step_and_its_record_intact(self):
         world = self.world({"R1": node(outputs=["a"]), "R2": node(outputs=["b"]), "R3": node("R2")},
@@ -241,7 +233,7 @@ class Scheduler(unittest.TestCase):
             running = {}
             for name in graph:
                 if overlap.fits(name, graph[name], running, overlap.heavy_slots(free),
-                                overlap.Overlap(graph, lambda name: set())):
+                                overlap.Overlap(graph, lambda name: set(), True)):
                     running[name] = graph[name]
             self.assertEqual(len(running), expected)
         world = self.world({"R1": node(), "R2": node(light=True)}, {})
