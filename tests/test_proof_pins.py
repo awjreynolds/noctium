@@ -96,3 +96,25 @@ class ProofPins(unittest.TestCase):
             self.assertEqual([c.args[0][:2] for c in calls.call_args_list], [["git", "diff"]])
             for text in (checker["REPORT"], hashlib.sha256(candidate.read_bytes()).hexdigest(), "source diff"):
                 self.assertIn(text, log.getvalue())
+
+    def test_compiler_product_drift_lists_all_affected_files(self):
+        import os
+        import runpy
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        review = runpy.run_path(str(ROOT / "scripts/proofs/pin_review.py"))
+        old = review["digest"](b"old")
+        (self.root / "checker").write_text(old)
+        case = {"source": "source", "pins": {name: {"sha256": old, "holders": ["checker"]}
+                                              for name in ("plan", "noctium.json")}}
+        for name in case["pins"]:
+            (self.root / name).write_bytes(b"old")
+        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review")), redirect_stderr(StringIO()) as log:
+            self.assertFalse(review["check_emission"](self.root, case, self.root))
+            for name in case["pins"]:
+                (self.root / name).write_text(name)
+            self.assertTrue(review["check_emission"](self.root, case, self.root))
+            for name in case["pins"]:
+                self.assertIn("new " + review["digest"](name.encode()), log.getvalue())
+            self.assertEqual((self.root / "checker").read_text(), old)
