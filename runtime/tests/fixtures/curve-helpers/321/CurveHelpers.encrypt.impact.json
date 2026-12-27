@@ -58,7 +58,7 @@
    "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
-   "expression": {"tag": "reference", "name": "result.c1x"},
+   "expression": {"tag": "reference", "name": "c1x"},
    "alignment": "field"},
   {"op": "insert", "n": 1},
   {"storage": false,
@@ -67,7 +67,7 @@
    "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
-   "expression": {"tag": "reference", "name": "result.c1y"},
+   "expression": {"tag": "reference", "name": "c1y"},
    "alignment": "field"},
   {"op": "insert", "n": 1},
   {"storage": false,
@@ -76,7 +76,7 @@
    "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
-   "expression": {"tag": "reference", "name": "result.c2x"},
+   "expression": {"tag": "reference", "name": "c2x"},
    "alignment": "field"},
   {"op": "insert", "n": 1},
   {"storage": false,
@@ -85,13 +85,14 @@
    "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
-   "expression": {"tag": "reference", "name": "result.c2y"},
+   "expression": {"tag": "reference", "name": "c2y"},
    "alignment": "field"},
   {"op": "insert", "n": 1}],
  "nativeCircuitFile": "CurveHelpers.encrypt.zkir",
  "guards": [],
  "entrypoint": "encrypt",
  "contractName": "CurveHelpers",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
  {"sharedBindings":
   [["$helper0", {"tag": "reference", "name": "recipient"}],
@@ -141,40 +142,52 @@
       {"tag": "jubjubMul",
        "scalar": {"tag": "reference", "name": "$helper7"},
        "point": {"tag": "reference", "name": "$helper11"}}},
-     "left": {"tag": "reference", "name": "$helper13"}}],
-   ["$helper15",
-    {"tag": "jubjubCoordinate",
-     "point": {"tag": "reference", "name": "$helper11"},
-     "index": 0}],
-   ["$helper16",
-    {"tag": "jubjubCoordinate",
-     "point": {"tag": "reference", "name": "$helper11"},
-     "index": 1}],
-   ["$helper17",
-    {"tag": "jubjubCoordinate",
-     "point": {"tag": "reference", "name": "$helper13"},
-     "index": 0}],
-   ["$helper18",
-    {"tag": "jubjubCoordinate",
-     "point": {"tag": "reference", "name": "$helper13"},
-     "index": 1}]],
+     "left": {"tag": "reference", "name": "$helper13"}}]],
   "outputs":
   [{"visibility": "public",
     "type": "Native",
-    "name": "result.c1x",
-    "expression": {"tag": "reference", "name": "$helper15"}},
+    "name": "c1x",
+    "expression":
+    {"value":
+     {"tag": "jubjubCoordinate",
+      "point": {"tag": "reference", "name": "$helper11"},
+      "index": 0},
+     "tag": "let",
+     "name": "$helper15",
+     "body": {"tag": "reference", "name": "$helper15"}}},
    {"visibility": "public",
     "type": "Native",
-    "name": "result.c1y",
-    "expression": {"tag": "reference", "name": "$helper16"}},
+    "name": "c1y",
+    "expression":
+    {"value":
+     {"tag": "jubjubCoordinate",
+      "point": {"tag": "reference", "name": "$helper11"},
+      "index": 1},
+     "tag": "let",
+     "name": "$helper16",
+     "body": {"tag": "reference", "name": "$helper16"}}},
    {"visibility": "public",
     "type": "Native",
-    "name": "result.c2x",
-    "expression": {"tag": "reference", "name": "$helper17"}},
+    "name": "c2x",
+    "expression":
+    {"value":
+     {"tag": "jubjubCoordinate",
+      "point": {"tag": "reference", "name": "$helper13"},
+      "index": 0},
+     "tag": "let",
+     "name": "$helper17",
+     "body": {"tag": "reference", "name": "$helper17"}}},
    {"visibility": "public",
     "type": "Native",
-    "name": "result.c2y",
-    "expression": {"tag": "reference", "name": "$helper18"}}],
+    "name": "c2y",
+    "expression":
+    {"value":
+     {"tag": "jubjubCoordinate",
+      "point": {"tag": "reference", "name": "$helper13"},
+      "index": 1},
+     "tag": "let",
+     "name": "$helper18",
+     "body": {"tag": "reference", "name": "$helper18"}}}],
   "name": "encrypt",
   "inputs":
   [{"visibility": "public", "type": "JubjubPoint", "name": "recipient"},
@@ -188,13 +201,10 @@
   [{"tag": "lets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
+     "right": {"tag": "reference", "name": "$helper0"},
      "left":
-     {"tag": "eq",
-      "right": {"tag": "reference", "name": "$helper0"},
-      "left":
-      {"tag": "jubjubMulGenerator",
-       "scalar": {"tag": "reference", "name": "$helper7"}}}},
+     {"tag": "jubjubMulGenerator",
+      "scalar": {"tag": "reference", "name": "$helper7"}}},
     "bindings":
     [["$helper0", {"tag": "reference", "name": "recipient"}],
      ["$helper2", {"tag": "reference", "name": "$helper1"}],
@@ -215,10 +225,33 @@
    {"tag": "lets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
+     "right": {"tag": "reference", "name": "$helper2"},
+     "left":
+     {"value": {"tag": "reference", "name": "$helper7"},
+      "tag": "jubjubScalarToNative"}},
+    "bindings":
+    [["$helper2", {"tag": "reference", "name": "$helper1"}],
+     ["$helper4", {"tag": "reference", "name": "$helper3"}],
+     ["$helper6", {"tag": "reference", "name": "$helper5"}],
+     ["$helper7",
+      {"value": {"tag": "reference", "name": "$helper2"},
+       "tag": "jubjubScalarFromNative"}],
+     ["$helper8",
+      {"value": {"tag": "reference", "name": "$helper4"},
+       "tag": "jubjubScalarFromNative"}],
+     ["$helper9",
+      {"value":
+       {"value": {"tag": "reference", "name": "$helper6"},
+        "type": "Native",
+        "tag": "cast"},
+       "tag": "jubjubScalarFromNative"}]]},
+   {"tag": "lets",
+    "body":
+    {"tag": "eq",
+     "right": {"value": false, "tag": "bool"},
      "left":
      {"tag": "eq",
-      "right": {"tag": "reference", "name": "$helper2"},
+      "right": {"value": "0", "tag": "constant"},
       "left":
       {"value": {"tag": "reference", "name": "$helper7"},
        "tag": "jubjubScalarToNative"}}},
@@ -241,16 +274,13 @@
    {"tag": "lets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
+     "right": {"value": false, "tag": "bool"},
      "left":
      {"tag": "eq",
-      "right": {"value": false, "tag": "bool"},
+      "right": {"value": "0", "tag": "constant"},
       "left":
-      {"tag": "eq",
-       "right": {"value": "0", "tag": "constant"},
-       "left":
-       {"value": {"tag": "reference", "name": "$helper7"},
-        "tag": "jubjubScalarToNative"}}}},
+      {"value": {"tag": "reference", "name": "$helper8"},
+       "tag": "jubjubScalarToNative"}}},
     "bindings":
     [["$helper2", {"tag": "reference", "name": "$helper1"}],
      ["$helper4", {"tag": "reference", "name": "$helper3"}],
@@ -270,46 +300,14 @@
    {"tag": "lets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
+     "right": {"value": false, "tag": "bool"},
      "left":
      {"tag": "eq",
-      "right": {"value": false, "tag": "bool"},
-      "left":
-      {"tag": "eq",
-       "right": {"value": "0", "tag": "constant"},
-       "left":
-       {"value": {"tag": "reference", "name": "$helper8"},
-        "tag": "jubjubScalarToNative"}}}},
-    "bindings":
-    [["$helper2", {"tag": "reference", "name": "$helper1"}],
-     ["$helper4", {"tag": "reference", "name": "$helper3"}],
-     ["$helper6", {"tag": "reference", "name": "$helper5"}],
-     ["$helper7",
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "jubjubScalarFromNative"}],
-     ["$helper8",
-      {"value": {"tag": "reference", "name": "$helper4"},
-       "tag": "jubjubScalarFromNative"}],
-     ["$helper9",
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper6"},
-        "type": "Native",
-        "tag": "cast"},
-       "tag": "jubjubScalarFromNative"}]]},
-   {"tag": "lets",
-    "body":
-    {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
-     "left":
-     {"tag": "eq",
-      "right": {"value": false, "tag": "bool"},
-      "left":
-      {"tag": "eq",
-       "right":
-       {"y": {"value": "1", "tag": "constant"},
-        "x": {"value": "0", "tag": "constant"},
-        "tag": "jubjubFromCoordinates"},
-       "left": {"tag": "reference", "name": "$helper0"}}}},
+      "right":
+      {"y": {"value": "1", "tag": "constant"},
+       "x": {"value": "0", "tag": "constant"},
+       "tag": "jubjubFromCoordinates"},
+      "left": {"tag": "reference", "name": "$helper0"}}},
     "bindings":
     [["$helper0", {"tag": "reference", "name": "recipient"}],
      ["$helper2", {"tag": "reference", "name": "$helper1"}],
@@ -330,11 +328,8 @@
    {"tag": "lets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
-     "left":
-     {"tag": "eq",
-      "right": {"tag": "reference", "name": "$helper0"},
-      "left": {"tag": "reference", "name": "$helper10"}}},
+     "right": {"tag": "reference", "name": "$helper0"},
+     "left": {"tag": "reference", "name": "$helper10"}},
     "bindings":
     [["$helper0", {"tag": "reference", "name": "recipient"}],
      ["$helper2", {"tag": "reference", "name": "$helper1"}],
@@ -362,60 +357,8 @@
         "point": {"tag": "reference", "name": "$helper0"},
         "index": 0},
        "tag": "jubjubFromCoordinates"}]]},
-   {"tag": "lets",
+   {"tag": "sharedLets",
     "body":
     {"tag": "eq",
-     "right": {"value": true, "tag": "bool"},
-     "left":
-     {"tag": "eq",
-      "right": {"tag": "reference", "name": "$helper12"},
-      "left": {"tag": "reference", "name": "$helper14"}}},
-    "bindings":
-    [["$helper0", {"tag": "reference", "name": "recipient"}],
-     ["$helper2", {"tag": "reference", "name": "$helper1"}],
-     ["$helper4", {"tag": "reference", "name": "$helper3"}],
-     ["$helper6", {"tag": "reference", "name": "$helper5"}],
-     ["$helper7",
-      {"value": {"tag": "reference", "name": "$helper2"},
-       "tag": "jubjubScalarFromNative"}],
-     ["$helper8",
-      {"value": {"tag": "reference", "name": "$helper4"},
-       "tag": "jubjubScalarFromNative"}],
-     ["$helper9",
-      {"value":
-       {"value": {"tag": "reference", "name": "$helper6"},
-        "type": "Native",
-        "tag": "cast"},
-       "tag": "jubjubScalarFromNative"}],
-     ["$helper10",
-      {"y":
-       {"tag": "jubjubCoordinate",
-        "point": {"tag": "reference", "name": "$helper0"},
-        "index": 1},
-       "x":
-       {"tag": "jubjubCoordinate",
-        "point": {"tag": "reference", "name": "$helper0"},
-        "index": 0},
-       "tag": "jubjubFromCoordinates"}],
-     ["$helper11",
-      {"tag": "jubjubMulGenerator",
-       "scalar": {"tag": "reference", "name": "$helper8"}}],
-     ["$helper12",
-      {"tag": "jubjubMulGenerator",
-       "scalar": {"tag": "reference", "name": "$helper9"}}],
-     ["$helper13",
-      {"tag": "jubjubAdd",
-       "right":
-       {"tag": "jubjubMul",
-        "scalar": {"tag": "reference", "name": "$helper8"},
-        "point": {"tag": "reference", "name": "$helper0"}},
-       "left": {"tag": "reference", "name": "$helper12"}}],
-     ["$helper14",
-      {"tag": "jubjubAdd",
-       "right":
-       {"tag": "jubjubNeg",
-        "point":
-        {"tag": "jubjubMul",
-         "scalar": {"tag": "reference", "name": "$helper7"},
-         "point": {"tag": "reference", "name": "$helper11"}}},
-       "left": {"tag": "reference", "name": "$helper13"}}]]}]}}
+     "right": {"tag": "reference", "name": "$helper12"},
+     "left": {"tag": "reference", "name": "$helper14"}}}]}}

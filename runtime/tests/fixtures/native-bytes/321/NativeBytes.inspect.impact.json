@@ -30,7 +30,7 @@
   {"name": "sliceFirst", "kind": {"cell": "UIntRange<256>"}},
   {"name": "sliceLast", "kind": {"cell": "UIntRange<256>"}},
   {"name": "literalLast", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Bytes<64>",
@@ -253,8 +253,10 @@
  "guards": [],
  "entrypoint": "inspect",
  "contractName": "NativeBytes",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<256>",
     "name": "payload31",

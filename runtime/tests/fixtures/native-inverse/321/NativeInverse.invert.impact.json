@@ -19,7 +19,7 @@
  "state":
  [{"name": "nativeResult", "kind": {"cell": "Native"}},
   {"name": "scalarResult", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [],
  "operations":
  [{"storage": false,
@@ -44,8 +44,10 @@
  "guards": [],
  "entrypoint": "invert",
  "contractName": "NativeInverse",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "nativeValue",

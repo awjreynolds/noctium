@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "stored", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "UIntRange<256>",
@@ -114,8 +114,10 @@
  "guards": [],
  "entrypoint": "store",
  "contractName": "NativeCopy",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "released",

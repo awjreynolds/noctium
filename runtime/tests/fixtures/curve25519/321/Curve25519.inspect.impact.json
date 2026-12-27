@@ -20,7 +20,7 @@
  [{"name": "storedPoint", "kind": {"cell": "Curve25519Point"}},
   {"name": "guardedPoint", "kind": {"cell": "Curve25519Point"}},
   {"name": "storedPoints", "kind": {"map": ["Native", "Curve25519Point"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Curve25519Base",
@@ -773,7 +773,8 @@
     "type": "Curve25519Point",
     "state": "guardedPoint"}]},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Curve25519Base",
     "name": "baseResultValue",

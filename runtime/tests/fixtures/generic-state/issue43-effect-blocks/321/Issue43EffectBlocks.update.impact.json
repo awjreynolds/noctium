@@ -22,7 +22,7 @@
   {"name": "selected", "kind": {"cell": "Native"}},
   {"name": "nested", "kind": {"cell": "Native"}},
   {"name": "final", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "wide"},
   {"type": "Native",
@@ -690,8 +690,10 @@
  "guards": [],
  "entrypoint": "update",
  "contractName": "Issue43EffectBlocks",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue43EffectBlocks",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "choose"},

@@ -23,7 +23,7 @@
   {"name": "serializedFirst", "kind": {"cell": "UIntRange<256>"}},
   {"name": "selectedFirst", "kind": {"cell": "UIntRange<256>"}},
   {"name": "roundTripFirst", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "Bool", "name": "chooseHash"}],
  "operations":
  [{"storage": false,
@@ -115,8 +115,10 @@
  "guards": [],
  "entrypoint": "inspect",
  "contractName": "NativeByteReverse",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<256>",
     "name": "rawFirst",

@@ -23,7 +23,7 @@
   {"sealed": true, "name": "initialized", "kind": {"cell": "Bool"}},
   {"sealed": true, "name": "version", "kind": {"opaqueString": true}},
   {"name": "supply", "kind": {"cell": "UIntRange<18446744073709551616>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "UIntRange<256>",
@@ -68,7 +68,8 @@
     "type": "OpaqueString",
     "state": "version"}]},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Bool",
     "name": "ready",

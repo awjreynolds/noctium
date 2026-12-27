@@ -19,7 +19,7 @@
  "state":
  [{"name": "current", "kind": {"cell": "Native"}},
   {"name": "allowances", "kind": {"map": ["Native", "Native"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "Native", "name": "account"}],
  "operations":
  [{"storage": false,
@@ -82,8 +82,10 @@
  "guards": [],
  "entrypoint": "apply",
  "contractName": "Issue43ConditionalWrites",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue43ConditionalWrites",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

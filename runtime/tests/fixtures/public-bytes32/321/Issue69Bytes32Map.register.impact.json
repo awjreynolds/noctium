@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "registered", "kind": {"map": ["Bytes<32>", "Bool"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>", "name": "probe"},
   {"type": "Bool", "name": "existed"},
@@ -131,8 +131,10 @@
    "left": {"tag": "reference", "name": "marker"}}],
  "entrypoint": "register",
  "contractName": "Issue69Bytes32Map",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue69Bytes32Register",
   "inputs":
   [{"visibility": "public", "type": "Bytes<32>", "name": "probe"},

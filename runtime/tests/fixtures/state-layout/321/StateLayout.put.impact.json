@@ -58,7 +58,7 @@
   {"name": "members", "kind": {"tree": {"set": "UIntRange<65536>"}}},
   {"name": "queue", "kind": {"tree": {"list": {"scalar": "UIntRange<1000>"}}}},
   {"name": "total", "kind": {"tree": {"counter": true}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "ready"},
   {"type": "UIntRange<65536>", "name": "count"},
@@ -651,7 +651,8 @@
  "contractName": "StateLayout",
  "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "layoutValues",
   "inputs":
   [{"visibility": "public", "type": "Bool", "name": "ready"},

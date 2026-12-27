@@ -637,6 +637,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "debitR must be nonzero",
      "condition":
      {"tag": "eq",
       "span":
@@ -978,6 +979,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "creditR must be nonzero",
      "condition":
      {"tag": "eq",
       "span":
@@ -1195,6 +1197,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "memoR must be nonzero",
      "condition":
      {"tag": "eq",
       "span":
@@ -1403,6 +1406,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "accountId does not match derivedAccountId",
      "condition":
      {"tag": "eq",
       "span":
@@ -1428,6 +1432,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "ownerPk is the identity",
      "condition":
      {"tag": "eq",
       "span":
@@ -1466,6 +1471,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "recipientPk is the identity",
      "condition":
      {"tag": "eq",
       "span":
@@ -1504,6 +1510,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "encrypted balance does not match the opening",
      "condition":
      {"tag": "eq",
       "span":
@@ -1583,6 +1590,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "recovered does not match remainingPoint",
      "condition":
      {"tag": "eq",
       "span":
@@ -1608,6 +1616,7 @@
      {"line": 110,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "empty recipient",
      "condition":
      {"tag": "eq",
       "span":

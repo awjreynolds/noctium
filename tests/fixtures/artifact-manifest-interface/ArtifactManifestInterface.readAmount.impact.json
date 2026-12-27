@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "UIntRange<256>",
@@ -42,8 +42,10 @@
  "guards": [],
  "entrypoint": "readAmount",
  "contractName": "ArtifactManifestInterface",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "manifestAmountInputs",
   "inputs":
   [{"visibility": "public", "type": "UIntRange<256>", "name": "request"}],

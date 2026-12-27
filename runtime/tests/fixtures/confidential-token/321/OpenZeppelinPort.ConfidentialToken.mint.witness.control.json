@@ -399,6 +399,7 @@
      {"line": 36,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "balanceR must be nonzero",
      "condition":
      {"tag": "eq",
       "span":
@@ -444,6 +445,7 @@
      {"line": 36,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "memoR must be nonzero",
      "condition":
      {"tag": "eq",
       "span":
@@ -489,6 +491,7 @@
      {"line": 36,
       "file": "examples/openzeppelin/ConfidentialToken.lean",
       "column": 1},
+     "message": "empty recipient",
      "condition":
      {"tag": "eq",
       "span":

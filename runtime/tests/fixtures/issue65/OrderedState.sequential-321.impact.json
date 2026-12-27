@@ -22,7 +22,7 @@
   {"name": "flag", "kind": {"cell": "Bool"}},
   {"name": "amount", "kind": {"cell": "UIntRange<256>"}},
   {"name": "spent", "kind": {"map": ["Native", "Bool"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "initial"},
   {"type": "Native", "name": "afterFirst"},
@@ -152,8 +152,10 @@
    "left": {"tag": "reference", "name": "stableAfterMapInsert"}}],
  "entrypoint": "sequential",
  "contractName": "OrderedState",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "emptyCircuit",
   "inputs": [],
   "file": "emptyCircuit.zkir",

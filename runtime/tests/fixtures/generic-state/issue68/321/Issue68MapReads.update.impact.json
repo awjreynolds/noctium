@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "balances", "kind": {"map": ["Native", "Native"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "account"},
   {"type": "Native", "name": "previous"},
@@ -80,8 +80,10 @@
    "left": {"tag": "reference", "name": "updated"}}],
  "entrypoint": "update",
  "contractName": "Issue68MapReads",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue68MapRead",
   "inputs": [{"visibility": "public", "type": "Native", "name": "account"}],
   "file": "issue68MapRead.zkir",

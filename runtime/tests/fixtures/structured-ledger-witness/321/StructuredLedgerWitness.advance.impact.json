@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "balance", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Native",
@@ -276,8 +276,10 @@
     {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxx"}}}],
  "entrypoint": "advance",
  "contractName": "StructuredLedgerWitness",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "StructuredLedgerWitness.advance.circuit",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

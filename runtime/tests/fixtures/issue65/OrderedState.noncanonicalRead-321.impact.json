@@ -22,7 +22,7 @@
   {"name": "flag", "kind": {"cell": "Bool"}},
   {"name": "amount", "kind": {"cell": "UIntRange<256>"}},
   {"name": "spent", "kind": {"map": ["Native", "Bool"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "Bool", "name": "observedFlag"}],
  "operations":
  [{"storage": false,
@@ -49,8 +49,10 @@
    "left": {"tag": "reference", "name": "observedFlag"}}],
  "entrypoint": "noncanonicalRead",
  "contractName": "OrderedState",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "emptyCircuit",
   "inputs": [],
   "file": "emptyCircuit.zkir",

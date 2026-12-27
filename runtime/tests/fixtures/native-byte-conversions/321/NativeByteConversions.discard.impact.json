@@ -21,7 +21,7 @@
   {"name": "scalarResult", "kind": {"cell": "Native"}},
   {"name": "xResult", "kind": {"cell": "Native"}},
   {"name": "yResult", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [],
  "operations":
  [{"storage": false,
@@ -37,8 +37,10 @@
  "guards": [],
  "entrypoint": "discard",
  "contractName": "NativeByteConversions",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "constant",

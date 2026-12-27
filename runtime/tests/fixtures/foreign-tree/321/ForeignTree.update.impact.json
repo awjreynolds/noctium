@@ -32,7 +32,7 @@
    {"tree":
     {"map":
      ["Bytes<32>", {"map": ["Bytes<32>", {"scalar": "Secp256k1Point"}]}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "returns":
  [{"visibility": "public",
    "type": "Curve25519Scalar",
@@ -1207,7 +1207,8 @@
  "contractName": "ForeignTree",
  "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "foreignTreeValues",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "owner"},

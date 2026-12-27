@@ -19,7 +19,7 @@
  "state":
  [{"name": "marker", "kind": {"cell": "Native"}},
   {"name": "balances", "kind": {"map": ["Native", "Native"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Native", "name": "account"},
   {"type": "Bool", "name": "enabled"},
@@ -235,8 +235,17 @@
  "guards": [],
  "entrypoint": "update",
  "contractName": "Issue43GuardedReads",
+ "constructor":
+ {"parameters": [],
+  "initializers":
+  [{"value":
+    {"kind": "scalarExpression",
+     "expression": {"value": "23", "tag": "constant"}},
+    "type": "Native",
+    "state": "marker"}]},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue43GuardedReads",
   "inputs":
   [{"visibility": "public", "type": "Native", "name": "account"},

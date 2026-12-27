@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "observedUser", "kind": {"cell": "Bytes<32>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bool", "name": "present"},
   {"type": "Bool", "name": "isContract"},
@@ -60,8 +60,10 @@
    "left": {"tag": "reference", "name": "isContract"}}],
  "entrypoint": "observe",
  "contractName": "NativeUserCaller",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "observeUserCallerInputs",
   "inputs": [],
   "file": "observeUserCallerInputs.zkir",

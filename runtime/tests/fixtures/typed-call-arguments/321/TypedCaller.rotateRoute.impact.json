@@ -19,7 +19,7 @@
  "state":
  [{"name": "route", "kind": {"cell": "Bytes<32>"}},
   {"name": "adminCommitment", "kind": {"cell": "Native"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>", "name": "newTarget"},
   {"type": "Native", "name": "admin"}],
@@ -54,8 +54,10 @@
     "tag": "transientHash"}}],
  "entrypoint": "rotateRoute",
  "contractName": "TypedCaller",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "rotateRouteInput",
   "inputs":
   [{"visibility": "public", "type": "Bytes<32>", "name": "newTarget"},

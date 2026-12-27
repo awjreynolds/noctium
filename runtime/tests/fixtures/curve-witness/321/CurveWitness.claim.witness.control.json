@@ -60,6 +60,7 @@
      "name": "returnedPoint"},
     {"tag": "assert",
      "span": {"line": 8, "file": "tests/CurveWitness.lean", "column": 1},
+     "message": "returnedScalar does not match expectedScalar",
      "condition":
      {"tag": "eq",
       "span": {"line": 15, "file": "tests/CurveWitness.lean", "column": 3},
@@ -73,6 +74,7 @@
        "name": "returnedScalar"}}},
     {"tag": "assert",
      "span": {"line": 8, "file": "tests/CurveWitness.lean", "column": 1},
+     "message": "returnedPoint does not match expectedPoint",
      "condition":
      {"tag": "eq",
       "span": {"line": 16, "file": "tests/CurveWitness.lean", "column": 3},

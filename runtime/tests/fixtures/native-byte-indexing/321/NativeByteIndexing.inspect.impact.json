@@ -22,7 +22,7 @@
   {"name": "digestLast", "kind": {"cell": "UIntRange<256>"}},
   {"name": "serializedSecond", "kind": {"cell": "UIntRange<256>"}},
   {"name": "selectedByte", "kind": {"cell": "UIntRange<256>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads": [{"type": "Bool", "name": "chooseHash"}],
  "operations":
  [{"storage": false,
@@ -102,8 +102,10 @@
  "guards": [],
  "entrypoint": "inspect",
  "contractName": "NativeByteIndexing",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "UIntRange<256>",
     "name": "rawFirst",

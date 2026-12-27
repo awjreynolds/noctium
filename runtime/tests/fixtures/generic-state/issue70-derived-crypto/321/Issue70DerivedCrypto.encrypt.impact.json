@@ -45,7 +45,7 @@
           {"name": "memo",
            "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}}]},
         "counts": {"leaves": 7, "layoutNodes": 8, "expandedNodes": 8}}}]}}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>", "name": "account"},
   {"type": "Native", "name": "_noctium_jubjub_point_pk_0"},
@@ -121,8 +121,10 @@
  "guards": [],
  "entrypoint": "encrypt",
  "contractName": "Issue70DerivedCrypto",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs":
+ {"sharedBindings": [],
+  "outputs":
   [{"visibility": "public",
     "type": "Native",
     "name": "c1x",

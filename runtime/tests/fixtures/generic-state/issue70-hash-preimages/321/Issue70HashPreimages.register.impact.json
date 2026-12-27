@@ -17,7 +17,7 @@
  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
  "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "registered", "kind": {"map": ["Bytes<32>", "Bool"]}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "Bytes<32>", "name": "expectedKey"},
   {"type": "Bytes<32>", "name": "expectedCredit"},
@@ -173,8 +173,10 @@
    "left": {"tag": "reference", "name": "creditFound"}}],
  "entrypoint": "register",
  "contractName": "Issue70HashPreimages",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "issue70HashPreimages",
   "inputs":
   [{"visibility": "private", "type": "Bytes<32>", "name": "secret"},

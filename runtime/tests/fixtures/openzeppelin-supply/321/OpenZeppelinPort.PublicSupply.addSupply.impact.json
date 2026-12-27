@@ -19,7 +19,7 @@
  "state":
  [{"name": "totalSupply",
    "kind": {"cell": "UIntRange<340282366920938463463374607431768211456>"}}],
- "schemaVersion": 1,
+ "schemaVersion": 2,
  "reads":
  [{"type": "UIntRange<340282366920938463463374607431768211456>",
    "name": "previous"}],
@@ -55,8 +55,10 @@
  "guards": [],
  "entrypoint": "addSupply",
  "contractName": "OpenZeppelinPort.PublicSupply",
+ "constructor": {"parameters": [], "initializers": []},
  "circuit":
- {"outputs": [],
+ {"sharedBindings": [],
+  "outputs": [],
   "name": "OpenZeppelinPort.supplyDelta",
   "inputs":
   [{"visibility": "private",
