@@ -56,6 +56,7 @@ EMISSIONS = {
     "bounded-standalone": ("examples/BoundedScalars.lean", "--emit", "standalone"),
     "bounded": ("examples/BoundedScalars.lean", *LEDGER),
     "guarded-cell": ("tests/GuardedScalarCellAdmission.lean", *LEDGER),
+    "counter": ("examples/PrivateStateCounter.lean", *WITNESS),
     "helpers": ("tests/HelperLowering.lean", *WITNESS),
     "opaque": ("tests/OpaqueByteWitnessCell.lean",),
     "guarded/baseline": ("tests/GuardedWitness.lean", *WITNESS),
@@ -74,6 +75,7 @@ CHECKERS = {
     "ConfidentialTokenMintReplay": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
     "ConfidentialTokenMintSuccessor": (),
     "ConfidentialTokenRewriteChecks": (),
+    "CounterArtifactReaders": ("{counter}",),
     "EligibilityEscrowArtifactCheck": (
         "{escrow}/EligibilityEscrow.release.impact.json",
         "{escrow}/EligibilityEscrow.release.zkir",
@@ -298,10 +300,19 @@ def emit_for(names: list[str], scratch: Path, workers: int) -> dict[str, Path]:
 
 
 def run_checker(lean: list[str], name: str, arguments: list[str]) -> tuple[str, int, str, float]:
-    command = [*lean, "--root=.", "--run", f"scripts/proofs/{name}.lean", *arguments]
+    source = f"scripts/proofs/{name}.lean"
+    env = os.environ.copy()
+    if name == "CounterArtifactReaders":
+        env["NOCTIUM_COUNTER_ARTIFACTS"], = arguments
+        command = [*lean, "--root=.", source]
+    else:
+        command = [*lean, "--root=.", "--run", source, *arguments]
     started = time.monotonic()
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            check=False)
+                            check=False, env=env)
+    if name == "CounterArtifactReaders" and result.returncode == 0 and (
+            "PrivateStateCounter.advance certificate matched" not in result.stdout.splitlines()):
+        raise RuntimeError("counter artifact check did not run")
     return name, result.returncode, result.stdout.strip(), time.monotonic() - started
 
 

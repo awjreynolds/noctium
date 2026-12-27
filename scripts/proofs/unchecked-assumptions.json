@@ -11,7 +11,6 @@
   "Noctium.SDKDeploymentReceipt.head_fixed_at_height: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
   "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
   "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
-  "Noctium.ShippedOperations.counter_advance_exact: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
