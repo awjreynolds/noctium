@@ -2,8 +2,8 @@
 from unittest.mock import patch
 
 
-def inputs(root, files, contracts):
-    if not contracts or not contracts <= files.keys():
+def inputs(root, files, contracts, staged=()):
+    if not contracts or not contracts.union(staged) <= files.keys():
         raise ValueError(f"missing fixture contracts {contracts}")
     return {"NoctiumMain.lean", "Noctium.lean", "lakefile.lean", "lake-manifest.json", "lean-toolchain"}, []
 
