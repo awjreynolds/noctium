@@ -12,7 +12,7 @@ PARSED = (
     *(".c", ".cc", ".cpp", ".h", ".hpp", ".html", ".js", ".jsx", ".kt", ".mjs", ".mts"),
     *(".py", ".rb", ".rs", ".sh", ".swift", ".ts", ".yml"),
 )
-CODE = (*PARSED, ".lean")
+CODE = (*PARSED, ".lean", ".lean.in")
 DATA = (".json", ".toml")
 NOT_READ = (
     *(".bin", ".compact", ".hex", ".license", ".lock", ".md", ".modulemap", ".params", ".patch"),
@@ -39,7 +39,7 @@ def refuse_unread(root: Path, files: list[str]) -> None:
     unknown, broken = [], []
     for name in files:
         path = root / name
-        if path.suffix in (*CODE, *DATA):
+        if name.endswith((*CODE, *DATA)):
             try:
                 path.read_bytes().decode()
             except UnicodeDecodeError as error:

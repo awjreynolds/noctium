@@ -80,7 +80,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
         return [name for name in files if name.endswith(suffixes)]
 
     refuse_unread(root, files)
-    found = list(all_file_hits(root, ending(".lean")))
+    found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():

@@ -631,7 +631,7 @@ class Sources(unittest.TestCase):
         return str(caught.exception)
 
     def test_each_type_of_code_is_read(self):
-        files = {f"a{end}": COMMENTS.get(end, "// why\n") for end in SOURCES.CODE}
+        files = {f"a{end}": COMMENTS.get(end.removesuffix(".in"), "// why\n") for end in SOURCES.CODE}
         self.assertEqual(example_hits(files), {name: {"comment": 1} for name in sorted(files)})
 
     def test_a_file_that_is_no_utf_8_text_is_named(self):
@@ -1132,6 +1132,16 @@ class RunRecords(unittest.TestCase):
 
 
 class NativeWithdrawals(unittest.TestCase):
+    def test_an_open_domain_only_changes_the_named_check(self):
+        row = {"id": "C-ADT-MAP-INSERTCOIN", "status": "needs evidence", "domain": "old"}
+        manifest = {"domainWithdrawals": {row["id"]: {"publishedRowSha256": WITHDRAWALS.result_digest(row)}}}
+        def allowed(command):
+            return WITHDRAWALS.domain_withdrawal(
+                manifest, WITHDRAWALS.HOST_BASE, row, row,
+                "test a_contract_with_an_opaque_byte_key_is_not_deployed", command)
+        self.assertTrue(allowed("test binary_keys_use_the_exact_compact_atom"))
+        self.assertFalse(allowed("test binary_keys_use_the_exact_compact_atom extra"))
+
     def test_withdrawal_list_names_the_exact_base_and_rows(self):
         manifest = WITHDRAWALS.load(ROOT)
         self.assertEqual(manifest["baseRevision"], "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b")
