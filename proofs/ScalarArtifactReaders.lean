@@ -20,15 +20,15 @@ private def call (bytes : ArtifactBytes.Bytes) (mode : Zkir.Rewrites) : Except S
   instructions raw decoded.body
 
 def check (plan emitted optimized standalone : ArtifactBytes.Bytes) : Except String Unit := do
-  let entry := BoundedScalarsVerification.applyEntry
+  let selected := BoundedScalarsVerification.applyEntry
   unless BoundedScalarsIdentity.check BoundedScalarsRelation.program BoundedScalarsImpact.referencePlan
       plan emitted do throw "wrong bounded certificate"
   let decoded ← BoundedScalarsOperation.decode emitted
   unless decide (decoded = ⟨[], BoundedScalarsRelation.program⟩) do throw "wrong bounded call"
-  unless ShippedCertificate.check BoundedScalars.state entry emitted do throw "wrong shipped call"
+  unless ShippedCertificate.check BoundedScalars.state selected emitted do throw "wrong shipped call"
   call emitted .rangeAndAssertions
   call optimized .includingComparisons
-  let baseline ← (Zkir.lowerEntrypoint BoundedScalars.state entry).mapError (·.message)
+  let baseline ← (Zkir.lowerEntrypoint BoundedScalars.state selected).mapError (·.message)
   let original ← decodeScalarCall baseline
   instructions baseline original.body
   let rows ← Native.arrayField baseline "instructions"

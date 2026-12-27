@@ -10,11 +10,11 @@ open GuardedInputTranscript GuardedScalarInput GuardedStatementConsumption
 
 def check (plan circuit : ArtifactBytes.Bytes) : Except String Unit := do
   let contract := GuardedScalarCellAdmission
-  let some entry := contract.entrypoints.find? (·.name == "update") | throw "missing guarded update"
-  let expected ← EmittedPlan.check contract `GuardedScalarCellAdmission entry plan
+  let some selected := contract.entrypoints.find? (·.name == "update") | throw "missing guarded update"
+  let expected ← EmittedPlan.check contract `GuardedScalarCellAdmission selected plan
   unless ImpactPlanStatementAgreement.matchesBytes 64 plan expected do throw "wrong guarded schedule"
-  unless ShippedGuardedCertificate.check contract.state entry circuit do throw "wrong guarded certificate"
-  let baseline ← (Zkir.lowerEntrypoint contract.state entry).mapError (·.message)
+  unless ShippedGuardedCertificate.check contract.state selected circuit do throw "wrong guarded certificate"
+  let baseline ← (Zkir.lowerEntrypoint contract.state selected).mapError (·.message)
   let rows ← GuardedZkirArtifact.check circuit baseline
   let view ← GuardedZkirArtifact.decodeBytes circuit
   unless decide (view.rows = rows) do throw "wrong guarded rows"
