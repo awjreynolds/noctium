@@ -292,7 +292,11 @@ case "$step" in
     bash "$T/prepare-localnet.sh" "$work/local" "$SDK_ARCHIVE"
     measure 'publicReceipts' python3 -B "$T/localnet.py" "$work/local" ;;
   R9d-Staged-upgrade)
-    require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
+    require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256 SDK_RUNTIME SDK_RUNTIME_SHA256
+    printf '%s  %s\n' "$SDK_RUNTIME_SHA256" "$SDK_RUNTIME" | shasum -a 256 --check
+    export NOCTIUM_REPLAY_RUNTIME="$SDK_RUNTIME"
+    export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"
+    bash sdk/node/build.sh "$NOCTIUM_REPLAY_ADDON"
     bash "$P/build-verifier-maintenance-bundles.sh" "$work/bundles"
     stage() {
       local name=$1 mode=$2

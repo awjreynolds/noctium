@@ -56,6 +56,18 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertLess(step.index(stage), step.index(compare))
         self.assertTrue(compare.endswith(' "$work/k9"'))
 
+    def test_staged_node_replay_has_both_native_libraries(self):
+        name = "R9d-Staged-upgrade"
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = RUN["DRIVER"].read_text().split(f"  {name})")[1].split(";;")[0]
+        setup = step.split("    stage sdk-staged-upgrade --live")[0]
+        for key in ("SDK_RUNTIME", "SDK_RUNTIME_SHA256"):
+            self.assertIn(key, graph[name]["requires"])
+        self.assertIn('"$SDK_RUNTIME_SHA256" "$SDK_RUNTIME" | shasum -a 256 --check', setup)
+        self.assertIn('export NOCTIUM_REPLAY_RUNTIME="$SDK_RUNTIME"', setup)
+        self.assertIn('export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"', setup)
+        self.assertIn('bash sdk/node/build.sh "$NOCTIUM_REPLAY_ADDON"', setup)
+
     def test_all_retained_records_have_owners_and_an_exact_review(self):
         gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
         groups = json.loads(gate["KEEP"].read_bytes())

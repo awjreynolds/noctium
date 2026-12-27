@@ -1153,7 +1153,9 @@
     "port": 39944,
     "requires": [
       "SDK_ARCHIVE",
-      "SDK_ARCHIVE_SHA256"
+      "SDK_ARCHIVE_SHA256",
+      "SDK_RUNTIME",
+      "SDK_RUNTIME_SHA256"
     ]
   },
   "R9d-Counters": {
