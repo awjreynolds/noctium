@@ -262,6 +262,8 @@ include the two well-typed permutations `(1, false)` and `(0, true)`.
 
 ## PairCaller claim inspection
 
+The current PairCaller source, including its route constructor, equals the reconstructed declaration. The theorems start from a given 32-byte route state. They do not run the constructor and say nothing about earlier declarations or deployments.
+
 PairCaller.forward reads a public Bytes32 route. The source comparison
 includes this route even when the oracle returns an error or a value
 outside the field. Both failures expose a refusal without a claim. The
@@ -473,10 +475,7 @@ cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
 ```
 
 The [source token proof](../../proofs/ConfidentialTokenMintChainTokenEffects.lean)
-requires the field modulus and a valid starting UInt128 supply. On a
-successful pair, both source states preserve the shielded claims and
-shielded and unshielded mint records. The transaction-local unshielded
-inputs, outputs and spend claims end empty. Wallet funding, payer
+requires the field modulus and a valid starting UInt128 supply. After a successful caller and token pair, all six call-effect lists are empty on both sides. No claim is made that lists from before the call are kept. Wallet funding, payer
 identity and DUST fees lie outside this source model.
 
 The [DUST observer](../../proofs/ConfidentialTokenMintDustObserver.lean)

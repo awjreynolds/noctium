@@ -16,6 +16,8 @@ checks the generated type and the unmodified native plan. PrivateClaim
 has no host witness or control plan. Its native K9 transactions do not
 qualify the generated client for live transactions on Node or Chrome.
 
+The generated client requires a well-formed intentSha256 from the prove transport and passes it on. It does not check that the digest belongs to the intent. The offline readbacks use a placeholder digest.
+
 ## Runs not repeated on the current build
 
 The funded map-counter run later on this page has Ledger 10 evidence for its

@@ -108,6 +108,8 @@ branch records no claim. [Lean fixture](../../tests/ContractCaller.lean) ·
 [Native test](../../runtime/tests/native_composition.rs) ·
 [Compact source](../../tests/compact/HelperContractCall.compact)
 
+The plain pair driver supplies marker 9, balance 10 and count 0 directly. The registry driver initializes its caller from the route and admin commitment but supplies stored 1 directly for each callee. Neither run proves a constructor produces those supplied states.
+
 The [single-transaction run](native-composition-receipt.json) finalized at block 391. The caller stayed unchanged. The callee recorded balance 13 and count 1. Swapping proofs failed.
 
 ### Share a named call interface

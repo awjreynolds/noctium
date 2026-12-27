@@ -7,6 +7,8 @@ attaches functional and privacy proofs to the same typed policy for
 four modeled ledger cells and treats Poseidon as the oracle supplied by the
 source evaluation context.
 
+The standalone constructor accepts the eligibility tag and locked amount. Credit and payee start at zero. The linked driver supplies the beneficiary and tag to the registry and the registry address and locked amount to the vault. The source theorems assume an entering state. They do not prove deployment or funding.
+
 Admit all canonical arguments in `precondition`. Put the grant rules in
 `enabled` and `postcondition`. For the progress proof, the oracle must
 return the registered tag, locked funding must be positive, and prior

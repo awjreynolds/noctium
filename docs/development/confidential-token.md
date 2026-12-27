@@ -753,9 +753,9 @@ assumptions linking the caller count and recipient credit.
 
 ### Funded cross-contract mint on localnet
 
-The native Rust test deploys both contracts, registers a synthetic recipient key
-and proves the caller and mint together in one DUST-funded transaction. The
-finalized receipt includes both contracts' states. It confirms one caller
+The current driver constructs the token from three arguments and initializes TokenMinter with the route argument. The historical receipt does not establish which constructor code ran. A fresh funded run must check the current deployment.
+
+The historical run registered a synthetic recipient key and proved the caller and mint together in one DUST-funded transaction. The finalized receipt includes both contracts' states. It confirms one caller
 issuance, a supply increase from zero to 12, credit epoch one, and the expected
 pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.

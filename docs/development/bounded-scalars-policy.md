@@ -244,7 +244,7 @@ whole block again after every change in `Noctium/`.
 ```sh
 lake build Noctium $(git ls-files 'Noctium/*.lean' | sed 's/\.lean$//; s#/#.#g')
 python3 -B scripts/proofs/check-bounded-scalars-policy.py \
-  --trusted-model-sha256 3386e9013dc0a6732b372fbe8fac95995abbe4440bb70cd81ee6a3a9ea9bd64d
+  --trusted-model-sha256 866f082a87a98e0af9c9009784c0a7d09df02d855fe267e48913e69e06ae0a51
 ```
 
 The Foundation checker

@@ -62,7 +62,7 @@ bash scripts/proofs/replay-mint-proof-profile.sh --export-model build/experiment
 ```
 
 The reviewed mint model has SHA-256
-`16c741aa80c2396b3df84b3f421fd9249e20997e967a1dca18c96657b91c2829`.
+`ff260ecafda66bad1db58b94482538c76b2a046ce7954f9a0e214af85737a801`.
 
 Supply the approved digest separately as `trusted_sha256`. The replay rebuilds
 the model, checks its digest, exports the four proofs and compares
