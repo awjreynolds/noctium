@@ -17,6 +17,7 @@ IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 MODULE = re.compile(r"\b(?:proofs|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
 TOOL = re.compile(r"\b(proof|replay) ([\w-]+)")
 UNCHANGED = ("Noctium", "examples", "proofs", "profiles", "runtime/src", "runtime/examples")
+RECORD_PINS = "scripts/record-pins"
 LEDGER_SLOTS = 2
 UNMEASURED = 600
 
@@ -57,6 +58,8 @@ class Reads:
         for name, node in graph.items():
             for output in node["outputs"]:
                 self.outputs.setdefault(Path(output).name, set()).add(name)
+        self.pins = {Path(output).name for node in graph.values() for output in node["outputs"]
+                     if Path(output).parent == Path(RECORD_PINS)}
         self.rust = [f for f in self.files if f.endswith(".rs")]
         self.calls, self.uses = {}, {}
 
@@ -88,7 +91,10 @@ class Reads:
 
     def used(self, file):
         if file not in self.uses:
-            self.uses[file] = set(WORDS.findall(self.files[file])) & self.outputs.keys()
+            text = self.files[file]
+            self.uses[file] = set(WORDS.findall(text)) & self.outputs.keys()
+            if RECORD_PINS in text:
+                self.uses[file] |= self.pins
         return self.uses[file]
 
     def compiled(self, file, named):

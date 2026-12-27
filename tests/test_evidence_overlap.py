@@ -41,6 +41,7 @@ class World:
         (self.root / ".gitignore").write_text("build/\n")
         for step in graph.values():
             for output in step["outputs"]:
+                (self.root / output).parent.mkdir(parents=True, exist_ok=True)
                 (self.root / output).write_text("old\n")
         self.git("add", ".")
         self.git("commit", "-qm", "base")
@@ -69,6 +70,7 @@ class World:
                 patch.object(SCOPE["shutil"], "disk_usage", return_value=usage), \
                 patch.dict(os.environ, environment), redirect_stdout(io.StringIO()) as out:
             order = RUN["dependency_order"](self.graph)
+            source = source or RUN["sources"](self.graph)
             RUN["schedule"](self.graph, order, source, self.root / "build", False, plan)
         self.rows = {row.split("\t")[0]: row.split("\t")[1:] for row in out.getvalue().splitlines()[1:]}
         return {name: row[0] for name, row in self.rows.items()}
@@ -215,6 +217,43 @@ class Scheduler(Worlds):
             self.assertEqual(world.run(), passed)
             self.assertEqual(world.run(), {"R1": "PASS", "R2": "PASS", "R3": "SKIP"})
 
+    def ledger_world(self, record="echo new > record.json; "):
+        pin = "scripts/record-pins/ledger.json"
+        graph = {"R1": node(outputs=["record.json", pin], port=41944), "R2": node(outputs=["later"], port=41945)}
+        world = self.world(graph, {"R1": record + f"echo digest > {pin}", "R2": "echo two > later"})
+        (world.root / "program").write_text("source\n")
+        world.git("add", "program")
+        world.git("commit", "-qm", "source")
+        return world, pin
+
+    def test_a_commit_of_a_record_or_only_its_digest_does_not_repeat_the_step(self):
+        for record, committed in (("echo new > record.json; ", 2), ("", 1)):
+            world, _ = self.ledger_world(record)
+            with self.subTest(committed), patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
+                self.assertEqual(world.run(source=None), {"R1": "PASS", "R2": "PASS"})
+                self.assertEqual(len(world.commits()["R1"]), committed)
+                self.assertEqual(world.run(source=None), {"R1": "SKIP", "R2": "SKIP"})
+
+    def test_a_record_or_digest_that_differs_alone_repeats_the_step(self):
+        world, pin = self.ledger_world()
+        with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
+            world.run(source=None)
+            for name in ("record.json", pin):
+                (world.root / name).write_text("other\n")
+                world.git("commit", "-qam", "changed by hand")
+                self.assertEqual(world.run(source=None), {"R1": "PASS", "R2": "SKIP"})
+
+    def test_a_ledger_step_is_skipped_only_in_its_own_named_session(self):
+        world, _ = self.ledger_world()
+        with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one"):
+            world.run(source=None)
+            self.assertEqual(world.run(source=None)["R1"], "SKIP")
+        with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="two"):
+            self.assertEqual(world.run(source=None)["R1"], "PASS")
+        with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION=""):
+            for _ in range(2):
+                self.assertEqual(world.run(source=None)["R1"], "PASS")
+
     def test_the_next_step_starts_without_waiting_for_the_group(self):
         world = self.world({"R1": node(), "R2": node(), "R3": node("R1")},
                            {"R2": "meet R3; sleep .2", "R3": "meet R2"})
@@ -314,6 +353,9 @@ class Order(unittest.TestCase):
             self.assertEqual(reads.owners("R1"), {"R2"})
             self.assertEqual(reads.owners("R4"), {"R3", "R7"})
             self.assertEqual(reads.owners("R6"), {"R3", "R5"})
+            (root / "helper.py").write_text('open(f"scripts/record-pins/{owner}.json")')
+            graph["R8"] = node(outputs=["scripts/record-pins/ledger.json"])
+            self.assertEqual(overlap.Reads(root, graph, driver, names).owners("R1"), {"R8"})
 
 
 class Tools(unittest.TestCase):
