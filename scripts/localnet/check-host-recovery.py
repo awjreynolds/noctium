@@ -83,6 +83,21 @@ def check_transactions(host, deployment, call, observed, states):
     later(f"{host} transactions", deployment["finalizedHeight"], call["finalizedHeight"])
 
 
+def check_node_rows(host, deployment, call, rows):
+    """The finalized events name the same inclusion as each receipt."""
+    for event, receipt, name in (("Deploy", deployment, "deployment"), ("Call", call, "call")):
+        row = rows[name]
+        same(f"{host} {name} finalized event", row["event"], f"Contract{event}")
+        same(f"{host} {name} finalized outcome", row["outcome"], "TxApplied")
+        same(f"{host} {name} finalized height", str(row["height"]), str(receipt["height"]))
+        same(f"{host} {name} finalized state", row["stateSha256"], receipt["contractStateSha256"])
+        same(f"{host} {name} finalized state size", row["stateBytes"],
+             receipt["contractStateBytes"])
+        for field in ("transactionId", "contractAddress", "blockHash", "extrinsicHash",
+                      "extrinsicIndex"):
+            same(f"{host} {name} finalized {field}", row[field], receipt[field])
+
+
 def check_rust(rust, states):
     """Rust lost the acknowledgement, recovered its own transaction and committed it once."""
     recovery = rust["recovery"]
@@ -131,6 +146,9 @@ def compare(record, states):
     for name in ("transactionId", "contractAddress"):
         if rust["receipt"][name] == localnet["receipt"][name]:
             raise RecoveryError(f"both hosts name one {name}")
+    check_node_rows("Rust", rust["deployment"], rust["receipt"], record["nodeTransactions"]["rust"])
+    check_node_rows("browser", localnet["deployment"], localnet["receipt"],
+                    record["nodeTransactions"]["browser"])
     check_rust(rust, states)
     check_browser(browser, localnet)
     same("private result", rust["sourceResult"], rust["privateValue"], str(browser["result"]))

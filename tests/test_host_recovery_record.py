@@ -79,6 +79,15 @@ class Node:
             return self.height
         return "0x" + self.states[self.blocks[parameters[1]][1]].hex()
 
+    def observe(self, _endpoint, after):
+        rows = [receipt(host, event) for host, event in self.blocks.values()]
+        return {"transactions": [
+            {"event": f"Contract{row['event']}", "outcome": "TxApplied", "height": int(row["height"]),
+             "stateBytes": row["contractStateBytes"], "stateSha256": row["contractStateSha256"],
+             **{name: row[name] for name in ("transactionId", "contractAddress", "blockHash",
+                                             "extrinsicHash", "extrinsicIndex")}}
+            for row in rows if int(row["height"]) > after]}
+
 
 class HostRecovery(unittest.TestCase):
     def setUp(self):
@@ -139,7 +148,7 @@ class HostRecovery(unittest.TestCase):
                  for word in (f"--{name}", str(self.root / name))]
         words += ["--chrome", sys.executable, "--output", str(self.output)]
         tools = {**live["replay"], "committed_revision": lambda: next(revisions)}
-        with patch.dict(live, replay=tools, rpc=self.node.rpc,
+        with patch.dict(live, replay=tools, rpc=self.node.rpc, observe=self.node.observe,
                         disposable_ledger=lambda *_: nullcontext(("http://n", "container"))), \
                 patch.dict(record["indexed"], browser_call=lambda *_: self.browser), \
                 patch.dict(recovery["check"].__globals__, STATES=self.states), \
@@ -233,6 +242,13 @@ class HostRecovery(unittest.TestCase):
                         self.refuse(message)
                     setattr(self, host, report)
 
+    def test_a_transaction_missing_from_the_finalized_events_is_refused(self):
+        observe = self.node.observe
+        for change in (lambda rows: rows[1:], lambda rows: [*rows, rows[0]]):
+            self.node.observe = lambda endpoint, after, change=change: {
+                "transactions": change(observe(endpoint, after)["transactions"])}
+            self.refuse("finalized rows for the deployment")
+
     def test_an_altered_or_foreign_bundle_is_refused(self):
         (self.bundle / "circuit").write_bytes(b"altered")
         self.refuse("circuit differs from its manifest")
@@ -264,7 +280,7 @@ class HostRecovery(unittest.TestCase):
 
         def paths(item, path=()):
             for name, inner in item.items():
-                if name not in unread:
+                if name not in unread or path[:1] == ("nodeTransactions",):
                     yield (*path, name)
                     if type(inner) is dict:
                         yield from paths(inner, (*path, name))
@@ -292,6 +308,10 @@ class HostRecovery(unittest.TestCase):
                 return "no digest for the measured files"
             if key == "submittedSha256":
                 return "no digest for the submitted Rust transaction"
+            if path[0] == "nodeTransactions":
+                field = {"event": "event", "outcome": "outcome", "height": "height",
+                         "stateSha256": "state", "stateBytes": "state size"}.get(key, key)
+                return f"another {'Rust' if path[1] == 'rust' else 'browser'} {path[2]} finalized {field}"
             if path[0] == "nodeStates":
                 return f"another Rust {path[2]} state" + (" size" if key == "bytes" else "")
             host = "Rust" if path[0] == "rust" else "browser"

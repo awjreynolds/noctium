@@ -147,6 +147,19 @@ def confirm(endpoint, host, transactions):
     return observed
 
 
+def read_back(endpoint, transactions):
+    """Read the transactions from the events that the node finalized, not from the receipts."""
+    first = min(int(receipt["height"]) for receipt in transactions.values())
+    rows = live["observe"](endpoint, first - 1)["transactions"]
+    found = {}
+    for name, receipt in transactions.items():
+        same = [row for row in rows if row["transactionId"] == receipt["transactionId"]]
+        if len(same) != 1:
+            raise ReplayError(f"the node has {len(same)} finalized rows for the {name}")
+        found[name] = same[0]
+    return found
+
+
 def compare(host, report, expected):
     """Refuse a host report that names other files than the ones measured here."""
     crossed = sorted(name for name, value in expected.items() if report.get(name) != value)
@@ -228,16 +241,17 @@ def main():
             live["disposable_ledger"](arguments.port) as (endpoint, _):
         scratch = Path(folder)
         rust = rust_call(arguments, endpoint, identity, scratch)
-        states = {"rust": confirm(
-            endpoint, "Rust", {"deployment": rust["deployment"], "call": rust["receipt"]})}
+        receipts = {"rust": {"deployment": rust["deployment"], "call": rust["receipt"]}}
+        states = {"rust": confirm(endpoint, "Rust", receipts["rust"])}
         arguments.web = scratch / "web"
         web_directory(arguments, identity, identity["k"], arguments.web)
         browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
         finality = browser["localnet"]
-        states["browser"] = confirm(
-            endpoint, "browser",
-            {"deployment": finality["deployment"], "call": finality["receipt"]})
-        record = join(arguments, identity, rust, browser, measured | {"nodeStates": states})
+        receipts["browser"] = {"deployment": finality["deployment"], "call": finality["receipt"]}
+        states["browser"] = confirm(endpoint, "browser", receipts["browser"])
+        observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
+        record = join(arguments, identity, rust, browser, measured | {
+            "nodeStates": states, "nodeTransactions": observed})
         worker_race(arguments, endpoint)
     if arguments.fresh_web:
         fresh_call(arguments, identity)

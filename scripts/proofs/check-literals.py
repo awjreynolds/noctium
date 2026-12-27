@@ -103,6 +103,7 @@ CHECKERS = {
     "SDKConstructorInspectOperation": ("{constructor}",),
     "SDKConstructorInspectReconstruction": ("{constructor}",),
     "SDKConstructorInspectVerification": ("{constructor}",),
+    "SDKDeploymentReplies": ("{scalar}",),
     "SDKInitializerOperation": ("{constructor}",),
     "SDKInitializerVerification": ("{constructor}",),
     "SDKPairArgumentsOperation": ("{scalar}",),
@@ -135,7 +136,8 @@ CHECKERS = {
 }
 PLAN_CONTROLS = {
     **{name: ("scalar/TypedWitness.ScalarWitness.claim",) for name in (
-        "SDKCommitRecovery", "SDKScalarControl", "SDKScalarControlElaboration",
+        "SDKCommitRecovery", "SDKDeploymentReplies", "SDKScalarControl",
+        "SDKScalarControlElaboration",
         "SDKScalarElaborationJoin", "SDKScalarFinality", "SDKScalarRefusal",
         "SDKScalarSecondRecovery", "SDKScalarStagedRefusal")},
     "SDKConstructorInspectVerification": ("constructor/ConstructorPreflight.inspect",),

@@ -2,12 +2,5 @@
  "needs evidence: approval attempt and address digests come from the host, outside compiler output": [
   "Noctium.SDKApprovalIdentity.asked_once: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
   "Noctium.SDKApprovalIdentity.cancelled_after: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output"
- ],
- "needs evidence: verified inclusion and cold state require node replies, outside compiler output": [
-  "Noctium.SDKDeploymentReceipt.crossed_node_rejected: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.head_fixed_at_height: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.head_fixed_at_height: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output"
  ]
 }
