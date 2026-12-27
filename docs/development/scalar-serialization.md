@@ -22,7 +22,7 @@ Use `toBytes` and [`fromBytes`](scalar-from-bytes.md) for the encoding without v
 | `Native` | 32 little-endian bytes. The decoder compares the original prefix against the re-encoded residue to reject values at or above the field modulus. |
 | `JubjubScalar` and foreign scalar or base fields | 32 little-endian bytes. The decoded integer must be smaller than the selected field modulus. |
 
-The same checks apply to every leaf in a struct, vector, tuple, Maybe or Either, including inactive payloads. Padding inside a codec frame must also be zero. Use `reduceBytes` for explicit modular reduction without a version header.
+The same checks apply to every leaf in a struct, vector, tuple, Maybe or Either, including inactive payloads. This covers the zero-only integer, fixed bytes, Maybe and record vector examples. Noctium refuses a frame with nonzero padding. Compact accepts it. Use `reduceBytes` for explicit modular reduction without a version header.
 
 The typed operations lower through the existing scalar and byte instructions. Event emission uses the same Boolean and unsigned byte encoders. Point encoding stays outside this interface. The codec also supports [readable witness helpers and typed aggregate helpers](aggregate-serialization.md). [Standard events](standard-events.md)
 

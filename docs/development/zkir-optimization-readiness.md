@@ -219,6 +219,8 @@ bash scripts/proofs/replay-guarded-witness-comparison.sh
 [policy record](bounded-scalars-policy.md#certified-comparison-reuse) describes its
 certificate, replay and rejected cases.
 
+The payment comparison uses a canonical frame. Noctium refuses a frame with nonzero padding. Compact accepts it. Historical costs describe the recorded circuit.
+
 `inspectPayment` changes too. The [replay](../../scripts/proofs/replay-rewrite-identities.py)
 requires every repeated comparison to become a copy of the first result and every
 other instruction to stay the same. Both builds must share one Impact plan.

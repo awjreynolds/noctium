@@ -89,6 +89,7 @@ whose claim fails to match the callee. Bundle selection still needs a trusted
 manifest and the deployed verifier. The ledger commitment authenticates the
 result fields, with schema selection supplied by the source interface and trusted
 callee bundle.
+For the payment frame, the two trailing bytes must be zero. Noctium refuses a frame with nonzero padding. Compact accepts it.
 [Payment example](../../examples/AggregateSerialization.lean) · [Native test](../../runtime/tests/aggregate_serialization.rs)
 
 ### Claims from native circuit helpers

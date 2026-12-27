@@ -49,6 +49,22 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
             command.extend(["--matrix", str(matrix_path)])
         return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
 
+    def test_padding_difference_precludes_equivalence(self):
+        for name in ("C-STDLIB-SERIALIZE", "C-STDLIB-DESERIALIZE"):
+            for fault in ("equivalence", "notes", "result"):
+                with self.subTest(name=name, fault=fault):
+                    matrix = deepcopy(self.original)
+                    feature = next(row for row in matrix["features"] if row["id"] == name)
+                    if fault == "result":
+                        case = next(row for row in feature["conformanceCases"] if "PADDED" in row["id"])
+                        case["result"] = "Both paths accept nonzero padding."
+                    else:
+                        feature[fault] = "verified" if fault == "equivalence" else "Both paths accept nonzero padding."
+                    self.write_matrix(matrix)
+                    result = self.run_checker(self.matrix_path)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("nonzero padding", result.stdout + result.stderr)
+
     def test_default_matrix_passes(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

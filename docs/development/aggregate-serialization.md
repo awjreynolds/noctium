@@ -29,7 +29,7 @@ disclose(serialize(encode(paymentWire, payment), 12))
 
 The compiler generates one pair of checked helpers per selected codec. Programs composed directly in Lean continue to use `Noctium.Helpers.Wire.declarations` with a checked `Types.CompiledType`. [Complete payment example](../../examples/AggregateSerialization.lean)
 
-The codec walks record fields in declaration order, tuples and vectors in index order, and fixed bytes in byte order. An enum with fieldless variants uses its bounded ordinal. Unit fields occupy zero bytes. Each scalar uses its own encoded width. The encoder pads the end with zeros, and the decoder refuses a nonzero byte after the typed prefix. Values and derived results retain their privacy origins. Disclose the result explicitly before making it public. [Pinned Compact format](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/analysis-passes/expand-serialize.ss)
+The codec walks record fields in declaration order, tuples and vectors in index order, and fixed bytes in byte order. An enum with fieldless variants uses its bounded ordinal. Unit fields occupy zero bytes. Each scalar uses its own encoded width. The encoder pads the end with zeros. Noctium refuses a frame with nonzero padding. Compact accepts it. Values and derived results retain their privacy origins. Disclose the result explicitly before making it public. [Pinned Compact format](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/analysis-passes/expand-serialize.ss)
 
 ## Use decoded values in a proof
 

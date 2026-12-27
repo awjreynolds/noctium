@@ -568,6 +568,13 @@ def validate_features(matrix: dict[str, Any]) -> list[dict[str, Any]]:
                 f"layer missing or invalid for {case_id}")
         validate_conformance_cases(feature, case_id, evidence_tokens, seen_ids,
                                    feature["equivalence"])
+        if case_id in {"C-STDLIB-SERIALIZE", "C-STDLIB-DESERIALIZE"}:
+            difference = "Noctium refuses a frame with nonzero padding. Compact accepts it."
+            require(equivalence == "unverified" and difference in feature["notes"],
+                    f"nonzero padding differs for {case_id}")
+            for case in feature["conformanceCases"]:
+                if "MAYBE-UINT8-PADDED" in case["id"] or case["id"] == "SERIALIZE-ZERO-ONLY-UINT-WIDTH":
+                    require(difference in case["result"], f"nonzero padding differs for {case['id']}")
         validate_comparison(feature, evidence_tokens)
         validate_compact_run(feature, evidence_tokens)
     return features

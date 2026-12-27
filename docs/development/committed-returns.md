@@ -114,6 +114,7 @@ its fields in the public statement. The host receives the typed JSON value.
 The compiler uses the codec's payload definition and leaves byte encoding to
 an explicit `encode` call. `arguments [payment]` commits the private record in
 layout order. Explicit `disclose` still governs releases from its fields.
+For the payment frame, the two trailing bytes must be zero. Noctium refuses a frame with nonzero padding. Compact accepts it.
 [Readable payment example](../../examples/AggregateSerialization.lean)
 
 The [typed argument example](../../tests/TypedCallArguments.lean) exercises mixed
