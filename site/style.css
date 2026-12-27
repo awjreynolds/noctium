@@ -29,6 +29,8 @@ th { background: #d7efe7; }
 summary { cursor: pointer; padding: .6rem 0; font-weight: 650; color: #006052; }
 footer { margin-top: 2rem; border-top: 1px solid #9bb2ad; padding-top: 1rem; font-size: .85rem; }
 @media (max-width: 52rem) {
+  header span { order: 1; flex-basis: 100%; }
+  header a:last-child { font-size: 1rem; text-decoration: underline; }
   .layout { display: flex; flex-direction: column-reverse; gap: 2rem; padding-top: 1.5rem; }
   nav { display: grid; grid-template-columns: 1fr 1fr; }
   table { display: block; overflow-x: auto; overflow-wrap: normal; }

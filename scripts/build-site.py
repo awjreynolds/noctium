@@ -42,6 +42,7 @@ def sources():
     intro = (ROOT / "README.md").read_text().split("\n\n")[1].split(". ")[0]
     example = pages["README"].split("\n\n")[3].split(". ")
     pages["index"] = f"# {intro}.\n\n{example[1]}. {example[2]}.\n\n"
+    pages["index"] += ". ".join(example[4:]) + "\n\n"
     pages["index"] += "[Install on Apple silicon](README.md#the-target-profile)\n\n"
     pages["index"] += pages["README"].split("\n\n")[6] + "\n\n"
     pages["index"] += next(FENCE.finditer(pages["README"]))[0]
@@ -90,7 +91,7 @@ A matching result covers the examples compared. Neither establishes general equi
         row = rows[key]
         label = {"subset": "Subset", "same-results": "Matching examples"}[row["noctiumStatus"]]
         table += f'<tr id="{key}"><td>{escape(row["surface"])}</td><td>{label}</td><td>{key}</td></tr>'
-    table += "</tbody></table><h2>Missing from the comparison</h2><ul>"
+    table += "</tbody></table><h2>Features marked missing in the register</h2><ul>"
     for row in rows.values():
         if row["noctiumStatus"] == "missing":
             table += f'<li>{escape(row["surface"])} ({escape(row["id"])})</li>'
@@ -163,6 +164,9 @@ def build():
     files = render()
     reviewed = json.loads((SITE / "reviewed.json").read_text())
     for name, html in files.items():
+        shell = re.findall(r'<pre class="sh"><code>(.*?)</code></pre>', html, re.S)
+        if shell and reviewed.get(name + ".sh") != fingerprint(json.dumps(shell)):
+            raise ValueError(f"untested command change on {name}")
         if reviewed.get(name) != fingerprint(html):
             raise ValueError(f"claim without reviewed row on {name}")
     return {**files, "style.css": (SITE / "style.css").read_text()}
