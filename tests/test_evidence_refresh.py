@@ -96,17 +96,6 @@ class EvidenceRefresh(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unmatched steps"):
             validate({"R1": node()}, set())
 
-    def test_disk_limits_and_parallelism(self):
-        gib = RUN["GIB"]
-        graph = {str(i): node() for i in range(5)}
-        for free, expected in ((60*gib-1, 0), (60*gib, 1), (70*gib-1, 1), (70*gib, 3)):
-            self.assertEqual(len(RUN["pick"](graph, graph, RUN["slots"](free))), expected)
-        graph["4"]["light"] = True
-        self.assertEqual(RUN["pick"](graph, graph, 0), ["4"])
-        for flag in (dict(outputs=["out"]), dict(port=39944), dict(exclusive=True)):
-            graph["0"] = node(**flag)
-            self.assertEqual(RUN["pick"](graph, graph, 3), ["0"])
-
     def test_a_step_that_is_not_run_orders_its_dependents_and_keeps_them_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         self.assertEqual({k for k, v in graph.items() if "not_run" in v}, {"R10", "R13"})

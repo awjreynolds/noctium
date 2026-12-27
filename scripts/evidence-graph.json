@@ -356,7 +356,11 @@
     "outputs": [
       "docs/compatibility/key-bundle-digests.json"
     ],
-    "seconds": "270+240"
+    "seconds": "270+240",
+    "overlap": [
+      "tree",
+      "native-220"
+    ]
   },
   "R2": {
     "after": [],
@@ -442,7 +446,8 @@
     "after": [
       "R1"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": []
   },
   "R4": {
     "after": [
@@ -483,7 +488,8 @@
     "review": true,
     "review_inputs": [
       "BOUNDED_POLICY_SHA256"
-    ]
+    ],
+    "overlap": []
   },
   "R6-a4": {
     "after": [
@@ -491,7 +497,8 @@
     ],
     "outputs": [
       "tests/bounded-scalars-audit-evidence.json"
-    ]
+    ],
+    "overlap": []
   },
   "R6-a3": {
     "after": [
@@ -504,6 +511,10 @@
     "review": true,
     "requires": [
       "NOCTIUM_PROOF_SERVER"
+    ],
+    "overlap": [
+      "tree",
+      "cargo"
     ]
   },
   "R6-a1": {
@@ -514,6 +525,9 @@
     "review": true,
     "review_inputs": [
       "BOUNDED_OPERATION_SHA256"
+    ],
+    "overlap": [
+      "tree"
     ]
   },
   "R6-a5": {
@@ -530,7 +544,9 @@
       "CLAIM_AUTHORITY_SHA256",
       "CLAIM_CANDIDATE",
       "CLAIM_SOURCE_REPORT"
-    ]
+    ],
+    "overlap": [],
+    "compares": true
   },
   "R6-a2": {
     "after": [
@@ -539,7 +555,11 @@
     ],
     "outputs": [
       "tests/fixtures/private-claim-replay.json"
-    ]
+    ],
+    "overlap": [
+      "cargo"
+    ],
+    "compares": true
   },
   "R6-b": {
     "after": [
@@ -549,7 +569,9 @@
       "docs/development/foundation-source-bridge.json",
       "docs/development/foundation-source-execution.json",
       "docs/development/foundation-supplement.json"
-    ]
+    ],
+    "overlap": [],
+    "compares": true
   },
   "R6-c1": {
     "after": [
@@ -558,7 +580,8 @@
     "outputs": [],
     "products": [
       "escrow/artifacts"
-    ]
+    ],
+    "overlap": []
   },
   "R6-d2": {
     "after": [
@@ -575,7 +598,9 @@
       "docs/development/mint-committed-release-evidence.json",
       "docs/development/mint-dust-evidence.json",
       "docs/development/mint-membership-evidence.json"
-    ]
+    ],
+    "overlap": [],
+    "compares": true
   },
   "R6-g": {
     "after": [
@@ -585,19 +610,26 @@
     "review": true,
     "review_inputs": [
       "MINT_MODEL_SHA256"
-    ]
+    ],
+    "overlap": []
   },
   "R6-h": {
     "after": [
       "R1"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": [
+      "cargo"
+    ]
   },
   "R6-k": {
     "after": [
       "R5"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": [
+      "cargo"
+    ]
   },
   "R6-processor": {
     "after": [
@@ -613,7 +645,8 @@
     ],
     "outputs": [
       "docs/compatibility/zkir-compositions.json"
-    ]
+    ],
+    "overlap": []
   },
   "R7-b": {
     "after": [
@@ -621,6 +654,11 @@
     ],
     "outputs": [
       "tests/compact/FixedByteIndexDiagnostic.expected.json"
+    ],
+    "overlap": [
+      "tree",
+      "cargo",
+      "native-220"
     ]
   },
   "R7-c": {
@@ -633,6 +671,11 @@
       "tests/fixtures/ed25519-maximum-message.json",
       "tests/mutual-helper-recursion-diagnostics.json",
       "tests/unshielded-send-zero-compact.json"
+    ],
+    "overlap": [
+      "tree",
+      "cargo",
+      "native-220"
     ]
   },
   "R7-c2": {
@@ -672,7 +715,12 @@
       "tests/utf8-byte-literals-evidence.json",
       "tests/zero-only-uint-codec-evidence.json"
     ],
-    "seconds": "1800 R7 group"
+    "seconds": "1800 R7 group",
+    "overlap": [
+      "tree",
+      "cargo",
+      "native-220"
+    ]
   },
   "R9a": {
     "after": [
@@ -684,6 +732,10 @@
       "docs/development/nested-opaque-map-c-lookup-receipt.json",
       "docs/development/transitive-language-version-receipt.json",
       "tests/event-assertion-rollback-evidence.json"
+    ],
+    "overlap": [
+      "tree",
+      "native-220"
     ]
   },
   "R9b": {
@@ -761,7 +813,11 @@
       "tests/standard-helper-event-localnet-evidence.json"
     ],
     "seconds": "5117 + 660..1380 prep",
-    "port": 41944
+    "port": 41944,
+    "overlap": [
+      "tree",
+      "native-220"
+    ]
   },
   "R9c": {
     "after": [
@@ -774,6 +830,10 @@
     "port": 29944,
     "products": [
       "inputs.json"
+    ],
+    "overlap": [
+      "tree",
+      "cargo"
     ]
   },
   "R9c-local": {
@@ -785,6 +845,10 @@
     "port": 29944,
     "products": [
       "raw-claims-localnet-receipt.json"
+    ],
+    "overlap": [
+      "tree",
+      "cargo"
     ]
   },
   "R9d-Ticket-pair": {
@@ -794,7 +858,10 @@
     "outputs": [
       "docs/development/ticket-pair-receipt.json"
     ],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "cargo"
+    ]
   },
   "R9d-Bounded": {
     "after": [
@@ -804,14 +871,21 @@
       "docs/development/bounded-scalars-funded-receipt.json",
       "docs/development/eligibility-escrow-funded-receipt.json"
     ],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "cargo"
+    ]
   },
   "R9d-Confidential": {
     "after": [
       "R3"
     ],
     "outputs": [],
-    "port": 39944
+    "port": 29944,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R9d-Standard": {
     "after": [
@@ -820,14 +894,18 @@
     ],
     "outputs": [
       "tests/standard-helper-event-delivery.json"
-    ]
+    ],
+    "overlap": []
   },
   "R9d-Outcomes": {
     "after": [
       "R1"
     ],
     "outputs": [],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "cargo"
+    ]
   },
   "R9d-Layout": {
     "after": [
@@ -836,7 +914,11 @@
     "outputs": [
       "docs/development/sdk-layout-migration.json"
     ],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R6-c2": {
     "after": [
@@ -849,7 +931,9 @@
     "review": true,
     "requires": [
       "ESCROW_POLICY_SHA256"
-    ]
+    ],
+    "overlap": [],
+    "compares": true
   },
   "R6-c": {
     "after": [
@@ -858,7 +942,11 @@
     "outputs": [
       "docs/development/escrow-atomic-pair-evidence-candidate.json",
       "docs/development/escrow-linked-evidence.json"
-    ]
+    ],
+    "overlap": [
+      "cargo"
+    ],
+    "compares": true
   },
   "R6-i0": {
     "after": [
@@ -866,7 +954,11 @@
       "R5"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R6-i": {
     "after": [
@@ -922,6 +1014,10 @@
     "products": [
       "boundary.json",
       "report"
+    ],
+    "overlap": [
+      "tree",
+      "cargo"
     ]
   },
   "R9d-Initializer": {
@@ -933,7 +1029,10 @@
       "docs/development/sdk-initializer-finality.json",
       "docs/development/sdk-inspection-finality.json"
     ],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "cargo"
+    ]
   },
   "R9d-Pairs": {
     "after": [
@@ -949,7 +1048,11 @@
       "docs/development/sdk-private-pair-finality.json",
       "docs/development/sdk-private-pair-interruption.json"
     ],
-    "port": 39944
+    "port": 39944,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R6-i5": {
     "after": [
@@ -957,14 +1060,16 @@
       "R6-a1",
       "R9d-Bounded"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": []
   },
   "R8-rebuild": {
     "after": [
       "R6-i5",
       "R5"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": []
   },
   "R6-i4": {
     "after": [
@@ -974,7 +1079,8 @@
       "docs/development/sdk-policy-reviews.json"
     ],
     "light": true,
-    "review": true
+    "review": true,
+    "overlap": []
   },
   "R6-i-first-pass": {
     "after": [
@@ -984,7 +1090,11 @@
       "R8-rebuild"
     ],
     "outputs": [],
-    "review": true
+    "review": true,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R8": {
     "after": [
@@ -1004,6 +1114,10 @@
     ],
     "products": [
       "report"
+    ],
+    "overlap": [
+      "tree",
+      "cargo"
     ]
   },
   "R9d-ScalarWitness": {
@@ -1098,7 +1212,8 @@
     "after": [
       "R9d-deployment"
     ],
-    "outputs": []
+    "outputs": [],
+    "overlap": []
   },
   "R9d-receipts": {
     "after": [
@@ -1126,7 +1241,8 @@
       "R9d-receipts"
     ],
     "outputs": [],
-    "light": true
+    "light": true,
+    "overlap": []
   },
   "R6-a": {
     "after": [
@@ -1138,7 +1254,11 @@
       "docs/development/bounded-scalars-elaboration.json",
       "docs/development/private-claim-elaboration.json"
     ],
-    "seconds": "709 repeat"
+    "seconds": "709 repeat",
+    "overlap": [
+      "tree"
+    ],
+    "compares": true
   },
   "R6-R6d-mint": {
     "after": [
@@ -1150,7 +1270,11 @@
       "docs/development/confidential-token-mint-case.json",
       "docs/development/mint-replays-2026-12-26.json"
     ],
-    "port": 39944
+    "port": 29944,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R6-d": {
     "after": [
@@ -1159,7 +1283,11 @@
     ],
     "outputs": [
       "docs/development/mint-certified-evidence.json"
-    ]
+    ],
+    "overlap": [
+      "cargo"
+    ],
+    "compares": true
   },
   "R6-f": {
     "after": [
@@ -1196,7 +1324,11 @@
       "docs/compatibility/proof-export-pins.json"
     ],
     "seconds": "472 observer, 584 mint, 81 claim, 381 corpus, 66 opaque",
-    "review": true
+    "review": true,
+    "overlap": [
+      "tree",
+      "cargo"
+    ]
   },
   "R10": {
     "after": [
@@ -1264,7 +1396,8 @@
       "SDK_RUNTIME",
       "SDK_RUNTIME_SHA256",
       "CHROME"
-    ]
+    ],
+    "measures": true
   },
   "R13a": {
     "after": [

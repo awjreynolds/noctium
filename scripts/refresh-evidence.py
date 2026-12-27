@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager, nullcontext
 import fcntl
+from functools import cache
 from graphlib import TopologicalSorter
 import hashlib
 import json
@@ -16,13 +17,14 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
+                              heavy_slots, remaining, tools)
 from paused_hosts import paused
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / "scripts/evidence-graph.json"
 DRIVER = ROOT / "scripts/evidence-steps.sh"
 STATE = ROOT / "build/experiments/evidence-refresh"
-GIB = 1024 ** 3
 
 
 def sha(data):
@@ -35,10 +37,6 @@ def digest(value):
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
-
-
-def slots(free):
-    return 3 if free >= 70 * GIB else int(free >= 60 * GIB)
 
 
 def dependency_order(graph):
@@ -54,6 +52,9 @@ def validate(graph, commands):
             raise ValueError(f"{name}: invalid dependency")
         if "not_run" in node and not str(node["not_run"]).strip():
             raise ValueError(f"{name}: a step that is not run needs a reason")
+        if set(node.get("overlap", ())) - {"tree", *SHARED} or (
+                "overlap" in node and (node.get("exclusive") or node.get("measures"))):
+            raise ValueError(f"{name}: invalid overlap")
         if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
                                   or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
                                   or "R11" not in graph["R12"]["after"]):
@@ -146,23 +147,6 @@ def reason(path, key, output, products=(), tools=()):
     return ""
 
 
-def pick(ready, graph, capacity):
-    chosen = []
-    heavy = 0
-    for name in ready:
-        node = graph[name]
-        if not node.get("light") and heavy >= capacity:
-            continue
-        if node["outputs"] or node.get("port") or node.get("exclusive"):
-            if not chosen:
-                return [name]
-            continue
-        if len(chosen) < 4:
-            chosen.append(name)
-            heavy += not node.get("light")
-    return chosen
-
-
 def changed():
     return set(git("diff", "--name-only", "HEAD").splitlines()) | set(
         git("ls-files", "--others", "--exclude-standard").splitlines())
@@ -183,62 +167,93 @@ def quarantine(work, outputs, revision):
             git("restore", "--worktree", "--source", revision, "--", *sorted(partial))
 
 
-def run_step(name, node, helpers, key, still_open=()):
-    if node.get("not_run"):
-        raise ValueError(f"{name} is not run by decision and cannot pass")
-    began = time.monotonic()
-    work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
-    log = work / "step.log"
+def step_command(name, node, helpers, work, board):
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *node["outputs"]]
-    env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
+    env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
+    if board.overlap and board.overlap.shares(name):
+        tools(work / "tools", ROOT, board.overlap.graph, STATE / "lake.lock")
+        env["PATH"] = f"{work / 'tools'}{os.pathsep}{env['PATH']}"
+        profile = work / "sandbox.sb"
+        profile.write_text(board.overlap.profile(name, ROOT))
+        command = [str(SANDBOX), "-f", str(profile), *command]
     if "port" in node:
         command = [sys.executable, str(helpers / "ledger.py"), *command]
         env["LEDGER_PORT"] = str(node["port"])
     if not node.get("light"):
         command = [sys.executable, str(helpers / "heavy.py"), *command]
+    return command, env
+
+
+def accept(name, node, key, work, seconds, still_open, board):
+    allowed = node["outputs"] + node.get("prepare", [])
+    log = work / "step.log"
+    products = product_digest(work, node.get("products", ()))
+    built = product_digest(ROOT, node.get("tools", ()))
+    updates = changed()
+    if fault := board.judge(name, git("rev-parse", "HEAD"), updates, work / "tools/tree-reads"):
+        quarantine(work, allowed, board.head)
+        return "FAILED", f"{fault}, see {log}", seconds
+    if updates := updates.intersection(allowed):
+        git("diff", "--check", "HEAD", "--", *sorted(updates))
+        git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))
+        board.head = git("rev-parse", "HEAD")
+    alias = STATE / (name + ".current")
+    link = work / "link"
+    link.symlink_to(work.name)
+    link.replace(alias)
+    save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
+         log=str(log.relative_to(STATE)), sha256=sha(log.read_bytes()), products=products, tools=built,
+         seconds=seconds, open=list(still_open)))
+    return "PASS", str(log), seconds
+
+
+def execute(name, node, helpers, key, still_open, board):
+    began = time.monotonic()
+    work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
+    log = work / "step.log"
+    command, env = step_command(name, node, helpers, work, board)
     pending = STATE / (name + ".pending")
     if node.get("port"):
         if pending.exists():
             return "REVIEW", f"interrupted ledger work: inspect {pending}", 0
         pending.write_text(str(log) + "\n")
     allowed = node["outputs"] + node.get("prepare", [])
-    revision = git("rev-parse", "HEAD")
-    with log.open("wb") as stream:
-        result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
-    seconds = round(time.monotonic() - began, 2)
-    raw = log.read_bytes()
-    for line in raw.decode(errors="replace").splitlines():
-        if "run reused, made on compiler " in line:
-            print(line, flush=True)
-    if result.returncode == 78:
-        pending.unlink(missing_ok=True)
-    if result.returncode or not raw.splitlines() or raw.splitlines()[-1] != f"completed {name}".encode():
-        quarantine(work, allowed, revision)
-        return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
-    if git("rev-parse", "HEAD") != revision:
-        return "FAILED", f"HEAD changed during step, inspect {log}", seconds
     try:
-        products = product_digest(work, node.get("products", ()))
-        tools = product_digest(ROOT, node.get("tools", ()))
-    except (ValueError, OSError):
-        quarantine(work, allowed, revision)
+        with log.open("wb") as stream, Quiet(helpers / "heavy-slots") if node.get("measures") else nullcontext():
+            result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
+        seconds = round(time.monotonic() - began, 2)
+        lines = log.read_bytes().splitlines()
+        for line in lines:
+            if b"run reused, made on compiler " in line:
+                print(line.decode(errors="replace"), flush=True)
+        if result.returncode == 78:
+            pending.unlink(missing_ok=True)
+        if result.returncode or not lines or lines[-1] != f"completed {name}".encode():
+            with board.lock:
+                quarantine(work, allowed, board.head)
+            return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
+        with board.lock:
+            found = accept(name, node, key, work, seconds, still_open, board)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        with board.lock:
+            quarantine(work, allowed, board.head)
         raise
-    updates = changed()
-    if updates - set(allowed):
-        return "FAILED", f"undeclared changes {sorted(updates)[:3]} see {log}", seconds
-    if updates:
-        git("diff", "--check", "HEAD", "--", *sorted(updates))
-        git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))
-    alias = STATE / (name + ".current")
-    link = work / "link"
-    link.symlink_to(work.name)
-    link.replace(alias)
-    save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
-         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, tools=tools, seconds=seconds,
-         open=list(still_open)))
-    pending.unlink(missing_ok=True)
-    return "PASS", str(log), seconds
+    if found[0] == "PASS":
+        pending.unlink(missing_ok=True)
+    return found
+
+
+def run_step(name, node, helpers, key, still_open=(), board=None):
+    if node.get("not_run"):
+        raise ValueError(f"{name} is not run by decision and cannot pass")
+    board = board or Board()
+    if name not in board.running:
+        board.start(name, node, git("rev-parse", "HEAD"))
+    try:
+        return execute(name, node, helpers, key, still_open, board)
+    finally:
+        board.stop(name)
 
 
 def record_progress(name, result, plan, still_open=()):
@@ -249,80 +264,116 @@ def record_progress(name, result, plan, still_open=()):
                   *(f"open:{step}" for step in still_open), file=stream)
 
 
-def schedule(graph, order, source, helpers, plan):
-    results, upstream = {}, {}
-    still_open = open_checks(graph, order)
-    pending = list(order)
-    while pending:
-        todo = {}
-        for name in list(pending):
-            node = graph[name]
-            if any(p not in results for p in node["after"]):
-                continue
-            failed = [p for p in node["after"] if results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
-            if node.get("not_run"):
-                if (STATE / (name + ".json")).exists():
-                    results[name] = ("FAILED", "a step that is not run has a completed check", "-")
-                else:
-                    results[name] = ("NOT_RUN", node["not_run"], "-")
-                    upstream[name] = digest(["not run", node["not_run"]])
-            elif failed:
-                results[name] = ("BLOCKED", ", ".join(failed), "-")
-            else:
-                key = fingerprint(node, source, upstream)
-                current = paths_digest(node["outputs"])
-                why = reason(STATE / (name + ".json"), key, current, node.get("products", ()),
-                             node.get("tools", ()))
-                if node.get("port") or node.get("review"):
-                    why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
-                if plan and any(results[p][0] == "PLAN" for p in node["after"]):
-                    why = why or "conditional on fresh parent outputs"
-                upstream[name] = current if node["outputs"] else key
-                missing = [k for k in node.get("requires", []) if not os.environ.get(k)]
-                if plan:
-                    missing.extend(k for k in node.get("review_inputs", []) if not os.environ.get(k))
-                if missing:
-                    why = "needs " + ", ".join(missing)
-                if not why:
-                    results[name] = ("SKIP", "inputs, outputs and check log match", "-")
-                elif plan:
-                    results[name] = ("PLAN", why + ("; review required" if node.get("review") else ""),
-                                     node.get("seconds", "-"))
-                elif missing:
-                    results[name] = ("REVIEW", why, "-")
-                else:
-                    todo[name] = key
+class Refresh:
+    def __init__(self, graph, order, source, helpers, plan, overlap):
+        self.graph, self.order, self.source = graph, order, source
+        self.helpers, self.plan = helpers, plan
+        self.results, self.upstream, self.ready, self.jobs = {}, {}, {}, {}
+        self.still_open = open_checks(graph, order)
+        self.chain = remaining(graph, order)
+        self.board = Board(overlap)
+
+    def settle(self, name, result):
+        self.results[name] = result
+        self.ready.pop(name, None)
+        record_progress(name, result, self.plan, self.still_open[name])
+
+    def not_run(self, name):
+        reason_not_run = self.graph[name]["not_run"]
+        if (STATE / (name + ".json")).exists():
+            return "FAILED", "a step that is not run has a completed check", "-"
+        self.upstream[name] = digest(["not run", reason_not_run])
+        return "NOT_RUN", reason_not_run, "-"
+
+    def decide(self, name):
+        node = self.graph[name]
+        failed = [p for p in node["after"] if self.results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
+        if node.get("not_run"):
+            return self.not_run(name)
+        if failed:
+            return "BLOCKED", ", ".join(failed), "-"
+        key = fingerprint(node, self.source, self.upstream)
+        current = paths_digest(node["outputs"])
+        why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
+        if node.get("port") or node.get("review"):
+            why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
+        if self.plan and any(self.results[p][0] == "PLAN" for p in node["after"]):
+            why = why or "conditional on fresh parent outputs"
+        self.upstream[name] = current if node["outputs"] else key
+        wanted = node.get("requires", []) + (node.get("review_inputs", []) if self.plan else [])
+        if missing := [k for k in wanted if not os.environ.get(k)]:
+            why = "needs " + ", ".join(missing)
+        if not why:
+            return "SKIP", "inputs, outputs and check log match", "-"
+        if self.plan:
+            return ("PLAN", why + ("; review required" if node.get("review") else ""), node.get("seconds", "-"))
+        if missing:
+            return "REVIEW", why, "-"
+        self.ready[name] = key
+        return None
+
+    def advance(self):
+        moved = True
+        while moved:
+            moved = False
+            for name in self.order:
+                if name in self.results or name in self.ready or name in self.jobs.values() or any(
+                        p not in self.results for p in self.graph[name]["after"]):
                     continue
-            record_progress(name, results[name], plan, still_open[name])
-            pending.remove(name)
-        if not todo:
-            continue
-        priority = ("R9b", "R4", "R7-a", "R7-b", "R7-c", "R7-c2", "R12")
-        ready = sorted(todo, key=lambda key: priority.index(key) if key in priority else len(priority))
-        chosen = pick(ready, graph, slots(shutil.disk_usage(ROOT).free))
-        if not chosen or changed():
-            for name in todo:
-                results[name] = ("BLOCKED", "uncommitted changes" if chosen else "below 60 GiB", "-")
-                record_progress(name, results[name], plan, still_open[name])
-                pending.remove(name)
-            continue
-        with ThreadPoolExecutor(max_workers=len(chosen)) as pool:
-            jobs = {pool.submit(run_step, n, graph[n], helpers, todo[n], still_open[n]): n for n in chosen}
-            for job in as_completed(jobs):
-                name = jobs[job]
-                try:
-                    results[name] = job.result()
-                except (ValueError, OSError, subprocess.SubprocessError) as error:
-                    results[name] = ("FAILED", str(error), "-")
-                if results[name][0] == "PASS" and graph[name]["outputs"]:
-                    upstream[name] = paths_digest(graph[name]["outputs"])
-                record_progress(name, results[name], plan, still_open[name])
-                pending.remove(name)
+                if result := self.decide(name):
+                    self.settle(name, result)
+                    moved = True
+
+    def start(self, pool):
+        capacity = heavy_slots(shutil.disk_usage(ROOT).free)
+        with self.board.lock:
+            if changed() - self.board.allowed():
+                return "uncommitted changes"
+            for name in sorted(self.ready, key=lambda key: -self.chain[key]):
+                node = self.graph[name]
+                if fits(name, node, self.board.running, capacity, self.board.overlap):
+                    self.board.start(name, node, git("rev-parse", "HEAD"))
+                    self.jobs[pool.submit(run_step, name, node, self.helpers, self.ready.pop(name),
+                                          self.still_open[name], self.board)] = name
+        return "below 60 GiB"
+
+    def finish(self, job):
+        name = self.jobs.pop(job)
+        try:
+            result = job.result()
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            result = ("FAILED", str(error), "-")
+        self.board.stop(name)
+        if result[0] == "PASS" and self.graph[name]["outputs"]:
+            self.upstream[name] = paths_digest(self.graph[name]["outputs"])
+        self.settle(name, result)
+
+    def run(self):
+        with ThreadPoolExecutor(max_workers=max(8, LEDGER_SLOTS)) as pool:
+            while len(self.results) < len(self.graph):
+                self.advance()
+                stopped = self.start(pool) if self.ready else ""
+                if self.jobs:
+                    for job in wait(self.jobs, return_when=FIRST_COMPLETED).done:
+                        self.finish(job)
+                else:
+                    for name in list(self.ready):
+                        self.settle(name, ("BLOCKED", stopped, "-"))
+
+
+def overlap_of(graph):
+    return Overlap(graph, cache(Reads(ROOT, graph, DRIVER.read_text(), git("ls-files").splitlines()).owners))
+
+
+def schedule(graph, order, source, helpers, plan, overlap=None):
+    refresh = Refresh(graph, order, source, helpers, plan, overlap or Overlap(graph, lambda name: set(graph)))
+    refresh.run()
+    results = refresh.results
     print("step\tstatus\tseconds\treason or log")
     for name in order:
         status, detail, seconds = results[name]
-        if still_open[name]:
-            detail += "; stays open: " + ", ".join(still_open[name])
+        if refresh.still_open[name]:
+            detail += "; stays open: " + ", ".join(refresh.still_open[name])
         print(name, status, seconds, detail, sep="\t")
     return int(not plan and any(r[0] in ("FAILED", "BLOCKED", "REVIEW", "NOT_RUN") for r in results.values()))
 
@@ -343,12 +394,12 @@ def main():
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
     helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
     if args.plan:
-        print(f"Heavy slots available by disk: {slots(shutil.disk_usage(ROOT).free)}. Times are historical.")
+        print(f"Heavy slots available by disk: {heavy_slots(shutil.disk_usage(ROOT).free)}. Times are historical.")
         return schedule(graph, order, sources(graph), helpers, True)
     with exclusive():
         if changed():
             raise ValueError("start or resume from a clean local commit")
-        return schedule(graph, order, sources(graph), helpers, False)
+        return schedule(graph, order, sources(graph), helpers, False, overlap_of(graph))
 
 
 if __name__ == "__main__":
