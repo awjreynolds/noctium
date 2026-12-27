@@ -53,7 +53,7 @@ def selected_ledger_entry(operation: dict, manifest: dict) -> dict:
     if set(contracts) != {operation["contract"]}:
         raise ValueError(f"contract_registry_mismatch:{sorted(contracts)}")
     contract = contracts[operation["contract"]]
-    if "constructor" in contract:
+    if contract.get("constructor") != ARTIFACT_CHECKER["FOUNDATION_CONSTRUCTORS"][name]:
         raise ValueError("unenrolled_constructor")
     if any(manifest.get(key, []) != [] for key in ("circuits", "hostWitnessPlans", "hostControlPlans")):
         raise ValueError("unenrolled_operation_inventory")

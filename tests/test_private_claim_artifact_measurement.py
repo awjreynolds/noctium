@@ -12,6 +12,8 @@ SPEC = importlib.util.spec_from_file_location("private_claim_artifacts", DRIVER)
 CHECK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECK)
 
+CONSTRUCTOR = CHECK.BIND["FOUNDATION_CONSTRUCTORS"]["PrivateClaim.claim"]
+
 
 class ArtifactMeasurementTests(unittest.TestCase):
     def setUp(self):
@@ -45,7 +47,8 @@ class ArtifactMeasurementTests(unittest.TestCase):
                      "nativePlanSha256": CHECK.sha(directory / plan), "circuit": "claimRelation",
                      "nativeCircuitSha256": CHECK.sha(directory / circuit)}
             manifest = {**target, "schemaVersion": 4, "roles": [role], "circuits": [],
-                        "contracts": [{"name": "PrivateClaim", "entrypoints": [entry]}],
+                        "contracts": [{"name": "PrivateClaim", "entrypoints": [entry],
+                                       "constructor": CONSTRUCTOR}],
                         "artifacts": [{"role": role, "file": name} for name in (plan, circuit)]}
         else:
             self.assertEqual(role, "standalone")
@@ -75,6 +78,15 @@ class ArtifactMeasurementTests(unittest.TestCase):
         ]:
             CHECK.save(metadata, {**self.manifest, **change})
             with self.assertRaisesRegex(ValueError, reason):
+                CHECK.check_ledger(self.artifacts, profile)
+        contract = self.manifest["contracts"][0]
+        swapped = {**CONSTRUCTOR, "initializers": [
+            {**row, "state": state} for row, state in zip(CONSTRUCTOR["initializers"], ("campaignId", "acceptedRoot"),
+                                                          strict=True)]}
+        for constructor in (None, {}, {"parameters": [], "initializers": []}, swapped,
+                            {**CONSTRUCTOR, "mapInserts": [{}]}):
+            CHECK.save(metadata, {**self.manifest, "contracts": [{**contract, "constructor": constructor}]})
+            with self.assertRaisesRegex(AssertionError, "unexpected_ledger_operation"):
                 CHECK.check_ledger(self.artifacts, profile)
         CHECK.save(metadata, self.manifest)
         circuit = self.artifacts / "PrivateClaim.claim.zkir"

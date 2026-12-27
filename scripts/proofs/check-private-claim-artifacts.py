@@ -197,7 +197,8 @@ def check_ledger(artifacts: Path, profile: Path) -> None:
     assert set(inventory) == set(ARTIFACTS[1:3]), "ledger_inventory_mismatch"
     assert len(manifest["contracts"]) == 1 and manifest["circuits"] == [], "unexpected_ledger_declaration"
     contract = manifest["contracts"][0]
-    assert "constructor" not in contract and len(contract["entrypoints"]) == 1, "unexpected_ledger_operation"
+    assert (contract.get("constructor") == BIND["FOUNDATION_CONSTRUCTORS"]["PrivateClaim.claim"]
+            and len(contract["entrypoints"]) == 1), "unexpected_ledger_operation"
     assert bound["operation"]["circuit"] == "claimRelation", "unexpected_claim_circuit"
     assert "file" not in json_file(artifacts / ARTIFACTS[1])["circuit"], "standalone_reference_in_ledger_plan"
 

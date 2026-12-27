@@ -45,7 +45,9 @@ class FoundationSourceProfileTests(unittest.TestCase):
                         "targetProfile": target_profile, "circuit": {"name": operation["circuit"]}})
         manifest = encoded({
             "schemaVersion": 4, "roles": ["ledger"], "target": self.target["name"], "targetProfile": target_profile,
-            "contracts": [{"name": contract, "entrypoints": [{
+            "contracts": [{"name": contract,
+                           "constructor": PROFILE.ARTIFACT_CHECKER["FOUNDATION_CONSTRUCTORS"][operation["operation"]],
+                           "entrypoints": [{
                 "name": entrypoint, "circuit": operation["circuit"],
                 "nativeCircuitFile": circuit_name, "nativePlanFile": plan_name,
                 "nativePlanSha256": hashlib.sha256(plan).hexdigest(),
@@ -390,7 +392,8 @@ class FoundationSourceProfileTests(unittest.TestCase):
             cases = [
                 (lambda m: m["contracts"].append({"name": "Other", "entrypoints": []}),
                  "contract_registry_mismatch"),
-                (lambda m: m["contracts"][0].update(constructor={}), "unenrolled_constructor"),
+                (lambda m: m["contracts"][0].pop("constructor"), "unenrolled_constructor"),
+                (lambda m: m["contracts"][0]["constructor"]["initializers"].append({}), "unenrolled_constructor"),
                 (lambda m: m.update(circuits=[{"name": "generic"}]), "unenrolled_operation_inventory"),
                 (lambda m: m["contracts"][0].update(entrypoints=[]), "entrypoint_registry_mismatch"),
                 (lambda m: m["contracts"][0]["entrypoints"].append(item), "duplicate_entrypoint_name"),
