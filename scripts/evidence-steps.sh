@@ -24,6 +24,16 @@ export NOCTIUM_REPLAY_FIXTURE="$work/../R5.current/prepared/fixture"
 export NOCTIUM_TYPED_WITNESS_BUNDLE="$NOCTIUM_REPLAY_FIXTURE/bundle"
 export NOCTIUM_SDK_BOUNDARY_REPORT="$work/../R6-i.current/boundary.json"
 export CARGO_TARGET_DIR="$PWD/runtime/target"
+unset NOCTIUM_DEFAULT_CARGO_TARGET
+if [[ -n "${CHROME:-}" ]]; then
+  export NOCTIUM_REFRESH_CHROME="$CHROME"
+  export CHROME="$work/chrome"
+  cat > "$CHROME" <<'BROWSER'
+#!/usr/bin/env bash
+exec "$NOCTIUM_REFRESH_CHROME" --headless --use-mock-keychain --password-store=basic --no-first-run "$@"
+BROWSER
+  chmod 700 "$CHROME"
+fi
 proof() { python3 -B "$P/$1.py" "${@:2}"; }
 replay() { python3 -B scripts/replay-native-220.py "$@"; }
 require_input() {
@@ -157,6 +167,7 @@ case "$step" in
     "${live[@]}" --prepared --reuse "$@" | tee "$work/live"
     for path in "$@"; do grep -Fx "recorded $path" "$work/live" || grep -F "$path: run reused, made on compiler " "$work/live"; done ;;
   R9c)
+    export NOCTIUM_COIN_INPUTS="$work/inputs.json"
     measure '^Wrote .*coin-claims-localnet-receipt-v2.json$|run reused, made on compiler [0-9a-f]{64}; the present compiler emits the same bytes$' node scripts/localnet10/coins.mjs ;;
   R9d-Ticket-pair)
     proof replay-ticket-pair --live "$work/ticket.json"
@@ -318,6 +329,7 @@ case "$step" in
     cmp "$SDK_LINUX_BUILD" "$D/sdk-scalar-builders/linux.json"
     cmp "$SDK_MACOS_BUILD" "$D/sdk-scalar-builders/macos.json" ;;
   R11)
+    measure "Verified 20 Compact and 17 native coin citations" python3 -B scripts/localnet10/coin_citations.py
     measure 'Validated Compact capability register:' python3 -B scripts/check-compact-capability-register.py --update
     python3 -B scripts/check-compact-capability-register.py
     python3 -B scripts/check-zkir-overloads.py ;;

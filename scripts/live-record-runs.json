@@ -237,7 +237,8 @@
     },
     {
       "records": [
-        "docs/development/coin-claims-localnet-receipt.json"
+        "docs/development/coin-claims-localnet-receipt.json",
+        "docs/development/coin-claims-localnet-receipt-v2.json"
       ],
       "places": [
         "calls/29=30"

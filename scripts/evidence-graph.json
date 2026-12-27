@@ -358,7 +358,10 @@
       "tests/fixtures/range-dedup/deduplicated.zkir",
       "tests/fixtures/range-dedup/default.impact.json"
     ],
-    "seconds": "300"
+    "seconds": "300",
+    "tools": [
+      ".lake/build/bin/noctium"
+    ]
   },
   "R1a": {
     "after": [
@@ -457,6 +460,10 @@
     ],
     "products": [
       "prepared/fixture"
+    ],
+    "tools": [
+      "build/zkir/bin/zkir",
+      "runtime/target/debug/noctium-bundle"
     ]
   },
   "R6-a0": {
@@ -754,7 +761,10 @@
       "docs/development/coin-claims-localnet-receipt-v2.json"
     ],
     "seconds": "977.02 coins",
-    "port": 29944
+    "port": 29944,
+    "products": [
+      "inputs.json"
+    ]
   },
   "R9d-Ticket-pair": {
     "after": [
@@ -1200,7 +1210,11 @@
       "docs/compatibility/compact-feature-matrix.json",
       "docs/compatibility/zkir-feature-matrix.json"
     ],
-    "light": true
+    "light": true,
+    "prepare": [
+      "docs/compatibility/native-220.json"
+    ],
+    "review": true
   },
   "R11-pins": {
     "after": [
@@ -1280,7 +1294,8 @@
     "after": [
       "R11-pins",
       "R15",
-      "R10"
+      "R10",
+      "R11"
     ],
     "outputs": [
       "docs/compatibility/native-220-replay.json",

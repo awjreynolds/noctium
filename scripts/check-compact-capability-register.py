@@ -140,6 +140,14 @@ def shows_feature(record: dict[str, Any], case_id: str, files: set[Path]) -> boo
         return False
     named = record["rows"].get(case_id, [])
     operations = {named} if isinstance(named, str) else set(named)
+    if isinstance(record.get("source"), dict) and record.get("source", {}).get("path") == "tests/CoinClaims.lean":
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from localnet10.coin_readiness import COIN_ROWS, SOURCE, validate_coverage, verify_seal
+        if record.get("schemaVersion") == 2:
+            validate_coverage(record)
+            verify_seal(record)
+            applied = {call["operation"] for call in record["calls"] if call["result"] == "applied"}
+            return case_id in COIN_ROWS and ROOT / SOURCE in files and bool(operations) and operations <= applied
     if record.get("transactions") or "artifacts" in record:
         source = record.get("source")
         programs = {ROOT / name for name in source} if isinstance(source, list) else set()

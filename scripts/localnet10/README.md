@@ -70,7 +70,7 @@ node must refuse a changed proof (error 115), a changed commitment (123) and ano
 call survives a lost acknowledgement and a restart, and the finalized state equals the predicted state.
 The last output is the record of the run, with the commit, the compiler digest and the SHA-256 of source and circuit.
 
-`prepare DIRECTORY` does only the builds. `submit DIRECTORY` does only the part on a running stack.
+`prepare DIRECTORY` does only the builds. `submit DIRECTORY RUNTIME_TEST_BINARY` does only the part on a running stack.
 
 ## Coins through our own runtime
 
@@ -87,12 +87,12 @@ the node. It also sends calls that the node must refuse. It refuses to start wit
 The circuits need the public parameters up to k = 16. If the run reports that k = 16 is not in the cache,
 your folder is from an older `params`: run `node scripts/localnet10/stack.mjs params` again.
 
-At the end it writes `docs/development/coin-claims-localnet-receipt.json`. The record names the commit, the
+A fresh run writes `docs/development/coin-claims-localnet-receipt-v2.json`. A matching sealed run keeps its original receipt and compiler. The earlier file stays as history. The record names the commit, the
 target, the compiler, the contracts, each finalized call with its block, the circuit digests, and each
 refused call with the answer and the logged reason of the node. It also names the ledger release of the node,
 10.1.0.0-rc.0, and of our runtime, 10.1.0.0-rc.2. The script finds the reason by the transaction. It
 writes no record if a reason is missing or is not the expected one, or if the number of finalized or
-refused calls is not the number in the script. `submit DIRECTORY` does only the part on a running stack.
+refused calls is not the number in the script. `submit DIRECTORY RUNTIME_TEST_BINARY` does only the part on a running stack.
 
 ## Raw claims through our own runtime
 

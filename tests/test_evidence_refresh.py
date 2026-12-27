@@ -98,6 +98,25 @@ class EvidenceRefresh(unittest.TestCase):
             log.unlink()
             self.assertTrue(check(file, "input", "out"))
 
+    def test_rejects_undeclared_intermediate_writes(self):
+        with self.assertRaisesRegex(ValueError, "unapproved preparation"):
+            RUN["validate"]({"R1": node(prepare=["README.md"])}, {"R1"})
+
+    def test_resume_requires_the_same_compiler_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            driver = folder / "task.sh"
+            driver.write_text("echo binary > compiler\necho completed R1\n")
+            step = node(light=True, tools=["compiler"])
+            with patch.dict(SCOPE, ROOT=folder, STATE=folder, DRIVER=driver, changed=set, git=lambda *a: "head"):
+                self.assertEqual(RUN["run_step"]("R1", step, folder, "a")[0], "PASS")
+                args = (folder / "R1.json", "a", RUN["digest"]([]), (), step["tools"])
+                self.assertFalse(RUN["reason"](*args))
+                (folder / "compiler").write_text("changed")
+                self.assertTrue(RUN["reason"](*args))
+                (folder / "compiler").unlink()
+                self.assertTrue(RUN["reason"](*args))
+
     def test_products_are_rechecked_on_resume(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

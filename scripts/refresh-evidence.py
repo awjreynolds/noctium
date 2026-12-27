@@ -48,6 +48,10 @@ def validate(graph, commands):
     for name, node in graph.items():
         if not re.fullmatch(r"R[0-9A-Za-z-]+", name) or set(node["after"]) - graph.keys():
             raise ValueError(f"{name}: invalid dependency")
+        if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
+                                  or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
+                                  or "R11" not in graph["R12"]["after"]):
+            raise ValueError(f"{name}: unapproved preparation")
         for output in node["outputs"]:
             path = Path(output)
             if (path.is_absolute() or ".." in path.parts or str(path) != output or
@@ -103,7 +107,7 @@ def save(path, data):
     temp.replace(path)
 
 
-def reason(path, key, output, products=()):
+def reason(path, key, output, products=(), tools=()):
     if not path.is_file():
         return "no completed check"
     try:
@@ -115,6 +119,8 @@ def reason(path, key, output, products=()):
         log = path.parent / saved["log"]
         if log.parent.parent != path.parent or log.parent.resolve() != path.with_suffix(".current").resolve():
             return "missing working directory"
+        if tools and product_digest(ROOT, tools) != saved["tools"]:
+            return "build tool changed"
         if products and product_digest(log.parent, products) != saved["products"]:
             return "working files changed"
         if not log.is_file() or sha(log.read_bytes()) != saved["sha256"]:
@@ -177,6 +183,7 @@ def run_step(name, node, helpers, key):
         if pending.exists():
             return "REVIEW", f"interrupted ledger work: inspect {pending}", 0
         pending.write_text(str(log) + "\n")
+    allowed = node["outputs"] + node.get("prepare", [])
     revision = git("rev-parse", "HEAD")
     with log.open("wb") as stream:
         result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, env=env)
@@ -188,13 +195,18 @@ def run_step(name, node, helpers, key):
     if result.returncode == 78:
         pending.unlink(missing_ok=True)
     if result.returncode or not raw.splitlines() or raw.splitlines()[-1] != f"completed {name}".encode():
-        quarantine(work, node["outputs"], revision)
+        quarantine(work, allowed, revision)
         return ("REVIEW" if result.returncode == 78 else "FAILED", str(log), seconds)
     if git("rev-parse", "HEAD") != revision:
         return "FAILED", f"HEAD changed during step, inspect {log}", seconds
-    products = product_digest(work, node.get("products", ()))
+    try:
+        products = product_digest(work, node.get("products", ()))
+        tools = product_digest(ROOT, node.get("tools", ()))
+    except (ValueError, OSError):
+        quarantine(work, allowed, revision)
+        raise
     updates = changed()
-    if updates - set(node["outputs"]):
+    if updates - set(allowed):
         return "FAILED", f"undeclared changes {sorted(updates)[:3]} see {log}", seconds
     if updates:
         git("diff", "--check", "HEAD", "--", *sorted(updates))
@@ -204,7 +216,7 @@ def run_step(name, node, helpers, key):
     link.symlink_to(work.name)
     link.replace(alias)
     save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
-         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, seconds=seconds))
+         log=str(log.relative_to(STATE)), sha256=sha(raw), products=products, tools=tools, seconds=seconds))
     pending.unlink(missing_ok=True)
     return "PASS", str(log), seconds
 
@@ -224,7 +236,8 @@ def schedule(graph, order, source, helpers, plan):
             else:
                 key = fingerprint(node, source, upstream)
                 current = paths_digest(node["outputs"])
-                why = reason(STATE / (name + ".json"), key, current, node.get("products", ()))
+                why = reason(STATE / (name + ".json"), key, current, node.get("products", ()),
+                             node.get("tools", ()))
                 if node.get("port") or node.get("review"):
                     why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
                 if plan and any(results[p][0] == "PLAN" for p in node["after"]):
