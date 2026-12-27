@@ -56,7 +56,8 @@ class NamedResults(unittest.TestCase):
             ("contractAddress", "e" * 64, "call order"),
             ("contractStateSha256", CHECK["STATES"]["Deploy"], "invalid ScalarWitness finality evidence: state digest"),
             ("privateResult", "14", "receipt fields"),
-            ("height", "1", "invalid ScalarWitness finality evidence: finalized block"),
+            ("height", "1", "invalid ScalarWitness finality evidence: finalized block hash"),
+            ("height", "18446744073709551615", "invalid ScalarWitness finality evidence: finalized block order"),
             ("transactionId", sample()["deployment"]["transactionId"], "invalid ScalarWitness finality evidence: reused transaction"),
         ):
             report = sample()

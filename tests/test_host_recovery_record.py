@@ -310,7 +310,16 @@ class HostRecovery(unittest.TestCase):
                 with self.subTest(path=path, change=change):
                     with self.assertRaises(recovery["RecoveryError"]) as refused:
                         recovery["check"](changed, RECORDED)
-                    self.assertEqual(str(refused.exception), "the record has " + reason(path, change))
+                    if path[:1] == ("environment",) and len(path) == 2:
+                        if path[-1] == "chrome":
+                            expected = "the record has no chrome" if change == "absent" else "the record has another browser version"
+                        elif change == "absent":
+                            expected = "the record has another environment fields"
+                        else:
+                            expected = f"invalid browser environment {path[-1]}"
+                    else:
+                        expected = "the record has " + reason(path, change)
+                    self.assertEqual(str(refused.exception), expected)
 
     def test_shared_or_disordered_transactions_are_refused(self):
         value = self.record()

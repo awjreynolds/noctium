@@ -304,7 +304,7 @@ class Coins(unittest.TestCase):
         contracts, rows = (dict(re.findall(r"^  '?([\w-]+)'?: \[([^\]]*)\]", block, re.M))
                            for block in (program.split(f"const {name} = {{")[1].split("\n};")[0]
                                          for name in ("contracts", "rows")))
-        for name in (COINS, NODE_REASONS, BUNDLER, IDENTITY, PROFILE, "midnight-releases.json",
+        for name in (COINS, "scripts/localnet10/coin-receipt.mjs", NODE_REASONS, BUNDLER, IDENTITY, PROFILE, "midnight-releases.json",
                      "scripts/localnet10/service-release.mjs"):
             self.write(self.root / name, (ROOT / name).read_text())
         self.write(self.root / "scripts/localnet10/stack.mjs", COIN_STACK)
@@ -320,14 +320,26 @@ class Coins(unittest.TestCase):
         self.compiler = subprocess.run([sys.executable, "-B", IDENTITY, "at", "HEAD"],
                                        cwd=self.root, check=True, capture_output=True,
                                        text=True).stdout.strip()
-        self.write(self.work / "manifests.json", "{}")
+        manifests, owners = {}, {}
         for contract, entries in contracts.items():
             for entry in re.findall(r"\w+", entries):
-                self.write(self.work / f"compiled/{contract}.{entry}.zkir", entry)
-                self.name_compiler(entry, self.compiler)
+                owners[entry] = contract
+                files = []
+                for role, suffix in (("circuit", ".zkir"), ("plan", ".impact.json")):
+                    name = f"{contract}.{entry}{suffix}"
+                    self.write(self.work / "compiled" / name, name)
+                    files.append(dict(role=role, name=name, sha256=hashlib.sha256(name.encode()).hexdigest()))
+                manifest = json.dumps(dict(compiler=dict(sourceDigest=self.compiler), entries=files))
+                self.write(self.work / f"bundles/{entry}/manifest.json", manifest)
+                manifests[entry] = hashlib.sha256(manifest.encode()).hexdigest()
+        self.write(self.work / "manifests.json", json.dumps(manifests))
         applied = sorted({entry for row in rows.values() for entry in re.findall(r"\w+", row)})
-        calls = [{"operation": entry, "result": "applied"} for entry in applied]
-        calls += calls[:1] * (31 - len(calls))
+        calls = []
+        for height in range(1, 32):
+            entry = applied[(height - 1) % len(applied)]
+            finality = dict(transactionId=f"{height:064x}", blockHash=f"{height + 31:064x}", blockHeight=height)
+            calls.append(dict(contract=owners[entry], operation=entry, result="applied",
+                              state="as expected", finality=finality))
         self.write(folder / "report", json.dumps({"calls": calls, "refusals": [{}] * 17}) + "\n")
         self.write(folder / "tools/cargo", COIN_TEST)
         (folder / "tools/cargo").chmod(0o755)
@@ -343,8 +355,26 @@ class Coins(unittest.TestCase):
         subprocess.run(["git", *words], cwd=self.root, check=True, capture_output=True)
 
     def name_compiler(self, entry, digest):
-        self.write(self.work / f"bundles/{entry}/manifest.json",
-                   json.dumps({"compiler": {"sourceDigest": digest} if digest else {}}))
+        path = self.work / f"bundles/{entry}/manifest.json"
+        manifest = json.loads(path.read_bytes())
+        manifest["compiler"] = {"sourceDigest": digest} if digest else {}
+        self.write(path, json.dumps(manifest))
+
+    def test_changed_manifest_or_artifact_cannot_enter_the_receipt(self):
+        for file, reason in (("bundles/credit/manifest.json", "Changed manifest for CoinClaims.credit"),
+                             ("compiled/CoinClaims.credit.zkir", "Wrong circuit for CoinClaims.credit"),
+                             ("compiled/CoinClaims.credit.impact.json", "Wrong plan for CoinClaims.credit")):
+            path = self.work / file
+            with self.subTest(file=file):
+                original = path.read_text()
+                self.write(path, original + " ")
+                try:
+                    result = self.submit()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stderr)
+                    self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
+                finally:
+                    self.write(path, original)
 
     def submit(self):
         return subprocess.run(["node", str(self.root / COINS), "submit", str(self.work)],
@@ -361,13 +391,13 @@ class Coins(unittest.TestCase):
                  "commit.gpgsign=false", "commit", "-am", "change ledger", "--quiet", "--no-verify")
         result = self.submit()
         self.assertEqual(result.returncode, 0, result.stderr)
-        record = self.root / "docs/development/coin-claims-localnet-receipt.json"
+        record = self.root / "docs/development/coin-claims-localnet-receipt-v2.json"
         self.assertEqual(json.loads(record.read_bytes())["node"]["ledger"], "changed")
 
     def test_the_record_names_the_compiler_of_its_bundles(self):
         result = self.submit()
         self.assertEqual(result.returncode, 0, result.stderr)
-        record = self.root / "docs/development/coin-claims-localnet-receipt.json"
+        record = self.root / "docs/development/coin-claims-localnet-receipt-v2.json"
         self.assertEqual(json.loads(record.read_text())["compilerDigest"], self.compiler)
 
     def test_a_bundle_without_or_of_another_compiler_stops_before_the_live_test(self):
