@@ -127,6 +127,28 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertNotIn("run reused", driver)
         self.assertIn("node scripts/localnet10/coins.mjs fresh", driver)
 
+    def test_snapshot_producer_owns_its_compiled_inputs_before_the_global_comparison(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        export = runpy.run_path(str(ROOT / "scripts/regenerate-snapshot-fixtures.py"))
+        self.assertIn("R2", graph["R1"]["after"])
+        self.assertIn("lake build noctium", RUN["DRIVER"].read_text().split("  R2)")[1].split("  R3)")[0])
+        for path in export["compiler_origins"]():
+            self.assertIn(str(path.relative_to(ROOT)), graph["R2"]["outputs"])
+
+    def test_builder_decisions_keep_the_real_dependents_open(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        blocked = set()
+        for name in RUN["validate"](graph, set(graph)):
+            if graph[name].get("not_run") or blocked.intersection(graph[name]["after"]):
+                blocked.add(name)
+        self.assertEqual(blocked, {"R10", "R13", "R12-list", "R15", "R12", "R16-review", "R16-quick"})
+
+    def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
+        with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):
+            earlier = RUN["fingerprint"](node(), "same", {})
+        with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="second"):
+            self.assertNotEqual(earlier, RUN["fingerprint"](node(), "same", {}))
+
     def test_plan_has_no_side_effects(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "unused"

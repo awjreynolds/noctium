@@ -1,6 +1,8 @@
 {
   "R1": {
-    "after": [],
+    "after": [
+      "R2"
+    ],
     "outputs": [
       "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.impact.json",
       "runtime/tests/fixtures/boolean-gates/321/BooleanGates.andEager.zkir",
@@ -179,16 +181,6 @@
       "runtime/tests/fixtures/native-call-claims/321/NativeCallClaims.claim.zkir",
       "runtime/tests/fixtures/native-copy/321/NativeCopy.store.impact.json",
       "runtime/tests/fixtures/native-copy/321/NativeCopy.store.zkir",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.bump.impact.json",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.bump.zkir",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.guarded.impact.json",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.guarded.zkir",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.readCounters.impact.json",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.readCounters.zkir",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.reduce.impact.json",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.reduce.zkir",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.impact.json",
-      "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.zkir",
       "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.impact.json",
       "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.witness.control.json",
       "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.zkir",
@@ -226,12 +218,6 @@
       "runtime/tests/fixtures/native-returns/321/NativeReturns.readValues.zkir",
       "runtime/tests/fixtures/nested-escrow/321/NestedEscrow.update.impact.json",
       "runtime/tests/fixtures/nested-escrow/321/NestedEscrow.update.zkir",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.impact.json",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.zkir",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.impact.json",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.inspect.impact.json",
-      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.inspect.zkir",
       "runtime/tests/fixtures/nominal-field-cells/321/NominalFieldCells.Account.updateWithHelper.impact.json",
       "runtime/tests/fixtures/nominal-field-cells/321/NominalFieldCells.Account.updateWithHelper.zkir",
       "runtime/tests/fixtures/nominal-field-helpers/321/NominalField.NominalFieldHelperContract.explicitInput.impact.json",
@@ -373,11 +359,25 @@
     "seconds": "270+240"
   },
   "R2": {
-    "after": [
-      "R1"
-    ],
+    "after": [],
     "outputs": [
       "docs/compatibility/native-220-recipes.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.bump.impact.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.bump.zkir",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.guarded.impact.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.guarded.zkir",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.readCounters.impact.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.readCounters.zkir",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.reduce.impact.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.reduce.zkir",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.impact.json",
+      "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.zkir",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.impact.json",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.exercise.zkir",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.impact.json",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.inspect.impact.json",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.inspect.zkir",
       "runtime/tests/fixtures/snapshots/Bytes33Map/compact.json",
       "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json",
       "runtime/tests/fixtures/snapshots/Bytes33Map/populated.state",

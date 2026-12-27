@@ -79,6 +79,7 @@ case "$step" in
     replay bundles --update
     measure 'key bundles built, 0 differ' replay bundles ;;
   R2)
+    lake build noctium
     python3 -B scripts/regenerate-snapshot-fixtures.py
     measure '^0 of [1-9][0-9]* fixture files changed' python3 -B scripts/regenerate-snapshot-fixtures.py ;;
   R3)

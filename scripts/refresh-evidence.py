@@ -98,7 +98,8 @@ def sources(graph):
 
 
 def fingerprint(node, source, upstream):
-    return digest([source, node, external_inputs(node), {key: upstream[key] for key in node["after"]}])
+    return digest([os.environ.get("NOCTIUM_REFRESH_SESSION"), source, node, external_inputs(node),
+                   {key: upstream[key] for key in node["after"]}])
 
 
 def save(path, data):
