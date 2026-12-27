@@ -481,7 +481,7 @@ fn aggregate_results_bind_the_caller_to_the_callee() -> Result<()> {
         &INITIAL_PARAMETERS,
         callee,
     )?;
-    let caller_state = create_state(
+    let caller_state = noctium_runtime::constructor::deployment_state(
         &caller_plan,
         &BTreeMap::from([("route".into(), bytes(&callee.0.0))]),
     )?;

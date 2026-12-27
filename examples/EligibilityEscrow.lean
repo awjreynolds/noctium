@@ -18,6 +18,10 @@ noctium_contract EligibilityEscrow where
   cell locked : UInt 64
   cell credited : UInt 64
   cell payee : Native
+  constructor(eligibilityTag : Native, locked : UInt 64) where
+    initialize eligibilityTag := eligibilityTag
+    initialize locked := locked
+  end
   entry release uses proveEligibility where
     read eligibilityTag as registered
     assert eq(registered, tag), "registered does not match tag"

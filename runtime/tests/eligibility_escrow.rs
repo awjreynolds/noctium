@@ -53,7 +53,14 @@ fn eligibility_gates_one_conserved_public_credit() -> anyhow::Result<()> {
         )
     };
     let authorized = request(7, 9);
-    let funded = state(&tag, 42, 0, 0)?;
+    let funded = noctium_runtime::constructor::deployment_state(
+        &plan,
+        &BTreeMap::from([
+            ("eligibilityTag".into(), json!(tag)),
+            ("locked".into(), json!("42")),
+        ]),
+    )?;
+    assert_eq!(funded, state(&tag, 42, 0, 0)?);
     let mut execution = call(&authorized, &funded)?;
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
     assert!(execution.returns().is_empty());

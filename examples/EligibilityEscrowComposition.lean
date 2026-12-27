@@ -16,6 +16,10 @@ noctium_contract EligibilityRegistry where
   cell eligibleBeneficiary : Native
   cell eligibilityTag : Native
   cell used : Bool
+  constructor(eligibleBeneficiary : Native, eligibilityTag : Native) where
+    initialize eligibleBeneficiary := eligibleBeneficiary
+    initialize eligibilityTag := eligibilityTag
+  end
   entry authorize uses authorizeEligibility arguments [beneficiary, tag] where
     read eligibleBeneficiary as registeredBeneficiary
     assert eq(registeredBeneficiary, beneficiary), "registeredBeneficiary does not match beneficiary"
@@ -38,6 +42,10 @@ noctium_contract EscrowVault where
   cell locked : UInt 64
   cell credited : UInt 64
   cell payee : Native
+  constructor(registry : Bytes32, locked : UInt 64) where
+    initialize registry := registry
+    initialize locked := locked
+  end
   entry release uses escrowClaimInputs where
     read registry as target
     claimContractCall(target,

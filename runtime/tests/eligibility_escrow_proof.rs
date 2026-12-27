@@ -4,9 +4,7 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
-};
+use noctium_runtime::{Plan, check, prepare, proof::TrustedParameters, zkir::IrSource};
 use rand::rngs::OsRng;
 use refusal::refused;
 use serde_json::{Value, json};
@@ -56,7 +54,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     let beneficiary = 7u64;
     let credential = 9u64;
     let tag = transient_hash(&[17u64, credential, beneficiary].map(Fr::from));
-    let state = create_state(
+    let state = noctium_runtime::constructor::deployment_state(
         &plan,
         &BTreeMap::from([
             (
@@ -64,8 +62,6 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
                 json!(noctium_runtime::field_decimal(tag)),
             ),
             ("locked".into(), json!("42")),
-            ("credited".into(), json!("0")),
-            ("payee".into(), json!("0")),
         ]),
     )?;
     let execution = prepare(

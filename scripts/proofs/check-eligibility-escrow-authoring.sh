@@ -25,7 +25,7 @@ check_proof() {
 for role in functional privacy; do
   check_proof "$policy" "$role" "$proof.$role" >"$work/checked"
   grep -Fx "Checked source $role proof $proof.$role" "$work/checked"
-  grep -Fx "operation: $operation (entrypoint index 0) at examples/EligibilityEscrow.lean:21:3" "$work/checked"
+  grep -Fx "operation: $operation (entrypoint index 0) at examples/EligibilityEscrow.lean:25:3" "$work/checked"
 done
 
 reject_policy() {

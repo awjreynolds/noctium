@@ -5,7 +5,6 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractCall, INITIAL_PARAMETERS, LedgerState};
 use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer},
-    create_state,
     proof::{CompositionDraft, IndependentComposition},
 };
 use onchain_runtime::{
@@ -176,12 +175,9 @@ fn confidential_token_mint_independent_seed_offers() -> anyhow::Result<()> {
     let (caller_plan, caller_circuit) = caller_material(&directory)?;
     let caller = ContractAddress(HashOutput([0xc2; 32]));
     let mint = ContractAddress(HashOutput([0xaa; 32]));
-    let initial_caller = create_state(
+    let initial_caller = noctium_runtime::constructor::deployment_state(
         &caller_plan,
-        &BTreeMap::from([
-            ("route".into(), bytes(&mint.0.0)),
-            ("issuanceCount".into(), json!("0")),
-        ]),
+        &BTreeMap::from([("route".into(), bytes(&mint.0.0))]),
     )?;
     let execution = prepare(
         &caller_plan,

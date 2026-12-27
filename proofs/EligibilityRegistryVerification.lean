@@ -24,15 +24,15 @@ structure Canonical (ctx : EvalContext) (beneficiary tag credential : Nat) : Pro
 
 theorem sourceOperation :
     authorize.name = "authorize" ∧
-    authorize.span = ⟨"examples/EligibilityEscrowComposition.lean", 19, 3⟩ ∧
+    authorize.span = ⟨"examples/EligibilityEscrowComposition.lean", 23, 3⟩ ∧
     authorize.effectSpans =
-      [⟨"examples/EligibilityEscrowComposition.lean", 20, 5⟩,
-       ⟨"examples/EligibilityEscrowComposition.lean", 21, 5⟩,
-       ⟨"examples/EligibilityEscrowComposition.lean", 22, 5⟩,
-       ⟨"examples/EligibilityEscrowComposition.lean", 23, 5⟩,
-       ⟨"examples/EligibilityEscrowComposition.lean", 24, 5⟩,
+      [⟨"examples/EligibilityEscrowComposition.lean", 24, 5⟩,
        ⟨"examples/EligibilityEscrowComposition.lean", 25, 5⟩,
-       ⟨"examples/EligibilityEscrowComposition.lean", 26, 5⟩] ∧
+       ⟨"examples/EligibilityEscrowComposition.lean", 26, 5⟩,
+       ⟨"examples/EligibilityEscrowComposition.lean", 27, 5⟩,
+       ⟨"examples/EligibilityEscrowComposition.lean", 28, 5⟩,
+       ⟨"examples/EligibilityEscrowComposition.lean", 29, 5⟩,
+       ⟨"examples/EligibilityEscrowComposition.lean", 30, 5⟩] ∧
     Disclosure.entrypoint authorize = .ok () := by
   with_unfolding_all exact ⟨rfl, rfl, rfl, rfl⟩
 

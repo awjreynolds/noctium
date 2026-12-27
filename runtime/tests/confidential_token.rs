@@ -1230,7 +1230,6 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     use noctium_runtime::{
         Execution,
         assembly::{CheckedNativeCall, CompositionOffer, assemble_checked_calls},
-        create_state,
         proof::{CompositionDraft, Error as CompositionError, IndependentComposition},
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
@@ -1332,12 +1331,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
         )
     );
 
-    let caller_initial = create_state(
+    let caller_initial = noctium_runtime::constructor::deployment_state(
         &caller_plan,
-        &BTreeMap::from([
-            ("route".into(), bytes(&callee.0.0)),
-            ("issuanceCount".into(), json!("0")),
-        ]),
+        &BTreeMap::from([("route".into(), bytes(&callee.0.0))]),
     )?;
     let prepare_caller_from = |recipient: &[u8; 32],
                                amount: u64,
@@ -1527,12 +1523,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     );
 
     let other_callee = ContractAddress(HashOutput([0xab; 32]));
-    let other_route_initial = create_state(
+    let other_route_initial = noctium_runtime::constructor::deployment_state(
         &caller_plan,
-        &BTreeMap::from([
-            ("route".into(), bytes(&other_callee.0.0)),
-            ("issuanceCount".into(), json!("0")),
-        ]),
+        &BTreeMap::from([("route".into(), bytes(&other_callee.0.0))]),
     )?;
     let caller_with_changed_route = prepare_caller_from(&recipient, amount, &other_route_initial)?;
     let changed_route_offer = CheckedNativeCall {
@@ -2296,12 +2289,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             ],
         )?;
         let callee = callee_deploy.address();
-        let caller_initial_data = create_state(
+        let caller_initial_data = noctium_runtime::constructor::deployment_state(
             &caller.plan,
-            &BTreeMap::from([
-                ("route".into(), bytes(&callee.0.0)),
-                ("issuanceCount".into(), json!("0")),
-            ]),
+            &BTreeMap::from([("route".into(), bytes(&callee.0.0))]),
         )?;
         let caller_deploy = deployment(caller_initial_data, &[("claimMint", &caller.bundle)])?;
         let caller_address = caller_deploy.address();

@@ -63,22 +63,19 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     let credential = Fr::from(9u64);
     let tag = transient_hash(&[Fr::from(17u64), credential, beneficiary]);
     let tag_text = field_decimal(tag);
-    let registry_initial = create_state(
+    let registry_initial = noctium_runtime::constructor::deployment_state(
         &registry_plan,
         &BTreeMap::from([
             ("eligibleBeneficiary".into(), json!("7")),
             ("eligibilityTag".into(), json!(tag_text)),
-            ("used".into(), json!(false)),
         ]),
     )?;
     let vault_state = |destination: &[u8; 32]| {
-        create_state(
+        noctium_runtime::constructor::deployment_state(
             &vault_plan,
             &BTreeMap::from([
                 ("registry".into(), bytes(destination)),
                 ("locked".into(), json!("42")),
-                ("credited".into(), json!("0")),
-                ("payee".into(), json!("0")),
             ]),
         )
     };

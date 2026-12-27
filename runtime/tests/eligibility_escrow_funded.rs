@@ -1183,13 +1183,25 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
         node.attach_dust_seed(&seed)?;
         let ttl = node.sync()?.block.tblock.to_secs() + 1800;
         let registry_deploy = deployment(
-            registry_state(&registry.plan, false)?,
+            noctium_runtime::constructor::deployment_state(
+                &registry.plan,
+                &BTreeMap::from([
+                    ("eligibleBeneficiary".into(), json!("7")),
+                    ("eligibilityTag".into(), json!(tag())),
+                ]),
+            )?,
             "authorize",
             &registry.bundle,
         )?;
         let registry_address = registry_deploy.address();
         let vault_deploy = deployment(
-            vault_state(&vault.plan, &registry_address, false)?,
+            noctium_runtime::constructor::deployment_state(
+                &vault.plan,
+                &BTreeMap::from([
+                    ("registry".into(), bytes(&registry_address.0.0)),
+                    ("locked".into(), json!("42")),
+                ]),
+            )?,
             "release",
             &vault.bundle,
         )?;

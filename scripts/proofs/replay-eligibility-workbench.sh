@@ -44,7 +44,7 @@ module=proofs.EligibilityRegistryVerification
 operation=EligibilityRegistry.authorize
 registry=Noctium.EligibilityRegistryVerification
 policy=$registry.policy
-location=examples/EligibilityEscrowComposition.lean:19:3
+location=examples/EligibilityEscrowComposition.lean:23:3
 if [[ $mode != exercise ]]; then
   # Keep the fresh modules ahead of any older local examples after entering Lake.
   exporter=(lake env env "LEAN_PATH=$LEAN_PATH" leanexport proofs.EligibilityRegistryPrivacy --)

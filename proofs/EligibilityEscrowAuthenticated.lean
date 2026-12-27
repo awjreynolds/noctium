@@ -481,7 +481,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
     rfl
   have writePayeeSuccess : runEffectWithEnv ctx
       (.writeCell "payee" .native
-        (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 52, 20⟩ : SourceSpan)
+        (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 60, 20⟩ : SourceSpan)
           (Expr.ref (ty := .native) "beneficiary")))
       releaseEnv vaultCredited =
         .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
@@ -506,7 +506,7 @@ theorem vault_release_ctx (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
          .writeCell "credited" (.uint (2 ^ 64 - 1))
            (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded"),
          .writeCell "payee" .native
-           (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 52, 20⟩ : SourceSpan)
+           (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 60, 20⟩ : SourceSpan)
              (Expr.ref (ty := .native) "beneficiary"))] := by
       with_unfolding_all rfl
     rw [releaseEffectsShape]

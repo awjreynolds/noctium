@@ -222,6 +222,19 @@ fn prove(row: &Json) -> Result<Proved> {
         prepare(&plan, &inputs, state, &INITIAL_PARAMETERS, address)
     };
     let initial = create_state(&plan, &state)?;
+    if matches!(
+        operation.as_str(),
+        "EscrowVault.release" | "EligibilityRegistry.authorize"
+    ) {
+        let mut arguments = state.clone();
+        for name in ["used", "credited", "payee"] {
+            arguments.remove(name);
+        }
+        ensure!(
+            noctium_runtime::constructor::deployment_state(&plan, &arguments)? == initial,
+            "{operation}: constructor differs from expected initial state"
+        );
+    }
     let (initial, expected) = match outcome {
         Outcome::Successor(expected) => (initial, create_state(&plan, &expected)?),
         Outcome::SpentOnce(nullifier) => {

@@ -291,7 +291,7 @@ impl SequencePair {
     }
 
     fn initial(&self, initial: &Json) -> anyhow::Result<SequenceOwners> {
-        let registry = noctium_runtime::create_state(
+        let registry = noctium_runtime::constructor::deployment_state(
             &self.registry.0,
             &BTreeMap::from([
                 (
@@ -299,16 +299,13 @@ impl SequencePair {
                     initial["eligibleBeneficiary"].clone(),
                 ),
                 ("eligibilityTag".into(), initial["eligibilityTag"].clone()),
-                ("used".into(), json!(false)),
             ]),
         )?;
-        let vault = noctium_runtime::create_state(
+        let vault = noctium_runtime::constructor::deployment_state(
             &self.vault.0,
             &BTreeMap::from([
                 ("registry".into(), bytes(&self.registry_address.0.0)),
                 ("locked".into(), initial["locked"].clone()),
-                ("credited".into(), json!("0")),
-                ("payee".into(), json!("0")),
             ]),
         )?;
         Ok((registry, vault))
