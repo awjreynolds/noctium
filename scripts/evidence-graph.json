@@ -1382,12 +1382,10 @@
     ],
     "outputs": [
       "docs/compatibility/compact-feature-matrix.json",
+      "scripts/record-pins/compact-register.json",
       "docs/compatibility/zkir-feature-matrix.json"
     ],
     "light": true,
-    "prepare": [
-      "docs/compatibility/native-220.json"
-    ],
     "review": true
   },
   "R11-pins": {

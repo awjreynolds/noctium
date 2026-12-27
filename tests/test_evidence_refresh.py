@@ -37,7 +37,8 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 72)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 666)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 667)
+        self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))

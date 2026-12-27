@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the milestone inventory and reviewed result bindings without running row commands."""
 import argparse
+import record_pins
 from collections import Counter
 import functools
 from graphlib import TopologicalSorter
@@ -20,6 +21,7 @@ TABLE = ROOT / "docs/compatibility/native-220.json"
 REPLAY = ROOT / "docs/compatibility/native-220-replay.json"
 RECIPES = ROOT / "docs/compatibility/native-220-recipes.json"
 MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
+PIN_ROOT = ROOT
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
 WITHDRAWAL_REPLAY = "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee"
 WITHDRAWAL_BASE = "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b"
@@ -78,13 +80,11 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def record_register(path=None):
-    """Record the digest of the reviewed Compact register in the acceptance table."""
-    path = path or TABLE
-    table = json.loads(path.read_bytes())
+def record_register():
+    """Record the digest of the reviewed Compact register in the R11 pins."""
+    table = json.loads(TABLE.read_bytes())
     check_register({row["id"] for row in table["rows"]}, json.loads(MATRIX.read_bytes())["features"])
-    table["registerSha256"] = digest(MATRIX.read_bytes())
-    path.write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n")
+    record_pins.save("compact-register", {"registerSha256": digest(MATRIX.read_bytes())}, PIN_ROOT)
 
 
 def file_hash(name):
@@ -294,7 +294,8 @@ def check_withdrawals(rows, replay):
 def validate(table, final=False):
     if table["source"] != SOURCE or table["version"] != 1:
         raise ValueError("wrong frozen revision or schema")
-    if digest(MATRIX.read_bytes()) != table["registerSha256"] or file_hash(PROFILE) != PROFILE_SHA:
+    pins = record_pins.load("compact-register", {"registerSha256"}, PIN_ROOT)
+    if digest(MATRIX.read_bytes()) != pins["registerSha256"] or file_hash(PROFILE) != PROFILE_SHA:
         raise ValueError("matrix or native target changed")
     rows = table["rows"]
     check_scope([r["id"] for r in rows])
