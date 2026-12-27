@@ -1,6 +1,6 @@
 # BoundedScalars policy replay
 
-> Current qualification needs evidence from R16-review, R6-a, R6-a4, R6-i3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R6-a, R6-a1, R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 The soundness claim needs evidence that the reader accepts the current compiler output. The statements below describe the result under the certificate premise.
 

@@ -1,5 +1,7 @@
 # Roadmap qualification, 15 December 2026
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This page is an archived snapshot of work and checks recorded on 15 December
 2026. Its rows describe that snapshot, not the current checkout.
 

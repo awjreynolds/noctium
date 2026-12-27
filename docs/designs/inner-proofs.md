@@ -1,5 +1,7 @@
 # Inner proof checks in Lean
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 [The standalone Lean test](../../tests/InnerProofs.lean) defines and exercises
 experimental lowering for ZKIR 4.0.0-rc.2 and Ledger 10.1.0.0-rc.2.
 The standard compiler and ordinary runtime loader still reject inner proof programs.
