@@ -1037,7 +1037,7 @@ class Workers(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "overlaps"):
                 workers.ports_for(4, {"step": {"port": port}})
         for count in (0, 5):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "one to four live workers"):
                 workers.ports_for(count, graph)
 
     def test_ledger_group_holds_both_slots_and_all_ports(self):
