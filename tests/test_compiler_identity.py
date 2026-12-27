@@ -113,6 +113,24 @@ class CompilerIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "tests/Tactic.lean"):
             self.identify()
 
+    def test_native_inputs_require_review(self):
+        config = (self.root / "lakefile.lean").read_text()
+        for change, reason in (
+                (config + '\nextern_lib extra := pure (Job.pure (System.FilePath.mk "extra.a"))\n', "unreviewed native compiler input"),
+                (config.replace("package noctium where", 'package noctium where\n  moreLeanArgs := #["--plugin=extra"]'),
+                 "unreviewed compiler loader")):
+            with self.subTest(reason=reason):
+                self.write("lakefile.lean", change)
+                self.commit()
+                check = subprocess.run(["lake", "script", "run", "compilerInputs"], input="",
+                                       cwd=self.root, text=True, capture_output=True)
+                self.assertNotEqual(check.returncode, 0)
+                self.assertIn(reason, check.stderr)
+                with self.assertRaisesRegex(ValueError, "Lake refused compiler inputs"):
+                    self.emission()
+                self.write("lakefile.lean", config)
+                self.commit()
+
     def test_missing_import_is_refused(self):
         self.write(CONTRACT, "import tests.Missing\n")
         self.commit()

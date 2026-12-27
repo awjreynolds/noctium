@@ -23,10 +23,18 @@ script compilerInputs do
   let pkg ← getRootPackage
   let some exe := pkg.findLeanExe? `noctium | throw (IO.userError "missing noctium executable")
   let some lib := pkg.findLeanLib? `Noctium | throw (IO.userError "missing Noctium library")
+  let targets := #[lib, exe.toLeanLib]
+  unless pkg.externLibs.isEmpty && targets.all (fun item =>
+      item.plugins.isEmpty && item.dynlibs.isEmpty &&
+      item.moreLinkObjs.isEmpty && item.moreLinkLibs.isEmpty) do
+    throw (IO.userError "unreviewed native compiler input")
   let roots := (← lib.getModuleArray).push exe.root
   let flags := #[exe.linkArgs, exe.weakLinkArgs, exe.root.leanArgs, exe.root.weakLeanArgs,
     exe.root.leancArgs, exe.root.weakLeancArgs, lib.leanArgs, lib.weakLeanArgs, lib.leancArgs,
     lib.weakLeancArgs, lib.linkArgs, lib.weakLinkArgs]
+  let loaders := #["--plugin", "--load-dynlib", "--setup"]
+  if flags.any (fun args => args.any fun arg => loaders.any fun opt => arg.startsWith opt) then
+    throw (IO.userError "unreviewed compiler loader")
   IO.println (Lean.toJson (roots.map (·.name.components.map Lean.Name.getString!), flags)).compress
   let input ← IO.getStdin
   let output ← IO.getStdout

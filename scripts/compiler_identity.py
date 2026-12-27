@@ -82,7 +82,10 @@ def output_modules(root, files, contracts):
                           stdout=subprocess.PIPE) as reader, subprocess.Popen(
             ["lake", "script", "run", "compilerInputs"], cwd=root, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, text=True, encoding="utf-8") as parser:
-        roots, options = json.loads(parser.stdout.readline())
+        header = parser.stdout.readline()
+        if not header:
+            raise ValueError("Lake refused compiler inputs")
+        roots, options = json.loads(header)
         if not roots:
             raise ValueError("missing Lake compiler roots")
         for parts in roots:
