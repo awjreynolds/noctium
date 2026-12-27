@@ -242,7 +242,6 @@
     "scripts/proofs/check-private-claim-deployment.py",
     "scripts/proofs/check-private-claim-replay.py",
     "scripts/proofs/check-private-claim-sequence.py",
-    "scripts/proofs/check-sdk-deployment-corpus.py",
     "scripts/proofs/check-sdk-initializer-deployment.py",
     "scripts/proofs/check-sdk-operation-registry.py",
     "scripts/proofs/check-sdk-pair-matrix.sh",
