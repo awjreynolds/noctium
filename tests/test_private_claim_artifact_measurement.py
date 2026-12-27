@@ -131,6 +131,34 @@ class ArtifactMeasurementTests(unittest.TestCase):
         CHECK.save(path, trust)
         return CHECK.prepare(path, CHECK.sha(path), self.directory)
 
+    def test_import_build_settings_and_product_bytes_are_required(self):
+        trust = self.prepare_fixture()
+        self.assertEqual(trust["libraryLeanArgs"], ["-j1"])
+        for args in (None, [], ["-j2"]):
+            altered = copy.deepcopy(trust)
+            if args is None:
+                del altered["libraryLeanArgs"]
+            else:
+                altered["libraryLeanArgs"] = args
+            with self.assertRaisesRegex(AssertionError, "trusted_input_mismatch: libraryLeanArgs"):
+                self.prepare(altered)
+        altered = copy.deepcopy(trust)
+        altered["importProducts"][0][1] = "0" * 64
+        with self.assertRaisesRegex(AssertionError, "trusted_input_mismatch: importProducts"):
+            self.prepare(altered)
+        self.assertFalse((self.directory / "authority.json").exists())
+
+    def test_build_applies_measured_options_to_the_archived_package(self):
+        (self.directory / "lakefile.lean").write_bytes((ROOT / "lakefile.lean").read_bytes())
+        config = self.directory / "PrivateClaimLake.lean"
+        def inspect(command, source, env, *, timeout):
+            self.assertEqual(command[1:4], ["-f", config.name, "build"])
+            self.assertIn('  moreLeanArgs := #["-j1"]', config.read_text().splitlines())
+        with patch.object(CHECK, "run", side_effect=inspect):
+            CHECK.build_library(self.directory, "/fixture/lake", {})
+        self.assertFalse(config.exists())
+        self.assertEqual((self.directory / "lakefile.lean").read_bytes(), (ROOT / "lakefile.lean").read_bytes())
+
     def test_every_measured_input_and_product_must_reproduce(self):
         trust = self.prepare_fixture()
         for name in trust:

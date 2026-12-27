@@ -236,6 +236,24 @@ def artifact_digests(directory: Path) -> dict:
     return {name: digest(BIND["safe_artifact"](artifacts, name, "certificate")[1]) for name in ARTIFACTS}
 
 
+LIBRARY_LEAN_ARGS = ("-j1",)
+
+
+def build_library(source: Path, lake: str, env: dict) -> None:
+    base = (source / "lakefile.lean").read_text()
+    header = "package noctium where\n"
+    assert base.count(header) == 1, "unexpected_package_configuration"
+    options = "  moreLeanArgs := #" + json.dumps(LIBRARY_LEAN_ARGS) + "\n"
+    config = source / "PrivateClaimLake.lean"
+    with config.open("x") as stream:
+        stream.write(base.replace(header, header + options))
+    try:
+        run([lake, "-f", config.name, "build", "noctium", "Noctium.Compiler", "Noctium.Claim",
+             "Noctium.Verification.ArtifactCertificate"], source, env, timeout=900)
+    finally:
+        config.unlink()
+
+
 def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
     directory.mkdir(parents=True, exist_ok=True)
     assert not any(directory.iterdir()), "fresh_isolated_build_output_required"
@@ -243,7 +261,7 @@ def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
     source_identity = archive(commit, source)
     env = clean_env(toolchain)
     lake = str(toolchain / "bin/lake")
-    run([lake, "build", "noctium", "Noctium.Compiler", "Noctium.Claim", "Noctium.Verification.ArtifactCertificate"], source, env)
+    build_library(source, lake, env)
     run([str(toolchain / "bin/lean"), "tests/ArtifactBytes.lean"], source,
         clean_env(toolchain, source / ".lake/build/lib/lean"))
     imports = directory / "proof-imports"
@@ -377,7 +395,8 @@ def measured_inputs(record: dict, tools: dict) -> dict:
             "trustedModelSha256": record["modelSha256"], "toolchain": tools,
             "artifactSha256": record["artifacts"], "compilerProductSha256": record["compilerSha256"],
             "sourceClosureSha256": source["sha256"], "theoremClosureSha256": record["baseProofSha256"],
-            "importProducts": record["imports"], "businessSpecificationReviewed": False,
+            "libraryLeanArgs": list(LIBRARY_LEAN_ARGS), "importProducts": record["imports"],
+            "businessSpecificationReviewed": False,
             "externalAuthorityChecked": False, "compiledContractVerified": False}
 
 
