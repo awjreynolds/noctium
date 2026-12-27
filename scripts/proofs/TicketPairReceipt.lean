@@ -44,7 +44,7 @@ private theorem effects_result {ctx : EvalContext} (admitted : Admitted ctx) {co
     (countOk : count ≤ most) (leftOk : left ≤ most) :
     (runEffectsWithGuardsAndEnv ctx loose.effects loose.effectGuards
       [("count", .uint most count)] (quota.state left)).map Prod.snd =
-      if left < count then .error "state transition guard failed" else .ok (quota.state left) := by
+      if left < count then .error "unsigned subtraction underflow" else .ok (quota.state left) := by
   have unguarded : ∀ env ledger,
       runEffectsWithGuardsAndEnv ctx loose.effects loose.effectGuards env ledger =
         runEffectsWithEnv ctx loose.effects env ledger := by intros; rfl
@@ -61,7 +61,9 @@ private theorem effects_result {ctx : EvalContext} (admitted : Admitted ctx) {co
       restWidth, Nat.not_le.mp restWidth.2, show ¬ ScalarPolicy.maxUint < 4294967295 by decide,
       show 4294967295 ≤ ScalarPolicy.maxUint by decide, updateAssoc,
       Except.pure, Except.bind, Bind.bind, Pure.pure, Except.map, short]
-  rfl
+  · rfl
+  · rw [ite_eq_left (by omega : left ≤ 4294967295 + count)]
+    simp [Except.bind, Except.map]
 
 theorem loose_sound (ctx : EvalContext) (call : Call) (left : Nat) (after : LedgerState)
     (admitted : Admitted ctx) (canonical : Canonical call) (leftOk : left ≤ most)
