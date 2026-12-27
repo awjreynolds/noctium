@@ -339,13 +339,15 @@ case "$step" in
     require_input CHROME SDK_ARCHIVE RECOVERY_PROVIDER
     measure 'Two Chrome workers shared one finalized call' python3 -B scripts/localnet/record-host-recovery.py \
       --package "$work/../R13a.current/archive/node_modules/@noctium/sdk/web" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
-      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json"
+      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json" --fresh-web "$work/../R13a.current/archive/web"
     python3 -B scripts/localnet/record-browser-indexer-state.py --web "$work/../R13a.current/archive/web" \
       --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
       --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/indexer"
     cp "$work/indexer/indexer-sdk-state-fixture.json" tests/
     cp "$work/indexer/indexer-sdk-state-receipt.json" "$D/"
     cp "$work/recovery.json" "$D/k7-host-recovery-receipt.json"
+    cp "$work/fresh-localnet.json" sdk/web/tests/
+    measure 'ok [0-9]+ - the Chrome run recovered one lost answer' node --test --test-reporter=tap sdk/web/tests/fresh-reply.test.mjs
     python3 -B scripts/localnet/check-host-recovery.py ;;
   R8-run-review)
     report="$work/../R8.current/report"
