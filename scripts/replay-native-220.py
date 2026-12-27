@@ -61,6 +61,7 @@ MANIFEST = "runtime/Cargo.toml"
 TARGET = "runtime/target"
 MACHINE_VARIABLES = ("NOCTIUM_CHECKOUT", "NOCTIUM_DEFAULT_CARGO_TARGET")
 STATUS = ROOT / "docs/compatibility/native-220-replay.json"
+WITHDRAWALS = ROOT / "scripts/code_rules/withdrawn-rows.json"
 GATE = runpy.run_path(str(Path(__file__).with_name("check-native-220.py")))
 OUT_OF_TIME = 75
 OUT_OF_SPACE = 76
@@ -148,6 +149,32 @@ def write_json(path, value):
     scratch = path.with_suffix(f".{os.getpid()}.tmp")
     scratch.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
     scratch.replace(path)
+
+
+def write_table_summary(rows):
+    path = ROOT / "docs/compatibility/native-220.md"
+    if not path.is_file():
+        return
+    counts = Counter(row["status"] for row in rows)
+    GATE["write_summary"]({status: counts[status] for status in GATE["STATUSES"]}, path)
+
+
+def clear_completed_withdrawals(rows, revision, path=None):
+    path = path or WITHDRAWALS
+    if not path.is_file():
+        return
+    manifest = json.loads(path.read_bytes())
+    indexed = {row["id"]: row for row in rows}
+    removed = False
+    for key in list(manifest["rows"]):
+        row = indexed.get(key)
+        result = row.get("result", {}) if row else {}
+        if (row and row.get("status") == "accepted" and result.get("revision") == revision
+                and result.get("subjectSha256") == GATE["subject"](row)):
+            del manifest["rows"][key]
+            removed = True
+    if removed:
+        write_json(path, manifest)
 
 
 def compiler_files():
@@ -1855,6 +1882,9 @@ def rebind(arguments):
     for key, entry in inventory.rows.items():
         bind_row(entry["row"], states[key], revision, outcomes[key]["reads"], reviews.get(key))
     write_json(TABLE, inventory.table)
+    if "rows" in inventory.table:
+        write_table_summary(inventory.table["rows"])
+        clear_completed_withdrawals(inventory.table["rows"], revision)
     if STATUS.is_file():
         for key, prior in json.loads(STATUS.read_bytes())["rows"].items():
             if key in states and "history" in prior:

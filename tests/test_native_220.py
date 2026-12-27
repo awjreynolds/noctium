@@ -17,6 +17,71 @@ ids = [row["id"] for row in table["rows"]]
 class NativeScope(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(sum(gate["validate"](table).values()), 220)
+        counts = gate["validate"](table)
+        self.assertEqual(counts["accepted"], 0)
+        self.assertEqual(counts["needs evidence"], 219)
+        self.assertEqual(counts["paused"], 1)
+
+    def test_rows_without_current_results_are_open(self):
+        replay = json.loads(gate["REPLAY"].read_bytes())
+        rows = {row["id"]: row for row in table["rows"]}
+        stale = [key for key, state in replay["rows"].items()
+                 if state.get("needs") == [
+                     "no current result is bound to this source revision; replay and review the row"]]
+        self.assertEqual(len(stale), 173)
+        for key in stale:
+            self.assertEqual(rows[key]["status"], "needs evidence")
+            self.assertEqual(replay["rows"][key]["state"], gate["receipts"].STALE)
+            with self.assertRaisesRegex(ValueError, "(?:stale evidence|counts paused host evidence)"):
+                gate["check_result"](rows[key])
+
+    def test_withdrawals_use_pinned_hashes_without_a_git_base(self):
+        replay = json.loads(gate["REPLAY"].read_bytes())
+        gate["check_withdrawals"](table["rows"], replay)
+        rows = [dict(row) for row in table["rows"]]
+        withdrawn = gate["load_withdrawals"](ROOT)["rows"]
+        key = next(iter(withdrawn))
+        index = next(i for i, row in enumerate(rows) if row["id"] == key)
+        rows[index] = dict(rows[index], result=dict(rows[index]["result"], positive="changed"))
+        with self.assertRaisesRegex(ValueError, f"{key} withdrawal requires its old result"):
+            gate["check_withdrawals"](rows, replay)
+
+    def test_every_open_row_has_a_current_reason(self):
+        replay = json.loads(gate["REPLAY"].read_bytes())["rows"]
+        for row in table["rows"]:
+            if row["status"] in ("needs evidence", "needs implementation", "blocked"):
+                state = replay[row["id"]]
+                self.assertTrue(state.get("needs") or state.get("blockedBy")
+                                or state.get("awaitsReader"), row["id"])
+        row = next(row for row in table["rows"] if row["status"] == "needs evidence")
+        state = dict(replay[row["id"]])
+        state.pop("needs", None)
+        state.pop("blockedBy", None)
+        state.pop("awaitsReader", None)
+        with self.assertRaisesRegex(ValueError, "open row has no current reason"):
+            gate["check_replayed"](row, state, json.loads(gate["REPLAY"].read_bytes())["revision"])
+
+    def test_a_stale_row_cannot_keep_an_accepted_replay(self):
+        row = next(row for row in table["rows"] if row["status"] == "needs evidence")
+        replay = json.loads(gate["REPLAY"].read_bytes())
+        state = dict(replay["rows"][row["id"]], state=gate["receipts"].REPLAYED)
+        state.pop("awaitsReader", None)
+        state.pop("blockedBy", None)
+        with self.assertRaisesRegex(ValueError, "status disagrees"):
+            gate["check_replayed"](row, state, replay["revision"])
+
+    def test_guide_counts_are_derived_from_register(self):
+        counts = gate["validate"](table)
+        self.assertEqual(gate["check_summary"](counts), None)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "guide.md"
+            line = gate["summary_line"](counts)
+            path.write_text(f"{line}\n\n{line}\n")
+            changed = dict(counts, **{"needs evidence": counts["needs evidence"] - 1})
+            gate["write_summary"](changed, path)
+            self.assertEqual(path.read_text().count(gate["summary_line"](changed)), 2)
+            with self.assertRaisesRegex(ValueError, "do not match"):
+                gate["check_summary"](counts, path)
 
     def test_frozen_matrix_and_profile(self):
         self.assertEqual(gate["digest"](gate["MATRIX"].read_bytes()), gate["MATRIX_SHA"])
@@ -91,10 +156,12 @@ class NativeScope(unittest.TestCase):
             gate["check_inputs"](row["id"], inputs)
 
     def test_swapped_bound_observation(self):
-        first, second = [row for row in table["rows"] if row["status"] == "accepted"][:2]
+        first, second = table["rows"][:2]
         wrong = dict(first, result=dict(first["result"], positive=second["result"]["positive"]))
-        with self.assertRaisesRegex(ValueError, "mismatched observation"):
-            gate["check_result"](wrong)
+        with patch.dict(gate["check_result"].__globals__,
+                        check_inputs=lambda *_: None, check_test_files=lambda *_: None):
+            with self.assertRaisesRegex(ValueError, "mismatched observation"):
+                gate["check_result"](wrong)
 
     def test_requirement_change_invalidates_binding(self):
         row = table["rows"][0]

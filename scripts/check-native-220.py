@@ -12,6 +12,7 @@ import re
 from midnight_targets import CURRENT
 import native_220_receipts as receipts
 from paused_hosts import paused
+from code_rules.withdrawn_rows import load as load_withdrawals, result_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs/compatibility/native-220.json"
@@ -19,12 +20,44 @@ REPLAY = ROOT / "docs/compatibility/native-220-replay.json"
 RECIPES = ROOT / "docs/compatibility/native-220-recipes.json"
 MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
-MATRIX_SHA = "37dc220a03419c1b539555125323355d5007da769317bf39a69a2db4e898f4e4"
+WITHDRAWAL_BASE = "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b"
+MATRIX_SHA = "cfbf4e441822569bbbd7fcedf0f370bab35940e7cc28607abc2351dc9608edbd"
 SCOPE_SHA = "c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562"
 PROFILE = CURRENT.profile_path
 PROFILE_SHA = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 STATUSES = {"paused", "accepted", "needs evidence", "needs implementation", "blocked"}
+SUMMARY_DOC = ROOT / "docs/compatibility/native-220.md"
 FIELDS = ("id", "behavior", "domain", "success", "boundary", "path", "check", "owner", "requiredWork")
+
+
+def summary_line(counts):
+    open_rows = sum(counts[status] for status in ("needs evidence", "needs implementation", "blocked"))
+    accepted, paused_rows = counts["accepted"], counts["paused"]
+    return (f"The table currently lists {accepted} accepted row{'s' if accepted != 1 else ''}, "
+            f"{open_rows} open row{'s' if open_rows != 1 else ''} and "
+            f"{paused_rows} paused row{'s' if paused_rows != 1 else ''}.")
+
+
+def write_summary(counts, path=None):
+    path = path or SUMMARY_DOC
+    document = path.read_text()
+    updated, changed = re.subn(r"The table currently lists [^.]+\.", summary_line(counts), document)
+    if changed != 2:
+        try:
+            name = path.relative_to(ROOT)
+        except ValueError:
+            name = path
+        raise ValueError(f"expected two generated count lines in {name}, found {changed}")
+    path.write_text(updated)
+
+
+def check_summary(counts, path=None):
+    path = path or SUMMARY_DOC
+    expected = summary_line(counts)
+    document = path.read_text()
+    lines = re.findall(r"The table currently lists [^.]+\.", document)
+    if lines != [expected, expected]:
+        raise ValueError("native guide counts do not match native-220.json; run check-native-220.py --write-summary")
 
 
 @functools.cache
@@ -169,6 +202,9 @@ def check_replayed(row, state, revision):
              and not {"blockedBy", "awaitsReader"} & state.keys())
     if holds != (row["status"] == "accepted"):
         raise ValueError(f"{key} status disagrees with its replay state {state['state']}")
+    if row["status"] in ("needs evidence", "needs implementation", "blocked") and not (
+            state.get("needs") or state.get("blockedBy") or state.get("awaitsReader")):
+        raise ValueError(f"{key} open row has no current reason")
     if not holds:
         return
     if row["result"]["revision"] != revision:
@@ -194,6 +230,27 @@ def check_replay(rows, replay):
         raise ValueError("replay record does not cover the 220 rows")
     for row in rows:
         check_replayed(row, replay["rows"][row["id"]], replay["revision"])
+
+
+def check_withdrawals(rows, replay):
+    manifest = load_withdrawals(ROOT)
+    if manifest["baseRevision"] != WITHDRAWAL_BASE:
+        raise ValueError(f"withdrawal manifest has wrong base {manifest['baseRevision']}")
+    current = {row["id"]: row for row in rows}
+    for key, entry in manifest["rows"].items():
+        row = current.get(key)
+        if row is None:
+            raise ValueError(f"{key} withdrawal names a missing row")
+        if row.get("status") != entry["withdrawnStatus"]:
+            raise ValueError(f"{key} withdrawal must be removed after status changes")
+        result = row.get("result")
+        if (not isinstance(result, dict)
+                or result.get("subjectSha256") != entry["baseSubjectSha256"]
+                or result_digest(result) != entry["baseResultSha256"]):
+            raise ValueError(f"{key} withdrawal requires its old result to stay unchanged")
+        state = replay["rows"].get(key)
+        if not isinstance(state, dict) or state.get("state") != receipts.STALE:
+            raise ValueError(f"{key} withdrawal does not have a stale replay")
 
 
 def validate(table, final=False):
@@ -227,7 +284,9 @@ def validate(table, final=False):
                 raise ValueError(f"{key} unresolved gap or prerequisite")
             check_result(row)
     graph.prepare()
-    check_replay(rows, json.loads(REPLAY.read_bytes()))
+    replay = json.loads(REPLAY.read_bytes())
+    check_replay(rows, replay)
+    check_withdrawals(rows, replay)
     counts = Counter(r["status"] for r in rows)
     if final and counts["accepted"] != 220:
         raise ValueError(f"only {counts['accepted']} of 220 accepted")
@@ -237,8 +296,14 @@ def validate(table, final=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--final", action="store_true", help="require all native outcomes")
+    parser.add_argument("--write-summary", action="store_true", help="write the guide counts from the register")
     args = parser.parse_args()
     try:
-        print(json.dumps(validate(json.loads(TABLE.read_bytes()), args.final)))
+        counts = validate(json.loads(TABLE.read_bytes()), args.final)
+        if args.write_summary:
+            write_summary(counts)
+        else:
+            check_summary(counts)
+        print(json.dumps(counts))
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
         raise SystemExit(str(error)) from error

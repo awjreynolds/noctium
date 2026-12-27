@@ -217,18 +217,47 @@ class States(unittest.TestCase):
                                     (state / "rebind/two", [])])
             self.assertFalse((state / "rebind/one").exists())
 
+    def test_rebind_summary_uses_the_written_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "docs/compatibility/native-220.md"
+            path.parent.mkdir(parents=True)
+            old = "The table currently lists 1 accepted row, 2 open rows and 0 paused rows."
+            path.write_text(f"{old}\n\n{old}\n")
+            with patch.dict(replay["write_table_summary"].__globals__, ROOT=root):
+                replay["write_table_summary"]([
+                    {"status": "needs evidence"}, {"status": "needs evidence"},
+                    {"status": "paused"}])
+            self.assertEqual(path.read_text().count(
+                "The table currently lists 0 accepted rows, 2 open rows and 1 paused row."), 2)
+
+    def test_rebind_clears_only_freshly_accepted_withdrawals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "withdrawals.json"
+            path.write_text(json.dumps({"version": 1, "baseRevision": "e" * 40,
+                                        "rows": {"C-ADT-CELL-READ": {}, "C-ADT-CELL-WRITE": {}}}))
+            native = json.loads(gate["TABLE"].read_bytes())["rows"]
+            accepted = dict(native[0], status="accepted")
+            accepted["result"] = dict(accepted["result"], revision="a" * 40)
+            open_row = dict(native[1], status="needs evidence")
+            replay["clear_completed_withdrawals"]([accepted, open_row], "a" * 40, path)
+            self.assertEqual(json.loads(path.read_text())["rows"], {"C-ADT-CELL-WRITE": {}})
+
     def test_a_rebind_with_a_failed_row_records_it_and_fails(self):
         rebind = replay["rebind"]
-        inventory = SimpleNamespace(records={}, rows={}, table={}, recipes={"receiptChecks": {}})
+        table = {"rows": [{"id": "C-ADT-CELL-READ", "status": "needs evidence"}]}
+        inventory = SimpleNamespace(records={}, rows={}, table=table, recipes={"receiptChecks": {}})
         for result in (0, 1):
-            written = []
+            written, summaries = [], []
             with patch.dict(rebind.__globals__, committed_revision=lambda: "one",
                             fresh_state=lambda _: None, run=lambda _, r=result: r,
                             Inventory=lambda: inventory, all_states=lambda *_: ({}, {}),
-                            write_json=lambda path, _: written.append(path)), \
+                            write_json=lambda path, _: written.append(path),
+                            write_table_summary=lambda rows: summaries.append(rows)), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(rebind(SimpleNamespace(reviews=None)), result)
             self.assertEqual(written, [replay["TABLE"], replay["STATUS"]])
+            self.assertEqual(summaries, [table["rows"]])
 
     def test_rejected_program_needs_its_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory, \

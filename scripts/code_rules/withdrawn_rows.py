@@ -1,0 +1,79 @@
+from pathlib import Path
+import hashlib
+import json
+import re
+
+
+MANIFEST = "scripts/code_rules/withdrawn-rows.json"
+RANK = {"paused": 0, "blocked": 1, "needs implementation": 2,
+        "needs evidence": 3, "accepted": 4}
+DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def result_digest(result):
+    raw = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def load(root):
+    value = json.loads((root / MANIFEST).read_bytes())
+    if set(value) != {"version", "baseRevision", "acceptedBaseRevisions", "rows"} or value["version"] != 1:
+        raise ValueError(f"{MANIFEST} has unexpected fields")
+    if not re.fullmatch(r"[0-9a-f]{40}", value["baseRevision"]):
+        raise ValueError(f"{MANIFEST} has no base revision")
+    accepted = value["acceptedBaseRevisions"]
+    if (not isinstance(accepted, list) or accepted != sorted(set(accepted))
+            or any(not re.fullmatch(r"[0-9a-f]{40}", revision) for revision in accepted)
+            or value["baseRevision"] in accepted):
+        raise ValueError(f"{MANIFEST} has bad accepted base revisions")
+    if not isinstance(value["rows"], dict):
+        raise ValueError(f"{MANIFEST} has no row map")
+    for key, row in value["rows"].items():
+        if set(row) != {"baseStatus", "withdrawnStatus", "baseSubjectSha256", "baseResultSha256"}:
+            raise ValueError(f"{MANIFEST} has unexpected fields for {key}")
+        if row["baseStatus"] not in RANK or row["withdrawnStatus"] not in RANK:
+            raise ValueError(f"{MANIFEST} has unknown status for {key}")
+        if RANK[row["withdrawnStatus"]] >= RANK[row["baseStatus"]]:
+            raise ValueError(f"{MANIFEST} gives {key} no loss of credit")
+        if not all(DIGEST.fullmatch(row[field]) for field in
+                   ("baseSubjectSha256", "baseResultSha256")):
+            raise ValueError(f"{MANIFEST} has a bad digest for {key}")
+    return value
+
+
+def problems(base, baseline, current, manifest):
+    found = []
+    if base not in {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}:
+        return [f"withdrawn rows require an approved base, found {base}"]
+    entries = manifest["rows"]
+    for key, entry in entries.items():
+        old, row = baseline.get(key), current.get(key)
+        if old is None or row is None:
+            found.append(f"{key}: withdrawal names a missing row")
+            continue
+        old_result = old.get("result")
+        result = row.get("result")
+        if old.get("status") != entry["baseStatus"]:
+            found.append(f"{key}: withdrawal base status changed")
+        if not isinstance(old_result, dict) or old_result.get("subjectSha256") != entry["baseSubjectSha256"]:
+            found.append(f"{key}: withdrawal base subject changed")
+        if not isinstance(old_result, dict) or result_digest(old_result) != entry["baseResultSha256"]:
+            found.append(f"{key}: withdrawal base result changed")
+        if row.get("status") != entry["withdrawnStatus"]:
+            found.append(f"{key}: withdrawal must be removed after status changes")
+        if result != old_result:
+            found.append(f"{key}: withdrawal requires its old result to stay unchanged")
+    for key in baseline.keys() | current.keys():
+        old, row = baseline.get(key), current.get(key)
+        if old is None or row is None:
+            continue
+        if old.get("status") == row.get("status"):
+            continue
+        old_result, result = old.get("result"), row.get("result")
+        unchanged = isinstance(old_result, dict) and result == old_result
+        if unchanged and RANK.get(row.get("status"), -1) > RANK.get(old.get("status"), -1):
+            found.append(f"{key}: status gains credit without a new result")
+        if (unchanged and RANK.get(row.get("status"), -1) < RANK.get(old.get("status"), -1)
+                and key not in entries):
+            found.append(f"{key}: credit loss has no withdrawal entry")
+    return sorted(set(found))
