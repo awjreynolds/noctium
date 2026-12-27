@@ -28,7 +28,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 68)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 657)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 658)
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))

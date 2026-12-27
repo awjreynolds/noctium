@@ -682,6 +682,7 @@
       "R5"
     ],
     "outputs": [
+      "docs/development/directed-disclosure-receipt.json",
       "docs/development/failed-user-call-localnet-receipt.json",
       "docs/development/generic-jubjub-point-cell-localnet-receipt.json",
       "docs/development/guarded-ledger-localnet-receipts.json",

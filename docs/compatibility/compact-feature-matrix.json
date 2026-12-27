@@ -2500,7 +2500,8 @@
           "Noctium/Disclosure.lean",
           "tests/Disclosure.lean",
           "tests/disclosure-cli.sh",
-          "docs/development/disclosure.md"
+          "docs/development/disclosure.md",
+          "examples/DirectedDisclosureProof.lean"
         ],
         "fullEquivalence": "unverified"
       }
