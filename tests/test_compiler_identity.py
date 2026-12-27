@@ -116,6 +116,18 @@ class CompilerIdentityTests(unittest.TestCase):
     def test_native_inputs_require_review(self):
         config = (self.root / "lakefile.lean").read_text()
         for change, reason in (
+                (config.replace("lean_lib Noctium", "lean_lib Noctium where\n  needs := #[`@/extra]"),
+                 "unreviewed compiler dependency"),
+                (config.replace("Noctium:shared]", "Noctium:shared, `@/extra]"),
+                 "unreviewed compiler dependency"),
+                (config.replace("package noctium where", "package noctium where\n  extraDepTargets := #[`extra]"),
+                 "unreviewed compiler dependency"),
+                (config.replace("lean_lib Noctium", "lean_lib Noctium where\n  extraDepTargets := #[`extra]"),
+                 "unreviewed compiler dependency"),
+                (config.replace("package noctium where", 'package noctium where\n  moreLinkArgs := #["extra.o"]'),
+                 "unreviewed compiler link input"),
+                (config.replace("package noctium where", 'package noctium where\n  weakLinkArgs := #["-Wl,extra.obj"]'),
+                 "unreviewed compiler link input"),
                 (config + '\nextern_lib extra := pure (Job.pure (System.FilePath.mk "extra.a"))\n', "unreviewed native compiler input"),
                 (config.replace("package noctium where", 'package noctium where\n  moreLeanArgs := #["--plugin=extra"]'),
                  "unreviewed compiler loader")):

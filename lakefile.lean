@@ -24,6 +24,10 @@ script compilerInputs do
   let some exe := pkg.findLeanExe? `noctium | throw (IO.userError "missing noctium executable")
   let some lib := pkg.findLeanLib? `Noctium | throw (IO.userError "missing Noctium library")
   let targets := #[lib, exe.toLeanLib]
+  let shared : PartialBuildKey := `@/Noctium:shared
+  unless lib.config.needs.isEmpty && exe.config.needs.map toString == #[toString shared] &&
+      pkg.extraDepTargets.isEmpty && targets.all (·.extraDepTargets.isEmpty) do
+    throw (IO.userError "unreviewed compiler dependency")
   unless pkg.externLibs.isEmpty && targets.all (fun item =>
       item.plugins.isEmpty && item.dynlibs.isEmpty &&
       item.moreLinkObjs.isEmpty && item.moreLinkLibs.isEmpty) do
@@ -32,6 +36,11 @@ script compilerInputs do
   let flags := #[exe.linkArgs, exe.weakLinkArgs, exe.root.leanArgs, exe.root.weakLeanArgs,
     exe.root.leancArgs, exe.root.weakLeancArgs, lib.leanArgs, lib.weakLeanArgs, lib.leancArgs,
     lib.weakLeancArgs, lib.linkArgs, lib.weakLinkArgs]
+  let links := #[exe.linkArgs, exe.weakLinkArgs, lib.linkArgs, lib.weakLinkArgs]
+  if links.any (fun args => args.any fun arg =>
+      (arg.splitOn ",").any fun part => #[".o", ".obj", ".a", ".so", ".dylib", ".lib"].any fun ext =>
+        part.toLower.endsWith ext) then
+    throw (IO.userError "unreviewed compiler link input")
   let loaders := #["--plugin", "--load-dynlib", "--setup"]
   if flags.any (fun args => args.any fun arg => loaders.any fun opt => arg.startsWith opt) then
     throw (IO.userError "unreviewed compiler loader")
