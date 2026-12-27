@@ -1,5 +1,7 @@
 # PrivateClaim ledger correspondence
 
+> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Use this local review to compare a `PrivateClaim.claim` source report with an independently pinned exact artifact certificate. The review leaves the Foundation source profile, strict findings and release decisions unchanged. The historical deployment receipt covers its original source and build only.
 
 The [18 December 2026 development record](private-claim-ledger-review-2026-12-18.json) covers source commit `9d12ae53614e70f1e7179397e6c05ce2f3ed65e1`. The review matched the Foundation source model, the combined functional and privacy proof export, and all three ledger file digests. The record contains public results and digests only. Obtain the authority pin separately for a fresh review.

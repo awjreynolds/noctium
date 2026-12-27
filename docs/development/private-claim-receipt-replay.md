@@ -1,5 +1,7 @@
 # PrivateClaim K9 SDK receipt replay
 
+> Current qualification needs evidence from R16-review, R9d-Bounded, R9d-receipts. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 The [receipt runner](../../scripts/proofs/replay-private-claim-receipts.py) exercises `PrivateClaim.claim` with the reviewed K9 bundle for `midnight-ledger-10-zkir-4.0.0-rc.2`. The SDK targets are Rust, C++ and Swift on macOS arm64 and Kotlin on an AOSP Android 35 ARM64 emulator. Use the synthetic claim and the public development genesis.

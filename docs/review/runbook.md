@@ -1,5 +1,7 @@
 # Reproduction runbook
 
+> Current qualification needs evidence from R11, R6-R6d-mint. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Run the steps in order from the repository root. Record the commit, tools and results in the [review record](findings-template.md#review-record). The earlier Ledger 9 timings do not apply to this target.
 
 ## Prerequisites

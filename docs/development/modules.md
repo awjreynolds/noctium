@@ -1,5 +1,7 @@
 # Lean module identity and views
 
+> Current qualification needs evidence from R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `Noctium.Modules` provides the bounded compile-time core for Noctium module
 composition. Registration receives the full Lean `Name` for each source
 module. A user-facing alias or import path does not replace that identity.

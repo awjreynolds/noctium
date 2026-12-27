@@ -1,5 +1,7 @@
 # Guarded top-level caller artifact comparison
 
+> Current qualification needs evidence from R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This page compares Compact 0.38.0 and Noctium artifacts for Ledger 10.1.0.0-rc.2.
 The retained Compact compiler metadata and finalized receipt are under
 `tests/fixtures/caller-artifact/`.

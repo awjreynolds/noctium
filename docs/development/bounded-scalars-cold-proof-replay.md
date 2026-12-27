@@ -1,5 +1,7 @@
 # Cold offline replay of BoundedScalars.apply
 
+> Current qualification needs evidence from R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The replay uses the optimized relation from Noctium revision
 `a275680540164310e554aea9ccc4f93ffdfe93ad`, which added the
 [offline proof test](https://github.com/awjreynolds/noctium/blob/a275680540164310e554aea9ccc4f93ffdfe93ad/docs/development/bounded-scalars-proof-binding.md).

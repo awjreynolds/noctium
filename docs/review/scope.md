@@ -1,5 +1,7 @@
 # Review scope
 
+> Current qualification needs evidence from R16-review, R9d-Pairs. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 ## Revision
 
 | Item | Value |

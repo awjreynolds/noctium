@@ -1,5 +1,7 @@
 # BoundedScalars.apply finalized operation audit
 
+> Current qualification needs evidence from R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Run `python3 scripts/proofs/replay-bounded-scalars-finality.py` from the repository
 root. The retained source pin differs from `examples/BoundedScalars.lean`.
 A current run needs a renewed source review. The replay targets

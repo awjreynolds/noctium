@@ -1,5 +1,7 @@
 # PrivateClaim native observation privacy
 
+> Current qualification needs evidence from R6-a3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The actual PrivateClaim has a separate kernel-checked native privacy obligation. Two successful valid executions from the same canonical public state and context, with equal declared root, campaign and supplied nullifier, produce equal supported public observations. Their private inputs, internal SSA assignments and checked native VM traces need not match.
 
 This is a scoped two-run property. It does not prove secrecy of the declared public nullifier, hash preimage secrecy, cryptographic proof-byte zero knowledge, host/provider confidentiality, failure privacy or timing privacy. Issue 58's formal model and JSON-tree composition are implemented. Exact artifact byte binding is stated in [PrivateClaimArtifacts.lean](../../proofs/PrivateClaimArtifacts.lean) and documented in [the artifact certificate](private-claim-artifact-certificates.md). [The deployment audit](private-claim-deployment-audit.md) covers authenticated key generation and the observed network, address, entrypoint and verification operation. `compiledContractVerified` stays false.

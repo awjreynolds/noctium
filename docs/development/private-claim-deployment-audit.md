@@ -1,5 +1,7 @@
 # Noctium PrivateClaim deployment audit
 
+> Current qualification needs evidence from R16-review, R9b, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This audit joins the selected PrivateClaim source certificate to native key generation and a particular finalized deployment. Its guarantee is `PrivateClaimDeploymentIdentity/v1`, for the ZKIR 4.0.0-rc.2 profile and the existing `successfulClaimPublicTranscriptV1` observer. The node applies ledger 10.1.0.0-rc.0; our runtime uses 10.1.0.0-rc.2. The result is a qualified identity statement under the recorded native, toolchain, SRS and trusted-node assumptions.
 
 The controller starts by running the closed [exact-byte artifact audit](private-claim-artifact-certificates.md), using an independently supplied authority digest. It then generates and checks native keys, constructs an authenticated public bundle and checks the actual deployed operation and initialized state. A public auditor needs public artifacts and a trusted node endpoint. Witnesses, wallet seeds and private journals are excluded from the public verification interface.

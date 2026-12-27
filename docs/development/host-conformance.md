@@ -1,5 +1,7 @@
 # SDK host conformance
 
+> Current qualification needs evidence from R5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Rust and Node matched on Ledger 10 with ZKIR 4.0.0-rc.2. The browser comparison is pending.

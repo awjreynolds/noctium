@@ -1,5 +1,7 @@
 # Shared proof profile reports
 
+> Current qualification needs evidence from R16-review, R4, R5, R6-a, R6-a5, R6-b, R6-i, R6-j, R8, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 Steps that run a ZKIR 3.2 tool or checker do not accept current output.

@@ -1,5 +1,7 @@
 # Evidence index
 
+> Current qualification needs evidence from R6-R6d-mint, R6-a5, R6-i4, R9d-Bounded, R9d-Pairs, R9d-Staged-upgrade, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This index describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b`. Claim IDs come from [scope](scope.md#claims-offered).
 
 Theorems were opened in the source at that commit. They were **not rebuilt** for this pack. A theorem's presence in source does not confirm kernel acceptance on a reviewer's machine. Receipts marked **historical** come from an earlier revision and do not qualify the current commit.

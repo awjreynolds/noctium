@@ -1,5 +1,7 @@
 # Native producer safety
 
+> Current qualification needs evidence from R6-a. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Noctium now validates its emitted scalar ZKIR before returning an artifact from either public native lowerer. The compiler, descriptor registry, typed-statement normalizer and validator are Lean. No Compact compiler or runtime participates.
 
 The registry follows the exact 51 instruction and 16 value-type inventory at native ZKIR revision `57039d9cb4648424f563197b07be89dd198df704`, which is ZKIR 4.0.0-rc.2. Four instructions and the `Accumulator` type serve circuits that check other proofs. Noctium does not offer them yet, and the validator refuses them. The producer emits IR version 4.0. The external native executable release, its source revision, ledger profile and host ABI remain separate identities.

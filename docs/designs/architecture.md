@@ -1,5 +1,7 @@
 # Architecture and assurance
 
+> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Noctium combines contract authoring, specifications and correctness proofs in Lean 4, then compiles to Midnight's native formats. The compiler, typed IR, reference semantics and primary lowering also use Lean. A finite DSL defines executable contracts. Ordinary Lean theorems and tactics prove their specified properties.
 
 Lean theorems establish only the propositions stated over the definitions and execution models named in them. A theorem about a source evaluator does not establish what compiled output does. Runtime ZK proofs establish satisfaction of a circuit and its bound statement for an invocation. Compilation preservation and artifact certificates connect source properties to native artifacts for the qualified private claim.

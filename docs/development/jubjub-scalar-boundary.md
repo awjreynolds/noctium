@@ -1,5 +1,7 @@
 # Jubjub scalar conversion boundary
 
+> Current qualification needs evidence from R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This page records a run with Compact 0.36.1 on
 [an earlier target](../guide/README.md#the-target-profile). Its commands need the
 revision of that run. Compact 0.38.0 gives the same results.

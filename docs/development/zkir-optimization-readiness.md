@@ -1,5 +1,7 @@
 # ZKIR optimization readiness
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This record lists each circuit rewrite, when it runs and which theorem covers
 it. It records no circuit sizes or key digests. The replays below print them for
 the `midnight-ledger-10-zkir-4.0.0-rc.2` target. A rewrite without a covering

@@ -1,5 +1,7 @@
 # Full native ZKIR v3 coverage and disclosure safety
 
+> Current qualification needs evidence from R11, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 > Update checked 2026-11-17: This audit records the 2026-11-16 source and disclosure snapshot. The later source snapshot records 18 restricted Native-field producer opcodes and an internal typed Bytes32 hash/encode path, without complete overload, proof, or ledger qualification. Current guarded-effect evidence and remaining limits are summarized in the [source snapshot](../compatibility/zkir-feature-matrix.json) and [OpenZeppelin POC](../development/openzeppelin-port.md).
 
 Research checked on 2026-11-16. Noctium's target is the supported capability set of the pinned native ZKIR v3 implementation together with Midnight ledger composition. Compact feature equivalence is a minimum comparison, not a limit on the source language or backend. The compiler stays in Lean. Compact compiler execution, generated JavaScript and Compact runtime packages are not implementation or required conformance-test dependencies.

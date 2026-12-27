@@ -1,5 +1,7 @@
 # Pinned Compact source inventory
 
+> Current qualification needs evidence from R11. See the [pending records](pending-evidence.json) before using the historical results.
+
 This page maps the source of Compact 0.38.0 to the rows of the capability register. It checks
 declarations and documented signatures. A mapped row does not say that every form under it gives
 the same results in Noctium.

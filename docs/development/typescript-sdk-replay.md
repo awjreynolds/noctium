@@ -1,5 +1,7 @@
 # TypeScript SDK replay
 
+> Current qualification needs evidence from R16-review, R4, R5, R6-i, R8, R9d-Bounded, R9d-Pairs, R9d-ScalarWitness. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This development check covers the ScalarWitness.claim fixture. Issue
 [#95](https://github.com/awjreynolds/noctium/issues/95) still governs release
 assurance, and [#2673](https://github.com/awjreynolds/noctium/issues/2673)

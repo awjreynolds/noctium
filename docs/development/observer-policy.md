@@ -1,5 +1,7 @@
 # Guarded disclosures and private journals
 
+> Current qualification needs evidence from R16-review, R6-c, R6-e, R6-i, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 

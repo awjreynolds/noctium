@@ -1,5 +1,7 @@
 # Proved native-capability Noctium
 
+> Current qualification needs evidence from R11, R12, R6-i5, R7-c2, R9b, R9d-Bounded. See the [pending records](pending-evidence.json) before using the historical results.
+
 The active delivery goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR 4 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Compact is the reference for shared features, as [stated below](#compact-reference). The number of matching programs is not a delivery target or a completion measure.
 
 The [roadmap](../ROADMAP.md) describes the local trial and proof goals. The release gates below cover the longer term. Include native composition beyond Compact and check guarded disclosure of private state into public state.

@@ -1,5 +1,7 @@
 # PrivateClaim native pair
 
+> Current qualification needs evidence from R6-a. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The [Foundation profile checker](../../scripts/proofs/check-foundation-source-profile.py)
 pins the Impact plan and the relation of `PrivateClaim.claim`:
 

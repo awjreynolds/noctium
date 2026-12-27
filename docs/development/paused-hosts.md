@@ -1,5 +1,7 @@
 # Paused hosts
 
+> Current qualification needs evidence from R5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin/Android and standalone C/C++ clients are paused until after 1.0. Keep each receipt with its original target and revision. Earlier runs give no current credit. Rust, Node, browser, TypeScript and the C ABI loaded by Node stay in the normal checks.
 
 ## Resume after 1.0

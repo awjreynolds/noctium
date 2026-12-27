@@ -1,5 +1,7 @@
 # Compare ScalarWitness across two builders
 
+> Current qualification needs evidence from R10, R4, R5, R6-i. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 [Issue #101](https://github.com/awjreynolds/noctium/issues/101) asks two
 independently configured builders to reproduce the release artifacts and audit
 reports byte for byte. For `TypedWitness.ScalarWitness.claim` the builders are a

@@ -1,5 +1,7 @@
 # SDK Pair deployment replay
 
+> Current qualification needs evidence from R9d-Pairs. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Run these commands from the repository root. The bundle replay uses the
 Lean compiler of this checkout, the locked Rust 1.100.0 bundle
 tool, and the cached Darwin ARM64 ZKIR build under

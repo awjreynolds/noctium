@@ -1,5 +1,7 @@
 # Guarded typed witnesses
 
+> Current qualification needs evidence from R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Typed witnesses inside structured branches use native binding schema 2. Each static call row carries a closed Boolean `guard`, its source call path and site, and its exact result slots. The control-plan format stays at version 2. Straight-line witness bindings retain schema 1.
 
 The Rust Session evaluates call guards in static order. An active row must match the next source-executed provider call. An inactive row receives canonical slot defaults and makes no provider request. A missing active call, an unexpected call or an unavailable guard reference rejects execution. Completion processes trailing inactive rows before exporting the native input map.

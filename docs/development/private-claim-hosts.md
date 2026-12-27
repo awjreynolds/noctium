@@ -1,5 +1,7 @@
 # PrivateClaim K9 offline SDK proofs
 
+> Current qualification needs evidence from R16-review, R9d-receipts. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 [SDK host conformance](host-conformance.md) covers a different operation.

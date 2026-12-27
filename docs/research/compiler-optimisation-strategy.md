@@ -1,5 +1,7 @@
 # Compiler optimisation strategy
 
+> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 When needed, start with one phase profile of the affected compile. Then select the requested artifacts before lowering and remove measured repeated work within one compilation. Repeated range checks on the same immutable operand are a separate circuit candidate. Each change needs a measurable outcome and a small rejection case below.
 
 The compiler, typed IR, optimisation passes and lowering belong in Lean. Rust runs the native Midnight libraries. The current target is ZKIR 4.0.0-rc.2, where the compiler registers 40 of the 44 non-deprecated names. [Project scope](../compatibility/GOAL.md) · [Runtime pins](../../runtime/Cargo.toml)

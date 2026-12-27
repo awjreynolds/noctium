@@ -1,5 +1,7 @@
 # Private-claim source semantic proofs
 
+> Current qualification needs evidence from R16-review, R6-a. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `proofs/PrivateClaim.lean` imports the actual `examples/PrivateClaim.lean` contract and proves properties of its executable Lean semantics. The proofs refer to the imported entrypoint. They do not substitute the policy-only `Claim.marked_isSpent` lemma for a contract execution theorem.
 
 ## Follow a claim through the source

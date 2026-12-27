@@ -1,5 +1,7 @@
 # Mint caller native boundary
 
+> Current qualification needs evidence from R6-R6d-mint. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The compiler emits the caller's checked `claimContractCall` operation at JSON
 row 3. For an accepted two-call link, the Lean model connects the source
 claim to the mint call's address, entry hash and public commitment.

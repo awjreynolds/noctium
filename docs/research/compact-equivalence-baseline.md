@@ -1,5 +1,7 @@
 # Compact feature-equivalence baseline
 
+> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 Research checked on 2026-11-16. The public support matrix was checked again on 2026-11-23. Noctium compiles Lean to ZKIR and native Midnight ledger artifacts. The host-neutral witness runtime is a separate implementation track.
 
 This page describes Compact 0.36.1. The [Noctium feature register](../compatibility/compact-feature-matrix.json) compares with Compact 0.38.0 now, and [the comparison](../compatibility/comparison.md) lists what Noctium lacks.

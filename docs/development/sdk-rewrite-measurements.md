@@ -1,5 +1,7 @@
 # SDK rewrite measurements
 
+> Current qualification needs evidence from R6-i, R6-k. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 On 2026-12-26, the five SDK entrypoints produced identical circuit and
 Impact bytes in both production modes. Their measured sizes also matched.
 Comparison reuse removed 12 rows at K9 from a separate control,

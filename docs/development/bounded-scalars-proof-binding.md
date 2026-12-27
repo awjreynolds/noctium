@@ -1,5 +1,7 @@
 # Offline native proof for BoundedScalars.apply
 
+> Current qualification needs evidence from R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This check generates fresh keys and an offline proof for the
 `BoundedScalars.apply` relation on Ledger 10 and ZKIR 4.0.0-rc.2. It starts with
 the public fixture `total = 0`, `expected = 510` and two synthetic private

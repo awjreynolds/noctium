@@ -1,5 +1,7 @@
 # Exact PrivateClaim artifact certificates
 
+> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This package joins the actual PrivateClaim source/specification proofs, native scalar/state/privacy proofs and exact public artifact bytes. It uses a total Lean byte decoder and a proof-producing translation validator. Python never supplies an authoritative parsed JSON tree. A separate data checker reads the retained files, constructs their byte literals and compares those literals with the exported certificate constants through the Lean kernel.
 
 The qualified subject remains the actual claim: its 27-instruction standalone relation, 55-instruction native call, 21-operation state plan and selected target profile. This is not a whole-language compiler theorem. The normal compiler gains no permanent ASCII, JSON or artifact-size feature ceiling from these claim-specific qualification limits.

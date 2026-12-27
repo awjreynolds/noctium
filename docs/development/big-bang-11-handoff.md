@@ -1,5 +1,7 @@
 # Big Bang 11 SDK lifecycle and recovery
 
+> Current qualification needs evidence from R11, R4, R6-i, R9d-Initializer, R9d-Pairs, R9d-Staged-upgrade. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
 [an earlier target](../guide/README.md#the-target-profile).
 
