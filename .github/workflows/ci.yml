@@ -106,6 +106,7 @@ jobs:
           python3 -B tests/test_execution_identity.py
           python3 -B tests/test_evidence_refresh.py
           python3 -B tests/test_record_pins.py
+          python3 -B -m unittest tests/test_proof_pins.py
           python3 -B tests/test_evidence_overlap.py
           python3 -B tests/test_local_build_space.py
           python3 -B tests/test_replay_live_receipts.py
