@@ -210,7 +210,6 @@ class ProofPins(unittest.TestCase):
         shell = (ROOT / "scripts/proofs/replay-sdk-scalar.sh").read_text()
         command = "check() {" + shell.split("check() {", 1)[1].split("\n}", 1)[0] + "\n}"
         probe = self.root / "tests"
-        probe.mkdir()
         for file in (probe / "control.py", self.root / "production.py"):
             file.write_text('import os\nprint(os.getenv("NOCTIUM_PIN_REVIEW", "ordinary refusal"))\n')
         result = subprocess.run(["bash", "-ec", command + """
