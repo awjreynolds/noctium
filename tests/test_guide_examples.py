@@ -12,6 +12,7 @@ files are written where the page says and every `sh` block runs as written.
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -72,7 +73,11 @@ def shell(commands, work, home=None):
     environment["PATH"] = f"{NOCTIUM.parent}:{environment['PATH']}"
     prefix = []
     if home:
-        environment = {"HOME": str(home), "PATH": f"{home}/noctium-macos-arm64/bin:/usr/bin:/bin", "TMPDIR": str(home)}
+        temporary = home / "linked-temp"
+        if not temporary.is_symlink():
+            (home / "temporary").mkdir(exist_ok=True)
+            temporary.symlink_to(home / "temporary", target_is_directory=True)
+        environment = {"HOME": str(home), "PATH": f"{home}/noctium-macos-arm64/bin:/usr/bin:/bin", "TMPDIR": str(temporary)}
         common = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                          cwd=ROOT, text=True).strip()
         policy = (f'(version 1)(allow default)(deny file-read* file-write* (subpath "{ROOT}") '
@@ -119,6 +124,28 @@ def transcript(body):
     if before or not entries:
         raise ValueError("a console block must start with a command")
     return [(lines[0], lines[1:]) for lines in map(str.splitlines, entries)]
+
+
+class InstalledScratch(unittest.TestCase):
+    def test_installed_host_resolves_linked_tmpdir(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "actual"
+            folder.mkdir()
+            link = root / "linked"
+            link.symlink_to(folder, target_is_directory=True)
+            node = root / "libexec/node"
+            node.parent.mkdir()
+            shutil.copy2(shutil.which("node"), node)
+            (root / "SHA256SUMS").write_text("")
+            script = root / "scripts/project-host.ts"
+            script.parent.mkdir()
+            shutil.copy2(ROOT / "scripts/project-host.ts", script)
+            result = subprocess.check_output(
+                [node, "--input-type=module", "-e",
+                 'import {scratch, release} from "./scripts/project-host.ts"; console.log(release, scratch)'],
+                cwd=root, env={**os.environ, "TMPDIR": str(link)}, text=True)
+            self.assertEqual(result.strip(), f"true {folder}")
 
 
 class TokenGuide(unittest.TestCase):

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -12,7 +12,7 @@ export const cli = join(root, release ? "bin/noctium" : ".lake/build/bin/noctium
 export const lean = release ? join(root, "toolchain/bin/lean") : "lean"
 export const bin = join(root, release ? "libexec" : "runtime/target/debug")
 export const runnerPath = join(bin, "noctium-replay")
-export const scratch = release ? tmpdir() : join(root, "build/experiments")
+export const scratch = release ? realpathSync(tmpdir()) : join(root, "build/experiments")
 export const library = () => release ? join(root, "noctium/.lake/build/lib/lean") :
   execFileSync("lake", ["env", "printenv", "LEAN_PATH"], { encoding: "utf8" }).trim()
 if (release) {
