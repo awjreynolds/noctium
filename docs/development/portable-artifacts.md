@@ -91,7 +91,7 @@ lake build noctium
 python3 scripts/compiler_identity.py built examples/PrivateClaim.lean
 ```
 
-The script prints `compilerDigest` for the recipe and `compilerRevision`, the last commit that changed the compiler or its header, for your own record. It refuses uncommitted changes in the compiler sources, the header or the named files, and a compiler that is older than its sources.
+The script prints `compilerDigest` for the recipe and `compilerRevision`, the checkout commit, for your own record. It refuses uncommitted changes in the compiler sources, the header or the named files, and a compiler that is older than its sources.
 
 ```json
 {
@@ -125,13 +125,15 @@ The verifier optionally accepts a trusted manifest digest, supplied through a se
 
 ### Which compiler a bundle names
 
-`compiler.sourceDigest` in the manifest fixes the content of the compiler: the SHA-256 of the sorted paths and Git blob hashes of `Noctium/`, `Noctium.lean`, `NoctiumMain.lean`, `lakefile.lean`, `lake-manifest.json` and `lean-toolchain`. Each entry is the path, a tab, the blob hash and a zero byte. The contract, the header and the profile are payloads with their own digests, so a change in them leaves the compiler digest as it is. The digest also stays the same when a branch is squashed, because it depends on content only.
+`compiler.sourceDigest` binds the compiler inputs for the named contracts. Lake supplies the executable and shared library roots and their build flags. Lean reads the import headers of those roots and the contracts, including the extra compiler import from the CLI. The digest covers every reachable project module, the Lake configuration and manifest, the toolchain pin and build settings. Contract source, header and profile bytes also have separate payload digests.
 
-The manifest names no commit. To tie a bundle to a commit, compute the digest there and compare it with the manifest. This reads Git objects and needs no checkout of that commit:
+Record the run commit alongside the bundle. From a trusted checkout with the same Lake configuration, toolchain and flags, pass every contract in the run to reproduce the digest. The reader takes module contents from the named commit.
 
 ```sh
-python3 scripts/compiler_identity.py at COMMIT
+python3 scripts/compiler_identity.py at COMMIT examples/PrivateClaim.lean
 ```
+
+Proof and mixed audit records use the wider digest over all Noctium sources. Omit the contract arguments for those records. Both scopes use one SHA-256 field. The scope participates in the hash, so an emission digest cannot stand in for a proof digest. Neither digest includes the commit hash.
 
 The digest is a statement of whoever assembled the bundle, as every other part of the compiler record. To check it, build the compiler at such a commit, compile the source again and compare the plan and the circuit.
 
